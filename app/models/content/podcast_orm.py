@@ -137,12 +137,22 @@ class PodcastEpisode(Base):
     published_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
 
     # Transcription (On-Demand)
-    transcript_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    transcript_text: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
+        deferred_group="podcast_episode_content",
+    )
     transcript_status: Mapped[str] = mapped_column(
         String(20), default="none"
     )  # none, pending, processing, completed, failed
     transcript_segments: Mapped[Optional[List[dict]]] = mapped_column(
-        JSON, nullable=True
+        JSON,
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
+        deferred_group="podcast_episode_content",
     )  # Time-aligned segments: [{"start_time": 0.0, "end_time": 2.5, "text": "...", ...}]
     # Last published content, independent of current ASR task state. Opaque
     # revisions change in the same transaction as transcript publication.

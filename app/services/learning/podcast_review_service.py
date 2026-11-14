@@ -26,6 +26,7 @@ from app.models.learning.podcast_review_orm import (
 )
 from app.models.learning.podcast_review_schemas import PodcastRecentClipRequest
 from app.models.learning.review_scheduling_orm import ReviewSchedule
+from app.services.content.podcast.episode_reads import get_episode_content
 from app.services.learning.podcast_review_planner import (
     ALGORITHM_VERSION,
     ClipCandidate,
@@ -271,7 +272,7 @@ async def create_recent_clip(
 async def get_episode_for_review(
     db: AsyncSession, *, episode_id: int
 ) -> PodcastEpisode:
-    episode = await db.get(PodcastEpisode, episode_id)
+    episode = await get_episode_content(db, episode_id)
     if episode is None:
         raise PodcastReviewNotFoundError("Podcast episode not found")
     if episode.transcript_status != "completed" or not episode.transcript_segments:

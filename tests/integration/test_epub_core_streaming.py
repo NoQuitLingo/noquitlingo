@@ -18,12 +18,14 @@ from starlette.requests import ClientDisconnect
 from app.models.content.content_orm import SourceItem
 from app.models.content.content_schemas import ContentBundleResponse
 from app.services.content.core.bundle_projection import build_core_bundle_payload
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.core.reading_cache_projection import project_reading_core
 from app.services.content.reading import epub_core_response as delivery
 from app.services.content.reading import epub_prepared_read
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
+    merge_epub_unit_alias_payload,
 )
 from app.services.content.reading.epub_import_builder import (
     build_epub_import_candidate,
@@ -173,19 +175,41 @@ async def test_streamed_aliases_keep_requested_identity_and_recorded_legacy_mapp
     force_stream(monkeypatch)
     target = book.entries[1]
     legacy = build_epub_source_id(book.item_reference, 0, unit_model_version=2)
-    async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
-        item.detail_json = {
-            **item.detail_json,
-            "epub_unit_aliases": build_epub_unit_alias_payload(
-                [{**target, "source_id": legacy, "unit_index": 0}], list(book.entries)
-            ),
-        }
-        await db.commit()
     app = product_app(None, book.files, book.sessions)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
+        # A valid current ordinal is not correspondence for a filename alias.
+        unmapped = await client.get(
+            "/api/content/reading/core",
+            params={
+                "source_id": build_epub_source_id(book.filename, target["unit_index"])
+            },
+        )
+        assert unmapped.status_code == 404, unmapped.text
+        async with book.sessions() as db:
+            item = await get_source_item_content(db, book.item_id)
+            item.detail_json = {
+                **item.detail_json,
+                "epub_unit_aliases": merge_epub_unit_alias_payload(
+                    build_epub_unit_alias_payload(
+                        [
+                            {
+                                **target,
+                                "source_id": build_epub_source_id(
+                                    book.filename, target["unit_index"]
+                                ),
+                            }
+                        ],
+                        list(book.entries),
+                    ),
+                    build_epub_unit_alias_payload(
+                        [{**target, "source_id": legacy, "unit_index": 0}],
+                        list(book.entries),
+                    ),
+                ),
+            }
+            await db.commit()
         expected = await client.get(
             "/api/content/reading/core", params={"source_id": target["source_id"]}
         )
@@ -555,7 +579,7 @@ async def test_actual_oversized_import_selects_file_lane_without_small_model_rea
         chapter_index=0,
     )
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         item.checksum = "sha256:" + identity.sha256
         item.status = "processing"
         item.detail_json = {

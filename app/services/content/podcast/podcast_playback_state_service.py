@@ -13,6 +13,11 @@ from app.models.content.podcast_orm import (
 )
 from app.models.orm import ContentProgressCursor
 from app.services.core.cache_service import cache_service
+from app.services.content.podcast.episode_reads import (
+    PodcastEpisodeSummary,
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
@@ -33,7 +38,9 @@ def _build_feed_artwork(feed: PodcastFeed) -> Dict[str, Optional[str]] | None:
     }
 
 
-def _build_episode_artwork(episode: PodcastEpisode) -> Dict[str, Optional[str]] | None:
+def _build_episode_artwork(
+    episode: PodcastEpisodeSummary,
+) -> Dict[str, Optional[str]] | None:
     if not episode.image_url:
         return None
     return {
@@ -223,7 +230,8 @@ class PodcastPlaybackStateService:
         )
 
         stmt = (
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
             .join(
                 PodcastFeedSubscription,
@@ -254,10 +262,13 @@ class PodcastPlaybackStateService:
         )
 
         result = await db.execute(stmt)
-        rows = result.all()
+        rows = result.mappings()
 
         recently_played: List[Dict[str, Any]] = []
-        for episode, feed, progress in rows:
+        for row in rows:
+            episode = episode_summary_from_row(row)
+            feed = row["PodcastFeed"]
+            progress = row["PodcastEpisodeProgress"]
             position = float(progress.position_seconds or 0.0)
             duration_base = (
                 float(progress.duration_seconds or 0.0)

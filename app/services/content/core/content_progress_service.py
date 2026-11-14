@@ -25,6 +25,20 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.content.subscription import source_subscription_service
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_item_content_options,
+)
+from app.services.content.core.source_item_reads import (
+    SourceItemSummary,
+    source_item_summary_columns,
+    source_item_summary_from_row,
+)
+from app.services.content.core.source_unit_reads import (
+    SourceUnitSummary,
+    source_unit_summary_columns,
+    source_unit_summary_from_row,
+)
 from app.services.content.core.library_entries import (
     accessible_indexed_item_clause,
     active_library_entry_clause,
@@ -195,7 +209,7 @@ async def get_content_progress(
     return result.scalar_one_or_none()
 
 
-def _detail_dict(item: SourceItem | SourceItemUnit) -> dict:
+def _detail_dict(item: SourceItem) -> dict:
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     return dict(detail)
 
@@ -209,24 +223,41 @@ def _indexed_epub_filename(item: SourceItem) -> str:
     return item.item_id
 
 
-def indexed_epub_item_ready(item: SourceItem, source: ContentSource) -> bool:
+def _indexed_epub_item_classified(
+    item: SourceItemSummary, source_id: str, source_type: str
+) -> bool:
+    # The stored catalog preserves JSON types as well as the classification
+    # values. Generated text alone would admit malformed numeric identities.
+    detail = item.catalog_metadata
+    local_book_id = detail.get("local_book_id")
+    source_format = detail.get("source_format")
+    return bool(
+        source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
+        and source_type == "reading"
+        and item.item_type == "book"
+        and isinstance(local_book_id, str)
+        and local_book_id.strip()
+        and isinstance(source_format, str)
+        and source_format.strip()
+        and source_format.strip().lower() != "plain_text"
+    )
+
+
+def indexed_epub_item_ready(
+    item: SourceItemSummary, source_id: str, source_type: str
+) -> bool:
     """Readiness classification only; callers must apply SQL entry admission."""
-    if not is_instance_library_reading_book(source, item):
-        return False
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    status = detail.get("index_status")
-    return status not in {
-        *READING_INDEX_PENDING_STATUSES,
-        "failed",
-        "too_many_units",
-    }
+    return _indexed_epub_item_classified(item, source_id, source_type) and (
+        item.catalog_metadata.get("index_status")
+        not in {*READING_INDEX_PENDING_STATUSES, "failed", "too_many_units"}
+    )
 
 
 def _unit_locator_context(
-    unit: SourceItemUnit,
+    unit: SourceUnitSummary,
     anchor_index: int | None = None,
 ) -> dict[str, object] | None:
-    detail = _detail_dict(unit)
+    detail = unit.locator_fields
     context = {
         field: detail[field]
         for field in (
@@ -266,7 +297,7 @@ def _unit_locator_context(
 
 
 def _metadata_from_unit(
-    unit: SourceItemUnit,
+    unit: SourceUnitSummary,
     *,
     canonical_anchor_index: int | None = None,
 ) -> ContentUnitProgressMetadata:
@@ -286,10 +317,15 @@ async def _find_indexed_epub_item_rows(
     *,
     user_id: str,
     item_reference: str,
-) -> list[tuple[SourceItem, ContentSource]]:
-    detail = SourceItem.detail_json
+) -> list[tuple[SourceItemSummary, str, str]]:
+    detail = SourceItem.catalog_metadata_json
     result = await db.execute(
-        select(SourceItem, ContentSource)
+        select(
+            *source_item_summary_columns(),
+            ContentSource.source_id.label("content_source_id"),
+            ContentSource.source_type.label("content_source_type"),
+        )
+        .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(accessible_indexed_item_clause(user_id))
         .where(
@@ -312,7 +348,14 @@ async def _find_indexed_epub_item_rows(
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
     )
-    return list(result.all())
+    return [
+        (
+            source_item_summary_from_row(row),
+            row["content_source_id"],
+            row["content_source_type"],
+        )
+        for row in result.mappings()
+    ]
 
 
 async def _resolve_indexed_epub_unit(
@@ -320,33 +363,45 @@ async def _resolve_indexed_epub_unit(
     *,
     user_id: str,
     item_reference: str,
-    chapter_index: int,
     requested_source_id: str,
-    requested_unit_model_version: int,
     anchor_index: int | None,
-) -> tuple[IndexedUnitStatus, SourceItemUnit | None, int | None]:
-    # Canonical chapters already carry their book relationship. Only old or
-    # ambiguous identities need the broader persisted-book-identity resolver.
+) -> tuple[IndexedUnitStatus, SourceUnitSummary | None, int | None]:
+    # Canonical means the exact admitted active row, not a syntactic version
+    # marker. Only unresolved identities need the persisted reindex mapping.
     exact_rows = (
-        await db.execute(
-            select(SourceItemUnit, SourceItem, ContentSource)
-            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
-            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-            .where(SourceItemUnit.source_id == requested_source_id)
-            .where(SourceItemUnit.source_type == SourceType.EPUB.value)
-            .where(SourceItemUnit.status == "active")
-            .where(accessible_indexed_item_clause(user_id))
-            .where(ContentSource.source_type == "reading")
-            .where(ContentSource.status == "active")
-            .where(SourceItem.item_type == "book")
-            .where(SourceItem.status == "active")
-            .limit(2)
+        (
+            await db.execute(
+                select(
+                    *source_unit_summary_columns(include_locator=True),
+                    *source_item_summary_columns(),
+                    ContentSource.source_id.label("content_source_id"),
+                    ContentSource.source_type.label("content_source_type"),
+                )
+                .select_from(SourceItemUnit)
+                .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+                .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+                .where(SourceItemUnit.source_id == requested_source_id)
+                .where(SourceItemUnit.source_type == SourceType.EPUB.value)
+                .where(SourceItemUnit.status == "active")
+                .where(accessible_indexed_item_clause(user_id))
+                .where(ContentSource.source_type == "reading")
+                .where(ContentSource.status == "active")
+                .where(SourceItem.item_type == "book")
+                .where(SourceItem.status == "active")
+                .limit(2)
+            )
         )
-    ).all()
+        .mappings()
+        .all()
+    )
     if len(exact_rows) == 1:
-        unit, item, source = exact_rows[0]
-        if indexed_epub_item_ready(item, source):
-            return "found", unit, anchor_index
+        row = exact_rows[0]
+        if indexed_epub_item_ready(
+            source_item_summary_from_row(row),
+            row["content_source_id"],
+            row["content_source_type"],
+        ):
+            return "found", source_unit_summary_from_row(row), anchor_index
 
     item_rows = await _find_indexed_epub_item_rows(
         db,
@@ -357,59 +412,63 @@ async def _resolve_indexed_epub_unit(
         return "not_found", None, None
 
     saw_accessible_item = False
-    for item, source in item_rows:
-        if not indexed_epub_item_ready(item, source):
+    for item, source_id, source_type in item_rows:
+        if not indexed_epub_item_ready(item, source_id, source_type):
             continue
         saw_accessible_item = True
-        unit = await db.scalar(
-            select(SourceItemUnit)
+        unit_statement = (
+            select(*source_unit_summary_columns(include_locator=True))
             .where(SourceItemUnit.source_item_id == item.id)
             .where(SourceItemUnit.source_type == SourceType.EPUB.value)
-            .where(SourceItemUnit.source_id == requested_source_id)
             .where(SourceItemUnit.status == "active")
             .limit(1)
         )
-        if unit is not None:
-            return "found", unit, anchor_index
+        unit_row = (
+            (
+                await db.execute(
+                    unit_statement.where(
+                        SourceItemUnit.source_id == requested_source_id
+                    )
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if unit_row is not None:
+            return "found", source_unit_summary_from_row(unit_row), anchor_index
 
+        # Cold, actual mapping-content read. Current reindexing persists these
+        # graphs to preserve pending positions across split/merged units; never
+        # replace the graph's correspondence with an ordinal guess.
+        aliases = await db.scalar(
+            select(SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY]).where(
+                SourceItem.id == item.id
+            )
+        )
         resolved_alias = resolve_epub_unit_alias(
-            _detail_dict(item).get(EPUB_UNIT_ALIAS_DETAIL_KEY),
+            aliases,
             requested_source_id,
             anchor_index,
             strict_anchor=anchor_index is not None,
         )
         if resolved_alias is not None:
-            unit = await db.scalar(
-                select(SourceItemUnit)
-                .where(SourceItemUnit.source_item_id == item.id)
-                .where(SourceItemUnit.source_type == SourceType.EPUB.value)
-                .where(SourceItemUnit.source_id == resolved_alias.source_id)
-                .where(SourceItemUnit.status == "active")
-                .limit(1)
+            unit_row = (
+                (
+                    await db.execute(
+                        unit_statement.where(
+                            SourceItemUnit.source_id == resolved_alias.source_id
+                        )
+                    )
+                )
+                .mappings()
+                .first()
             )
-            if unit is not None:
-                return "found", unit, resolved_alias.anchor_index
-
-        ordinal_candidate = await db.scalar(
-            select(SourceItemUnit)
-            .where(SourceItemUnit.source_item_id == item.id)
-            .where(SourceItemUnit.source_type == SourceType.EPUB.value)
-            .where(SourceItemUnit.unit_index == chapter_index)
-            .where(SourceItemUnit.status == "active")
-            .limit(1)
-        )
-        candidate_id = (
-            parse_source_id(ordinal_candidate.source_id)
-            if ordinal_candidate is not None
-            else None
-        )
-        if (
-            ordinal_candidate is not None
-            and candidate_id is not None
-            and int(candidate_id.unit_model_version or 1)
-            == requested_unit_model_version
-        ):
-            return "found", ordinal_candidate, anchor_index
+            if unit_row is not None:
+                return (
+                    "found",
+                    source_unit_summary_from_row(unit_row),
+                    resolved_alias.anchor_index,
+                )
 
     return (
         "unit_missing" if saw_accessible_item else "inaccessible",
@@ -428,17 +487,24 @@ async def _resolve_oversized_epub_identity(
     item_rows = await _find_indexed_epub_item_rows(
         db, user_id=user_id, item_reference=item_reference
     )
-    return _oversized_epub_identity_from_rows(item_rows, chapter_index)
+    return await _oversized_epub_identity_from_rows(db, item_rows, chapter_index)
 
 
-def _oversized_epub_identity_from_rows(
-    item_rows: list[tuple[SourceItem, ContentSource]], chapter_index: int
+async def _oversized_epub_identity_from_rows(
+    db: AsyncSession,
+    item_rows: list[tuple[SourceItemSummary, str, str]],
+    chapter_index: int,
 ) -> _OversizedEpubIdentity | None:
-    for item, source in item_rows:
+    for summary, source_id, source_type in item_rows:
         if (
-            is_instance_library_reading_book(source, item)
-            and _detail_dict(item).get("index_status") == "too_many_units"
+            _indexed_epub_item_classified(summary, source_id, source_type)
+            and summary.catalog_metadata.get("index_status") == "too_many_units"
         ):
+            # Exceptional conversion/file preparation binds the complete immutable
+            # item metadata snapshot, unlike indexed progress and card reads.
+            item = await get_source_item_content(db, summary.id)
+            if item is None:
+                continue
             return _OversizedEpubIdentity(
                 item_db_id=item.id,
                 item_id=item.item_id,
@@ -473,7 +539,9 @@ async def prepare_epub_progress_metadata(
         item_rows = await _find_indexed_epub_item_rows(
             db, user_id=user_id, item_reference=parsed.item_id
         )
-        identity = _oversized_epub_identity_from_rows(item_rows, parsed.unit_index)
+        identity = await _oversized_epub_identity_from_rows(
+            db, item_rows, parsed.unit_index
+        )
         del item_rows
     # Missing or unadmitted identities never trigger a provider/library scan.
     # Verified intake/indexing must persist byte-ID aliases before exposing them.
@@ -592,6 +660,7 @@ async def _resolve_too_large_local_epub_provider_unit_metadata(
     # The provider phase above never held this lock or a live ORM object.
     stmt = (
         select(SourceItem, ContentSource)
+        .options(source_item_content_options())
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.id == identity.item_db_id)
         .where(accessible_indexed_item_clause(user_id))
@@ -666,9 +735,7 @@ async def resolve_content_unit_progress_metadata(
         db,
         user_id=user_id,
         item_reference=item_id,
-        chapter_index=chapter_index,
         requested_source_id=source_id,
-        requested_unit_model_version=requested_unit_model_version,
         anchor_index=anchor_index,
     )
     allow_provider_fallback = (
@@ -722,7 +789,8 @@ async def _resolve_comic_unit_progress_metadata(
     if not parsed or parsed.source_type != SourceType.COMIC.value:
         raise HTTPException(status_code=400, detail="Invalid comic source_id")
     result = await db.execute(
-        select(SourceItemUnit, SourceItem, ContentSource)
+        select(*source_unit_summary_columns(include_locator=True))
+        .select_from(SourceItemUnit)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
@@ -734,14 +802,15 @@ async def _resolve_comic_unit_progress_metadata(
         .where(SourceItem.status == "active")
         .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type == SourceType.COMIC.value)
+        .where(SourceItemUnit.source_id == source_id)
         .where(SourceItemUnit.unit_index == parsed.unit_index)
         .where(SourceItemUnit.status == "active")
         .limit(1)
     )
-    row = result.first()
+    row = result.mappings().first()
     if row is None:
         raise HTTPException(status_code=404, detail="Indexed comic unit not ready")
-    unit, _item, _source = row
+    unit = source_unit_summary_from_row(row)
     return _metadata_from_unit(unit)
 
 
@@ -755,7 +824,8 @@ async def _resolve_pdf_unit_progress_metadata(
     if not parsed or parsed.source_type != SourceType.PDF.value:
         raise HTTPException(status_code=400, detail="Invalid PDF source_id")
     result = await db.execute(
-        select(SourceItemUnit, SourceItem, ContentSource)
+        select(*source_unit_summary_columns(include_locator=True))
+        .select_from(SourceItemUnit)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_type == "reading")
@@ -765,14 +835,15 @@ async def _resolve_pdf_unit_progress_metadata(
         .where(SourceItem.status == "active")
         .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type == SourceType.PDF.value)
+        .where(SourceItemUnit.source_id == source_id)
         .where(SourceItemUnit.unit_index == parsed.unit_index)
         .where(SourceItemUnit.status == "active")
         .limit(1)
     )
-    row = result.first()
+    row = result.mappings().first()
     if row is None:
         raise HTTPException(status_code=404, detail="Indexed PDF unit not ready")
-    unit, _item, _source = row
+    unit = source_unit_summary_from_row(row)
     return _metadata_from_unit(unit)
 
 
@@ -786,7 +857,8 @@ async def _resolve_plain_text_unit_progress_metadata(
     if not parsed or parsed.source_type != SourceType.PLAIN_TEXT.value:
         raise HTTPException(status_code=400, detail="Invalid plain_text source_id")
     result = await db.execute(
-        select(SourceItemUnit, SourceItem, ContentSource)
+        select(*source_unit_summary_columns(include_locator=True))
+        .select_from(SourceItemUnit)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
@@ -799,14 +871,15 @@ async def _resolve_plain_text_unit_progress_metadata(
         .where(SourceItem.status == "active")
         .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type == SourceType.PLAIN_TEXT.value)
+        .where(SourceItemUnit.source_id == source_id)
         .where(SourceItemUnit.unit_index == parsed.unit_index)
         .where(SourceItemUnit.status == "active")
         .limit(1)
     )
-    row = result.first()
+    row = result.mappings().first()
     if row is None:
         raise HTTPException(status_code=404, detail="Plain text unit not found")
-    unit, _item, _source = row
+    unit = source_unit_summary_from_row(row)
     return _metadata_from_unit(unit)
 
 

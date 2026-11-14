@@ -15,6 +15,7 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.content.core.content_payloads import source_unit_content_options
 from app.services.content_providers.comic import provider as comic_provider
 from app.services.core.source_id import build_epub_source_id
 from tests.helpers.session_factories import borrowed_session_factory
@@ -762,7 +763,9 @@ async def test_get_comic_catalog_includes_progress_and_missing_file_history(db_s
     comic.detail_json = {**comic.detail_json, "document_revision": revision}
     unit = (
         await db_session.scalars(
-            select(SourceItemUnit).where(SourceItemUnit.source_item_id == comic.id)
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == comic.id)
+            .options(source_unit_content_options())
         )
     ).one()
     unit.detail_json = {**unit.detail_json, "document_revision": revision}

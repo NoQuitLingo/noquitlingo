@@ -1,12 +1,15 @@
 import pytest
 
 from app.models.orm import ContentSource, SourceItem
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.reading.local_book_cache_names import (
     build_local_book_cache_filename,
     build_local_book_cache_path,
     legacy_local_book_cache_path,
 )
-from app.services.content.reading.local_book_cache_migration import migrate_local_book_cache_names
+from app.services.content.reading.local_book_cache_migration import (
+    migrate_local_book_cache_names,
+)
 from app.services.content.reading.local_book_library import scan_local_book_library
 
 
@@ -68,9 +71,11 @@ async def test_migration_renames_legacy_cache_and_updates_local_book_db_referenc
     assert new_epub.read_bytes() == b"legacy-epub"
     assert new_epub.with_suffix(".log").read_text(encoding="utf-8") == "legacy-log"
 
-    refreshed = await db_session.get(SourceItem, item.id)
+    refreshed = await get_source_item_content(db_session, item.id)
     assert refreshed is not None
-    assert refreshed.detail_json["epub_filename"] == build_local_book_cache_filename(record)
+    assert refreshed.detail_json["epub_filename"] == build_local_book_cache_filename(
+        record
+    )
 
 
 @pytest.mark.asyncio
@@ -179,6 +184,8 @@ async def test_migration_renames_existing_non_current_cache_reference(
     assert result.updated_items == 1
     assert not stale_path.exists()
     assert new_path.read_bytes() == b"stale-cache"
-    refreshed = await db_session.get(SourceItem, item.id)
+    refreshed = await get_source_item_content(db_session, item.id)
     assert refreshed is not None
-    assert refreshed.detail_json["epub_filename"] == build_local_book_cache_filename(record)
+    assert refreshed.detail_json["epub_filename"] == build_local_book_cache_filename(
+        record
+    )

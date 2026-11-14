@@ -2,6 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import inspect
+from sqlalchemy.orm.attributes import NO_VALUE
+
+from app.models.content.content_orm import SourceItem
+
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 PLAIN_TEXT_SOURCE_FORMAT = "plain_text"
@@ -15,7 +20,22 @@ def _clean_string(value: Any) -> str | None:
 
 
 def source_item_detail(item: Any) -> dict[str, Any]:
-    detail = getattr(item, "detail_json", None)
+    """Read present metadata without triggering a deferred content load.
+
+    Already-loaded/assigned detail is authoritative, even None: the generated
+    catalog can still describe the preceding write until flush. An unloaded ORM
+    payload uses only an already-present stored catalog. Summaries and finite
+    policy adapters have explicit metadata of their own.
+    """
+    if isinstance(item, SourceItem):
+        state = inspect(item)
+        detail = state.attrs.detail_json.loaded_value
+        if detail is NO_VALUE:
+            detail = state.attrs.catalog_metadata_json.loaded_value
+    else:
+        detail = getattr(item, "detail_json", NO_VALUE)
+        if detail is NO_VALUE:
+            detail = getattr(item, "catalog_metadata", None)
     return detail if isinstance(detail, dict) else {}
 
 

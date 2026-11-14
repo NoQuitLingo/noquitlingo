@@ -7,10 +7,10 @@ import pytest
 from sqlalchemy import select
 
 from app.config import settings
-from app.models.content.content_orm import SourceItem
 from app.models.content.content_publication_orm import ContentPublication
 from app.services.content.core.book_migration import BookMigration
 from app.services.content.core.book_migration_journal import BookMigrationJournal
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.index.managed_build_candidates import ManagedBuildCandidate
 from app.services.content.index.managed_build_policy import current_managed_build_policy
 from app.services.content.index.managed_rebuild_repository import (
@@ -95,7 +95,7 @@ async def _exercise(files, sessions, item_id, manifest, tmp_path, monkeypatch):
             await _read(files, cover_resources["cover"]["object_id"]) == expected_cover
         )
         async with sessions() as db:
-            item = await db.get(SourceItem, item_id)
+            item = await get_source_item_content(db, item_id)
             public_item_key = item.item_id
             publication = await db.scalar(
                 select(ContentPublication).where(

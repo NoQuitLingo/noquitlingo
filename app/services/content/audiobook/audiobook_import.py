@@ -44,6 +44,10 @@ from app.services.content.audiobook.delivery_manifest import (
     decode_delivery_manifest,
 )
 from app.services.content.core.content_publications import ContentPublicationError
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.core.library_entries import lock_imported_item
 from app.services.content.index.content_index_repository import upsert_source_item_unit
@@ -365,6 +369,9 @@ async def activate_managed_audiobook_index(
     """Activate with typed publication/current inclusion; never probe in this phase."""
     manifest = candidate.manifest
     item = await lock_imported_item(db, item_id)
+    # The refreshed publication lock deliberately returns metadata only. Load
+    # authoritative state here for the merge and retained-identity checks.
+    item = await get_source_item_content(db, item.id)
     detail = dict(item.detail_json or {})
     if (
         item.item_type != "audiobook_book"
@@ -376,7 +383,9 @@ async def activate_managed_audiobook_index(
         raise ContentPublicationError("content.revision_changed")
     existing = list(
         await db.scalars(
-            select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
+            select(SourceItemUnit)
+            .options(source_unit_content_options())
+            .where(SourceItemUnit.source_item_id == item.id)
         )
     )
     if isinstance(manifest, RetainedAudiobookManifest):

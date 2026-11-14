@@ -19,11 +19,15 @@ from app.services.content.core.reading_cache_projection import (
     reading_core_revision,
 )
 from app.services.content.plain_text_local_service import import_plain_text_content
+from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
+
+
+EPUB_SOURCE_ID = f"epub:book@u{EPUB_UNIT_MODEL_VERSION}:0"
 
 
 def _payload():
     return {
-        "id": "epub:book@u8:0",
+        "id": EPUB_SOURCE_ID,
         "source_type": "epub",
         "title": "A chapter",
         "full_text": "One. Two.",
@@ -38,7 +42,7 @@ def _payload():
             "resume_anchor": {"kind": "sentence", "index": 1},
             "job_status": "running",
             "access_token": "do-not-persist",
-            "toc": [{"title": "Chapter", "source_id": "epub:book@u8:0"}],
+            "toc": [{"title": "Chapter", "source_id": EPUB_SOURCE_ID}],
         },
         "study_highlights": ["private-learning"],
         "unclear_sentences": [],
@@ -237,9 +241,7 @@ async def test_epub_core_does_not_read_learning_state_and_conditional_read_keeps
     monkeypatch,
 ):
     _mock_epub(monkeypatch)
-    response = await router.get_reading_core(
-        "epub:book@u8:0", user_id="u1", db=object()
-    )
+    response = await router.get_reading_core(EPUB_SOURCE_ID, user_id="u1", db=object())
     assert response.status_code == 200
     assert json.loads(response.body)["core_revision"] == "a" * 64
     router.content_bundle_overlay_service.build_study_overlay_for_source.assert_not_awaited()
@@ -253,7 +255,7 @@ async def test_epub_core_does_not_read_learning_state_and_conditional_read_keeps
     router.source_subscription_service.resolve_user_accessible_epub_filename.return_value = None
     with pytest.raises(HTTPException) as error:
         await router.get_reading_core(
-            "epub:book@u8:0",
+            EPUB_SOURCE_ID,
             if_none_match=response.headers["etag"],
             user_id="u1",
             db=object(),
@@ -279,7 +281,7 @@ async def test_epub_live_state_does_not_turn_failed_reads_into_zero_progress(
     )
     with pytest.raises(HTTPException) as error:
         await router.get_reading_state(
-            "epub:book@u8:0", response=Response(), user_id="u1", db=object()
+            EPUB_SOURCE_ID, response=Response(), user_id="u1", db=object()
         )
     assert error.value.status_code == 503
     assert "private" not in str(error.value.detail)
@@ -302,7 +304,7 @@ async def test_live_state_rejects_artifact_activation_during_core_read(monkeypat
     ]
     with pytest.raises(HTTPException) as error:
         await router.get_reading_state(
-            "epub:book@u8:0", response=Response(), user_id="u1", db=object()
+            EPUB_SOURCE_ID, response=Response(), user_id="u1", db=object()
         )
     assert error.value.status_code == 409
     router.content_bundle_overlay_service.fetch_resume_overlay_metadata.assert_not_awaited()
@@ -343,7 +345,7 @@ async def test_reading_core_releases_pool_one_connection_before_artifact_work(
     async def read():
         async with factory() as db:
             return await router.get_reading_core(
-                "epub:book@u8:0", user_id="u1", db=db, session_factory=factory
+                EPUB_SOURCE_ID, user_id="u1", db=db, session_factory=factory
             )
 
     task = asyncio.create_task(read())

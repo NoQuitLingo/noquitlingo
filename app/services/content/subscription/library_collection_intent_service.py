@@ -217,6 +217,18 @@ class LibraryCollectionPreviewConflictError(LibraryCollectionIntentError):
 
 
 @dataclass(frozen=True, slots=True)
+class _CollectionBook:
+    """Only classification inputs; not a content-bearing SourceItem."""
+
+    id: int
+    item_id: str
+    item_type: str
+    title: str
+    summary: str | None
+    metadata: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
 class _BookContext:
     item_id: str
     title: str
@@ -288,8 +300,8 @@ def _metadata_labels(value: Any) -> tuple[str, ...]:
     )
 
 
-def _book_context(item: SourceItem) -> _BookContext:
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+def _book_context(item: _CollectionBook) -> _BookContext:
+    detail = item.metadata
     if item.item_type == "comic_book":
         metadata = detail.get("metadata")
         metadata = metadata if isinstance(metadata, dict) else {}
@@ -385,20 +397,81 @@ async def _load_visible_books(
     *,
     user_id: str,
     source: ContentSource,
-) -> list[SourceItem]:
+) -> list[_CollectionBook]:
+    # The catalog owns author/language/format/identity. Project only additional
+    # context keys for this shelf, never body, resource maps or nested diagnostics.
+    detail_keys = {
+        "reading": ("description", "language", "published_at"),
+        "audiobook": ("description", "narrator"),
+        "visual-reading": ("format",),
+    }[source.source_type]
+    comic_metadata_keys = (
+        (
+            "writers",
+            "summary",
+            "language",
+            "series",
+            "volume",
+            "number",
+            "genres",
+            "tags",
+        )
+        if source.source_type == "visual-reading"
+        else ()
+    )
     result = await db.execute(
-        select(SourceItem)
+        select(
+            SourceItem.id,
+            SourceItem.item_id,
+            SourceItem.item_type,
+            SourceItem.title,
+            SourceItem.summary,
+            SourceItem.catalog_metadata_json,
+            SourceItem.library_folder_key,
+            *(
+                SourceItem.detail_json[key].label(f"context__{key}")
+                for key in detail_keys
+            ),
+            *(
+                SourceItem.detail_json["metadata"][key].label(f"comic__{key}")
+                for key in comic_metadata_keys
+            ),
+        )
         .where(SourceItem.source_db_id == source.id)
         .where(active_library_entry_clause(user_id))
         .where(SourceItem.item_type == _COLLECTION_SOURCE_TYPES[source.source_id][1])
         .where(SourceItem.status == "active")
         .order_by(SourceItem.title.asc(), SourceItem.id.asc())
     )
-    return [
-        item
-        for item in result.scalars().all()
-        if _is_collection_book(item, source=source)
-    ]
+    books = []
+    for row in result.mappings():
+        catalog = row["catalog_metadata_json"]
+        catalog = catalog if isinstance(catalog, dict) else {}
+        admission_input = SimpleNamespace(
+            item_type=row["item_type"], catalog_metadata=catalog
+        )
+        if not _is_collection_book(admission_input, source=source):
+            continue
+        books.append(
+            _CollectionBook(
+                id=row["id"],
+                item_id=row["item_id"],
+                item_type=row["item_type"],
+                title=row["title"],
+                summary=row["summary"],
+                metadata={
+                    "author": catalog.get("author"),
+                    "lang": catalog.get("lang"),
+                    "source_format": catalog.get("source_format"),
+                    "library_folder_key": row["library_folder_key"],
+                    **{key: row[f"context__{key}"] for key in detail_keys},
+                    "metadata": {
+                        key: row[f"comic__{key}"] for key in comic_metadata_keys
+                    },
+                },
+            )
+        )
+    return books
 
 
 async def _load_visible_book_ids(
@@ -411,8 +484,8 @@ async def _load_visible_book_ids(
         select(
             SourceItem.item_id,
             SourceItem.item_type,
-            SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
-            SourceItem.detail_json["source_format"].as_string().label("source_format"),
+            SourceItem.catalog_metadata_json["local_book_id"].label("local_book_id"),
+            SourceItem.catalog_metadata_json["source_format"].label("source_format"),
         )
         .where(SourceItem.source_db_id == source.id)
         .where(active_library_entry_clause(user_id))
@@ -432,7 +505,7 @@ async def _load_visible_book_ids(
     return visible_item_ids
 
 
-def _contexts_for_books(items: list[SourceItem]) -> list[_BookContext]:
+def _contexts_for_books(items: list[_CollectionBook]) -> list[_BookContext]:
     return sorted(
         (_book_context(item) for item in items),
         key=lambda item: (item.item_id, item.title.casefold()),

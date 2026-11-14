@@ -27,9 +27,10 @@ from app.models.orm import (
     UserMasteredLexicalItem,
 )
 from app.services.content.core.content_publication_guard import lock_content_publication
-from app.services.content.core.cover_resource_service import (
-    build_payload_cover_url,
-    build_shelf_cover_resource,
+from app.services.content.core.source_item_reads import (
+    SourceItemSummary,
+    source_item_summary_columns,
+    source_item_summary_from_row,
 )
 from app.services.learning.lexical_item import canonicalize_lexical_item
 from app.services.learning.lexical_mastery_service import is_lexical_item_mastered
@@ -169,17 +170,27 @@ async def _finalize_write(db: AsyncSession, *, commit: bool) -> None:
         await db.flush()
 
 
+@dataclass(frozen=True, slots=True)
+class _ReadingUnit:
+    title: str
+    progress_total: int
+
+
 async def _reading_unit(
     db: AsyncSession,
     *,
     source_type: str,
     unit_source_id: str,
     lock_publication: bool = False,
-) -> tuple[SourceItemUnit, SourceItem] | None:
+) -> tuple[_ReadingUnit, SourceItemSummary] | None:
     if source_type not in _READING_SOURCE_TYPES:
         return None
     statement = (
-        select(SourceItemUnit, SourceItem)
+        select(
+            SourceItemUnit.title.label("unit_title"),
+            SourceItemUnit.progress_total.label("unit_progress_total"),
+            *source_item_summary_columns(),
+        )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .where(
             SourceItemUnit.source_id == unit_source_id,
@@ -194,17 +205,26 @@ async def _reading_unit(
             SourceItem.status == "active",
         )
     )
-    row = (await db.execute(statement)).one_or_none()
+    row = (await db.execute(statement)).mappings().one_or_none()
     if row is not None and lock_publication:
         # Publication and every live Review writer take the book fence before
         # Schedule/Session/Evidence locks. Re-read after waiting: an old unit may
         # have been retired while this request was acquiring the fence.
-        if await lock_content_publication(db, row[1].id) is None:
+        if await lock_content_publication(db, row["source_item__id"]) is None:
             return None
         row = (
-            await db.execute(statement.execution_options(populate_existing=True))
-        ).one_or_none()
-    return row
+            (await db.execute(statement.execution_options(populate_existing=True)))
+            .mappings()
+            .one_or_none()
+        )
+    if row is None:
+        return None
+    return (
+        _ReadingUnit(
+            title=row["unit_title"], progress_total=row["unit_progress_total"]
+        ),
+        source_item_summary_from_row(row),
+    )
 
 
 async def lock_reading_review_query_source(
@@ -237,9 +257,11 @@ async def _lock_item_publication(db: AsyncSession, item: ReadingReviewItem) -> N
         raise ReadingReviewSourceChangedError("Reading source changed; reopen Review")
 
 
-def _cover_metadata(source_item: SourceItem, *, sentence_total: int) -> dict[str, Any]:
+def _cover_metadata(
+    source_item: SourceItemSummary, *, sentence_total: int
+) -> dict[str, Any]:
     metadata: dict[str, Any] = {"total_sentences": max(0, sentence_total)}
-    cover = build_shelf_cover_resource(source_item, include_cover=True)
+    cover = source_item.cover
     if cover is not None:
         cover_payload = cover.model_dump(mode="json")
         thumbnail_url = str(cover_payload.get("thumbnail_url") or "").strip()
@@ -248,7 +270,7 @@ def _cover_metadata(source_item: SourceItem, *, sentence_total: int) -> dict[str
             metadata["thumbnail_url"] = thumbnail_url
         if image_url:
             metadata["image_url"] = image_url
-    cover_url = str(build_payload_cover_url(source_item) or "").strip()
+    cover_url = str(source_item.payload_cover_url or "").strip()
     if cover_url:
         metadata["cover_url"] = cover_url
     metadata["source_title"] = source_item.title
@@ -880,7 +902,7 @@ async def complete_reading_review_session(
 def _queue_view(
     item: ReadingReviewItem,
     schedule: ReviewSchedule,
-    source_item: SourceItem,
+    source_item: SourceItemSummary,
 ) -> ReadingQueueItem:
     metadata = dict(item.metadata_json or {})
     metadata.update(
@@ -918,7 +940,7 @@ async def get_due_reading_queue(
         select(
             ReadingReviewItem,
             ReviewSchedule,
-            SourceItem,
+            *source_item_summary_columns(),
         )
         .join(ReviewSchedule, ReviewSchedule.id == ReadingReviewItem.schedule_id)
         .join(
@@ -949,7 +971,7 @@ async def get_due_reading_queue(
         .order_by(ReviewSchedule.due_at, ReadingReviewItem.id)
         .limit(min(100, max(1, int(limit))))
     )
-    rows = list((await db.execute(due_statement)).all())
+    rows = (await db.execute(due_statement)).mappings().all()
     due_count = int(
         await db.scalar(
             select(func.count()).select_from(
@@ -960,8 +982,12 @@ async def get_due_reading_queue(
     )
     return (
         [
-            _queue_view(item, schedule, source_item)
-            for item, schedule, source_item in rows
+            _queue_view(
+                row[ReadingReviewItem],
+                row[ReviewSchedule],
+                source_item_summary_from_row(row),
+            )
+            for row in rows
         ],
         due_count,
         total_count,

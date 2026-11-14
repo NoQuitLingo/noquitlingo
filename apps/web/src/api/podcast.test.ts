@@ -173,15 +173,64 @@ describe("podcast API request dedupe", () => {
     const second = getEpisodesBatch([42, 43]);
 
     expect(mockedApiPost).toHaveBeenCalledTimes(1);
-    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/episodes/batch", {
-      episode_ids: [42, 43],
-    });
+    expect(mockedApiPost).toHaveBeenCalledWith(
+      "/api/podcast/episodes/batch",
+      { episode_ids: [42, 43] },
+      undefined,
+    );
 
     deferred.resolve(response);
     await expect(Promise.all([first, second])).resolves.toEqual([
       response,
       response,
     ]);
+  });
+
+  it("delegates large metadata collections to the shared chunked endpoint", async () => {
+    const ids = Array.from({ length: 201 }, (_, index) => index + 1);
+    mockedApiPost.mockImplementation(async (_path, payload) =>
+      (payload as { episode_ids: number[] }).episode_ids.map((id) => ({
+        episode: { id, title: `Episode ${id}` },
+        feed: { id: 7, title: "Shared feed" },
+      })),
+    );
+
+    const items = await getEpisodesBatch(ids);
+
+    expect(items.map((item) => item.episode.id)).toEqual(ids);
+    expect(items[200].episode.feed_title).toBe("Shared feed");
+    expect(
+      mockedApiPost.mock.calls.map(
+        (call) => (call[1] as { episode_ids: number[] }).episode_ids.length,
+      ),
+    ).toEqual([200, 1]);
+  });
+
+  it("forwards cancellation without joining or retiring a default batch flight", async () => {
+    const ordinary = createDeferred<unknown[]>();
+    const cancellable = createDeferred<unknown[]>();
+    mockedApiPost
+      .mockReturnValueOnce(ordinary.promise)
+      .mockReturnValueOnce(cancellable.promise);
+    const first = getEpisodesBatch([42]);
+    const controller = new AbortController();
+    const second = getEpisodesBatch([42], { signal: controller.signal });
+    const rejected = expect(second).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(mockedApiPost).toHaveBeenCalledTimes(2);
+    expect(mockedApiPost).toHaveBeenLastCalledWith(
+      "/api/podcast/episodes/batch",
+      { episode_ids: [42] },
+      { signal: controller.signal },
+    );
+
+    controller.abort();
+    cancellable.resolve([]);
+    await rejected;
+    const fresh = [{ episode: { id: 42, title: "Current" } }];
+    ordinary.resolve(fresh);
+    await expect(first).resolves.toEqual(fresh);
   });
 
   it("deduplicates concurrent transcription job batch fetches", async () => {

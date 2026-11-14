@@ -17,6 +17,10 @@ from app.models.content.source_subscription_schemas import (
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.content_catalog_service import count_article_words
+from app.services.content.core.content_payloads import (
+    source_item_content_options,
+    source_unit_content_options,
+)
 from app.services.content.subscription.source_subscription_service import (
     BUILTIN_LOCAL_PROVIDER,
     BUILTIN_READING_SOURCE_ID,
@@ -353,6 +357,7 @@ async def get_plain_text_bundle(
         raise HTTPException(status_code=400, detail="Invalid plain_text source_id")
     result = await db.execute(
         select(SourceItem, SourceItemUnit)
+        .options(source_item_content_options(), source_unit_content_options())
         .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)

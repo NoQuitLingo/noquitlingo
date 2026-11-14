@@ -10,9 +10,10 @@ from PIL import Image
 import pytest
 from sqlalchemy import select
 
-from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_orm import SourceItemUnit
 from app.models.content.content_upload_orm import ContentUploadAsset
 from app.services.content.comic import managed_comic_read
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.storage_materialization import DiskBudget
@@ -91,7 +92,7 @@ async def test_epub_image_and_original_cover_stream_with_small_ram_and_no_source
     async with sessions() as db:
         asset = await db.get(ContentUploadAsset, accepted.asset_id)
         assert asset.status == "ready", asset.status
-        item = await db.get(SourceItem, asset.source_item_id)
+        item = await get_source_item_content(db, asset.source_item_id)
         item_id, revision = item.id, item.active_epub_artifact_key
         queries = (
             {
@@ -187,7 +188,7 @@ async def test_comic_large_original_streams_after_ram_refusal_without_native_wor
     monkeypatch.setattr(comic_fixture, "comic_input", large_input)
     manifest, images, _ = await comic_fixture._publish(publications, tmp_path, kind)
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         item.detail_json = {**item.detail_json, "storage_mode": "managed"}
         source_id = await db.scalar(
             select(SourceItemUnit.source_id).where(

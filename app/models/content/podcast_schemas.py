@@ -8,6 +8,10 @@ from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 
 
+PODCAST_EPISODE_PAGE_LIMIT = 200
+PODCAST_EPISODE_BATCH_LIMIT = 200
+
+
 class PositionSyncRequest(BaseModel):
     position_seconds: float
     is_finished: bool = False
@@ -252,7 +256,7 @@ class PodcastCurrentListResponse(PodcastPlaybackContextResponse):
 
 
 class BatchEpisodesRequest(BaseModel):
-    episode_ids: List[int]
+    episode_ids: List[int] = Field(max_length=PODCAST_EPISODE_BATCH_LIMIT)
 
 
 class ListeningSessionStartV2Response(BaseModel):

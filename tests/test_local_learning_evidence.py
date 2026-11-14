@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -94,6 +94,28 @@ def command(snapshot, value, *, after=None, operation_id=None):
 
 async def replay(db, request):
     return await learning.replay_learning(db, user_id="a", request=request)
+
+
+@pytest.mark.asyncio
+async def test_study_preparation_reads_metadata_without_source_bodies(db, db_engine):
+    await source(db)
+    selected_columns = set()
+
+    def observe_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        selected_columns.update(column[0] for column in cursor.description or ())
+
+    event.listen(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    try:
+        snapshot = await learning.prepare_learning(
+            db, user_id="a", domain="study", target="plain_text:text:0"
+        )
+    finally:
+        event.remove(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    assert snapshot.content_revision == "revision-1"
+    assert snapshot.data["sentence_total"] == 3
+    assert {"detail_json", "detail_json_1", "resources_json"}.isdisjoint(
+        selected_columns
+    )
 
 
 @pytest.mark.asyncio

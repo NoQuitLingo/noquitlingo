@@ -8,17 +8,20 @@ import threading
 import pytest
 from sqlalchemy import select
 
-from app.models.content.content_orm import SourceItem
 from app.services.content.core.content_bundle_overlay_service import (
     project_lookup_source_ids,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.reader_sql_snapshot import ReaderSqlAdmissionError
 from app.services.content.reading import epub_lookup_aliases
 from app.services.content.reading.epub_alias_projection import (
     HasLookupAlias,
     LookupAliasControls,
 )
-from app.services.content.reading.epub_unit_migration import EPUB_UNIT_ALIAS_DETAIL_KEY
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_UNIT_ALIAS_DETAIL_KEY,
+    _EPUB_UNIT_ALIAS_MAX_HOPS,
+)
 from app.services.core.storage_read_cache import StorageReadCache
 from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_alias_projection import (
@@ -37,7 +40,7 @@ pytestmark = pytest.mark.integration
 
 async def replace_aliases(book, payload):
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {**item.detail_json, EPUB_UNIT_ALIAS_DETAIL_KEY: payload}
         await db.commit()
 
@@ -92,7 +95,8 @@ async def test_demand_paths_keep_anchors_cycles_unmapped_and_hop_policy(state_bo
     payload["aliases"]["blocked-start"] = {"segments": [segment("blocked-middle")]}
     payload["aliases"]["blocked-middle"] = {"segments": [segment(target)]}
     payload["unmapped_source_ids"].append("blocked-middle")
-    for count in (8, 9):
+    hop_limit = _EPUB_UNIT_ALIAS_MAX_HOPS
+    for count in (hop_limit, hop_limit + 1):
         for index in range(count):
             name = f"chain-{count}-{index}"
             destination = f"chain-{count}-{index + 1}" if index + 1 < count else target
@@ -110,11 +114,15 @@ async def test_demand_paths_keep_anchors_cycles_unmapped_and_hop_policy(state_bo
         "empty",
         "scalar",
         "blocked-start",
-        "chain-8-0",
-        "chain-9-0",
+        f"chain-{hop_limit}-0",
+        f"chain-{hop_limit + 1}-0",
     )
     await replace_aliases(book, payload)
-    expected = project_lookup_source_ids(((payload,),), target).intersection(candidates)
+    expected = {"old", "ordered", f"chain-{hop_limit}-0"}
+    assert (
+        project_lookup_source_ids(((payload,),), target).intersection(candidates)
+        == expected
+    )
     async with AsyncExitStack() as owners:
         direct, matching = await epub_lookup_aliases._resolve_batch(
             book.files,
@@ -125,7 +133,7 @@ async def test_demand_paths_keep_anchors_cycles_unmapped_and_hop_policy(state_bo
             owners=owners,
         )
         assert direct == {target}
-        assert matching == expected == {"old", "ordered", "chain-8-0"}
+        assert matching == expected
         assert book.files.read_cache.used_bytes > 0
     assert book.files.read_cache.used_bytes == 0
     assert_released(book)

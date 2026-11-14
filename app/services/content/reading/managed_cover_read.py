@@ -2,6 +2,7 @@
 
 from app.models.content.content_publication_schemas import WholeObjectDelivery
 from app.services.content.core.local_retention import retain_response
+from app.services.content.reading.instance_library_access import source_item_detail
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     resolve_content_resource,
@@ -17,7 +18,7 @@ from app.services.core.managed_files import ManagedFiles
 async def resolve_book_cover(db, *, user_id, item, path, revision=None):
     if path not in {"cover", "cover-thumb", "cover-large"}:
         raise epub_error("content.resource.unavailable", 404)
-    kind = "pdf" if (item.detail_json or {}).get("source_format") == "pdf" else "epub"
+    kind = "pdf" if source_item_detail(item).get("source_format") == "pdf" else "epub"
     expected = item.checksum if kind == "pdf" else item.active_epub_artifact_key
     if not expected:
         raise epub_error()

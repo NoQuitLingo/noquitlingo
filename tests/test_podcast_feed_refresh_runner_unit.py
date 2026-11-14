@@ -17,6 +17,7 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
+from app.services.content.podcast.episode_reads import episode_content_options
 from app.services.content.podcast.podcast_feed_fetch import (
     FeedFetchError,
     FetchedFeedDocument,
@@ -275,7 +276,9 @@ async def test_refresh_queries_only_incoming_guids_and_preserves_large_columns(
     async with base_factory() as db:
         existing = (
             await db.execute(
-                select(PodcastEpisode).where(
+                select(PodcastEpisode)
+                .options(episode_content_options())
+                .where(
                     PodcastEpisode.feed_id == feed_id,
                     PodcastEpisode.guid == "guid-1",
                 )

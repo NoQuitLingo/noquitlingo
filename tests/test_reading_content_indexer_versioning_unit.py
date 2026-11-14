@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 
 import pytest
+from app.services.content.core.content_payloads import (
+    source_unit_content_options,
+)
 from sqlalchemy import select
 
 from app.models.orm import (
@@ -330,7 +333,9 @@ async def test_successful_rebuild_removes_legacy_per_unit_parse_report(
 
     stats = await index_reading_content(db_session, generation=1)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert stats["indexed_items"] == 1
     assert item.active_epub_artifact_key == "a" * 64
     assert "epub_parse_report" not in item.detail_json
@@ -366,7 +371,9 @@ async def test_index_reading_content_skips_current_indexed_item_on_rerun(
     await db_session.flush()
     second_stats = await index_reading_content(db_session, generation=2)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert calls == ["remote-book.epub"]
     assert second_stats["skipped"] == 1
     assert second_stats["indexed_units"] == 0
@@ -411,7 +418,9 @@ async def test_index_reading_content_reindexes_indexed_epub_missing_word_count(
 
     stats = await index_reading_content(db_session, generation=2)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert calls == ["remote-book.epub"]
     assert stats["indexed_units"] == 1
     assert unit is not None
@@ -605,7 +614,9 @@ async def test_index_reading_content_rebuilds_stale_word_count_version(
 
     await index_reading_content(db_session, generation=5)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert calls == ["remote-book.epub"]
     assert unit.word_count == 700
     assert item.active_epub_artifact_key == "a" * 64
@@ -708,7 +719,9 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
     assert candidate["error"] == "boom"
     assert candidate["updated_at"]
     assert item.active_epub_artifact_key == old_artifact_key
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert unit is not None
     assert unit.status == "active"
     assert unit.detail_json["artifact_key"] == old_artifact_key

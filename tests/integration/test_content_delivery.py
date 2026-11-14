@@ -59,6 +59,7 @@ from app.models.core.managed_storage_orm import (
 )
 from app.services.content.core.content_delivery import ContentDelivery, DeliveryActor
 from app.services.content.core.content_delivery_security import DeliverySecurityError
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -710,7 +711,7 @@ async def test_accounts_select_independently_share_cache_identity_and_withdraw_i
         ("inactive-source", 404),
         ("unmanaged", 404),
         ("inactive-account", 401),
-        ("deleted-account", 401),
+        ("deleted-account", 403),
         ("token-epoch", 401),
         ("foreign", 404),
         ("wrong-revision", 409),
@@ -730,7 +731,7 @@ async def test_live_admission_precedes_get_head_and_conditional_results(
     url = result["server"]["url"]
     request = {"version": 1, "selection": selection(book)}
     async with rt.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         user = await db.get(User, rt.users[0].id)
         if change == "stale-index":
             item.checksum = "sha256:" + "f" * 64

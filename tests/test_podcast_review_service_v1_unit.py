@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -26,6 +26,7 @@ from app.services.learning.podcast_review_service import (
     build_plan,
     confirm_plan,
     get_inventory,
+    get_episode_for_review,
     start_session,
 )
 
@@ -62,6 +63,29 @@ async def _episode(db_session) -> PodcastEpisode:
     db_session.add(episode)
     await db_session.flush()
     return episode
+
+
+@pytest.mark.asyncio
+async def test_review_reader_hydrates_a_cached_metadata_only_episode(db_session):
+    seeded = await _episode(db_session)
+    episode_id = seeded.id
+    db_session.expunge_all()
+    metadata = await db_session.get(PodcastEpisode, episode_id)
+    assert "transcript_segments" in inspect(metadata).unloaded
+
+    episode = await get_episode_for_review(db_session, episode_id=episode_id)
+    assert episode is metadata
+    assert len(episode.transcript_segments) == 30
+    assert episode.transcript_segments[0] == {
+        "index": 0,
+        "start_time": 0.0,
+        "end_time": 3.5,
+        "text": "Sentence 0.",
+    }
+    episode.transcript_segments = []
+    await db_session.flush()
+    with pytest.raises(PodcastReviewConflictError):
+        await get_episode_for_review(db_session, episode_id=episode_id)
 
 
 async def _confirm(db_session, *, user_id: str, plan, coverage: int):

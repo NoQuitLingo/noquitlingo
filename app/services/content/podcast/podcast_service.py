@@ -27,6 +27,10 @@ from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
     PodcastListeningSession,
 )
+from app.services.content.podcast.episode_reads import (
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.content.podcast.podcast_upstream import (
     BROWSER_USER_AGENT,
     normalize_podcast_audio_url,
@@ -421,7 +425,8 @@ class PodcastService:
             return []
 
         stmt = (
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
             .outerjoin(
                 PodcastEpisodeProgress,
@@ -434,10 +439,13 @@ class PodcastService:
         )
 
         result = await db.execute(stmt)
-        rows = result.all()
+        rows = result.mappings()
 
         episodes = []
-        for episode, feed, progress in rows:
+        for row in rows:
+            episode = episode_summary_from_row(row)
+            feed = row["PodcastFeed"]
+            progress = row["PodcastEpisodeProgress"]
             progress_fields = build_episode_progress_fields(episode, progress)
             ep_dict = {
                 "episode": {

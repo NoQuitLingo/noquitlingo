@@ -216,6 +216,7 @@ async def test_epub_continue_orders_by_user_activity_not_maintenance_time(
 @pytest.mark.asyncio
 async def test_epub_completed_chapter_projects_atomic_handoff_to_next_unread(
     db_session,
+    db_engine,
 ):
     user_id = "epub_next_chapter_handoff"
     current_source_id = "epub:handoff-book:0"
@@ -268,7 +269,19 @@ async def test_epub_completed_chapter_projects_atomic_handoff_to_next_unread(
     )
     await db_session.commit()
 
-    items = await continue_items_service.build_continue_items(db_session, user_id)
+    selected_columns = set()
+
+    def observe_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        selected_columns.update(column[0] for column in cursor.description or ())
+
+    event.listen(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    try:
+        items = await continue_items_service.build_continue_items(db_session, user_id)
+    finally:
+        event.remove(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    assert {"detail_json", "detail_json_1", "resources_json"}.isdisjoint(
+        selected_columns
+    )
 
     assert items == [
         {
@@ -1192,7 +1205,9 @@ async def test_podcast_continue_fallback_uses_bounded_joined_candidate_query(
 
 
 @pytest.mark.asyncio
-async def test_podcast_continue_includes_playlist_context_and_next_episode(db_session):
+async def test_podcast_continue_includes_playlist_context_and_next_episode(
+    db_session, db_engine
+):
     feed = PodcastFeed(
         rss_url="https://example.com/queue-continue.xml",
         title="Queue Continue Feed",
@@ -1261,7 +1276,17 @@ async def test_podcast_continue_includes_playlist_context_and_next_episode(db_se
     )
     await db_session.commit()
 
-    item = await _build_podcast_continue_item(db_session, "u1")
+    selected_columns = set()
+
+    def observe_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        selected_columns.update(column[0] for column in cursor.description or ())
+
+    event.listen(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    try:
+        item = await _build_podcast_continue_item(db_session, "u1")
+    finally:
+        event.remove(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    assert {"transcript_text", "transcript_segments"}.isdisjoint(selected_columns)
 
     assert item is not None
     assert item["playback_mode"] == "playlist"

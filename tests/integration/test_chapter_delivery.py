@@ -27,6 +27,7 @@ from app.models.content.content_orm import SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublicationResource
 from app.services.content.core.bundle_projection import build_core_bundle_payload
 from app.services.content.core.content_delivery import ContentDelivery, DeliveryActor
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     activate_content_publication,
     withdraw_content_entry,
@@ -36,6 +37,9 @@ from app.services.content.core.reading_cache_projection import project_reading_c
 from app.services.content.reading.epub_import_builder import (
     PACK_NAME,
     build_epub_import_candidate,
+)
+from app.services.content.reading.epub_unit_migration import (
+    build_epub_unit_alias_payload,
 )
 from app.services.content.reading.managed_epub_read import resolve_managed_epub_read
 from app.services.content_providers.epub.artifact_codec import artifact_from_envelope
@@ -532,6 +536,34 @@ async def test_alias_echo_sentence_variant_and_filename_are_bound_without_retarg
     book, rt = chapter_book, chapter_book.rt
     canonical = await negotiate(book)
     alias = build_epub_source_id(book.reference, 0)
+    async with rt.sessions() as db:
+        target = (
+            (
+                await db.execute(
+                    select(
+                        SourceItemUnit.source_id,
+                        SourceItemUnit.unit_index,
+                        SourceItemUnit.title,
+                        SourceItemUnit.progress_unit,
+                        SourceItemUnit.progress_total,
+                        SourceItemUnit.detail_json,
+                    ).where(
+                        SourceItemUnit.source_item_id == book.item_id,
+                        SourceItemUnit.source_id == book.source_ids[0],
+                    )
+                )
+            )
+            .mappings()
+            .one()
+        )
+        item = await get_source_item_content(db, book.item_id)
+        item.detail_json = {
+            **item.detail_json,
+            "epub_unit_aliases": build_epub_unit_alias_payload(
+                [{**target, "source_id": alias}], [target]
+            ),
+        }
+        await db.commit()
     aliased = await negotiate(book, requested=alias)
     plain = await negotiate(book, requested=alias, include=False)
     assert len({value["binding"] for value in (canonical, aliased, plain)}) == 3
@@ -542,7 +574,7 @@ async def test_alias_echo_sentence_variant_and_filename_are_bound_without_retarg
     ).authority.model_dump()
     # The original alias need no longer resolve: the issued canonical target is immutable.
     async with rt.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.item_id = "changed-alias"
         item.detail_json = {**item.detail_json, "local_book_id": "changed-alias"}
         await db.commit()
@@ -550,7 +582,7 @@ async def test_alias_echo_sentence_variant_and_filename_are_bound_without_retarg
     assert response.status_code == 200, response.text
     assert response.json() == {**book.expected[0, True], "requested_source_id": alias}
     async with rt.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {
             **item.detail_json,
             "filename": "renamed.epub",

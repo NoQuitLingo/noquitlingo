@@ -16,6 +16,10 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrBadRequest,
@@ -430,9 +434,12 @@ async def test_content_ocr_pdf_results_are_isolated_by_document_revision(
             select(SourceItem).where(SourceItem.item_id == "pdf-id")
         )
     ).scalar_one()
+    item = await get_source_item_content(db_session, item.id)
     unit = (
         await db_session.execute(
-            select(SourceItemUnit).where(SourceItemUnit.source_id == "pdf:pdf-id:0")
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_id == "pdf:pdf-id:0")
+            .options(source_unit_content_options())
         )
     ).scalar_one()
     item.checksum = PDF_REVISION_B

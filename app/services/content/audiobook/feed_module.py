@@ -59,6 +59,16 @@ from app.services.content.audiobook.audiobook_identity import (
     build_audiobook_source_id,
     new_audiobook_track_id,
 )
+from app.services.content.audiobook.metadata_reads import (
+    RssBookMetadata,
+    RssChapterMetadata,
+    rss_book_columns,
+    rss_book_from_row,
+    rss_chapter_columns,
+    rss_chapter_from_row,
+    rss_detail_value,
+)
+from app.services.content.core.content_payloads import source_unit_content_options
 from app.services.content.podcast.podcast_feed_fetch import (
     BoundedPodcastFeedFetcher,
     FetchedFeedDocument,
@@ -293,7 +303,8 @@ class AudiobookFeedModule:
             )
             rows = (
                 await db.execute(
-                    select(AudiobookFeed, SourceItem)
+                    select(*rss_book_columns())
+                    .select_from(AudiobookFeed)
                     .join(
                         AudiobookSubscription,
                         AudiobookSubscription.feed_id == AudiobookFeed.id,
@@ -306,17 +317,18 @@ class AudiobookFeedModule:
                     .limit(limit)
                     .offset(offset)
                 )
-            ).all()
+            ).mappings()
+            items = [rss_book_from_row(row) for row in rows]
             from app.services.content.audiobook.rss_transcripts import (
                 rss_transcript_ready_items,
             )
 
             ready_items = await rss_transcript_ready_items(
-                db, user_id=user_id, items=[item for _feed, item in rows]
+                db, user_id=user_id, items=items
             )
         return [
-            self._library_item(feed, item, has_subtitles=item.id in ready_items)
-            for feed, item in rows
+            self._library_item(item, has_subtitles=item.id in ready_items)
+            for item in items
         ], total
 
     async def get_book_for_user(
@@ -324,34 +336,36 @@ class AudiobookFeedModule:
     ) -> AudiobookBookResponse:
         async with open_async_session(self._session_factory) as db:
             row = (
-                await db.execute(
-                    select(AudiobookFeed, SourceItem)
-                    .join(SourceItem, SourceItem.id == AudiobookFeed.source_item_id)
-                    .join(
-                        AudiobookSubscription,
-                        AudiobookSubscription.feed_id == AudiobookFeed.id,
-                    )
-                    .where(
-                        AudiobookSubscription.user_id == user_id,
-                        SourceItem.item_id == book_id,
-                        SourceItem.status == "active",
+                (
+                    await db.execute(
+                        select(*rss_book_columns())
+                        .select_from(AudiobookFeed)
+                        .join(SourceItem, SourceItem.id == AudiobookFeed.source_item_id)
+                        .join(
+                            AudiobookSubscription,
+                            AudiobookSubscription.feed_id == AudiobookFeed.id,
+                        )
+                        .where(
+                            AudiobookSubscription.user_id == user_id,
+                            SourceItem.item_id == book_id,
+                            SourceItem.status == "active",
+                        )
                     )
                 )
-            ).one_or_none()
+                .mappings()
+                .one_or_none()
+            )
             if row is None:
                 raise AudiobookFeedModuleError(
                     "audiobook_not_found", "Audiobook not found.", status_code=404
                 )
-            feed, source_item = row
-            units = list(
-                (
-                    await db.scalars(
-                        select(SourceItemUnit).where(
-                            SourceItemUnit.source_item_id == source_item.id
-                        )
-                    )
-                ).all()
+            source_item = rss_book_from_row(row)
+            unit_rows = await db.execute(
+                select(*rss_chapter_columns()).where(
+                    SourceItemUnit.source_item_id == source_item.id
+                )
             )
+            units = [rss_chapter_from_row(row) for row in unit_rows.mappings()]
             from app.services.content.audiobook.rss_transcripts import (
                 rss_transcript_statuses,
             )
@@ -359,14 +373,9 @@ class AudiobookFeedModule:
             statuses = await rss_transcript_statuses(
                 db, user_id=user_id, items=[source_item], units=units
             )
-        units.sort(
-            key=lambda unit: (
-                int((unit.detail_json or {}).get("display_order", unit.unit_index)),
-                unit.unit_index,
-            )
-        )
+        units.sort(key=lambda unit: (int(unit.display_order), unit.unit_index))
         item = self._library_item(
-            feed, source_item, has_subtitles="ready" in statuses.values()
+            source_item, has_subtitles="ready" in statuses.values()
         )
         return AudiobookBookResponse(
             **item.model_dump(),
@@ -441,27 +450,30 @@ class AudiobookFeedModule:
         self, *, user_id: str, book_id: str
     ) -> str | None:
         async with open_async_session(self._session_factory) as db:
-            source_item = await db.scalar(
-                select(SourceItem)
-                .join(
-                    AudiobookFeed,
-                    AudiobookFeed.source_item_id == SourceItem.id,
+            row = (
+                await db.execute(
+                    select(rss_detail_value(SourceItem.detail_json, "cover_url"))
+                    .select_from(SourceItem)
+                    .join(
+                        AudiobookFeed,
+                        AudiobookFeed.source_item_id == SourceItem.id,
+                    )
+                    .join(
+                        AudiobookSubscription,
+                        AudiobookSubscription.feed_id == AudiobookFeed.id,
+                    )
+                    .where(
+                        AudiobookSubscription.user_id == user_id,
+                        SourceItem.item_id == book_id,
+                        SourceItem.status == "active",
+                    )
                 )
-                .join(
-                    AudiobookSubscription,
-                    AudiobookSubscription.feed_id == AudiobookFeed.id,
-                )
-                .where(
-                    AudiobookSubscription.user_id == user_id,
-                    SourceItem.item_id == book_id,
-                    SourceItem.status == "active",
-                )
-            )
-            if source_item is None:
+            ).one_or_none()
+            if row is None:
                 raise AudiobookFeedModuleError(
                     "audiobook_not_found", "Audiobook not found.", status_code=404
                 )
-            value = (source_item.detail_json or {}).get("cover_url")
+            value = row[0]
             return value if isinstance(value, str) and value else None
 
     async def refresh(
@@ -811,6 +823,10 @@ class AudiobookFeedModule:
             (
                 await db.scalars(
                     select(SourceItemUnit)
+                    # This writer merges prior identity/conversion evidence.
+                    # Load it explicitly in the locked populate_existing read;
+                    # a metadata-only reload would expire cached detail bodies.
+                    .options(source_unit_content_options())
                     .where(SourceItemUnit.source_item_id == source_item.id)
                     .with_for_update()
                     .execution_options(populate_existing=True)
@@ -1101,44 +1117,42 @@ class AudiobookFeedModule:
         )
 
     def _library_item(
-        self, feed: AudiobookFeed, source_item: SourceItem, *, has_subtitles=False
+        self, source_item: RssBookMetadata, *, has_subtitles=False
     ) -> AudiobookLibraryItem:
-        detail = source_item.detail_json or {}
         return AudiobookLibraryItem(
-            id=source_item.item_id,
+            id=source_item.book_id,
             title=source_item.title,
-            author=detail.get("author"),
-            publisher=detail.get("publisher"),
+            author=source_item.author,
+            publisher=source_item.publisher,
             description=source_item.summary,
-            language=detail.get("language"),
-            cover_image_url=f"/api/content/audiobook/books/{source_item.item_id}/cover",
-            track_count=int(detail.get("track_count") or 0),
+            language=source_item.language,
+            cover_image_url=f"/api/content/audiobook/books/{source_item.book_id}/cover",
+            track_count=int(source_item.track_count or 0),
             has_subtitles=has_subtitles,
             transcript_status="partial" if has_subtitles else "none",
-            canonical_id=source_item.item_id,
+            canonical_id=source_item.book_id,
             managed=True,
             subscribed=True,
-            provenance_label=detail.get("provenance_label"),
-            feed_id=feed.id,
+            provenance_label=source_item.provenance_label,
+            feed_id=source_item.feed_id,
             source_kind="rss",
         )
 
     def _chapter(
-        self, unit: SourceItemUnit, *, transcript_status="missing"
+        self, unit: RssChapterMetadata, *, transcript_status="missing"
     ) -> AudiobookChapter:
-        detail = unit.detail_json or {}
-        duration = detail.get("duration_seconds")
+        duration = unit.duration_seconds
         return AudiobookChapter(
-            track_id=str(detail.get("track_id")),
+            track_id=str(unit.track_id),
             track_index=unit.unit_index,
-            display_order=int(detail.get("display_order", unit.unit_index)),
+            display_order=int(unit.display_order),
             title=unit.title,
             duration_seconds=int(duration) if duration is not None else None,
-            file_size_bytes=detail.get("file_size_bytes"),
-            mime_type=detail.get("mime_type"),
+            file_size_bytes=unit.file_size_bytes,
+            mime_type=unit.mime_type,
             availability="removed" if unit.status == "inactive" else "available",
             transcript_status=transcript_status,
-            media_revision=detail.get("media_revision"),
+            media_revision=unit.media_revision,
         )
 
     @staticmethod

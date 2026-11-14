@@ -11,7 +11,8 @@ from sqlalchemy import select
 from app.api.deps.auth import get_current_user_id
 from app.api.routers.content_interfaces.content_index import router
 from app.config import settings
-from app.models.content.content_orm import ContentIndexState, SourceItem
+from app.models.content.content_orm import ContentIndexState
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import resolve_content_resource
 from app.services.content.index.content_index_service import ContentIndexService
 from app.services.content.index.managed_rebuild import ManagedRebuilds
@@ -61,7 +62,7 @@ async def test_public_refresh_does_not_rebuild_but_internal_maintenance_still_ru
             assert response.json()["results"] == {"reading": {"status": "completed"}}
             assert not native_reads and provider.calls == before
             async with sessions() as db:
-                item = await db.get(SourceItem, ids[1])
+                item = await get_source_item_content(db, ids[1])
                 item.detail_json = {
                     **item.detail_json,
                     "managed_build_policy": "0" * 64,

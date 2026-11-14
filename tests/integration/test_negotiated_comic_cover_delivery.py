@@ -12,6 +12,10 @@ from sqlalchemy import delete, select
 
 from app.models.content.content_orm import SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublicationUnit
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -59,7 +63,7 @@ async def comic_cover(delivery, tmp_path):
         )
         manifest, spec = candidate.manifest, candidate.spec
     async with rt.sessions() as db:
-        item = await db.get(SourceItem, item.id)
+        item = await get_source_item_content(db, item.id)
         item.detail_json = {**item.detail_json, "storage_mode": "managed"}
         await db.commit()
         cover = build_shelf_cover_resource(item, include_cover=True)
@@ -165,9 +169,11 @@ async def test_comic_cover_rechecks_live_single_unit_before_bytes_or_conditional
     rt.provider.calls.clear()
     rt.provider.signings.clear()
     async with rt.sessions() as db:
-        item = await db.get(SourceItem, comic.item_id)
+        item = await get_source_item_content(db, comic.item_id)
         unit = await db.scalar(
-            select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == item.id)
+            .options(source_unit_content_options())
         )
         if change == "foreign":
             headers = user_headers(rt.users[2])

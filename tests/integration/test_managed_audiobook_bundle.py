@@ -27,6 +27,7 @@ from app.services.content.audiobook.normalized_transcripts import (
 from app.services.content.audiobook.transcript_document import (
     prepare_transcript_document,
 )
+from app.services.content.core.content_payloads import source_unit_content_options
 from app.services.content.core.library_entries import include_verified_item
 from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
@@ -210,7 +211,9 @@ async def test_managed_incomplete_transcript_never_falls_back(
         opens = guard_reads(audio, monkeypatch)
         async with audio.sessions() as db:
             unit = await db.scalar(
-                select(SourceItemUnit).where(SourceItemUnit.unit_index == 0)
+                select(SourceItemUnit)
+                .where(SourceItemUnit.unit_index == 0)
+                .options(source_unit_content_options())
             )
             if corruption == "document":
                 document = await db.scalar(select(AudiobookTranscriptDocument))

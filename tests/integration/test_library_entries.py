@@ -16,6 +16,7 @@ from sqlalchemy.orm import aliased
 from app.core.datetime_utils import utc_now
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
 from app.models.content.library_entry_orm import LibraryEntry
+from app.services.content.core.content_payloads import source_item_content_options
 from app.services.content.core.library_entries import (
     LibraryEntryError,
     active_library_entry_clause,
@@ -286,7 +287,9 @@ async def test_inventory_columns_follow_orm_core_and_raw_metadata_writes(
 
 
 @pytest.mark.asyncio
-async def test_titles_and_historical_aliases_recheck_membership(library_database):
+async def test_exact_titles_recheck_membership_without_historical_id_guessing(
+    library_database,
+):
     from app.services.content.subscription.source_title_service import (
         build_source_title_info_map,
     )
@@ -313,8 +316,8 @@ async def test_titles_and_historical_aliases_recheck_membership(library_database
             db, user_id="alice", source_keys={direct, historical}
         )
         assert titles[direct].chapter_title == "Chapter"
-        assert titles[historical].source_title == "Book 0"
-        assert titles[historical].chapter_title is None
+        assert titles[direct].source_title == "Book 0"
+        assert historical not in titles
         await remove_library_entry(db, user_id="alice", item_id=item_id)
         await db.commit()
     async with sessions() as db:
@@ -427,7 +430,9 @@ async def test_shelf_projections_and_each_cache_owner_recheck_durable_membership
         source.source_id = f"builtin:{source_type}:local"
         source.source_type = source_type
         source.detail_json = {"provider": "builtin_local"}
-        for item in await db.scalars(select(SourceItem)):
+        for item in await db.scalars(
+            select(SourceItem).options(source_item_content_options())
+        ):
             item.item_type = item_type
             item.detail_json = {
                 **item.detail_json,
@@ -496,8 +501,7 @@ async def test_shelf_projections_and_each_cache_owner_recheck_durable_membership
             ) == {"stable-0": None}
     finally:
         event.remove(SourceItem, "load", on_load)
-    assert loaded and set(loaded) == {own}  # Never hydrate another user's metadata.
-    assert foreign not in loaded and unassigned not in loaded
+    assert loaded == []  # All shelf/AI reads return metadata, never ORM payloads.
     async with sessions() as db:
         await remove_library_entry(db, user_id="alice", item_id=own)
         await db.commit()
@@ -520,7 +524,7 @@ async def test_shelf_projections_and_each_cache_owner_recheck_durable_membership
 async def test_continue_checks_membership_before_projection_and_cross_worker_cache(
     library_database, monkeypatch, kind, cache_state
 ):
-    from sqlalchemy import event
+    from sqlalchemy import event, inspect
     from app.api.routers.content_interfaces import content_continue as route
     from app.models.orm import ContentProgress, ContentProgressCursor
     from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
@@ -639,6 +643,7 @@ async def test_continue_checks_membership_before_projection_and_cross_worker_cac
     loaded = []
 
     def on_load(item, context):
+        assert {"detail_json", "resources_json"} <= inspect(item).unloaded
         loaded.append(item.id)
 
     event.listen(SourceItem, "load", on_load)
@@ -651,7 +656,8 @@ async def test_continue_checks_membership_before_projection_and_cross_worker_cac
                     assert [item["title"] for item in response["items"]] == ["Book 0"]
     finally:
         event.remove(SourceItem, "load", on_load)
-    assert loaded and set(loaded) == {own}
+    # Finite scalar projections need not instantiate any SourceItem entities.
+    assert set(loaded) <= {own}
     assert foreign not in loaded and unassigned not in loaded
     async with sessions() as db:
         await remove_library_entry(db, user_id="alice", item_id=own)

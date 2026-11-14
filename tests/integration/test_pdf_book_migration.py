@@ -20,6 +20,10 @@ from app.services.content.core.book_migration import (
     BookMigrationManifest,
 )
 from app.services.content.core.book_migration_journal import BookMigrationJournal
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.library_entries import include_verified_item
 from app.services.core.managed_storage import fingerprint
 from app.services.core.storage_materialization import DiskBudget
@@ -257,7 +261,7 @@ async def test_pdf_unready_index_refuses_dry_run(
 ):
     files, sessions, item_id, _, _, _ = pdf_book
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         item.detail_json = {**item.detail_json, "index_status": index_status}
         await db.commit()
     before = await preserved_rows(sessions, item_id)
@@ -279,12 +283,14 @@ async def test_pdf_page_count_mismatch_refuses_before_any_put(
 ):
     files, sessions, item_id, _, _, _ = pdf_book
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         item.detail_json = {**item.detail_json, "page_count": 4}
         unit = await db.scalar(
-            select(SourceItemUnit).where(
+            select(SourceItemUnit)
+            .where(
                 SourceItemUnit.source_item_id == item_id, SourceItemUnit.unit_index == 0
             )
+            .options(source_unit_content_options())
         )
         unit.progress_total = 4
         unit.detail_json = {**unit.detail_json, "page_count": 4}

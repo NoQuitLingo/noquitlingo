@@ -22,8 +22,12 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.models.content.audiobook_transcript_orm import AudiobookTranscriptSelection
-from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_orm import SourceItemUnit
 from app.models.core.managed_storage_orm import ManagedObjectPublication
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.content_publications import resolve_content_resource
 from app.services.content.index import managed_rebuild_preparation as rebuild
 from app.services.content.reading.epub_import_publication import publish_epub_candidate
@@ -67,12 +71,13 @@ def _assert_drained(files):
 
 async def _state(sessions, item_id):
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         units = list(
             await db.scalars(
                 select(SourceItemUnit)
                 .where(SourceItemUnit.source_item_id == item_id)
                 .order_by(SourceItemUnit.unit_index)
+                .options(source_unit_content_options())
             )
         )
         return (
@@ -158,7 +163,7 @@ async def _seed(publications, tmp_path, kind):
             else manifest.title
         )
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         if kind == "converted":
             item.checksum = "sha256:" + fingerprint(accepted).sha256
             item.detail_json = {
@@ -195,10 +200,12 @@ async def _seed(publications, tmp_path, kind):
         )
         if spec.kind == "audiobook":
             unit = await db.scalar(
-                select(SourceItemUnit).where(
+                select(SourceItemUnit)
+                .where(
                     SourceItemUnit.source_item_id == item.id,
                     SourceItemUnit.unit_index == 0,
                 )
+                .options(source_unit_content_options())
             )
             publication = unit.detail_json["imported_transcript_publication_id"]
             assert publication

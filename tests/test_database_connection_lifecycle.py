@@ -114,7 +114,7 @@ async def test_authenticated_slow_work_releases_pool_connection(
         auth_deps,
         "verify_token",
         lambda *_args, **_kwargs: SimpleNamespace(
-            user_id=1, token_version=0, expires_at=None
+            user_id=1, token_version=0, expires_at=None, session_id=None
         ),
     )
 

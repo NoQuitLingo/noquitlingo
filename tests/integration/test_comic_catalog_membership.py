@@ -313,15 +313,15 @@ async def test_unadmitted_history_is_filtered_before_hydration(comic_database):
         sentence_item.status = "inactive"
         _progress(db, sentence_unit.source_id, anchor_kind="sentence")
         await db.commit()
-        expected_loads = {
-            (SourceItem, (visible.id,)),
-            (ContentProgress, (visible_progress.id,)),
-        }
+        visible_item_load = (SourceItem, (visible.id,))
+        expected_progress_load = (ContentProgress, (visible_progress.id,))
     history = await _history(sessions)
     loaded = []
     statements = []
 
     def record_load(_session, instance):
+        if isinstance(instance, SourceItem):
+            assert {"detail_json", "resources_json"} <= inspect(instance).unloaded
         loaded.append((type(instance), inspect(instance).identity))
 
     def record_sql(_conn, _cursor, statement, _params, _context, _many):
@@ -339,7 +339,9 @@ async def test_unadmitted_history_is_filtered_before_hydration(comic_database):
         event.remove(engine.sync_engine, "before_cursor_execute", record_sql)
     assert [row["id"] for row in catalog] == ["visible"]
     assert catalog[0]["progress"]["anchor"] == {"kind": "page", "index": 2}
-    assert set(loaded) == expected_loads
+    # Scalar catalog projections need not hydrate an Item entity. If one is
+    # loaded, only the admitted item is allowed, with its payload still deferred.
+    assert set(loaded) - {visible_item_load} == {expected_progress_load}
     # The history read is a semijoin, not hydration of all index metadata or
     # account progress followed by Python filtering. Check actual executed SQL.
     assert len(statements) == 2

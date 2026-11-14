@@ -466,9 +466,13 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
             self.name = name
             self._done = False
             self.cancelled = False
+            self.callbacks = []
 
         def done(self):
             return self._done
+
+        def add_done_callback(self, callback):
+            self.callbacks.append(callback)
 
         def cancel(self):
             self.cancelled = True
@@ -593,9 +597,13 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         def __init__(self, name):
             self.name = name
             self.cancelled = False
+            self.callbacks = []
 
         def done(self):
             return False
+
+        def add_done_callback(self, callback):
+            self.callbacks.append(callback)
 
         def cancel(self):
             self.cancelled = True

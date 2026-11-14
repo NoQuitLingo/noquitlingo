@@ -19,6 +19,7 @@ from app.models.content.content_publication_orm import ContentPublicationResourc
 from app.models.core.managed_storage_orm import ManagedObject
 from app.services.content.core import content_delivery
 from app.services.content.core.content_delivery import ContentDelivery
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -441,7 +442,7 @@ async def test_exact_renewal_rejects_revision_validator_or_replacement_even_when
         ("foreign", 404),
         ("epoch", 401),
         ("inactive", 401),
-        ("deleted", 401),
+        ("deleted", 403),
         ("source", 404),
         ("unmanaged", 404),
         ("missing-variant", 404),
@@ -478,6 +479,7 @@ async def test_every_warm_get_head_and_conditional_rechecks_live_access(
         elif change == "source":
             (await db.get(ContentSource, rt.source_id)).status = "inactive"
         elif change == "unmanaged":
+            item = await get_source_item_content(db, book.item_id)
             item.detail_json = {**item.detail_json, "storage_mode": "legacy"}
         elif change == "stale-index":
             item.checksum = "sha256:" + "f" * 64

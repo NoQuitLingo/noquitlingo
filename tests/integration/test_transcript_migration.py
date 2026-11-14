@@ -71,6 +71,7 @@ from tests.helpers.content_publications import (
     publications as base_publications,  # noqa: F401
 )
 from tests.helpers.library_runtime import library_database  # noqa: F401
+from tests.helpers.transcript_migration_barrier import hold_prepared as _hold_prepared
 from tests.integration.test_managed_audiobook_bundle import route as bundle_route
 from tests.integration.test_managed_audiobook_routes import assert_private, product_app
 
@@ -1108,17 +1109,6 @@ async def test_conversion_unblocks_retained_book_migration_without_replacing_bob
         == publication
     )
     _assert_drained(case)
-
-
-def _hold_prepared(prepare, entered, release):
-    """Run the actual parser in the actual child, then retain its workspace."""
-    result = prepare()
-    assert result.path.exists()
-    entered.set()
-    if not release.wait(45):
-        raise RuntimeError("test native barrier was not released")
-    assert result.path.exists()
-    return result
 
 
 @pytest.mark.asyncio

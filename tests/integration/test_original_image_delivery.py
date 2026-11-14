@@ -38,6 +38,7 @@ from app.models.content.content_publication_schemas import (
 from app.models.core.managed_storage_orm import ManagedObject
 from app.services.content.core import content_delivery
 from app.services.content.core.content_delivery import ContentDelivery
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -649,7 +650,7 @@ async def test_all_original_reads_recheck_live_admission_before_conditionals(
     rt.provider.calls.clear()  # Measure only denial after the successful warm read.
     query = {"revision": image.revision, "validator": result["validator"]}
     async with rt.sessions() as db:
-        item = await db.get(SourceItem, image.item_id)
+        item = await get_source_item_content(db, image.item_id)
         unit = await db.scalar(
             select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
         )

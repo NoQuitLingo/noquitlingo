@@ -2,6 +2,10 @@ import logging
 import os
 
 import pytest
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from sqlalchemy import func, select
 
 from app.core.datetime_utils import utc_now
@@ -105,8 +109,11 @@ async def test_index_reading_content_creates_units_for_instance_library_book(
 
     stats = await index_reading_content(db_session, generation=1)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert calls == ["remote-book.epub"]
     assert stats["indexed_units"] == 1
     assert unit is not None
@@ -216,7 +223,10 @@ async def test_index_reading_content_rejects_zero_index_candidate_with_diagnosti
     stats = await index_reading_content(db_session, generation=1)
 
     await db_session.refresh(item)
-    unit = await db_session.scalar(select(SourceItemUnit))
+    await get_source_item_content(db_session, item.id)
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     candidate = item.detail_json["epub_artifact_candidate"]
     assert calls == ["remote-book.epub"]
     assert stats["failed"] == 1
@@ -267,7 +277,10 @@ async def test_index_reading_content_marks_first_zero_index_candidate_failed(
     stats = await index_reading_content(db_session, generation=1)
 
     await db_session.refresh(item)
-    unit = await db_session.scalar(select(SourceItemUnit))
+    await get_source_item_content(db_session, item.id)
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert stats["failed"] == 1
     assert item.active_epub_artifact_key is None
     assert item.detail_json["index_status"] == "failed"
@@ -401,7 +414,9 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     review_item = await db_session.scalar(select(SentenceReviewItem))
     reading_review_item_row = await db_session.scalar(select(ReadingReviewItem))
     legacy_unit = await db_session.scalar(
-        select(SourceItemUnit).where(SourceItemUnit.unit_index == 4)
+        select(SourceItemUnit)
+        .options(source_unit_content_options())
+        .where(SourceItemUnit.unit_index == 4)
     )
     aliases = item.detail_json["epub_unit_aliases"]
     assert progress is not None
@@ -532,6 +547,7 @@ async def test_index_reading_content_migrates_v7_progress_across_css_hidden_text
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert progress is not None
     assert progress.source_id == current_source_id
     assert progress.anchor_index in {0, 1}
@@ -664,7 +680,9 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
     stats = await index_reading_content(db_session, generation=1)
     await db_session.flush()
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     review = await db_session.scalar(select(SentenceReviewItem))
     reading_review = await db_session.scalar(select(ReadingReviewItem))
     progress = await db_session.scalar(select(ContentProgress))
@@ -788,10 +806,14 @@ async def test_index_reading_content_isolates_review_migration_conflict(
     stats = await index_reading_content(db_session, generation=1)
 
     old_unit = await db_session.scalar(
-        select(SourceItemUnit).where(SourceItemUnit.unit_index == 2)
+        select(SourceItemUnit)
+        .options(source_unit_content_options())
+        .where(SourceItemUnit.unit_index == 2)
     )
     healthy_unit = await db_session.scalar(
-        select(SourceItemUnit).where(SourceItemUnit.source_item_id == healthy_item.id)
+        select(SourceItemUnit)
+        .options(source_unit_content_options())
+        .where(SourceItemUnit.source_item_id == healthy_item.id)
     )
     assert stats["failed"] == 1
     assert stats["indexed_items"] == 1
@@ -950,8 +972,11 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
     stats = await index_reading_content(db_session, generation=1)
 
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     unit = await db_session.scalar(
-        select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
+        select(SourceItemUnit)
+        .options(source_unit_content_options())
+        .where(SourceItemUnit.source_item_id == item.id)
     )
     review = await db_session.scalar(select(SentenceReviewItem))
     assert stats["failed"] == 1
@@ -1067,7 +1092,13 @@ async def test_index_reading_content_rejects_identity_changed_without_model_vers
     ):
         await index_reading_content(db_session, generation=1)
 
-    units = list((await db_session.scalars(select(SourceItemUnit))).all())
+    units = list(
+        (
+            await db_session.scalars(
+                select(SourceItemUnit).options(source_unit_content_options())
+            )
+        ).all()
+    )
     assert len(units) == 1
     assert units[0].source_id == source_id
     assert units[0].status == "active"
@@ -1147,7 +1178,9 @@ async def test_index_reading_content_allows_current_model_word_count_and_present
 
     stats = await index_reading_content(db_session, generation=1)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert stats["indexed_units"] == 1
     assert unit is not None
     assert unit.title == "New title"
@@ -1191,7 +1224,10 @@ async def test_index_reading_content_keeps_report_body_outside_source_item(
     await index_reading_content(db_session, generation=1)
 
     await db_session.refresh(item)
-    unit = await db_session.scalar(select(SourceItemUnit))
+    await get_source_item_content(db_session, item.id)
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert item.detail_json["epub_parse_quality_status"] == "degraded"
     assert "epub_parse_report" not in item.detail_json
     assert item.detail_json["epub_parse_warning_count"] == 1
@@ -1224,7 +1260,9 @@ async def test_index_reading_content_rerun_updates_units_without_duplicates(
     await index_reading_content(db_session, generation=2)
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert count == 1
     assert unit.title == "Chapter One"
     assert unit.progress_total == 12

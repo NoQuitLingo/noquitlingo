@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from app.core.datetime_utils import ensure_utc_datetime
 
 from app.api.routers.content_interfaces import content_progress as router
@@ -463,6 +463,29 @@ async def test_resolution_uses_old_anchor_to_choose_split_unit_without_writing(
         == 0
     )
     assert result == await resolve(db_session, index=index)
+
+
+@pytest.mark.asyncio
+async def test_resolution_projects_canonical_metadata_and_explicit_alias_content(
+    db_session, db_engine
+):
+    await seed(db_session)
+    selected_columns = set()
+
+    def observe_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        selected_columns.update(column[0] for column in cursor.description or ())
+
+    event.listen(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    try:
+        mapped = await resolve(db_session)
+        canonical = await resolve(db_session, source_id=SECOND_ID, index=30)
+    finally:
+        event.remove(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    assert mapped.source_id == canonical.source_id == SECOND_ID
+    assert mapped.anchor == canonical.anchor == ContentAnchor(kind="sentence", index=30)
+    assert {"detail_json", "detail_json_1", "resources_json"}.isdisjoint(
+        selected_columns
+    )
 
 
 @pytest.mark.asyncio

@@ -1,10 +1,13 @@
 import {
-  authFetch,
   getAccessToken,
   isTokenExpired,
   refreshAccessToken,
 } from "../api/auth";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import {
+  authService,
+  AuthRuntimeChangedError,
+  podcastApi,
+} from "@lumoralingo/api";
 import { assertSecurePodcastAudioUrl } from "@lumoralingo/shared/podcast-media";
 import { resolveApiUrl } from "./backendEndpoint";
 import { reportWebActionFailure } from "./actionFailureReporting";
@@ -39,13 +42,6 @@ const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
 const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
 
 type ProgressCallback = (received: number, total: number) => void;
-
-type EpisodeBatchResponseItem = {
-  episode?: {
-    id?: unknown;
-    title?: unknown;
-  };
-};
 
 export type PodcastOfflineEpisodeInput = {
   id: number;
@@ -110,20 +106,7 @@ async function fetchCurrentBackendEpisodeTitleMap(
   }
 
   try {
-    const response = await authFetch("/api/podcast/episodes/batch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ episode_ids: uniqueIds }),
-    });
-    if (!response.ok) {
-      return null;
-    }
-
-    const payload = (await response.json().catch(() => null)) as
-      EpisodeBatchResponseItem[] | null;
-    if (!Array.isArray(payload)) {
-      return null;
-    }
+    const payload = await podcastApi.getEpisodesBatch(uniqueIds);
 
     const titleByEpisodeId = new Map<number, string>();
     for (const item of payload) {

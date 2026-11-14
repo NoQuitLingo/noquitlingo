@@ -5,6 +5,7 @@ Normal reads use only the requesting subscriber's retained normalized choice.
 Legacy paths are deliberately neither opened nor selected by this owner.
 """
 
+from collections.abc import Sequence
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import timedelta
@@ -33,6 +34,11 @@ from app.services.content.audiobook.audiobook_transcription_policy import LEASE_
 from app.services.content.audiobook.feed_module import (
     AudiobookFeedModuleError,
     RssAudiobookTrackSource,
+)
+from app.services.content.audiobook.metadata_reads import (
+    RssBookMetadata,
+    RssChapterMetadata,
+    rss_detail_value,
 )
 from app.services.content.audiobook.normalized_transcripts import (
     NormalizedTranscriptPublication,
@@ -77,7 +83,11 @@ async def resolve_rss_track(db, *, user_id, book_id, track_id, lock=False):
     for a job accepted under the old subscription to change the new one.
     """
     query = (
-        select(SourceItem)
+        select(
+            SourceItem.id,
+            rss_detail_value(SourceItem.detail_json, "language").label("language"),
+        )
+        .select_from(SourceItem)
         .join(AudiobookFeed, AudiobookFeed.source_item_id == SourceItem.id)
         .join(AudiobookSubscription, AudiobookSubscription.feed_id == AudiobookFeed.id)
         .where(
@@ -91,19 +101,35 @@ async def resolve_rss_track(db, *, user_id, book_id, track_id, lock=False):
         query = query.with_for_update(of=SourceItem).execution_options(
             populate_existing=True
         )
-    item = await db.scalar(query)
+    item = (await db.execute(query)).one_or_none()
     if item is None:
         raise AudiobookFeedModuleError(
             "audiobook_not_found", "Audiobook not found.", status_code=404
         )
-    query = select(SourceItemUnit).where(
+    query = select(
+        SourceItemUnit.id,
+        SourceItemUnit.unit_index,
+        SourceItemUnit.title,
+        SourceItemUnit.status,
+        *(
+            rss_detail_value(SourceItemUnit.detail_json, name).label(name)
+            for name in (
+                "track_id",
+                "enclosure_url",
+                "enclosure_identity",
+                "media_revision",
+                "file_size_bytes",
+                "mime_type",
+            )
+        ),
+    ).where(
         SourceItemUnit.source_item_id == item.id,
         SourceItemUnit.source_type == "audiobook",
         SourceItemUnit.detail_json["track_id"].as_string() == track_id,
     )
     if lock:
         query = query.with_for_update().execution_options(populate_existing=True)
-    unit = await db.scalar(query)
+    unit = (await db.execute(query)).one_or_none()
     query = (
         select(AudiobookSubscription)
         .join(AudiobookFeed, AudiobookFeed.id == AudiobookSubscription.feed_id)
@@ -121,10 +147,9 @@ async def resolve_rss_track(db, *, user_id, book_id, track_id, lock=False):
         raise AudiobookFeedModuleError(
             "audiobook_not_found", "Audiobook not found.", status_code=404
         )
-    detail = unit.detail_json if unit is not None else {}
     if unit is None or not all(
-        isinstance(detail.get(key), str)
-        for key in ("enclosure_url", "enclosure_identity")
+        isinstance(value, str)
+        for value in (unit.enclosure_url, unit.enclosure_identity)
     ):
         raise AudiobookFeedModuleError(
             "audiobook_chapter_not_found",
@@ -136,13 +161,13 @@ async def resolve_rss_track(db, *, user_id, book_id, track_id, lock=False):
         track_id=track_id,
         track_index=unit.unit_index,
         title=unit.title,
-        enclosure_url=detail["enclosure_url"],
-        enclosure_identity=detail["enclosure_identity"],
-        media_revision=detail.get("media_revision"),
-        content_length=detail.get("file_size_bytes"),
-        content_type=detail.get("mime_type"),
+        enclosure_url=unit.enclosure_url,
+        enclosure_identity=unit.enclosure_identity,
+        media_revision=unit.media_revision,
+        content_length=unit.file_size_bytes,
+        content_type=unit.mime_type,
         availability="available" if unit.status == "active" else "removed",
-        language=(item.detail_json or {}).get("language"),
+        language=item.language,
     )
     return source, (
         item.id,
@@ -239,7 +264,7 @@ def _selected_publication_matches():
     )
 
 
-async def rss_transcript_ready_items(db, *, user_id, items):
+async def rss_transcript_ready_items(db, *, user_id, items: Sequence[RssBookMetadata]):
     """Shelf readiness projects only item IDs, not every chapter or any text."""
     if not items:
         return set()
@@ -269,8 +294,7 @@ async def rss_transcript_ready_items(db, *, user_id, items):
                     *(
                         and_(
                             SourceItem.id == item.id,
-                            Publication.language
-                            == rss_language((item.detail_json or {}).get("language")),
+                            Publication.language == rss_language(item.language),
                         )
                         for item in items
                     )
@@ -281,14 +305,20 @@ async def rss_transcript_ready_items(db, *, user_id, items):
     )
 
 
-async def rss_transcript_statuses(db, *, user_id, items, units):
+async def rss_transcript_statuses(
+    db,
+    *,
+    user_id,
+    items: Sequence[RssBookMetadata],
+    units: Sequence[RssChapterMetadata],
+):
     """Batched SQL metadata only. Shared shelves never store personal ASR state."""
     books = {item.id: item for item in items}
     scopes = {
         (
-            books[unit.source_item_id].item_id,
-            (unit.detail_json or {}).get("track_id"),
-            (unit.detail_json or {}).get("media_revision"),
+            books[unit.source_item_id].book_id,
+            unit.track_id,
+            unit.media_revision,
         ): unit
         for unit in units
         if unit.status == "active"
@@ -296,7 +326,7 @@ async def rss_transcript_statuses(db, *, user_id, items, units):
     statuses = {unit.id: "missing" for unit in units}
     if not scopes:
         return statuses
-    book_ids = [item.item_id for item in items]
+    book_ids = [item.book_id for item in items]
     rows = await db.execute(
         select(
             Selection.book_id,
@@ -317,7 +347,7 @@ async def rss_transcript_statuses(db, *, user_id, items, units):
     for book, track, revision, language in rows:
         unit = scopes.get((book, track, revision))
         if unit is not None and language == rss_language(
-            (books[unit.source_item_id].detail_json or {}).get("language")
+            books[unit.source_item_id].language
         ):
             statuses[unit.id] = "ready"
     latest = (

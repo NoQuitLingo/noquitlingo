@@ -1,10 +1,21 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import String, and_, case, cast, func, or_, select
+from sqlalchemy import (
+    JSON,
+    String,
+    and_,
+    case,
+    cast,
+    column,
+    func,
+    literal,
+    or_,
+    select,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import AsyncSessionFactory, open_async_session
 
@@ -25,6 +36,12 @@ from app.services.content_providers.pdf.source_identity import (
 )
 from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
 from app.services.content.core.library_entries import accessible_indexed_item_clause
+from app.services.content.core.content_payloads import source_item_content_options
+from app.services.content.core.source_item_reads import (
+    SourceItemSummary,
+    source_item_summary_columns,
+    source_item_summary_from_row,
+)
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
@@ -38,6 +55,7 @@ from app.services.content.reading.epub_unit_migration import (
 )
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
+    source_item_detail,
     source_item_format,
 )
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
@@ -161,8 +179,8 @@ def validate_indexed_pdf_file(
         raise pdf_revision_changed_error(resource) from exc
 
 
-def _detail(item: SourceItem) -> dict[str, Any]:
-    return dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
+def _detail(item: Any) -> dict[str, Any]:
+    return dict(source_item_detail(item))
 
 
 def _owner_matches(detail: dict[str, Any], user_id: str) -> bool:
@@ -651,6 +669,7 @@ async def _resolve_indexed_epub_materialization(
             # work. That legitimate one-book read must not become a shelf scan.
             target = await db.scalar(
                 select(SourceItem)
+                .options(source_item_content_options())
                 .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
                 .where(
                     SourceItem.id == item.id,
@@ -724,15 +743,18 @@ def _plain_text_item_matches(item: SourceItem, item_reference: str) -> bool:
 
 async def _indexed_plain_text_items(
     db: AsyncSession, user_id: str
-) -> list[tuple[SourceItem, ContentSource]]:
+) -> list[tuple[SourceItemSummary, SimpleNamespace]]:
     result = await db.execute(
-        select(SourceItem, ContentSource)
+        select(
+            *source_item_summary_columns(),
+            ContentSource.source_id.label("catalog_source_id"),
+            ContentSource.source_type.label("catalog_source_type"),
+            SourceItem.detail_json.op("->")("owner_user_id").label("plain_text_owner"),
+        )
+        .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(accessible_indexed_item_clause(user_id))
-        .where(
-            func.lower(SourceItem.detail_json["source_format"].as_string())
-            == PLAIN_TEXT_SOURCE_FORMAT
-        )
+        .where(func.lower(SourceItem.source_format) == PLAIN_TEXT_SOURCE_FORMAT)
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
@@ -740,37 +762,69 @@ async def _indexed_plain_text_items(
         .where(SourceItem.status == "active")
         .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
     )
-    items: list[tuple[SourceItem, ContentSource]] = []
-    for item, source in result.all():
-        detail = _detail(item)
-        if str(
-            detail.get("source_format") or ""
-        ).lower() == PLAIN_TEXT_SOURCE_FORMAT and _owner_matches(detail, user_id):
-            items.append((item, source))
+    items: list[tuple[SourceItemSummary, SimpleNamespace]] = []
+    for row in result.mappings():
+        item = source_item_summary_from_row(row)
+        detail = item.catalog_metadata
+        if (
+            str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT
+            and isinstance(row["plain_text_owner"], str)
+            and row["plain_text_owner"] == user_id
+        ):
+            items.append(
+                (
+                    item,
+                    SimpleNamespace(
+                        source_id=row["catalog_source_id"],
+                        source_type=row["catalog_source_type"],
+                    ),
+                )
+            )
     return items
 
 
 async def _indexed_pdf_items(
     db: AsyncSession, user_id: str
-) -> list[tuple[SourceItem, ContentSource]]:
+) -> list[tuple[SourceItemSummary, SimpleNamespace]]:
     result = await db.execute(
-        select(SourceItem, ContentSource)
+        select(
+            *source_item_summary_columns(),
+            ContentSource.source_id.label("catalog_source_id"),
+            ContentSource.source_type.label("catalog_source_type"),
+            SourceItem.detail_json.op("->")("page_count").label("pdf_page_count"),
+        )
+        .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(accessible_indexed_item_clause(user_id))
-        .where(func.lower(SourceItem.detail_json["source_format"].as_string()) == "pdf")
+        .where(func.lower(SourceItem.source_format) == "pdf")
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
         .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
     )
-    items: list[tuple[SourceItem, ContentSource]] = []
-    for item, source in result.all():
-        detail = _detail(item)
-        if str(detail.get("source_format") or "").lower() != "pdf":
+    items: list[tuple[SourceItemSummary, SimpleNamespace]] = []
+    for row in result.mappings():
+        item = source_item_summary_from_row(row)
+        source = SimpleNamespace(
+            source_id=row["catalog_source_id"],
+            source_type=row["catalog_source_type"],
+        )
+        if str(item.catalog_metadata.get("source_format") or "").lower() != "pdf":
             continue
         if is_instance_library_reading_book(source, item):
-            items.append((item, source))
+            items.append(
+                (
+                    replace(
+                        item,
+                        catalog_metadata={
+                            **item.catalog_metadata,
+                            "page_count": row["pdf_page_count"],
+                        },
+                    ),
+                    source,
+                )
+            )
     return items
 
 
@@ -881,19 +935,35 @@ async def resolve_indexed_pdf_resource(
         raise _pdf_revision_unavailable(item, "source_revision_mismatch")
 
     unit = (
-        await db.execute(
-            select(SourceItemUnit).where(
-                SourceItemUnit.source_item_id == item.id,
-                SourceItemUnit.source_type == "pdf",
-                SourceItemUnit.unit_index == 0,
-                SourceItemUnit.status == "active",
+        (
+            await db.execute(
+                select(
+                    SourceItemUnit.progress_total,
+                    *(
+                        SourceItemUnit.detail_json.op("->")(field).label(field)
+                        for field in (
+                            "document_revision",
+                            "source_mtime_ns",
+                            "source_size_bytes",
+                            "page_count",
+                            "pdf_load_policy",
+                        )
+                    ),
+                ).where(
+                    SourceItemUnit.source_item_id == item.id,
+                    SourceItemUnit.source_type == "pdf",
+                    SourceItemUnit.unit_index == 0,
+                    SourceItemUnit.status == "active",
+                )
             )
         )
-    ).scalar_one_or_none()
+        .mappings()
+        .one_or_none()
+    )
     if unit is None:
         raise _pdf_revision_unavailable(item, "active_unit_missing")
 
-    unit_detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
+    unit_detail = dict(unit)
     unit_revision = _normalize_pdf_document_revision(
         unit_detail.get("document_revision")
     )
@@ -923,7 +993,7 @@ async def resolve_indexed_pdf_resource(
     ):
         raise _pdf_revision_unavailable(item, "source_stat_mismatch")
 
-    page_count = int(unit.progress_total or unit_detail.get("page_count") or 0)
+    page_count = int(unit["progress_total"] or unit_detail.get("page_count") or 0)
     if page_count <= 0:
         raise _pdf_revision_unavailable(item, "page_count_missing")
 
@@ -1091,8 +1161,24 @@ async def list_indexed_epub_catalog(
     return items
 
 
-def _unit_payload(unit: SourceItemUnit, *, lightweight: bool = False) -> dict[str, Any]:
-    detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
+@dataclass(frozen=True)
+class _IndexedUnitMetadata:
+    unit_index: int
+    title: str
+    preview: str | None
+    source_id: str
+    source_type: str
+    progress_total: int
+    content_profile: str | None
+    progress_unit: str
+    capabilities_json: dict[str, Any]
+    metadata: dict[str, Any]
+
+
+def _unit_payload(
+    unit: _IndexedUnitMetadata, *, lightweight: bool = False
+) -> dict[str, Any]:
+    detail = unit.metadata
     payload = {
         "index": unit.unit_index,
         "title": unit.title,
@@ -1168,6 +1254,50 @@ def _normalize_pagination(
     return safe_limit, safe_offset
 
 
+def _unit_metadata_object(db: AsyncSession, fields: tuple[str, ...]):
+    """Project one finite JSON object, parsing each unit document only once.
+
+    Per-key result columns multiply both PostgreSQL JSON parsing and driver
+    decoders. Aggregate admitted keys instead; missing keys stay absent while
+    explicit nulls and all JSON value types retain their original meaning.
+    """
+    detail = SourceItemUnit.detail_json
+    if db.get_bind().dialect.name == "postgresql":
+        document = case(
+            (func.json_typeof(detail) == "object", detail),
+            else_=literal({}, type_=JSON),
+        )
+        pairs = func.json_each(document).table_valued(
+            column("key", String), column("value", JSON)
+        )
+        value = pairs.c.value
+        aggregate = func.json_object_agg(pairs.c.key, value, type_=JSON)
+    else:
+        document = case(
+            (func.json_type(detail) == "object", detail),
+            else_=literal({}, type_=JSON),
+        )
+        pairs = func.json_each(document).table_valued(
+            column("key", String), column("value", JSON), column("type", String)
+        )
+        # SQLite json_each exposes primitive SQL values; restore JSON subtypes
+        # only for containers and booleans, not strings that happen to be JSON.
+        value = case(
+            (pairs.c.type.in_(("array", "object")), func.json(pairs.c.value)),
+            (pairs.c.type == "true", func.json("true")),
+            (pairs.c.type == "false", func.json("false")),
+            else_=pairs.c.value,
+        )
+        aggregate = func.json_group_object(pairs.c.key, value, type_=JSON)
+    return (
+        select(aggregate)
+        .select_from(pairs)
+        .where(pairs.c.key.in_(fields))
+        .correlate(SourceItemUnit)
+        .scalar_subquery()
+    )
+
+
 async def _active_units(
     db: AsyncSession,
     source_item_id: int,
@@ -1175,7 +1305,7 @@ async def _active_units(
     limit: int | None = None,
     offset: int = 0,
     lightweight: bool = False,
-) -> tuple[list[SourceItemUnit | SimpleNamespace], int, int | None, int]:
+) -> tuple[list[_IndexedUnitMetadata], int, int | None, int]:
     safe_limit, safe_offset = _normalize_pagination(limit, offset)
     filters = (
         SourceItemUnit.source_item_id == source_item_id,
@@ -1184,21 +1314,22 @@ async def _active_units(
     total_units = int(
         await db.scalar(select(func.count(SourceItemUnit.id)).where(*filters)) or 0
     )
-    columns = (
-        (
-            SourceItemUnit.unit_index,
-            SourceItemUnit.title,
-            SourceItemUnit.preview,
-            SourceItemUnit.source_id,
-            SourceItemUnit.source_type,
-            SourceItemUnit.progress_total,
-            SourceItemUnit.content_profile,
-            SourceItemUnit.progress_unit,
-            SourceItemUnit.capabilities_json,
-            SourceItemUnit.detail_json["sentence_count"].label("sentence_count"),
-        )
+    metadata = (
+        SourceItemUnit.detail_json.op("->")("sentence_count")
         if lightweight
-        else (SourceItemUnit,)
+        else _unit_metadata_object(db, ("sentence_count", *EPUB_UNIT_METADATA_FIELDS))
+    )
+    columns = (
+        SourceItemUnit.unit_index,
+        SourceItemUnit.title,
+        SourceItemUnit.preview,
+        SourceItemUnit.source_id,
+        SourceItemUnit.source_type,
+        SourceItemUnit.progress_total,
+        SourceItemUnit.content_profile,
+        SourceItemUnit.progress_unit,
+        SourceItemUnit.capabilities_json,
+        metadata.label("unit_metadata"),
     )
     query = (
         select(*columns)
@@ -1209,21 +1340,30 @@ async def _active_units(
     if safe_limit is not None:
         query = query.limit(safe_limit)
     units_result = await db.execute(query)
-    units = (
-        [
-            SimpleNamespace(
-                **{
-                    key: value
-                    for key, value in row._mapping.items()
-                    if key != "sentence_count"
-                },
-                detail_json={"sentence_count": row.sentence_count},
-            )
-            for row in units_result
-        ]
-        if lightweight
-        else list(units_result.scalars().all())
-    )
+    units = [
+        _IndexedUnitMetadata(
+            **{
+                field: row[field]
+                for field in (
+                    "unit_index",
+                    "title",
+                    "preview",
+                    "source_id",
+                    "source_type",
+                    "progress_total",
+                    "content_profile",
+                    "progress_unit",
+                    "capabilities_json",
+                )
+            },
+            metadata=(
+                {"sentence_count": row["unit_metadata"]}
+                if lightweight
+                else dict(row["unit_metadata"] or {})
+            ),
+        )
+        for row in units_result.mappings()
+    ]
     return units, total_units, safe_limit, safe_offset
 
 
@@ -1246,7 +1386,8 @@ async def list_indexed_units(
         source = rows[0][1] if rows else None
     elif source_type == "comic":
         result = await db.execute(
-            select(SourceItem)
+            select(*source_item_summary_columns())
+            .select_from(SourceItem)
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
             .where(ContentSource.status == "active")
@@ -1255,7 +1396,8 @@ async def list_indexed_units(
             .where(SourceItem.status == "active")
             .limit(1)
         )
-        item = result.scalar_one_or_none()
+        row = result.mappings().one_or_none()
+        item = source_item_summary_from_row(row) if row is not None else None
     else:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
@@ -1397,8 +1539,22 @@ async def list_indexed_comic_catalog(
     user_id: str,
 ) -> list[dict[str, Any]]:
     progress_by_source_id = await _comic_progress_by_source_id(db, user_id)
+    comic_fields = (
+        "metadata",
+        "page_count",
+        "problem_reason",
+        "format",
+        "cover_asset_path",
+    )
     result = await db.execute(
-        select(SourceItem)
+        select(
+            *source_item_summary_columns(),
+            *(
+                SourceItem.detail_json.op("->")(field).label(f"comic__{field}")
+                for field in comic_fields
+            ),
+        )
+        .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
         .where(ContentSource.status == "active")
@@ -1408,8 +1564,12 @@ async def list_indexed_comic_catalog(
     )
     items: list[dict[str, Any]] = []
     seen_source_ids: set[str] = set()
-    for item in result.scalars().all():
-        detail = _detail(item)
+    for row in result.mappings():
+        item = source_item_summary_from_row(row)
+        detail = {
+            **item.catalog_metadata,
+            **{field: row[f"comic__{field}"] for field in comic_fields},
+        }
         metadata = (
             detail.get("metadata") if isinstance(detail.get("metadata"), dict) else {}
         )

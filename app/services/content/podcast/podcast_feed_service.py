@@ -11,6 +11,11 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
+from app.services.content.podcast.episode_reads import (
+    PodcastEpisodeSummary,
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.content.podcast.podcast_progress_service import (
     calculate_progress_percent,
 )
@@ -47,7 +52,7 @@ def build_episode_artwork_dict(
 
 
 def build_episode_progress_fields(
-    episode: PodcastEpisode,
+    episode: PodcastEpisodeSummary,
     progress: Optional[PodcastEpisodeProgress],
 ) -> Dict[str, Any]:
     position = float(progress.position_seconds or 0.0) if progress else 0.0
@@ -146,7 +151,8 @@ class PodcastFeedService:
         total_episodes = count_result.scalar_one()
 
         ep_stmt = (
-            select(PodcastEpisode, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .outerjoin(
                 PodcastEpisodeProgress,
                 user_progress_join,
@@ -157,10 +163,12 @@ class PodcastFeedService:
             .offset(offset)
         )
         ep_result = await db.execute(ep_stmt)
-        rows = ep_result.all()
+        rows = ep_result.mappings()
 
         episodes = []
-        for episode, progress in rows:
+        for row in rows:
+            episode = episode_summary_from_row(row)
+            progress = row["PodcastEpisodeProgress"]
             progress_fields = build_episode_progress_fields(episode, progress)
             episodes.append(
                 {

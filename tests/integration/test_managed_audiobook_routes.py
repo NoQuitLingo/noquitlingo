@@ -25,6 +25,10 @@ from app.services.content.audiobook.audiobook_playback_token_service import (
     create_audiobook_playback_token,
     verify_audiobook_playback_token,
 )
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.test_audiobook_import import audiobook_input
@@ -338,14 +342,16 @@ async def test_invalid_foreign_unversioned_and_stale_capabilities_fail_before_by
         # Simulate the index/current-publication pointer moving to a new accepted
         # package. Old audio and cover grants must not bind to the new revision.
         async with audio.sessions() as db:
-            item = await db.get(SourceItem, ready["source_item_id"])
+            item = await get_source_item_content(db, ready["source_item_id"])
             item.checksum = "f" * 64
             # A missing storage flag is NOT permission to use legacy file paths.
             item.detail_json = {
                 k: v for k, v in item.detail_json.items() if k != "storage_mode"
             }
             (await db.scalar(select(ContentPublication))).revision = item.checksum
-            for unit in await db.scalars(select(SourceItemUnit)):
+            for unit in await db.scalars(
+                select(SourceItemUnit).options(source_unit_content_options())
+            ):
                 unit.detail_json = {
                     **unit.detail_json,
                     "package_fingerprint": item.checksum,

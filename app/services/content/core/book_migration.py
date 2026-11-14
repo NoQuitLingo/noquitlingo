@@ -68,6 +68,7 @@ from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.library_entries import include_verified_item
 from app.services.content.core.reader_sql_snapshot import (
     discard_reader_failure_frames,
@@ -1062,7 +1063,7 @@ class BookMigration:
                         publication_id=publication,
                         user_id=None,
                     )
-                    item = await db.get(SourceItem, selected.item_id)
+                    item = await get_source_item_content(db, selected.item_id)
                     await db.execute(
                         update(SourceItem)
                         .where(SourceItem.id == selected.item_id)

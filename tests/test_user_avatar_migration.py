@@ -485,6 +485,8 @@ async def test_fresh_desktop_schema_and_orm_keep_the_public_avatar_contract(tmp_
                 "avatar_url",
                 "role",
                 "is_active",
+                "is_verified",
+                "email_verification_required",
                 "created_at",
             }
     finally:

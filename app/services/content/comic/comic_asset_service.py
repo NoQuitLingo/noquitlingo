@@ -53,7 +53,9 @@ async def resolve_indexed_comic_filename(
     must not inspect server files; the provider validates an admitted path later.
     """
     detail = await db.scalar(
-        _admitted_comic(item_id, user_id).with_only_columns(SourceItem.detail_json)
+        _admitted_comic(item_id, user_id).with_only_columns(
+            SourceItem.catalog_metadata_json
+        )
     )
     return _indexed_filename_from_detail(detail)
 
@@ -65,7 +67,9 @@ async def resolve_managed_comic_item_id(
     return await db.scalar(
         _admitted_comic(item_id, user_id)
         .with_only_columns(SourceItem.id)
-        .where(SourceItem.detail_json["storage_mode"].as_string() == "managed")
+        .where(
+            SourceItem.catalog_metadata_json["storage_mode"].as_string() == "managed"
+        )
     )
 
 
@@ -91,7 +95,10 @@ async def lock_indexed_comic_publication(
     item = await db.scalar(
         statement.with_for_update().execution_options(populate_existing=True)
     )
-    if item is None or _indexed_filename_from_detail(item.detail_json) != filename:
+    if (
+        item is None
+        or _indexed_filename_from_detail(item.catalog_metadata_json) != filename
+    ):
         raise FileNotFoundError("Comic not found or not accessible")
     # PostgreSQL may have waited behind withdrawal with an older statement
     # snapshot. Both owners lock SourceItem first; recheck membership under it.
@@ -99,7 +106,7 @@ async def lock_indexed_comic_publication(
         select(active_library_entry_clause(user_id, item_id=item.id))
     ):
         raise FileNotFoundError("Comic not found or not accessible")
-    indexed_revision = item.detail_json.get("document_revision")
+    indexed_revision = item.catalog_metadata_json.get("document_revision")
     if indexed_revision is not None and indexed_revision != document_revision:
         raise ComicDocumentRevisionChanged(indexed_revision)
 
@@ -111,8 +118,9 @@ async def get_indexed_comic_cover_thumbnail_metadata(
     user_id: str,
 ) -> dict | None:
     """Project only an admitted cover; release the session before cache/file I/O."""
-    detail = await db.scalar(
-        _admitted_comic(item_id, user_id).with_only_columns(SourceItem.detail_json)
+    cover = await db.scalar(
+        _admitted_comic(item_id, user_id).with_only_columns(
+            SourceItem.catalog_metadata_json["cover"]
+        )
     )
-    cover = detail.get("cover") if isinstance(detail, dict) else None
     return dict(cover) if isinstance(cover, dict) else None

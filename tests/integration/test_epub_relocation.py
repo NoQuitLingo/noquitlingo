@@ -20,6 +20,7 @@ from app.db.pragmas import begin_sqlite_write
 from app.models.content.content_orm import SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.learning.learning_orm import ContentProgress
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -216,7 +217,7 @@ async def activate_without_reindex(sessions, item_id, candidate, operation):
         )
         # Publish/lock first: populate_existing must not discard an unflushed
         # physical-mode edit. Keep historical index timestamps explicitly.
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         await db.execute(
             update(SourceItem)
             .where(SourceItem.id == item_id)
@@ -227,7 +228,7 @@ async def activate_without_reindex(sessions, item_id, candidate, operation):
         )
         await db.commit()
     async with sessions() as db:
-        assert (await db.get(SourceItem, item_id)).detail_json[
+        assert (await get_source_item_content(db, item_id)).detail_json[
             "storage_mode"
         ] == "managed"
     return publication_id
@@ -420,6 +421,6 @@ async def test_prepared_relocation_transaction_failure_preserves_legacy_state(
     assert fingerprint(source) == identity and canonical.is_file()
     async with sessions() as db:
         assert (await db.scalars(select(ContentPublication))).all() == []
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         assert "storage_mode" not in item.detail_json
     assert not files._readers and sessions.kw["bind"].pool.checkedout() == 0

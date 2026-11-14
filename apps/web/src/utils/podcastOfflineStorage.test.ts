@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import {
+  apiPost,
+  authService,
+  bindPodcastRecordIngestion,
+} from "@lumoralingo/api";
+
+vi.mock("../../../../packages/api/src/auth", async (original) => ({
+  ...(await original<typeof import("../../../../packages/api/src/auth")>()),
+  apiPost: vi.fn(),
+}));
+
+const metadataPostMock = vi.mocked(apiPost);
 
 type DesktopAudioRecordRow = {
   episodeId: number;
@@ -133,6 +144,7 @@ describe("downloadEpisodeForRuntime", () => {
     authService.setSessionScope("desktop-offline-storage-fixture");
     vi.clearAllMocks();
     authFetchMock.mockReset();
+    metadataPostMock.mockReset().mockResolvedValue([]);
     localStorage.clear();
     downloadEpisodeMock.mockResolvedValue(
       new Blob(["audio"], { type: "audio/mpeg" }),
@@ -189,8 +201,10 @@ describe("downloadEpisodeForRuntime", () => {
     setDesktopExportedAudioPathMock.mockResolvedValue(undefined);
     getValidatedDesktopExportedAudioPathMock.mockResolvedValue(null);
     getDesktopExportedAudioRecordAsyncMock.mockResolvedValue(null);
-    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([]);
-    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([]);
+    listDesktopExportedAudioEpisodeIdsAsyncMock
+      .mockReset()
+      .mockResolvedValue([]);
+    listDesktopExportedAudioRecordsAsyncMock.mockReset().mockResolvedValue([]);
     pruneInvalidDesktopExportedAudioRecordsMock.mockResolvedValue([]);
     removeDesktopExportedAudioPathMock.mockResolvedValue(undefined);
     restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue(
@@ -256,22 +270,118 @@ describe("downloadEpisodeForRuntime", () => {
         },
       },
     ]);
-    authFetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: async () => [
-        {
-          episode: {
-            id: 20599,
-            title: "Boos, Rivalries and Records: Inside the 2026 Olympics",
-          },
+    metadataPostMock.mockResolvedValueOnce([
+      {
+        episode: {
+          id: 20599,
+          title: "Boos, Rivalries and Records: Inside the 2026 Olympics",
         },
-      ],
-    });
+      },
+    ]);
 
     const ids = await loadOfflineEpisodeIds(true);
 
     expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(20599);
     expect(ids).toEqual([]);
+  });
+
+  it("validates every indexed download through bounded shared metadata batches", async () => {
+    const ids = Array.from({ length: 201 }, (_, index) => index + 1);
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue(ids);
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue(
+      ids.map((id) => ({
+        episodeId: id,
+        record: {
+          path: `D:/podcasts/${id}_Episode ${id}.mp3`,
+          size: 100,
+          mtimeMs: 1,
+          updatedAt: "now",
+        },
+      })),
+    );
+    metadataPostMock.mockImplementation(async (_path, payload) =>
+      (payload as { episode_ids: number[] }).episode_ids.map((id) => ({
+        episode: { id, title: `Episode ${id}` },
+      })),
+    );
+
+    await expect(loadOfflineEpisodeIds(true)).resolves.toEqual(ids);
+
+    expect(
+      metadataPostMock.mock.calls.map(
+        (call) => (call[1] as { episode_ids: number[] }).episode_ids.length,
+      ),
+    ).toEqual([200, 1]);
+    expect(setDesktopExportedAudioPathMock).toHaveBeenCalledTimes(201);
+    expect(setDesktopExportedAudioPathMock).toHaveBeenLastCalledWith(
+      201,
+      "D:/podcasts/201_Episode 201.mp3",
+      expect.objectContaining({ sourceTitle: "Episode 201" }),
+    );
+    expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+    expect(authFetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not ingest or change download records when a later metadata chunk fails", async () => {
+    const ids = Array.from({ length: 201 }, (_, index) => index + 1);
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue(ids);
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue(
+      ids.map((id) => ({
+        episodeId: id,
+        record: {
+          path: `D:/podcasts/${id}_Episode ${id}.mp3`,
+          size: 100,
+          mtimeMs: 1,
+          updatedAt: "now",
+        },
+      })),
+    );
+    metadataPostMock.mockResolvedValueOnce([
+      { episode: { id: 1, title: "Episode 1" } },
+    ]);
+    metadataPostMock.mockRejectedValueOnce(
+      new Error("Second chunk unavailable"),
+    );
+    const ingest = vi.fn();
+    const unbind = bindPodcastRecordIngestion(() => ingest);
+    try {
+      await expect(loadOfflineEpisodeIds(true)).resolves.toEqual(ids);
+      expect(metadataPostMock).toHaveBeenCalledTimes(2);
+      expect(ingest).not.toHaveBeenCalled();
+      expect(setDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+      expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+    } finally {
+      unbind();
+    }
+  });
+
+  it("rejects metadata completion after A to B to A without changing download records", async () => {
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
+      {
+        episodeId: 42,
+        record: {
+          path: "D:/podcasts/42_Episode.mp3",
+          size: 100,
+          mtimeMs: 1,
+          updatedAt: "now",
+        },
+      },
+    ]);
+    metadataPostMock.mockImplementationOnce(async () => {
+      const scope = authService.getSessionScope();
+      authService.setSessionScope("another-account");
+      authService.setSessionScope(scope);
+      return [{ episode: { id: 42, title: "Obsolete" } }];
+    });
+
+    await expect(loadOfflineEpisodeIds(true)).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    expect(setDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+    expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+    expect(
+      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
+    ).not.toHaveBeenCalled();
   });
 
   it("does not scan or request metadata when offline metadata lookup is disabled", async () => {
@@ -291,23 +401,16 @@ describe("downloadEpisodeForRuntime", () => {
     restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue(
       [20599],
     );
-    authFetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: async () => [
-        {
-          episode: {
-            id: 20599,
-            title: "knowing when to quit",
-          },
-        },
-      ],
-    });
+    metadataPostMock.mockResolvedValueOnce([
+      { episode: { id: 20599, title: "knowing when to quit" } },
+    ]);
 
     const ids = await loadOfflineEpisodeIds(true, {
       allowBackendMetadataLookup: false,
     });
 
     expect(authFetchMock).not.toHaveBeenCalled();
+    expect(metadataPostMock).not.toHaveBeenCalled();
     expect(listDesktopExportedAudioRecordsAsyncMock).not.toHaveBeenCalled();
     expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
     expect(

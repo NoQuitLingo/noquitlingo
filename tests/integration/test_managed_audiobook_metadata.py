@@ -25,6 +25,7 @@ from app.models.content.content_orm import SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.audiobook.audiobook_transcription_policy import LEASE_SECONDS
+from app.services.content.core.content_payloads import source_unit_content_options
 from app.services.content.core.library_entries import include_verified_item
 from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
@@ -255,9 +256,9 @@ async def test_fixed_imported_default_is_ready_before_any_selection(
             0 if empty else 1
         )
         unit = await db.scalar(
-            select(SourceItemUnit).where(
-                SourceItemUnit.source_item_id == ready.source_item_id
-            )
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == ready.source_item_id)
+            .options(source_unit_content_options())
         )
         # A fixed original is ready even during an active or failed replacement,
         # without requiring a private selection to have been initialized first.
@@ -324,7 +325,9 @@ async def test_obsolete_bindings_cannot_confer_readiness(
             )
             publication.state = "retired"
         else:
-            unit = await db.scalar(select(SourceItemUnit))
+            unit = await db.scalar(
+                select(SourceItemUnit).options(source_unit_content_options())
+            )
             if change == "inactive":
                 unit.status = "inactive"
             elif change == "unit_map":
@@ -510,7 +513,9 @@ async def test_latest_own_job_is_scoped_and_expiry_does_not_write(
     )
     # Job identity is the canonical track ID, not the content resource source ID.
     async with asr.audio.sessions() as db:
-        unit = await db.scalar(select(SourceItemUnit))
+        unit = await db.scalar(
+            select(SourceItemUnit).options(source_unit_content_options())
+        )
         scope["track_id"] = unit.detail_json["track_id"]
         expired = state.startswith("expired_")
         status = state.removeprefix("expired_") if expired else state

@@ -27,6 +27,10 @@ from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject
 from app.services.content.audiobook import audiobook_import as importer
 from app.services.content.audiobook.audiobook_identity import build_audiobook_source_id
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     activate_content_publication,
@@ -162,7 +166,7 @@ async def activate(
         await activate_content_publication(
             db, item_id=item_id, publication_id=publication_id, user_id=user
         )
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         assert (
             item.detail_json["managed_build_policy"]
             == current_managed_build_policy("audiobook").fingerprint
@@ -220,6 +224,7 @@ async def test_original_audio_subtitles_cover_and_metadata_survive_temporary_inp
                 select(SourceItemUnit)
                 .where(SourceItemUnit.source_item_id == ids[1])
                 .order_by(SourceItemUnit.unit_index)
+                .options(source_unit_content_options())
             )
         )
         assert [unit.source_id for unit in units] == [
@@ -571,9 +576,11 @@ async def test_stale_package_or_unit_index_fails_closed(publications, tmp_path):
             )
         item.checksum = summary.fingerprint
         unit = await db.scalar(
-            select(SourceItemUnit).where(
+            select(SourceItemUnit)
+            .where(
                 SourceItemUnit.source_item_id == ids[1], SourceItemUnit.unit_index == 0
             )
+            .options(source_unit_content_options())
         )
         unit.detail_json = {**unit.detail_json, "package_fingerprint": "f" * 64}
         await db.commit()

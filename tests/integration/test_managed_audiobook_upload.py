@@ -46,6 +46,10 @@ from app.models.core.managed_storage_orm import (
     ManagedObjectPublication,
     ManagedObjectReference,
 )
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     resolve_content_resource,
@@ -315,7 +319,7 @@ async def test_received_components_survive_all_input_removal_and_completed_repla
     assert not list(audio.store.work_root.iterdir())
     async with audio.sessions() as db:
         asset = await db.get(ContentUploadAsset, ready.asset_id)
-        item = await db.get(SourceItem, ready.source_item_id)
+        item = await get_source_item_content(db, ready.source_item_id)
         assert asset.processing_id == session_id and asset.storage_rel_path is None
         assert item.checksum == asset.sha256 and not item.checksum.startswith("sha256:")
         assert item.detail_json["storage_mode"] == "managed"
@@ -328,7 +332,11 @@ async def test_received_components_survive_all_input_removal_and_completed_repla
             for r in await db.scalars(select(ContentPublicationResource))
         }
         units = list(
-            await db.scalars(select(SourceItemUnit).order_by(SourceItemUnit.unit_index))
+            await db.scalars(
+                select(SourceItemUnit)
+                .options(source_unit_content_options())
+                .order_by(SourceItemUnit.unit_index)
+            )
         )
         assert [u.title for u in units] == (["1"] if kind == "file" else ["1", "2"])
         for unit in units:
@@ -752,8 +760,10 @@ async def test_scanners_cannot_overwrite_or_deactivate_managed_audiobook_units(
             assert await _refresh_source_items_for_source(db, source) == 0
             await db.commit()
         async with audio.sessions() as db:
-            item = await db.get(SourceItem, ready.source_item_id)
-            unit = await db.scalar(select(SourceItemUnit))
+            item = await get_source_item_content(db, ready.source_item_id)
+            unit = await db.scalar(
+                select(SourceItemUnit).options(source_unit_content_options())
+            )
             assert item.status == unit.status == "active"
             assert item.title == "Audiobook" and unit.title == "1"
             assert item.detail_json["storage_mode"] == "managed"

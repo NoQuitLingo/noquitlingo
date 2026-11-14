@@ -2,6 +2,9 @@ from io import BytesIO
 from zipfile import ZipFile
 
 import pytest
+from app.services.content.core.content_payloads import (
+    source_item_content_options,
+)
 from PIL import Image
 from sqlalchemy import func, select
 
@@ -103,7 +106,9 @@ async def test_index_comic_content_creates_source_items_and_page_units(
             ContentSource.source_id == "builtin:visual-reading:local"
         )
     )
-    item = await db_session.scalar(select(SourceItem))
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
     unit = await db_session.scalar(select(SourceItemUnit))
     assert stats["indexed_items"] == 1
     assert stats["indexed_units"] == 1
@@ -185,7 +190,9 @@ async def test_index_comic_content_records_unreadable_archives_without_unit(
         db_session, generation=1, books=await scan_comic_content()
     )
 
-    item = await db_session.scalar(select(SourceItem))
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
     unit_count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     assert stats["indexed_items"] == 1
     assert stats["indexed_units"] == 0
@@ -222,7 +229,9 @@ async def test_index_comic_content_rerun_is_idempotent(db_session, monkeypatch):
 
     item_count = await db_session.scalar(select(func.count(SourceItem.id)))
     unit_count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
-    item = await db_session.scalar(select(SourceItem))
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
     unit = await db_session.scalar(select(SourceItemUnit))
     assert item_count == 1
     assert unit_count == 1

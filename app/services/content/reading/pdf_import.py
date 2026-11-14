@@ -36,6 +36,7 @@ from app.models.content.content_publication_schemas import (
     WholeObjectDelivery,
 )
 from app.services.content.core.content_publications import ContentPublicationError
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.index.content_index_repository import upsert_source_item_unit
 from app.services.content.index.managed_build_policy import record_managed_build_policy
 from app.services.content.reading.pdf_import_summary import PdfImportSummary
@@ -253,7 +254,12 @@ async def activate_managed_pdf_index(
 ) -> None:
     """Commit with typed activation/current inclusion; never re-inspect PDF here."""
     manifest = candidate.manifest
-    item = await lock_imported_item(db, item_id)
+    await lock_imported_item(db, item_id)
+    # The publication lock refreshes metadata only. This writer preserves fields
+    # from the authoritative payload, so load it explicitly after that refresh.
+    item = await get_source_item_content(db, item_id)
+    if item is None:
+        raise ContentPublicationError("content.revision_changed")
     detail = dict(item.detail_json or {})
     if (
         item.item_type != "book"

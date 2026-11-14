@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.core import content_progress_service as service
+from app.services.content.core.content_payloads import get_source_item_content
 
 pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 
@@ -241,7 +242,7 @@ async def test_postgres_parallel_materialization_is_idempotent(monkeypatch, with
     async with rehearsal() as (sessions, item_id):
         async with sessions() as db:
             plan = subscriptions.local_book_epub_materialization(
-                await db.get(SourceItem, item_id)
+                await get_source_item_content(db, item_id)
             )
         try:
             tasks = [
@@ -262,7 +263,7 @@ async def test_postgres_parallel_materialization_is_idempotent(monkeypatch, with
             ]
             assert bumps == [("content", "owner")]
             async with sessions() as db:
-                item = await db.get(SourceItem, item_id)
+                item = await get_source_item_content(db, item_id)
                 assert item.detail_json["metadata_status"] == "ready"
                 if cover:
                     assert item.cover_url == cover.cover_url
@@ -315,7 +316,7 @@ async def test_postgres_materialization_rechecks_and_fences_publication(
     async with rehearsal() as (sessions, item_id):
         async with sessions() as db:
             plan = subscriptions.local_book_epub_materialization(
-                await db.get(SourceItem, item_id)
+                await get_source_item_content(db, item_id)
             )
             engine = db.bind
         publication_sessions = async_sessionmaker(
@@ -387,7 +388,7 @@ async def test_postgres_materialization_rechecks_and_fences_publication(
                 await asyncio.wait_for(writer_task, 2)
                 assert bumps == [("content", "owner")]
             async with sessions() as verification:
-                item = await verification.get(SourceItem, item_id)
+                item = await get_source_item_content(verification, item_id)
                 assert item.checksum == "replacement"
                 assert item.detail_json.get("metadata_status") == (
                     None if replace_during_prepare else "ready"

@@ -15,9 +15,11 @@ from app.core.datetime_utils import utc_now
 from app.models.content.content_orm import SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublicationResource
 from app.models.content.library_entry_orm import LibraryEntry
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
+    merge_epub_unit_alias_payload,
 )
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.source_id import build_epub_source_id
@@ -80,14 +82,25 @@ async def test_alias_routes_project_canonical_units_without_losing_requested_ide
     target = book.entries[1]
     canonical = target["source_id"]
     legacy = build_epub_source_id(book.item_reference, 0, unit_model_version=2)
+    requested_ids = dict.fromkeys(
+        [build_epub_source_id(ref, target["unit_index"]) for ref in book.references]
+        + [legacy]
+    )
+    payload = build_epub_unit_alias_payload(
+        [{**target, "source_id": legacy, "unit_index": 0}], list(book.entries)
+    )
+    # Separate old-row proofs avoid treating equivalent aliases as overlapping units.
+    for requested in requested_ids:
+        if requested not in (canonical, legacy):
+            payload = merge_epub_unit_alias_payload(
+                payload,
+                build_epub_unit_alias_payload(
+                    [{**target, "source_id": requested}], list(book.entries)
+                ),
+            )
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
-        item.detail_json = {
-            **item.detail_json,
-            "epub_unit_aliases": build_epub_unit_alias_payload(
-                [{**target, "source_id": legacy, "unit_index": 0}], list(book.entries)
-            ),
-        }
+        item = await get_source_item_content(db, book.item_id)
+        item.detail_json = {**item.detail_json, "epub_unit_aliases": payload}
         await db.commit()
         read = await content_bundle.managed_epub_read.resolve_managed_epub_read(
             db, user_id="alice", source_id=canonical
@@ -122,10 +135,6 @@ async def test_alias_routes_project_canonical_units_without_losing_requested_ide
         expected[endpoint] = response.json()
         if endpoint != ENDPOINTS[0]:
             assert alias_routes.reads[before:] == personal_streams, endpoint
-    requested_ids = dict.fromkeys(
-        [build_epub_source_id(ref, target["unit_index"]) for ref in book.references]
-        + [legacy]
-    )
     for requested in requested_ids:
         for endpoint in ENDPOINTS:
             before = len(alias_routes.reads)

@@ -22,6 +22,7 @@ from app.models.auth.extension_auth_orm import (
     ExtensionAuthorizationCode,
     ExtensionSession,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.core.account_deletion import AccountDeletions
 from app.services.core.account_write_guard import AccountWriteContextMiddleware
 from app.services.core.auth import create_token_pair, get_password_hash
@@ -384,7 +385,7 @@ async def test_private_artifacts_indirect_history_and_expired_revocation_proof(
             )
             is None
         )
-        private = await db.get(SourceItem, private_id)
+        private = await get_source_item_content(db, private_id)
         assert private.title == "Deleted content" and private.detail_json == {}
         assert (await db.get(ManagedObject, object_id)).state == "ready"
         assert list(await db.scalars(select(ManagedObjectReference.owner_id))) == [

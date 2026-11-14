@@ -17,6 +17,7 @@ from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject
 from app.services.content.comic import comic_import as importer
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     activate_content_publication,
@@ -115,7 +116,7 @@ async def activate(
         await activate_content_publication(
             db, item_id=item_id, publication_id=publication_id, user_id=user
         )
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         assert (
             item.detail_json["managed_build_policy"]
             == current_managed_build_policy("comic").fingerprint
@@ -188,7 +189,7 @@ async def test_complete_private_publication_survives_removal_of_all_preparation_
             await db.scalar(select(func.count()).select_from(ManagedObject))
             == expected_count
         )
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         assert "source_mtime_ns" not in item.detail_json
         assert (
             item.detail_json["cover"]

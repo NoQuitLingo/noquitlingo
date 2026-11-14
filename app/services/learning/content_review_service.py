@@ -17,6 +17,10 @@ from app.models.orm import (
     ContentReviewSignal,
     StudyBasketState,
 )
+from app.services.content.podcast.episode_reads import (
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.core.source_id import parse_source_id
 
 
@@ -492,16 +496,23 @@ async def enqueue_podcast_episode_item(
         raise ValueError("Podcast review requires at least one unclear sentence")
 
     episode_stmt = (
-        select(PodcastEpisode, PodcastFeed.title, PodcastFeed.image_url)
+        select(
+            *episode_summary_columns(),
+            PodcastFeed.title.label("feed_title"),
+            PodcastFeed.image_url.label("feed_image_url"),
+        )
+        .select_from(PodcastEpisode)
         .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
         .where(PodcastEpisode.id == int(episode_id))
     )
     episode_result = await db.execute(episode_stmt)
-    episode_row = episode_result.one_or_none()
+    episode_row = episode_result.mappings().one_or_none()
     if episode_row is None:
         raise ContentReviewSourceNotFoundError("Podcast episode not found")
 
-    episode, feed_title, feed_image_url = episode_row
+    episode = episode_summary_from_row(episode_row)
+    feed_title = episode_row["feed_title"]
+    feed_image_url = episode_row["feed_image_url"]
     artwork_source_url = episode.image_url or feed_image_url
     cover = (
         {

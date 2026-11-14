@@ -1,11 +1,12 @@
 import hashlib
 import random
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from sqlalchemy import JSON, and_, case, false, func, literal, or_, select
+from sqlalchemy import JSON, Text, and_, case, cast, false, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import AsyncSessionLocal
@@ -22,9 +23,10 @@ from app.models.content.source_subscription_schemas import (
 )
 from app.models.orm import ContentIndexState, ContentSource, SourceItem
 from app.models.content.podcast_orm import PodcastFeedSubscription
-from app.services.content.core.cover_resource_service import (
-    build_payload_cover_url,
-    build_shelf_cover_resource,
+from app.services.content.core.source_item_reads import (
+    SourceItemSummary,
+    source_item_summary_columns,
+    source_item_summary_from_row,
 )
 from app.services.content.core.library_entries import (
     accessible_indexed_item_clause,
@@ -69,18 +71,56 @@ class _SummarySourceItemView:
     detail_json: dict[str, Any]
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class _PreviewSourceItem:
-    id: int
-    source_db_id: int
-    item_id: str
-    title: str
-    cover_url: str | None
-    summary: str | None
-    item_type: str
-    detail_json: dict[str, Any]
-    checksum: str | None
-    active_epub_artifact_key: str | None
+    source: SourceItemSummary
+    metadata: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class _ShelfSourceItem:
+    source: SourceItemSummary
+    metadata: dict[str, Any]
+    resources: dict[str, Any]
+
+
+# These response fields are not in the stored catalog. Keep this finite profile
+# explicit; never fall back to the full detail payload when a value is absent.
+_SHELF_DETAIL_KEYS = (
+    "published_at",
+    "index_error",
+    "indexed_units",
+    "library_root_kind",
+    "library_rel_path",
+    "original_parent_dirs",
+)
+
+
+def _shelf_source_item_columns() -> tuple[Any, ...]:
+    return (
+        *source_item_summary_columns(),
+        SourceItem.resources_json.label("source_item__resources"),
+        *(
+            SourceItem.detail_json[key].label(f"shelf__{key}")
+            for key in _SHELF_DETAIL_KEYS
+        ),
+    )
+
+
+def _shelf_source_item_from_row(row: Mapping[str, Any]) -> _ShelfSourceItem:
+    source = source_item_summary_from_row(row)
+    return _ShelfSourceItem(
+        source=source,
+        metadata={
+            **{key: row[f"shelf__{key}"] for key in _SHELF_DETAIL_KEYS},
+            "library_folder_key": source.library_folder_key,
+        },
+        resources=(
+            dict(row["source_item__resources"])
+            if isinstance(row["source_item__resources"], dict)
+            else {}
+        ),
+    )
 
 
 @dataclass(slots=True)
@@ -160,9 +200,9 @@ async def _summary_source_item_rows(
             SourceItem.item_id,
             SourceItem.item_type,
             SourceItem.capabilities_json,
-            SourceItem.index_status,
-            SourceItem.local_book_id,
-            SourceItem.source_format,
+            SourceItem.catalog_metadata_json["index_status"].label("index_status"),
+            SourceItem.catalog_metadata_json["local_book_id"].label("local_book_id"),
+            SourceItem.catalog_metadata_json["source_format"].label("source_format"),
         )
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(accessible_indexed_item_clause(user_id))
@@ -184,25 +224,9 @@ async def _preview_source_items_by_id(
         return {}
     result = await db.execute(
         select(
-            SourceItem.id,
-            SourceItem.source_db_id,
-            SourceItem.item_id,
-            SourceItem.title,
-            SourceItem.cover_url,
-            SourceItem.summary,
-            SourceItem.item_type,
-            SourceItem.checksum,
-            SourceItem.active_epub_artifact_key,
-            SourceItem.detail_json["storage_mode"].as_string().label("storage_mode"),
-            SourceItem.detail_json["document_revision"]
-            .as_string()
-            .label("document_revision"),
-            SourceItem.detail_json["cover"].label("cover"),
-            SourceItem.local_book_id,
-            SourceItem.source_format,
+            *source_item_summary_columns(),
             SourceItem.detail_json["page_count"].as_integer().label("page_count"),
             SourceItem.detail_json["format"].as_string().label("format"),
-            SourceItem.index_status,
             SourceItem.detail_json["canonical_id"].as_string().label("canonical_id"),
             SourceItem.detail_json["track_count"].as_integer().label("track_count"),
             SourceItem.detail_json["metadata"]["problem_label"]
@@ -221,56 +245,33 @@ async def _preview_source_items_by_id(
         .where(SourceItem.id.in_(item_ids))
     )
     items: dict[int, _PreviewSourceItem] = {}
-    for row in result.all():
-        detail = {
-            key: value
-            for key, value in {
-                "cover": row.cover,
-                "storage_mode": row.storage_mode,
-                "document_revision": row.document_revision,
-                "local_book_id": row.local_book_id,
-                "source_format": row.source_format,
-                "page_count": row.page_count,
-                "format": row.format,
-                "index_status": row.index_status,
-                "canonical_id": row.canonical_id,
-                "track_count": row.track_count,
-            }.items()
-            if value is not None
-        }
-        metadata = {
-            key: value
-            for key, value in {
-                "problem_label": row.problem_label,
-                "problem_detail": row.problem_detail,
-                "error": row.metadata_error,
-            }.items()
-            if value is not None
-        }
-        if metadata:
-            detail["metadata"] = metadata
-        items[row.id] = _PreviewSourceItem(
-            id=row.id,
-            source_db_id=row.source_db_id,
-            item_id=row.item_id,
-            title=row.title,
-            cover_url=row.cover_url,
-            summary=row.summary,
-            item_type=row.item_type,
-            detail_json=detail,
-            checksum=row.checksum,
-            active_epub_artifact_key=row.active_epub_artifact_key,
+    for row in result.mappings():
+        source = source_item_summary_from_row(row)
+        items[source.id] = _PreviewSourceItem(
+            source=source,
+            metadata={
+                "source_format": source.source_format,
+                "index_status": source.index_status,
+                **{
+                    key: row[key]
+                    for key in ("page_count", "format", "canonical_id", "track_count")
+                },
+                "metadata": {
+                    "problem_label": row["problem_label"],
+                    "problem_detail": row["problem_detail"],
+                    "error": row["metadata_error"],
+                },
+            },
         )
     return items
 
 
 async def _ensure_preview_cover_resource(
     db: AsyncSession,
-    item: _PreviewSourceItem,
-) -> tuple[_PreviewSourceItem | SourceItem, CoverResource | None, bool]:
+    item: SourceItemSummary,
+) -> tuple[SourceItemSummary, CoverResource | None, bool]:
     del db
-    cover = build_shelf_cover_resource(item, include_cover=True)
-    return item, cover, False
+    return item, item.cover, False
 
 
 async def _source_item_inventories(
@@ -296,8 +297,8 @@ async def _source_item_inventories(
             SourceItem.source_db_id,
             SourceItem.item_id,
             SourceItem.item_type,
-            SourceItem.local_book_id,
-            SourceItem.source_format,
+            SourceItem.catalog_metadata_json["local_book_id"].label("local_book_id"),
+            SourceItem.catalog_metadata_json["source_format"].label("source_format"),
             SourceItem.library_folder_key,
         )
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -357,6 +358,15 @@ def _source_item_detail_text(key: str):
     return SourceItem.detail_json[key_literal].as_string()
 
 
+def _catalog_string_condition(key: str):
+    # Casting JSON (not ->>/as_string text) retains JSON string quotes on both
+    # SQLite and PostgreSQL. Reject coerced numbers/bools before count/pagination.
+    key_literal = literal(key, type_=JSON.JSONStrIndexType(), literal_execute=True)
+    return cast(SourceItem.catalog_metadata_json[key_literal], Text).like(
+        _static_query_literal('"%"')
+    )
+
+
 def _source_item_visibility_conditions(
     source: ContentSource, user_id: str
 ) -> list[Any]:
@@ -382,6 +392,8 @@ def _source_item_visibility_conditions(
     return [
         *conditions,
         SourceItem.item_type == _static_query_literal("book"),
+        _catalog_string_condition("local_book_id"),
+        _catalog_string_condition("source_format"),
         local_book_id.is_not(None),
         local_book_id != _static_query_literal(""),
         source_format.is_not(None),
@@ -526,7 +538,7 @@ async def _searched_source_item_page(
     search_terms: tuple[str, ...],
     items_limit: int | None,
     items_offset: int,
-) -> tuple[list[SourceItem], int]:
+) -> tuple[list[_ShelfSourceItem], int]:
     result = await db.execute(
         select(
             SourceItem.id,
@@ -561,9 +573,12 @@ async def _searched_source_item_page(
         return [], total
 
     page_result = await db.execute(
-        select(SourceItem).where(SourceItem.id.in_(page_ids), *conditions)
+        select(*_shelf_source_item_columns()).where(
+            SourceItem.id.in_(page_ids), *conditions
+        )
     )
-    item_by_id = {item.id: item for item in page_result.scalars().all()}
+    page_items = [_shelf_source_item_from_row(row) for row in page_result.mappings()]
+    item_by_id = {item.source.id: item for item in page_items}
     return [item_by_id[item_id] for item_id in page_ids if item_id in item_by_id], total
 
 
@@ -578,7 +593,7 @@ async def _source_item_page(
     items_offset: int,
     library_kind: str | None = None,
     search_query: str | None = None,
-) -> tuple[list[SourceItem], int]:
+) -> tuple[list[_ShelfSourceItem], int]:
     conditions = _source_item_page_conditions(
         user_id=user_id,
         source=source,
@@ -599,14 +614,18 @@ async def _source_item_page(
     total = int(
         await db.scalar(select(func.count(SourceItem.id)).where(*conditions)) or 0
     )
-    stmt = select(SourceItem).where(*conditions).order_by(*_source_item_order_by())
+    stmt = (
+        select(*_shelf_source_item_columns())
+        .where(*conditions)
+        .order_by(*_source_item_order_by())
+    )
     offset = max(items_offset, 0)
     if offset:
         stmt = stmt.offset(offset)
     if items_limit is not None:
         stmt = stmt.limit(max(items_limit, 0))
     result = await db.execute(stmt)
-    return list(result.scalars().all()), total
+    return [_shelf_source_item_from_row(row) for row in result.mappings()], total
 
 
 async def _active_sources_by_collection(
@@ -761,8 +780,9 @@ async def get_local_source_library(
                     library_kind=library_kind,
                     search_query=search_query,
                 )
-            for item in paged_source_items:
-                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+            for shelf_item in paged_source_items:
+                item = shelf_item.source
+                detail = shelf_item.metadata
                 published_at = (
                     detail.get("published_at")
                     if isinstance(detail.get("published_at"), str)
@@ -774,27 +794,19 @@ async def get_local_source_library(
                         item_id=item.item_id,
                         title=_safe_title(item.title, "Untitled"),
                         item_type=item.item_type,
-                        cover_url=build_payload_cover_url(item),
-                        cover=build_shelf_cover_resource(item, include_cover=True),
+                        cover_url=item.payload_cover_url,
+                        cover=item.cover,
                         summary=item.summary,
                         mode_capabilities=_local_library_mode_capabilities(
                             item.capabilities_json
                         ),
-                        content_revision=source_subscription_service.source_item_content_revision(
-                            item
-                        ),
-                        open_targets=source_subscription_service.build_local_open_targets(
-                            item
-                        ),
-                        resources=(
-                            dict(item.resources_json)
-                            if isinstance(item.resources_json, dict)
-                            else {}
-                        ),
+                        content_revision=item.content_revision,
+                        open_targets=item.open_targets,
+                        resources=shelf_item.resources,
                         library_folder=_library_folder_metadata(detail),
                         index_status=(
-                            detail.get("index_status")
-                            if isinstance(detail.get("index_status"), str)
+                            item.index_status
+                            if isinstance(item.index_status, str)
                             else None
                         ),
                         index_error=(
@@ -808,8 +820,8 @@ async def get_local_source_library(
                             else None
                         ),
                         source_format=(
-                            detail.get("source_format")
-                            if isinstance(detail.get("source_format"), str)
+                            item.source_format
+                            if isinstance(item.source_format, str)
                             else None
                         ),
                         published_at=published_at,
@@ -1168,14 +1180,15 @@ async def _build_content_source_summary(
         if collection_id not in target_collections:
             continue
         for item_id in preview_item_ids[collection_id]:
-            item = preview_items.get(item_id)
-            if item is None:
+            preview = preview_items.get(item_id)
+            if preview is None:
                 continue
+            item = preview.source
             source = source_by_id.get(item.source_db_id)
             if source is None:
                 continue
             if source.source_type == "reading":
-                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                detail = preview.metadata
                 source_format = _safe_title(detail.get("source_format"), "").lower()
                 is_pdf = source_format == "pdf"
                 page_count = detail.get("page_count")
@@ -1196,7 +1209,7 @@ async def _build_content_source_summary(
                             source.title,
                             "PDF source" if is_pdf else "EPUB source",
                         ),
-                        cover_url=build_payload_cover_url(item),
+                        cover_url=item.payload_cover_url,
                         thumbnail_url=cover.thumbnail_url if cover else None,
                         summary=problem.get("summary") or item.summary,
                         stat=problem.get("stat")
@@ -1211,7 +1224,7 @@ async def _build_content_source_summary(
                     )
                 )
             elif source.source_type == "audiobook":
-                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                detail = preview.metadata
                 canonical_id = _safe_title(detail.get("canonical_id"), "") or None
                 track_count = detail.get("track_count")
                 if not isinstance(track_count, int) or isinstance(track_count, bool):
@@ -1235,10 +1248,10 @@ async def _build_content_source_summary(
                     )
                 )
             elif source.source_type == "visual-reading":
-                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                detail = preview.metadata
                 problem = _visual_reading_item_problem(detail) or {}
                 page_count = detail.get("page_count")
-                cover = build_shelf_cover_resource(item, include_cover=True)
+                cover = item.cover
                 collections[collection_id].previews.append(
                     SourceCollectionPreviewItem(
                         id=f"comic:{item.item_id}",

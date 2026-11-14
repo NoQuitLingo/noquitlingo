@@ -21,6 +21,7 @@ from app.models.content.podcast_schemas import (
     FeedDetailResponse,
     FeedResponse,
     OPMLImportResult,
+    PODCAST_EPISODE_PAGE_LIMIT,
     PodcastArtworkResource,
     PodcastDiscoveryCategory,
     PodcastDiscoveryEntry,
@@ -527,9 +528,9 @@ async def get_episodes_batch(
 @router.get("/feed/{feed_id}")
 async def get_feed_detail(
     feed_id: int,
-    limit: int = 50,
-    offset: int = 0,
-    q: Optional[str] = None,
+    limit: Annotated[int, Query(ge=1, le=PODCAST_EPISODE_PAGE_LIMIT)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    q: Annotated[str | None, Query(max_length=300)] = None,
     progress_filter: Literal["all", "unfinished", "finished"] = "all",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
@@ -754,7 +755,7 @@ async def export_opml(
 
 @router.get("/recently-played")
 async def get_recently_played(
-    limit: int = 10,
+    limit: Annotated[int, Query(ge=1, le=PODCAST_EPISODE_PAGE_LIMIT)] = 10,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -771,8 +772,8 @@ async def cleanup_unsubscribed_progress(
 
 @router.get("/favorites")
 async def get_favorites(
-    limit: int = 50,
-    offset: int = 0,
+    limit: Annotated[int, Query(ge=1, le=PODCAST_EPISODE_PAGE_LIMIT)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> List[FavoriteEpisodeItem]:

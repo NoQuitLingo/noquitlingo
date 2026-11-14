@@ -60,6 +60,7 @@ from app.services.content.core.reading_cache_projection import (
     reading_core_revision,
 )
 from app.services.content.subscription import source_subscription_service
+from app.services.content.reading.instance_library_access import source_item_detail
 from app.services.content.core import (
     content_bundle_overlay_service,
     content_progress_service,
@@ -1347,7 +1348,7 @@ async def get_content_asset(
         )
         if item is None:
             raise HTTPException(status_code=404, detail="Local book cover not found")
-        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        detail = source_item_detail(item)
         if detail.get("storage_mode") == "managed":
             cover = await managed_cover_read.resolve_book_cover(
                 db, user_id=user_id, item=item, path=path, revision=document_revision

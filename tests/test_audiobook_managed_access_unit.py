@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import FastAPI, HTTPException, Request, Response
 from httpx import ASGITransport, AsyncClient
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, inspect, select
 
 from app.api.routers.content_interfaces import audiobook
 from app.models.orm import ContentProgressCursor, SourceItem
@@ -73,6 +73,7 @@ async def test_catalog_details_and_tracks_are_private_index_reads_without_files(
 
     def on_load(item, context):
         loaded.append(item.id)
+        assert {"detail_json", "resources_json"} <= inspect(item).unloaded
 
     event.listen(SourceItem, "load", on_load)
     try:
@@ -111,7 +112,32 @@ async def test_catalog_details_and_tracks_are_private_index_reads_without_files(
             assert denied.value.status_code == 404
     finally:
         event.remove(SourceItem, "load", on_load)
-    assert loaded and set(loaded) == allowed
+    # Scalar metadata projections do not need ORM materialization. Any ORM row
+    # used by this read must still be admitted and exclude the content payload.
+    assert set(loaded) <= allowed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "has_subtitles_present, expected", [(False, True), (True, False)]
+)
+async def test_catalog_projection_preserves_missing_versus_null_subtitle_flag(
+    runtime, has_subtitles_present, expected
+):
+    from app.services.content.audiobook.audiobook_access import list_local_audiobooks
+
+    async with runtime.session_factory() as db:
+        item = await seed_private_audiobook(db, book_id="nullable", owners=("alice",))
+        detail = {**item.detail_json, "transcript_status": "completed"}
+        detail.pop("has_subtitles", None)
+        if has_subtitles_present:
+            detail["has_subtitles"] = None
+        item.detail_json = detail
+        await db.commit()
+    async with runtime.session_factory() as db:
+        items, total = await list_local_audiobooks(db, user_id="alice")
+    assert total == 1
+    assert items[0]["has_subtitles"] is expected
 
 
 @pytest.mark.asyncio

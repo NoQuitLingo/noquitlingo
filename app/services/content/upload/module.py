@@ -32,6 +32,7 @@ from app.models.content.content_publication_orm import (
     ContentPublicationResource,
 )
 from app.models.core.managed_storage_orm import ManagedObject
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -2901,6 +2902,9 @@ class ContentUploadModule:
                 or source_key != source_key_expected
             ):
                 raise StorageError("storage.operation_conflict")
+            # Existing targets were refreshed by a metadata-only lock. This
+            # writer merges authoritative import metadata, so reload it here.
+            item = await get_source_item_content(db, item.id)
             detail = dict(item.detail_json or {})
             target = _ManagedSessionTarget(
                 item.id, item.item_id, detail.get("index_fingerprint")
@@ -3421,8 +3425,7 @@ class ContentUploadModule:
                 or item.checksum != fingerprint
             ):
                 return False
-            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-            if detail.get("index_status") != "indexed":
+            if item.catalog_metadata_json.get("index_status") != "indexed":
                 return False
             unit_count = int(
                 await db.scalar(
@@ -3684,7 +3687,7 @@ class ContentUploadModule:
                 db.add(item)
                 await db.flush()
                 asset.source_item_id = item.id
-            detail = dict(item.detail_json or {})
+            detail = item.catalog_metadata_json
             if (
                 item.checksum != f"sha256:{asset.sha256}"
                 or detail.get("source_format") != asset.format
@@ -3701,7 +3704,11 @@ class ContentUploadModule:
                 asset.format,
                 FileIdentity(sha256=asset.sha256, size_bytes=asset.size_bytes),
                 item.active_epub_artifact_key,
-                detail.get("index_fingerprint"),
+                await db.scalar(
+                    select(SourceItem.detail_json["index_fingerprint"]).where(
+                        SourceItem.id == item.id
+                    )
+                ),
             )
             # A rebuild does not hide an existing valid publication while native
             # or provider work is running. Stable IDs/learning stay untouched.
@@ -3741,6 +3748,9 @@ class ContentUploadModule:
                     cover_variants=candidate.cover_variants,
                     has_cover=candidate.has_cover,
                 )
+            # Index/publication admission may refresh this same ORM row with
+            # payloads deferred. Only this metadata merge needs the full state.
+            item = await get_source_item_content(db, item.id)
             item.title = title
             item.detail_json = {**(item.detail_json or {}), "storage_mode": "managed"}
             # The publication owner refreshes the locked item with
@@ -4262,23 +4272,23 @@ class ContentUploadModule:
         )
         if source is None:
             return None
-        candidates = list(
-            (
-                await db.scalars(
-                    select(SourceItem)
-                    .where(SourceItem.source_db_id == source.id)
-                    .where(SourceItem.checksum == f"sha256:{asset.sha256}")
+        candidates = (
+            await db.execute(
+                select(
+                    SourceItem,
+                    SourceItem.detail_json["library_rel_path"].label(
+                        "library_rel_path"
+                    ),
                 )
-            ).all()
-        )
+                .where(SourceItem.source_db_id == source.id)
+                .where(SourceItem.checksum == f"sha256:{asset.sha256}")
+            )
+        ).all()
         expected_suffix = (
             f"managed-uploads/{asset.sha256[:2]}/{asset.sha256}/content.{asset.format}"
         )
-        for candidate in candidates:
-            detail = (
-                candidate.detail_json if isinstance(candidate.detail_json, dict) else {}
-            )
-            relative_path = str(detail.get("library_rel_path") or "").replace("\\", "/")
+        for candidate, library_rel_path in candidates:
+            relative_path = str(library_rel_path or "").replace("\\", "/")
             if relative_path.endswith(expected_suffix):
                 return candidate
         return None
@@ -4342,8 +4352,7 @@ class ContentUploadModule:
                 or not _matches_processing(asset, processing_id)
             ):
                 return False
-            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-            if detail.get("index_status") != "indexed":
+            if item.catalog_metadata_json.get("index_status") != "indexed":
                 return False
             active_units = int(
                 await db.scalar(
@@ -4361,12 +4370,14 @@ class ContentUploadModule:
                 and not item.active_epub_artifact_key
             ):
                 return False
-            if (
-                asset.format == "pdf"
-                and str(detail.get("indexed_pdf_revision") or "").lower()
-                != f"sha256:{asset.sha256}"
-            ):
-                return False
+            if asset.format == "pdf":
+                indexed_revision = await db.scalar(
+                    select(SourceItem.detail_json["indexed_pdf_revision"]).where(
+                        SourceItem.id == item.id
+                    )
+                )
+                if str(indexed_revision or "").lower() != f"sha256:{asset.sha256}":
+                    return False
 
             item.status = "active"
             item.updated_at = utc_now()
@@ -4624,6 +4635,7 @@ class ContentUploadModule:
                     else None
                 )
                 if isinstance(parse_report, dict) and processing_id is not None:
+                    item = await get_source_item_content(db, item.id)
                     from app.services.content.reading.epub_parse_reports import (
                         attach_parse_report,
                     )

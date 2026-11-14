@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 import hashlib
 from typing import Any
@@ -16,11 +17,19 @@ from app.models.content.podcast_orm import (
     PodcastPlaylist,
     PodcastPlaylistItem,
 )
-from app.services.content.podcast.podcast_feed_service import build_episode_progress_fields
+from app.services.content.podcast.episode_reads import (
+    episode_summary_columns,
+    episode_summary_from_row,
+)
+from app.services.content.podcast.podcast_feed_service import (
+    build_episode_progress_fields,
+)
 from app.services.core.cache_service import cache_service
 
 
-def _build_feed_artwork_dict(feed_id: int, image_url: str | None) -> dict[str, str | None] | None:
+def _build_feed_artwork_dict(
+    feed_id: int, image_url: str | None
+) -> dict[str, str | None] | None:
     if not isinstance(image_url, str) or not image_url.strip():
         return None
     return {
@@ -50,12 +59,14 @@ class PodcastPlaybackContextService:
         digest = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:32]
         return f"pl_default_queue_{digest}"
 
-    def _is_legacy_default_playlist_id(self, user_id: str, playlist_id: str | None) -> bool:
+    def _is_legacy_default_playlist_id(
+        self, user_id: str, playlist_id: str | None
+    ) -> bool:
         if not playlist_id:
             return False
-        return playlist_id == self._legacy_default_playlist_id(user_id) or playlist_id.startswith(
-            "pl_default_queue_"
-        )
+        return playlist_id == self._legacy_default_playlist_id(
+            user_id
+        ) or playlist_id.startswith("pl_default_queue_")
 
     async def record_single_playback(
         self,
@@ -233,7 +244,10 @@ class PodcastPlaybackContextService:
                 raise ValueError("Playlist not found")
             valid = await db.scalar(
                 select(PodcastPlaylistItem.id)
-                .join(PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id)
+                .join(
+                    PodcastPlaylist,
+                    PodcastPlaylist.id == PodcastPlaylistItem.playlist_id,
+                )
                 .where(
                     PodcastPlaylist.user_id == user_id,
                     PodcastPlaylist.id == source_id,
@@ -373,7 +387,9 @@ class PodcastPlaybackContextService:
             return [current_item]
         current_position = await db.scalar(
             select(PodcastPlaylistItem.position)
-            .join(PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id)
+            .join(
+                PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id
+            )
             .where(
                 PodcastPlaylist.user_id == user_id,
                 PodcastPlaylist.id == playlist_id,
@@ -385,9 +401,14 @@ class PodcastPlaybackContextService:
 
         previous_limit = max(0, limit - 1)
         previous_rows = await db.execute(
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
-            .join(PodcastPlaylistItem, PodcastPlaylistItem.episode_id == PodcastEpisode.id)
-            .join(PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
+            .join(
+                PodcastPlaylistItem, PodcastPlaylistItem.episode_id == PodcastEpisode.id
+            )
+            .join(
+                PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id
+            )
             .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
             .outerjoin(
                 PodcastEpisodeProgress,
@@ -404,7 +425,9 @@ class PodcastPlaybackContextService:
             .order_by(PodcastPlaylistItem.position.asc())
             .limit(previous_limit)
         )
-        previous = [self._serialize_episode_item(*row) for row in previous_rows.all()]
+        previous = [
+            self._serialize_episode_item(row) for row in previous_rows.mappings()
+        ]
         remaining = max(0, limit - len(previous) - 1)
         upcoming = await self._load_playlist_upcoming_items(
             db,
@@ -461,7 +484,8 @@ class PodcastPlaybackContextService:
 
         previous_limit = max(0, limit - 1)
         previous_rows = await db.execute(
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
             .outerjoin(
                 PodcastEpisodeProgress,
@@ -474,10 +498,15 @@ class PodcastPlaybackContextService:
                 *episode_filters,
                 previous_position_clause,
             )
-            .order_by(PodcastEpisode.published_at.desc().nulls_last(), PodcastEpisode.id.desc())
+            .order_by(
+                PodcastEpisode.published_at.desc().nulls_last(),
+                PodcastEpisode.id.desc(),
+            )
             .limit(previous_limit)
         )
-        previous = [self._serialize_episode_item(*row) for row in previous_rows.all()]
+        previous = [
+            self._serialize_episode_item(row) for row in previous_rows.mappings()
+        ]
         remaining = max(0, limit - len(previous) - 1)
         upcoming = await self._load_channel_upcoming_items(
             db,
@@ -504,7 +533,9 @@ class PodcastPlaybackContextService:
             return []
         current_position = await db.scalar(
             select(PodcastPlaylistItem.position)
-            .join(PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id)
+            .join(
+                PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id
+            )
             .where(
                 PodcastPlaylist.user_id == user_id,
                 PodcastPlaylist.id == playlist_id,
@@ -514,9 +545,14 @@ class PodcastPlaybackContextService:
         if current_position is None:
             return []
         rows = await db.execute(
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
-            .join(PodcastPlaylistItem, PodcastPlaylistItem.episode_id == PodcastEpisode.id)
-            .join(PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
+            .join(
+                PodcastPlaylistItem, PodcastPlaylistItem.episode_id == PodcastEpisode.id
+            )
+            .join(
+                PodcastPlaylist, PodcastPlaylist.id == PodcastPlaylistItem.playlist_id
+            )
             .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
             .outerjoin(
                 PodcastEpisodeProgress,
@@ -533,7 +569,7 @@ class PodcastPlaybackContextService:
             .order_by(PodcastPlaylistItem.position.asc())
             .limit(limit)
         )
-        return [self._serialize_episode_item(*row) for row in rows.all()]
+        return [self._serialize_episode_item(row) for row in rows.mappings()]
 
     async def _load_channel_upcoming_items(
         self,
@@ -580,7 +616,8 @@ class PodcastPlaybackContextService:
             )
 
         rows = await db.execute(
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
             .outerjoin(
                 PodcastEpisodeProgress,
@@ -593,10 +630,13 @@ class PodcastPlaybackContextService:
                 *episode_filters,
                 next_position_clause,
             )
-            .order_by(PodcastEpisode.published_at.desc().nulls_last(), PodcastEpisode.id.desc())
+            .order_by(
+                PodcastEpisode.published_at.desc().nulls_last(),
+                PodcastEpisode.id.desc(),
+            )
             .limit(limit)
         )
-        return [self._serialize_episode_item(*row) for row in rows.all()]
+        return [self._serialize_episode_item(row) for row in rows.mappings()]
 
     def _channel_episode_filters(
         self,
@@ -642,7 +682,8 @@ class PodcastPlaybackContextService:
         episode_id: int,
     ) -> dict | None:
         row = await db.execute(
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
             .outerjoin(
                 PodcastEpisodeProgress,
@@ -653,10 +694,10 @@ class PodcastPlaybackContextService:
             )
             .where(PodcastEpisode.id == episode_id)
         )
-        result = row.first()
+        result = row.mappings().first()
         if result is None:
             return None
-        return self._serialize_episode_item(*result)
+        return self._serialize_episode_item(result)
 
     async def _resolve_source_name(
         self,
@@ -680,15 +721,15 @@ class PodcastPlaybackContextService:
                 feed_id = int(source_id)
             except (TypeError, ValueError):
                 return None
-            return await db.scalar(select(PodcastFeed.title).where(PodcastFeed.id == feed_id))
+            return await db.scalar(
+                select(PodcastFeed.title).where(PodcastFeed.id == feed_id)
+            )
         return None
 
-    def _serialize_episode_item(
-        self,
-        episode: PodcastEpisode,
-        feed: PodcastFeed,
-        progress: PodcastEpisodeProgress | None,
-    ) -> dict:
+    def _serialize_episode_item(self, row: Mapping[str, Any]) -> dict:
+        episode = episode_summary_from_row(row)
+        feed = row["PodcastFeed"]
+        progress = row["PodcastEpisodeProgress"]
         return {
             "episode": {
                 "id": episode.id,
@@ -737,7 +778,9 @@ class PodcastPlaybackContextService:
         }
 
     def _context_source_type(self, context: PodcastPlaybackContext) -> str:
-        return self._normalize_source_type(context.source_type or context.mode or "single")
+        return self._normalize_source_type(
+            context.source_type or context.mode or "single"
+        )
 
     def _context_source_id(self, context: PodcastPlaybackContext) -> str | None:
         source_type = self._context_source_type(context)

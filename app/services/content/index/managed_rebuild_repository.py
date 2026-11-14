@@ -23,6 +23,7 @@ from app.models.content.content_publication_orm import (
 from app.models.content.content_publication_schemas import ContentResourceSpec
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     ContentResourceRead,
@@ -134,6 +135,7 @@ async def claim_managed_rebuild(
         item = await lock_imported_item(db, candidate.item_id)
     except LibraryEntryError:
         return None
+    await get_source_item_content(db, item.id)
     detail = item.detail_json or {}
     if not await _active(db, item, candidate):
         return None
@@ -188,6 +190,7 @@ async def claim_managed_rebuild(
 
 async def _recheck(db, claim):
     item = await lock_imported_item(db, claim.candidate.item_id)
+    await get_source_item_content(db, item.id)
     detail = item.detail_json or {}
     attempt = _attempt(item)
     if (
@@ -365,6 +368,7 @@ async def finish_attempt(db, *, claim, status: str, parse_report=None) -> None:
         item = await lock_imported_item(db, claim.candidate.item_id)
     except LibraryEntryError:
         return
+    await get_source_item_content(db, item.id)
     attempt = _attempt(item)
     # A late failure/ambiguous commit cannot overwrite a committed activation or
     # the evidence from another operation. Never change the active build policy.

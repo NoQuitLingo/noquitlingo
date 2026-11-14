@@ -20,6 +20,7 @@ from app.services.content.core.content_bundle_overlay_service import (
     lookup_alias_statement,
     project_lookup_source_ids,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.library_entries import (
     include_verified_item,
     remove_library_entry,
@@ -35,6 +36,7 @@ from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     EPUB_UNIT_ALIAS_SCHEMA_VERSION,
     build_epub_unit_alias_payload,
+    merge_epub_unit_alias_payload,
     resolve_epub_unit_alias,
 )
 from app.services.core.managed_storage import StorageError
@@ -245,11 +247,23 @@ async def test_real_state_retains_alias_learning_without_large_diagnostic_transp
 ):
     book = state_book
     legacy = build_epub_source_id(book.item_reference, 7, unit_model_version=2)
-    payload = build_epub_unit_alias_payload(
-        [{**book.entries[0], "source_id": legacy, "unit_index": 7}], list(book.entries)
+    payload = merge_epub_unit_alias_payload(
+        build_epub_unit_alias_payload(
+            [
+                {
+                    **book.entries[0],
+                    "source_id": build_epub_source_id(book.filename, 0),
+                }
+            ],
+            list(book.entries),
+        ),
+        build_epub_unit_alias_payload(
+            [{**book.entries[0], "source_id": legacy, "unit_index": 7}],
+            list(book.entries),
+        ),
     )
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {**item.detail_json, EPUB_UNIT_ALIAS_DETAIL_KEY: payload}
         db.add(
             VocabLearningLog(
@@ -282,7 +296,7 @@ async def test_real_state_retains_alias_learning_without_large_diagnostic_transp
         payload["stats"]["diagnostic"] = unused
         payload["aliases"][legacy]["segments"][0]["document_path"] = unused
         async with book.sessions() as db:
-            item = await db.get(SourceItem, book.item_id)
+            item = await get_source_item_content(db, book.item_id)
             item.detail_json = {**item.detail_json, EPUB_UNIT_ALIAS_DETAIL_KEY: payload}
             await db.commit()
         await book.files.read_cache.aclose()
@@ -374,7 +388,7 @@ async def test_large_graph_retires_before_study_without_losing_alias_learning(
     book = state_book
     payload = large_aliases(book.source_ids[0])
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {**item.detail_json, EPUB_UNIT_ALIAS_DETAIL_KEY: payload}
         db.add(
             VocabLearningLog(

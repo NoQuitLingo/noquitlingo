@@ -1,6 +1,9 @@
 import logging
 import pytest
-from sqlalchemy import func, select
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+)
+from sqlalchemy import event, func, select
 
 from app.models.orm import ContentIndexState, ContentParseReport, SourceItemUnit
 
@@ -95,7 +98,7 @@ async def test_index_reading_content_summarizes_skipped_items_with_friendly_reas
 
 @pytest.mark.asyncio
 async def test_current_epub_backfills_access_without_reindexing_or_pointer_change(
-    db_session, monkeypatch
+    db_session, db_engine, monkeypatch
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="cached-book.epub")
@@ -140,9 +143,22 @@ async def test_current_epub_backfills_access_without_reindexing_or_pointer_chang
         fake_backfill,
     )
 
-    stats = await index_reading_content(db_session, generation=9)
+    selected_columns = set()
+
+    def observe_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        selected_columns.update(column[0] for column in cursor.description or ())
+
+    await db_session.flush()
+    db_session.expire(item, ["detail_json", "resources_json"])
+    event.listen(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    try:
+        stats = await index_reading_content(db_session, generation=9)
+    finally:
+        event.remove(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    assert {"detail_json", "resources_json"}.isdisjoint(selected_columns)
 
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert candidate_calls == []
     assert backfill_calls == [{artifact_key}]
     assert stats["skipped"] == 1
@@ -238,6 +254,7 @@ async def test_index_reading_content_ignores_remote_reading_item(
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert calls == []
     assert count == 0
     assert stats["items"] == 0
@@ -288,7 +305,9 @@ async def test_indexer_privately_includes_only_managed_processing_items(
     assert stats["items"] == 1
     assert calls == ["managed.epub"]
     await db_session.refresh(managed)
+    await get_source_item_content(db_session, managed.id)
     await db_session.refresh(ordinary)
+    await get_source_item_content(db_session, ordinary.id)
     assert managed.detail_json["index_status"] == "indexed"
     assert managed.status == "processing"
     assert ordinary.detail_json.get("index_status") is None
@@ -360,6 +379,7 @@ async def test_index_reading_content_marks_items_with_too_many_units_without_wri
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert count == 0
     assert stats["too_many_units"] == 1
     assert item.detail_json["index_status"] == "too_many_units"
@@ -414,6 +434,7 @@ async def test_index_reading_content_reindexes_previous_too_many_units_within_cu
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert calls == ["huge-book.epub"]
     assert count == 3
     assert stats["indexed_units"] == 3

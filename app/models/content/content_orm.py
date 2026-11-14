@@ -283,7 +283,13 @@ class SourceItem(Base):
     active_epub_artifact_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, default="active")
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        default=dict,
+        deferred=True,
+        deferred_group="source_item_content",
+        deferred_raiseload=True,
+    )
     # Database-owned catalog fields keep directory reads independent of the
     # diagnostics/alias graph, with no application-side synchronization.
     catalog_metadata_json: Mapped[Dict[str, Any]] = mapped_column(
@@ -326,7 +332,13 @@ class SourceItem(Base):
             persisted=True,
         ),
     )
-    resources_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    resources_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        default=dict,
+        deferred=True,
+        deferred_group="source_item_content",
+        deferred_raiseload=True,
+    )
     created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         AppDateTime, server_default=func.now(), onupdate=func.now()
@@ -363,7 +375,13 @@ class SourceItemUnit(Base):
     word_count: Mapped[int] = mapped_column(Integer, default=0)
     content_profile: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        default=dict,
+        deferred=True,
+        deferred_group="source_unit_content",
+        deferred_raiseload=True,
+    )
     status: Mapped[str] = mapped_column(Text, default="active")
     indexed_generation: Mapped[int] = mapped_column(Integer, default=0)
     indexed_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)

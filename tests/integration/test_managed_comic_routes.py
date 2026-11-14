@@ -8,8 +8,9 @@ from httpx import ASGITransport, AsyncClient
 import pytest
 from sqlalchemy import select
 
-from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_orm import SourceItemUnit
 from app.services.content.comic import managed_comic_read
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
 from tests.integration.test_comic_managed_read import (
     library_database,  # noqa: F401
@@ -42,7 +43,7 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
         },
     }
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         item.detail_json = {**item.detail_json, "storage_mode": "managed"}
         source_id = await db.scalar(
             select(SourceItemUnit.source_id).where(

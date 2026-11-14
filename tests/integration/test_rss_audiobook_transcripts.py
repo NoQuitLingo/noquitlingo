@@ -35,6 +35,7 @@ from app.services.content.audiobook import (
     rss_transcripts,
     transcription_tasks,
 )
+from app.services.content.core.content_payloads import source_unit_content_options
 from app.services.content.audiobook.audiobook_transcription_service import (
     AudiobookTranscriptionBusy,
 )
@@ -297,7 +298,9 @@ async def test_url_or_admitted_file_exact_streamed_segments_and_zero_persistent_
         async with rss.audio.sessions() as db:
             publication = await db.scalar(select(Publication))
             assert publication.storage_key is None and publication.document_id
-            unit = await db.scalar(select(SourceItemUnit))
+            unit = await db.scalar(
+                select(SourceItemUnit).options(source_unit_content_options())
+            )
             assert "transcript_status" not in unit.detail_json
             assert not unit.capabilities_json["subtitles"]
         assert queries
@@ -566,7 +569,9 @@ async def test_retained_historical_paths_are_untouched_but_never_read_or_reused(
                 segment_count=1,
             )
         )
-        unit = await db.scalar(select(SourceItemUnit))
+        unit = await db.scalar(
+            select(SourceItemUnit).options(source_unit_content_options())
+        )
         unit.detail_json = {
             **unit.detail_json,
             "transcript_status": "ready",
@@ -591,7 +596,9 @@ async def test_retained_historical_paths_are_untouched_but_never_read_or_reused(
         )
     await change_source(rss)
     async with rss.audio.sessions() as db:
-        unit = await db.scalar(select(SourceItemUnit))
+        unit = await db.scalar(
+            select(SourceItemUnit).options(source_unit_content_options())
+        )
         assert unit.detail_json["transcript_path"] == str(path)
         assert (
             unit.detail_json["transcript_source_revision"] == rss.source.media_revision

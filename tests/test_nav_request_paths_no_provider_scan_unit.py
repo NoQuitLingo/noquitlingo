@@ -19,6 +19,9 @@ from app.services.content_providers.comic import provider as comic_provider
 
 
 class _CapturedResult:
+    def mappings(self):
+        return []
+
     def scalars(self):
         return self
 

@@ -10,6 +10,10 @@ from app.models.content.podcast_orm import (
     PodcastFavoriteEpisode,
     PodcastFeed,
 )
+from app.services.content.podcast.episode_reads import (
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.content.podcast.podcast_feed_service import (
     build_episode_artwork_dict,
     build_episode_progress_fields,
@@ -78,10 +82,11 @@ class PodcastFavoriteService:
         stmt = (
             select(
                 PodcastFavoriteEpisode,
-                PodcastEpisode,
+                *episode_summary_columns(),
                 PodcastFeed,
                 PodcastEpisodeProgress,
             )
+            .select_from(PodcastFavoriteEpisode)
             .join(
                 PodcastEpisode, PodcastFavoriteEpisode.episode_id == PodcastEpisode.id
             )
@@ -100,10 +105,14 @@ class PodcastFavoriteService:
         )
 
         result = await db.execute(stmt)
-        rows = result.all()
+        rows = result.mappings()
 
         items = []
-        for favorite, episode, feed, progress in rows:
+        for row in rows:
+            favorite = row["PodcastFavoriteEpisode"]
+            episode = episode_summary_from_row(row)
+            feed = row["PodcastFeed"]
+            progress = row["PodcastEpisodeProgress"]
             progress_fields = build_episode_progress_fields(episode, progress)
             items.append(
                 {

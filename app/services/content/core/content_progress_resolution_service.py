@@ -22,6 +22,14 @@ from app.models.content.content_schemas import (
 from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.content_publication_guard import lock_content_publication
 from app.services.content.core.library_entries import accessible_indexed_item_clause
+from app.services.content.core.source_item_reads import (
+    source_item_summary_columns,
+    source_item_summary_from_row,
+)
+from app.services.content.core.source_unit_reads import (
+    source_unit_summary_columns,
+    source_unit_summary_from_row,
+)
 from app.services.content.core import content_progress_service as progress_service
 from app.services.content.core.content_progress_projection import (
     project_content_progress,
@@ -125,25 +133,37 @@ async def resolve_reading_progress_state(
     # Bind the exact resolved row, not a second lookup by a potentially ambiguous
     # source ID or ordinal. Recheck active content/access after alias resolution.
     row = (
-        await db.execute(
-            select(SourceItemUnit, SourceItem, ContentSource)
-            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
-            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-            .where(SourceItemUnit.id == metadata.unit_id)
-            .where(accessible_indexed_item_clause(user_id))
-            .where(SourceItemUnit.status == "active")
-            .where(SourceItem.status == "active")
-            .where(ContentSource.status == "active")
-            .execution_options(populate_existing=True)
+        (
+            await db.execute(
+                select(
+                    *source_unit_summary_columns(include_revision=True),
+                    *source_item_summary_columns(),
+                    SourceItem.updated_at.label("item_updated_at"),
+                    ContentSource.source_id.label("content_source_id"),
+                    ContentSource.source_type.label("content_source_type"),
+                )
+                .select_from(SourceItemUnit)
+                .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+                .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+                .where(SourceItemUnit.id == metadata.unit_id)
+                .where(accessible_indexed_item_clause(user_id))
+                .where(SourceItemUnit.status == "active")
+                .where(SourceItem.status == "active")
+                .where(ContentSource.status == "active")
+                .execution_options(populate_existing=True)
+            )
         )
-    ).first()
+        .mappings()
+        .first()
+    )
     if row is None:
         _unavailable()
-    unit, item, source = row
+    unit = source_unit_summary_from_row(row)
+    item = source_item_summary_from_row(row)
     if locked_item_id is not None and item.id != locked_item_id:
         _unavailable()
     if source_type == "epub" and not progress_service.indexed_epub_item_ready(
-        item, source
+        item, row["content_source_id"], row["content_source_type"]
     ):
         raise HTTPException(status_code=404, detail="Reading unit not found")
     if (
@@ -153,14 +173,13 @@ async def resolve_reading_progress_state(
         or unit.progress_unit != metadata.progress_unit
     ):
         _unavailable()
-    detail = unit.detail_json if isinstance(unit.detail_json, dict) else {}
     if source_type == "epub":
         artifact = item.active_epub_artifact_key
         if (
             not isinstance(artifact, str)
             or len(artifact) != 64
             or any(char not in "0123456789abcdef" for char in artifact)
-            or detail.get("artifact_key") != artifact
+            or unit.artifact_key != artifact
         ):
             _unavailable()
     else:
@@ -193,7 +212,7 @@ async def resolve_reading_progress_state(
             unit.indexed_generation,
             _instant(unit.indexed_at),
             _instant(unit.updated_at),
-            _instant(item.updated_at),
+            _instant(row["item_updated_at"]),
         ]
     )
     progress = await progress_service.get_content_progress(

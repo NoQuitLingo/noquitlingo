@@ -14,6 +14,7 @@ from app.models.content.content_parse_report_orm import ContentParseReport
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObjectPublication
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     resolve_content_resource,
     withdraw_content_entry,
@@ -174,7 +175,9 @@ async def test_failed_epub_rebuild_retains_diagnostics_and_active_publication(
     assert after[1] == before[1]
     async with sessions() as db:
         report = (await db.scalars(select(ContentParseReport))).one()
-        attempt = (await db.get(SourceItem, ids[1])).detail_json["managed_rebuild"]
+        attempt = (await get_source_item_content(db, ids[1])).detail_json[
+            "managed_rebuild"
+        ]
         assert attempt["status"] == "failed"
         assert attempt["parse_report_id"] == report.id
         assert report.operation_key == attempt["operation_key"]
@@ -186,14 +189,14 @@ async def test_failed_epub_rebuild_retains_diagnostics_and_active_publication(
 
 async def set_policy(sessions, item_id, value):
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         item.detail_json = {**item.detail_json, "managed_build_policy": value}
         await db.commit()
 
 
 async def state(sessions, item_id):
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         publication = await db.scalar(
             select(ContentPublication.id).where(
                 ContentPublication.source_item_id == item_id,
@@ -302,7 +305,7 @@ async def test_failed_recipe_does_not_loop_refresh_restart_or_cache_loss(
         assert calls[0] != calls[1]
         # A relevant input identity change permits one new attempt, not journal replay.
         async with sessions() as db:
-            item = await db.get(SourceItem, ids[1])
+            item = await get_source_item_content(db, ids[1])
             item.detail_json = {**item.detail_json, "filename": "new-stable.pdf"}
             await db.commit()
         assert (await next_owner.run())["failed"] == 1
@@ -363,7 +366,7 @@ async def test_final_fence_or_rollback_preserves_previous_publication(
             if change == "withdraw":
                 await withdraw_content_entry(db, item_id=ids[1], user_id="alice")
             elif change == "policy":
-                item = await db.get(SourceItem, ids[1])
+                item = await get_source_item_content(db, ids[1])
                 item.detail_json = {
                     **item.detail_json,
                     "managed_build_policy": "1" * 64,

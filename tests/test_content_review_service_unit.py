@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
 
@@ -57,9 +58,11 @@ def _load_service_module():
 
 
 @pytest.mark.asyncio
-async def test_podcast_review_metadata_uses_cached_large_artwork(db_session):
+async def test_podcast_review_metadata_uses_cached_large_artwork(db_session, db_engine):
     from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
     from app.models.orm import ContentReviewItem
+
+    from app.services.learning.local_learning_service import prepare_learning
 
     service = _load_service_module()
     feed = PodcastFeed(
@@ -80,24 +83,42 @@ async def test_podcast_review_metadata_uses_cached_large_artwork(db_session):
         duration_seconds=120,
         image_url="https://cdn.example.com/episode.jpg",
         published_at=datetime.now(UTC),
+        transcript_text="Actual content is not needed by enqueue or preparation.",
+        transcript_segments=[{"text": "Actual content", "start": 0, "end": 1}],
     )
     db_session.add(episode)
     await db_session.flush()
 
-    item_id, created = await service.enqueue_podcast_episode_item(
-        db=db_session,
-        user_id="u1",
-        episode_id=episode.id,
-        unclear_marks=[
-            {
-                "sentence_index": 2,
-                "source_id": f"podcast:{episode.id}:2",
-                "sentence": "A sentence that needs review.",
-                "start_time": 10.0,
-                "end_time": 12.0,
-                "mark_count": 1,
-            }
-        ],
+    selected_columns = set()
+
+    def observe_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        selected_columns.update(column[0] for column in cursor.description or ())
+
+    event.listen(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    try:
+        item_id, created = await service.enqueue_podcast_episode_item(
+            db=db_session,
+            user_id="u1",
+            episode_id=episode.id,
+            unclear_marks=[
+                {
+                    "sentence_index": 2,
+                    "source_id": f"podcast:{episode.id}:2",
+                    "sentence": "A sentence that needs review.",
+                    "start_time": 10.0,
+                    "end_time": 12.0,
+                    "mark_count": 1,
+                }
+            ],
+        )
+        snapshot = await prepare_learning(
+            db_session, user_id="u1", domain="podcast", target=str(item_id)
+        )
+    finally:
+        event.remove(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    assert {"transcript_text", "transcript_segments"}.isdisjoint(selected_columns)
+    assert (
+        snapshot.data["signals"][0]["sentence_text"] == "A sentence that needs review."
     )
 
     item = await db_session.get(ContentReviewItem, item_id)

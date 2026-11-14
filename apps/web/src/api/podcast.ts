@@ -715,11 +715,15 @@ export async function getEpisodeDetail(episodeId: number) {
   return apiGet(`${BASE_URL}/episode/${episodeId}`);
 }
 
-export async function getEpisodesBatch(episodeIds: number[]) {
+export async function getEpisodesBatch(
+  episodeIds: number[],
+  options?: RequestInit,
+) {
+  const load = () => sharedPodcastApi.getEpisodesBatch(episodeIds, options);
+  // Explicit request lifetimes must not cancel or join another caller's flight.
+  if (options) return load();
   const url = `${BASE_URL}/episodes/batch`;
-  return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, () =>
-    apiPost(url, { episode_ids: episodeIds }),
-  );
+  return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, load);
 }
 
 export async function resolvePosition(

@@ -117,7 +117,7 @@ async def test_vocabulary_history_uses_indexed_epub_book_title(
 
 
 @pytest.mark.asyncio
-async def test_vocabulary_history_resolves_book_title_across_epub_unit_models(
+async def test_vocabulary_history_keeps_title_snapshot_for_unavailable_epub_unit(
     client,
     db_session,
 ):
@@ -132,9 +132,7 @@ async def test_vocabulary_history_resolves_book_title_across_epub_unit_models(
             "source_type": "epub",
             "source_id": historical_source_id,
             "context_sentence": "I checked the odometer.",
-            "source_title": (
-                "local-cache/what-i-talk-about-when-i-talk-about-running-3fb26c13.epub"
-            ),
+            "source_title": ("What I Talk About When I Talk About Running"),
             "chapter_title": "Chapter Three",
         },
     )

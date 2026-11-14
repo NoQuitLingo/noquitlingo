@@ -8,6 +8,7 @@ from app.models.content.source_subscription_schemas import CoverResource
 from app.services.content.comic.comic_cover_service import (
     build_comic_cover_thumbnail_url,
 )
+from app.services.content.reading.instance_library_access import source_item_detail
 
 
 LOCAL_BOOK_ASSET_SOURCE_TYPE = "local-book"
@@ -29,7 +30,7 @@ def build_shelf_cover_resource(
     if not include_cover:
         return None
 
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    detail = source_item_detail(item)
     cover_meta = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
     version = _clean_optional_string(cover_meta.get("version"))
     image_url = _clean_cover_url(getattr(item, "cover_url", None))

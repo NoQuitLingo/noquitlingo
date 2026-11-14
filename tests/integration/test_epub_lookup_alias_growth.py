@@ -7,9 +7,9 @@ from datetime import datetime, timedelta, timezone
 from httpx import ASGITransport, AsyncClient
 import pytest
 
-from app.models.content.content_orm import SourceItem
 from app.models.learning.learning_orm import VocabLearningLog
 from app.services.content.core import content_bundle_overlay_service as overlays
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.reader_sql_snapshot import (
     ReaderSqlAdmissionError,
     read_reader_control_rows,
@@ -66,7 +66,7 @@ async def test_many_ordinary_aliases_retain_global_matching_row_policy(
     payload["aliases"][""] = {"segments": [segment(book.source_ids[0])]}
     moment = datetime(2040, 1, 1, tzinfo=timezone.utc)
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {**item.detail_json, EPUB_UNIT_ALIAS_DETAIL_KEY: payload}
         db.add(
             VocabLearningLog(

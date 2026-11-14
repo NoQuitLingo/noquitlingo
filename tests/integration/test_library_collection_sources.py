@@ -4,7 +4,7 @@ import json
 from contextlib import asynccontextmanager
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.core.db import get_async_session_factory
 from app.main import app
@@ -360,13 +360,50 @@ async def test_collection_memberships_are_isolated_by_source_and_user(
     )
 
 
-async def test_metadata_projection_is_bounded_and_diagnostic_free():
-    source = ContentSource(id=1)
-    comic = item(source, "comic_book", "comic")
-    comic.detail_json["metadata"]["tags"] = ["x" * 500] * 100
-    context = service._book_context(comic).to_prompt_dict()
+@pytest.mark.parametrize("source_type,item_type", SHELVES)
+async def test_metadata_projection_is_bounded_and_diagnostic_free(
+    db_session, db_engine, source_type, item_type
+):
+    source = await seed_source(db_session, source_type)
+    book = item(source, item_type, "book")
+    book.detail_json["metadata"]["tags"] = ["x" * 500] * 100
+    book.detail_json["full_text"] = "PRIVATE" * 20_000
+    # Ordinary book summaries remain valid classification copy.
+    book.summary = "An adventure"
+    db_session.add(book)
+    await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=book.id))
+    await db_session.flush()
+    selected_columns = []
+
+    def record(_conn, _cursor, _statement, _parameters, context, _many):
+        selected_columns.extend(context.compiled.statement.selected_columns)
+
+    event.listen(db_engine.sync_engine, "before_cursor_execute", record)
+    try:
+        [metadata] = await service._load_visible_books(
+            db_session, user_id="u1", source=source
+        )
+    finally:
+        event.remove(db_engine.sync_engine, "before_cursor_execute", record)
+    context = service._book_context(metadata).to_prompt_dict()
     assert "PRIVATE" not in json.dumps(context)
-    assert context["tags"] == ["x" * 80]
+    assert context["author"] == (
+        "Comic Writer" if source_type == "visual-reading" else "A. Writer"
+    )
+    if source_type == "visual-reading":
+        assert context["tags"] == ["x" * 80]
+    assert selected_columns
+    assert not any(
+        getattr(column, "element", column).compare(payload)
+        for column in selected_columns
+        for payload in (
+            SourceItem.__table__.c.detail_json,
+            SourceItem.__table__.c.resources_json,
+        )
+    )
     assert service._inventory_fingerprint(
-        [service._book_context(comic)], source_id="a"
-    ) != service._inventory_fingerprint([service._book_context(comic)], source_id="b")
+        [service._book_context(metadata)], source_id="a"
+    ) != service._inventory_fingerprint(
+        [service._book_context(metadata)], source_id="b"
+    )

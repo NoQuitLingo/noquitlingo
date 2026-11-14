@@ -11,7 +11,8 @@ from app.api.deps.auth import UserAccessContext, get_current_user_access
 from app.api.deps.content_runtime import get_managed_files
 from app.api.routers.content_interfaces.content_diagnostics import router
 from app.core.db import get_db
-from app.models.orm import ContentParseReport, SourceItem
+from app.models.orm import ContentParseReport
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.reading.epub_import_builder import INDEX_NAME, PACK_NAME
 from app.services.core.storage_materialization import DiskBudget
 from app.services.core.storage_workspace import StorageWorkspaces
@@ -47,7 +48,7 @@ async def test_diagnostic_reads_existing_report_resource_without_a_second_databa
     # that field without a self-referential artifact hash.
     assert index_report == {**expected, "artifact_key": revision}
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         assert "epub_parse_report" not in item.detail_json
         assert "epub_parse_report_id" not in item.detail_json
         assert item.detail_json["epub_parse_warning_count"] == len(

@@ -19,6 +19,7 @@ from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.services.content.subscription import (
     source_subscription_service as subscriptions,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.core.source_id import build_epub_source_id
 
 
@@ -181,6 +182,8 @@ async def test_epub_materialization_does_not_hold_business_writer(
                     )
                     if interference not in {"none", "cancel"}:
                         item = await unrelated.scalar(select(SourceItem))
+                        if interference in {"detail", "cover"}:
+                            item = await get_source_item_content(unrelated, item.id)
                         if interference == "replaced":
                             item.checksum = "new-content"
                         elif interference == "title":
@@ -235,7 +238,7 @@ async def test_epub_materialization_does_not_hold_business_writer(
                     assert repeated.status_code == expected, repeated.text
             assert len(version_bumps) == (1 if interference == "none" else 0)
         async with sessions() as verification:
-            item = await verification.scalar(select(SourceItem))
+            item = await get_source_item_content(verification, item_id)
             assert item.detail_json["index_status"] == (
                 "failed"
                 if interference == "none" and outcome == "failure"
@@ -358,7 +361,7 @@ async def test_parallel_epub_reads_accept_identical_materialization_publication(
             ] * 2
         assert bumps == [("content", "reader")]
         async with sessions() as db:
-            item = await db.scalar(select(SourceItem))
+            item = await get_source_item_content(db, item_id)
             assert item.checksum == "same-bytes"
             assert item.detail_json == {
                 **original_detail,

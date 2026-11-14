@@ -17,6 +17,10 @@ from app.models.content.content_publication_orm import (
     ContentPublicationResource,
 )
 from app.models.content.library_entry_orm import LibraryEntry
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.index import content_index_query_service as index
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
@@ -160,7 +164,7 @@ async def test_reader_selects_only_identity_keys_and_never_hydrates_unrelated_bo
 ):
     book = managed_book
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {
             **item.detail_json,
             "epub_parse_report": {"diagnostics": SENTINEL},
@@ -169,7 +173,9 @@ async def test_reader_selects_only_identity_keys_and_never_hydrates_unrelated_bo
         item.summary = item.title = SENTINEL
         units = list(
             await db.scalars(
-                select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
+                select(SourceItemUnit)
+                .where(SourceItemUnit.source_item_id == item.id)
+                .options(source_unit_content_options())
             )
         )
         for unit in units:
@@ -314,7 +320,7 @@ async def test_projected_json_scalars_keep_classification_string_types(
 ):
     book = managed_book
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {**item.detail_json, key: value}
         await db.commit()
         assert (
@@ -350,7 +356,7 @@ async def test_supported_format_and_filename_fallback_use_projected_values(
 ):
     book = managed_book
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {
             **item.detail_json,
             "source_format": source_format,
@@ -397,10 +403,12 @@ async def test_recheck_is_fresh_with_warm_orm_rows_and_rejects_changed_admission
 ):
     book = managed_book
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         source = await db.get(ContentSource, item.source_db_id)
         unit = await db.scalar(
-            select(SourceItemUnit).where(SourceItemUnit.source_id == book.source_ids[0])
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_id == book.source_ids[0])
+            .options(source_unit_content_options())
         )
         publication = await db.get(ContentPublication, book.publication_id)
         read = await resolve_managed_epub_read(
@@ -533,7 +541,7 @@ async def test_recheck_uses_canonical_unit_not_a_remapped_alias_or_ordinal(
     target = book.entries[1]
     legacy = build_epub_source_id(book.item_reference, 0, unit_model_version=2)
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {
             **item.detail_json,
             "epub_unit_aliases": build_epub_unit_alias_payload(
@@ -655,7 +663,9 @@ async def test_classification_fallback_count_is_small_typed_and_revision_bound(
         )
     async with book.sessions() as db:
         unit = await db.scalar(
-            select(SourceItemUnit).where(SourceItemUnit.source_id == book.source_ids[0])
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_id == book.source_ids[0])
+            .options(source_unit_content_options())
         )
         unit.detail_json = {
             **unit.detail_json,

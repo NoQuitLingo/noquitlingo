@@ -13,6 +13,10 @@ from app.models.content.content_orm import SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     activate_content_publication,
@@ -88,7 +92,7 @@ async def activate(
         await activate_content_publication(
             db, item_id=item_id, publication_id=publication_id, user_id="alice"
         )
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         assert (
             item.detail_json["managed_build_policy"]
             == current_managed_build_policy("pdf").fingerprint
@@ -130,14 +134,16 @@ async def test_retained_original_and_attested_directory_survive_preparation_remo
     shutil.rmtree(output)
     async with sessions() as db:
         unit = await db.scalar(
-            select(SourceItemUnit).where(SourceItemUnit.source_item_id == ids[1])
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == ids[1])
+            .options(source_unit_content_options())
         )
         assert unit.source_id == spec.units[0].source_id
         assert unit.progress_total == summary.page_count
         assert unit.detail_json.get("pdf_load_policy") == (
             expected_policy.as_dict() if expected_policy else None
         )
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         assert "source_mtime_ns" not in item.detail_json
         assert await db.scalar(select(func.count()).select_from(ManagedObject)) == 4
         snapshot = await resolve_content_resource(
@@ -184,7 +190,7 @@ async def test_failed_activation_rolls_back_index_entry_and_byte_references(
         async with publish_scope(publications, source, output, summary) as candidate:
             await activate(sessions, ids[1], candidate, fail=True)
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         assert item.status == "processing"
         assert "managed_build_policy" not in item.detail_json
         assert (

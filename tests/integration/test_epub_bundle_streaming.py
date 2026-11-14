@@ -16,6 +16,7 @@ from app.models.content.content_orm import SourceItem
 from app.models.content.content_schemas import ContentBundleResponse
 from app.models.learning.learning_orm import SentenceLearningRecord
 from app.models.orm import SentenceCollocationCache
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.reading import epub_bundle_response as delivery
 from app.services.content.reading import (
@@ -27,6 +28,7 @@ from app.services.content.reading import (
 )
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
+    merge_epub_unit_alias_payload,
 )
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.managed_storage import StorageError
@@ -207,11 +209,25 @@ async def test_bundle_aliases_keep_canonical_identity_and_account_state(
     target = book.entries[0]
     legacy = build_epub_source_id(book.item_reference, 7, unit_model_version=2)
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {
             **item.detail_json,
-            "epub_unit_aliases": build_epub_unit_alias_payload(
-                [{**target, "source_id": legacy, "unit_index": 7}], list(book.entries)
+            "epub_unit_aliases": merge_epub_unit_alias_payload(
+                build_epub_unit_alias_payload(
+                    [
+                        {
+                            **target,
+                            "source_id": build_epub_source_id(
+                                book.filename, target["unit_index"]
+                            ),
+                        }
+                    ],
+                    list(book.entries),
+                ),
+                build_epub_unit_alias_payload(
+                    [{**target, "source_id": legacy, "unit_index": 7}],
+                    list(book.entries),
+                ),
             ),
         }
         await db.commit()

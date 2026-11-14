@@ -7,9 +7,10 @@ from urllib.parse import quote
 import pytest
 from sqlalchemy import select
 
-from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_orm import SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublicationResource
 from app.models.content.content_upload_orm import ContentUploadAsset
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.library_commands import remove_imported_library_entry
 from app.services.content_providers.comic.archive_tool import (
     ArchiveToolConfig,
@@ -70,7 +71,7 @@ async def test_rar5_upload_prepares_private_pages_without_source_reads(
     paths = [f"pages/{index}" for index in range(3)]
     async with audio.sessions() as db:
         asset = await db.get(ContentUploadAsset, ready["asset_id"])
-        item = await db.get(SourceItem, ready["source_item_id"])
+        item = await get_source_item_content(db, ready["source_item_id"])
         unit = await db.scalar(
             select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
         )

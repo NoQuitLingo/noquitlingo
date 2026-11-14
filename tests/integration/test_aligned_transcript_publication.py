@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.services.content.podcast.episode_reads import get_episode_content
 from app.services.transcription import aligned_asr_engine as aligned
 from app.services.transcription.schemas import TranscriptionResult
 
@@ -61,7 +62,7 @@ async def test_aligned_text_survives_publication_and_player_response(
         json=result.to_dict(),
     )
     assert response.status_code == 200, response.text
-    await db_session.refresh(episode)
+    episode = await get_episode_content(db_session, episode.id)
     assert episode.transcript_text == transcript
     assert episode.transcript_segments == result.to_dict()["segments"]
 

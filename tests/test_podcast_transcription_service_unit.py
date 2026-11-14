@@ -8,6 +8,7 @@ import pytest
 from app.services.content.podcast import (
     podcast_transcription_service as transcription_service,
 )
+from app.services.content.podcast.episode_reads import get_episode_content
 from app.services.transcription.job_limiter import BoundedJobLimiter
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -359,7 +360,7 @@ async def test_complete_transcription_job_updates_job_and_episode_summary(db_ses
         segments=[{"start_time": 0.0, "end_time": 1.0, "text": "hello world"}],
     )
 
-    refreshed_episode = await db_session.get(PodcastEpisode, episode.id)
+    refreshed_episode = await get_episode_content(db_session, episode.id)
     refreshed_job = await db_session.get(PodcastTranscriptionJob, job.id)
     assert completed.status == "completed"
     assert refreshed_job.status == "completed"

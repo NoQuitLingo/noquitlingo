@@ -19,6 +19,7 @@ from app.models.content.content_orm import ContentIndexState, SourceItem, Source
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.content_upload_orm import ContentUploadAsset
 from app.models.content.library_entry_orm import LibraryEntry
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.library_commands import remove_imported_library_entry
 from app.services.core.managed_storage import ManagedStorage, StorageError
 from tests.helpers.library_runtime import library_database  # noqa: F401
@@ -134,7 +135,7 @@ async def test_upload_to_private_comic_readers_without_scanned_source(
     assert not list(audio.files.workspaces.root.iterdir())
     async with audio.sessions() as db:
         asset = await db.get(ContentUploadAsset, ready["asset_id"])
-        item = await db.get(SourceItem, ready["source_item_id"])
+        item = await get_source_item_content(db, ready["source_item_id"])
         unit = await db.scalar(select(SourceItemUnit))
         assert (
             item.item_type == "comic_book"
@@ -338,6 +339,6 @@ async def test_comic_scanner_cannot_deactivate_or_replace_managed_units(
             assert stats["indexed_items"] == stats["stale_items"] == 0
             await db.commit()
         async with audio.sessions() as db:
-            item = await db.get(SourceItem, ready["source_item_id"])
+            item = await get_source_item_content(db, ready["source_item_id"])
             assert item.status == "active" and item.title == ready["title"]
             assert item.detail_json["storage_mode"] == "managed"

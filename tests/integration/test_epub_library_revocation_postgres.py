@@ -6,7 +6,8 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.orm import LibraryEntry, SourceItem
+from app.models.orm import LibraryEntry
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.library_entries import remove_library_entry
 from app.services.content.subscription import source_subscription_service as service
 from app.services.core.observability import ApplicationError
@@ -48,7 +49,7 @@ async def test_materialization_rechecks_membership_after_waiting_for_removal(
     async with rehearsal() as (sessions, item_id):
         async with sessions() as db:
             plan = service.local_book_epub_materialization(
-                await db.get(SourceItem, item_id)
+                await get_source_item_content(db, item_id)
             )
             engine = db.bind
         publication_sessions = async_sessionmaker(
@@ -90,7 +91,7 @@ async def test_materialization_rechecks_membership_after_waiting_for_removal(
             assert bumps == []
             async with sessions() as db:
                 assert await db.scalar(select(LibraryEntry.status)) == "removed"
-                item = await db.get(SourceItem, item_id)
+                item = await get_source_item_content(db, item_id)
                 assert "metadata_status" not in item.detail_json
         finally:
             if task is not None and not task.done():

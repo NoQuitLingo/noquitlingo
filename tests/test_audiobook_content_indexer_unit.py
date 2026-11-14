@@ -1,4 +1,8 @@
 import pytest
+from app.services.content.core.content_payloads import (
+    source_item_content_options,
+    source_unit_content_options,
+)
 from sqlalchemy import func, select
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
@@ -74,8 +78,18 @@ async def test_index_audiobook_content_creates_units_per_track(db_session, monke
             ContentSource.source_id == "builtin:audiobook:local"
         )
     )
-    item = await db_session.scalar(select(SourceItem))
-    units = (await db_session.execute(select(SourceItemUnit))).scalars().all()
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
+    units = (
+        (
+            await db_session.execute(
+                select(SourceItemUnit).options(source_unit_content_options())
+            )
+        )
+        .scalars()
+        .all()
+    )
     assert stats["indexed_items"] == 1
     assert stats["indexed_units"] == 2
     assert source is not None
@@ -121,8 +135,12 @@ async def test_index_audiobook_content_rerun_is_idempotent(db_session, monkeypat
 
     item_count = await db_session.scalar(select(func.count(SourceItem.id)))
     unit_count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
-    item = await db_session.scalar(select(SourceItem))
-    unit = await db_session.scalar(select(SourceItemUnit))
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert item_count == 1
     assert unit_count == 1
     assert item.title == "Audio Book Updated"
@@ -165,8 +183,16 @@ async def test_managed_audiobook_stays_processing_until_upload_activation(
         db_session, generation=1, scan=await scan_audiobook_content()
     )
 
-    item = (await db_session.scalars(select(SourceItem))).one()
-    unit = (await db_session.scalars(select(SourceItemUnit))).one()
+    item = (
+        await db_session.scalars(
+            select(SourceItem).options(source_item_content_options())
+        )
+    ).one()
+    unit = (
+        await db_session.scalars(
+            select(SourceItemUnit).options(source_unit_content_options())
+        )
+    ).one()
     assert item.status == "processing"
     assert unit.status == "processing"
     assert item.checksum == fingerprint
@@ -192,6 +218,10 @@ async def test_audiobook_scan_preserves_invalid_item_counts(db_session, monkeypa
         "skipped": 2,
         "stale_items": 0,
     }
-    item = (await db_session.scalars(select(SourceItem))).one()
+    item = (
+        await db_session.scalars(
+            select(SourceItem).options(source_item_content_options())
+        )
+    ).one()
     assert item.item_id == "audio-book"
     assert item.detail_json["index_status"] == "no_tracks"

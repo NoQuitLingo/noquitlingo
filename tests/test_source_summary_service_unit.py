@@ -1762,7 +1762,9 @@ async def test_local_source_library_metadata_does_not_hydrate_item_payloads(
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_hydrates_only_requested_page(db_session):
+async def test_local_source_library_projects_requested_page_without_entities(
+    db_session,
+):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -1812,12 +1814,13 @@ async def test_local_source_library_hydrates_only_requested_page(db_session):
     page_item_ids = [item.item_db_id for item in response.sources[0].items]
     assert response.sources[0].item_count == 20
     assert len(page_item_ids) == 3
-    assert set(loaded_item_ids) == set(page_item_ids)
-    assert len(loaded_item_ids) == 3
+    assert loaded_item_ids == []
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_search_hydrates_only_matching_page(db_session):
+async def test_local_source_library_search_projects_matching_page_without_entities(
+    db_session,
+):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -1872,8 +1875,7 @@ async def test_local_source_library_search_hydrates_only_matching_page(db_sessio
     page_item_ids = [item.item_db_id for item in page.items]
     assert page.item_count == 10
     assert len(page_item_ids) == 2
-    assert set(loaded_item_ids) == set(page_item_ids)
-    assert len(loaded_item_ids) == 2
+    assert loaded_item_ids == []
 
 
 @pytest.mark.asyncio

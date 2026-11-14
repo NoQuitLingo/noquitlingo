@@ -26,6 +26,7 @@ from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.content_upload_orm import ContentUploadAsset, ContentUploadClaim
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     resolve_content_resource,
@@ -177,7 +178,7 @@ async def test_intake_publishes_directly_without_scanned_source_and_reuses_priva
     async with sessions() as db:
         asset = await db.get(ContentUploadAsset, ready.asset_id)
         assert asset.storage_rel_path is None
-        item = await db.get(SourceItem, ready.source_item_id)
+        item = await get_source_item_content(db, ready.source_item_id)
         # Publication rechecks refresh the identity map under autoflush=False;
         # the public metadata extracted by native validation must survive them.
         assert item.title == ready.title
@@ -282,7 +283,7 @@ async def test_intake_publishes_directly_without_scanned_source_and_reuses_priva
         )
         await db.commit()
     async with sessions() as db:
-        persisted = await db.get(SourceItem, item.id)
+        persisted = await get_source_item_content(db, item.id)
         assert persisted.status == "active" and persisted.title != "scanner overwrite"
         assert persisted.detail_json["storage_mode"] == "managed"
 
@@ -530,7 +531,7 @@ async def test_epub_without_readable_units_reports_content_failure(
         )
         assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 0
         asset = await db.get(ContentUploadAsset, first.asset_id)
-        item = await db.get(SourceItem, asset.source_item_id)
+        item = await get_source_item_content(db, asset.source_item_id)
         candidate = item.detail_json["epub_artifact_candidate"]
         assert "parse_report" not in candidate
         report = await db.get(ContentParseReport, candidate["parse_report_id"])

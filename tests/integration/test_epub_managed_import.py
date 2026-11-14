@@ -28,6 +28,7 @@ from app.services.content.core.content_publications import (
     resolve_content_resource,
     withdraw_content_entry,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.zip_members import iter_zip_member_bytes
 from app.services.content.index.managed_build_policy import current_managed_build_policy
 from app.services.content.reading.epub_import_builder import (
@@ -112,7 +113,7 @@ async def activate(
         await activate_content_publication(
             db, item_id=item_id, publication_id=publication_id, user_id=user
         )
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         assert (
             item.detail_json["managed_build_policy"]
             == current_managed_build_policy(
@@ -273,7 +274,7 @@ async def test_index_publication_and_membership_roll_back_together(
         ) as candidate:
             await activate(sessions, ids[1], candidate, fail=True)
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         assert item.active_epub_artifact_key is None and item.status == "processing"
         assert "managed_build_policy" not in item.detail_json
         assert (

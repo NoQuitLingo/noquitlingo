@@ -1099,30 +1099,76 @@ async def test_resolve_epub_unit_metadata_rejects_unverifiable_local_cache(
 
 
 @pytest.mark.asyncio
-async def test_resolve_epub_unit_metadata_returns_canonical_source_id(db_session):
-    await _seed_indexed_unit(
+@pytest.mark.parametrize("has_alias", [False, True])
+async def test_nonexact_epub_identity_requires_persisted_mapping_not_same_ordinal(
+    db_session, has_alias
+):
+    requested_id = build_epub_source_id("filename-alias", 2)
+    canonical_id = build_epub_source_id("stable-book-id", 2)
+    item, unit = await _seed_indexed_unit(
         db_session,
         content_source_id="builtin:reading:local",
         content_source_type="reading",
         item_id="filename-alias",
         item_title="Book",
-        unit_source_id="epub:stable-book-id:2",
+        unit_source_id=canonical_id,
         unit_source_type="epub",
         unit_index=2,
         unit_title="Chapter 3",
         progress_unit="sentence",
         progress_total=8,
     )
-    await db_session.commit()
-
-    metadata = await service.resolve_content_unit_progress_metadata(
-        db_session,
+    if has_alias:
+        old_unit = {
+            "source_id": requested_id,
+            "source_type": "epub",
+            "unit_index": 2,
+            "title": "Chapter 3",
+            "progress_unit": "sentence",
+            "progress_total": 8,
+            "detail_json": {
+                "document_path": "Text/chapter.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 8,
+            },
+        }
+        new_unit = {**old_unit, "source_id": canonical_id}
+        item.detail_json = {
+            **item.detail_json,
+            "epub_unit_aliases": build_epub_unit_alias_payload([old_unit], [new_unit]),
+        }
+        unit.detail_json = new_unit["detail_json"]
+    retained = ContentProgress(
         user_id="user-1",
         source_type="epub",
-        source_id="epub:filename-alias:2",
+        source_id=requested_id,
+        anchor_kind="sentence",
+        anchor_index=3,
     )
+    db_session.add(retained)
+    await db_session.commit()
 
-    assert metadata.canonical_source_id == "epub:stable-book-id:2"
+    async def resolve():
+        return await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="user-1",
+            source_type="epub",
+            source_id=requested_id,
+            anchor_index=3,
+            indexed_only=True,
+        )
+
+    if has_alias:
+        metadata = await resolve()
+        assert metadata.canonical_source_id == canonical_id
+        assert metadata.canonical_anchor_index == 3
+    else:
+        with pytest.raises(HTTPException) as error:
+            await resolve()
+        assert error.value.status_code == 404
+    await db_session.refresh(retained)
+    assert retained.source_id == requested_id
+    assert retained.anchor_index == 3
 
 
 @pytest.mark.asyncio

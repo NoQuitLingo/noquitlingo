@@ -25,6 +25,7 @@ from app.services.core.storage_work import drain_task
 from app.models.content.content_orm import SourceItem
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObjectPublication
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.library_entries import (
     LibraryEntryError,
     lock_imported_item,
@@ -320,6 +321,7 @@ class ManagedRebuilds:
                         item = await lock_imported_item(db, item_id)
                     except LibraryEntryError:
                         continue
+                    await get_source_item_content(db, item.id)
                     attempt = (item.detail_json or {}).get(ATTEMPT_KEY)
                     if (
                         isinstance(attempt, dict)

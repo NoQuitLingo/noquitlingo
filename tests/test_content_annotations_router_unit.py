@@ -25,6 +25,10 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.content.core.content_payloads import (
+    source_item_content_options,
+    source_unit_content_options,
+)
 from tests.test_content_annotation_models import _native_payload
 
 
@@ -337,12 +341,16 @@ async def test_pdf_highlights_fail_closed_after_document_replacement(db_session)
 
         item = (
             await db_session.execute(
-                select(SourceItem).where(SourceItem.item_id == "book-1")
+                select(SourceItem)
+                .where(SourceItem.item_id == "book-1")
+                .options(source_item_content_options())
             )
         ).scalar_one()
         unit = (
             await db_session.execute(
-                select(SourceItemUnit).where(SourceItemUnit.source_id == "pdf:book-1:0")
+                select(SourceItemUnit)
+                .where(SourceItemUnit.source_id == "pdf:book-1:0")
+                .options(source_unit_content_options())
             )
         ).scalar_one()
         item.checksum = PDF_REVISION_B

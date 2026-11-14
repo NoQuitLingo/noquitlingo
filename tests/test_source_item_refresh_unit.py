@@ -13,6 +13,7 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.reading.local_book_library import scan_local_book_library
 from app.services.content import source_item_refresh
 from app.services.content.subscription import source_subscription_service
@@ -256,7 +257,10 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
     )
 
     result = await db_session.execute(select(SourceItem).order_by(SourceItem.title))
-    items = list(result.scalars().all())
+    items = [
+        await get_source_item_content(db_session, item.id)
+        for item in result.scalars().all()
+    ]
     assert changed == 2
     assert len(active_item_ids) == 2
     assert [item.title for item in items] == ["book", "canonical"]
@@ -471,7 +475,7 @@ async def test_refresh_reading_source_items_reuses_checksum_when_file_stat_uncha
     assert changed == 1
 
     result = await db_session.execute(select(SourceItem))
-    existing = result.scalar_one()
+    existing = await get_source_item_content(db_session, result.scalar_one().id)
     assert existing.checksum == "sha256:" + hashlib.sha256(b"epub-content").hexdigest()
     assert isinstance(existing.detail_json.get("source_mtime_ns"), int)
 
@@ -677,7 +681,9 @@ async def test_managed_upload_starts_processing_and_ready_status_is_preserved(
         builtin_local_provider="builtin_local",
         prepared_items=[entry],
     )
-    item = await db_session.scalar(select(SourceItem))
+    item = await get_source_item_content(
+        db_session, await db_session.scalar(select(SourceItem.id))
+    )
 
     assert changed == 1
     assert item is not None
@@ -746,7 +752,7 @@ async def test_refresh_reading_source_items_prefers_native_resource_checksum(
     )
 
     result = await db_session.execute(select(SourceItem))
-    item = result.scalar_one()
+    item = await get_source_item_content(db_session, result.scalar_one().id)
     assert changed == 1
     assert active_item_ids == {"local-book"}
     assert item.checksum == "sha256:resource"
@@ -806,7 +812,10 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     )
 
     result = await db_session.execute(select(SourceItem))
-    items = list(result.scalars().all())
+    items = [
+        await get_source_item_content(db_session, item.id)
+        for item in result.scalars().all()
+    ]
     assert changed == 2
     assert active_item_ids == {"local-book-same"}
     assert len(items) == 1
@@ -1142,7 +1151,9 @@ async def test_refresh_audiobook_source_items_persists_mirror_identity(
     )
 
     await db_session.flush()
-    item = await db_session.scalar(select(SourceItem))
+    item = await get_source_item_content(
+        db_session, await db_session.scalar(select(SourceItem.id))
+    )
     assert changed == 1
     assert active_item_ids == {"mirror-book"}
     assert item.detail_json["canonical_id"] == "urn:uuid:mirror-book"

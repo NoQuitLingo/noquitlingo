@@ -43,6 +43,14 @@ from app.models.orm import (
     ContentReviewSession,
     ReviewTransition,
 )
+from app.services.content.core.source_unit_reads import (
+    source_unit_summary_columns,
+    source_unit_summary_from_row,
+)
+from app.services.content.podcast.episode_reads import (
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.core.cache_invalidation import invalidate_vocab_review_content
 from app.services.core.local_command_receipts import claim_local_command
 from app.services.desktop_local_mutation_service import (
@@ -98,7 +106,11 @@ def _conflict():
 
 async def _source(db, user_id, source_id, *, lock=False):
     statement = (
-        select(SourceItemUnit, SourceItem, learning_source_revision())
+        select(
+            *source_unit_summary_columns(),
+            learning_source_revision().label("learning_revision"),
+        )
+        .select_from(SourceItemUnit)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
@@ -111,11 +123,14 @@ async def _source(db, user_id, source_id, *, lock=False):
             statement, db, of=(SourceItem, SourceItemUnit)
         )
     row = (
-        await db.execute(statement.execution_options(populate_existing=True))
-    ).one_or_none()
+        (await db.execute(statement.execution_options(populate_existing=True)))
+        .mappings()
+        .one_or_none()
+    )
     if row is None:
         raise HTTPException(status_code=404, detail="learning_source_unavailable")
-    unit, _item, revision = row
+    unit = source_unit_summary_from_row(row)
+    revision = row["learning_revision"]
     if not revision or unit.progress_unit != "sentence":
         raise HTTPException(status_code=409, detail="learning_source_not_prepared")
     return (
@@ -309,14 +324,23 @@ async def prepare_learning(db: AsyncSession, *, user_id: str, domain: str, targe
         episode_id = parse_podcast_episode_source_id(content_scope_id)
         if episode_id is None:
             raise HTTPException(status_code=409, detail="learning_source_not_prepared")
-        episode = await db.scalar(
-            with_for_update_if_supported(
-                select(PodcastEpisode).where(PodcastEpisode.id == int(episode_id)),
-                db,
-            ).execution_options(populate_existing=True)
+        episode_row = (
+            (
+                await db.execute(
+                    with_for_update_if_supported(
+                        select(*episode_summary_columns())
+                        .select_from(PodcastEpisode)
+                        .where(PodcastEpisode.id == int(episode_id)),
+                        db,
+                    )
+                )
+            )
+            .mappings()
+            .one_or_none()
         )
-        if episode is None:
+        if episode_row is None:
             raise HTTPException(status_code=404, detail="learning_source_unavailable")
+        episode = episode_summary_from_row(episode_row)
         item = await db.scalar(
             with_for_update_if_supported(statement, db).execution_options(
                 populate_existing=True

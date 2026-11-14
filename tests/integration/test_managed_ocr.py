@@ -15,6 +15,7 @@ from app.models.content.content_orm import (
     SourceItem,
 )
 from app.models.content.content_upload_orm import ContentUploadAsset
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrService,
@@ -73,7 +74,7 @@ async def comic_app(publications, tmp_path, **publish_kwargs):
     manifest, images, _ = await _publish(publications, tmp_path, **publish_kwargs)
     await install_tables(sessions)
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         item.detail_json = {**item.detail_json, "storage_mode": "managed"}
         await db.commit()
     app = product_app(None, files, sessions)

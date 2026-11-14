@@ -9,6 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import PodcastEpisode
+from app.services.content.podcast.episode_reads import (
+    PodcastEpisodeSummary,
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.models.content.source_subscription_schemas import (
     LearningMode,
     ModeCapabilityState,
@@ -16,6 +21,7 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.content_service import content_service
 from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.reading.local_book_library import (
     CONVERTIBLE_FORMATS,
     LocalBookRecord,
@@ -574,7 +580,7 @@ def _normalize_mode_capabilities(raw: Any) -> Dict[str, str]:
 
 
 def _build_podcast_item_resources(
-    episode: PodcastEpisode,
+    episode: PodcastEpisodeSummary,
 ) -> Dict[str, List[Dict[str, object]]]:
     return {
         "native": [
@@ -609,11 +615,13 @@ async def refresh_podcast_source_items(
     active_item_ids: Set[str] = set()
 
     feed = await podcast_service.get_or_create_feed(db, rss_url)
-    episode_stmt = select(PodcastEpisode).where(PodcastEpisode.feed_id == feed.id)
+    episode_stmt = select(*episode_summary_columns()).where(
+        PodcastEpisode.feed_id == feed.id
+    )
     episode_result = await db.execute(episode_stmt)
-    episodes = episode_result.scalars().all()
 
-    for episode in episodes:
+    for row in episode_result.mappings():
+        episode = episode_summary_from_row(row)
         item_id = episode.guid
         active_item_ids.add(item_id)
         payload_capabilities = _podcast_mode_capabilities()
@@ -851,6 +859,11 @@ async def refresh_reading_source_items(
                 db,
                 source_item_id=existing.id,
             )
+            if locked_item is None:
+                continue
+            # The publication fence refreshes metadata only. This writer now
+            # needs authoritative content to preserve unrelated retained fields.
+            locked_item = await get_source_item_content(db, locked_item.id)
             if locked_item is None:
                 continue
             existing = locked_item

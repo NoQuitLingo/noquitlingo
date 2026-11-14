@@ -4,6 +4,8 @@ import {
   apiDelete,
   apiPatch,
   authFetch,
+  authService,
+  AuthRuntimeChangedError,
   ApiError,
 } from "../auth";
 
@@ -525,6 +527,8 @@ export interface NativeListeningCatchupResponse {
   equivalent: boolean;
 }
 
+const PODCAST_EPISODE_BATCH_LIMIT = 200;
+
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
   feed: {
@@ -720,12 +724,36 @@ export const podcastApi = {
     } as PodcastEpisode;
   },
 
-  async getEpisodesBatch(episodeIds: number[]) {
+  async getEpisodesBatch(episodeIds: number[], options?: RequestInit) {
+    const isCurrent = authService.captureRuntimeGuard();
+    const assertCurrent = () => {
+      options?.signal?.throwIfAborted();
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+    };
     const ingest = recordIngestion();
-    const items = (await apiPost("/api/podcast/episodes/batch", {
-      episode_ids: episodeIds,
-    })) as EpisodeBatchItem[];
+    const ids = [...new Set(episodeIds)];
+    const items: EpisodeBatchItem[] = [];
+    // Keep each request bounded without truncating downloaded/saved collections.
+    // Publish only a complete read: a failed chunk is not an authoritative subset.
+    for (
+      let offset = 0;
+      offset < ids.length;
+      offset += PODCAST_EPISODE_BATCH_LIMIT
+    ) {
+      assertCurrent();
+      const chunk = (await apiPost(
+        "/api/podcast/episodes/batch",
+        {
+          episode_ids: ids.slice(offset, offset + PODCAST_EPISODE_BATCH_LIMIT),
+        },
+        options,
+      )) as EpisodeBatchItem[];
+      assertCurrent();
+      items.push(...chunk);
+    }
+    assertCurrent();
     await ingest(items);
+    assertCurrent();
     return items.map((item) => ({
       ...item,
       episode: withPodcastFeedTitle(item.episode, item.feed),

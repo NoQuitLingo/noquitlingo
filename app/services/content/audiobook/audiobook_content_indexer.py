@@ -89,7 +89,9 @@ async def _cleanup_stale_source_items(
         update(SourceItem)
         .where(SourceItem.source_db_id == source_db_id)
         .where(
-            func.coalesce(SourceItem.detail_json["storage_mode"].as_string(), "")
+            func.coalesce(
+                SourceItem.catalog_metadata_json["storage_mode"].as_string(), ""
+            )
             != "managed"
         )
         .where(SourceItem.status != "inactive")
@@ -175,7 +177,7 @@ async def index_audiobook_content(
         item = existing_items.get(item_id)
         if (
             item is not None
-            and (item.detail_json or {}).get("storage_mode") == "managed"
+            and (item.catalog_metadata_json or {}).get("storage_mode") == "managed"
         ):
             # Explicit publication owns both the item and its stable units, even
             # if a legacy acquisition directory happens to have the same ID.

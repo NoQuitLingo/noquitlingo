@@ -23,6 +23,7 @@ from app.services.content.comic.comic_page_variant_service import (
     _build_optimized_page_bytes,
     _current_config,
 )
+from app.services.content.core.content_payloads import source_unit_content_options
 from app.services.content.core.content_publications import (
     activate_content_publication,
     withdraw_content_entry,
@@ -365,7 +366,9 @@ async def test_invalid_selectors_bounds_and_stale_index_fail_before_io(
     _safe_error(exc, "content.not_found", 404)
     async with sessions() as db:
         unit = await db.scalar(
-            select(SourceItemUnit).where(SourceItemUnit.source_item_id == ids[1])
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == ids[1])
+            .options(source_unit_content_options())
         )
         unit.detail_json = {
             **unit.detail_json,

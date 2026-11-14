@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from unittest.mock import AsyncMock
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.config import settings
@@ -19,6 +20,17 @@ from app.services.content.audiobook.feed_module import (
     AudiobookFeedModule,
     AudiobookFeedModuleError,
     AudiobookFeedPreviewChangedError,
+)
+from app.services.content.audiobook.metadata_reads import (
+    rss_book_columns,
+    rss_book_from_row,
+    rss_chapter_columns,
+    rss_chapter_from_row,
+)
+from app.services.content.audiobook.rss_transcripts import resolve_rss_track
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
 )
 from app.services.content.podcast.podcast_feed_fetch import FetchedFeedDocument
 
@@ -400,3 +412,198 @@ async def test_non_subscriber_cannot_read_shared_book_or_refresh_feed(
     with pytest.raises(AudiobookFeedModuleError) as refresh_error:
         await module.refresh(user_id="stranger", feed_id=subscribed.feed_id)
     assert refresh_error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_rss_metadata_projects_only_finite_fields_and_never_fetches_content(
+    feed_runtime,
+):
+    url = "https://feeds.example.test/metadata.xml"
+    fetcher = MutableFeedFetcher(
+        _feed(_item("one", "Chapter 1", "one", 1)), final_url=url
+    )
+    module = AudiobookFeedModule(feed_runtime, fetcher=fetcher)
+    preview = await module.preview(url)
+    subscribed = await module.subscribe(
+        user_id="owner",
+        feed_url=url,
+        preview_revision=preview.preview_revision,
+        preview_token=preview.preview_token,
+    )
+    async with feed_runtime() as db:
+        item_id = await db.scalar(select(SourceItem.id))
+        item = await get_source_item_content(db, item_id)
+        item.detail_json = {
+            **item.detail_json,
+            "author": "Display author",
+            "publisher": "Display publisher",
+            "language": "en",
+            "track_count": 1,
+            "provenance_label": "Fixture RSS",
+            "cover_url": "https://covers.example.test/book.jpg",
+            "irrelevant_book_payload": "B" * 1_000_000,
+        }
+        item.resources_json = {"irrelevant_resources": "R" * 1_000_000}
+        unit = await db.scalar(
+            select(SourceItemUnit).options(source_unit_content_options())
+        )
+        unit.detail_json = {
+            **unit.detail_json,
+            "irrelevant_unit_payload": "U" * 1_000_000,
+            "transcript_segments": [{"text": "not a normalized selection"}],
+            "transcript_path": "/unread/historical.srt",
+        }
+        unit_id = unit.id
+        await db.commit()
+    calls = len(fetcher.requests)
+    statements = []
+
+    def observe(_connection, _cursor, statement, *_):
+        if statement.lstrip().lower().startswith("select"):
+            statements.append(statement)
+
+    engine = feed_runtime.kw["bind"]
+    event.listen(engine.sync_engine, "before_cursor_execute", observe)
+    try:
+        books, total = await module.list_subscribed(user_id="owner")
+        book = await module.get_book_for_user(
+            user_id="owner", book_id=subscribed.book.id
+        )
+        assert total == 1
+        assert books[0].model_dump() == book.model_dump(exclude={"chapters"})
+        assert (
+            book.author,
+            book.publisher,
+            book.language,
+            book.track_count,
+            book.provenance_label,
+        ) == ("Display author", "Display publisher", "en", 1, "Fixture RSS")
+        assert not book.has_subtitles
+        chapter = book.chapters[0]
+        assert (
+            chapter.title,
+            chapter.display_order,
+            chapter.duration_seconds,
+            chapter.file_size_bytes,
+            chapter.mime_type,
+        ) == ("Chapter 1", 0, 60, 1000, "audio/mpeg")
+        assert chapter.transcript_status == "missing"
+        assert (
+            await module.get_cover_source_for_user(user_id="owner", book_id=book.id)
+            == "https://covers.example.test/book.jpg"
+        )
+        async with feed_runtime() as db:
+            row = (
+                (
+                    await db.execute(
+                        select(*rss_book_columns())
+                        .select_from(SourceItem)
+                        .join(
+                            AudiobookFeed, AudiobookFeed.source_item_id == SourceItem.id
+                        )
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            metadata = rss_book_from_row(row)
+            assert not hasattr(metadata, "detail_json")
+            assert not hasattr(metadata, "resources_json")
+        memberships = []
+        for lock in (False, True):
+            async with feed_runtime() as db:
+                source, membership = await resolve_rss_track(
+                    db,
+                    user_id="owner",
+                    book_id=book.id,
+                    track_id=chapter.track_id,
+                    lock=lock,
+                )
+                assert membership[:2] == (item_id, unit_id)
+                assert membership[3].utcoffset() == timedelta(0)
+                memberships.append(membership)
+                assert source.enclosure_url == "https://media.example.test/one.mp3"
+                assert source.media_revision == chapter.media_revision
+                assert (
+                    source.content_length,
+                    source.content_type,
+                    source.language,
+                    source.availability,
+                ) == (1000, "audio/mpeg", "en", "available")
+        assert memberships[0] == memberships[1]
+        assert len(fetcher.requests) == calls
+        assert await module.list_subscribed(user_id="stranger") == ([], 0)
+        with pytest.raises(AudiobookFeedModuleError) as denied:
+            await module.get_cover_source_for_user(user_id="stranger", book_id=book.id)
+        assert denied.value.status_code == 404
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", observe)
+    assert statements
+    assert all("resources_json" not in sql for sql in statements)
+    # Inspect the result projection, not JSON_EXTRACT inputs in WHERE/JOIN:
+    # JSON members are allowed; returning either whole detail payload is not.
+    for sql in statements:
+        projection = sql.split("\nFROM ", 1)[0]
+        assert (
+            re.search(
+                r"source_item(?:s|_units)\.detail_json(?:\s*(?:,|$)|\s+AS\b)",
+                projection,
+                re.I,
+            )
+            is None
+        ), projection
+
+    # A row with no usable cover is different from a missing/denied row.
+    for detail in ({}, {"cover_url": None}):
+        async with feed_runtime() as db:
+            item = await get_source_item_content(db, item_id)
+            item.detail_json = detail
+            await db.commit()
+        assert (
+            await module.get_cover_source_for_user(user_id="owner", book_id=book.id)
+            is None
+        )
+
+
+@pytest.mark.asyncio
+async def test_rss_projection_preserves_missing_vs_json_null_display_order(
+    feed_runtime,
+):
+    async with feed_runtime() as db:
+        source = ContentSource(
+            source_id="rss-projection", source_type="audiobook", title="RSS"
+        )
+        db.add(source)
+        await db.flush()
+        item = SourceItem(
+            source_db_id=source.id, item_id="rss-projection", title="Book"
+        )
+        db.add(item)
+        await db.flush()
+        for index, detail in enumerate(
+            ({}, {"display_order": None}, {"display_order": 0})
+        ):
+            db.add(
+                SourceItemUnit(
+                    source_item_id=item.id,
+                    source_type="audiobook",
+                    unit_index=index,
+                    source_id=f"projection-{index}",
+                    title="Chapter",
+                    progress_unit="seconds",
+                    detail_json=detail,
+                )
+            )
+        await db.commit()
+        rows = (
+            (
+                await db.execute(
+                    select(*rss_chapter_columns()).order_by(SourceItemUnit.unit_index)
+                )
+            )
+            .mappings()
+            .all()
+        )
+        units = [rss_chapter_from_row(row) for row in rows]
+        assert [unit.display_order for unit in units] == [0, None, 0]
+        assert not any(hasattr(unit, "detail_json") for unit in units)

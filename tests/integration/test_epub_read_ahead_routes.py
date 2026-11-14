@@ -25,6 +25,7 @@ from app.db.pragmas import install_sqlite_pragmas
 from app.models.content.content_orm import SourceItem
 from app.models.content.content_publication_orm import ContentPublicationUnit
 from app.services.content.core.bundle_projection import build_core_bundle_payload
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.core.reading_cache_projection import project_reading_core
 from app.services.content.reading import epub_core_response, epub_read_ahead
@@ -106,7 +107,7 @@ async def reader_book(publications, tmp_path, monkeypatch):
     )
     item_id = ids[1]
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         item.checksum = "sha256:" + identity.sha256
         item.status = "processing"
         item.detail_json = {

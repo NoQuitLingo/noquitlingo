@@ -32,6 +32,15 @@ from app.models.content.source_subscription_schemas import (
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.resource_paths import content_paths
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_item_content_options,
+)
+from app.services.content.core.source_item_reads import (
+    SourceItemSummary,
+    source_item_summary_columns,
+    source_item_summary_from_row,
+)
 from app.services.content.reading.book_conversion_service import (
     LOCAL_BOOK_MATERIALIZATION_VERSION,
     BookConversionError,
@@ -47,6 +56,7 @@ from app.services.content.reading.local_book_library import (
 )
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
+    source_item_detail,
     source_item_format,
 )
 from app.services.content.core.library_entries import (
@@ -208,21 +218,17 @@ async def refresh_builtin_local_source_items(
         ).scalar_one_or_none()
         if existing_source is not None:
             existing_rows = (
-                (
-                    await db.execute(
-                        select(SourceItem).where(
-                            SourceItem.source_db_id == existing_source.id
-                        )
-                    )
+                await db.execute(
+                    select(
+                        SourceItem.item_id,
+                        SourceItem.catalog_metadata_json["cover"].label("cover"),
+                    ).where(SourceItem.source_db_id == existing_source.id)
                 )
-                .scalars()
-                .all()
-            )
+            ).all()
             existing_cover_metadata = {
-                item.item_id: dict(cover)
-                for item in existing_rows
-                if isinstance(item.detail_json, dict)
-                and isinstance((cover := item.detail_json.get("cover")), dict)
+                item_id: dict(cover)
+                for item_id, cover in existing_rows
+                if isinstance(cover, dict)
             }
         await db.commit()
         prepared_reading_items = await run_in_threadpool(
@@ -249,7 +255,12 @@ async def _refresh_source_items_for_source(
     *,
     prepared_reading_items: list[dict[str, Any]] | None = None,
 ) -> int:
-    item_stmt = select(SourceItem).where(SourceItem.source_db_id == source.id)
+    # Refresh merges authoritative metadata/resources, unlike a shelf read.
+    item_stmt = (
+        select(SourceItem)
+        .where(SourceItem.source_db_id == source.id)
+        .options(source_item_content_options())
+    )
     item_result = await db.execute(item_stmt)
     existing_items = {item.item_id: item for item in item_result.scalars().all()}
 
@@ -393,18 +404,17 @@ def _sort_shelf_source_items(items: List[SourceItem]) -> List[SourceItem]:
     return sorted(items, key=_sort_key, reverse=True)
 
 
-async def get_source_item_or_raise(db: AsyncSession, item_db_id: int) -> SourceItem:
-    item = await db.get(SourceItem, item_db_id)
-    if item is None:
-        raise ValueError("Shelf item not found")
-    return item
-
-
 async def get_source_item_for_user_or_raise(
     db: AsyncSession, user_id: str, item_db_id: int
-) -> SourceItem:
+) -> SourceItemSummary:
+    """Return admitted navigation metadata, never a complete content record."""
     stmt = (
-        select(SourceItem, ContentSource)
+        select(
+            *source_item_summary_columns(),
+            ContentSource.source_id.label("read_source_id"),
+            ContentSource.source_type.label("read_source_type"),
+        )
+        .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.id == item_db_id)
         .where(accessible_indexed_item_clause(user_id))
@@ -412,16 +422,20 @@ async def get_source_item_for_user_or_raise(
         .where(ContentSource.status == "active")
     )
     result = await db.execute(stmt)
-    row = result.first()
+    row = result.mappings().first()
     if row is None:
         raise ValueError("Shelf item not found")
+    item = source_item_summary_from_row(row)
+    source = SimpleNamespace(
+        source_id=row["read_source_id"], source_type=row["read_source_type"]
+    )
     if (
-        row.ContentSource.source_type == "reading"
-        and source_item_format(row.SourceItem) != "plain_text"
-        and not is_instance_library_reading_book(row.ContentSource, row.SourceItem)
+        source.source_type == "reading"
+        and source_item_format(item) != "plain_text"
+        and not is_instance_library_reading_book(source, item)
     ):
         raise ValueError("Shelf item not found")
-    return row.SourceItem
+    return item
 
 
 async def get_accessible_local_book_source_item(
@@ -429,9 +443,14 @@ async def get_accessible_local_book_source_item(
     *,
     user_id: str,
     local_book_id: str,
-) -> SourceItem | None:
+) -> SourceItemSummary | None:
     stmt = (
-        select(SourceItem, ContentSource)
+        select(
+            *source_item_summary_columns(),
+            ContentSource.source_id.label("read_source_id"),
+            ContentSource.source_type.label("read_source_type"),
+        )
+        .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.item_id == local_book_id)
         .where(accessible_indexed_item_clause(user_id))
@@ -442,10 +461,13 @@ async def get_accessible_local_book_source_item(
         .limit(1)
     )
     result = await db.execute(stmt)
-    row = result.first()
+    row = result.mappings().first()
     if row is None:
         return None
-    item, source = row
+    item = source_item_summary_from_row(row)
+    source = SimpleNamespace(
+        source_id=row["read_source_id"], source_type=row["read_source_type"]
+    )
     if not is_instance_library_reading_book(source, item):
         return None
     return item
@@ -637,12 +659,17 @@ async def resolve_user_accessible_epub_filename(
             if row is None:
                 return None
             item, _source = row
-            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             if _local_book_index_blocks_reading(
-                detail, has_active_artifact=bool(item.active_epub_artifact_key)
+                source_item_detail(item),
+                has_active_artifact=bool(item.active_epub_artifact_key),
             ):
                 return None
-            return local_book_epub_materialization(item)
+            # Conversion needs the complete immutable target only after admission
+            # and readiness checks have succeeded, not during identity lookup.
+            target = await get_source_item_content(db, item.id)
+            return (
+                local_book_epub_materialization(target) if target is not None else None
+            )
 
     # No provider scan/hash to guess a private identity that the DB did not admit.
     plan = await read_plan()
@@ -965,6 +992,7 @@ async def materialize_local_book_epub_in_sessions(
     async with open_async_session(session_factory) as db:
         statement = (
             select(SourceItem, ContentSource)
+            .options(source_item_content_options())
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .where(SourceItem.id == plan.item_db_id)
             .where(accessible_indexed_item_clause(user_id))
@@ -1027,14 +1055,16 @@ def build_local_open_targets(item: SourceItem) -> dict[str, OpenItemResponse]:
     return targets
 
 
-def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse:
+def build_open_payload(
+    item: SourceItem | SourceItemSummary, mode: LearningMode
+) -> OpenItemResponse:
     capabilities = parse_mode_capabilities(item.capabilities_json)
     if capabilities.get(mode) not in {
         ModeCapabilityState.NATIVE,
         ModeCapabilityState.DERIVABLE,
     }:
         raise ValueError("Unsupported mode")
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    detail = source_item_detail(item)
     if (
         item.item_type == "book"
         and mode in {LearningMode.READING, LearningMode.SENTENCE_STUDY}
@@ -1057,8 +1087,10 @@ def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse
     )
 
 
-def _build_open_route(item: SourceItem, mode: LearningMode) -> OpenItemResponse:
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+def _build_open_route(
+    item: SourceItem | SourceItemSummary, mode: LearningMode
+) -> OpenItemResponse:
+    detail = source_item_detail(item)
     episode_id = detail.get("episode_id")
     feed_id = detail.get("feed_id")
     if item.item_type == "podcast_episode" and isinstance(episode_id, int):

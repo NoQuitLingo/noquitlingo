@@ -35,6 +35,7 @@ from app.models.content.content_publication_schemas import (
 )
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -646,7 +647,7 @@ async def test_live_admission_and_exact_publication_receipt_are_never_cached(
     read = await demand(book)
     snapshot = replace(read)
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         if change == "withdraw":
             await db.execute(
                 update(LibraryEntry)
@@ -788,7 +789,7 @@ async def test_planner_does_not_autoflush_or_hydrate_titles_and_details(
     book = managed_book
     sentinel = "UNNEEDED-READER-BODY" * 20_000
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.title = item.summary = sentinel
         item.detail_json = {**item.detail_json, "unused-body": sentinel}
         await db.execute(

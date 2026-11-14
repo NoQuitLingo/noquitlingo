@@ -23,6 +23,10 @@ from app.models.core.managed_storage_orm import (
     ManagedObjectReference,
 )
 from app.services.content.core import content_progress_service
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.index.content_index_query_service import (
     IndexedEpubAssetResource,
@@ -32,6 +36,7 @@ from app.services.content.index.content_index_query_service import (
 )
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
+    merge_epub_unit_alias_payload,
 )
 from app.services.content.reading.managed_epub_read import (
     resolve_epub_resource,
@@ -58,7 +63,7 @@ async def managed_book(publications, tmp_path):
     source, _, identity, output = await prepare_input(publications, tmp_path)
     item_id = ids[1]
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         item.detail_json = {
             **item.detail_json,
             "local_book_id": "local-book-alias",
@@ -72,7 +77,7 @@ async def managed_book(publications, tmp_path):
         entries = tuple(candidate.index.entries)
     source.unlink()
     async with sessions() as db:
-        item = await db.get(SourceItem, item_id)
+        item = await get_source_item_content(db, item_id)
         references = (
             item.item_id,
             *(
@@ -99,6 +104,24 @@ async def managed_book(publications, tmp_path):
             entries=entries,
             source_ids=tuple(entry["source_id"] for entry in entries),
         )
+
+
+async def persist_current_aliases(db, book, target, references):
+    item = await get_source_item_content(db, book.item_id)
+    aliases = item.detail_json.get("epub_unit_aliases")
+    # Prove aliases separately so equivalent spans do not look like overlapping units.
+    for reference in dict.fromkeys(references):
+        requested = build_epub_source_id(reference, target["unit_index"])
+        if requested == target["source_id"]:
+            continue
+        aliases = merge_epub_unit_alias_payload(
+            aliases,
+            build_epub_unit_alias_payload(
+                [{**target, "source_id": requested}], list(book.entries)
+            ),
+        )
+    item.detail_json = {**item.detail_json, "epub_unit_aliases": aliases}
+    await db.commit()
 
 
 async def persisted_state(db):
@@ -207,6 +230,7 @@ async def test_exact_and_current_book_and_filename_aliases_bind_canonical_maps(
     target = book.entries[1]
     canonical = target["source_id"]
     async with book.sessions() as db:
+        await persist_current_aliases(db, book, target, book.references)
         async with sql_only(db):
             exact = await resolve_indexed_epub_unit_resource(
                 db, canonical, user_id="alice"
@@ -293,7 +317,7 @@ async def test_persisted_legacy_alias_wins_over_ordinal_without_writing_history(
     old_entry = {**target, "source_id": legacy, "unit_index": 0}
     aliases = build_epub_unit_alias_payload([old_entry], list(book.entries))
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {**item.detail_json, "epub_unit_aliases": aliases}
         await db.commit()
         async with sql_only(db):
@@ -320,6 +344,7 @@ async def test_live_admission_rejects_foreign_and_withdrawn_callers_even_after_w
     book = managed_book
     requested_ids = (book.source_ids[0], build_epub_source_id(book.filename, 0))
     async with book.sessions() as db:
+        await persist_current_aliases(db, book, book.entries[0], [book.filename])
         async with sql_only(db):
             for requested in requested_ids:
                 assert await resolve_managed_epub_read(
@@ -405,7 +430,7 @@ async def test_known_managed_incomplete_identity_never_invites_legacy_fallback(
 ):
     book = managed_book
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         if corruption == "missing-artifact":
             item.active_epub_artifact_key = None
         elif corruption == "invalid-artifact":
@@ -452,7 +477,9 @@ async def test_known_managed_missing_unit_or_publication_fails_closed(
     book = managed_book
     async with book.sessions() as db:
         unit = await db.scalar(
-            select(SourceItemUnit).where(SourceItemUnit.source_id == book.source_ids[0])
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_id == book.source_ids[0])
+            .options(source_unit_content_options())
         )
         publication = await db.get(ContentPublication, book.publication_id)
         if corruption == "unit-inactive":
@@ -491,7 +518,7 @@ async def test_inactive_and_non_reading_epub_items_are_not_admitted(
 ):
     book = managed_book
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         source = await db.get(ContentSource, item.source_db_id)
         if unavailable == "item":
             item.status = "inactive"
@@ -531,7 +558,7 @@ async def test_non_managed_indexed_resources_still_belong_to_the_legacy_reader(
 ):
     book = managed_book
     async with book.sessions() as db:
-        item = await db.get(SourceItem, book.item_id)
+        item = await get_source_item_content(db, book.item_id)
         item.detail_json = {
             k: v for k, v in item.detail_json.items() if k != "storage_mode"
         }
@@ -563,10 +590,13 @@ async def test_alias_to_map_handoff_rechecks_admission_and_active_identity(
 ):
     book = managed_book
     resolve_metadata = content_progress_service.resolve_content_unit_progress_metadata
+    alias_resolved = False
 
     async def resolve_then_change(db, **kwargs):
+        nonlocal alias_resolved
         assert kwargs["indexed_only"] is True
         metadata = await resolve_metadata(db, **kwargs)
+        alias_resolved = True
         # Inject a persisted change between two SQL phases, not a cached/fake map.
         if change == "withdraw":
             await withdraw_content_entry(db, item_id=book.item_id, user_id="alice")
@@ -585,12 +615,14 @@ async def test_alias_to_map_handoff_rechecks_admission_and_active_identity(
         resolve_then_change,
     )
     async with book.sessions() as db:
+        await persist_current_aliases(db, book, book.entries[0], [book.filename])
         with pytest.raises(ApplicationError) as caught:
             await resolve_managed_epub_read(
                 db,
                 user_id="alice",
                 source_id=build_epub_source_id(book.filename, 0),
             )
+        assert alias_resolved, "alias must resolve before the injected change"
         assert caught.value.status_code == (404 if change == "withdraw" else 409)
         assert caught.value.code == (
             "content.not.found" if change == "withdraw" else "content.revision.changed"

@@ -32,9 +32,9 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
-from app.services.content.core.cover_resource_service import (
-    build_payload_cover_url,
-    build_shelf_cover_resource,
+from app.services.content.core.source_item_reads import (
+    source_item_summary_columns,
+    source_item_summary_from_row,
 )
 from app.services.core.cache_service import cache_service
 from app.services.core.managed_files import ManagedFiles
@@ -82,7 +82,7 @@ async def _review_source_metadata_by_id(
             SourceItemUnit.source_id,
             SourceItemUnit.source_type,
             SourceItemUnit.title.label("chapter_title"),
-            SourceItem,
+            *source_item_summary_columns(),
         )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -92,15 +92,15 @@ async def _review_source_metadata_by_id(
         )
     )
     metadata_by_source_id = {}
-    for row in result.all():
-        source_item = row.SourceItem
-        cover = build_shelf_cover_resource(source_item, include_cover=True)
-        metadata_by_source_id[row.source_id] = {
-            "source_type": row.source_type,
+    for row in result.mappings():
+        source_item = source_item_summary_from_row(row)
+        cover = source_item.cover
+        metadata_by_source_id[row["source_id"]] = {
+            "source_type": row["source_type"],
             "source_title": source_item.title,
-            "chapter_title": row.chapter_title,
+            "chapter_title": row["chapter_title"],
             "cover_url": (cover.image_url if cover else None)
-            or build_payload_cover_url(source_item),
+            or source_item.payload_cover_url,
         }
     return metadata_by_source_id
 

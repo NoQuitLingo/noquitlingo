@@ -10,7 +10,7 @@ import pytest_asyncio
 from sqlalchemy import delete, select
 
 from app.api.routers.content_interfaces import content_progress
-from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_orm import SourceItemUnit
 from app.models.content.content_publication_orm import (
     ContentPublication,
     ContentPublicationResource,
@@ -18,6 +18,10 @@ from app.models.content.content_publication_orm import (
 )
 from app.models.learning.learning_orm import ContentProgress
 from app.services.content.comic import comic_revision_service, managed_comic_read
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from app.services.content.core.content_publications import (
     activate_content_publication,
     withdraw_content_entry,
@@ -76,7 +80,7 @@ async def managed_progress(publications, tmp_path, monkeypatch):
         # The shared publication fixture intentionally creates no learning tables.
         await conn.run_sync(ContentProgress.__table__.create)
     async with sessions() as db:
-        item = await db.get(SourceItem, ids[1])
+        item = await get_source_item_content(db, ids[1])
         item.detail_json = {**item.detail_json, "storage_mode": "managed"}
         await db.commit()
     identity = {
@@ -324,7 +328,9 @@ async def test_progress_requires_current_unit_and_active_exact_publication(
     before = await _saved_progress(sessions)
     async with sessions() as db:
         unit = await db.scalar(
-            select(SourceItemUnit).where(SourceItemUnit.source_item_id == ids[1])
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == ids[1])
+            .options(source_unit_content_options())
         )
         publication = await db.scalar(
             select(ContentPublication).where(
@@ -430,7 +436,7 @@ async def test_final_write_lock_rechecks_changes_after_closing_admission_session
             if change == "withdrawal":
                 await withdraw_content_entry(writer, item_id=ids[1], user_id="alice")
             elif change == "revision":
-                item = await writer.get(SourceItem, ids[1])
+                item = await get_source_item_content(writer, ids[1])
                 item.detail_json = {
                     **item.detail_json,
                     "document_revision": OTHER_REVISION,
@@ -445,9 +451,9 @@ async def test_final_write_lock_rechecks_changes_after_closing_admission_session
                 publication.state = "retired"
             else:
                 unit = await writer.scalar(
-                    select(SourceItemUnit).where(
-                        SourceItemUnit.source_item_id == ids[1]
-                    )
+                    select(SourceItemUnit)
+                    .where(SourceItemUnit.source_item_id == ids[1])
+                    .options(source_unit_content_options())
                 )
                 unit.detail_json = {
                     **unit.detail_json,

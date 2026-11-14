@@ -741,8 +741,10 @@ async def ensure_episode_transcription_access(
     if result.scalar_one_or_none() is not None:
         return
 
-    episode = await db.get(PodcastEpisode, episode_id)
-    if not episode:
+    existing_episode_id = await db.scalar(
+        select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id)
+    )
+    if existing_episode_id is None:
         raise EpisodeNotFoundError("Episode not found")
     raise EpisodeAccessDeniedError("Podcast episode access denied")
 

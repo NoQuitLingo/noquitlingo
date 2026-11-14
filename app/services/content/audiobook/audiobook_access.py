@@ -1,5 +1,8 @@
 """SQL admission for indexed audiobooks; file names and progress are not grants."""
 
+from dataclasses import dataclass
+from typing import Any, Mapping
+
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,7 +65,7 @@ def _local_books(user_id: str | None):
         .exists()
     )
     return (
-        select(SourceItem)
+        select(SourceItem.id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
             ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID,
@@ -80,9 +83,71 @@ def _local_books(user_id: str | None):
     )
 
 
-def _catalog_item(item: SourceItem, transcript_statuses: dict | None = None) -> dict:
+_CATALOG_FIELDS = (
+    "canonical_id",
+    "author",
+    "narrator",
+    "publisher",
+    "language",
+    "description",
+    "track_count",
+    "transcript_status",
+    "has_subtitles",
+    "track_statuses",
+    "ingest_origin",
+)
+_TRACK_FIELDS = ("track_id", "display_order", "has_subtitles", "start_time", "end_time")
+
+
+def _json_field(column, key: str):
+    # Native -> preserves JSON types on both supported dialects. Testing SQL NULL
+    # also distinguishes an absent key from an explicitly retained JSON null.
+    return column.op("->")(key)
+
+
+@dataclass(frozen=True, slots=True)
+class _CatalogMetadata:
+    id: int
+    item_id: str
+    title: str
+    cover_url: str | None
+    detail: dict[str, Any]
+
+
+def _catalog_columns():
+    return (
+        SourceItem.id,
+        SourceItem.item_id,
+        SourceItem.title,
+        SourceItem.cover_url,
+        *(
+            _json_field(SourceItem.detail_json, key).label(key)
+            for key in _CATALOG_FIELDS
+        ),
+        _json_field(SourceItem.detail_json, "has_subtitles")
+        .is_not(None)
+        .label("has_subtitles_present"),
+    )
+
+
+def _catalog_metadata(row: Mapping) -> _CatalogMetadata:
+    detail = {key: row[key] for key in _CATALOG_FIELDS}
+    if not row["has_subtitles_present"]:
+        detail.pop("has_subtitles")
+    return _CatalogMetadata(
+        id=row["id"],
+        item_id=row["item_id"],
+        title=row["title"],
+        cover_url=row["cover_url"],
+        detail=detail,
+    )
+
+
+def _catalog_item(
+    item: _CatalogMetadata, transcript_statuses: dict | None = None
+) -> dict:
     """Allowlisted public index projection; never expose paths/uploader metadata."""
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    detail = item.detail
     status = str(detail.get("transcript_status") or "none")
     has_subtitles = bool(
         detail.get("has_subtitles", status in {"completed", "has_original"})
@@ -131,7 +196,8 @@ async def list_local_audiobooks(
     )
     if limit is not None:
         statement = statement.limit(max(0, limit))
-    items = list(await db.scalars(statement))
+    rows = await db.execute(statement.with_only_columns(*_catalog_columns()))
+    items = [_catalog_metadata(row) for row in rows.mappings()]
     statuses = await managed_transcript_statuses(
         db, user_id=user_id, item_ids=[item.id for item in items]
     )
@@ -141,9 +207,15 @@ async def list_local_audiobooks(
 async def get_local_audiobook(
     db: AsyncSession, *, user_id: str | None, book_id: str
 ) -> dict | None:
-    item = await db.scalar(_local_books(user_id).where(SourceItem.item_id == book_id))
-    if item is None:
+    result = await db.execute(
+        _local_books(user_id)
+        .with_only_columns(*_catalog_columns())
+        .where(SourceItem.item_id == book_id)
+    )
+    row = result.mappings().one_or_none()
+    if row is None:
         return None
+    item = _catalog_metadata(row)
     statuses = await managed_transcript_statuses(
         db, user_id=user_id, item_ids=[item.id]
     )
@@ -214,8 +286,18 @@ async def get_local_audiobook_tracks(
     include_transcription_status: bool = False,
 ) -> list[dict]:
     item_id = await require_local_audiobook_access(db, user_id=user_id, book_id=book_id)
-    units = await db.scalars(
-        select(SourceItemUnit)
+    units = await db.execute(
+        select(
+            SourceItemUnit.unit_index,
+            SourceItemUnit.title,
+            *(
+                _json_field(SourceItemUnit.detail_json, key).label(key)
+                for key in _TRACK_FIELDS
+            ),
+            _json_field(SourceItemUnit.detail_json, "display_order")
+            .is_not(None)
+            .label("display_order_present"),
+        )
         .where(
             SourceItemUnit.source_item_id == item_id,
             SourceItemUnit.source_type == "audiobook",
@@ -231,25 +313,28 @@ async def get_local_audiobook_tracks(
     )
     managed = statuses.get(item_id)
     tracks = []
-    for unit in units:
-        detail = unit.detail_json if isinstance(unit.detail_json, dict) else {}
+    for unit in units.mappings():
+        unit_index = unit["unit_index"]
         tracks.append(
             {
-                "index": unit.unit_index,
-                "track_id": detail.get("track_id")
-                or build_local_audiobook_track_id(book_id, unit.unit_index),
-                "display_order": detail.get("display_order", unit.unit_index),
-                "title": unit.title,
-                "has_subtitles": (
-                    managed.get(unit.unit_index, "none")
-                    in {"completed", "has_original"}
-                    if managed is not None
-                    else bool(detail.get("has_subtitles"))
+                "index": unit_index,
+                "track_id": unit["track_id"]
+                or build_local_audiobook_track_id(book_id, unit_index),
+                "display_order": (
+                    unit["display_order"]
+                    if unit["display_order_present"]
+                    else unit_index
                 ),
-                "start_time": detail.get("start_time") or 0,
-                "end_time": detail.get("end_time"),
+                "title": unit["title"],
+                "has_subtitles": (
+                    managed.get(unit_index, "none") in {"completed", "has_original"}
+                    if managed is not None
+                    else bool(unit["has_subtitles"])
+                ),
+                "start_time": unit["start_time"] or 0,
+                "end_time": unit["end_time"],
             }
         )
         if include_transcription_status and managed is not None:
-            tracks[-1]["transcript_status"] = managed.get(unit.unit_index, "none")
+            tracks[-1]["transcript_status"] = managed.get(unit_index, "none")
     return tracks

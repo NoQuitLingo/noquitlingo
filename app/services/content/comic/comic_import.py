@@ -31,6 +31,7 @@ from app.models.content.content_publication_schemas import (
 from app.models.content.cover_variant_schemas import COVER_VARIANT_RECIPE
 from app.services.content.comic.comic_cover_service import build_comic_cover_asset_url
 from app.services.content.core.content_publications import ContentPublicationError
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.cover_preparation import (
     build_cover_variants,
     publish_cover_variants,
@@ -562,7 +563,12 @@ async def activate_managed_comic_index(
 ) -> None:
     """Caller commits this, typed map activation and current intake inclusion together."""
     metadata = candidate.manifest.metadata
-    item = await lock_imported_item(db, item_id)
+    await lock_imported_item(db, item_id)
+    # The publication lock refreshes metadata only. This writer preserves fields
+    # from the authoritative payload, so load it explicitly after that refresh.
+    item = await get_source_item_content(db, item_id)
+    if item is None:
+        raise ContentPublicationError("content.revision_changed")
     detail = dict(item.detail_json or {})
     if (
         item.item_type != "comic_book"
