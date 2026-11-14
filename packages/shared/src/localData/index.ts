@@ -15,6 +15,7 @@ export * from "./features/notes";
 export * from "./features/annotations";
 export * from "./features/vocabulary";
 export * from "./features/learning";
+export * from "./features/reviewWorkspace";
 export * from "./features/visual";
 export * from "./features/audio";
 export * from "./features/savedResults";

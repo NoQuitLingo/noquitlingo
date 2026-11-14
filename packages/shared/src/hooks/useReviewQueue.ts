@@ -107,7 +107,11 @@ export type ReviewQueueObservation =
     });
 
 export interface ReviewQueueOptions {
+  enabled?: boolean;
   limit?: number;
+  /** A chapter coordinator selects one existing item; never filter a global queue. */
+  itemId?: number;
+  onAdvance?: () => Promise<void>;
   learningLanguage?: string;
   explanationLocale?: ExplanationLocale;
   randomMode?: boolean;
@@ -258,7 +262,15 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   );
 
   const startTimeRef = useRef(Date.now());
-  const currentItem = queue[currentIndex];
+  const candidate = queue[currentIndex];
+  const currentItem =
+    options.enabled === false ||
+    (options.itemId != null && candidate?.id !== options.itemId)
+      ? undefined
+      : candidate;
+
+  // A controlled selection retires callbacks during render, before effects run.
+  activeReviewItemIdRef.current = currentItem?.id ?? null;
 
   const resetItemState = useCallback(() => {
     cancelContextRequest();
@@ -284,7 +296,16 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     helpCleanupRef.current?.();
     helpCleanupRef.current = null;
     resetItemState();
-  }, [currentItem?.id, resetItemState]);
+    if (currentItem?.recorded_action) {
+      setSelectedAction(currentItem.recorded_action);
+      setLastResult(currentItem.recorded_result ?? null);
+    }
+  }, [
+    currentItem?.id,
+    currentItem?.recorded_action,
+    currentItem?.recorded_result,
+    resetItemState,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -302,6 +323,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       sessionMode: "new" | "continue" = "new",
       refresh = false,
     ): Promise<ReviewItem[] | null> => {
+      if (options.enabled === false) return null;
       const requestId = ++queueRequestIdRef.current;
       cancelContextRequest();
       setLoadingContext(false);
@@ -309,18 +331,30 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setQueueError(null);
       try {
         const limit = options.limit || 20;
-        const queueRead = refresh
-          ? random
-            ? reviewApi.getRandom(limit, { refresh: true })
-            : reviewApi.getQueue(limit, { refresh: true })
-          : random
-            ? reviewApi.getRandom(limit)
-            : reviewApi.getQueue(limit);
+        const queueRead =
+          options.itemId != null
+            ? reviewApi.getItem(options.itemId).then((item) => ({
+                items: [item],
+                count: item.eligible === false ? 0 : 1,
+              }))
+            : refresh
+              ? random
+                ? reviewApi.getRandom(limit, { refresh: true })
+                : reviewApi.getQueue(limit, { refresh: true })
+              : random
+                ? reviewApi.getRandom(limit)
+                : reviewApi.getQueue(limit);
         const [queueData, statsData] = await Promise.all([
           queueRead,
-          refresh
-            ? reviewApi.getStats({ refresh: true })
-            : reviewApi.getStats(),
+          options.itemId != null
+            ? queueRead.then((value) => ({
+                total_items: 1,
+                due_items: value.count,
+                total_reviews: 0,
+              }))
+            : refresh
+              ? reviewApi.getStats({ refresh: true })
+              : reviewApi.getStats(),
         ]);
         if (requestId !== queueRequestIdRef.current) return null;
 
@@ -372,17 +406,34 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       notifyObservation,
       options.createSessionId,
       options.limit,
+      options.itemId,
+      options.enabled,
       resetItemState,
     ],
   );
 
   useEffect(() => {
+    if (options.enabled === false) {
+      queueRequestIdRef.current += 1;
+      automaticFetchKeyRef.current = null;
+      setQueue([]);
+      setLoading(false);
+      resetItemState();
+      return;
+    }
     const randomMode = !!options.randomMode;
-    const fetchKey = `${randomMode ? "random" : "due"}:${options.limit || 20}`;
+    const fetchKey = `${options.itemId ?? "queue"}:${randomMode ? "random" : "due"}:${options.limit || 20}`;
     if (automaticFetchKeyRef.current === fetchKey) return;
     automaticFetchKeyRef.current = fetchKey;
     void fetchQueue(randomMode);
-  }, [fetchQueue, options.limit, options.randomMode]);
+  }, [
+    fetchQueue,
+    options.limit,
+    options.randomMode,
+    options.itemId,
+    options.enabled,
+    resetItemState,
+  ]);
 
   const refreshQueue = useCallback(
     () => fetchQueue(false, "new", true),
@@ -400,6 +451,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     ): Promise<boolean> => {
       if (
         !currentItem ||
+        (currentItem.eligible === false && !selectedAction && !isRandomMode) ||
         isSubmitting ||
         advanceError ||
         submittingRef.current ||
@@ -559,7 +611,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           queueCompleted,
         });
         if (queueCompleted) {
-          sessionTerminalOutcomeRef.current = "completed";
+          if (reviewSessionIdRef.current === sessionId)
+            sessionTerminalOutcomeRef.current = "completed";
           notifyObservation({
             type: "session_completed",
             reviewSessionId: sessionId,
@@ -572,6 +625,23 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       };
 
       try {
+        if (options.itemId != null) {
+          try {
+            await options.onAdvance?.();
+            emitAdvance(undefined);
+            return true;
+          } catch (error) {
+            if (
+              reviewSessionIdRef.current === sessionId &&
+              activeReviewItemIdRef.current === currentItem.id
+            )
+              setAdvanceError(true);
+            reportSharedActionFailure(error, {
+              operation: "sentence_review.scope.advance",
+            });
+            return false;
+          }
+        }
         if (currentIndex < queue.length - 1) {
           const nextItem = queue[currentIndex + 1];
           activeReviewItemIdRef.current = nextItem.id;
@@ -609,6 +679,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       currentItem,
       fetchQueue,
       isRandomMode,
+      options.itemId,
+      options.onAdvance,
       notifyObservation,
       queue,
       resetItemState,

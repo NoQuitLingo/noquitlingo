@@ -612,7 +612,7 @@ export function useReadingContentReadModel({
     // re-latches the fence and cancels the user's retry before it can succeed.
     if (alive.current && currentIdentity.current === retryIdentity)
       setDeniedIdentity(null);
-  }, []);
+  }, [localReview, reviewPreparation.refetch]);
   return {
     data: {
       article,

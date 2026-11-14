@@ -16,6 +16,8 @@ export interface UsePodcastReviewOptions {
   sessionId?: string | number | null;
   autoStart?: boolean;
   limit?: number;
+  episodeId?: number;
+  preferredClipId?: number;
 }
 
 const captureReviewGuard = () =>
@@ -29,6 +31,7 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
   const [session, setSession] = useState<PodcastReviewSessionResponse | null>(
     null,
   );
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -59,14 +62,24 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
           const queues = options.queueKind
             ? [options.queueKind]
             : (["new", "due"] as const);
-          for (const queue of queues) await local.retry(queue);
+          for (const queue of queues) {
+            if (options.episodeId) await local.retry(queue, options.episodeId);
+            else await local.retry(queue);
+          }
         }
         if (!current()) return null;
         let sessionValue: PodcastReviewSessionResponse | null = null;
         if (options.sessionId) {
           sessionValue = await podcastReviewApi.getSession(options.sessionId);
-        } else if (options.autoStart && options.queueKind && local) {
-          sessionValue = await local.resume(options.queueKind);
+        } else if (
+          (options.autoStart || options.episodeId) &&
+          options.queueKind &&
+          local
+        ) {
+          sessionValue = await local.resume(
+            options.queueKind,
+            options.episodeId,
+          );
         }
         if (!current()) return null;
         // Session evidence survives an empty or unavailable queue snapshot. Restore
@@ -87,6 +100,8 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
             sessionValue = await podcastReviewApi.startSession(
               options.queueKind,
               options.limit ?? 20,
+              options.episodeId,
+              options.preferredClipId,
             );
           }
         }
@@ -107,6 +122,8 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
       options.limit,
       options.queueKind,
       options.sessionId,
+      options.episodeId,
+      options.preferredClipId,
       refreshInventory,
     ],
   );
@@ -185,13 +202,35 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
     };
   }, [sessionId, loading, submitting, load]);
 
+  const scopedItems = useMemo(
+    () =>
+      session?.items.filter(
+        (item) =>
+          !options.episodeId || item.clip.episode_id === options.episodeId,
+      ) ?? [],
+    [session, options.episodeId],
+  );
   const currentItem = useMemo(
-    () => session?.items.find((item) => item.status === "pending") ?? null,
-    [session],
+    () =>
+      scopedItems.find((item) => item.id === selectedItemId) ??
+      scopedItems.find((item) => item.status === "pending") ??
+      (options.episodeId ? scopedItems.at(-1) : null) ??
+      null,
+    [scopedItems, selectedItemId, options.episodeId],
+  );
+  const select = useCallback(
+    (itemId: number) => {
+      if (
+        busyRef.current === null &&
+        scopedItems.some((item) => item.id === itemId)
+      )
+        setSelectedItemId(itemId);
+    },
+    [scopedItems],
   );
 
   const start = useCallback(
-    async (queueKind: PodcastReviewQueueKind) => {
+    async (queueKind: PodcastReviewQueueKind, preferredClipId?: number) => {
       if (busyRef.current !== null) return null;
       const requestId = ++requestIdRef.current;
       const guard = captureReviewGuard();
@@ -203,6 +242,8 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
         const value = await podcastReviewApi.startSession(
           queueKind,
           options.limit ?? 20,
+          options.episodeId,
+          preferredClipId ?? options.preferredClipId,
         );
         if (!current()) return null;
         setSession(value);
@@ -215,7 +256,7 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
         if (current()) setLoading(false);
       }
     },
-    [options.limit],
+    [options.limit, options.episodeId, options.preferredClipId],
   );
 
   const answer = useCallback(
@@ -223,7 +264,13 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
       outcome: PodcastReviewOutcome,
       assistance: Record<string, boolean> = {},
     ) => {
-      if (!session || !currentItem || busyRef.current !== null) return null;
+      if (
+        !session ||
+        !currentItem ||
+        currentItem.status !== "pending" ||
+        busyRef.current !== null
+      )
+        return null;
       const requestId = ++requestIdRef.current;
       const guard = captureReviewGuard();
       const current = () => guard() && requestId === requestIdRef.current;
@@ -238,6 +285,18 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
         );
         if (!current()) return null;
         setSession(value.session);
+        const eligible = value.session.items.filter(
+          (item) =>
+            !options.episodeId || item.clip.episode_id === options.episodeId,
+        );
+        const next =
+          eligible.find(
+            (item) =>
+              item.status === "pending" && item.position > currentItem.position,
+          ) ?? eligible.find((item) => item.status === "pending");
+        setSelectedItemId(
+          next?.id ?? (options.episodeId ? currentItem.id : null),
+        );
         void refreshInventory().catch(() => undefined);
         return value;
       } catch (answerError) {
@@ -248,7 +307,7 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
         if (current()) setSubmitting(false);
       }
     },
-    [currentItem, refreshInventory, session],
+    [currentItem, refreshInventory, session, options.episodeId],
   );
 
   return {
@@ -259,8 +318,12 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
       loading,
       submitting,
       error,
-      completed: session?.status === "completed",
+      items: scopedItems,
+      completed: options.episodeId
+        ? scopedItems.length > 0 &&
+          scopedItems.every((item) => item.status === "answered")
+        : session?.status === "completed",
     },
-    actions: { load, refreshInventory, start, answer },
+    actions: { load, refreshInventory, start, answer, select },
   };
 }

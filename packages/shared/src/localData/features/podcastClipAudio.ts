@@ -182,29 +182,41 @@ export function createPodcastClipAudioOwner(
   }
   async function protectedIds(context: LocalReadContext) {
     const ids = new Set<string>();
-    for (const queue of ["due", "new"]) {
+    const protect = (data: unknown) => {
+      const value = data as {
+        session?: {
+          status?: string;
+          items?: Array<{ clip: PodcastClipAudio }>;
+        };
+        head?: string | null;
+      } | null;
+      if (value?.session?.status === "active" || value?.head) {
+        for (const item of value.session?.items ?? [])
+          ids.add(clipAudioIdentity(item.clip));
+      }
+    };
+    // Older stores can have an active pointer without the session parent index.
+    for (const queue of ["new", "due"]) {
       const pointer = await readRecord(
         context,
         "resource-snapshots",
         `clip:active:${queue}`,
       );
       const id = (pointer?.value as { id?: string } | undefined)?.id;
-      if (!id) continue;
-      const row = await readRecord(context, "review-sessions", id);
-      const value = row?.value as
-        | {
-            session?: {
-              status?: string;
-              items?: Array<{ clip: PodcastClipAudio }>;
-            };
-            head?: string | null;
-          }
-        | undefined;
-      if (value?.session?.status === "active" || value?.head) {
-        for (const item of value.session?.items ?? [])
-          ids.add(clipAudioIdentity(item.clip));
-      }
+      if (id)
+        protect((await readRecord(context, "review-sessions", id))?.value);
     }
+    let after;
+    do {
+      const page = await context.query({
+        collection: "review-sessions",
+        parent: "clip:sessions",
+        limit: 100,
+        after,
+      });
+      for (const row of page.records) protect(row.value);
+      after = page.next ?? undefined;
+    } while (after);
     return ids;
   }
   async function prepare(

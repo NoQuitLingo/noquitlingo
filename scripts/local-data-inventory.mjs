@@ -121,6 +121,9 @@ export const consumerRoots = [
   "packages/shared/src/hooks/useSourceLibraryReadModel.ts",
   "packages/shared/src/hooks/usePodcastFeedReadModel.ts",
   "packages/shared/src/hooks/usePodcastReview.ts",
+  "packages/shared/src/hooks/useReviewBrowseReadModel.ts",
+  "packages/shared/src/hooks/useReviewChapterSession.ts",
+  "packages/shared/src/hooks/usePodcastEpisodeReview.ts",
   "packages/shared/src/hooks/usePerformanceStats.ts",
   "packages/shared/src/hooks/usePodcastLists.ts",
   "packages/shared/src/hooks/useLocalLearningRecords.ts",
@@ -173,6 +176,7 @@ export const transportOwners = {
     "apiPut",
   ],
   "packages/shared/src/localData/features/learning.ts": ["apiGet", "apiPost"],
+  "packages/shared/src/localData/features/reviewWorkspace.ts": ["authFetch"],
   "packages/shared/src/localData/features/vocabulary.ts": [
     "apiGet",
     "apiPost",
@@ -229,6 +233,18 @@ export const delegatedSeams = {
   "packages/shared/src/utils/actionFailureFeedback.ts": seam(
     "feedback",
     "Existing feedback/analytics boundary, not domain persistence.",
+  ),
+  "apps/web/src/context/PodcastContext.tsx": seam(
+    "Web playback owner",
+    "Existing global player owns playback/downloads; Review uses its pause action before starting a clip.",
+  ),
+  "apps/web/src/utils/backendEndpoint.ts": seam(
+    "Web backend selection",
+    "Existing account/Desktop endpoint resolver; consumers receive URLs without direct settings storage access.",
+  ),
+  "apps/web/src/lib/webImageResource.ts": seam(
+    "Web image transport",
+    "Existing admission/digest-verified image acquisition; cover consumers do not fetch or persist bytes.",
   ),
   "apps/web/src/lib/webClientCache.ts": seam(
     "Web composition",

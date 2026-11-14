@@ -205,6 +205,54 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(fixtureValue.request).not.toHaveBeenCalled();
       expect(apiGet).not.toHaveBeenCalled();
     });
+    it("does not let answered episode history hide new work while another episode remains pending", async () => {
+      const { first, access } = await fixture();
+      const context = await first.context();
+      const second = { ...clip, id: 5, episode_id: 9, candidate_key: "second" };
+      await context.commit({
+        origin: "remote",
+        upserts: [
+          projectedRecord("resource-snapshots", "clip:prepared:new", {
+            ...prepared,
+            items: [
+              ...prepared.items,
+              { clip_id: 5, basis, content_revision: revision, clip: second },
+            ],
+          }),
+        ],
+      });
+      const global = await access.start("new", 20);
+      await access.answer(global.id, clip.id, {
+        outcome: "understood",
+        assistance: {},
+      });
+      // Unconfirmed evidence must remain resumable even when its episode is done.
+      expect((await access.resume("new", 3))?.id).toBe(global.id);
+      vi.mocked(apiPost).mockImplementation(
+        async (_path, body) =>
+          ({
+            ...receipt(body),
+            result: { session_id: 8, transition_id: 19 },
+          }) as never,
+      );
+      first.setAvailable(true);
+      await first.flush();
+      first.setAvailable(false);
+      expect((await access.resume("new", 9))?.id).toBe(global.id);
+      expect(await access.resume("new", 3)).toBeNull();
+      const acknowledgement = await context.query({
+        collection: "review-items",
+        ids: [`review:accepted:podcast_clip:${clip.id}`],
+        limit: 1,
+      });
+      expect(acknowledgement.records[0].value).toMatchObject({
+        key: `podcast_clip:${clip.id}`,
+        transition: 19,
+      });
+      expect(
+        (await access.session(global.id)).items.map((item) => item.status),
+      ).toEqual(["answered", "pending"]);
+    });
     it("opens saved audio offline and defers missing bytes until the source is reachable", async () => {
       const { first, files, request, access } = await fixture();
       const saved = await access.audio(clip);
@@ -291,6 +339,96 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       first.setAvailable(false);
       await access.retry("new");
       await expect(access.resume("new")).rejects.toThrow("conflict");
+    });
+    it("recovers confirmed scope ownership with a new start while retaining the rejected operation", async () => {
+      const { first, access } = await fixture();
+      const rejectedSession = await access.start("new", 20);
+      const owner = { session_id: 19, queue_kind: "new", scope_key: "global" };
+      vi.mocked(apiPost).mockRejectedValue(
+        new ApiError(409, "scope conflict", undefined, {
+          code: "podcast_review.scope_conflict",
+          params: owner,
+          retryable: false,
+        }),
+      );
+      first.setAvailable(true);
+      await first.flush();
+      await expect(access.resume("new")).rejects.toMatchObject({
+        code: "conflict",
+        owner,
+        canRecover: true,
+      });
+      const rejectedBody = vi.mocked(apiPost).mock.calls[0][1];
+      vi.mocked(apiGet).mockResolvedValue({ ...prepared, session_id: 19 });
+      vi.mocked(apiPost).mockImplementation(
+        async (_path, body) => receipt(body) as never,
+      );
+      await access.retry("new");
+      const recovered = (await access.resume("new"))!;
+      expect(recovered.id).not.toBe(rejectedSession.id);
+      expect(recovered.items.map((item) => item.clip.id)).toEqual([4]);
+      await first.flush();
+      first.setAvailable(false);
+      const bodies = vi.mocked(apiPost).mock.calls.map((call) => call[1]);
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0]).toEqual(rejectedBody);
+      expect(bodies[1]).toMatchObject({
+        command: { type: "clip.start", expected_session_id: 19 },
+      });
+      await expect(access.session(rejectedSession.id)).rejects.toMatchObject({
+        owner,
+      });
+      const saved = await (
+        await first.context()
+      ).query({
+        collection: "review-sessions",
+        ids: [String(rejectedSession.id)],
+        limit: 1,
+      });
+      expect(saved.records[0].value).toMatchObject({
+        failure: "conflict",
+        conflictOwner: owner,
+        recoveredBy: recovered.id,
+        startOperation: String(rejectedSession.id).slice(6),
+        head: String(rejectedSession.id).slice(6),
+      });
+    });
+    it("does not move saved offline answers onto a conflicting owner", async () => {
+      const { first, access } = await fixture();
+      const session = await access.start("new", 20);
+      await access.answer(session.id, clip.id, {
+        outcome: "understood",
+        assistance: {},
+      });
+      vi.mocked(apiPost).mockRejectedValue(
+        new ApiError(409, "scope conflict", undefined, {
+          code: "podcast_review.scope_conflict",
+          params: { session_id: 19, queue_kind: "new", scope_key: "global" },
+          retryable: false,
+        }),
+      );
+      first.setAvailable(true);
+      await first.flush();
+      await expect(access.retry("new")).rejects.toMatchObject({
+        canRecover: false,
+      });
+      first.setAvailable(false);
+      expect(apiGet).not.toHaveBeenCalled();
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      const saved = await (
+        await first.context()
+      ).query({
+        collection: "review-sessions",
+        ids: [String(session.id)],
+        limit: 1,
+      });
+      expect(saved.records[0].value).toMatchObject({
+        failure: "conflict",
+        session: { status: "completed", items: [{ status: "answered" }] },
+      });
+      expect(
+        (saved.records[0].value as { recoveredBy?: string }).recoveredBy,
+      ).toBeUndefined();
     });
     it("retries a lost reply with the same identity and fences account changes", async () => {
       let now = 0;

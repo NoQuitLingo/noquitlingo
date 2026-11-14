@@ -78,7 +78,7 @@ export type SavedTextRequest =
       sentence: string;
       simplify_type: string;
       stage: number;
-      workflow: "reading" | "sentence_study";
+      workflow: "reading" | "sentence_study" | "review";
       prev_sentence?: string | null;
       next_sentence?: string | null;
       learning_language: string;
@@ -104,10 +104,11 @@ function identity(input: SavedTextRequest) {
       !Number.isInteger(input.stage) ||
       input.stage < 1 ||
       input.stage > 4 ||
-      !["reading", "sentence_study"].includes(input.workflow)
+      !["reading", "sentence_study", "review"].includes(input.workflow)
     )
       throw new LocalDataError("invalid-data");
     strings.push(input.simplify_type, String(input.stage), input.workflow);
+    if (input.workflow === "review") strings.push("prompt:1");
   }
   if (
     strings.some(

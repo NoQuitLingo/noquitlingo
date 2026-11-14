@@ -18,6 +18,7 @@ vi.mock("@lumoralingo/api", () => ({
     getQueue: (limit: number) => apiGet(`/api/review/queue?limit=${limit}`),
     getRandom: (limit: number) => apiGet(`/api/review/random?limit=${limit}`),
     getStats: () => apiGet("/api/review/stats"),
+    getItem: (itemId: number) => apiGet(`/api/review/item/${itemId}`),
     getContext: (itemId: number, options?: RequestInit) =>
       apiGet(`/api/review/context/${itemId}`, options),
     complete: (itemId: number, action: string) =>
@@ -91,6 +92,62 @@ describe("useReviewQueue assistance streaming", () => {
       throw new Error(`Unexpected apiGet ${url}`);
     });
     apiPost.mockResolvedValue({});
+  });
+
+  it("keeps a controlled chapter owner dormant and retires the previous item before loading another", async () => {
+    let props = { enabled: false, itemId: undefined as number | undefined };
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue(props);
+      return null;
+    }
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(<Harness />);
+    });
+    expect(apiGet).not.toHaveBeenCalled();
+    apiGet.mockResolvedValueOnce({
+      id: 101,
+      sentence_text: "First.",
+      highlighted_items: [],
+      eligible: true,
+    });
+    await act(async () => {
+      props = { enabled: true, itemId: 101 };
+      renderer.update(<Harness />);
+    });
+    expect(review.currentItem?.id).toBe(101);
+    let resolve!: (item: unknown) => void;
+    apiGet.mockImplementationOnce(
+      () =>
+        new Promise((value) => {
+          resolve = value;
+        }),
+    );
+    await act(async () => {
+      props = { enabled: true, itemId: 102 };
+      renderer.update(<Harness />);
+    });
+    expect(review.currentItem).toBeUndefined();
+    await act(async () => {
+      resolve({
+        id: 102,
+        sentence_text: "Second.",
+        highlighted_items: [],
+        eligible: true,
+      });
+    });
+    expect(review.currentItem?.id).toBe(102);
+    await act(async () => {
+      props = { enabled: false, itemId: undefined };
+      renderer.update(<Harness />);
+    });
+    expect(review.currentItem).toBeUndefined();
+    expect(apiGet.mock.calls.map((call) => call[0])).toEqual([
+      "/api/review/item/101",
+      "/api/review/item/102",
+    ]);
+    act(() => renderer.unmount());
   });
 
   it("distinguishes failed queue admission from a successfully empty queue and recovers on explicit retry", async () => {
@@ -245,7 +302,7 @@ describe("useReviewQueue assistance streaming", () => {
       await review.handleAction("remembered");
     });
 
-    expect(review.currentItem.id).toBe(101);
+    expect(review.currentItem?.id).toBe(101);
     expect(review.selectedAction).toBe("remembered");
     expect(apiPost).toHaveBeenLastCalledWith("/api/review/complete", {
       item_id: 101,
@@ -256,7 +313,7 @@ describe("useReviewQueue assistance streaming", () => {
       await review.handleAction("easy");
     });
 
-    expect(review.currentItem.id).toBe(101);
+    expect(review.currentItem?.id).toBe(101);
     expect(review.selectedAction).toBe("easy");
     expect(apiPost).toHaveBeenLastCalledWith("/api/review/correct", {
       item_id: 101,
@@ -298,7 +355,7 @@ describe("useReviewQueue assistance streaming", () => {
         item_id: 101,
         action,
       });
-      expect(review.currentItem.id).toBe(102);
+      expect(review.currentItem?.id).toBe(102);
       expect(review.currentIndex).toBe(1);
       expect(review.selectedAction).toBeNull();
       expect(onObservation.mock.calls.map(([event]) => event.type)).toEqual([
@@ -343,13 +400,13 @@ describe("useReviewQueue assistance streaming", () => {
       void review.handleAnswer("easy");
     });
     expect(review.isSubmitting).toBe(true);
-    expect(review.currentItem.id).toBe(101);
+    expect(review.currentItem?.id).toBe(101);
     expect(apiPost).toHaveBeenCalledOnce();
     await act(async () => {
       resolveSave({ transition_id: 301 });
       await saving;
     });
-    expect(review.currentItem.id).toBe(102);
+    expect(review.currentItem?.id).toBe(102);
     expect(review.isSubmitting).toBe(false);
     expect(apiPost).toHaveBeenCalledOnce();
   });
@@ -369,7 +426,7 @@ describe("useReviewQueue assistance streaming", () => {
     await act(async () => {
       expect(await review.handleAnswer("easy")).toBe(false);
     });
-    expect(review.currentItem.id).toBe(101);
+    expect(review.currentItem?.id).toBe(101);
     expect(review.selectedAction).toBeNull();
     expect(review.submissionError).toBeInstanceOf(Error);
     expect(review.isSubmitting).toBe(false);
@@ -407,7 +464,7 @@ describe("useReviewQueue assistance streaming", () => {
     await act(async () => {
       expect(await review.handleAnswer("remembered")).toBe(true);
     });
-    expect(review.currentItem.id).toBe(101);
+    expect(review.currentItem?.id).toBe(101);
     expect(review.selectedAction).toBe("remembered");
     expect(review.submissionError).toBeNull();
     expect(review.advanceError).toBe(true);
@@ -450,7 +507,7 @@ describe("useReviewQueue assistance streaming", () => {
     });
     expect(review.reviewSessionId).toBe(refreshedSession);
     expect(review.currentIndex).toBe(0);
-    expect(review.currentItem.id).toBe(101);
+    expect(review.currentItem?.id).toBe(101);
     expect(review.selectedAction).toBeNull();
   });
 

@@ -19,9 +19,13 @@ import {
   type LocalReadContext,
   type LocalResource,
 } from "../contracts";
-import { projectedRecord, readRecord } from "../records";
+import { projectedRecord, readRecord, readRecords } from "../records";
 import { readLocalResource, type LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
+import {
+  acceptedReviewRecord,
+  readReviewAcknowledgements,
+} from "./reviewEligibility";
 import {
   createPodcastClipAudioOwner,
   type PodcastClipAudioStorage,
@@ -63,21 +67,133 @@ export const podcastClipData = defineFeatureData({
   ],
 });
 type Queue = "new" | "due";
+interface ConflictOwner {
+  session_id: number;
+  queue_kind: Queue;
+  scope_key: string;
+}
+function conflictOwner(value: unknown): ConflictOwner | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const owner = value as ConflictOwner;
+  return Number.isSafeInteger(owner.session_id) &&
+    owner.session_id > 0 &&
+    ["new", "due"].includes(owner.queue_kind) &&
+    /^(global|episode:[1-9]\d*)$/.test(owner.scope_key)
+    ? {
+        session_id: owner.session_id,
+        queue_kind: owner.queue_kind,
+        scope_key: owner.scope_key,
+      }
+    : undefined;
+}
 interface Session {
   session: PodcastReviewSessionResponse;
   selection: PodcastClipBasis[];
   startOperation: string;
   head: string | null;
   failure?: "conflict" | "restricted";
+  conflictOwner?: ConflictOwner;
+  recoveredBy?: string;
 }
-const preparedId = (queue: Queue) => `clip:prepared:${queue}`;
+export class PodcastReviewScopeConflict extends LocalDataError {
+  readonly owner: ConflictOwner;
+  readonly canRecover: boolean;
+  readonly localSessionId: string;
+  constructor(value: Session & { conflictOwner: ConflictOwner }) {
+    super("conflict");
+    this.owner = value.conflictOwner;
+    this.localSessionId = String(value.session.id);
+    this.canRecover =
+      value.head === value.startOperation &&
+      value.session.items.every((item) => item.status === "pending");
+  }
+}
+function sessionFailure(value: Session): LocalDataError {
+  return value.failure === "conflict" && value.conflictOwner
+    ? new PodcastReviewScopeConflict({
+        ...value,
+        conflictOwner: value.conflictOwner,
+      })
+    : new LocalDataError(value.failure ?? "conflict");
+}
+const preparedId = (queue: Queue, episodeId?: number) =>
+  `clip:prepared:${queue}${episodeId ? `:episode:${episodeId}` : ""}`;
 const admissionId = (queue: Queue) => `clip:admission:${queue}`;
 async function assertQueueAdmission(context: LocalReadContext, queue: Queue) {
   if (await readRecord(context, "resource-snapshots", admissionId(queue)))
     throw new LocalDataError("restricted");
 }
-const activeId = (queue: Queue) => `clip:active:${queue}`;
+const activeId = (queue: Queue, episodeId?: number) =>
+  `clip:active:${queue}${episodeId ? `:episode:${episodeId}` : ""}`;
 const answerId = (clip: number) => `clip:answer:${clip}`;
+export async function readPodcastTaskStates(
+  context: LocalReadContext,
+  tasks: readonly {
+    key: string;
+    kind: string;
+    item_id: number;
+    due_at?: string | null;
+    queue_kind?: string | null;
+    cycle?: number;
+  }[],
+): Promise<Set<string>> {
+  const clips = tasks.filter((task) => task.kind === "podcast_clip");
+  const rows = await readRecords(
+    context,
+    "review-items",
+    clips.map((task) => answerId(task.item_id)),
+  );
+  const byId = new Map(
+    rows.map((row) => [
+      row.id,
+      row.value as {
+        session_id?: string;
+        answered_at?: string;
+        operation?: string;
+      },
+    ]),
+  );
+  const sessions = await readRecords(
+    context,
+    "review-sessions",
+    rows.flatMap((row) => {
+      const id = (row.value as { session_id?: string }).session_id;
+      return id ? [id] : [];
+    }),
+  );
+  const pendingIds = new Set(
+    sessions
+      .filter((row) => Boolean((row.value as unknown as Session).head))
+      .map((row) => row.id),
+  );
+  const accepted = await readReviewAcknowledgements(
+    context,
+    clips.map((task) => task.key),
+  );
+  return new Set(
+    clips
+      .filter((task) => {
+        const answer = byId.get(answerId(task.item_id));
+        const acknowledgement = accepted.get(task.key);
+        if (acknowledgement && task.cycle !== undefined) {
+          const unconfirmed =
+            answer?.operation && answer.operation !== acknowledgement.operation;
+          return Boolean(
+            unconfirmed || task.cycle < acknowledgement.transition,
+          );
+        }
+        return (
+          answer &&
+          ((answer.session_id && pendingIds.has(answer.session_id)) ||
+            task.queue_kind === "new" ||
+            (answer.answered_at &&
+              task.due_at &&
+              Date.parse(task.due_at) <= Date.parse(answer.answered_at)))
+        );
+      })
+      .map((task) => task.key),
+  );
+}
 const fenceId = (id: string) => `clip:edit:${id}`;
 const marker = (id: string, operation: string) => ({
   id: fenceId(id),
@@ -109,6 +225,8 @@ function restoreSession(value: unknown): Session {
     Array.isArray(session) ||
     (typeof session.id !== "string" && typeof session.id !== "number") ||
     !["new", "due"].includes(session.queue_kind) ||
+    (session.scope_key != null &&
+      !/^(global|episode:[1-9]\d*)$/.test(session.scope_key)) ||
     !["active", "completed"].includes(session.status) ||
     !Array.isArray(session.items) ||
     session.items.length > 100 ||
@@ -123,6 +241,11 @@ function restoreSession(value: unknown): Session {
       (typeof row.head !== "string" || !/^[a-f0-9-]{36}$/i.test(row.head))) ||
     (row.failure !== undefined &&
       !["conflict", "restricted"].includes(row.failure)) ||
+    (row.conflictOwner !== undefined &&
+      (!conflictOwner(row.conflictOwner) ||
+        row.conflictOwner.queue_kind !== session.queue_kind)) ||
+    (row.recoveredBy !== undefined &&
+      !/^local:[a-f0-9-]{36}$/i.test(row.recoveredBy)) ||
     !Array.isArray(row.selection) ||
     row.selection.length !== session.items.length ||
     row.selection.some(
@@ -153,6 +276,13 @@ function restoreSession(value: unknown): Session {
       !Number.isFinite(Date.parse(session.completed_at)))
   )
     throw new LocalDataError("invalid-data");
+  if (
+    session.scope_key?.startsWith("episode:") &&
+    items.some(
+      (item) => item.clip.episode_id !== Number(session.scope_key!.slice(8)),
+    )
+  )
+    throw new LocalDataError("invalid-data");
   const prepared = projectPreparation(
     {
       protocol_version: 1,
@@ -176,10 +306,13 @@ function restoreSession(value: unknown): Session {
     startOperation: row.startOperation,
     head: row.head!,
     failure: row.failure,
+    conflictOwner: conflictOwner(row.conflictOwner),
+    recoveredBy: row.recoveredBy,
     selection: prepared.items.map(token),
     session: {
       id: session.id,
       queue_kind: session.queue_kind,
+      scope_key: session.scope_key ?? "global",
       status: session.status,
       started_at: session.started_at,
       completed_at: session.completed_at,
@@ -307,6 +440,7 @@ function projectPreparation(
     queue_kind: queue,
     prepared_at: value.prepared_at,
     session_id: value.session_id ?? null,
+    episode_id: value.episode_id ?? null,
     inventory: {
       due_count: inventory.due_count,
       new_count: inventory.new_count,
@@ -321,8 +455,10 @@ function projectPreparation(
 }
 function preparationResource(
   queue: Queue,
+  episodeId?: number,
+  preferredClipId?: number,
 ): LocalResource<PodcastClipPreparation> {
-  const id = preparedId(queue);
+  const id = preparedId(queue, episodeId);
   return {
     id,
     feature: "podcast-clips",
@@ -352,7 +488,7 @@ function preparationResource(
           await runWithRequestDeadline(
             (signal) =>
               apiGet<PodcastClipPreparation>(
-                `/api/podcast-review/local/prepare/${queue}`,
+                `/api/podcast-review/local/prepare/${queue}${episodeId ? `?episode_id=${episodeId}${preferredClipId ? `&preferred_clip_id=${preferredClipId}` : ""}` : ""}`,
                 { signal },
               ),
             10_000,
@@ -381,7 +517,11 @@ function preparationResource(
         removals: [
           { collection: "resource-snapshots", id: admissionId(queue) },
         ],
-        upserts: [projectedRecord("resource-snapshots", id, value)],
+        upserts: [
+          projectedRecord("resource-snapshots", id, value, {
+            parent: "clip:prepared",
+          }),
+        ],
       });
     },
   };
@@ -421,23 +561,63 @@ export function registerPodcastClips(
   async function getSession(context: LocalReadContext, id: string | number) {
     const restored = await readSession(context, id);
     await assertQueueAdmission(context, restored.session.queue_kind);
-    if (restored.failure) throw new LocalDataError(restored.failure);
+    if (restored.failure) throw sessionFailure(restored);
     return restored;
   }
-  async function resume(context: LocalReadContext, queue: Queue) {
+  async function resume(
+    context: LocalReadContext,
+    queue: Queue,
+    episodeId?: number,
+  ) {
     await assertQueueAdmission(context, queue);
-    const pointer = await readRecord(
-      context,
-      "resource-snapshots",
-      activeId(queue),
-    );
-    if (!pointer) return null;
-    const id = (pointer.value as { id?: unknown } | null)?.id;
-    if (typeof id !== "string") throw new LocalDataError("invalid-data");
-    const value = await getSession(context, id);
-    if (value.session.queue_kind !== queue)
-      throw new LocalDataError("invalid-data");
-    return value.session.status === "active" || value.head ? value : null;
+    const matches = (value: Session) =>
+      value.session.queue_kind === queue &&
+      !value.recoveredBy &&
+      (value.session.status === "active" || Boolean(value.head)) &&
+      (!episodeId ||
+        value.session.items.some(
+          (item) =>
+            item.clip.episode_id === episodeId &&
+            (item.status === "pending" || Boolean(value.head)),
+        ));
+    // A completed pointer must not hide another active scope. Legacy pointers
+    // also cover records predating the parent index used for scoped discovery.
+    for (const key of [
+      ...new Set([activeId(queue, episodeId), activeId(queue)]),
+    ]) {
+      const pointer = await readRecord(context, "resource-snapshots", key);
+      if (!pointer) continue;
+      const id = (pointer.value as { id?: unknown } | null)?.id;
+      if (typeof id !== "string") throw new LocalDataError("invalid-data");
+      const value = await readSession(context, id);
+      if (value.session.queue_kind !== queue)
+        throw new LocalDataError("invalid-data");
+      if (matches(value)) {
+        if (value.failure) throw sessionFailure(value);
+        return value;
+      }
+    }
+    let after;
+    let oldest: Session | null = null;
+    do {
+      const page = await context.query({
+        collection: "review-sessions",
+        parent: "clip:sessions",
+        limit: 100,
+        after,
+      });
+      for (const row of page.records) {
+        const candidate = restoreSession(row.value);
+        if (
+          matches(candidate) &&
+          (!oldest || candidate.session.started_at < oldest.session.started_at)
+        )
+          oldest = candidate;
+      }
+      after = page.next ?? undefined;
+    } while (after);
+    if (oldest?.failure) throw sessionFailure(oldest);
+    return oldest;
   }
   async function unattempted(
     context: LocalReadContext,
@@ -457,26 +637,59 @@ export function registerPodcastClips(
     }
     return items;
   }
-  async function loadPrepared(queue: Queue) {
-    const value = await readLocalResource(runtime, preparationResource(queue));
+  async function loadPrepared(queue: Queue, episodeId?: number) {
+    const value = await readLocalResource(
+      runtime,
+      preparationResource(queue, episodeId),
+    );
     runtime.wakeRecipe(`clip:audio:${queue}`);
     return value;
   }
   async function start(
     queue: Queue,
     limit: number,
+    episodeId?: number,
+    preferredClipId?: number,
+    recoverSessionId?: string,
   ): Promise<PodcastReviewSessionResponse> {
     const context = await runtime.context();
     return serial(context, queue, async () => {
       const activeFence = {
-        id: fenceId(activeId(queue)),
+        id: fenceId(activeId(queue, episodeId)),
         snapshot:
-          (await context.checkpoint(fenceId(activeId(queue))))?.snapshot ??
-          null,
+          (await context.checkpoint(fenceId(activeId(queue, episodeId))))
+            ?.snapshot ?? null,
       };
-      const active = await resume(context, queue);
-      if (active) return active.session;
-      const preparation = await loadPrepared(queue);
+      let recovering: Session | undefined;
+      try {
+        const active = await resume(context, queue, episodeId);
+        if (active) return active.session;
+      } catch (error) {
+        if (
+          !(error instanceof PodcastReviewScopeConflict) ||
+          !error.canRecover ||
+          error.localSessionId !== recoverSessionId ||
+          !runtime.canSynchronize()
+        )
+          throw error;
+        recovering = await readSession(context, error.localSessionId);
+      }
+      // A completed batch must acquire a fresh basis before a new selection.
+      // Resume above always wins, including locally completed unconfirmed heads.
+      if ((episodeId || recovering) && runtime.canSynchronize()) {
+        await runtime.synchronize(
+          preparationResource(queue, episodeId, preferredClipId),
+          true,
+        );
+      }
+      const preparation = await loadPrepared(queue, episodeId);
+      // Recovery starts a distinct operation from freshly confirmed ownership.
+      // The rejected start and all of its original evidence stay quarantined.
+      if (
+        recovering &&
+        preparation.session_id !== recovering.conflictOwner?.session_id
+      )
+        throw sessionFailure(recovering);
       const candidates = await unattempted(context, preparation);
       const requestedLimit =
         Number.isSafeInteger(limit) && limit > 0 ? Math.min(100, limit) : 20;
@@ -519,13 +732,37 @@ export function registerPodcastClips(
         }
         if (
           preparation.session_id &&
+          !(episodeId && runtime.canSynchronize()) &&
           (ready.size !== preparation.items.length ||
             candidates.length !== preparation.items.length)
         )
           throw new LocalDataError("missing");
-        const available = candidates
-          .filter((item) => ready.has(item.clip_id))
-          .slice(0, preparation.session_id ? 100 : requestedLimit);
+        const availableCandidates = candidates.filter(
+          (item) =>
+            (episodeId && runtime.canSynchronize()) || ready.has(item.clip_id),
+        );
+        let available = availableCandidates.slice(
+          0,
+          preparation.session_id ? 100 : requestedLimit,
+        );
+        const preferred = preferredClipId
+          ? availableCandidates.find((item) => item.clip_id === preferredClipId)
+          : undefined;
+        if (
+          !preparation.session_id &&
+          preferred &&
+          !available.includes(preferred)
+        ) {
+          available = [
+            ...available.slice(0, requestedLimit - 1),
+            preferred,
+          ].sort(
+            (a, b) =>
+              a.clip.start_seconds - b.clip.start_seconds ||
+              a.clip.end_seconds - b.clip.end_seconds ||
+              a.clip_id - b.clip_id,
+          );
+        }
         if (!available.length) throw new LocalDataError("missing");
         const operation = newLocalEvidenceId(),
           id = `local:${operation}`;
@@ -534,6 +771,9 @@ export function registerPodcastClips(
           type: "clip.start",
           queue_kind: queue,
           expected_session_id: preparation.session_id ?? null,
+          ...(preparation.episode_id
+            ? { episode_id: preparation.episode_id }
+            : {}),
           selection,
         };
         const value: Session = {
@@ -543,6 +783,9 @@ export function registerPodcastClips(
           session: {
             id,
             queue_kind: queue,
+            scope_key: preparation.episode_id
+              ? `episode:${preparation.episode_id}`
+              : "global",
             status: "active",
             started_at: new Date().toISOString(),
             completed_at: null,
@@ -559,10 +802,18 @@ export function registerPodcastClips(
         await context.commit({
           origin: "local",
           ifCheckpoint: activeFence,
-          checkpoint: marker(activeId(queue), operation),
+          checkpoint: marker(activeId(queue, episodeId), operation),
           upserts: [
             sessionRecord(value),
-            projectedRecord("resource-snapshots", activeId(queue), { id }),
+            ...(recovering
+              ? [sessionRecord({ ...recovering, recoveredBy: id })]
+              : []),
+            projectedRecord(
+              "resource-snapshots",
+              activeId(queue, episodeId),
+              { id },
+              { parent: "clip:active" },
+            ),
           ],
           operation: {
             id: operation,
@@ -619,6 +870,8 @@ export function registerPodcastClips(
           ? due
           : fresh
         : (due ?? fresh);
+    await assertQueueAdmission(context, "due");
+    await assertQueueAdmission(context, "new");
     return {
       pending_sync_count: latest?.inventory.pending_sync_count ?? 0,
       upload_failed_count: latest?.inventory.upload_failed_count ?? 0,
@@ -642,14 +895,25 @@ export function registerPodcastClips(
   const unbind = bindLocalPodcastClipAccess({
     inventory,
     start,
-    async resume(queue) {
-      return (await resume(await runtime.context(), queue))?.session ?? null;
+    async resume(queue, episodeId) {
+      return (
+        (await resume(await runtime.context(), queue, episodeId))?.session ??
+        null
+      );
     },
-    async retry(queue) {
+    async retry(queue, episodeId) {
       const context = await runtime.context();
       if (await readRecord(context, "resource-snapshots", admissionId(queue))) {
-        await runtime.synchronize(preparationResource(queue), true);
+        await runtime.synchronize(preparationResource(queue, episodeId), true);
         await assertQueueAdmission(context, queue);
+      }
+      try {
+        await resume(context, queue, episodeId);
+      } catch (error) {
+        if (error instanceof PodcastReviewScopeConflict && error.canRecover) {
+          await start(queue, 100, episodeId, undefined, error.localSessionId);
+        } else if (error instanceof PodcastReviewScopeConflict) throw error;
+        // Existing generic quarantine is deliberately not retried as new work.
       }
       runtime.wakeRecipe(preparedId(queue));
       runtime.wakeRecipe(`clip:audio:${queue}`);
@@ -692,6 +956,25 @@ export function registerPodcastClips(
         )
           return start(queue, 100);
       }
+      let after;
+      do {
+        const page = await context.query({
+          collection: "resource-snapshots",
+          parent: "clip:prepared",
+          limit: 100,
+          after,
+        });
+        for (const row of page.records) {
+          const prepared = row.value as unknown as PodcastClipPreparation;
+          if (prepared.session_id === Number(id))
+            return start(
+              prepared.queue_kind,
+              100,
+              prepared.episode_id ?? undefined,
+            );
+        }
+        after = page.next ?? undefined;
+      } while (after);
       throw new LocalDataError("missing");
     },
     async answer(id, itemId, answer) {
@@ -704,9 +987,10 @@ export function registerPodcastClips(
             (await context.checkpoint(fenceId(String(id))))?.snapshot ?? null,
         };
         const value = await getSession(context, id);
-        const item = pending(value)[0];
-        if (!item || String(item.id) !== String(itemId))
-          throw new LocalDataError("conflict");
+        const item = pending(value).find(
+          (candidate) => String(candidate.id) === String(itemId),
+        );
+        if (!item) throw new LocalDataError("conflict");
         const subject = value.selection.find(
           (selected) => selected.clip_id === item.clip.id,
         );
@@ -744,6 +1028,8 @@ export function registerPodcastClips(
             projectedRecord("review-items", answerId(subject.clip_id), {
               ...subject,
               operation,
+              session_id: String(id),
+              answered_at: new Date().toISOString(),
             }),
           ],
           operation: {
@@ -799,6 +1085,15 @@ export function registerPodcastClips(
           value.head === operation.id
             ? [sessionRecord({ ...value, head: null })]
             : [];
+        if (payload.command.type === "clip.answer") {
+          const accepted = await acceptedReviewRecord(
+            context,
+            `podcast_clip:${payload.command.subject.clip_id}`,
+            receipt.result.transition_id,
+            operation.id,
+          );
+          if (accepted) records.push(accepted);
+        }
         return {
           status: "acknowledged",
           records,
@@ -824,7 +1119,16 @@ export function registerPodcastClips(
           origin: "local",
           ifCheckpoint: fence,
           checkpoint: marker(operation.entityId, `${operation.id}:${failure}`),
-          upserts: [sessionRecord({ ...value, failure })],
+          upserts: [
+            sessionRecord({
+              ...value,
+              failure,
+              conflictOwner:
+                error.code === "podcast_review.scope_conflict"
+                  ? conflictOwner(error.params)
+                  : undefined,
+            }),
+          ],
         });
         return { status: failure };
       }

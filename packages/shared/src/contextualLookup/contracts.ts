@@ -104,8 +104,19 @@ export interface ContextualLookupHistoryMessage {
   content: string;
 }
 
-export type ContextualLookupTurnRequest =
+type GeneratedTurnRequest =
   components["schemas"]["ContextualLookupTurnRequest"];
+/** Defaulted lexical discriminator stays optional for existing callers. */
+export type ContextualLookupTurnRequest = Omit<
+  GeneratedTurnRequest,
+  "context"
+> & {
+  context: Omit<GeneratedTurnRequest["context"], "target"> & {
+    target: Omit<GeneratedTurnRequest["context"]["target"], "kind"> & {
+      kind?: "lexical" | "sentence";
+    };
+  };
+};
 
 export type ContextualLookupErrorCode =
   | UsageErrorCode

@@ -58,6 +58,10 @@ const previous = "A previous surrounding thought.",
   target = "A careful learner checks context before answering.",
   next = "A final surrounding thought.";
 type Context = {
+  source_id: string | null;
+  content_revision: string;
+  sentence_index: number | null;
+  locator_status: "exact" | "unavailable";
   target_sentence: string;
   previous_sentence: string | null;
   next_sentence: string | null;
@@ -307,6 +311,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const f = await fixture(adapter);
       await f.acquire();
       const expected: Context = {
+        source_id: sourceId,
+        content_revision: revision,
+        sentence_index: 1,
+        locator_status: "exact",
         target_sentence: target,
         previous_sentence: previous,
         next_sentence: next,
@@ -417,6 +425,15 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         if (kind === "missing-index") delete item.sentence_index;
         await f.acquire();
         await expect(f.context()).resolves.toEqual({
+          source_id:
+            kind === "missing-source"
+              ? null
+              : kind === "unsupported-source"
+                ? "podcast:501"
+                : sourceId,
+          content_revision: revision,
+          sentence_index: null,
+          locator_status: "unavailable",
           target_sentence: target,
           previous_sentence: null,
           next_sentence: null,
@@ -444,6 +461,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         }
         await f.acquire();
         await expect(f.context()).resolves.toMatchObject({
+          source_id: sourceId,
+          content_revision: revision,
+          sentence_index: kind === "unique" ? 1 : null,
+          locator_status: kind === "unique" ? "exact" : "unavailable",
           target_sentence:
             kind === "absent" ? "A missing original target." : target,
           previous_sentence: kind === "unique" ? previous : null,
@@ -467,6 +488,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       f.core.sentence_count = 4;
       await f.acquire();
       await expect(f.context()).resolves.toEqual({
+        source_id: sourceId,
+        content_revision: revision,
+        sentence_index: 2,
+        locator_status: "exact",
         target_sentence: target,
         previous_sentence: previous,
         next_sentence: next,

@@ -89,6 +89,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "de-DE": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -242,6 +243,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "es-419": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -385,6 +387,8 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "fr-FR": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
+    "learning:reviewWorkspace.compact": "Compact",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1037,6 +1041,8 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "pt-BR": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
+    "learning:reviewWorkspace.entries_one": "{{count}} item",
     "sources:organizer.counts.book_one": "{{formattedCount}} item",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",

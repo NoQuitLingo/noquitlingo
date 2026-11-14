@@ -20,6 +20,10 @@ import {
   type ReadingMaterialOwner,
 } from "./readingMaterial";
 import { readingPreparationCandidates } from "./reading";
+import {
+  acceptedReviewRecord,
+  readReviewAcknowledgements,
+} from "./reviewEligibility";
 import { readingCoreResource } from "../../clientCache/resources/readingCore";
 import { isSentenceStudyCapableBundle } from "../../utils/sentenceStudyCapabilities";
 import { canonicalizeLexicalText } from "../../utils/lexicalIdentity";
@@ -60,6 +64,14 @@ export const learningData = defineFeatureData({
       platforms: ["mobile", "desktop", "browser"],
       reason:
         "As-of display only; normalized evidence and destination owners retain launch authority.",
+    },
+    {
+      id: "workspace-directory",
+      policy: "synced-records",
+      owner: "reviewWorkspace",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+      reason: "Bounded browse membership and counts; never answer authority.",
     },
     {
       id: "prepared-evidence",
@@ -320,6 +332,68 @@ interface Queue {
     conflicts: number;
   };
 }
+/** Overlay only committed local evidence; browsing never prepares a task. */
+export async function readLearningTaskStates(
+  context: LocalReadContext,
+  tasks: readonly {
+    key: string;
+    kind: string;
+    item_id: number;
+    due_at?: string | null;
+    eligible?: boolean;
+    cycle?: number;
+  }[],
+): Promise<Set<string>> {
+  const candidates = tasks.filter(
+    (task) => task.kind === "sentence" || task.kind === "reading",
+  );
+  const rows = await readRecords(
+    context,
+    "review-items",
+    candidates.map((task) =>
+      subjectId(task.kind as "sentence" | "reading", String(task.item_id)),
+    ),
+  );
+  const byId = new Map(
+    rows.map((row) => [row.id, row.value as unknown as Subject]),
+  );
+  const accepted = await readReviewAcknowledgements(
+    context,
+    candidates.map((task) => task.key),
+  );
+  return new Set(
+    candidates
+      .filter((task) => {
+        const value = byId.get(
+          subjectId(task.kind as "sentence" | "reading", String(task.item_id)),
+        );
+        const acknowledgement = accepted.get(task.key);
+        if (
+          value?.failure ||
+          (value?.head && (value.action || value.completed))
+        )
+          return true;
+        if (acknowledgement && task.cycle !== undefined)
+          return task.cycle < acknowledgement.transition;
+        if (!value) return false;
+        // An acknowledged previous cycle cannot suppress a newly due task forever.
+        // Pending evidence retains its frozen basis until replay is confirmed.
+        const preparedDue = value.data.item?.due_at;
+        const sameCycle =
+          !task.due_at ||
+          typeof preparedDue !== "string" ||
+          Date.parse(preparedDue) === Date.parse(task.due_at);
+        return Boolean(
+          value.failure ||
+          (value.head && (value.action || value.completed)) ||
+          (sameCycle &&
+            (value.action || value.completed || value.data.eligible === false)),
+        );
+      })
+      .map((task) => task.key),
+  );
+}
+
 function versionOf(value: Subject): LearningVersion {
   return {
     basis: value.snapshot.basis,
@@ -864,6 +938,10 @@ export function registerLearning(
     if (typeof item?.sentence_text !== "string")
       throw new LocalDataError("invalid-data");
     const result = {
+      source_id: typeof item.source_id === "string" ? item.source_id : null,
+      content_revision: saved.snapshot.content_revision,
+      sentence_index: null as number | null,
+      locator_status: "unavailable" as "exact" | "unavailable",
       target_sentence: item.sentence_text,
       previous_sentence: null as string | null,
       next_sentence: null as string | null,
@@ -932,6 +1010,8 @@ export function registerLearning(
           ? sentences[index + 1]
           : null;
       result.chapter_title = core.title;
+      result.sentence_index = index >= 0 ? index : null;
+      result.locator_status = index >= 0 ? "exact" : "unavailable";
       return result;
     } catch (error) {
       check();
@@ -1013,6 +1093,31 @@ export function registerLearning(
           break;
         case "sentence.context": {
           result = await sentenceContext(String(request.itemId), signal);
+          break;
+        }
+        case "sentence.item": {
+          const value = await prepared(
+            "sentence",
+            String(request.itemId),
+            signal,
+          );
+          if (value.failure) throw new LocalDataError(value.failure);
+          result = {
+            ...value.data.item,
+            learning_version: versionOf(value),
+            eligible:
+              value.data.eligible === true && !value.completed && !value.action,
+            ...(value.action && value.answerRef
+              ? {
+                  recorded_action: value.action,
+                  recorded_result: {
+                    status: "saved-local",
+                    operation_id: value.answerRef,
+                    answer_operation_id: value.answerRef,
+                  },
+                }
+              : {}),
+          };
           break;
         }
         case "podcast.item":
@@ -1131,6 +1236,15 @@ export function registerLearning(
           throw new LocalDataError("invalid-data");
         const old = await subject(context, payload.domain, payload.target);
         const records: LocalRecord[] = [];
+        if (payload.domain === "sentence" || payload.domain === "reading") {
+          const accepted = await acceptedReviewRecord(
+            context,
+            `${payload.domain}:${payload.target}`,
+            receipt.result.transition_id,
+            operation.id,
+          );
+          if (accepted) records.push(accepted);
+        }
         if (old && old.head === operation.id) {
           const value: Subject = {
             ...old,

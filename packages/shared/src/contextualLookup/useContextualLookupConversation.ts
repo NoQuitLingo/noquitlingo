@@ -76,6 +76,8 @@ export interface ContextualLookupConversationViewModel {
   };
   actions: {
     submit(question: string): void;
+    /** Optional domain gate; false preserves the composer draft. */
+    submitAccepted?(question: string): Promise<boolean>;
     retry(assistantMessageId: string): void;
     cancel(): void;
     reset(): void;

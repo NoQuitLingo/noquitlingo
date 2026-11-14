@@ -288,6 +288,17 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         answerRef: answer.operation_id,
         head: null,
       });
+      const acknowledgement = await (
+        await runtime.context()
+      ).query({
+        collection: "review-items",
+        ids: ["review:accepted:sentence:1"],
+        limit: 1,
+      });
+      expect(acknowledgement.records[0].value).toMatchObject({
+        key: "sentence:1",
+        transition: 8,
+      });
     });
     it("opens a later prepared candidate after an answered item and an unavailable item", async () => {
       const { runtime, access } = await fixture();
