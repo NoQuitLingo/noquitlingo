@@ -62,6 +62,7 @@ vi.mock("@lumoralingo/shared", async (original) => ({
     actions: { load: review.load, answer: review.answer },
   }),
 }));
+vi.mock("../../api/auth", () => ({ authFetch: vi.fn() }));
 vi.mock("../../utils/actionFailureReporting", () => ({
   reportWebActionFailure: vi.fn(),
   resolveWebActionFailure: (_error: unknown, fallback: unknown) => fallback,

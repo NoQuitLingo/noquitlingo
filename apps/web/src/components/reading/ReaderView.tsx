@@ -122,6 +122,12 @@ interface ReaderViewProps {
   onQuickHighlight?: (word: string, sentence: string, keyWord?: string) => void;
   onMarkKnown?: (word: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
+  selectedHelpSentenceIndex?: number | null;
+  onSentenceSelect?: (
+    sentence: string,
+    index: number,
+    reveal?: boolean,
+  ) => void;
   onBackToLibrary: () => void;
   onBookComplete: () => void;
   onNavigateToSource?: (
@@ -143,6 +149,7 @@ interface ReaderViewProps {
   onTocFragmentHandled?: () => void;
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
+  reviewTitle?: string;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onTocOpen?: () => void;
   onInitialPositionReady?: (articleId: string) => void;
@@ -174,7 +181,9 @@ const ReaderView = ({
   onToggleWordWise,
   onQuickHighlight,
   onMarkKnown,
-  onSentenceClick, // NEW: Handle unclear sentence clicks
+  onSentenceClick,
+  selectedHelpSentenceIndex,
+  onSentenceSelect,
   onBackToLibrary,
   onBookComplete,
   onNavigateToSource,
@@ -193,6 +202,7 @@ const ReaderView = ({
   onTocFragmentHandled,
   reviewWorkspaceHeader,
   suppressReadingControls = false,
+  reviewTitle,
   tocProgressBySourceId,
   onTocOpen,
   onInitialPositionReady,
@@ -260,7 +270,8 @@ const ReaderView = ({
     !isPageReader && !suppressReadingControls && !selectedWord,
     () => onToggleWordWise?.(),
   );
-  const reserveReviewChromeSpace = Boolean(reviewWorkspaceHeader);
+  const reserveReviewChromeSpace =
+    Boolean(reviewWorkspaceHeader) || Boolean(onSentenceSelect);
   const hasSentenceResumeOverride = resumeSentenceIndexOverride !== undefined;
   const resumeSentenceIndex = useMemo(
     () =>
@@ -810,7 +821,7 @@ const ReaderView = ({
     return () => {
       container.removeEventListener("scroll", updateVisibility);
     };
-  }, [article.id, useVirtualRenderer]);
+  }, [article.id, useVirtualRenderer, isPageReader]);
 
   useEffect(() => {
     if (useVirtualRenderer) {
@@ -991,9 +1002,18 @@ const ReaderView = ({
       if (!action) return;
 
       if (action.type === "sentence") {
+        if (action.select && action.sentenceIndex !== undefined) {
+          onSentenceSelect?.(
+            action.sentence,
+            action.sentenceIndex,
+            action.help,
+          );
+          return;
+        }
         if (onSentenceClick) {
           onSentenceClick(action.sentence, {
             unclear_choice: action.unclearChoice,
+            sentence_index: action.sentenceIndex,
           });
         }
         return;
@@ -1009,7 +1029,13 @@ const ReaderView = ({
         trackerRef.current.onWordClick();
       }
     },
-    [onWordClick, onSentenceClick, trackerRef, markerModeEnabled],
+    [
+      onWordClick,
+      onSentenceClick,
+      onSentenceSelect,
+      trackerRef,
+      markerModeEnabled,
+    ],
   );
 
   // Build elements for rendering - now uses blocks for proper ordering
@@ -1074,6 +1100,9 @@ const ReaderView = ({
                     >
                       <MemoizedSentence
                         text={sentence}
+                        sentenceIndex={globalIdx}
+                        reviewSelectable={Boolean(onSentenceSelect)}
+                        reviewSelected={selectedHelpSentenceIndex === globalIdx}
                         highlightSet={effectiveHighlightSet}
                         studyWordSet={article.studyWordSet}
                         studyPhraseSet={article.studyPhraseSet}
@@ -1163,7 +1192,7 @@ const ReaderView = ({
             {suppressReadingControls ? (
               <div className="mx-2 min-w-0 flex-1 text-center">
                 <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
-                  {t("reading:articleReview")}
+                  {reviewTitle ?? t("reading:articleReview")}
                 </div>
                 <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
                   {article.title}
@@ -1434,6 +1463,8 @@ const ReaderView = ({
                 onVisibleSentenceRangeChange={handleVisibleSentenceRangeChange}
                 onWordClick={onWordClick}
                 onSentenceClick={onSentenceClick}
+                selectedHelpSentenceIndex={selectedHelpSentenceIndex}
+                onSentenceSelect={onSentenceSelect}
                 onImageClick={onImageClick}
                 reserveReviewChromeSpace={reserveReviewChromeSpace}
               />

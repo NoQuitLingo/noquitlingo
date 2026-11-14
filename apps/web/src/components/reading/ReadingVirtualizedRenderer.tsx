@@ -76,6 +76,12 @@ interface ReadingVirtualizedRendererProps {
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
+  selectedHelpSentenceIndex?: number | null;
+  onSentenceSelect?: (
+    sentence: string,
+    index: number,
+    reveal?: boolean,
+  ) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   reserveReviewChromeSpace?: boolean;
 }
@@ -292,6 +298,8 @@ const ReadingVirtualizedRenderer = forwardRef<
     onVisibleSentenceRangeChange,
     onWordClick,
     onSentenceClick,
+    selectedHelpSentenceIndex,
+    onSentenceSelect,
     onImageClick,
     reserveReviewChromeSpace = false,
   },
@@ -322,8 +330,17 @@ const ReadingVirtualizedRenderer = forwardRef<
       if (!action) return;
 
       if (action.type === "sentence") {
+        if (action.select && action.sentenceIndex !== undefined) {
+          onSentenceSelect?.(
+            action.sentence,
+            action.sentenceIndex,
+            action.help,
+          );
+          return;
+        }
         onSentenceClick?.(action.sentence, {
           unclear_choice: action.unclearChoice,
+          sentence_index: action.sentenceIndex,
         });
         return;
       }
@@ -333,7 +350,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       onWordClick(action.word, action.sentence, action.keyWord);
       trackerRef?.current?.onWordClick();
     },
-    [onSentenceClick, onWordClick, trackerRef],
+    [onSentenceClick, onSentenceSelect, onWordClick, trackerRef],
   );
 
   const publishVisibleRange = useCallback(
@@ -651,6 +668,9 @@ const ReadingVirtualizedRenderer = forwardRef<
           >
             <SentenceBlock
               text={sentence}
+              sentenceIndex={sentenceIndex}
+              reviewSelectable={Boolean(onSentenceSelect)}
+              reviewSelected={selectedHelpSentenceIndex === sentenceIndex}
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
@@ -726,6 +746,8 @@ const ReadingVirtualizedRenderer = forwardRef<
       interactiveLookupScope,
       knownWords,
       onImageClick,
+      onSentenceSelect,
+      selectedHelpSentenceIndex,
       showHighlights,
       studyPhraseSet,
       wordbookPhraseSet,

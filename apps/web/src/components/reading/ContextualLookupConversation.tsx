@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -226,6 +227,10 @@ export function ContextualLookupComposer({
 }: ComposerProps) {
   const { t, formatter } = useI18n();
   const [question, setQuestion] = useState("");
+  const currentSession = useRef(sessionKey);
+  useLayoutEffect(() => {
+    currentSession.current = sessionKey;
+  }, [sessionKey]);
   useEffect(() => setQuestion(""), [sessionKey]);
 
   const dictation = useRealtimeDictation({
@@ -246,8 +251,19 @@ export function ContextualLookupComposer({
 
   const submit = () => {
     if (!canSend) return;
-    conversation.actions.submit(normalizedQuestion);
-    setQuestion("");
+    const accepted = conversation.actions.submitAccepted
+      ? conversation.actions.submitAccepted(normalizedQuestion)
+      : conversation.actions.submit(normalizedQuestion);
+    if (accepted) {
+      void accepted
+        .then((ok) => {
+          if (ok && currentSession.current === sessionKey)
+            setQuestion((draft) =>
+              draft.trim() === normalizedQuestion ? "" : draft,
+            );
+        })
+        .catch(() => undefined);
+    } else setQuestion("");
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

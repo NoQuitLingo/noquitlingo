@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@lumoralingo/shared", () => ({
   usePerformanceStatsWarmup: mocks.warmup,
-  useReviewHubWarmup: mocks.reviewWarmup,
+  useReviewBrowseWarmup: mocks.reviewWarmup,
   useStatisticsCalendar: () => mocks.calendar,
 }));
 vi.mock("../../api/auth", () => ({ authFetch: mocks.request }));
@@ -57,8 +57,6 @@ it("waits for idle and warms Review and Stats in their shared client without UI"
   expect(mocks.reviewWarmup).toHaveBeenCalledWith({
     cache: mocks.cache,
     queryClient: mocks.queryClient,
-    request: mocks.request,
-    locale: "en-US",
   });
   expect(container).toBeEmptyDOMElement();
 });

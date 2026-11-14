@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import {
   usePerformanceStatsWarmup,
-  useReviewHubWarmup,
+  useReviewBrowseWarmup,
   useStatisticsCalendar,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -16,7 +16,7 @@ function SavedTabQueries() {
   const calendar = useStatisticsCalendar();
   const cache = getWebClientCache();
   const queryClient = getWebClientReadQueryClient();
-  useReviewHubWarmup({ cache, queryClient, request: authFetch, locale });
+  useReviewBrowseWarmup({ cache, queryClient });
   usePerformanceStatsWarmup({
     cache,
     queryClient,

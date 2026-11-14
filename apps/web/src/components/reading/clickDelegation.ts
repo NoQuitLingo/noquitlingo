@@ -13,6 +13,9 @@ export type ReadingClickAction =
       type: "sentence";
       sentence: string;
       unclearChoice?: string;
+      sentenceIndex?: number;
+      help?: boolean;
+      select?: boolean;
     }
   | {
       type: "word";
@@ -32,10 +35,14 @@ export function resolveReadingClickAction(
   let el: ReadingClickElementLike | null = target;
   let wordElement: ReadingClickElementLike | null = null;
   let unclearElement: ReadingClickElementLike | null = null;
+  let reviewElement: ReadingClickElementLike | null = null;
+  let help = false;
   while (el && el !== currentTarget) {
     if (!wordElement && el.dataset?.word) {
       wordElement = el;
     }
+    if (el.dataset?.sentenceHelp === "true") help = true;
+    if (el.dataset?.reviewSelectable === "true") reviewElement = el;
     if (el.dataset?.unclearSentence === "true") {
       unclearElement = el;
       break;
@@ -44,6 +51,18 @@ export function resolveReadingClickAction(
   }
 
   const word = wordElement?.dataset?.word;
+  if (reviewElement && (help || !word || !isReadingLookupEligible(word))) {
+    const index = Number(reviewElement.dataset?.reviewSentenceIdx);
+    const sentence = reviewElement.dataset?.sentenceText;
+    if (!sentence || !Number.isSafeInteger(index) || index < 0) return null;
+    return {
+      type: "sentence",
+      sentence,
+      sentenceIndex: index,
+      help,
+      select: true,
+    };
+  }
   if (!word || !isReadingLookupEligible(word)) {
     const sentenceText = unclearElement?.dataset?.sentenceText;
     if (!sentenceText) {

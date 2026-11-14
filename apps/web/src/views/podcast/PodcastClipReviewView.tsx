@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   getActionFailureFeedback,
+  parseReviewPodcastLocation,
   usePodcastReview,
 } from "@lumoralingo/shared";
 import {
@@ -25,7 +26,35 @@ const capturePlaybackGuard = () =>
     ? authService.captureLocalAdmissionGuard()
     : authService.captureRuntimeGuard();
 
+import { PodcastEpisodeReviewWorkspace } from "./PodcastEpisodeReviewWorkspace";
+
 export default function PodcastClipReviewView() {
+  const [params] = useSearchParams();
+  const { t } = useI18n();
+  const route = parseReviewPodcastLocation(params);
+  const { episodeId } = route;
+  if (route.invalid)
+    return (
+      <main className="space-y-4 p-6">
+        <p role="alert">{t("learning:reviewWorkspace.selectionUnavailable")}</p>
+        <Link to={route.returnTo}>{t("learning:reviewWorkspace.back")}</Link>
+      </main>
+    );
+  if (Number.isSafeInteger(episodeId) && episodeId > 0)
+    return (
+      <PodcastEpisodeReviewWorkspace
+        key={episodeId}
+        episodeId={episodeId}
+        initialClipId={route.initialClipId}
+        query={route.query}
+        scope={route.scope}
+        returnTo={route.returnTo}
+      />
+    );
+  return <LegacyPodcastClipReviewView />;
+}
+
+function LegacyPodcastClipReviewView() {
   const navigate = useNavigate();
   const { formatMessage, formatter, t } = useI18n();
   const [searchParams] = useSearchParams();

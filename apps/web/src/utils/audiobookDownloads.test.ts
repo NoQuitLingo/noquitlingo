@@ -29,6 +29,14 @@ vi.mock("@lumoralingo/api", () => ({
     authFetch: mocks.authFetch,
   },
 }));
+// Keep the real manifest/progress/study rules without cold-loading every UI hook
+// through the shared barrel inside the per-test IndexedDB reset deadline.
+vi.mock("@lumoralingo/shared", async () => ({
+  ...(await import("../../../../packages/shared/src/utils/audioDownloadManifest")),
+  ...(await import("../../../../packages/shared/src/utils/audiobookOffline")),
+  ...(await import("../../../../packages/shared/src/utils/audiobookProgress")),
+  ...(await import("../../../../packages/shared/src/utils/audiobookStudyBasket")),
+}));
 vi.mock("../api/audiobook", () => ({
   getRssAudiobookMediaAccess: mocks.access,
   refreshRssAudiobookChapterMedia: mocks.refresh,

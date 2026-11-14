@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
@@ -16,7 +17,10 @@ import {
   readingReviewPreviewResource,
   podcastReviewPreviewResource,
 } from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import {
+  reviewWorkspaceResource,
+  snapshotLocalResource,
+} from "@lumoralingo/shared/local-data";
 import NavDashboard from "../../views/NavDashboard";
 import ReviewHub from "../../views/ReviewHub";
 import { authFetch } from "../../api/auth";
@@ -56,15 +60,23 @@ const apiMocks = vi.hoisted(() => ({
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
 }));
 
+async function readResponse(path: string, options: RequestInit) {
+  const value = await apiMocks.apiGet(path, options);
+  return path.startsWith("/api/review-workspace/")
+    ? Response.json(value, {
+        headers: { "Cache-Control": "private, max-age=0" },
+      })
+    : businessJson(value);
+}
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   apiGet: (...args: unknown[]) => apiMocks.apiGet(...args),
   apiPost: (...args: unknown[]) => apiMocks.apiPost(...args),
+  authFetch: readResponse,
 }));
 vi.mock("../../api/auth", async (original) => ({
   ...(await original<typeof import("../../api/auth")>()),
-  authFetch: async (path: string, options: RequestInit) =>
-    businessJson(await apiMocks.apiGet(path, options)),
+  authFetch: readResponse,
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => apiMocks.cache,
@@ -147,6 +159,51 @@ describe("PerformanceReport loading", () => {
             ]),
           ),
         };
+      if (url.startsWith("/api/review-workspace/")) {
+        const request = new URL(url, "https://statistics.test");
+        const reading = request.searchParams.get("category") === "reading";
+        const summary = {
+          cover_url: null,
+          entry_count: 1,
+          eligible_task_count: 1,
+        };
+        const items = !reading
+          ? []
+          : request.pathname.endsWith("/sources")
+            ? [
+                {
+                  ...summary,
+                  id: "book:1",
+                  title: "Saved review book",
+                  index_initial: "S",
+                  sort_key: "saved",
+                  unit_count: 1,
+                },
+              ]
+            : [
+                {
+                  ...summary,
+                  id: "epub:book:0",
+                  source_id: "book:1",
+                  source_title: "Saved review book",
+                  title: "Saved review chapter",
+                  source_type: "epub",
+                  unit_index: 0,
+                  revision: "saved",
+                  preview: "A saved chapter sentence.",
+                },
+              ];
+        return {
+          items,
+          total_count: items.length,
+          entry_count: items.length,
+          eligible_task_count: items.length,
+          next_cursor: null,
+          complete: true,
+          version: "saved-workspace",
+          initials: reading ? { S: 1 } : {},
+        };
+      }
       if (url === "/api/sentence-study/profile") return profileData;
       if (url.startsWith("/api/review/queue")) return { count: 2, items: [] };
       if (url.startsWith("/api/reading-review/queue"))
@@ -219,6 +276,15 @@ describe("PerformanceReport loading", () => {
       ),
       true,
     );
+    for (const category of ["reading", "podcast"] as const) {
+      for (const view of ["sources", "units"] as const) {
+        const size = view === "sources" ? 8 : 6;
+        await business.runtime.synchronize(
+          reviewWorkspaceResource(authFetch, view, { category }, size),
+          true,
+        );
+      }
+    }
     business.runtime.setAvailable(false);
     apiMocks.apiGet.mockClear();
     apiMocks.apiPost.mockClear();
@@ -247,7 +313,7 @@ describe("PerformanceReport loading", () => {
             feature,
           ],
         });
-        expect(saved).toHaveLength(3);
+        expect(saved).toHaveLength(feature === "statistics" ? 3 : 4);
         expect(saved.every((query) => query.state.status === "success")).toBe(
           true,
         );
@@ -281,13 +347,15 @@ describe("PerformanceReport loading", () => {
       apiMocks.apiGet.mockImplementation(() => liveInventory.promise);
       view.rerender(
         <MemoryRouter key="review" initialEntries={["/review?tab=reading"]}>
-          <ToastProvider>
-            <ReviewHub showTopNav={false} />
-          </ToastProvider>
+          <QueryClientProvider client={apiMocks.queries.client}>
+            <ToastProvider>
+              <ReviewHub showTopNav={false} />
+            </ToastProvider>
+          </QueryClientProvider>
         </MemoryRouter>,
       );
       expect(
-        screen.getByRole("button", { name: "Continue article review" }),
+        screen.getByRole("button", { name: "Review this selection" }),
       ).toBeVisible();
       expect(
         screen.getAllByText("Saved review chapter").length,

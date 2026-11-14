@@ -340,6 +340,9 @@ export interface ComicPage {
 // ============================================================
 
 export interface SentenceBlockProps {
+  sentenceIndex?: number;
+  reviewSelectable?: boolean;
+  reviewSelected?: boolean;
   /** 句子文本 */
   text: string;
 

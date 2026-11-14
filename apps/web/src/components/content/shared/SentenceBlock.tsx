@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useContext, useMemo } from "react";
 import { ReadingWordWiseContext } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ReadingWordWiseTips } from "../../reading/ReadingWordWiseTips";
 import {
   isReadingLookupEligible,
@@ -119,6 +120,12 @@ const arePropsEqual = (
   next: SentenceBlockProps,
 ): boolean => {
   if (prev.text !== next.text) return false;
+  if (
+    prev.sentenceIndex !== next.sentenceIndex ||
+    prev.reviewSelectable !== next.reviewSelectable ||
+    prev.reviewSelected !== next.reviewSelected
+  )
+    return false;
   if (prev.showHighlights !== next.showHighlights) return false;
   if (!areSetsEqual(prev.highlightSet, next.highlightSet)) return false;
   if (!areSetsEqual(prev.studyWordSet, next.studyWordSet)) return false;
@@ -143,6 +150,9 @@ const arePropsEqual = (
 
 export const SentenceBlock = memo(function SentenceBlock({
   text,
+  sentenceIndex,
+  reviewSelectable = false,
+  reviewSelected = false,
   highlightSet,
   studyWordSet = new Set(),
   studyPhraseSet = new Set(),
@@ -158,6 +168,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   compactSpacing = false,
   inlineSpans,
 }: SentenceBlockProps) {
+  const { t } = useI18n();
   const sentenceText = text || "";
   const wordWise = useContext(ReadingWordWiseContext);
 
@@ -842,17 +853,31 @@ export const SentenceBlock = memo(function SentenceBlock({
   return (
     <p
       dir="ltr"
-      className={sentenceClass}
+      className={`${sentenceClass} ${reviewSelected ? "rounded bg-action-primary-bg/5" : ""}`}
       title={
         unclearInfo
           ? `❓ Click to see explanation (${unclearInfo.unclear_choice || "unclear"})`
           : undefined
       }
+      data-review-selectable={reviewSelectable ? "true" : undefined}
+      data-review-sentence-idx={reviewSelectable ? sentenceIndex : undefined}
       data-unclear-sentence={unclearInfo ? "true" : undefined}
-      data-sentence-text={unclearInfo ? sentenceText : undefined}
+      data-sentence-text={
+        unclearInfo || reviewSelectable ? sentenceText : undefined
+      }
       data-unclear-choice={unclearInfo?.unclear_choice}
     >
       {rendered.nodes}
+      {reviewSelected ? (
+        <button
+          type="button"
+          data-sentence-help="true"
+          aria-label={t("learning:reviewWorkspace.help")}
+          className="ms-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/30 align-super font-sans text-xs font-semibold text-action-primary-bg hover:bg-action-primary-bg/10"
+        >
+          ?
+        </button>
+      ) : null}
       {wordWise ? (
         <ReadingWordWiseTips
           sentence={sentenceText}

@@ -97,12 +97,15 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     }
   };
 
-  it("renders source heading alignment and only the original paragraph's first indent", () => {
+  it("renders source heading alignment and unique sentence anchors with Review help", () => {
+    const select = vi.fn();
     const { container } = render(
       <ReadingVirtualizedRenderer
         articleId="epub:book:typography"
         title="Source typography"
         sentenceCount={4}
+        selectedHelpSentenceIndex={1}
+        onSentenceSelect={select}
         blocks={[
           { type: "heading", text: "I", text_align: "center" },
           {
@@ -131,6 +134,8 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     );
     expect(["0", "0px"]).toContain(next.style.textIndent);
     expect(container.querySelectorAll("[data-sentence-idx]")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "Sentence help" }));
+    expect(select).toHaveBeenCalledWith("Two.", 1, true);
   });
 
   it("renders list markers while keeping sentence anchors", () => {

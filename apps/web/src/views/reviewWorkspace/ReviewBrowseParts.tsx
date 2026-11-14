@@ -1,0 +1,401 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import {
+  ChevronDown,
+  ChevronRight,
+  Search,
+  BookOpen,
+  Headphones,
+  Library,
+  LayoutList,
+  List,
+  Loader2,
+} from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  useReviewBrowseReadModel,
+  type ReviewBrowseLocation,
+} from "@lumoralingo/shared";
+import type {
+  ReviewWorkspaceScope,
+  ReviewWorkspaceSource,
+  ReviewWorkspaceUnit,
+  ReviewWorkspaceEntry,
+} from "@lumoralingo/api";
+import { getWebClientCache } from "../../lib/webClientCache";
+import { CoverArtwork } from "../navDashboard/coverCard";
+
+export const browseButton =
+  "relative before:absolute before:inset-x-0 before:-inset-y-1.5 inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-lg px-[18px] text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-40";
+export function BrowseMore({
+  root,
+  hasMore,
+  loading,
+  onMore,
+}: {
+  root?: RefObject<HTMLElement | null>;
+  hasMore: boolean;
+  loading: boolean;
+  onMore: () => void;
+}) {
+  const target = useRef<HTMLButtonElement>(null);
+  const { t } = useI18n();
+  useEffect(() => {
+    if (!hasMore || loading || !target.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) onMore();
+      },
+      { root: root?.current ?? null, rootMargin: "100px" },
+    );
+    observer.observe(target.current);
+    return () => observer.disconnect();
+  }, [hasMore, loading, onMore, root]);
+  return hasMore ? (
+    <button
+      ref={target}
+      type="button"
+      disabled={loading}
+      onClick={onMore}
+      className={`${browseButton} my-4 w-full text-text-muted`}
+    >
+      {loading ? (
+        <Loader2 className="h-4 w-4 animate-spin" />
+      ) : (
+        t("learning:reviewWorkspace.loadMore")
+      )}
+    </button>
+  ) : null;
+}
+export function ReviewBrowseToolbar({
+  value,
+  onChange,
+  onReview,
+  busy,
+  count,
+  onChooseSource,
+}: {
+  value: ReviewBrowseLocation;
+  onChange: (value: ReviewBrowseLocation) => void;
+  onReview: () => void;
+  busy: boolean;
+  count?: number;
+  onChooseSource?: () => void;
+}) {
+  const { t } = useI18n();
+  const [searching, setSearching] = useState(Boolean(value.query));
+  const search = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const close = (event: PointerEvent) => {
+      if (!search.current?.contains(event.target as Node)) setSearching(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  return (
+    <div className="flex min-w-0 items-center gap-3 py-4">
+      {onChooseSource ? (
+        <button
+          className={`${browseButton} px-2 md:hidden`}
+          onClick={onChooseSource}
+          aria-label={t("learning:reviewWorkspace.chooseSource")}
+        >
+          <Library className="h-4 w-4" />
+        </button>
+      ) : null}
+      <div
+        ref={search}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+            setSearching(false);
+        }}
+        className={`flex h-8 min-w-0 items-center rounded-lg ${searching ? "flex-1 border border-border-default bg-surface-card" : "flex-1"}`}
+      >
+        <button
+          className="relative before:absolute before:-inset-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+          onClick={() => setSearching(true)}
+          aria-label={t("learning:reviewWorkspace.search")}
+          aria-expanded={searching}
+        >
+          <Search
+            className={`h-4 w-4 ${value.query ? "text-action-primary-bg" : "text-text-muted"}`}
+          />
+        </button>
+        {searching ? (
+          <input
+            autoFocus
+            className="min-w-0 flex-1 bg-transparent pe-2 text-sm outline-none"
+            aria-label={t("learning:reviewWorkspace.search")}
+            placeholder={t("learning:reviewWorkspace.search")}
+            value={value.query}
+            maxLength={200}
+            onChange={(event) =>
+              onChange({ ...value, query: event.target.value })
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.nativeEvent.isComposing)
+                setSearching(false);
+            }}
+          />
+        ) : null}
+      </div>
+      <div
+        className={`${searching ? "hidden sm:flex" : "flex"} h-8 shrink-0 rounded-lg border border-border-default bg-surface-raised p-0.5`}
+      >
+        {(["context", "compact"] as const).map((density) => {
+          const selected = value.density === density;
+          const Icon = density === "context" ? LayoutList : List;
+          const label = t(`learning:reviewWorkspace.${density}`);
+          return (
+            <button
+              key={density}
+              type="button"
+              onClick={() => onChange({ ...value, density })}
+              aria-label={label}
+              title={label}
+              aria-pressed={selected}
+              className={`relative before:absolute before:inset-x-0 before:-inset-y-2 inline-flex w-11 items-center justify-center rounded-[5px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${selected ? "bg-text-primary/10 text-text-primary" : "text-text-muted hover:bg-text-primary/5"}`}
+            >
+              <Icon
+                className="h-[18px] w-[18px]"
+                strokeWidth={selected ? 2 : 1.75}
+                aria-hidden="true"
+              />
+            </button>
+          );
+        })}
+      </div>
+      <button
+        onClick={onReview}
+        disabled={busy || !count}
+        className={`${browseButton} !px-3 sm:!px-[18px] bg-action-primary-bg text-text-inverse`}
+        aria-label={t("learning:reviewWorkspace.reviewScope")}
+      >
+        {busy ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          t("learning:reviewWorkspace.review")
+        )}
+      </button>
+    </div>
+  );
+}
+export function ReviewSourceCard({
+  source,
+  category,
+  selected,
+  onSelect,
+  covers = [],
+}: {
+  source: ReviewWorkspaceSource | null;
+  category: "reading" | "podcast";
+  selected: boolean;
+  onSelect: () => void;
+  covers?: string[];
+}) {
+  const { t } = useI18n();
+  const [tooltip, setTooltip] = useState<DOMRect | null>(null);
+  const label = source?.title ?? t("learning:reviewWorkspace.allSources");
+  return (
+    <>
+      <button
+        type="button"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setTooltip(null);
+        }}
+        onClick={onSelect}
+        onPointerEnter={(event) =>
+          setTooltip(event.currentTarget.getBoundingClientRect())
+        }
+        onPointerLeave={() => setTooltip(null)}
+        onFocus={(event) =>
+          setTooltip(event.currentTarget.getBoundingClientRect())
+        }
+        onBlur={() => setTooltip(null)}
+        aria-label={label}
+        data-review-source={source?.id ?? "all"}
+        aria-pressed={selected}
+        className={`relative flex w-[116px] items-center justify-center rounded-lg p-[6px] ${category === "reading" ? "h-[158px]" : "h-[116px]"} ${selected ? "bg-action-primary-bg/15 ring-2 ring-action-primary-bg" : "hover:bg-surface-raised"}`}
+      >
+        {!source && covers.length ? (
+          <div
+            className={`relative grid w-[104px] grid-cols-2 gap-0.5 overflow-hidden rounded ${category === "reading" ? "h-[146px]" : "h-[104px]"}`}
+          >
+            {covers.slice(0, 4).map((src, index) => (
+              <CoverArtwork
+                key={`${src}:${index}`}
+                src={src}
+                alt=""
+                className="h-full min-h-0 w-full object-cover"
+              />
+            ))}
+            <span className="absolute inset-x-0 bottom-0 bg-surface-card/90 p-2 text-xs font-semibold text-text-primary">
+              {label}
+            </span>
+          </div>
+        ) : source?.cover_url ? (
+          <CoverArtwork
+            src={source.cover_url}
+            alt=""
+            className={`w-[104px] rounded object-cover ${category === "reading" ? "h-[146px]" : "h-[104px]"}`}
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden rounded bg-surface-raised p-2 text-text-secondary">
+            {source ? (
+              category === "reading" ? (
+                <BookOpen />
+              ) : (
+                <Headphones />
+              )
+            ) : (
+              <Library />
+            )}
+            <span className="line-clamp-3 text-xs">{label}</span>
+          </div>
+        )}
+      </button>
+      {tooltip
+        ? createPortal(
+            <div
+              role="tooltip"
+              className="pointer-events-none fixed z-[100] max-w-[220px] rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-primary shadow-lg"
+              style={{
+                left: Math.min(tooltip.right + 12, window.innerWidth - 232),
+                top: Math.max(
+                  8,
+                  Math.min(tooltip.top + 24, window.innerHeight - 96),
+                ),
+              }}
+            >
+              {label}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+export function ReviewUnitCard({
+  unit,
+  scope,
+  density,
+  expanded,
+  onExpand,
+  onOpen,
+  onSource,
+}: {
+  unit: ReviewWorkspaceUnit;
+  scope: ReviewWorkspaceScope;
+  density: ReviewBrowseLocation["density"];
+  expanded: boolean;
+  onExpand: () => void;
+  onOpen: (entry?: ReviewWorkspaceEntry) => void;
+  onSource: () => void;
+}) {
+  const { t } = useI18n();
+  const entries = useReviewBrowseReadModel({
+    cache: getWebClientCache(),
+    view: "entries",
+    scope: { ...scope, unit_id: unit.id },
+    enabled: expanded,
+  });
+  return (
+    <section
+      data-review-unit={unit.id}
+      className="overflow-hidden rounded-xl border border-border-default bg-surface-card"
+    >
+      <div className="flex items-start gap-3 p-4">
+        {unit.cover_url ? (
+          <CoverArtwork
+            src={unit.cover_url}
+            alt=""
+            className={`shrink-0 rounded object-cover ${scope.category === "podcast" ? "h-12 w-12" : "h-14 w-10"}`}
+          />
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <button
+            onClick={onSource}
+            className="mb-1 max-w-full truncate text-start text-xs text-text-muted hover:text-action-primary-bg"
+          >
+            {unit.source_title}
+          </button>
+          <button
+            data-review-open={unit.id}
+            onClick={() => onOpen()}
+            className="block text-start text-base font-semibold leading-6 text-text-primary hover:text-action-primary-bg"
+          >
+            {unit.title}
+          </button>
+          <p className="mt-1 text-xs text-text-muted">
+            {t("learning:reviewWorkspace.entries", { count: unit.entry_count })}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onExpand}
+          aria-label={t("learning:reviewWorkspace.agendaForChapter", {
+            title: unit.title,
+          })}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-surface-raised"
+        >
+          {expanded ? (
+            <ChevronDown className="h-4 w-4" />
+          ) : (
+            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+          )}
+        </button>
+      </div>
+      {density === "context" && !expanded && unit.preview ? (
+        <button
+          onClick={() => onOpen()}
+          className="block w-full px-4 pb-4 text-start"
+        >
+          <p
+            dir="auto"
+            className="line-clamp-2 font-serif text-sm leading-6 text-text-secondary"
+          >
+            {unit.preview}
+          </p>
+        </button>
+      ) : null}
+      {expanded ? (
+        <div className="border-t border-border-subtle px-4 py-2">
+          {entries.data.items.map((entry) => (
+            <button
+              key={entry.id}
+              data-review-open={entry.id}
+              onClick={() => onOpen(entry)}
+              className="block w-full border-b border-border-subtle py-3 text-start last:border-0 hover:text-action-primary-bg"
+            >
+              <span dir="auto" className="font-medium">
+                {entry.text}
+              </span>
+              {density === "context" && entry.context !== entry.text ? (
+                <p
+                  dir="auto"
+                  className="mt-1 line-clamp-2 font-serif text-sm leading-6 text-text-secondary"
+                >
+                  {entry.context}
+                </p>
+              ) : null}
+            </button>
+          ))}
+          {entries.data.error ? (
+            <button
+              onClick={() => void entries.actions.refresh()}
+              className={browseButton}
+            >
+              {t("common:actions.retry")}
+            </button>
+          ) : null}
+          <BrowseMore
+            hasMore={entries.data.hasMore}
+            loading={entries.data.isLoading || entries.data.isRefreshing}
+            onMore={entries.actions.loadMore}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}
