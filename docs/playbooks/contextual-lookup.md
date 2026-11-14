@@ -48,10 +48,18 @@ Context collection is best-effort. A Current Activity failure must not stop the 
 - Reading: at most 10 sentences; keep the clicked sentence and index.
 - Podcast/Audiobook: at most 7 segments, normally the current segment plus three on each side; keep timing and position.
 - Sentence Study: previous, current, and next sentence only.
-- Review: the current review sentence only.
+- Review: the selected canonical sentence plus at most one previous and one next sentence.
 - PDF/Comic: the current selected text/OCR region only; never upload whole-page OCR.
 
 Text is sanitized and budgeted in the shared session builder. Do not add arbitrary metadata, routes, Recent Activity Items, internal Facts, raw HTML, full text/transcripts, asset URLs, authentication data, or provider objects to the contextual lookup session contract.
+
+## Review Whole-Sentence Help
+
+`target.kind` defaults to `lexical`, preserving the 200-character word/phrase contract. The explicit `sentence` branch preserves case and the whole canonical sentence up to 1,200 characters, carries source revision/index and Review stage, rejects word-only keyword/origin fields, and skips dictionary evidence lookup. It is not a lexical lookup of a long string.
+
+`useReviewSentenceHelp` shares the follow-up transport and conversation state. Its initial explanation uses `/api/sentence-study/simplify` with `workflow=review` and prompt version 1: vocabulary hints, structure, simpler expression, then full meaning. Stages 1–3 use the learning language; stage 4 uses the explanation locale. Existing Reading/Sentence Study workflows keep their original stage semantics and cache identities.
+
+Before first revealing the current unanswered Sentence task, await its existing Forgot action, then recheck account, task and sentence selection before starting the stream. A rejected gate retains the composer draft and makes no AI request. The composer clears only after submission is accepted for that same session. Selecting a sentence or opening an empty panel has no learning effect. Help for surrounding sentences or Article sentences neither answers a Sentence task nor creates Article word/phrase signals. Closing, changing target/task/account, or backgrounding cancels and retires streams.
 
 ## Conversation Lifecycle
 
