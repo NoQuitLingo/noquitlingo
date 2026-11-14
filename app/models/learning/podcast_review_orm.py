@@ -295,6 +295,7 @@ class PodcastReviewSession(Base):
             "uq_podcast_review_active_session",
             "user_id",
             "queue_kind",
+            "scope_key",
             unique=True,
             where=text("status = 'active'"),
         ),
@@ -303,6 +304,9 @@ class PodcastReviewSession(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     queue_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    scope_key: Mapped[str] = mapped_column(
+        Text, nullable=False, default="global", server_default=text("'global'")
+    )
     status: Mapped[str] = mapped_column(
         Text, nullable=False, default="active", server_default=text("'active'")
     )

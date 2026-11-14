@@ -32,6 +32,7 @@ class PodcastClipPreparation(StrictEvidence):
     queue_kind: Literal["new", "due"]
     prepared_at: datetime
     session_id: int | None = None
+    episode_id: int | None = Field(default=None, gt=0)
     inventory: PodcastReviewInventoryResponse
     items: list[PodcastClipPrepared]
 
@@ -40,6 +41,7 @@ class PodcastClipLocalStart(StrictEvidence):
     type: Literal["clip.start"]
     queue_kind: Literal["new", "due"]
     expected_session_id: int | None = Field(default=None, gt=0)
+    episode_id: int | None = Field(default=None, gt=0)
     selection: list[PodcastClipBasis] = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")

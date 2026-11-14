@@ -340,6 +340,18 @@ try {
         [25, "local-command-receipts-v1"],
         [26, "local-pdf-annotations-v1"],
         [27, "wordbook-lifetime-v1"],
+        [28, "account-deletion-v1"],
+        [29, "source-item-metadata-v1"],
+        [30, "account-email-verification-v1"],
+        [31, "signup-verification-v2"],
+        [32, "content-parse-reports-v1"],
+        [33, "source-item-catalog-v1"],
+        [34, "extension-authorization-v1"],
+        [35, "source-item-catalog-identities-v2"],
+        [36, "podcast-activity-identity-v1"],
+        [37, "redundant-indexes-v1"],
+        [38, "recent-podcast-clips-v1"],
+        [39, "podcast-review-scope-v1"],
       ],
     );
   } finally {

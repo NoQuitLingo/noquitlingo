@@ -4433,6 +4433,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review-workspace/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sources */
+        get: operations["sources_api_review_workspace_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-workspace/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Units */
+        get: operations["units_api_review_workspace_units_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-workspace/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entries */
+        get: operations["entries_api_review_workspace_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-workspace/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tasks */
+        get: operations["tasks_api_review_workspace_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reading-review/queue": {
         parameters: {
             query?: never;
@@ -8124,14 +8192,24 @@ export interface components {
             title?: string | null;
             /** Chapter Title */
             chapter_title?: string | null;
+            /** Revision */
+            revision?: string | null;
         };
         /** ContextualLookupTarget */
         ContextualLookupTarget: {
+            /**
+             * Kind
+             * @default lexical
+             * @enum {string}
+             */
+            kind: "lexical" | "sentence";
             /** Text */
             text: string;
             /** Key Word */
             key_word?: string | null;
             lookup_origin?: components["schemas"]["ContextualLookupOrigin"] | null;
+            /** Stage */
+            stage?: number | null;
         };
         /** ContextualLookupTurnRequest */
         ContextualLookupTurnRequest: {
@@ -10890,6 +10968,8 @@ export interface components {
             queue_kind: "new" | "due";
             /** Expected Session Id */
             expected_session_id?: number | null;
+            /** Episode Id */
+            episode_id?: number | null;
             /** Selection */
             selection: components["schemas"]["PodcastClipBasis"][];
         };
@@ -10987,6 +11067,8 @@ export interface components {
             prepared_at: string;
             /** Session Id */
             session_id?: number | null;
+            /** Episode Id */
+            episode_id?: number | null;
             inventory: components["schemas"]["PodcastReviewInventoryResponse"];
             /** Items */
             items: components["schemas"]["PodcastClipPrepared"][];
@@ -11796,6 +11878,10 @@ export interface components {
              * @default 20
              */
             limit: number;
+            /** Episode Id */
+            episode_id?: number | null;
+            /** Preferred Clip Id */
+            preferred_clip_id?: number | null;
         };
         /** PodcastReviewSessionItemResponse */
         PodcastReviewSessionItemResponse: {
@@ -11819,6 +11905,11 @@ export interface components {
              * @enum {string}
              */
             queue_kind: "new" | "due";
+            /**
+             * Scope Key
+             * @default global
+             */
+            scope_key: string;
             /**
              * Status
              * @enum {string}
@@ -12942,6 +13033,18 @@ export interface components {
         };
         /** ReviewContextResponse */
         ReviewContextResponse: {
+            /** Source Id */
+            source_id?: string | null;
+            /** Content Revision */
+            content_revision?: string | null;
+            /** Sentence Index */
+            sentence_index?: number | null;
+            /**
+             * Locator Status
+             * @default unavailable
+             * @enum {string}
+             */
+            locator_status: "exact" | "unavailable";
             /** Previous Sentence */
             previous_sentence?: string | null;
             /** Target Sentence */
@@ -13002,6 +13105,215 @@ export interface components {
              * @enum {string}
              */
             type: "podcast.start" | "reading.start";
+        };
+        /** ReviewWorkspaceContribution */
+        ReviewWorkspaceContribution: {
+            /** Key */
+            key: string;
+            /** Counted */
+            counted: boolean;
+            task?: components["schemas"]["ReviewWorkspaceTask"] | null;
+        };
+        /** ReviewWorkspaceEntry */
+        ReviewWorkspaceEntry: {
+            /** Id */
+            id: string;
+            task: components["schemas"]["ReviewWorkspaceTask"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "word" | "phrase" | "sentence" | "history" | "clip";
+            /** Text */
+            text: string;
+            /** Context */
+            context: string;
+            /** Sentence Index */
+            sentence_index?: number | null;
+            /** Revision */
+            revision?: string | null;
+            /** Start Seconds */
+            start_seconds?: number | null;
+            /** End Seconds */
+            end_seconds?: number | null;
+            clip?: components["schemas"]["PodcastReviewClipResponse"] | null;
+        };
+        /** ReviewWorkspacePage[ReviewWorkspaceEntry] */
+        ReviewWorkspacePage_ReviewWorkspaceEntry_: {
+            /** Items */
+            items: components["schemas"]["ReviewWorkspaceEntry"][];
+            /** Total Count */
+            total_count: number;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Version */
+            version: string;
+            /**
+             * Complete
+             * @default true
+             */
+            complete: boolean;
+            /** Initials */
+            initials?: {
+                [key: string]: number;
+            };
+            /** Contributions */
+            contributions?: components["schemas"]["ReviewWorkspaceContribution"][];
+        };
+        /** ReviewWorkspacePage[ReviewWorkspaceSource] */
+        ReviewWorkspacePage_ReviewWorkspaceSource_: {
+            /** Items */
+            items: components["schemas"]["ReviewWorkspaceSource"][];
+            /** Total Count */
+            total_count: number;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Version */
+            version: string;
+            /**
+             * Complete
+             * @default true
+             */
+            complete: boolean;
+            /** Initials */
+            initials?: {
+                [key: string]: number;
+            };
+            /** Contributions */
+            contributions?: components["schemas"]["ReviewWorkspaceContribution"][];
+        };
+        /** ReviewWorkspacePage[ReviewWorkspaceTask] */
+        ReviewWorkspacePage_ReviewWorkspaceTask_: {
+            /** Items */
+            items: components["schemas"]["ReviewWorkspaceTask"][];
+            /** Total Count */
+            total_count: number;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Version */
+            version: string;
+            /**
+             * Complete
+             * @default true
+             */
+            complete: boolean;
+            /** Initials */
+            initials?: {
+                [key: string]: number;
+            };
+            /** Contributions */
+            contributions?: components["schemas"]["ReviewWorkspaceContribution"][];
+        };
+        /** ReviewWorkspacePage[ReviewWorkspaceUnit] */
+        ReviewWorkspacePage_ReviewWorkspaceUnit_: {
+            /** Items */
+            items: components["schemas"]["ReviewWorkspaceUnit"][];
+            /** Total Count */
+            total_count: number;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Version */
+            version: string;
+            /**
+             * Complete
+             * @default true
+             */
+            complete: boolean;
+            /** Initials */
+            initials?: {
+                [key: string]: number;
+            };
+            /** Contributions */
+            contributions?: components["schemas"]["ReviewWorkspaceContribution"][];
+        };
+        /** ReviewWorkspaceSource */
+        ReviewWorkspaceSource: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Index Initial */
+            index_initial: string;
+            /** Sort Key */
+            sort_key: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+        };
+        /** ReviewWorkspaceTask */
+        ReviewWorkspaceTask: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sentence" | "reading" | "podcast_clip";
+            /** Item Id */
+            item_id: number;
+            /** Source Id */
+            source_id: string;
+            /** Unit Id */
+            unit_id: string;
+            /** Due At */
+            due_at?: string | null;
+            /** Eligible */
+            eligible: boolean;
+            /** Queue Kind */
+            queue_kind?: ("due" | "new") | null;
+            /**
+             * Cycle
+             * @default 0
+             */
+            cycle: number;
+        };
+        /** ReviewWorkspaceUnit */
+        ReviewWorkspaceUnit: {
+            /** Id */
+            id: string;
+            /** Source Id */
+            source_id: string;
+            /** Source Title */
+            source_title: string;
+            /** Title */
+            title: string;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Source Type */
+            source_type: string;
+            /** Unit Index */
+            unit_index: number;
+            /** Revision */
+            revision?: string | null;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+            /** Preview */
+            preview: string;
+            /** Episode Id */
+            episode_id?: number | null;
         };
         /** SaveTranscriptionResultRequest */
         SaveTranscriptionResultRequest: {
@@ -13093,7 +13405,7 @@ export interface components {
              * Workflow
              * @enum {string}
              */
-            workflow: "sentence_study" | "reading";
+            workflow: "sentence_study" | "reading" | "review";
             /**
              * Stage
              * @default 1
@@ -23980,6 +24292,170 @@ export interface operations {
             };
         };
     };
+    sources_api_review_workspace_sources_get: {
+        parameters: {
+            query?: {
+                category?: "reading" | "podcast";
+                source_id?: string | null;
+                unit_id?: string | null;
+                query?: string;
+                source_query?: string;
+                initial?: string | null;
+                cursor?: string | null;
+                limit?: number;
+                probe_task_keys?: string[];
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWorkspacePage_ReviewWorkspaceSource_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    units_api_review_workspace_units_get: {
+        parameters: {
+            query?: {
+                category?: "reading" | "podcast";
+                source_id?: string | null;
+                unit_id?: string | null;
+                query?: string;
+                source_query?: string;
+                initial?: string | null;
+                cursor?: string | null;
+                limit?: number;
+                probe_task_keys?: string[];
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWorkspacePage_ReviewWorkspaceUnit_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    entries_api_review_workspace_entries_get: {
+        parameters: {
+            query?: {
+                category?: "reading" | "podcast";
+                source_id?: string | null;
+                unit_id?: string | null;
+                query?: string;
+                source_query?: string;
+                initial?: string | null;
+                cursor?: string | null;
+                limit?: number;
+                probe_task_keys?: string[];
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWorkspacePage_ReviewWorkspaceEntry_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tasks_api_review_workspace_tasks_get: {
+        parameters: {
+            query?: {
+                category?: "reading" | "podcast";
+                source_id?: string | null;
+                unit_id?: string | null;
+                query?: string;
+                source_query?: string;
+                initial?: string | null;
+                cursor?: string | null;
+                limit?: number;
+                probe_task_keys?: string[];
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWorkspacePage_ReviewWorkspaceTask_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_reading_review_queue_api_reading_review_queue_get: {
         parameters: {
             query?: {
@@ -24440,7 +24916,10 @@ export interface operations {
     };
     prepare_local_clips_api_podcast_review_local_prepare__queue_kind__get: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: number | null;
+                preferred_clip_id?: number | null;
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };

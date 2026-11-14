@@ -75,6 +75,7 @@ async def session_response(
     return PodcastReviewSessionResponse(
         id=session.id,
         queue_kind=session.queue_kind,  # type: ignore[arg-type]
+        scope_key=session.scope_key,
         status=session.status,  # type: ignore[arg-type]
         started_at=session.started_at,
         completed_at=session.completed_at,

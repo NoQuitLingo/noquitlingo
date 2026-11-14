@@ -53,6 +53,7 @@ def _select(raw, scratch, sizing, target_index, target_text):
         previous = None
         matches = 0
         fallback = None
+        fallback_index = None
         pending = False
         with closing(_sentences(index)) as sentences:
             for ordinal, span in enumerate(sentences):
@@ -64,13 +65,14 @@ def _select(raw, scratch, sizing, target_index, target_text):
                 same = _equals(index, span, target_text)
                 if ordinal == target_index and same:
                     following = next(sentences, None)
-                    return previous, following
+                    return (previous, following), ordinal
                 if same:
                     matches += 1
                     fallback = (previous, None)
+                    fallback_index = ordinal
                     pending = True
                 previous = span
-        return fallback if matches == 1 else (None, None)
+        return (fallback, fallback_index) if matches == 1 else ((None, None), None)
 
 
 def _decode(raw: Path, spans):
@@ -98,7 +100,8 @@ async def prepare_managed_review_context(
     target_index: int,
     target_text: str,
     response_owner: AsyncExitStack,
-) -> tuple[str | None, str | None]:
+    include_locator: bool = False,
+) -> tuple:
     """Detach exact neighbors; caller must recheck access/revision before use.
 
     Full validation precedes selection, including blank paragraph sentences.
@@ -111,7 +114,7 @@ async def prepare_managed_review_context(
         article = inputs.sizes[2]
         async with files.workspaces.acquire(article.index_bytes) as scratch:
             with files.read_cache.reserve(prepared._PROJECT_RAM):
-                spans = await files.work.run(
+                spans, resolved_index = await files.work.run(
                     _select,
                     inputs.raw / "article",
                     scratch.root,
@@ -124,4 +127,5 @@ async def prepare_managed_review_context(
         # Include decode/serialization headroom, retained through response exit.
         charge = 64 * 1024 + 16 * sum(span.size for span in spans if span is not None)
         response_owner.enter_context(files.read_cache.reserve(charge))
-        return await files.work.run(_decode, inputs.raw / "article", spans)
+        decoded = await files.work.run(_decode, inputs.raw / "article", spans)
+        return (*decoded, resolved_index) if include_locator else decoded

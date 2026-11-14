@@ -71,6 +71,124 @@ async def due_selection(db):
 
 
 @pytest.mark.asyncio
+async def test_episode_scopes_keep_independent_selections_and_restore_legacy_owner(db):
+    from app.models.content.podcast_orm import PodcastEpisode
+
+    ids = await clips(db)
+    original = await db.get(PodcastReviewClip, ids[0])
+    episode_id = original.episode_id
+    episode = await db.get(PodcastEpisode, episode_id)
+    second = PodcastEpisode(
+        feed_id=episode.feed_id,
+        guid="second",
+        title="Second",
+        audio_url="https://example.test/second.mp3",
+    )
+    db.add(second)
+    await db.flush()
+    second_id = second.id
+    await db.execute(
+        update(PodcastReviewClip)
+        .where(PodcastReviewClip.id == ids[1])
+        .values(episode_id=second_id)
+    )
+    await db.commit()
+    first = await owner.start_session(
+        db, user_id="a", queue_kind="new", limit=100, episode_id=episode_id
+    )
+    first_id = first.id
+    assert [item.clip_id for item in first.items] == [ids[0]]
+    await db.commit()
+    another = await owner.start_session(
+        db, user_id="a", queue_kind="new", limit=100, episode_id=second_id
+    )
+    assert [item.clip_id for item in another.items] == [ids[1]]
+    assert another.id != first_id
+    await db.commit()
+    restored = await local.prepare_clips(
+        db, user_id="a", queue_kind="new", episode_id=episode_id
+    )
+    assert restored.session_id == first_id
+    assert restored.episode_id == episode_id
+    assert await db.scalar(select(func.count()).select_from(PodcastReviewSession)) == 2
+
+
+@pytest.mark.asyncio
+async def test_episode_entry_preserves_global_selection_and_can_answer_later_member(db):
+    ids = await clips(db)
+    session = await owner.start_session(db, user_id="a", queue_kind="new", limit=2)
+    session_id, episode_id = session.id, session.items[0].clip.episode_id
+    await db.commit()
+    prepared = await local.prepare_clips(
+        db, user_id="a", queue_kind="new", episode_id=episode_id
+    )
+    assert prepared.session_id == session_id
+    assert prepared.episode_id is None
+    start = start_request(prepared)
+    await local.replay_clip(db, user_id="a", request=start)
+    await local.replay_clip(db, user_id="a", request=answer_request(start, index=1))
+    current = await owner.get_session(db, user_id="a", session_id=session_id)
+    assert [(item.clip_id, item.status) for item in current.items] == [
+        (ids[0], "pending"),
+        (ids[1], "answered"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_answered_member_can_become_due_while_legacy_session_remains_active(db):
+    ids = await clips(db)
+    prepared = await local.prepare_clips(db, user_id="a", queue_kind="new")
+    start = start_request(prepared)
+    receipt = await local.replay_clip(db, user_id="a", request=start)
+    legacy_id = receipt.result["session_id"]
+    answered = await local.replay_clip(db, user_id="a", request=answer_request(start))
+    item = await db.get(PodcastReviewItem, answered.result["review_item_id"])
+    clip = await db.get(PodcastReviewClip, ids[0])
+    episode_id = clip.episode_id
+    await db.execute(
+        update(ReviewSchedule)
+        .where(ReviewSchedule.id == item.schedule_id)
+        .values(due_at=utc_now() - timedelta(days=1))
+    )
+    await db.commit()
+
+    due = await local.prepare_clips(
+        db, user_id="a", queue_kind="due", episode_id=episode_id
+    )
+    assert [entry.clip_id for entry in due.items] == [ids[0]]
+    assert due.inventory.due_count == 1
+    current = await owner.start_session(
+        db,
+        user_id="a",
+        queue_kind="due",
+        limit=20,
+        episode_id=episode_id,
+        selected_clip_ids=[ids[0]],
+    )
+    assert current.id != legacy_id
+    assert [(entry.clip_id, entry.status) for entry in current.items] == [
+        (ids[0], "pending")
+    ]
+    legacy = await owner.get_session(db, user_id="a", session_id=legacy_id)
+    assert legacy.status == "active"
+    assert [(entry.clip_id, entry.status) for entry in legacy.items] == [
+        (ids[0], "answered"),
+        (ids[1], "pending"),
+    ]
+    # The new pending due owner still excludes concurrent occupation.
+    with pytest.raises(owner.PodcastReviewConflictError) as failure:
+        await owner.select_session_clips(
+            db,
+            user_id="a",
+            queue_kind="due",
+            limit=20,
+            now=utc_now(),
+            selected_clip_ids=[ids[0]],
+        )
+    assert failure.value.detail["params"]["session_id"] == current.id
+
+
+@pytest.mark.asyncio
 async def test_prepare_is_read_only_and_start_preserves_exact_offline_selection(db):
     ids = await clips(db)
     prepared = await local.prepare_clips(db, user_id="a", queue_kind="new")
@@ -120,11 +238,17 @@ async def test_answer_retry_is_exact_and_content_conflict_keeps_other_evidence(d
 async def test_new_selection_conflicts_with_another_device_session(db):
     await clips(db)
     prepared = await local.prepare_clips(db, user_id="a", queue_kind="new")
-    await owner.start_session(db, user_id="a", queue_kind="new", limit=1)
+    session = await owner.start_session(db, user_id="a", queue_kind="new", limit=1)
+    session_id = session.id
     await db.commit()
-    with pytest.raises(HTTPException) as failure:
+    with pytest.raises(owner.PodcastReviewConflictError) as failure:
         await local.replay_clip(db, user_id="a", request=start_request(prepared))
-    assert failure.value.status_code == 409
+    assert failure.value.detail["code"] == "podcast_review.scope_conflict"
+    assert failure.value.detail["params"] == {
+        "session_id": session_id,
+        "queue_kind": "new",
+        "scope_key": "global",
+    }
     assert await db.scalar(select(func.count()).select_from(PodcastReviewSession)) == 1
     assert await db.scalar(select(func.count()).select_from(LocalCommandReceipt)) == 0
 

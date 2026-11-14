@@ -25,6 +25,67 @@ async def _history(conn):
 
 
 @pytest.mark.asyncio
+async def test_revision_39_preserves_global_review_and_receipt_then_allows_episode_scopes(
+    tmp_path,
+):
+    from sqlalchemy.exc import IntegrityError
+    from app.db.podcast_review_scope_v1 import downgrade_podcast_review_scope_v1
+
+    engine = _engine(tmp_path / "v38-review-upgrade.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.run_sync(downgrade_podcast_review_scope_v1)
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision >= 39")
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO podcast_review_sessions (id,user_id,queue_kind,status) VALUES (7,'owner','new','active')"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO local_command_receipts (user_id,operation_id,domain,payload_hash,result,created_at) VALUES ('owner','original-operation','podcast-clip','original-digest',:result,CURRENT_TIMESTAMP)"
+                ),
+                {"result": '{"session_id":7}'},
+            )
+            original = await _history(conn)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            assert (await _history(conn))[:38] == original
+            assert (
+                await conn.execute(
+                    text("SELECT id,scope_key,status FROM podcast_review_sessions")
+                )
+            ).one() == (7, "global", "active")
+            assert (
+                await conn.execute(
+                    text(
+                        "SELECT operation_id,payload_hash,result FROM local_command_receipts"
+                    )
+                )
+            ).one() == ("original-operation", "original-digest", '{"session_id":7}')
+            await conn.execute(
+                text(
+                    "INSERT INTO podcast_review_sessions (user_id,queue_kind,scope_key,status) VALUES ('owner','new','episode:1','active'),('owner','new','episode:2','active')"
+                )
+            )
+        async with engine.begin() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(
+                    text(
+                        "INSERT INTO podcast_review_sessions (user_id,queue_kind,scope_key,status) VALUES ('owner','new','episode:1','active')"
+                    )
+                )
+        async with engine.connect() as conn:
+            assert await conn.scalar(text("PRAGMA integrity_check")) == "ok"
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_revision_six_preserves_historical_ocr_jobs_with_unknown_document(
     tmp_path,
 ):

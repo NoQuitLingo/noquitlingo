@@ -2,6 +2,7 @@ import { apiGet, apiPost } from "../auth";
 import {
   getLocalLearningAccess,
   type LearningVersion,
+  type LearningSnapshot,
   type LocalLearningSaved,
 } from "./local-learning";
 
@@ -23,6 +24,9 @@ export interface ReviewQueueItem {
   enrolled_at: string;
   is_first_review: boolean;
   learning_version?: LearningVersion;
+  eligible?: boolean;
+  recorded_action?: SentenceReviewAction;
+  recorded_result?: LocalLearningSaved;
 }
 
 export interface ReviewQueueResponse {
@@ -61,6 +65,10 @@ export interface CompleteReviewResponse {
 }
 
 export interface ReviewContextResponse {
+  source_id?: string | null;
+  content_revision?: string | null;
+  sentence_index?: number | null;
+  locator_status?: "exact" | "unavailable";
   previous_sentence?: string | null;
   target_sentence: string;
   next_sentence?: string | null;
@@ -99,6 +107,22 @@ export const reviewApi = {
         ...options,
       }) ?? apiGet(`/api/review/random?limit=${limit}`)
     );
+  },
+
+  async getItem(itemId: number): Promise<ReviewQueueItem> {
+    const local = getLocalLearningAccess();
+    if (local) return local.read({ type: "sentence.item", itemId });
+    const snapshot = await apiGet<LearningSnapshot>(
+      `/api/learning/local/prepare/sentence/${itemId}`,
+    );
+    return {
+      ...(snapshot.data.item as unknown as ReviewQueueItem),
+      eligible: snapshot.data.eligible === true,
+      learning_version: {
+        basis: snapshot.basis,
+        content_revision: snapshot.content_revision,
+      },
+    };
   },
 
   getContext(

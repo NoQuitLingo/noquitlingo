@@ -18,6 +18,12 @@ PodcastEvidenceKind = Literal[
 ]
 
 
+class PodcastReviewScopeOwner(BaseModel):
+    session_id: int
+    queue_kind: Literal["new", "due"]
+    scope_key: str
+
+
 class PodcastReviewEvidenceInput(BaseModel):
     session_key: str = Field(min_length=1, max_length=200)
     evidence_key: str = Field(min_length=1, max_length=300)
@@ -135,6 +141,8 @@ class PodcastReviewInventoryResponse(BaseModel):
 class PodcastReviewSessionCreateRequest(BaseModel):
     queue_kind: Literal["new", "due"]
     limit: int = Field(default=20, ge=1, le=100)
+    episode_id: int | None = Field(default=None, gt=0)
+    preferred_clip_id: int | None = Field(default=None, gt=0)
 
 
 class PodcastReviewSessionItemResponse(BaseModel):
@@ -147,6 +155,7 @@ class PodcastReviewSessionItemResponse(BaseModel):
 class PodcastReviewSessionResponse(BaseModel):
     id: int
     queue_kind: Literal["new", "due"]
+    scope_key: str = "global"
     status: Literal["active", "completed"]
     started_at: datetime
     completed_at: datetime | None = None

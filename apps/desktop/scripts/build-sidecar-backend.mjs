@@ -27,6 +27,8 @@ const buildTargets = [
       "passlib.handlers.bcrypt",
       "--hidden-import",
       "indexed_gzip.indexed_gzip",
+      "--collect-data",
+      "pypinyin",
       "--add-data",
       `${join(repoRoot, "app", "prompts.yaml")}${isWin ? ";" : ":"}app`,
       "--add-data",

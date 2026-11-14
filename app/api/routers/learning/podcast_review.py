@@ -94,7 +94,7 @@ def _translate_error(exc: Exception) -> HTTPException:
     if isinstance(exc, PodcastReviewEmptyQueueError):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PodcastReviewConflictError):
-        return HTTPException(status_code=409, detail=str(exc))
+        return HTTPException(status_code=409, detail=exc.detail)
     return HTTPException(status_code=400, detail=str(exc))
 
 
@@ -407,12 +407,22 @@ async def upload_podcast_clip_asset(
 async def prepare_local_clips(
     queue_kind: Literal["new", "due"],
     response: Response,
+    episode_id: int | None = Query(default=None, gt=0),
+    preferred_clip_id: int | None = Query(default=None, gt=0),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
     response.headers["Cache-Control"] = "no-store"
     try:
-        return await prepare_clips(db, user_id=user_id, queue_kind=queue_kind)
+        return await prepare_clips(
+            db,
+            user_id=user_id,
+            queue_kind=queue_kind,
+            episode_id=episode_id,
+            preferred_clip_id=preferred_clip_id,
+        )
+    except PodcastReviewConflictError as exc:
+        raise _translate_error(exc) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=409, detail="podcast_clip_evidence_conflict"
@@ -429,6 +439,8 @@ async def replay_local_clip(
     response.headers["Cache-Control"] = "no-store"
     try:
         return await replay_clip(db, user_id=user_id, request=payload)
+    except PodcastReviewConflictError as exc:
+        raise _translate_error(exc) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=409, detail="podcast_clip_evidence_conflict"
@@ -475,6 +487,8 @@ async def create_podcast_review_session(
             user_id=user_id,
             queue_kind=payload.queue_kind,
             limit=payload.limit,
+            episode_id=payload.episode_id,
+            preferred_clip_id=payload.preferred_clip_id,
         )
         await db.commit()
         return await _session_response(db, session)

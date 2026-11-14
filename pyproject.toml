@@ -54,6 +54,7 @@ dependencies = [
     "pypdf>=6.0.0,<7.0.0",
     "boto3>=1.43.120,<2",
     "sentry-sdk==2.73.0",
+    "pypinyin==0.55.0",
 ]
 
 # CUDA-enabled PyTorch is platform-specific; choose a tested wheel command from:

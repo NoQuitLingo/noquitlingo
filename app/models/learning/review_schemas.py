@@ -70,6 +70,10 @@ class CreateReviewResponse(BaseModel):
 
 
 class ReviewContextResponse(BaseModel):
+    source_id: str | None = None
+    content_revision: str | None = None
+    sentence_index: int | None = None
+    locator_status: Literal["exact", "unavailable"] = "unavailable"
     previous_sentence: Optional[str] = None
     target_sentence: str
     next_sentence: Optional[str] = None

@@ -38,13 +38,22 @@ def build_contextual_lookup_messages(
         sort_keys=True,
     )
 
+    system_prompt = CONTEXTUAL_LOOKUP_SYSTEM_PROMPT
+    if request.context.target.kind == "sentence":
+        system_prompt = (
+            system_prompt.replace(
+                "target-language word or phrase",
+                "selected complete target-language sentence",
+            )
+            + "\nExplain the selected sentence as a whole, including structure, meaning and implications. Do not treat it as a dictionary headword. The selected sentence may differ from the current review task; never claim an answer was scored.\n"
+        )
     output_language = language_instruction(request.explanation_locale)
     learning_language = language_instruction(request.learning_language)
     messages: list[dict[str, str]] = [
         {
             "role": "system",
             "content": (
-                f"{CONTEXTUAL_LOOKUP_SYSTEM_PROMPT}\n"
+                f"{system_prompt}\n"
                 f"The language being learned is {learning_language}. "
                 "Unless the learner explicitly requests a different language, "
                 "respond in the same language as the current question (the latest user message), "

@@ -24,7 +24,6 @@ from app.models.learning.podcast_clip_local_schemas import (
 from app.models.learning.podcast_review_orm import (
     PodcastReviewClip,
     PodcastReviewItem,
-    PodcastReviewSession,
 )
 from app.models.learning.podcast_review_schemas import PodcastReviewInventoryResponse
 from app.models.learning.review_scheduling_orm import ReviewTransition
@@ -58,15 +57,9 @@ def _conflict():
     return HTTPException(status_code=409, detail="podcast_clip_evidence_conflict")
 
 
-async def _active(db, user_id, queue_kind):
-    return await db.scalar(
-        select(PodcastReviewSession)
-        .where(
-            PodcastReviewSession.user_id == user_id,
-            PodcastReviewSession.queue_kind == queue_kind,
-            PodcastReviewSession.status == "active",
-        )
-        .execution_options(populate_existing=True)
+async def _active(db, user_id, queue_kind, episode_id=None):
+    return await owner.find_active_session(
+        db, user_id=user_id, queue_kind=queue_kind, episode_id=episode_id
     )
 
 
@@ -168,9 +161,11 @@ async def _subject(db, user_id, clip_id, queue_kind):
     )
 
 
-async def prepare_clips(db, *, user_id, queue_kind):
+async def prepare_clips(
+    db, *, user_id, queue_kind, episode_id=None, preferred_clip_id=None
+):
     await owner.lock_session_owner(db, user_id)
-    active = await _active(db, user_id, queue_kind)
+    active = await _active(db, user_id, queue_kind, episode_id)
     if active:
         session = await owner.get_session(db, user_id=user_id, session_id=active.id)
         clip_ids = [item.clip_id for item in session.items if item.status == "pending"]
@@ -181,6 +176,8 @@ async def prepare_clips(db, *, user_id, queue_kind):
             queue_kind=queue_kind,
             limit=100,
             now=utc_now(),
+            episode_id=episode_id,
+            preferred_clip_id=preferred_clip_id,
         )
         clip_ids = [clip.id for clip in clips]
     # Lock in deterministic order even when the queue order is by due date.
@@ -208,6 +205,13 @@ async def prepare_clips(db, *, user_id, queue_kind):
         queue_kind=queue_kind,
         prepared_at=utc_now(),
         session_id=active.id if active else None,
+        episode_id=(
+            int(active.scope_key.removeprefix("episode:"))
+            if active and active.scope_key.startswith("episode:")
+            else None
+            if active
+            else episode_id
+        ),
         inventory=PodcastReviewInventoryResponse(
             due_count=inventory.due_count,
             new_count=inventory.new_count,
@@ -228,6 +232,9 @@ async def prepare_clips(db, *, user_id, queue_kind):
 
 async def replay_clip(db, *, user_id, request):
     payload = request.model_dump(mode="json")
+    # Preserve the exact pre-scope payload digest for already journaled commands.
+    if payload["command"].get("episode_id") is None:
+        payload["command"].pop("episode_id", None)
     if len(json.dumps(payload).encode()) > 128 * 1024:
         raise HTTPException(status_code=413, detail="podcast_clip_evidence_too_large")
     try:
@@ -245,8 +252,12 @@ async def replay_clip(db, *, user_id, request):
         await owner.lock_session_owner(db, user_id)
         command = request.command
         if command.type == "clip.start":
-            active = await _active(db, user_id, command.queue_kind)
+            active = await _active(db, user_id, command.queue_kind, command.episode_id)
             if (active.id if active else None) != command.expected_session_id:
+                if active is not None:
+                    raise owner.PodcastReviewConflictError(
+                        "Active Clip selection changed", active
+                    )
                 raise _conflict()
             for selected in sorted(command.selection, key=lambda item: item.clip_id):
                 _, current = await _subject(
@@ -260,6 +271,7 @@ async def replay_clip(db, *, user_id, request):
                 queue_kind=command.queue_kind,
                 limit=len(command.selection),
                 selected_clip_ids=[item.clip_id for item in command.selection],
+                episode_id=command.episode_id,
             )
             result = {
                 "session_id": session.id,

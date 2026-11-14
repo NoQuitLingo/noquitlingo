@@ -52,7 +52,23 @@ class PodcastReviewNotFoundError(ValueError):
 
 
 class PodcastReviewConflictError(ValueError):
-    pass
+    def __init__(self, message: str, active: PodcastReviewSession | None = None):
+        super().__init__(message)
+        from app.models.learning.podcast_review_schemas import PodcastReviewScopeOwner
+
+        self.detail = (
+            {
+                "code": "podcast_review.scope_conflict",
+                "message": message,
+                "params": PodcastReviewScopeOwner(
+                    session_id=active.id,
+                    queue_kind=active.queue_kind,
+                    scope_key=active.scope_key,
+                ).model_dump(),
+            }
+            if active is not None
+            else message
+        )
 
 
 class PodcastReviewEmptyQueueError(ValueError):
@@ -941,6 +957,45 @@ async def lock_session_owner(db: AsyncSession, user_id: str) -> None:
         )
 
 
+def review_scope_key(episode_id: int | None) -> str:
+    return f"episode:{episode_id}" if episode_id is not None else "global"
+
+
+async def find_active_session(
+    db, *, user_id: str, queue_kind: str, episode_id: int | None = None
+):
+    statement = select(PodcastReviewSession).where(
+        PodcastReviewSession.user_id == user_id,
+        PodcastReviewSession.queue_kind == queue_kind,
+        PodcastReviewSession.status == "active",
+    )
+    if episode_id is not None:
+        # Legacy global selections retain their owner and full membership.
+        matching_clip = (
+            select(PodcastReviewSessionItem.id)
+            .join(
+                PodcastReviewClip,
+                PodcastReviewClip.id == PodcastReviewSessionItem.clip_id,
+            )
+            .where(
+                PodcastReviewSessionItem.session_id == PodcastReviewSession.id,
+                PodcastReviewClip.episode_id == episode_id,
+            )
+            .exists()
+        )
+        statement = statement.where(
+            or_(
+                PodcastReviewSession.scope_key == review_scope_key(episode_id),
+                matching_clip,
+            )
+        )
+    return await db.scalar(
+        statement.order_by(PodcastReviewSession.id)
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )
+
+
 async def select_session_clips(
     db: AsyncSession,
     *,
@@ -949,7 +1004,26 @@ async def select_session_clips(
     limit: int,
     now: datetime,
     selected_clip_ids: list[int] | None = None,
+    episode_id: int | None = None,
+    preferred_clip_id: int | None = None,
 ):
+    occupied = (
+        select(PodcastReviewSessionItem.id)
+        .join(
+            PodcastReviewSession,
+            PodcastReviewSession.id == PodcastReviewSessionItem.session_id,
+        )
+        .where(
+            PodcastReviewSessionItem.clip_id == PodcastReviewClip.id,
+            PodcastReviewSessionItem.status == "pending",
+            PodcastReviewSession.user_id == user_id,
+            PodcastReviewSession.status == "active",
+        )
+        .exists()
+    )
+    selection_filters = [~occupied]
+    if episode_id is not None:
+        selection_filters.append(PodcastReviewClip.episode_id == episode_id)
     if queue_kind == "new":
         clips = list(
             (
@@ -959,13 +1033,24 @@ async def select_session_clips(
                         PodcastReviewClip.user_id == user_id,
                         PodcastReviewClip.status == "ready_new",
                         ~PodcastReviewClip.review_item.has(),
+                        *selection_filters,
                     )
                     .where(
                         PodcastReviewClip.id.in_(selected_clip_ids)
                         if selected_clip_ids is not None
                         else True
                     )
-                    .order_by(PodcastReviewClip.ready_at, PodcastReviewClip.id)
+                    .order_by(
+                        *(
+                            [(PodcastReviewClip.id == preferred_clip_id).desc()]
+                            if preferred_clip_id and selected_clip_ids is None
+                            else []
+                        ),
+                        PodcastReviewClip.start_seconds
+                        if episode_id
+                        else PodcastReviewClip.ready_at,
+                        PodcastReviewClip.id,
+                    )
                     .limit(limit)
                 )
             ).all()
@@ -988,13 +1073,24 @@ async def select_session_clips(
                         PodcastReviewItem.user_id == user_id,
                         ReviewSchedule.status == "active",
                         ReviewSchedule.due_at <= now,
+                        *selection_filters,
                     )
                     .where(
                         PodcastReviewClip.id.in_(selected_clip_ids)
                         if selected_clip_ids is not None
                         else True
                     )
-                    .order_by(ReviewSchedule.due_at, PodcastReviewClip.id)
+                    .order_by(
+                        *(
+                            [(PodcastReviewClip.id == preferred_clip_id).desc()]
+                            if preferred_clip_id and selected_clip_ids is None
+                            else []
+                        ),
+                        PodcastReviewClip.start_seconds
+                        if episode_id
+                        else ReviewSchedule.due_at,
+                        PodcastReviewClip.id,
+                    )
                     .limit(limit)
                 )
             ).all()
@@ -1009,8 +1105,24 @@ async def select_session_clips(
         if len(set(selected_clip_ids)) != len(selected_clip_ids) or set(by_id) != set(
             selected_clip_ids
         ):
-            raise PodcastReviewConflictError("Prepared Clip selection changed")
+            active_owner = await db.scalar(
+                select(PodcastReviewSession)
+                .join(PodcastReviewSessionItem)
+                .where(
+                    PodcastReviewSession.user_id == user_id,
+                    PodcastReviewSession.status == "active",
+                    PodcastReviewSessionItem.clip_id.in_(selected_clip_ids),
+                    PodcastReviewSessionItem.status == "pending",
+                )
+                .order_by(PodcastReviewSession.id)
+                .limit(1)
+            )
+            raise PodcastReviewConflictError(
+                "Prepared Clip selection changed", active_owner
+            )
         clips = [by_id[clip_id] for clip_id in selected_clip_ids]
+    elif episode_id:
+        clips.sort(key=lambda clip: (clip.start_seconds, clip.end_seconds, clip.id))
     return clips, review_items
 
 
@@ -1022,22 +1134,20 @@ async def start_session(
     limit: int,
     now: datetime | None = None,
     selected_clip_ids: list[int] | None = None,
+    episode_id: int | None = None,
+    preferred_clip_id: int | None = None,
 ) -> PodcastReviewSession:
     now = ensure_utc_datetime(now) or utc_now()
     await lock_session_owner(db, user_id)
-    active = await db.scalar(
-        select(PodcastReviewSession).where(
-            PodcastReviewSession.user_id == user_id,
-            PodcastReviewSession.queue_kind == queue_kind,
-            PodcastReviewSession.status == "active",
-        )
+    active = await find_active_session(
+        db, user_id=user_id, queue_kind=queue_kind, episode_id=episode_id
     )
     if active is not None:
         loaded = await _load_session(db, user_id=user_id, session_id=active.id)
         if selected_clip_ids is not None and selected_clip_ids != [
             item.clip_id for item in loaded.items if item.status == "pending"
         ]:
-            raise PodcastReviewConflictError("Active Clip selection changed")
+            raise PodcastReviewConflictError("Active Clip selection changed", active)
         return loaded
 
     clips, review_items = await select_session_clips(
@@ -1047,25 +1157,27 @@ async def start_session(
         limit=limit,
         now=now,
         selected_clip_ids=selected_clip_ids,
+        episode_id=episode_id,
+        preferred_clip_id=preferred_clip_id,
     )
 
     if not clips:
         raise PodcastReviewEmptyQueueError("No Podcast Review clips are available")
-    session = PodcastReviewSession(user_id=user_id, queue_kind=queue_kind)
+    session = PodcastReviewSession(
+        user_id=user_id, queue_kind=queue_kind, scope_key=review_scope_key(episode_id)
+    )
     try:
         async with db.begin_nested():
             db.add(session)
             await db.flush()
     except IntegrityError:
-        if selected_clip_ids is not None:
-            raise PodcastReviewConflictError("Active Clip selection changed") from None
-        concurrent = await db.scalar(
-            select(PodcastReviewSession).where(
-                PodcastReviewSession.user_id == user_id,
-                PodcastReviewSession.queue_kind == queue_kind,
-                PodcastReviewSession.status == "active",
-            )
+        concurrent = await find_active_session(
+            db, user_id=user_id, queue_kind=queue_kind, episode_id=episode_id
         )
+        if selected_clip_ids is not None:
+            raise PodcastReviewConflictError(
+                "Active Clip selection changed", concurrent
+            ) from None
         if concurrent is None:
             raise
         return await _load_session(db, user_id=user_id, session_id=concurrent.id)

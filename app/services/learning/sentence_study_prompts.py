@@ -50,6 +50,15 @@ Write only in {output_language}. Start directly with the explanation, with no gr
 }
 
 
+REVIEW_ASSISTANCE_PROMPT_VERSION = 1
+REVIEW_ASSISTANCE_PROMPTS = {
+    1: "Explain at most three difficult words or phrases in the selected sentence. Give short contextual meanings in {learning_language}. Do not translate the whole sentence yet.",
+    2: "Show the main subject and predicate and how the clauses connect. Use short explanations in {learning_language}, quoting the original clauses. Do not rewrite the sentence into unrelated examples.",
+    3: "Rewrite the whole sentence in simple {learning_language}, preserving its meaning and all important relationships. Return the simple expression with no preamble.",
+    4: "Explain the whole sentence in {support_language}: its natural meaning, important structure, and any implication supported by the adjacent context. Clearly distinguish an inference from what the sentence says.",
+}
+
+
 EXPLAIN_PROMPTS = {
     "default_word": """Explain the meaning of "{text}" in the following sentence using simple, colloquial {output_language}.
 

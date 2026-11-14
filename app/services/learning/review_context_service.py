@@ -88,16 +88,21 @@ async def get_sentence_review_context(
         if managed_read is not None:
             if files is None or response_owner is None:
                 raise StorageError("storage.runtime_unavailable")
-            previous, following = await prepare_managed_review_context(
+            previous, following, resolved_index = await prepare_managed_review_context(
                 files,
                 managed_read,
                 target_index=sentence_index,
                 target_text=sentence_text,
                 response_owner=response_owner,
+                include_locator=True,
             )
             async with open_async_session(session_factory) as db:
                 await recheck_managed_epub_read(db, user_id=user_id, read=managed_read)
             return ReviewContextResponse(
+                source_id=source_id,
+                content_revision=resource.artifact_key,
+                sentence_index=resolved_index,
+                locator_status="exact" if resolved_index is not None else "unavailable",
                 target_sentence=sentence_text,
                 previous_sentence=previous,
                 next_sentence=following,
@@ -146,6 +151,10 @@ async def get_sentence_review_context(
         target_index = matches[0] if len(matches) == 1 else -1
 
     return ReviewContextResponse(
+        source_id=source_id,
+        content_revision=resource.artifact_key,
+        sentence_index=target_index if target_index >= 0 else None,
+        locator_status="exact" if target_index >= 0 else "unavailable",
         target_sentence=sentence_text,
         previous_sentence=sentences[target_index - 1] if target_index > 0 else None,
         next_sentence=(

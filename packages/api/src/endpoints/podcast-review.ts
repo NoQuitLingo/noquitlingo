@@ -21,8 +21,8 @@ export type PodcastReviewInventoryResponse =
   components["schemas"]["PodcastReviewInventoryResponse"];
 export type PodcastReviewSessionResponse = Omit<
   components["schemas"]["PodcastReviewSessionResponse"],
-  "id"
-> & { id: string | number };
+  "id" | "scope_key"
+> & { id: string | number; scope_key?: string };
 export type PodcastReviewAnswerResponse =
   components["schemas"]["PodcastReviewAnswerResponse"];
 export type PodcastReviewClipResponse =
@@ -124,12 +124,16 @@ export const podcastReviewApi = {
   startSession(
     queueKind: "new" | "due",
     limit = 20,
+    episodeId?: number,
+    preferredClipId?: number,
   ): Promise<PodcastReviewSessionResponse> {
     const local = getLocalPodcastClipAccess();
-    if (local) return local.start(queueKind, limit);
+    if (local) return local.start(queueKind, limit, episodeId, preferredClipId);
     return apiPost("/api/podcast-review/sessions", {
       queue_kind: queueKind,
       limit,
+      ...(episodeId ? { episode_id: episodeId } : {}),
+      ...(preferredClipId ? { preferred_clip_id: preferredClipId } : {}),
     });
   },
 

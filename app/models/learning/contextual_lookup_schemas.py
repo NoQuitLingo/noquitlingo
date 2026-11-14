@@ -36,9 +36,21 @@ class ContextualLookupOrigin(StrictLookupModel):
 
 
 class ContextualLookupTarget(StrictLookupModel):
-    text: Annotated[str, Field(min_length=2, max_length=200)]
+    kind: Literal["lexical", "sentence"] = "lexical"
+    text: Annotated[str, Field(min_length=2, max_length=1200)]
     key_word: Annotated[str | None, Field(default=None, max_length=200)]
     lookup_origin: ContextualLookupOrigin | None = None
+    stage: Annotated[int | None, Field(default=None, ge=1, le=4)]
+
+    @model_validator(mode="after")
+    def validate_target(self):
+        if self.kind == "lexical" and len(self.text) > 200:
+            raise ValueError("lexical target supports at most 200 characters")
+        if self.kind == "sentence" and (
+            self.key_word is not None or self.lookup_origin is not None
+        ):
+            raise ValueError("sentence target cannot carry lexical identity")
+        return self
 
 
 class ContextualLookupSource(StrictLookupModel):
@@ -47,6 +59,7 @@ class ContextualLookupSource(StrictLookupModel):
     locator_id: Annotated[str | None, Field(default=None, max_length=600)]
     title: Annotated[str | None, Field(default=None, max_length=600)]
     chapter_title: Annotated[str | None, Field(default=None, max_length=600)]
+    revision: Annotated[str | None, Field(default=None, max_length=200)]
 
 
 class ContextualLookupSelection(StrictLookupModel):
@@ -97,7 +110,7 @@ class ContextualLookupScene(StrictLookupModel):
             "sentence_study": 3,
             "podcast": 7,
             "audiobook": 7,
-            "review": 1,
+            "review": 3,
             "pdf": 1,
             "comic": 1,
         }

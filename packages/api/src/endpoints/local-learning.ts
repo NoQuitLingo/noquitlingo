@@ -28,6 +28,7 @@ export type LearningRead =
     }
   | { type: "sentence.stats"; refresh?: boolean }
   | { type: "sentence.context"; itemId: number }
+  | { type: "sentence.item"; itemId: number }
   | {
       type: "reading.queue" | "podcast.queue";
       limit: number;

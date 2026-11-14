@@ -1,4 +1,5 @@
 export * from "./review";
+export * from "./review-workspace";
 export * from "./local-learning";
 export * from "./vocabulary";
 export * from "./reading";

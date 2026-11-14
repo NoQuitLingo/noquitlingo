@@ -30,11 +30,16 @@ export interface LocalPodcastClipAccess {
     localOnly?: boolean;
   }): Promise<PodcastReviewInventoryResponse>;
   subscribe(listener: (change: "scope" | "commit") => void): () => void;
-  resume(queue: "new" | "due"): Promise<PodcastReviewSessionResponse | null>;
-  retry(queue: "new" | "due"): Promise<void>;
+  resume(
+    queue: "new" | "due",
+    episodeId?: number,
+  ): Promise<PodcastReviewSessionResponse | null>;
+  retry(queue: "new" | "due", episodeId?: number): Promise<void>;
   start(
     queue: "new" | "due",
     limit: number,
+    episodeId?: number,
+    preferredClipId?: number,
   ): Promise<PodcastReviewSessionResponse>;
   session(id: string | number): Promise<PodcastReviewSessionResponse>;
   answer(
