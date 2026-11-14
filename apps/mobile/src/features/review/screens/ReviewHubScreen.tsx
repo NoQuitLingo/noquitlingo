@@ -1,1270 +1,953 @@
-import { authFetch, authService } from "@lumoralingo/api";
-import { useReviewHubReadModel } from "@lumoralingo/shared";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
-import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Keyboard,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  authService,
+  type ReviewWorkspaceEntry,
+  type ReviewWorkspaceScope,
+  type ReviewWorkspaceUnit,
+} from "@lumoralingo/api";
+import {
+  parseReviewBrowseLocation,
+  reviewBrowseHref,
+  reviewChapterParams,
+  reviewPodcastParams,
+  resolveReviewWorkspaceTask,
+  useReviewBrowseReadModel,
+  useReviewBrowseCheckpoint,
+  useCacheAdmission,
+  type ReviewBrowseLocation,
+} from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useSettingsStore } from "@lumoralingo/store";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { CachedCoverImage as Image } from "../../../components/CachedCoverImage";
 import {
-  AlertTriangle,
   BookOpen,
-  Brain,
-  CheckCircle2,
   Headphones,
-  RotateCcw,
+  Search,
+  Library,
+  LayoutList,
+  List,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react-native";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
-import Animated, {
-  useAnimatedScrollHandler,
-  useDerivedValue,
-  useSharedValue,
-  type SharedValue,
-} from "react-native-reanimated";
-import { useReviewModePager } from "../useReviewModePager";
-import {
-  MobileTopTabButton,
-  MobileTopTabIndicator,
-} from "../../../components/ui/MobileTopTabPager";
-import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-
+import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
+import { ReviewPodcastUploadStatus } from "../ReviewPodcastUploadStatus";
+import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
-import {
-  showNativeNotice,
-  showRefreshNotice,
-} from "../../../components/ui/nativeNotice";
-import { useManualRefresh } from "../../../hooks/useManualRefresh";
-import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../../navigation/routes";
-import { rgbaToken } from "../../../styles/tokens";
-import { trackScreenView } from "../../../utils/analyticsTracker";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { CachedCoverImage } from "../../../components/CachedCoverImage";
+import { StyledPressable } from "../../../components/ui/StyledPressable";
+import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
+import { ReviewSourceIndex } from "../ReviewSourceIndex";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
-import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
-import { flushPendingPodcastClipUploads } from "../../podcast/podcastClipUploadQueue";
-import {
-  normalizeReviewTab,
-  selectReviewMode,
-  type ReviewDueCounts,
-  type ReviewModeId,
-} from "../reviewModeSelection";
-import {
-  useMobileTheme,
-  useThemedStyles,
-} from "../../../theme/mobileThemeContext";
-import { createThemedStyles } from "../../../theme/mobileTheme";
+import { rgbaToken } from "../../../styles/tokens";
 
-type SentencePreviewItem = {
-  id: number | string;
-  sentence_text?: string;
-  source_title?: string | null;
-  chapter_title?: string | null;
-  cover_url?: string | null;
-};
-
-type ReviewItemMetadata = Record<string, unknown>;
-
-type ReviewHubMediaItem = {
-  id: number | string;
-  title: string;
-  subtitle?: string | null;
-  thumbnail_url?: string | null;
-  cover_url?: string | null;
-  cover?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-  } | null;
-  metadata?: ReviewItemMetadata | null;
-  metadata_json?: ReviewItemMetadata | null;
-};
-
-type ReadingReviewHubItem = ReviewHubMediaItem & {
-  unit_source_id: string;
-  due_at?: string | null;
-};
-
-type ReviewHubData = {
-  sentence: {
-    dueCount: number;
-    items: SentencePreviewItem[];
-  };
-  reading: {
-    dueCount: number;
-    totalCount: number;
-    items: ReadingReviewHubItem[];
-  };
-  podcast: {
-    dueCount: number;
-    newCount: number;
-    pendingSyncCount: number;
-    uploadFailedCount: number;
-    items: ReviewHubMediaItem[];
-  };
-};
-
+export function ReviewHubLoadingState() {
+  const { colors } = useMobileTheme();
+  return (
+    <ActivityIndicator style={{ margin: 32 }} color={colors.text.primary} />
+  );
+}
 export function ReviewHubFeedbackNotice({
   message,
-  tone,
   onRetry,
 }: {
   message: MessageDescriptor;
   tone: "error" | "warning";
   onRetry: () => void;
 }) {
-  const { formatMessage, t } = useI18n();
-  const { colors, nativeWindFallbacks } = useMobileTheme();
-  const isError = tone === "error";
+  const { t, formatMessage } = useI18n();
+  const { colors } = useMobileTheme();
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <View className="flex-row gap-3">
-        <AlertTriangle size={18} color={colors.status.warning} />
-        <Text
-          accessibilityRole="alert"
-          className="flex-1 text-sm text-text-secondary"
-        >
-          {formatMessage(message)}
-        </Text>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        className={
-          isError
-            ? "mt-3 self-start rounded-xl bg-action-primary-bg px-4 py-2"
-            : "mt-3 self-start rounded-xl border border-border-default px-4 py-2"
-        }
-        onPress={onRetry}
-        style={isError ? undefined : nativeWindFallbacks.borderDefault}
-      >
-        <Text
-          className={
-            isError
-              ? "text-sm font-semibold text-text-inverse"
-              : "text-sm font-semibold text-text-primary"
-          }
-        >
-          {t("learning:reviewHub.retry")}
+    <View style={{ padding: 16 }}>
+      <Text accessibilityRole="alert" style={{ color: colors.text.secondary }}>
+        {formatMessage(message)}
+      </Text>
+      <Pressable onPress={onRetry} style={{ paddingVertical: 12 }}>
+        <Text style={{ color: colors.action.primaryBg }}>
+          {t("common:actions.retry")}
         </Text>
       </Pressable>
     </View>
   );
 }
-
-export function ReviewHubLoadingState({
-  inPager = false,
+const UnitCard = memo(function UnitCard({
+  unit,
+  scope,
+  density,
+  expanded,
+  onExpand,
+  onOpen,
+  onSource,
 }: {
-  inPager?: boolean;
+  unit: ReviewWorkspaceUnit;
+  scope: ReviewWorkspaceScope;
+  density: string;
+  expanded: boolean;
+  onExpand: (id: string) => void;
+  onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
+  onSource: (id: string) => void;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const styles = useThemedStyles(reviewHubStyles);
   return (
     <View
-      testID="review-hub-loading"
-      accessibilityRole="progressbar"
-      accessibilityLabel={t("learning:reviewHub.loadingShort")}
-      style={[styles.loadingCard, inPager ? null : styles.modePagerViewport]}
+      style={{
+        borderWidth: 1,
+        borderColor: colors.border.default,
+        backgroundColor: colors.surface.card,
+        borderRadius: 12,
+        marginBottom: 12,
+        overflow: "hidden",
+      }}
     >
       <View
-        testID="review-loading-cover"
-        style={[styles.coverStage, styles.loadingCover]}
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-start",
+          padding: 12,
+          gap: 10,
+        }}
       >
-        <ActivityIndicator size="large" color={colors.text.primary} />
+        {unit.cover_url ? (
+          <CachedCoverImage
+            source={{ uri: resolveSourceCoverUrl(unit.cover_url) }}
+            contentFit="cover"
+            style={{
+              width: 36,
+              height: scope.category === "reading" ? 50 : 36,
+              borderRadius: 4,
+            }}
+          />
+        ) : null}
+        <View style={{ flex: 1 }}>
+          <Pressable onPress={() => onSource(unit.source_id)} hitSlop={6}>
+            <Text
+              style={{ color: colors.text.muted, fontSize: 11 }}
+              numberOfLines={1}
+            >
+              {unit.source_title}
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => onOpen(unit)} style={{ paddingTop: 5 }}>
+            <Text
+              style={{
+                color: colors.text.primary,
+                fontSize: 15,
+                fontWeight: "600",
+                lineHeight: 21,
+              }}
+            >
+              {unit.title}
+            </Text>
+            <Text
+              style={{ color: colors.text.muted, fontSize: 11, marginTop: 5 }}
+            >
+              {t("learning:reviewWorkspace.entries", {
+                count: unit.entry_count,
+              })}
+            </Text>
+          </Pressable>
+        </View>
+        <Pressable
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:reviewWorkspace.agendaForChapter", {
+            title: unit.title,
+          })}
+          accessibilityState={{ expanded }}
+          onPress={() => onExpand(unit.id)}
+          style={{ padding: 4 }}
+        >
+          {expanded ? (
+            <ChevronDown size={16} color={colors.text.secondary} />
+          ) : (
+            <ChevronRight size={16} color={colors.text.secondary} />
+          )}
+        </Pressable>
       </View>
-      <Text className="mt-4 text-xs uppercase tracking-widest text-text-muted">
-        {t("learning:reviewHub.loadingShort")}
-      </Text>
+      {density === "context" && !expanded && unit.preview ? (
+        <Pressable
+          onPress={() => onOpen(unit)}
+          style={{ paddingHorizontal: 12, paddingBottom: 12 }}
+        >
+          <Text
+            numberOfLines={2}
+            style={{
+              color: colors.text.secondary,
+              fontSize: 13,
+              lineHeight: 22,
+            }}
+          >
+            {unit.preview}
+          </Text>
+        </Pressable>
+      ) : null}
+      {expanded ? (
+        <UnitEntries
+          unit={unit}
+          scope={scope}
+          density={density}
+          onOpen={onOpen}
+        />
+      ) : null}
     </View>
   );
-}
-
-export type ReviewModeCardData = {
-  id: ReviewModeId;
-  title: string;
-  shortTitle: string;
-  eyebrow: string;
-  description: string;
-  emptyTitle: string;
-  emptyDescription: string;
-  dueCount: number;
-  startLabel: string;
-  fallbackLabel: string;
-  countLabel?: string;
-  clearActionLabel?: string;
-  emptyStatusLabel?: string;
-  pendingSyncCount?: number;
-  uploadFailedCount?: number;
-  icon: typeof Brain;
-  onStart: () => void;
-  onRetrySync?: () => void;
-  starting?: boolean;
-};
-
-const EMPTY_DATA: ReviewHubData = {
-  sentence: { dueCount: 0, items: [] },
-  reading: { dueCount: 0, totalCount: 0, items: [] },
-  podcast: {
-    dueCount: 0,
-    newCount: 0,
-    pendingSyncCount: 0,
-    uploadFailedCount: 0,
-    items: [],
-  },
-};
-
-const REVIEW_COVER_ASPECT_RATIO = 2 / 3;
-const REVIEW_COVER_WIDTH = 220;
-
-const reviewCoverBadgeTextClass =
-  "text-[10px] font-semibold uppercase tracking-wide text-text-primary";
-
-const metadataObject = (item?: ReviewHubMediaItem | null) =>
-  item?.metadata || item?.metadata_json || null;
-
-const metadataString = (
-  item: ReviewHubMediaItem | null | undefined,
-  key: string,
-) => {
-  const metadata = metadataObject(item);
-  const value = metadata?.[key];
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-};
-
-const contentCoverUrl = (item?: ReviewHubMediaItem | null) => {
-  const metadata = metadataObject(item);
-  return resolveSourceLargeCoverUrl({
-    cover:
-      item?.cover ||
-      (metadata && typeof metadata.cover === "object"
-        ? (metadata.cover as ReviewHubMediaItem["cover"])
-        : null),
-    image_url:
-      item?.cover?.image_url ||
-      (typeof metadata?.image_url === "string" ? metadata.image_url : null),
-    thumbnail_url:
-      item?.thumbnail_url ||
-      (typeof metadata?.thumbnail_url === "string"
-        ? metadata.thumbnail_url
-        : null),
-    cover_url:
-      item?.cover_url ||
-      (typeof metadata?.cover_url === "string" ? metadata.cover_url : null),
-  });
-};
-
-const sentenceCoverUrl = (item?: SentencePreviewItem | null) =>
-  item ? resolveSourceLargeCoverUrl(item) : undefined;
-
-const sentencePreviewTitle = (
-  item: SentencePreviewItem | null | undefined,
-  fallback: string,
-) => {
-  const text = item?.sentence_text?.trim();
-  return text || fallback;
-};
-
-const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
-  sentence: data.sentence.dueCount,
-  reading: data.reading.dueCount,
-  podcast:
-    data.podcast.dueCount +
-    data.podcast.newCount +
-    data.podcast.pendingSyncCount +
-    data.podcast.uploadFailedCount,
 });
 
-export default function ReviewHubScreen() {
-  const { nativeWindFallbacks, colors } = useMobileTheme();
-  const { direction, formatMessage, formatter, t, locale } = useI18n();
-  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
-  const router = useRouter();
-  const { tab } = useLocalSearchParams<{ tab?: string }>();
-  const insets = useSafeAreaInsets();
-  const podcastScopeKey = useActiveMobilePersistenceScopeKey();
-  const lastReviewMode = useSettingsStore((state) => state.lastReviewMode);
-  const setLastReviewMode = useSettingsStore(
-    (state) => state.setLastReviewMode,
-  );
-  const [focused, setFocused] = useState(true);
-  const focusedRef = useRef(true);
-  const { data: preview, actions: reviewActions } = useReviewHubReadModel({
-    cache: getMobileClientCache(),
-    request: authFetch,
-    locale,
-    active: focused,
-  });
-  const data = useMemo<ReviewHubData>(
-    () => ({
-      sentence: preview.sentence ?? EMPTY_DATA.sentence,
-      reading: preview.reading ?? EMPTY_DATA.reading,
-      podcast: preview.podcast
-        ? {
-            ...preview.podcast,
-            pendingSyncCount: preview.sync?.pendingSyncCount ?? 0,
-            uploadFailedCount: preview.sync?.uploadFailedCount ?? 0,
-          }
-        : EMPTY_DATA.podcast,
-    }),
-    [preview.sentence, preview.reading, preview.podcast, preview.sync],
-  );
-  const loading = preview.loading;
-  const ready = {
-    sentence: Boolean(preview.sentence),
-    reading: Boolean(preview.reading),
-    podcast: Boolean(
-      preview.podcast &&
-      (preview.podcast.dueCount > 0 ||
-        preview.podcast.newCount > 0 ||
-        preview.sync),
-    ),
-  };
-  const error =
-    !preview.hasData && !loading && preview.error
-      ? describeMessage("learning:reviewHub.mobileUnavailableMessage")
-      : null;
-  const loadData = reviewActions.retry;
-  const manualRefresh = useManualRefresh(
-    loadData,
-    `${preview.scope}:${focused}`,
-    () => {
-      if (focusedRef.current)
-        showRefreshNotice(
-          describeMessage(
-            preview.hasData
-              ? "learning:reviewHub.podcast.partialWarning"
-              : "learning:reviewHub.mobileUnavailableMessage",
-          ),
-        );
-    },
-  );
-  const resolveLaunch = reviewActions.resolveLaunch;
-  const launchRef = useRef<AbortController | null>(null);
-  const [starting, setStarting] = useState<ReviewModeId | null>(null);
-  useEffect(() => {
-    setStarting(null);
-    return () => {
-      launchRef.current?.abort();
-      launchRef.current = null;
-    };
-  }, [preview.scope]);
-  useEffect(() => {
-    if (preview.error)
-      reportMobileActionFailure(preview.error, {
-        operation: "review_hub.queues.load",
-        severity: "warning",
-      });
-  }, [preview.error]);
-  const [panelWidth, setPanelWidth] = useState(0);
-  const {
-    selectedMode,
-    selectMode: selectModeWithMotion,
-    gesture: modePanGesture,
-    animatedStyle: modeTransitionStyle,
-    position: modePosition,
-  } = useReviewModePager(panelWidth, direction === "rtl");
-  useEffect(() => {
-    setStarting(null);
-    return () => {
-      launchRef.current?.abort();
-      launchRef.current = null;
-    };
-  }, [selectedMode]);
-  const appliedUrlModeRef = useRef<ReviewModeId | null>(null);
-
-  const urlMode = normalizeReviewTab(tab);
-
-  useEffect(() => {
-    trackScreenView("review_hub");
-  }, []);
-
-  const initialFocus = useRef(true);
-  useFocusEffect(
-    useCallback(() => {
-      focusedRef.current = true;
-      setFocused(true);
-      if (initialFocus.current) initialFocus.current = false;
-      else void loadData();
-      if (podcastScopeKey) {
-        void flushPendingPodcastClipUploads(podcastScopeKey).catch(
-          (failure) => {
-            reportMobileActionFailure(failure, {
-              operation: "podcast.review_clips.sync",
-              severity: "warning",
-            });
-          },
-        );
-      }
-      return () => {
-        focusedRef.current = false;
-        setFocused(false);
-        launchRef.current?.abort();
-      };
-    }, [loadData, podcastScopeKey]),
-  );
-
-  // Active mode priority: URL tab, then the current selection, then the
-  // recently used mode, then the first mode with due content. URL tabs are
-  // applied when they first arrive; manual mode changes should not be pulled
-  // back by the same stale query param after lastReviewMode updates.
-  useEffect(() => {
-    if (urlMode && appliedUrlModeRef.current !== urlMode) {
-      appliedUrlModeRef.current = urlMode;
-      selectModeWithMotion(urlMode, false);
-    } else if (!selectedMode) {
-      selectModeWithMotion(
-        selectReviewMode(toDueCounts(data), null, lastReviewMode),
-        false,
-      );
-    }
-  }, [urlMode, data, lastReviewMode, selectedMode, selectModeWithMotion]);
-
-  // Remember the active mode so re-entering the hub restores it.
-  useEffect(() => {
-    if (selectedMode) {
-      setLastReviewMode(selectedMode);
-    }
-  }, [selectedMode, setLastReviewMode]);
-
-  const openSentenceReview = useCallback(() => {
-    router.push(mobileRoutes.reviewQueue() as never);
-  }, [router]);
-
-  const startFromLiveQueue = useCallback(
-    async (mode: "reading" | "podcast") => {
-      if (launchRef.current) return;
-      const controller = new AbortController();
-      launchRef.current = controller;
-      setStarting(mode);
-      try {
-        const launch = await resolveLaunch(mode, controller.signal);
-        if (controller.signal.aborted) return;
-        if (launch.kind === "reading") {
-          const query = new URLSearchParams({
-            review_item_id: String(launch.itemId),
-            review_mode: "content_review",
-          });
-          router.push(
-            `/reading/${encodeURIComponent(launch.unitSourceId)}?${query}` as never,
-          );
-        } else if (launch.kind === "podcast")
-          router.push(mobileRoutes.podcastClipReview(launch.queue) as never);
-        else void loadData();
-      } catch (failure) {
-        if (
-          !controller.signal.aborted &&
-          !(failure instanceof CacheReadError && failure.code === "obsolete")
-        ) {
-          reportMobileActionFailure(failure, {
-            operation: "review_hub.start",
-            severity: "warning",
-          });
-          showNativeNotice({
-            message: describeMessage(
-              "learning:reviewHub.mobileUnavailableMessage",
-            ),
-            tone: "info",
-            dedupeKey: "review-hub-start-failed",
-          });
-        }
-      } finally {
-        if (launchRef.current === controller) {
-          launchRef.current = null;
-          if (!controller.signal.aborted) setStarting(null);
-        }
-      }
-    },
-    [resolveLaunch, loadData, router],
-  );
-
-  const openReadingReview = useCallback(() => {
-    // A count-only preview can advertise due work without carrying its material.
-    // Only the live queue selects a session; missing cover metadata is not a
-    // command to send Continue back to the ordinary chapter list.
-    if (data.reading.dueCount > 0) void startFromLiveQueue("reading");
-    else router.push(mobileRoutes.readingIndex() as never);
-  }, [data.reading.dueCount, router, startFromLiveQueue]);
-
-  const openPodcastReview = useCallback(() => {
-    void startFromLiveQueue("podcast");
-  }, [startFromLiveQueue]);
-
-  const retryPodcastClipSync = useCallback(() => {
-    if (!podcastScopeKey) return;
-    const isCurrent = authService.captureRuntimeGuard();
-    const cache = getMobileClientCache();
-    const admission = cache.getAdmission();
-    void flushPendingPodcastClipUploads(podcastScopeKey)
-      .then(() => {
-        if (
-          isCurrent() &&
-          cache.getAdmission() === admission &&
-          focusedRef.current
-        )
-          return loadData();
-      })
-      .catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "podcast.review_clips.sync_retry",
-        });
-        if (
-          isCurrent() &&
-          cache.getAdmission() === admission &&
-          focusedRef.current
-        )
-          showNativeNotice({
-            message: describeMessage("learning:reviewHub.podcast.syncFailed"),
-            tone: "info",
-            dedupeKey: "review-hub-sync-failed",
-          });
-      });
-  }, [loadData, podcastScopeKey]);
-
-  const modeCards = useMemo<ReviewModeCardData[]>(() => {
-    const cards: ReviewModeCardData[] = [
-      {
-        id: "sentence",
-        title: t("learning:reviewHub.modes.sentence.title"),
-        shortTitle: t("learning:reviewHub.modes.sentence.short"),
-        eyebrow: t("learning:reviewHub.modes.sentence.eyebrow"),
-        description: t("learning:reviewHub.modes.sentence.description"),
-        emptyTitle: t("learning:reviewHub.modes.sentence.emptyTitle"),
-        emptyDescription: t(
-          "learning:reviewHub.modes.sentence.emptyDescription",
-        ),
-        dueCount: data.sentence.dueCount,
-        startLabel: t("learning:reviewHub.modes.sentence.start"),
-        fallbackLabel: t("learning:reviewHub.modes.sentence.fallback"),
-        icon: Brain,
-        onStart: openSentenceReview,
-      },
-      {
-        id: "reading",
-        title: t("learning:reviewHub.modes.reading.title"),
-        shortTitle: t("learning:reviewHub.modes.reading.short"),
-        eyebrow: t("learning:reviewHub.modes.reading.eyebrow"),
-        description: t("learning:reviewHub.modes.reading.description"),
-        emptyTitle: t("learning:reviewHub.modes.reading.emptyTitle"),
-        emptyDescription: t(
-          "learning:reviewHub.modes.reading.emptyDescription",
-        ),
-        dueCount: data.reading.dueCount,
-        startLabel: t("learning:reviewHub.modes.reading.start"),
-        fallbackLabel: t("learning:reviewHub.modes.reading.fallback"),
-        clearActionLabel: t("learning:reviewHub.openLibrary"),
-        icon: BookOpen,
-        onStart: openReadingReview,
-        starting: starting === "reading",
-      },
-      {
-        id: "podcast",
-        title: t("learning:reviewHub.modes.podcast.title"),
-        shortTitle: t("learning:reviewHub.modes.podcast.short"),
-        eyebrow: t("learning:reviewHub.modes.podcast.eyebrow"),
-        description: t("learning:reviewHub.modes.podcast.mobileDescription"),
-        emptyTitle: t("learning:reviewHub.modes.podcast.emptyTitle"),
-        emptyDescription:
-          data.podcast.pendingSyncCount > 0
-            ? t("learning:reviewHub.podcast.waitingToSync", {
-                count: data.podcast.pendingSyncCount,
-                formattedCount: formatter.formatNumber(
-                  data.podcast.pendingSyncCount,
-                ),
-              })
-            : data.podcast.uploadFailedCount > 0
-              ? t("learning:reviewHub.podcast.needsSync", {
-                  count: data.podcast.uploadFailedCount,
-                  formattedCount: formatter.formatNumber(
-                    data.podcast.uploadFailedCount,
-                  ),
-                })
-              : t("learning:reviewHub.modes.podcast.mobileEmptyDescription"),
-        dueCount: data.podcast.dueCount + data.podcast.newCount,
-        countLabel: t("learning:reviewHub.dueNew", {
-          due: formatter.formatNumber(data.podcast.dueCount),
-          newCount: formatter.formatNumber(data.podcast.newCount),
-        }),
-        startLabel: t(
-          data.podcast.dueCount > 0
-            ? "learning:reviewHub.podcast.reviewDue"
-            : "learning:reviewHub.podcast.learnNew",
-        ),
-        fallbackLabel: t("learning:reviewHub.modes.podcast.fallback"),
-        clearActionLabel: t("learning:reviewHub.openPodcasts"),
-        emptyStatusLabel:
-          data.podcast.pendingSyncCount > 0
-            ? t("learning:reviewHub.podcast.waiting")
-            : data.podcast.uploadFailedCount > 0
-              ? t("learning:reviewHub.podcast.syncNeeded")
-              : t("learning:reviewHub.clear"),
-        pendingSyncCount: data.podcast.pendingSyncCount,
-        uploadFailedCount: data.podcast.uploadFailedCount,
-        icon: Headphones,
-        onStart: openPodcastReview,
-        starting: starting === "podcast",
-        onRetrySync:
-          data.podcast.pendingSyncCount > 0 ||
-          data.podcast.uploadFailedCount > 0
-            ? retryPodcastClipSync
-            : undefined,
-      },
-    ];
-    return cards.map((card) =>
-      ready[card.id] ? card : { ...card, countLabel: "—" },
-    );
-  }, [
-    data,
-    formatter,
-    openPodcastReview,
-    openReadingReview,
-    openSentenceReview,
-    retryPodcastClipSync,
-    starting,
-    ready.sentence,
-    ready.reading,
-    ready.podcast,
-    t,
-  ]);
-
-  const totalVisibleReviewState =
-    modeCards.reduce((sum, mode) => sum + mode.dueCount, 0) +
-    data.podcast.pendingSyncCount +
-    data.podcast.uploadFailedCount;
-  const activeMode = modeCards.find((mode) => mode.id === selectedMode) || null;
-  const scrollBottomPadding = Math.max(insets.bottom + 112, 128);
-
-  return (
-    <MobileTabScreen testID="review-hub-screen">
-      <ReviewModeNavigator
-        modes={modeCards}
-        activeMode={selectedMode}
-        position={modePosition}
-        onSelect={selectModeWithMotion}
-      />
-      <ScrollView
-        testID="review-hub-scroll"
-        className="flex-1"
-        refreshControl={
-          <RefreshControl
-            refreshing={manualRefresh.refreshing}
-            onRefresh={() => void manualRefresh.refresh()}
-          />
-        }
-        contentContainerStyle={[
-          themedReviewHubStyles.scrollContent,
-          themedReviewHubStyles.contentMaxWidth,
-          { paddingBottom: scrollBottomPadding },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {error ? (
-          <ReviewHubFeedbackNotice
-            message={error}
-            tone="error"
-            onRetry={() => void manualRefresh.refresh()}
-          />
-        ) : null}
-
-        {loading ? (
-          <ReviewHubLoadingState />
-        ) : !error && totalVisibleReviewState === 0 && preview.complete ? (
-          <ReviewWorkspaceEmpty />
-        ) : !error && activeMode ? (
-          <GestureDetector gesture={modePanGesture}>
-            <View
-              testID="review-mode-pager"
-              onLayout={(event) =>
-                setPanelWidth(event.nativeEvent.layout.width)
-              }
-              style={themedReviewHubStyles.modePagerViewport}
-            >
-              <Animated.View
-                testID="review-mode-strip"
-                collapsable={false}
-                style={[
-                  themedReviewHubStyles.modePagerStrip,
-                  panelWidth > 0
-                    ? { width: panelWidth * modeCards.length }
-                    : undefined,
-                  modeTransitionStyle,
-                ]}
-              >
-                {modeCards.map((mode) => (
-                  <View
-                    key={mode.id}
-                    testID={`review-mode-pane-${mode.id}`}
-                    collapsable={false}
-                    accessibilityElementsHidden={mode.id !== selectedMode}
-                    importantForAccessibility={
-                      mode.id === selectedMode ? "auto" : "no-hide-descendants"
-                    }
-                    pointerEvents={mode.id === selectedMode ? "auto" : "none"}
-                    style={[
-                      themedReviewHubStyles.modePagerPane,
-                      panelWidth > 0 ? { width: panelWidth } : undefined,
-                    ]}
-                  >
-                    {ready[mode.id] ? (
-                      <ReviewModeCard
-                        mode={mode}
-                        sentenceItem={data.sentence.items[0]}
-                        contentItem={
-                          mode.id === "reading"
-                            ? data.reading.items[0]
-                            : mode.id === "podcast"
-                              ? data.podcast.items[0]
-                              : undefined
-                        }
-                      />
-                    ) : preview.errors[mode.id] ? (
-                      <ReviewHubFeedbackNotice
-                        message={describeMessage(
-                          "learning:reviewHub.mobileUnavailableMessage",
-                        )}
-                        tone="error"
-                        onRetry={() => void manualRefresh.refresh()}
-                      />
-                    ) : (
-                      <ReviewHubLoadingState inPager />
-                    )}
-                  </View>
-                ))}
-              </Animated.View>
-            </View>
-          </GestureDetector>
-        ) : !error && !preview.complete ? (
-          // All-zero saved queues deliberately select no mode. An unavailable
-          // live inventory must show feedback, not a blank hub or false clear.
-          preview.error ? (
-            <ReviewHubFeedbackNotice
-              message={describeMessage(
-                "learning:reviewHub.podcast.partialWarning",
-              )}
-              tone="warning"
-              onRetry={() => void manualRefresh.refresh()}
-            />
-          ) : (
-            <ReviewHubLoadingState />
-          )
-        ) : null}
-      </ScrollView>
-    </MobileTabScreen>
-  );
-}
-
-function ReviewModeNavigator({
-  modes,
-  activeMode,
-  position,
-  onSelect,
+function UnitEntries({
+  unit,
+  scope,
+  density,
+  onOpen,
 }: {
-  modes: ReviewModeCardData[];
-  activeMode: ReviewModeId | null;
-  position: SharedValue<number>;
-  onSelect: (mode: ReviewModeId) => void;
+  unit: ReviewWorkspaceUnit;
+  scope: ReviewWorkspaceScope;
+  density: string;
+  onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const { direction, formatter, t } = useI18n();
-  const styles = useThemedStyles(reviewHubStyles);
-  const rtl = direction === "rtl";
-  const count = modes.length;
-  const physicalModes = rtl ? [...modes].reverse() : modes;
-  const physicalPosition = useDerivedValue(() =>
-    rtl ? count - 1 - position.value : position.value,
-  );
-  const scrollOffset = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollOffset.value = event.contentOffset.x;
+  const entries = useReviewBrowseReadModel({
+    cache: getMobileClientCache(),
+    view: "entries",
+    scope: { ...scope, unit_id: unit.id },
   });
-  const [tabLayouts, setTabLayouts] = useState<
-    Record<string, { x: number; width: number }>
-  >({});
-  const layouts = physicalModes.map((mode) => tabLayouts[mode.id]);
   return (
-    <View accessibilityRole="tablist" style={styles.modeTabBar}>
-      <Animated.ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.modeTabScroll}
-        contentContainerStyle={styles.modeTabStrip}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        testID="review-tab-strip"
-      >
-        {physicalModes.map((mode, index) => (
-          <MobileTopTabButton
-            key={mode.id}
-            tab={{
-              key: mode.id,
-              label: mode.shortTitle,
-              Icon: mode.icon,
-              accessibilityHint:
-                mode.countLabel ||
-                t("learning:reviewHub.due", {
-                  count: mode.dueCount,
-                  formattedCount: formatter.formatNumber(mode.dueCount),
-                }),
+    <View
+      style={{
+        borderTopWidth: 1,
+        borderColor: colors.border.default,
+        paddingHorizontal: 12,
+      }}
+    >
+      {entries.data.items.map((entry) => (
+        <Pressable
+          key={entry.id}
+          onPress={() => onOpen(unit, entry)}
+          style={{
+            paddingVertical: 12,
+            borderBottomWidth: 0.5,
+            borderColor: colors.border.default,
+          }}
+        >
+          <Text
+            style={{
+              color: colors.text.primary,
+              fontSize: 14,
+              fontWeight: "500",
             }}
-            index={index}
-            position={activeMode ? physicalPosition : undefined}
-            selected={mode.id === activeMode}
-            rtl={rtl}
-            testIDPrefix="review"
-            onPress={() => onSelect(mode.id)}
-            onLayout={({ nativeEvent: { layout } }) =>
-              setTabLayouts((previous) => {
-                const old = previous[mode.id];
-                return old?.x === layout.x && old.width === layout.width
-                  ? previous
-                  : {
-                      ...previous,
-                      [mode.id]: { x: layout.x, width: layout.width },
-                    };
-              })
-            }
-          />
-        ))}
-      </Animated.ScrollView>
-      {activeMode && layouts.every(Boolean) ? (
-        <MobileTopTabIndicator
-          layouts={layouts}
-          position={physicalPosition}
-          scrollOffset={scrollOffset}
-          color={colors.action.primaryBg}
-          testID="review-tab-indicator"
-        />
+          >
+            {entry.text}
+          </Text>
+          {density === "context" && entry.text !== entry.context ? (
+            <Text
+              numberOfLines={2}
+              style={{
+                color: colors.text.secondary,
+                fontSize: 12,
+                lineHeight: 20,
+                marginTop: 4,
+              }}
+            >
+              {entry.context}
+            </Text>
+          ) : null}
+        </Pressable>
+      ))}
+      {entries.data.hasMore ? (
+        <Pressable onPress={entries.actions.loadMore} style={{ padding: 12 }}>
+          <Text style={{ color: colors.text.muted }}>
+            {t("learning:reviewWorkspace.loadMore")}
+          </Text>
+        </Pressable>
       ) : null}
     </View>
   );
 }
 
-export function ReviewWorkspaceEmpty() {
-  const { colors, nativeWindFallbacks } = useMobileTheme();
-  const { t } = useI18n();
+export default function ReviewHubScreen() {
+  const admission = useCacheAdmission(getMobileClientCache());
   return (
-    <View className="mt-3 items-center gap-4 py-3">
-      <ReviewCoverStage
-        mode="sentence"
-        title={t("learning:reviewHub.noItems")}
-        subtitle={t("learning:reviewHub.allCaughtUp")}
-        statusLabel={t("learning:reviewHub.clear")}
-      />
-      <View className="w-full max-w-[560px] items-center">
-        <View
-          className="flex-row items-center self-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <CheckCircle2 size={14} color={colors.text.secondary} />
-          <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-            {t("learning:reviewHub.allCaughtUp")}
-          </Text>
-        </View>
-        <Text className="mt-4 text-center text-3xl font-bold tracking-tight text-text-primary">
-          {t("learning:reviewHub.noItems")}
-        </Text>
-        <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
-          {t("learning:reviewHub.allDoneDescription")}
-        </Text>
-        <View
-          className="mt-5 rounded-full border border-border-default bg-surface-card px-4 py-2"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-sm font-bold text-text-primary">
-            {t("learning:reviewHub.statusClear")}
-          </Text>
-        </View>
-      </View>
-    </View>
+    <FocusedScreenContent
+      key={JSON.stringify([admission.scope, admission.epoch])}
+    >
+      <ScopedReviewHubScreen />
+    </FocusedScreenContent>
   );
 }
-
-function ReviewCoverStage({
-  mode,
-  title,
-  subtitle,
-  captionLabel,
-  imageUrl,
-  statusLabel,
-}: {
-  mode: ReviewModeId;
-  title: string;
-  subtitle: string;
-  captionLabel?: string;
-  imageUrl?: string;
-  statusLabel: string;
-}) {
-  const { nativeWindFallbacks } = useMobileTheme();
+function ScopedReviewHubScreen() {
+  const focused = useIsFocused();
+  const router = useRouter();
+  const params = useLocalSearchParams();
   const { t } = useI18n();
-  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
-  // The scoped media cache admits saved files independently of online token
-  // refresh and authenticates its own network requests. Do not hide that owner
-  // behind a second token-readiness gate or include tokens in its source identity.
-  const imageSource = imageUrl ? { uri: imageUrl } : undefined;
-  // Decode changes only the image inside the reserved frame, never the card's
-  // height. Contain preserves book artwork without moving the actions below it.
-  const [captionExpanded, setCaptionExpanded] = useState(false);
-
-  const eyebrow = t(
-    mode === "sentence"
-      ? "learning:reviewHub.modes.sentence.eyebrow"
-      : mode === "reading"
-        ? "learning:reviewHub.modes.reading.eyebrow"
-        : "learning:reviewHub.modes.podcast.eyebrow",
+  const { colors } = useMobileTheme();
+  const cache = getMobileClientCache();
+  const [value, setValue] = useState<ReviewBrowseLocation>(() =>
+    parseReviewBrowseLocation(params),
   );
-
+  const [query, setQuery] = useState(value.query);
+  const [searching, setSearching] = useState(false);
+  const [chooser, setChooser] = useState(false);
+  const [chosenSource, setChosenSource] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const browseState = useRef({ value, expanded });
+  browseState.current = { value, expanded };
+  const closeChooser = useCallback(() => setChooser(false), []);
+  const list = useRef<FlatList<ReviewWorkspaceUnit>>(null);
+  const viewport = useRef<View>(null);
+  const checkpoint = useReviewBrowseCheckpoint(cache, value);
+  const restored = useRef<string | null>(null);
+  const offset = useRef(0);
+  const anchor = useRef<string | undefined>(undefined);
+  const visibleCards = useRef(new Map<string, View>());
+  const densityAnchor = useRef<{
+    id: string;
+    index: number;
+    y: number;
+    scope: string;
+  } | null>(null);
+  const unitIds = useRef<string[]>([]);
+  // A compact list may clamp at its end. Keep the requested content anchor
+  // across toggles until an actual drag establishes a new reading position.
+  const retainedDensityAnchor = useRef<typeof densityAnchor.current>(null);
+  const alignDensityAnchor = useCallback(() => {
+    const pending = densityAnchor.current;
+    if (!pending || pending.scope !== checkpoint.identity) return;
+    viewport.current?.measureInWindow((_x, top) => {
+      if (densityAnchor.current !== pending) return;
+      const index = unitIds.current.indexOf(pending.id);
+      if (index < 0) return;
+      densityAnchor.current = null;
+      list.current?.scrollToIndex({
+        index,
+        viewPosition: 0,
+        viewOffset: pending.y - top,
+        animated: false,
+      });
+    });
+  }, [checkpoint.identity]);
+  // Native content-size notification follows the cell measurements. Align once
+  // from FlatList's updated metrics; competing native offset compensation can
+  // otherwise apply the density delta a second time.
+  const densityFrame = useRef<ReturnType<typeof requestAnimationFrame> | null>(
+    null,
+  );
+  const scheduleDensityAlignment = useCallback(() => {
+    if (!densityAnchor.current) return;
+    if (densityFrame.current !== null)
+      cancelAnimationFrame(densityFrame.current);
+    densityFrame.current = requestAnimationFrame(alignDensityAnchor);
+  }, [alignDensityAnchor]);
+  useEffect(
+    () => () => {
+      if (densityFrame.current !== null)
+        cancelAnimationFrame(densityFrame.current);
+    },
+    [],
+  );
+  const changeDensity = (density: ReviewBrowseLocation["density"]) => {
+    if (density === value.density) return;
+    if (retainedDensityAnchor.current?.scope === checkpoint.identity) {
+      densityAnchor.current = retainedDensityAnchor.current;
+      setValue((previous) => ({ ...previous, density }));
+      return;
+    }
+    const id = anchor.current;
+    const node = id ? visibleCards.current.get(id) : undefined;
+    if (!node || !id) {
+      setValue((previous) => ({ ...previous, density }));
+      return;
+    }
+    const current = authService.captureLocalAdmissionGuard();
+    node.measureInWindow((_x, y) => {
+      if (!current()) return;
+      densityAnchor.current = {
+        id,
+        index: unitIds.current.indexOf(id),
+        y,
+        scope: checkpoint.identity,
+      };
+      retainedDensityAnchor.current = densityAnchor.current;
+      setValue((previous) => ({ ...previous, density }));
+    });
+  };
+  const viewability = useRef({ viewAreaCoveragePercentThreshold: 10 });
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: { item: ReviewWorkspaceUnit }[] }) => {
+      anchor.current = viewableItems[0]?.item.id;
+    },
+  ).current;
+  const saveBrowse = useCallback(() => {
+    if (restored.current !== checkpoint.identity) return;
+    void checkpoint
+      .save({
+        scroll: offset.current,
+        sidebar: 0,
+        expanded: browseState.current.expanded,
+        anchor: anchor.current,
+      })
+      .catch(() => undefined);
+  }, [checkpoint.identity, checkpoint.save]);
+  const routeValue = JSON.stringify(parseReviewBrowseLocation(params));
+  const lastRoute = useRef(routeValue);
+  useEffect(() => {
+    if (lastRoute.current !== routeValue) {
+      lastRoute.current = routeValue;
+      const next = parseReviewBrowseLocation(params);
+      setValue(next);
+      setQuery(next.query);
+    }
+  }, [routeValue]);
+  const scope = useMemo(
+    () => ({
+      category: value.category,
+      source_id: value.source,
+      query: value.query,
+    }),
+    [value.category, value.source, value.query],
+  );
+  const sources = useReviewBrowseReadModel({
+    cache,
+    view: "sources",
+    scope: { category: value.category },
+    active: focused && !preview,
+  });
+  const units = useReviewBrowseReadModel({
+    cache,
+    view: "units",
+    scope,
+    active: focused && !preview,
+  });
+  unitIds.current = units.data.items.map((item) => item.id);
+  useEffect(() => {
+    if (!checkpoint.loaded || restored.current === checkpoint.identity) return;
+    const saved = checkpoint.value;
+    if (!saved) {
+      restored.current = checkpoint.identity;
+      return;
+    }
+    if (
+      saved.anchor &&
+      !units.data.items.some((item) => item.id === saved.anchor) &&
+      units.data.hasMore
+    ) {
+      units.actions.loadMore();
+      return;
+    }
+    if (units.data.isLoading || units.data.isRefreshing) return;
+    setExpanded(saved.expanded);
+    offset.current = saved.scroll;
+    const frame = requestAnimationFrame(() => {
+      list.current?.scrollToOffset({ offset: saved.scroll, animated: false });
+      restored.current = checkpoint.identity;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    checkpoint.loaded,
+    checkpoint.identity,
+    checkpoint.value,
+    units.data.items,
+    units.data.hasMore,
+    units.data.isLoading,
+    units.data.isRefreshing,
+    units.actions.loadMore,
+  ]);
+  const singleSource =
+    sources.data.totalCount === 1 && Boolean(sources.data.version);
+  const activity = useMemo(
+    () => ({
+      contribution: {
+        id: "mobile:review-hub",
+        platform: "mobile" as const,
+        domain: "review",
+        activity: "choosing_review",
+        priority: 40,
+        updatedAt: new Date().toISOString(),
+        title: t("learning:reviewHub.activityTitle"),
+        state: {
+          type: "generic" as const,
+          kind: "browse",
+          data: { category: value.category, loading: units.data.isLoading },
+        },
+      },
+      role: "primary" as const,
+      attention: "focused" as const,
+      signature: `${value.category}:${units.data.isLoading}`,
+    }),
+    [value.category, units.data.isLoading, t],
+  );
+  useFocusedActivitySource("mobile:review-hub", activity);
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setValue((previous) => ({ ...previous, query })),
+      180,
+    );
+    return () => clearTimeout(timer);
+  }, [query]);
+  const choose = useCallback((source?: string, title?: string) => {
+    setChosenSource(source && title ? { id: source, title } : null);
+    setValue((previous) => ({ ...previous, source, view: "chapters" }));
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, []);
+  const onExpand = useCallback(
+    (id: string) =>
+      setExpanded((ids) =>
+        ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id],
+      ),
+    [],
+  );
+  const onSource = useCallback(
+    (source: string) =>
+      setValue((previous) => ({ ...previous, source, view: "book" })),
+    [],
+  );
+  const open = useCallback(
+    (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
+      const location = browseState.current.value;
+      saveBrowse();
+      Keyboard.dismiss();
+      setSearching(false);
+      if (location.category === "podcast")
+        router.push(
+          mobileRoutes.podcastEpisodeReview(unit.episode_id!, {
+            clip: entry?.task.item_id,
+            query: location.query,
+            returnTo: reviewBrowseHref(location),
+          }) as never,
+        );
+      else
+        router.push(
+          mobileRoutes.readingChapter(
+            unit.id,
+            reviewChapterParams(
+              {
+                category: location.category,
+                source_id: location.source,
+                query: location.query,
+                unit_id: unit.id,
+              },
+              unit.id,
+              entry?.task,
+              entry?.id,
+              reviewBrowseHref(location),
+            ),
+          ) as never,
+        );
+    },
+    [router, saveBrowse],
+  );
+  const review = async () => {
+    if (busy) return;
+    setBusy(true);
+    const current = authService.captureLocalAdmissionGuard();
+    try {
+      const task = await resolveReviewWorkspaceTask(cache, scope);
+      if (!current() || !task) return;
+      saveBrowse();
+      if (task.kind === "podcast_clip")
+        router.push(
+          mobileRoutes.podcastEpisodeReview(
+            Number(task.unit_id.replace("episode:", "")),
+            reviewPodcastParams(Number(task.unit_id.slice(8)), {
+              clipId: task.item_id,
+              query: value.query,
+              scope,
+              returnTo: reviewBrowseHref(value),
+            }),
+          ) as never,
+        );
+      else
+        router.push(
+          mobileRoutes.readingChapter(
+            task.unit_id,
+            reviewChapterParams(
+              scope,
+              task.unit_id,
+              task,
+              undefined,
+              reviewBrowseHref(value),
+            ),
+          ) as never,
+        );
+    } catch (error) {
+      reportMobileActionFailure(error, { operation: "review.workspace.start" });
+      showNativeNotice({
+        message: describeMessage("learning:reviewHub.unavailableMessage"),
+        tone: "warning",
+      });
+    } finally {
+      if (current()) setBusy(false);
+    }
+  };
   return (
-    <View
-      testID={`review-cover-stage-${mode}`}
-      accessibilityLabel={t("learning:reviewHub.coverA11y")}
-      className="relative items-center justify-center"
-      style={themedReviewHubStyles.coverStage}
-    >
+    <MobileTabScreen testID="review-workspace">
       <View
-        testID={`review-cover-visual-frame-${mode}`}
-        style={[
-          themedReviewHubStyles.coverVisualFrame,
-          themedReviewHubStyles.coverVisualFill,
-        ]}
+        style={{
+          flexDirection: "row",
+          gap: 24,
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          borderBottomWidth: 0.5,
+          borderColor: colors.border.default,
+        }}
       >
-        {imageSource ? (
-          <Image
-            source={imageSource}
-            style={themedReviewHubStyles.coverImage}
-            contentFit={mode === "podcast" ? "cover" : "contain"}
+        {(["reading", "podcast"] as const).map((category) => (
+          <Pressable
+            key={category}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: value.category === category }}
+            onPress={() => {
+              setValue((previous) => ({
+                ...previous,
+                category,
+                source: undefined,
+                query: "",
+                view: "chapters",
+              }));
+              setQuery("");
+              setExpanded([]);
+            }}
+            style={{
+              flexDirection: "row",
+              gap: 6,
+              alignItems: "center",
+              paddingBottom: 12,
+              borderBottomWidth: 2,
+              borderColor:
+                value.category === category
+                  ? colors.action.primaryBg
+                  : "transparent",
+            }}
+          >
+            {category === "reading" ? (
+              <BookOpen size={16} color={colors.text.primary} />
+            ) : (
+              <Headphones size={16} color={colors.text.primary} />
+            )}
+            <Text
+              style={{
+                fontSize: 14,
+                color:
+                  value.category === category
+                    ? colors.text.primary
+                    : colors.text.muted,
+                fontWeight: "600",
+              }}
+            >
+              {t(`learning:reviewWorkspace.${category}`)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          marginHorizontal: 16,
+          marginVertical: 14,
+          height: 32,
+        }}
+      >
+        <Pressable
+          hitSlop={6}
+          accessibilityLabel={t("learning:reviewWorkspace.search")}
+          onPress={() => setSearching(true)}
+          style={{
+            width: 28,
+            height: 32,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Search
+            size={17}
+            color={
+              value.query ? colors.action.primaryBg : colors.text.secondary
+            }
+          />
+        </Pressable>
+        {searching ? (
+          <TextInput
+            autoFocus
+            value={query}
+            onChangeText={setQuery}
+            onBlur={() => setSearching(false)}
+            onSubmitEditing={() => {
+              Keyboard.dismiss();
+              setSearching(false);
+            }}
+            returnKeyType="search"
+            placeholder={t("learning:reviewWorkspace.search")}
+            placeholderTextColor={colors.text.muted}
+            maxLength={200}
+            style={{
+              flex: 1,
+              height: 32,
+              paddingVertical: 0,
+              fontSize: 13,
+              color: colors.text.primary,
+            }}
           />
         ) : (
-          <View className="absolute inset-0 items-center justify-center bg-surface-canvas px-8">
-            <Text
-              className="text-center font-serif text-2xl font-bold leading-8 text-text-primary"
-              numberOfLines={4}
-            >
-              {title}
-            </Text>
-            <Text
-              className="mt-3 text-center text-[10px] font-bold uppercase tracking-widest text-text-secondary"
-              numberOfLines={2}
-            >
-              {subtitle}
-            </Text>
-          </View>
+          <View style={{ flex: 1 }} />
         )}
-        <View
-          className="absolute inset-0"
-          style={themedReviewHubStyles.coverOverlay}
-        />
-        <View className="absolute left-3 right-3 top-3 flex-row items-center justify-between gap-2">
+        {!searching ? (
           <View
-            testID={`review-cover-eyebrow-${mode}`}
-            className="rounded-full border border-border-default bg-surface-card px-2.5 py-1"
-            style={nativeWindFallbacks.borderDefault}
+            style={{
+              flexDirection: "row",
+              height: 32,
+              padding: 2,
+              borderRadius: 8,
+              borderWidth: 0.5,
+              borderColor: colors.border.default,
+              backgroundColor: colors.surface.raised,
+            }}
           >
-            <Text
-              testID={`review-cover-eyebrow-text-${mode}`}
-              className={reviewCoverBadgeTextClass}
-            >
-              {eyebrow}
-            </Text>
-          </View>
-          <View
-            testID={`review-cover-status-${mode}`}
-            className="rounded-full border border-border-default bg-surface-card px-2.5 py-1"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text
-              testID={`review-cover-status-text-${mode}`}
-              className={reviewCoverBadgeTextClass}
-            >
-              {statusLabel}
-            </Text>
-          </View>
-        </View>
-        {captionLabel ? (
-          <View className="absolute bottom-4 left-4 right-4 flex-row items-end justify-end gap-3">
-            <Pressable
-              testID={`review-cover-caption-${mode}`}
-              accessibilityRole="button"
-              accessibilityLabel={captionLabel}
-              className="max-w-[170px] rounded-full border border-border-default bg-surface-card px-2.5 py-1"
-              style={[
-                nativeWindFallbacks.borderDefault,
-                { maxWidth: captionExpanded ? 188 : 170 },
-              ]}
-              onPress={() => setCaptionExpanded((expanded) => !expanded)}
-            >
-              <Text
-                testID={`review-cover-caption-text-${mode}`}
-                className="text-xs font-semibold leading-5 text-text-primary"
-                numberOfLines={1}
-              >
-                {captionLabel}
-              </Text>
-            </Pressable>
+            {(["context", "compact"] as const).map((density) => {
+              const selected = value.density === density;
+              const Icon = density === "context" ? LayoutList : List;
+              return (
+                <StyledPressable
+                  key={density}
+                  hitSlop={{ top: 9, bottom: 9 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(`learning:reviewWorkspace.${density}`)}
+                  accessibilityState={{ selected }}
+                  onPress={() => changeDensity(density)}
+                  style={({ pressed }) => ({
+                    width: 44,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 5,
+                    backgroundColor:
+                      selected || pressed
+                        ? rgbaToken(colors.text.primary, 0.09)
+                        : "transparent",
+                  })}
+                >
+                  <Icon
+                    size={18}
+                    strokeWidth={selected ? 2 : 1.75}
+                    color={selected ? colors.text.primary : colors.text.muted}
+                  />
+                </StyledPressable>
+              );
+            })}
           </View>
         ) : null}
+        <Pressable
+          hitSlop={6}
+          disabled={
+            busy || query !== value.query || !units.data.eligibleTaskCount
+          }
+          onPress={() => void review()}
+          style={{
+            height: 32,
+            borderRadius: 8,
+            paddingHorizontal: 18,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.action.primaryBg,
+            opacity: units.data.eligibleTaskCount ? 1 : 0.4,
+          }}
+        >
+          {busy ? (
+            <ActivityIndicator color={colors.text.inverse} size="small" />
+          ) : (
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "600",
+                color: colors.text.inverse,
+              }}
+            >
+              {t("learning:reviewWorkspace.review")}
+            </Text>
+          )}
+        </Pressable>
       </View>
-    </View>
+      {!singleSource ? (
+        <Pressable
+          hitSlop={6}
+          onPress={() => setChooser(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            paddingHorizontal: 16,
+            marginBottom: 10,
+          }}
+        >
+          <Library size={16} color={colors.text.muted} />
+          <Text
+            numberOfLines={1}
+            style={{ flex: 1, fontSize: 12, color: colors.text.muted }}
+          >
+            {sources.data.items.find((source) => source.id === value.source)
+              ?.title ??
+              (chosenSource?.id === value.source
+                ? chosenSource?.title
+                : undefined) ??
+              units.data.items.find((unit) => unit.source_id === value.source)
+                ?.source_title ??
+              t("learning:reviewWorkspace.allSources")}
+          </Text>
+        </Pressable>
+      ) : null}
+      <View style={{ flex: 1 }}>
+        <View
+          ref={viewport}
+          collapsable={false}
+          pointerEvents={preview ? "none" : "auto"}
+          importantForAccessibility={preview ? "no-hide-descendants" : "auto"}
+          style={{
+            flex: 1,
+            paddingLeft: singleSource ? 16 : 40,
+            paddingRight: 16,
+            opacity: preview ? 0.35 : 1,
+          }}
+        >
+          <FlatList
+            ref={list}
+            data={units.data.items}
+            onContentSizeChange={scheduleDensityAlignment}
+            onScrollToIndexFailed={({ index, averageItemLength }) => {
+              const pending = retainedDensityAnchor.current;
+              if (
+                !pending ||
+                pending.scope !== checkpoint.identity ||
+                pending.index !== index
+              )
+                return;
+              densityAnchor.current = pending;
+              list.current?.scrollToOffset({
+                offset: Math.max(0, index * averageItemLength),
+                animated: false,
+              });
+            }}
+            viewabilityConfig={viewability.current}
+            onViewableItemsChanged={onViewableItemsChanged}
+            onScroll={(event) => {
+              offset.current = event.nativeEvent.contentOffset.y;
+            }}
+            scrollEventThrottle={100}
+            onMomentumScrollEnd={saveBrowse}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
+              <View
+                collapsable={false}
+                ref={(node) => {
+                  if (node) visibleCards.current.set(item.id, node);
+                  else visibleCards.current.delete(item.id);
+                }}
+                onLayout={scheduleDensityAlignment}
+              >
+                <UnitCard
+                  unit={item}
+                  scope={scope}
+                  density={value.density}
+                  expanded={expanded.includes(item.id)}
+                  onExpand={onExpand}
+                  onOpen={open}
+                  onSource={onSource}
+                />
+              </View>
+            )}
+            initialNumToRender={6}
+            windowSize={7}
+            maxToRenderPerBatch={6}
+            keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={() => {
+              retainedDensityAnchor.current = null;
+              densityAnchor.current = null;
+              Keyboard.dismiss();
+              setSearching(false);
+            }}
+            onEndReached={() => {
+              if (!preview) units.actions.loadMore();
+            }}
+            onEndReachedThreshold={0.6}
+            contentContainerStyle={{ paddingBottom: 110 }}
+            ListHeaderComponent={
+              value.category === "podcast" ? (
+                <ReviewPodcastUploadStatus />
+              ) : null
+            }
+            refreshing={units.data.isRefreshing && !units.data.items.length}
+            onRefresh={() => void units.actions.refresh()}
+            ListEmptyComponent={
+              units.data.isLoading ? (
+                <ReviewHubLoadingState />
+              ) : (
+                <Text
+                  style={{
+                    paddingVertical: 48,
+                    textAlign: "center",
+                    color: colors.text.muted,
+                  }}
+                >
+                  {t(
+                    units.data.error
+                      ? "learning:reviewHub.unavailableMessage"
+                      : "learning:reviewWorkspace.empty",
+                  )}
+                </Text>
+              )
+            }
+            ListFooterComponent={
+              units.data.isRefreshing ? (
+                <ActivityIndicator
+                  color={colors.text.muted}
+                  style={{ margin: 12 }}
+                />
+              ) : units.data.error ? (
+                <Pressable
+                  onPress={() => void units.actions.refresh()}
+                  style={{ padding: 12 }}
+                >
+                  <Text style={{ color: colors.action.primaryBg }}>
+                    {t("common:actions.retry")}
+                  </Text>
+                </Pressable>
+              ) : null
+            }
+          />
+        </View>
+        {!singleSource ? (
+          <ReviewSourceIndex
+            category={value.category}
+            initials={sources.data.initials}
+            selected={value.source}
+            chooser={chooser}
+            onCloseChooser={closeChooser}
+            onChoose={choose}
+            onPreview={setPreview}
+          />
+        ) : null}
+      </View>
+    </MobileTabScreen>
   );
 }
-
-export const ReviewModeCard = memo(function ReviewModeCard({
-  mode,
-  sentenceItem,
-  contentItem,
-}: {
-  mode: ReviewModeCardData;
-  sentenceItem?: SentencePreviewItem;
-  contentItem?: ReviewHubMediaItem;
-}) {
-  const { nativeWindFallbacks, colors } = useMobileTheme();
-  const { formatter, t } = useI18n();
-  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
-  const Icon = mode.icon;
-  const hasDue = mode.dueCount > 0;
-  const sentenceImageUrl =
-    mode.id === "sentence" ? sentenceCoverUrl(sentenceItem) : undefined;
-  const imageUrl =
-    mode.id === "sentence" ? sentenceImageUrl : contentCoverUrl(contentItem);
-  const sourceTitle = metadataString(contentItem, "source_title");
-  const sideTitle = hasDue
-    ? mode.id === "sentence"
-      ? mode.title
-      : contentItem?.title || mode.title
-    : mode.emptyTitle;
-  const coverTitle =
-    hasDue && mode.id === "sentence"
-      ? sentenceImageUrl
-        ? sentenceItem?.source_title || mode.title
-        : sentencePreviewTitle(sentenceItem, mode.title)
-      : sideTitle;
-  const subtitle =
-    mode.id === "sentence" && sentenceImageUrl
-      ? sentenceItem?.chapter_title ||
-        sentenceItem?.source_title ||
-        t("learning:reviewHub.due", {
-          count: mode.dueCount,
-          formattedCount: formatter.formatNumber(mode.dueCount),
-        })
-      : sourceTitle ||
-        contentItem?.subtitle ||
-        (hasDue
-          ? t("learning:reviewHub.modeSubtitle", {
-              title: mode.title,
-              due: formatter.formatNumber(mode.dueCount),
-            })
-          : t("learning:reviewHub.modeSubtitleClear", { title: mode.title }));
-  const coverCaption =
-    mode.id === "sentence"
-      ? subtitle
-      : sourceTitle ||
-        (mode.id === "podcast"
-          ? contentItem?.subtitle || undefined
-          : undefined);
-  const description = hasDue ? mode.description : mode.emptyDescription;
-  const buttonLabel = hasDue
-    ? mode.startLabel
-    : mode.clearActionLabel || mode.fallbackLabel;
-  const statusLabel = hasDue
-    ? mode.countLabel ||
-      t("learning:reviewHub.due", {
-        count: mode.dueCount,
-        formattedCount: formatter.formatNumber(mode.dueCount),
-      })
-    : mode.emptyStatusLabel || t("learning:reviewHub.clear");
-
-  return (
-    <View
-      testID={`review-mode-card-${mode.id}`}
-      className="items-center gap-4 py-3"
-    >
-      <ReviewCoverStage
-        mode={mode.id}
-        title={coverTitle}
-        subtitle={subtitle}
-        captionLabel={coverCaption}
-        imageUrl={imageUrl}
-        statusLabel={statusLabel}
-      />
-      <View className="w-full max-w-[560px] items-center">
-        {!hasDue ? (
-          <View
-            className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Icon size={14} color={colors.text.secondary} />
-            <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-              {mode.emptyStatusLabel || t("learning:reviewHub.nothingDue")}
-            </Text>
-          </View>
-        ) : null}
-        <Text
-          className={
-            hasDue
-              ? "text-center text-3xl font-bold tracking-tight text-text-primary"
-              : "mt-4 text-center text-3xl font-bold tracking-tight text-text-primary"
-          }
-        >
-          {sideTitle}
-        </Text>
-        <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
-          {description}
-        </Text>
-        {hasDue &&
-        mode.id === "podcast" &&
-        ((mode.pendingSyncCount || 0) > 0 ||
-          (mode.uploadFailedCount || 0) > 0) ? (
-          <View
-            className="mt-3 flex-row items-center gap-3 rounded-full border border-border-default bg-surface-card px-3 py-2"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            {(mode.pendingSyncCount || 0) > 0 ? (
-              <View className="flex-row items-center">
-                <ActivityIndicator size="small" color={colors.text.muted} />
-                <Text className="ml-1.5 text-xs text-text-muted">
-                  {t("learning:reviewHub.podcast.pendingSync", {
-                    count: mode.pendingSyncCount || 0,
-                    formattedCount: formatter.formatNumber(
-                      mode.pendingSyncCount || 0,
-                    ),
-                  })}
-                </Text>
-              </View>
-            ) : null}
-            {(mode.uploadFailedCount || 0) > 0 ? (
-              <View className="flex-row items-center">
-                <AlertTriangle size={14} color={colors.status.warning} />
-                <Text className="ml-1.5 text-xs text-text-secondary">
-                  {t("learning:reviewHub.podcast.needSync", {
-                    count: mode.uploadFailedCount || 0,
-                    formattedCount: formatter.formatNumber(
-                      mode.uploadFailedCount || 0,
-                    ),
-                  })}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("learning:reviewHub.podcast.retrySync")}
-                  className="ml-1 h-8 w-8 items-center justify-center rounded-full"
-                  onPress={mode.onRetrySync}
-                >
-                  <RotateCcw size={15} color={colors.text.secondary} />
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        {!hasDue && mode.onRetrySync ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("learning:reviewHub.podcast.retrySync")}
-            className="mt-4 h-12 w-12 items-center justify-center rounded-full border border-border-default bg-surface-card"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={mode.onRetrySync}
-          >
-            <RotateCcw size={18} color={colors.text.secondary} />
-          </Pressable>
-        ) : !hasDue && mode.id === "podcast" ? null : (
-          <Pressable
-            accessibilityRole="button"
-            disabled={mode.starting}
-            style={mode.starting ? { opacity: 0.6 } : undefined}
-            className="mt-4 flex-row items-center rounded-full bg-text-primary px-5 py-3"
-            onPress={mode.onStart}
-          >
-            <Text className="text-sm font-bold text-text-inverse">
-              {mode.starting ? t("common:status.loading") : buttonLabel}
-            </Text>
-            <ForwardArrowIcon
-              size={15}
-              color={colors.text.inverse}
-              style={themedReviewHubStyles.buttonIcon}
-            />
-          </Pressable>
-        )}
-      </View>
-    </View>
-  );
-});
-
-const reviewHubStyles = createThemedStyles(({ colors }) => ({
-  buttonIcon: {
-    marginStart: 6,
-  },
-  coverStage: {
-    aspectRatio: REVIEW_COVER_ASPECT_RATIO,
-    // Compact Android viewports should not let the fixed cover dominate the page.
-    // Keep the existing iPhone size and reserve the same frame while loading.
-    width: Platform.OS === "android" ? ("60%" as const) : REVIEW_COVER_WIDTH,
-    minWidth: Platform.OS === "android" ? 200 : undefined,
-    maxWidth: REVIEW_COVER_WIDTH,
-  },
-  coverVisualFrame: {
-    backgroundColor: colors.surface.inverse,
-    borderColor: colors.border.default,
-    borderRadius: 24,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  coverVisualFill: {
-    ...StyleSheet.absoluteFill,
-  },
-  coverImage: {
-    ...StyleSheet.absoluteFill,
-    height: "100%",
-    width: "100%",
-  },
-  coverOverlay: {
-    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.18),
-  },
-  modeTabBar: { direction: "ltr", marginHorizontal: 16, overflow: "hidden" },
-  modeTabScroll: { flexGrow: 0 },
-  modeTabStrip: { direction: "ltr", flexDirection: "row" },
-  modePagerPane: {
-    flexShrink: 0,
-    width: "100%",
-  },
-  modePagerStrip: {
-    flexDirection: "row",
-  },
-  modePagerViewport: {
-    marginTop: 40,
-    overflow: "hidden",
-    width: "100%",
-  },
-  loadingCard: {
-    alignItems: "center",
-    paddingVertical: 12,
-  },
-  loadingCover: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.5),
-    borderColor: colors.border.default,
-    borderRadius: 24,
-    borderWidth: 1,
-  },
-  scrollContent: {
-    padding: 16,
-  },
-  contentMaxWidth: {
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-  },
-}));

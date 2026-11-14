@@ -357,6 +357,8 @@ export const DictionaryConversationComposer = memo(
     const { colors } = useMobileTheme();
     const themedStyles = useThemedStyles(styles);
     const [question, setQuestion] = useState("");
+    const currentSession = useRef(sessionKey);
+    currentSession.current = sessionKey;
     useEffect(() => setQuestion(""), [sessionKey]);
 
     const dictation = useLookupDictation({
@@ -386,8 +388,19 @@ export const DictionaryConversationComposer = memo(
     const submit = () => {
       if (!canSend) return;
       Keyboard.dismiss();
-      conversation.actions.submit(normalized);
-      setQuestion("");
+      const accepted = conversation.actions.submitAccepted
+        ? conversation.actions.submitAccepted(normalized)
+        : conversation.actions.submit(normalized);
+      if (accepted) {
+        void accepted
+          .then((ok) => {
+            if (ok && currentSession.current === sessionKey)
+              setQuestion((draft) =>
+                draft.trim() === normalized ? "" : draft,
+              );
+          })
+          .catch(() => undefined);
+      } else setQuestion("");
     };
 
     return (

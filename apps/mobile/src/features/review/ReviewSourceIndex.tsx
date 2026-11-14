@@ -1,0 +1,557 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  BackHandler,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  PanResponder,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { useFocusEffect } from "expo-router";
+import { X } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { type ReviewWorkspaceSource } from "@lumoralingo/api";
+import { useReviewBrowseReadModel } from "@lumoralingo/shared";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { CachedCoverImage } from "../../components/CachedCoverImage";
+import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
+import { resolveSourceCoverUrl } from "../sources/sourceCoverUrl";
+import { rgbaToken } from "../../styles/tokens";
+
+const alphabet = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
+export const ReviewSourceIndex = memo(function ReviewSourceIndex({
+  category,
+  initials,
+  selected,
+  chooser,
+  onCloseChooser,
+  onChoose,
+  onPreview,
+}: {
+  category: "reading" | "podcast";
+  initials: Record<string, number>;
+  selected?: string;
+  chooser: boolean;
+  onCloseChooser: () => void;
+  onChoose: (id?: string, title?: string) => void;
+  onPreview: (active: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const valid = alphabet.filter((letter) => (initials[letter] ?? 0) > 0);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [hovered, setHoveredState] = useState(0);
+  const hoverRef = useRef(0);
+  const setHovered = (index: number) => {
+    hoverRef.current = index;
+    setHoveredState(index);
+  };
+  const [chooserInitial, setChooserInitial] = useState<string | null>(null);
+  const [sourceQuery, setSourceQuery] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(sourceQuery), 180);
+    return () => clearTimeout(timer);
+  }, [sourceQuery]);
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
+  const pointer = useRef({
+    startX: 0,
+    startY: 0,
+    x: 0,
+    y: 0,
+    dragged: false,
+    active: false,
+  });
+  const bounds = useRef({ y: 0, height: 1 });
+  const rail = useRef<View>(null);
+  const chooserRail = useRef<View>(null);
+  const listFrame = useRef<View>(null);
+  const listBounds = useRef({ x: 40, y: 0, width: 0, height: 0 });
+  const list = useRef<FlatList<ReviewWorkspaceSource>>(null);
+  const offset = useRef(0);
+  const items = useReviewBrowseReadModel({
+    cache: getMobileClientCache(),
+    view: "sources",
+    scope: {
+      category,
+      initial: chooser ? (chooserInitial ?? undefined) : (preview ?? undefined),
+      source_query: chooser ? search : undefined,
+    },
+    enabled: chooser || Boolean(preview),
+  });
+  const latest = useRef({ valid, items: items.data.items, onChoose });
+  latest.current = { valid, items: items.data.items, onChoose };
+  const moveToLetter = (letter: string | null) => {
+    offset.current = 0;
+    setHovered(0);
+    previewRef.current = letter;
+    setPreview(letter);
+    if (chooser) setChooserInitial(letter);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
+  const hoverAt = (pageY: number) => {
+    const index = Math.floor(
+      (pageY - listBounds.current.y + offset.current) / 82,
+    );
+    setHovered(Math.max(0, Math.min(latest.current.items.length - 1, index)));
+  };
+  const cancel = useCallback(() => {
+    pointer.current.active = false;
+    previewRef.current = null;
+    setPreview(null);
+    onPreview(false);
+  }, [onPreview]);
+  useFocusEffect(useCallback(() => () => cancel(), [cancel]));
+  useEffect(() => {
+    cancel();
+  }, [width, height, category, cancel]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") cancel();
+    });
+    return () => sub.remove();
+  }, [cancel]);
+  useEffect(() => {
+    if (!preview || chooser) return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        cancel();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [preview, chooser, cancel]);
+  const closeChooser = () => {
+    cancel();
+    onCloseChooser();
+  };
+  const measureRail = (node: View | null) =>
+    node?.measureInWindow((_x, y, _w, measuredHeight) => {
+      bounds.current = { y, height: measuredHeight };
+    });
+  const letterAt = (pageY: number) => {
+    const index = Math.max(
+      0,
+      Math.min(
+        26,
+        Math.floor(((pageY - bounds.current.y) / bounds.current.height) * 27),
+      ),
+    );
+    return latest.current.valid.reduce<string | null>(
+      (best, letter) =>
+        !best ||
+        Math.abs(alphabet.indexOf(letter) - index) <
+          Math.abs(alphabet.indexOf(best) - index)
+          ? letter
+          : best,
+      null,
+    );
+  };
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => !chooser,
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          !chooser || Math.hypot(gesture.dx, gesture.dy) >= 8,
+        onPanResponderGrant(event, gesture) {
+          const { pageX: x, pageY: y } = event.nativeEvent;
+          pointer.current = {
+            startX: x - gesture.dx,
+            startY: y - gesture.dy,
+            x,
+            y,
+            dragged: chooser,
+            active: true,
+          };
+          const letter = letterAt(y);
+          moveToLetter(letter);
+          onPreview(Boolean(letter));
+        },
+        onPanResponderMove(event) {
+          const p = pointer.current;
+          p.x = event.nativeEvent.pageX;
+          p.y = event.nativeEvent.pageY;
+          p.dragged ||= Math.hypot(p.x - p.startX, p.y - p.startY) >= 8;
+          if (!p.dragged) return;
+          if (p.x <= 48) {
+            const letter = letterAt(p.y);
+            if (letter !== previewRef.current) {
+              moveToLetter(letter);
+            }
+          } else {
+            hoverAt(p.y);
+          }
+        },
+        onPanResponderRelease() {
+          const p = pointer.current;
+          const candidate = latest.current.items[hoverRef.current];
+          const box = listBounds.current;
+          const inPreview =
+            p.x >= box.x &&
+            p.x < box.x + box.width &&
+            p.y >= box.y &&
+            p.y < box.y + box.height;
+          const inRail =
+            p.x >= 0 &&
+            p.x <= 48 &&
+            p.y >= bounds.current.y &&
+            p.y < bounds.current.y + bounds.current.height;
+          const chosen =
+            p.active &&
+            (!chooser || p.dragged) &&
+            (inPreview || inRail) &&
+            candidate?.index_initial === previewRef.current
+              ? candidate
+              : undefined;
+          cancel();
+          if (chosen) {
+            latest.current.onChoose(chosen.id, chosen.title);
+            if (chooser) onCloseChooser();
+          }
+        },
+        onPanResponderTerminate: cancel,
+        onPanResponderTerminationRequest: () => true,
+        onShouldBlockNativeResponder: () => true,
+      }),
+    [cancel, onPreview, onCloseChooser, chooser],
+  );
+  useEffect(() => {
+    if (!preview) return;
+    let frame: number;
+    let previous = 0;
+    const tick = (time: number) => {
+      const p = pointer.current;
+      if (p.active && p.dragged && p.x > 48 && time - previous > 30) {
+        const box = listBounds.current;
+        const bottom = box.y + box.height;
+        const direction = p.y < box.y + 42 ? -1 : p.y > bottom - 42 ? 1 : 0;
+        if (direction) {
+          offset.current = Math.max(
+            0,
+            Math.min(
+              Math.max(0, latest.current.items.length * 82 - box.height),
+              offset.current + direction * 10,
+            ),
+          );
+          list.current?.scrollToOffset({
+            offset: offset.current,
+            animated: false,
+          });
+          hoverAt(p.y);
+        }
+        previous = time;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [preview]);
+  const content = (
+    <View
+      ref={listFrame}
+      collapsable={false}
+      style={{ flex: 1 }}
+      onLayout={() =>
+        listFrame.current?.measureInWindow((x, y, w, h) => {
+          listBounds.current = { x, y, width: w, height: h };
+        })
+      }
+    >
+      <FlatList
+        ref={list}
+        data={items.data.items}
+        keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={8}
+        onEndReached={() => items.actions.loadMore()}
+        onEndReachedThreshold={0.5}
+        onScroll={(event) => {
+          offset.current = event.nativeEvent.contentOffset.y;
+        }}
+        renderItem={({ item, index }) => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={item.title}
+            accessibilityState={{ selected: item.id === selected }}
+            onPress={() => {
+              onChoose(item.id, item.title);
+              onCloseChooser();
+              cancel();
+            }}
+            style={{
+              height: 82,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              paddingHorizontal: 12,
+              borderRadius: 10,
+              backgroundColor:
+                (Boolean(preview) && index === hovered) || item.id === selected
+                  ? rgbaToken(colors.action.primaryBgRgb, 0.12)
+                  : colors.surface.card,
+            }}
+          >
+            {item.cover_url ? (
+              <CachedCoverImage
+                source={{ uri: resolveSourceCoverUrl(item.cover_url) }}
+                style={{
+                  width: 44,
+                  height: category === "reading" ? 62 : 44,
+                  borderRadius: 4,
+                }}
+                contentFit="cover"
+              />
+            ) : (
+              <View
+                style={{
+                  width: 44,
+                  height: 62,
+                  backgroundColor: colors.surface.raised,
+                }}
+              />
+            )}
+            <Text
+              numberOfLines={3}
+              style={{ flex: 1, color: colors.text.primary, fontSize: 13 }}
+            >
+              {item.title}
+            </Text>
+          </Pressable>
+        )}
+        ListEmptyComponent={
+          items.data.isLoading ? (
+            <ActivityIndicator
+              color={colors.text.primary}
+              style={{ padding: 16 }}
+            />
+          ) : (
+            <Text style={{ padding: 16, color: colors.text.secondary }}>
+              {t(
+                items.data.error
+                  ? "learning:reviewHub.unavailableMessage"
+                  : "learning:reviewWorkspace.empty",
+              )}
+            </Text>
+          )
+        }
+        ListFooterComponent={
+          items.data.error ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void items.actions.refresh()}
+              style={{ padding: 16 }}
+            >
+              <Text style={{ color: colors.text.primary }}>
+                {t("common:actions.retry")}
+              </Text>
+            </Pressable>
+          ) : null
+        }
+      />
+    </View>
+  );
+  return (
+    <>
+      <View
+        ref={rail}
+        collapsable={false}
+        onLayout={() => {
+          if (!chooser) measureRail(rail.current);
+        }}
+        {...pan.panHandlers}
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 0,
+          bottom: getFloatingTabBarInset(insets.bottom) + 12,
+          width: 36,
+          zIndex: 20,
+          justifyContent: "space-around",
+          alignItems: "center",
+          paddingVertical: 2,
+        }}
+        accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
+      >
+        {alphabet.map((letter) => (
+          <Text
+            key={letter}
+            style={{
+              fontSize: 10,
+              fontWeight: preview === letter ? "800" : "500",
+              color: initials[letter]
+                ? colors.text.secondary
+                : colors.text.muted,
+              opacity: initials[letter] ? 1 : 0.3,
+            }}
+          >
+            {letter}
+          </Text>
+        ))}
+      </View>
+      {preview && !chooser ? (
+        <View
+          accessibilityViewIsModal
+          pointerEvents="box-none"
+          style={{
+            position: "absolute",
+            left: 40,
+            top: 0,
+            width: Math.min(width - 56, 300),
+            height: Math.min(height * 0.6, bounds.current.height),
+            zIndex: 30,
+            borderRadius: 14,
+            backgroundColor: colors.surface.card,
+            borderWidth: 1,
+            borderColor: colors.border.default,
+            overflow: "hidden",
+          }}
+        >
+          <Text
+            style={{
+              height: 28,
+              paddingHorizontal: 12,
+              fontSize: 20,
+              fontWeight: "700",
+              color: colors.text.primary,
+            }}
+          >
+            {preview}
+          </Text>
+          {content}
+        </View>
+      ) : null}
+      {chooser ? (
+        <NativeBottomSheet
+          visible
+          onDismiss={closeChooser}
+          snapPoints={["100%"]}
+        >
+          <KeyboardAvoidingView
+            style={{ flex: 1, paddingBottom: Math.max(insets.bottom, 16) }}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text
+                style={{
+                  padding: 16,
+                  flex: 1,
+                  fontSize: 18,
+                  fontWeight: "600",
+                  color: colors.text.primary,
+                }}
+              >
+                {t("learning:reviewWorkspace.chooseSource")}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("common:actions.close")}
+                onPress={closeChooser}
+                style={{ padding: 12, marginRight: 4 }}
+              >
+                <X size={22} color={colors.text.secondary} />
+              </Pressable>
+            </View>
+            <TextInput
+              accessibilityLabel={t("learning:reviewWorkspace.search")}
+              value={sourceQuery}
+              onChangeText={(value) => {
+                setSourceQuery(value);
+                setChooserInitial(null);
+                cancel();
+              }}
+              placeholder={t("learning:reviewWorkspace.search")}
+              placeholderTextColor={colors.text.muted}
+              maxLength={200}
+              style={{
+                height: 44,
+                marginHorizontal: 16,
+                marginBottom: 12,
+                paddingHorizontal: 12,
+                borderRadius: 10,
+                color: colors.text.primary,
+                backgroundColor: colors.surface.raised,
+              }}
+            />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                onChoose();
+                closeChooser();
+              }}
+              style={{ paddingHorizontal: 16, paddingVertical: 12 }}
+            >
+              <Text style={{ color: colors.text.primary }}>
+                {t("learning:reviewWorkspace.allSources")}
+              </Text>
+            </Pressable>
+            <View style={{ flex: 1, flexDirection: "row" }}>
+              <View
+                ref={chooserRail}
+                collapsable={false}
+                onLayout={() => measureRail(chooserRail.current)}
+                {...pan.panHandlers}
+                style={{
+                  width: 36,
+                  justifyContent: "space-around",
+                  alignItems: "center",
+                }}
+              >
+                {alphabet.map((letter) => (
+                  <Pressable
+                    key={letter}
+                    accessibilityRole="button"
+                    accessibilityLabel={letter}
+                    accessibilityState={{
+                      disabled: !initials[letter],
+                      selected: chooserInitial === letter,
+                    }}
+                    disabled={!initials[letter]}
+                    onPress={() => {
+                      setChooserInitial(letter);
+                      offset.current = 0;
+                      list.current?.scrollToOffset({
+                        offset: 0,
+                        animated: false,
+                      });
+                    }}
+                    style={{
+                      width: 36,
+                      flex: 1,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: chooserInitial === letter ? "800" : "500",
+                        color: colors.text.secondary,
+                        opacity: initials[letter] ? 1 : 0.3,
+                      }}
+                    >
+                      {letter}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {content}
+            </View>
+          </KeyboardAvoidingView>
+        </NativeBottomSheet>
+      ) : null}
+    </>
+  );
+});

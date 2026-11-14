@@ -16,6 +16,7 @@ import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 type MobileReadingToolbarProps = {
   effectiveMarkerModeEnabled: boolean;
   isContentReviewMode: boolean;
+  reviewTitle?: string;
   readerChromeState: MobileReaderChromeState;
   readingSentenceStudySourceId: string | null | undefined;
   showHighlights: boolean;
@@ -33,6 +34,7 @@ type MobileReadingToolbarProps = {
 export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   effectiveMarkerModeEnabled,
   isContentReviewMode,
+  reviewTitle,
   readerChromeState,
   readingSentenceStudySourceId,
   showHighlights,
@@ -74,7 +76,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 className="text-text-muted font-bold uppercase tracking-wider text-[10px]"
                 numberOfLines={1}
               >
-                {t("reading:articleReview")}
+                {reviewTitle ?? t("reading:articleReview")}
               </Text>
             </View>
           ) : readerChromeState.showTextLearningControls ? null : (

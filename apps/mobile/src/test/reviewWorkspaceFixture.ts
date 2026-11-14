@@ -1,0 +1,84 @@
+import type { ReviewWorkspaceTask } from "@lumoralingo/api";
+
+export const reviewWorkspaceTask: ReviewWorkspaceTask = {
+  key: "sentence:12",
+  kind: "sentence",
+  item_id: 12,
+  source_id: "book:1",
+  unit_id: "epub:book:0",
+  eligible: true,
+  cycle: 0,
+  due_at: null,
+  queue_kind: null,
+};
+
+/** Small catalog fixture shared by the native browse and cover integration checks. */
+export function reviewWorkspaceFixture(path: string, title = "Book one") {
+  const url = new URL(path, "https://hub.test");
+  const podcast = url.searchParams.get("category") === "podcast";
+  const source = (id: string, name: string) => ({
+    id,
+    title: name,
+    cover_url: null,
+    index_initial: "B",
+    sort_key: name,
+    unit_count: 1,
+    entry_count: 2,
+    eligible_task_count: 1,
+  });
+  let items: unknown[];
+  if (url.pathname.endsWith("/sources")) {
+    items = podcast
+      ? [source("feed:1", "Book podcast")]
+      : [source("book:1", title), source("book:2", "Book two")];
+  } else if (url.pathname.endsWith("/units")) {
+    items = [
+      {
+        id: podcast ? "episode:81" : "epub:book:0",
+        source_id: podcast ? "feed:1" : "book:1",
+        source_title: podcast ? "Book podcast" : title,
+        title: podcast ? "Episode one" : "Chapter one",
+        source_type: podcast ? "podcast" : "epub",
+        unit_index: 0,
+        episode_id: podcast ? 81 : null,
+        cover_url:
+          "/api/content/asset?source_id=epub%3Abook%3A0&path=cover-thumb",
+        revision: "revision",
+        entry_count: 2,
+        eligible_task_count: 1,
+        preview: "A curious fox jumped.",
+      },
+    ];
+  } else if (url.pathname.endsWith("/entries")) {
+    items = [
+      {
+        id: "entry:1",
+        task: reviewWorkspaceTask,
+        kind: "word",
+        text: "curious",
+        context: "A curious fox jumped.",
+        sentence_index: 2,
+        revision: "revision",
+      },
+    ];
+  } else if (url.pathname.endsWith("/tasks")) {
+    items = [reviewWorkspaceTask];
+  } else {
+    throw new Error(`Unexpected fixture request: ${url.pathname}`);
+  }
+  return {
+    items,
+    total_count: items.length,
+    entry_count: 2,
+    eligible_task_count: 1,
+    next_cursor: null,
+    complete: true,
+    version: `fixture:${title}`,
+    initials: { B: podcast ? 1 : 2 },
+  };
+}
+
+export const reviewWorkspaceReply = (path: string, title?: string) =>
+  Response.json(reviewWorkspaceFixture(path, title), {
+    headers: { "cache-control": "private, max-age=0" },
+  });

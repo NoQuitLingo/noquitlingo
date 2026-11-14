@@ -1,6 +1,7 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
-import { StyleSheet, View } from "react-native";
+import type { ReactNode } from "react";
+import { View } from "react-native";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 
 import {
@@ -8,41 +9,70 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
-interface ReadingReviewHighlightNavigationProps {
-  previousTarget: number | null;
-  nextTarget: number | null;
-  onJumpToSentence: (sentenceIndex: number) => void;
-}
+type ReadingReviewHighlightNavigationProps = {
+  orientation?: "horizontal" | "vertical";
+  busy?: boolean;
+  children?: ReactNode;
+} & (
+  | {
+      kind?: "highlight";
+      previousTarget: number | null;
+      nextTarget: number | null;
+      onJumpToSentence: (sentenceIndex: number) => void;
+    }
+  | {
+      kind: "task";
+      onPrevious?: () => void;
+      onNext?: () => void;
+    }
+);
 
-export function ReadingReviewHighlightNavigation({
-  previousTarget,
-  nextTarget,
-  onJumpToSentence,
-}: ReadingReviewHighlightNavigationProps) {
+export function ReadingReviewHighlightNavigation(
+  props: ReadingReviewHighlightNavigationProps,
+) {
   const { colors } = useMobileTheme();
   const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
-  const previousDisabled = previousTarget === null;
-  const nextDisabled = nextTarget === null;
+  const taskNavigation = props.kind === "task";
+  const onPrevious = taskNavigation
+    ? props.onPrevious
+    : props.previousTarget === null
+      ? undefined
+      : () => props.onJumpToSentence(props.previousTarget!);
+  const onNext = taskNavigation
+    ? props.onNext
+    : props.nextTarget === null
+      ? undefined
+      : () => props.onJumpToSentence(props.nextTarget!);
+  const previousDisabled = !onPrevious;
+  const nextDisabled = !onNext;
 
   return (
     <View
       accessibilityLabel={t("reading:review.highlightNavigation")}
-      style={themedStyles.container}
+      style={[
+        themedStyles.container,
+        props.orientation === "vertical" && { flexDirection: "column" },
+      ]}
       testID="reading-review-highlight-navigation"
     >
       <StyledPressable
-        accessibilityHint={t("reading:review.previousHighlightHint")}
-        accessibilityLabel={t("reading:review.previousHighlight")}
+        accessibilityHint={
+          taskNavigation ? undefined : t("reading:review.previousHighlightHint")
+        }
+        accessibilityLabel={t(
+          taskNavigation
+            ? "reading:review.previous"
+            : "reading:review.previousHighlight",
+        )}
         accessibilityRole="button"
-        accessibilityState={{ disabled: previousDisabled }}
-        disabled={previousDisabled}
-        onPress={() => {
-          if (previousTarget !== null) onJumpToSentence(previousTarget);
+        accessibilityState={{
+          disabled: previousDisabled || Boolean(props.busy),
         }}
+        disabled={previousDisabled || props.busy}
+        onPress={onPrevious}
         style={({ pressed }) => [
           themedStyles.button,
-          previousDisabled && themedStyles.disabled,
           pressed && !previousDisabled && themedStyles.pressed,
         ]}
         testID="reading-review-previous-highlight"
@@ -55,18 +85,22 @@ export function ReadingReviewHighlightNavigation({
           strokeWidth={2.5}
         />
       </StyledPressable>
+      {props.children}
       <StyledPressable
-        accessibilityHint={t("reading:review.nextHighlightHint")}
-        accessibilityLabel={t("reading:review.nextHighlight")}
+        accessibilityHint={
+          taskNavigation ? undefined : t("reading:review.nextHighlightHint")
+        }
+        accessibilityLabel={t(
+          taskNavigation
+            ? "reading:review.next"
+            : "reading:review.nextHighlight",
+        )}
         accessibilityRole="button"
-        accessibilityState={{ disabled: nextDisabled }}
-        disabled={nextDisabled}
-        onPress={() => {
-          if (nextTarget !== null) onJumpToSentence(nextTarget);
-        }}
+        accessibilityState={{ disabled: nextDisabled || Boolean(props.busy) }}
+        disabled={nextDisabled || props.busy}
+        onPress={onNext}
         style={({ pressed }) => [
           themedStyles.button,
-          nextDisabled && themedStyles.disabled,
           pressed && !nextDisabled && themedStyles.pressed,
         ]}
         testID="reading-review-next-highlight"
@@ -97,10 +131,7 @@ const styles = createThemedStyles(({ colors }) => ({
     flexDirection: "row",
     gap: 8,
   },
-  disabled: {
-    opacity: 0.35,
-  },
   pressed: {
-    opacity: 0.65,
+    backgroundColor: colors.surface.card,
   },
 }));

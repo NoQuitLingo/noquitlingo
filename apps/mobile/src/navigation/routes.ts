@@ -41,6 +41,12 @@ export const mobileRoutes = Object.freeze({
   reviewQueue: () => "/review-queue",
   podcastClipReview: (queue: "due" | "new") =>
     withQuery("/review/podcast-clips", { queue }),
+  podcastEpisodeReview: (
+    episode: number,
+    query?: Record<string, RouteQueryValue>,
+  ) => withQuery("/review/podcast-clips", { ...query, episode }),
+  readingChapter: (sourceId: string, query?: Record<string, RouteQueryValue>) =>
+    withQuery(`/reading/${toPathSegment(sourceId)}`, query),
   readingIndex: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/reading", query),
   sentenceStudy: (query?: Record<string, RouteQueryValue>) =>
@@ -129,7 +135,12 @@ export const isTabNavigatorPath = (
   tabNavigatorPublicPaths.has(pathname) ||
   pathname.startsWith("/(tabs)");
 
-export const shouldHideGlobalPlayerBar = (pathname: string) =>
+export const shouldHideGlobalPlayerBar = (
+  pathname: string,
+  reviewWorkspace?: string | string[],
+) =>
+  (pathname.startsWith("/reading/") && reviewWorkspace === "1") ||
+  pathname === "/review/podcast-clips" ||
   pathname.includes("/podcast/player") ||
   pathname.startsWith("/audiobook/listen/") ||
   pathname.startsWith("/player/") ||

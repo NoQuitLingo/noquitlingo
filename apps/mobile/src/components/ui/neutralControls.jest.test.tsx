@@ -272,14 +272,27 @@ for (const theme of ["light", "dark"] as const) {
       const previous = screen.getByTestId("reading-review-previous-highlight");
       const next = screen.getByTestId("reading-review-next-highlight");
       expect(previous).toBeDisabled();
-      expect(previous).toHaveStyle({ width: 44, height: 44, opacity: 0.35 });
+      expect(previous).toHaveStyle({
+        width: 44,
+        height: 44,
+        backgroundColor: mobileTheme.colors.surface.raised,
+      });
+      expect(StyleSheet.flatten(previous.props.style).opacity).toBeUndefined();
       expect(next).toHaveStyle({ width: 44, height: 44, borderWidth: 1 });
       await userEvent.setup().press(previous);
       expect(onJumpToSentence).not.toHaveBeenCalled();
       fireEvent(next, "responderGrant", touch());
-      expect(next).toHaveStyle({ opacity: 0.65 });
+      expect(next).toHaveStyle({
+        backgroundColor: mobileTheme.colors.surface.card,
+      });
+      expect(StyleSheet.flatten(next.props.style).opacity).toBeUndefined();
       fireEvent(next, "responderRelease", touch());
       expect(onJumpToSentence).toHaveBeenCalledWith(3);
+      await waitFor(() =>
+        expect(next).toHaveStyle({
+          backgroundColor: mobileTheme.colors.surface.raised,
+        }),
+      );
     });
 
     it("keeps collection borders visible before and after selection", async () => {

@@ -1,4 +1,5 @@
-import React, { useCallback, useSyncExternalStore } from "react";
+import React, { useCallback, useRef, useSyncExternalStore } from "react";
+import { View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useCachedArticleReader,
@@ -17,6 +18,7 @@ type Props = {
   sourceId: string;
   trackingOwner: ArticleReaderTrackingOwner;
   reviewItemId?: string | number;
+  preserveReviewReader?: boolean;
   includeCollocationBootstrap: boolean;
   isResumeEntry?: boolean;
   onBack: () => void;
@@ -44,6 +46,7 @@ function ScopedReadingCacheBoundary({
   sourceId,
   trackingOwner,
   reviewItemId,
+  preserveReviewReader = false,
   includeCollocationBootstrap,
   isResumeEntry = false,
   onBack,
@@ -65,8 +68,16 @@ function ScopedReadingCacheBoundary({
     includeSentences: false,
     navigationIntent,
   });
-  if (reader.stateReady) return children(reader);
-  return (
+  const readyRevision = useRef<string | null>(null);
+  const revision = reader.article
+    ? JSON.stringify([
+        reader.article.id,
+        reader.article.metadata.artifact_key ??
+          reader.article.metadata.document_revision,
+      ])
+    : null;
+  if (reader.stateReady) readyRevision.current = revision;
+  const entryState = (
     <ReadingEntryState
       error={reader.errorDescriptor}
       isMigrationBlocked={reader.errorCode === "epub.migration.blocked"}
@@ -74,4 +85,23 @@ function ScopedReadingCacheBoundary({
       onRetry={reader.refetch}
     />
   );
+  if (preserveReviewReader && trackingOwner === "review") {
+    // Changing the Article owner prepares its evidence while retaining the same
+    // canonical reader. Admission/source boundaries still retire this component.
+    const retained = revision != null && readyRevision.current === revision;
+    return (
+      <View style={{ flex: 1 }}>
+        <View
+          style={{ flex: 1, opacity: reader.stateReady ? 1 : 0 }}
+          pointerEvents={reader.stateReady ? "auto" : "none"}
+        >
+          {retained ? children(reader) : null}
+        </View>
+        {!reader.stateReady ? (
+          <View style={{ position: "absolute", inset: 0 }}>{entryState}</View>
+        ) : null}
+      </View>
+    );
+  }
+  return reader.stateReady ? children(reader) : entryState;
 }

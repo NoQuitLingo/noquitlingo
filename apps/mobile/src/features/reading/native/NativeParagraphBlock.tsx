@@ -70,6 +70,8 @@ const styles = createThemedStyles(({ colors }) => ({
 
 interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
+  selectedHelpSentenceIndex?: number | null;
+  onReviewSelect?: (sentence: string, index: number, reveal?: boolean) => void;
   mathImageUrl?: string;
   itemIndex?: number;
   showHighlights?: boolean;
@@ -140,6 +142,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   onSentenceLayout,
   onWordPress,
   onSentencePress,
+  selectedHelpSentenceIndex,
+  onReviewSelect,
 }: NativeParagraphBlockProps) {
   const themedStyles = useThemedStyles(styles);
   const listLevelStyles = [
@@ -283,6 +287,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         key={`${node.nodeId}:${sentenceIndex}`}
         text={sentence}
         sentenceIndex={sentenceIndex}
+        reviewSelected={selectedHelpSentenceIndex === sentenceIndex}
+        onReviewSelect={onReviewSelect}
         compactSpacing={Boolean(node.listKind)}
         firstLineIndentEm={offset === 0 ? node.firstLineIndentEm : undefined}
         textAlign={node.textAlign}

@@ -58,6 +58,8 @@ import {
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
 interface NativeReadingRendererProps {
+  selectedHelpSentenceIndex?: number | null;
+  onReviewSelect?: (sentence: string, index: number, reveal?: boolean) => void;
   nodes: NativeReadingNode[];
   sentenceToNodeIndex: Record<number, number>;
   collocationVersion?: number;
@@ -112,6 +114,7 @@ interface NativeReadingRendererProps {
     userDriven?: boolean,
   ) => void;
   contentTopInset?: number;
+  contentBottomInset?: number;
   onUserScrollBegin?: () => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   initialSentenceIndex?: number | null;
@@ -298,6 +301,8 @@ const NativeReadingRendererBase = forwardRef<
     getCollocations,
     onWordPress,
     onSentencePress,
+    selectedHelpSentenceIndex,
+    onReviewSelect,
     onImagePress,
     onVisibleSentenceChange,
     onViewableSentenceAnchorChange,
@@ -305,6 +310,7 @@ const NativeReadingRendererBase = forwardRef<
     onScrollActivityChange,
     onScrollPositionChange,
     contentTopInset = 0,
+    contentBottomInset,
     onUserScrollBegin,
     onBenchmarkEvent,
     initialSentenceIndex,
@@ -714,6 +720,7 @@ const NativeReadingRendererBase = forwardRef<
       interactiveLookupScope,
       knownWords,
       scrollRenderEpoch,
+      selectedHelpSentenceIndex,
       showHighlights,
       emphasizedStudyWordSet,
       emphasizedStudyPhraseSet,
@@ -726,6 +733,7 @@ const NativeReadingRendererBase = forwardRef<
       legacyCollocationVersion,
       legacyGetCollocations,
       scrollRenderEpoch,
+      selectedHelpSentenceIndex,
       showHighlights,
       emphasizedStudyWordSet,
       emphasizedStudyPhraseSet,
@@ -1845,6 +1853,15 @@ const NativeReadingRendererBase = forwardRef<
               onSentenceLayout={handleSentenceLayout}
               onWordPress={onWordPress}
               onSentencePress={onSentencePress}
+              selectedHelpSentenceIndex={
+                selectedHelpSentenceIndex != null &&
+                selectedHelpSentenceIndex >= item.sentenceStartIndex &&
+                selectedHelpSentenceIndex <
+                  item.sentenceStartIndex + item.sentences.length
+                  ? selectedHelpSentenceIndex
+                  : undefined
+              }
+              onReviewSelect={onReviewSelect}
             />
           </View>
         );
@@ -2022,6 +2039,8 @@ const NativeReadingRendererBase = forwardRef<
       knownWords,
       onImagePress,
       onSentencePress,
+      selectedHelpSentenceIndex,
+      onReviewSelect,
       onWordPress,
       shouldRenderLightweightParagraph,
       showHighlights,
@@ -2237,7 +2256,12 @@ const NativeReadingRendererBase = forwardRef<
           nextSection || continuation.isFinale
             ? themedStyles.continuationContentContainer
             : null,
-          { paddingTop: contentTopInset },
+          {
+            paddingTop: contentTopInset,
+            ...(contentBottomInset != null
+              ? { paddingBottom: contentBottomInset }
+              : {}),
+          },
         ]}
       />
     </GestureDetector>

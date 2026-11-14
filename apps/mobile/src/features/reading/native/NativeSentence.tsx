@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   InteractionManager,
   Pressable,
@@ -97,6 +98,12 @@ interface NativeSentenceProps {
     keyWord?: string,
   ) => void;
   onSentencePress?: (sentence: string, sentenceIndex: number) => void;
+  reviewSelected?: boolean;
+  onReviewSelect?: (
+    sentence: string,
+    sentenceIndex: number,
+    reveal?: boolean,
+  ) => void;
 }
 
 export type NativeSentenceRenderMode = "plain" | "visualRich" | "interactive";
@@ -610,8 +617,17 @@ export const NativeSentence = React.memo(function NativeSentence({
   onSentenceLayout,
   onWordPress,
   onSentencePress,
+  reviewSelected = false,
+  onReviewSelect,
 }: NativeSentenceProps) {
-  const { themeId } = useMobileTheme();
+  const { themeId, colors } = useMobileTheme();
+  const { t } = useI18n();
+  const selectionGesture = React.useRef({
+    x: 0,
+    y: 0,
+    canceled: false,
+    started: 0,
+  });
   const wordWise = React.useContext(ReadingWordWiseContext);
   const readingGestures = React.useContext(ReadingLexicalGestureContext);
   const markKnown = readingGestures?.markKnown;
@@ -1450,6 +1466,11 @@ export const NativeSentence = React.memo(function NativeSentence({
     );
   });
 
+  const requestSentenceHelp = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    if (!getScrollTouchState?.().isScrollActive)
+      onReviewSelect?.(text, sentenceIndex, true);
+  };
   const sentenceBody =
     useLightweightPlainText || useLookupScopedPlainText ? (
       <Text
@@ -1481,6 +1502,20 @@ export const NativeSentence = React.memo(function NativeSentence({
             )}
           </React.Fragment>
         ))}
+        {reviewSelected ? (
+          <Text
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:reviewWorkspace.help")}
+            onPress={requestSentenceHelp}
+            style={{
+              color: colors.action.primaryBg,
+              fontSize: 15,
+              lineHeight: 34,
+            }}
+          >
+             ?
+          </Text>
+        ) : null}
       </Text>
     ) : (
       <View
@@ -1512,6 +1547,28 @@ export const NativeSentence = React.memo(function NativeSentence({
           />
         ) : null}
         {renderedUnits}
+        {reviewSelected ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:reviewWorkspace.help")}
+            onPress={requestSentenceHelp}
+            hitSlop={6}
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 12,
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: colors.action.primaryBg,
+              marginLeft: 4,
+            }}
+          >
+            <Text style={{ color: colors.action.primaryBg, fontSize: 13 }}>
+              ?
+            </Text>
+          </Pressable>
+        ) : null}
         {wordWise ? (
           <NativeWordWiseTips
             sentence={text}
@@ -1533,18 +1590,55 @@ export const NativeSentence = React.memo(function NativeSentence({
       event.nativeEvent.layout.height,
     );
 
-  if (onSentencePress) {
+  if (onSentencePress || onReviewSelect) {
     return (
       <Pressable
         {...disableCssInteropProps}
         testID={`sentence-${sentenceIndex}`}
         onLayout={handleContainerLayout}
-        onPress={() => onSentencePress(text, sentenceIndex)}
-        style={
+        onTouchStart={(event) => {
+          selectionGesture.current = {
+            x: event.nativeEvent.pageX,
+            y: event.nativeEvent.pageY,
+            canceled: false,
+            started: Date.now(),
+          };
+        }}
+        onTouchMove={(event) => {
+          const state = selectionGesture.current;
+          if (
+            Math.hypot(
+              event.nativeEvent.pageX - state.x,
+              event.nativeEvent.pageY - state.y,
+            ) >= 8
+          )
+            state.canceled = true;
+        }}
+        onTouchCancel={() => {
+          selectionGesture.current.canceled = true;
+        }}
+        onPress={() => {
+          const state = selectionGesture.current;
+          if (onReviewSelect) {
+            if (
+              !state.canceled &&
+              Date.now() - state.started < 500 &&
+              !getScrollTouchState?.().isScrollActive
+            )
+              onReviewSelect(text, sentenceIndex);
+          } else onSentencePress?.(text, sentenceIndex);
+        }}
+        style={[
           compactSpacing
             ? compactSentenceContainerStyle
-            : sentenceContainerStyle
-        }
+            : sentenceContainerStyle,
+          reviewSelected
+            ? {
+                backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.05),
+                borderRadius: 6,
+              }
+            : undefined,
+        ]}
       >
         {sentenceBody}
       </Pressable>

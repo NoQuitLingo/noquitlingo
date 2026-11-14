@@ -1,8 +1,13 @@
+import { PodcastEpisodeReviewScreen } from "./PodcastEpisodeReviewScreen";
+import { useAuthStore } from "@lumoralingo/store";
 import { authService, getLocalPodcastClipAccess } from "@lumoralingo/api";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { usePodcastReview } from "@lumoralingo/shared";
+import {
+  parseReviewPodcastLocation,
+  usePodcastReview,
+} from "@lumoralingo/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   createAudioPlayer,
@@ -62,6 +67,57 @@ const capturePlaybackGuard = () =>
     : authService.captureRuntimeGuard();
 
 export default function PodcastClipReviewScreen() {
+  const params = useLocalSearchParams<{
+    episode?: string;
+    clip?: string;
+    query?: string;
+    returnTo?: string;
+    review_scope?: string;
+    review_source?: string;
+  }>();
+  const userId = useAuthStore((state) => state.user?.id);
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const router = useRouter();
+  const route = parseReviewPodcastLocation(params);
+  const episode = route.episodeId;
+  if (route.invalid)
+    return (
+      <SafeScreen>
+        <View style={{ padding: 24, gap: 16 }}>
+          <Text
+            accessibilityRole="alert"
+            style={{ color: colors.text.primary }}
+          >
+            {t("learning:reviewWorkspace.selectionUnavailable")}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.replace(route.returnTo as never)}
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.text.primary }}>
+              {t("learning:reviewWorkspace.back")}
+            </Text>
+          </Pressable>
+        </View>
+      </SafeScreen>
+    );
+  if (Number.isSafeInteger(episode) && episode > 0)
+    return (
+      <PodcastEpisodeReviewScreen
+        key={`${userId}:${episode}`}
+        episodeId={episode}
+        initialClipId={route.initialClipId}
+        query={route.query}
+        scope={route.scope}
+        returnTo={route.returnTo}
+      />
+    );
+  return <LegacyPodcastClipReviewScreen />;
+}
+
+function LegacyPodcastClipReviewScreen() {
   const { nativeWindFallbacks, colors } = useMobileTheme();
   const { formatMessage, formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);

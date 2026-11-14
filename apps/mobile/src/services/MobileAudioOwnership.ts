@@ -1,5 +1,8 @@
 export type MobileAudioOwnerKind =
-  "podcast-normal" | "audiobook-normal" | "unified-intensive";
+  | "podcast-normal"
+  | "audiobook-normal"
+  | "unified-intensive"
+  | "podcast-review";
 
 export type MobileAudioOwnershipLease = {
   generation: number;

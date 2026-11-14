@@ -485,6 +485,88 @@ export function SentenceReviewCard({
   );
 }
 
+export function SentenceReviewRatingButtons({
+  selectedAction,
+  advanceError = false,
+  isSubmitting,
+  disabled = false,
+  onForgot,
+  onRemembered,
+  onEasy,
+}: {
+  selectedAction: "forgot" | "remembered" | "easy" | null;
+  advanceError?: boolean;
+  isSubmitting: boolean;
+  disabled?: boolean;
+  onForgot: () => void;
+  onRemembered: () => void;
+  onEasy: () => void;
+}) {
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const s = useThemedStyles(styles);
+  const options = [
+    {
+      action: "forgot",
+      label: t("learning:sentenceReview.forgot"),
+      Icon: RotateCcw,
+      onPress: onForgot,
+    },
+    {
+      action: "remembered",
+      label: t("learning:sentenceReview.remembered"),
+      Icon: CheckCircle,
+      onPress: onRemembered,
+    },
+    {
+      action: "easy",
+      label: t("learning:sentenceReview.easy"),
+      Icon: Zap,
+      onPress: onEasy,
+    },
+  ] as const;
+  return (
+    <View style={s.ratingRow}>
+      {options.map(({ action, label, Icon, onPress }) => {
+        const selected = selectedAction === action;
+        const actionDisabled =
+          disabled ||
+          isSubmitting ||
+          advanceError ||
+          (selectedAction === "forgot" && action !== "forgot");
+        return (
+          <Pressable
+            key={action}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{
+              selected,
+              disabled: actionDisabled,
+              busy: isSubmitting,
+            }}
+            disabled={actionDisabled}
+            onPress={onPress}
+            style={[
+              s.action,
+              selected && s.primary,
+              actionDisabled && s.disabled,
+            ]}
+            android_ripple={{ color: colors.border.subtle }}
+          >
+            <Icon
+              size={18}
+              color={selected ? colors.action.primaryFg : colors.text.secondary}
+            />
+            <Text style={[s.actionText, selected && s.primaryText]}>
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function SentenceReviewActions({
   showHelpPanel,
   helpStage = 1,
@@ -513,26 +595,6 @@ export function SentenceReviewActions({
   const { colors } = useMobileTheme();
   const { t } = useI18n();
   const s = useThemedStyles(styles);
-  const options = [
-    {
-      action: "forgot",
-      label: t("learning:sentenceReview.forgot"),
-      Icon: RotateCcw,
-      onPress: onForgot,
-    },
-    {
-      action: "remembered",
-      label: t("learning:sentenceReview.remembered"),
-      Icon: CheckCircle,
-      onPress: onRemembered,
-    },
-    {
-      action: "easy",
-      label: t("learning:sentenceReview.easy"),
-      Icon: Zap,
-      onPress: onEasy,
-    },
-  ] as const;
 
   return (
     <View style={s.actions}>
@@ -545,45 +607,14 @@ export function SentenceReviewActions({
         />
       ) : (
         <View style={s.ratingDock}>
-          <View style={s.ratingRow}>
-            {options.map(({ action, label, Icon, onPress }) => {
-              const selected = selectedAction === action;
-              const disabled =
-                isSubmitting ||
-                advanceError ||
-                (selectedAction === "forgot" && action !== "forgot");
-              return (
-                <Pressable
-                  key={action}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityState={{
-                    selected,
-                    disabled,
-                    busy: isSubmitting,
-                  }}
-                  disabled={disabled}
-                  onPress={onPress}
-                  style={[
-                    s.action,
-                    selected && s.primary,
-                    disabled && s.disabled,
-                  ]}
-                  android_ripple={{ color: colors.border.subtle }}
-                >
-                  <Icon
-                    size={18}
-                    color={
-                      selected ? colors.action.primaryFg : colors.text.secondary
-                    }
-                  />
-                  <Text style={[s.actionText, selected && s.primaryText]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SentenceReviewRatingButtons
+            selectedAction={selectedAction}
+            advanceError={advanceError}
+            isSubmitting={isSubmitting}
+            onForgot={onForgot}
+            onRemembered={onRemembered}
+            onEasy={onEasy}
+          />
           {selectedAction === "forgot" || advanceError ? (
             <Pressable
               accessibilityRole="button"

@@ -17,7 +17,7 @@ const mockCalendar = {
 };
 jest.mock("@lumoralingo/shared", () => ({
   usePerformanceStatsWarmup: (...args: unknown[]) => mockWarmup(...args),
-  useReviewHubWarmup: (...args: unknown[]) => mockReviewWarmup(...args),
+  useReviewBrowseWarmup: (...args: unknown[]) => mockReviewWarmup(...args),
   useStatisticsCalendar: () => mockCalendar,
 }));
 jest.mock("../../lib/mobileClientCache", () => ({
@@ -61,9 +61,7 @@ it("starts Library locally before Home is ready and defers secondary observers t
   );
   expect(view.toJSON()).toBeNull();
   expect(SavedLibraryEntryWarmup).toHaveBeenCalled();
-  expect(mockReviewWarmup).toHaveBeenCalledWith(
-    expect.objectContaining({ cache: mockCache, locale: "en-US" }),
-  );
+  expect(mockReviewWarmup).toHaveBeenCalledWith({ cache: mockCache });
   expect(mockWarmup).toHaveBeenCalledWith(
     expect.objectContaining({
       cache: mockCache,

@@ -115,7 +115,8 @@ export default function PlayerBarContent() {
   const audiobookPlayback = useAudiobookPlayback();
   const segments = useSegments();
   const miniArtworkRef = useAnimatedRef<View>();
-  const { returnTo } = useGlobalSearchParams<{
+  const { returnTo, review_workspace } = useGlobalSearchParams<{
+    review_workspace?: string | string[];
     returnTo?: string | string[];
   }>();
   const coverReturn = usePodcastCoverReturn();
@@ -160,7 +161,7 @@ export default function PlayerBarContent() {
   }, []);
 
   // Hide on player screen and auth screens
-  const isHidden = shouldHideGlobalPlayerBar(pathname);
+  const isHidden = shouldHideGlobalPlayerBar(pathname, review_workspace);
   const isDismissed = currentEpisode?.id === dismissedEpisodeId;
   // Prepare the hidden cover at the return route offset before Back begins.
   const isFullPodcastPlayer = pathname.startsWith("/podcast/player");

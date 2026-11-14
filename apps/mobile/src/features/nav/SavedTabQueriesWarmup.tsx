@@ -3,7 +3,7 @@ import { authFetch } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   usePerformanceStatsWarmup,
-  useReviewHubWarmup,
+  useReviewBrowseWarmup,
   useStatisticsCalendar,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
@@ -13,7 +13,7 @@ function SavedTabQueries() {
   const { locale } = useI18n();
   const calendar = useStatisticsCalendar();
   const cache = getMobileClientCache();
-  useReviewHubWarmup({ cache, request: authFetch, locale });
+  useReviewBrowseWarmup({ cache });
   usePerformanceStatsWarmup({
     cache,
     request: authFetch,

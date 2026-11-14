@@ -141,6 +141,9 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
 
 function MobileGlobalFeedbackHosts() {
   const pathname = usePathname();
+  const { review_workspace } = useGlobalSearchParams<{
+    review_workspace?: string | string[];
+  }>();
   const segments = useSegments();
   const hasPlayerEpisode = usePodcastStore((state) =>
     Boolean(state.currentEpisode),
@@ -153,7 +156,9 @@ function MobileGlobalFeedbackHosts() {
   const bottomOffset =
     getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
     (isTabScreen ? 12 : 0) +
-    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(pathname) ? 76 : 0);
+    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(pathname, review_workspace)
+      ? 76
+      : 0);
   const uploadSnapshot = useMobileContentUploadSnapshot();
   const noticeBottomOffset =
     bottomOffset + (uploadSnapshot.totalCount > 0 ? 88 : 0);
