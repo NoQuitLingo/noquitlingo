@@ -19,6 +19,8 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { type ReviewWorkspaceSource } from "@lumoralingo/api";
 import { useReviewBrowseReadModel } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { restoreMobileCoverLease } from "../../lib/mobileCoverWarmup";
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
@@ -31,6 +33,7 @@ const alphabet = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   category,
   initials,
+  directory,
   selected,
   chooser,
   onCloseChooser,
@@ -39,6 +42,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
 }: {
   category: "reading" | "podcast";
   initials: Record<string, number>;
+  directory: ReviewWorkspaceSource[];
   selected?: string;
   chooser: boolean;
   onCloseChooser: () => void;
@@ -51,6 +55,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const insets = useSafeAreaInsets();
   const valid = alphabet.filter((letter) => (initials[letter] ?? 0) > 0);
   const [preview, setPreview] = useState<string | null>(null);
+  const feedbackSource = useRef(selected);
   const [hovered, setHoveredState] = useState(0);
   const hoverRef = useRef(0);
   const setHovered = (index: number) => {
@@ -81,6 +86,17 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const listBounds = useRef({ x: 40, y: 0, width: 0, height: 0 });
   const list = useRef<FlatList<ReviewWorkspaceSource>>(null);
   const offset = useRef(0);
+  const bucket = useMemo(
+    () => directory.filter((source) => source.index_initial === preview),
+    [directory, preview],
+  );
+  // The admitted directory can answer a complete letter immediately. Large or
+  // not-yet-loaded buckets keep the ordinary paginated source owner below.
+  const completeBucket =
+    !chooser &&
+    preview !== null &&
+    bucket.length > 0 &&
+    bucket.length === initials[preview];
   const items = useReviewBrowseReadModel({
     cache: getMobileClientCache(),
     view: "sources",
@@ -89,10 +105,84 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       initial: chooser ? (chooserInitial ?? undefined) : (preview ?? undefined),
       source_query: chooser ? search : undefined,
     },
-    enabled: chooser || Boolean(preview),
+    enabled: chooser || (Boolean(preview) && !completeBucket),
   });
-  const latest = useRef({ valid, items: items.data.items, onChoose });
-  latest.current = { valid, items: items.data.items, onChoose };
+  const visibleItems = completeBucket
+    ? bucket
+    : !chooser && items.data.isLoading && bucket.length > 0
+      ? bucket.slice(0, 8)
+      : items.data.items;
+  const chooseSource = useCallback(
+    (id?: string, title?: string) => {
+      if (id && id !== selected && id !== feedbackSource.current) {
+        feedbackSource.current = id;
+        playMobileHaptic("selection");
+      }
+      onChoose(id, title);
+    },
+    [onChoose, selected],
+  );
+  const latest = useRef({
+    valid,
+    items: visibleItems,
+    onChoose: chooseSource,
+    selected,
+  });
+  latest.current = {
+    valid,
+    items: visibleItems,
+    onChoose: chooseSource,
+    selected,
+  };
+  useEffect(() => {
+    if (!pointer.current.active) feedbackSource.current = selected;
+  }, [selected, chooser]);
+  const candidate = visibleItems[hovered];
+  useEffect(() => {
+    if (
+      !preview ||
+      chooser ||
+      !pointer.current.active ||
+      candidate?.index_initial !== preview ||
+      candidate.id === feedbackSource.current
+    )
+      return;
+    const id = candidate.id;
+    feedbackSource.current = id;
+    playMobileHaptic(
+      "selection",
+      () =>
+        pointer.current.active &&
+        previewRef.current === preview &&
+        latest.current.items[hoverRef.current]?.id === id,
+    );
+  }, [preview, chooser, candidate?.id]);
+  const coverUris = useMemo(() => {
+    const initials = new Set<string>();
+    return directory
+      .flatMap((source) => {
+        if (initials.has(source.index_initial)) return [];
+        const uri = resolveSourceCoverUrl(source.cover_url);
+        if (!uri) return [];
+        initials.add(source.index_initial);
+        return [uri];
+      })
+      .slice(0, 12);
+  }, [directory]);
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      // Only restore the first cover per letter, serially and from disk. Do not
+      // download an unseen library or retain extra view-owned image leases.
+      void (async () => {
+        for (const uri of coverUris) {
+          if (controller.signal.aborted) return;
+          await restoreMobileCoverLease(uri, controller.signal);
+        }
+      })().catch(() => undefined);
+      return () => controller.abort();
+    }, [coverUris]),
+  );
   const moveToLetter = (letter: string | null) => {
     offset.current = 0;
     setHovered(0);
@@ -138,10 +228,18 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     cancel();
     onCloseChooser();
   };
-  const measureRail = (node: View | null) =>
-    node?.measureInWindow((_x, y, _w, measuredHeight) => {
-      bounds.current = { y, height: measuredHeight };
-    });
+  const measureRail = useCallback(
+    (node: View | null) =>
+      node?.measureInWindow((_x, y, _w, measuredHeight) => {
+        bounds.current = { y, height: measuredHeight };
+      }),
+    [],
+  );
+  useEffect(() => {
+    // The sheet rail shares this gesture owner but has different window bounds.
+    // Dismissal need not lay out the retained page rail again.
+    if (!chooser) measureRail(rail.current);
+  }, [chooser, measureRail]);
   const letterAt = (pageY: number) => {
     const index = Math.max(
       0,
@@ -167,6 +265,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         onMoveShouldSetPanResponder: (_event, gesture) =>
           !chooser || Math.hypot(gesture.dx, gesture.dy) >= 8,
         onPanResponderGrant(event, gesture) {
+          feedbackSource.current = latest.current.selected;
           const { pageX: x, pageY: y } = event.nativeEvent;
           pointer.current = {
             startX: x - gesture.dx,
@@ -272,7 +371,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     >
       <FlatList
         ref={list}
-        data={items.data.items}
+        data={visibleItems}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={8}
@@ -287,7 +386,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
             accessibilityLabel={item.title}
             accessibilityState={{ selected: item.id === selected }}
             onPress={() => {
-              onChoose(item.id, item.title);
+              chooseSource(item.id, item.title);
               onCloseChooser();
               cancel();
             }}

@@ -308,6 +308,7 @@ function ScopedReviewHubScreen() {
     title: string;
   } | null>(null);
   const [preview, setPreview] = useState(false);
+  const [refreshingScope, setRefreshingScope] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
   const browseState = useRef({ value, expanded });
@@ -430,7 +431,10 @@ function ScopedReviewHubScreen() {
     cache,
     view: "sources",
     scope: { category: value.category },
-    active: focused && !preview,
+    // A bounded directory makes complete letter buckets immediately usable;
+    // larger directories still use the chooser's normal paginated queries.
+    pageSize: 32,
+    active: focused,
   });
   const units = useReviewBrowseReadModel({
     cache,
@@ -599,6 +603,8 @@ function ScopedReviewHubScreen() {
       if (current()) setBusy(false);
     }
   };
+  const pullRefreshing = refreshingScope === checkpoint.identity;
+  const showBackgroundLoading = !preview && !pullRefreshing;
   return (
     <MobileTabScreen testID="review-workspace">
       <View
@@ -896,10 +902,22 @@ function ScopedReviewHubScreen() {
                 <ReviewPodcastUploadStatus />
               ) : null
             }
-            refreshing={units.data.isRefreshing && !units.data.items.length}
-            onRefresh={() => void units.actions.refresh()}
+            refreshing={!preview && pullRefreshing}
+            onRefresh={() => {
+              if (preview || refreshingScope === checkpoint.identity) return;
+              const identity = checkpoint.identity;
+              setRefreshingScope(identity);
+              void units.actions
+                .refresh()
+                .catch(() => undefined)
+                .finally(() => {
+                  setRefreshingScope((current) =>
+                    current === identity ? null : current,
+                  );
+                });
+            }}
             ListEmptyComponent={
-              units.data.isLoading ? (
+              !showBackgroundLoading ? null : units.data.isLoading ? (
                 <ReviewHubLoadingState />
               ) : (
                 <Text
@@ -918,7 +936,8 @@ function ScopedReviewHubScreen() {
               )
             }
             ListFooterComponent={
-              units.data.isRefreshing ? (
+              !showBackgroundLoading || units.data.isLoading ? null : units.data
+                  .isRefreshing && units.data.items.length > 0 ? (
                 <ActivityIndicator
                   color={colors.text.muted}
                   style={{ margin: 12 }}
@@ -940,6 +959,7 @@ function ScopedReviewHubScreen() {
           <ReviewSourceIndex
             category={value.category}
             initials={sources.data.initials}
+            directory={sources.data.items}
             selected={value.source}
             chooser={chooser}
             onCloseChooser={closeChooser}
