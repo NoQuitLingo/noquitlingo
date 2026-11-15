@@ -9,6 +9,12 @@ import {
   View,
 } from "react-native";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import {
   authService,
   type ReviewWorkspaceEntry,
@@ -280,6 +286,10 @@ function UnitEntries({
   );
 }
 
+function reviewReturnHref(location: ReviewBrowseLocation) {
+  return `${reviewBrowseHref(location)}&restore=1`;
+}
+
 export default function ReviewHubScreen() {
   const admission = useCacheAdmission(getMobileClientCache());
   return (
@@ -308,6 +318,34 @@ function ScopedReviewHubScreen() {
     title: string;
   } | null>(null);
   const [preview, setPreview] = useState(false);
+  const [previewSource, setPreviewSource] = useState<string | null>(null);
+  const [preparedSource, setPreparedSource] = useState<string | null>(null);
+  const hasPresentedUnits = useRef(false);
+  const renderedRows = useRef<ReviewWorkspaceUnit[]>([]);
+  const previewRows = useRef<ReviewWorkspaceUnit[]>([]);
+  const unfilteredUnits = useRef<{
+    category: ReviewBrowseLocation["category"];
+    query: string;
+    items: ReviewWorkspaceUnit[];
+  } | null>(null);
+  const contentOpacity = useSharedValue(1);
+  const contentStyle = useAnimatedStyle(() => ({
+    opacity: contentOpacity.value,
+  }));
+  useEffect(() => {
+    contentOpacity.value = withTiming(preview ? 0.35 : 1, {
+      duration: 120,
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [preview, contentOpacity]);
+  useEffect(() => {
+    setPreparedSource(null);
+    if (!preview || !previewSource) return;
+    // Fast scrubs do not acquire chapter pages. Prepare just the highlighted
+    // source after a short dwell, not every book passed on the rail.
+    const timer = setTimeout(() => setPreparedSource(previewSource), 120);
+    return () => clearTimeout(timer);
+  }, [preview, previewSource]);
   const [refreshingScope, setRefreshingScope] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -317,7 +355,28 @@ function ScopedReviewHubScreen() {
   const list = useRef<FlatList<ReviewWorkspaceUnit>>(null);
   const viewport = useRef<View>(null);
   const checkpoint = useReviewBrowseCheckpoint(cache, value);
+  // Only an explicit chapter/session return restores a saved list position.
+  // A fresh tab visit must not fetch extra pages to reach an old scroll anchor.
+  const restoreIdentity = useRef(
+    params.restore === "1" ? checkpoint.identity : null,
+  );
   const restored = useRef<string | null>(null);
+  const [paginationScope, setPaginationScope] = useState<string | null>(null);
+  useEffect(() => setPaginationScope(null), [checkpoint.identity]);
+  const setSourcePreview = useCallback(
+    (active: boolean) => {
+      if (active) {
+        previewRows.current = renderedRows.current;
+        restoreIdentity.current = null;
+        restored.current = checkpoint.identity;
+        setPaginationScope(null);
+      } else {
+        setPreviewSource(null);
+      }
+      setPreview(active);
+    },
+    [checkpoint.identity],
+  );
   const offset = useRef(0);
   const anchor = useRef<string | undefined>(undefined);
   const visibleCards = useRef(new Map<string, View>());
@@ -399,7 +458,7 @@ function ScopedReviewHubScreen() {
     },
   ).current;
   const saveBrowse = useCallback(() => {
-    if (restored.current !== checkpoint.identity) return;
+    if (preview || restored.current !== checkpoint.identity) return;
     void checkpoint
       .save({
         scroll: offset.current,
@@ -408,7 +467,7 @@ function ScopedReviewHubScreen() {
         anchor: anchor.current,
       })
       .catch(() => undefined);
-  }, [checkpoint.identity, checkpoint.save]);
+  }, [preview, checkpoint.identity, checkpoint.save]);
   const routeValue = JSON.stringify(parseReviewBrowseLocation(params));
   const lastRoute = useRef(routeValue);
   useEffect(() => {
@@ -436,17 +495,52 @@ function ScopedReviewHubScreen() {
     pageSize: 32,
     active: focused,
   });
+  const unitScope = useMemo(
+    () => ({
+      ...scope,
+      source_id: preview && previewSource ? previewSource : scope.source_id,
+    }),
+    [scope, preview, previewSource],
+  );
+  const prepareUnits =
+    !preview || (previewSource !== null && preparedSource === previewSource);
   const units = useReviewBrowseReadModel({
     cache,
     view: "units",
-    scope,
-    active: focused && !preview,
+    scope: unitScope,
+    enabled: prepareUnits,
+    active: focused && prepareUnits,
   });
-  unitIds.current = units.data.items.map((item) => item.id);
+  if (units.data.value !== undefined) hasPresentedUnits.current = true;
+  if (!unitScope.source_id && units.data.value !== undefined) {
+    // A bounded, already-admitted category head can seed its own book filter.
+    // Never reuse another book/query/account or replace a confirmed empty page.
+    unfilteredUnits.current = {
+      category: unitScope.category,
+      query: unitScope.query,
+      items: units.data.items.slice(0, 24),
+    };
+  }
+  const seed = unfilteredUnits.current;
+  const nextUnits =
+    units.data.value === undefined &&
+    !units.data.error &&
+    units.data.availability !== "restricted" &&
+    unitScope.source_id &&
+    seed?.category === unitScope.category &&
+    seed.query === unitScope.query
+      ? seed.items.filter((item) => item.source_id === unitScope.source_id)
+      : units.data.items;
+  // Keep the dimmed background and its scroll position stable during scrubbing.
+  // Release promotes the same highlighted query instead of starting a new one.
+  const visibleUnits = preview ? previewRows.current : nextUnits;
+  renderedRows.current = visibleUnits;
+  unitIds.current = visibleUnits.map((item) => item.id);
   useEffect(() => {
     if (!checkpoint.loaded || restored.current === checkpoint.identity) return;
     const saved = checkpoint.value;
-    if (!saved) {
+    if (!saved || restoreIdentity.current !== checkpoint.identity) {
+      restoreIdentity.current = null;
       restored.current = checkpoint.identity;
       return;
     }
@@ -462,7 +556,10 @@ function ScopedReviewHubScreen() {
     setExpanded(saved.expanded);
     offset.current = saved.scroll;
     const frame = requestAnimationFrame(() => {
+      // A user drag takes precedence over a pending asynchronous restoration.
+      if (restoreIdentity.current !== checkpoint.identity) return;
       list.current?.scrollToOffset({ offset: saved.scroll, animated: false });
+      restoreIdentity.current = null;
       restored.current = checkpoint.identity;
     });
     return () => cancelAnimationFrame(frame);
@@ -509,6 +606,7 @@ function ScopedReviewHubScreen() {
     return () => clearTimeout(timer);
   }, [query]);
   const choose = useCallback((source?: string, title?: string) => {
+    hasPresentedUnits.current = true;
     setChosenSource(source && title ? { id: source, title } : null);
     setValue((previous) => ({ ...previous, source, view: "chapters" }));
     list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -536,7 +634,7 @@ function ScopedReviewHubScreen() {
           mobileRoutes.podcastEpisodeReview(unit.episode_id!, {
             clip: entry?.task.item_id,
             query: location.query,
-            returnTo: reviewBrowseHref(location),
+            returnTo: reviewReturnHref(location),
           }) as never,
         );
       else
@@ -553,7 +651,7 @@ function ScopedReviewHubScreen() {
               unit.id,
               entry?.task,
               entry?.id,
-              reviewBrowseHref(location),
+              reviewReturnHref(location),
             ),
           ) as never,
         );
@@ -576,7 +674,7 @@ function ScopedReviewHubScreen() {
               clipId: task.item_id,
               query: value.query,
               scope,
-              returnTo: reviewBrowseHref(value),
+              returnTo: reviewReturnHref(value),
             }),
           ) as never,
         );
@@ -589,7 +687,7 @@ function ScopedReviewHubScreen() {
               task.unit_id,
               task,
               undefined,
-              reviewBrowseHref(value),
+              reviewReturnHref(value),
             ),
           ) as never,
         );
@@ -824,21 +922,23 @@ function ScopedReviewHubScreen() {
         </Pressable>
       ) : null}
       <View style={{ flex: 1 }}>
-        <View
+        <Animated.View
           ref={viewport}
           collapsable={false}
           pointerEvents={preview ? "none" : "auto"}
           importantForAccessibility={preview ? "no-hide-descendants" : "auto"}
-          style={{
-            flex: 1,
-            paddingLeft: singleSource ? 16 : 40,
-            paddingRight: 16,
-            opacity: preview ? 0.35 : 1,
-          }}
+          style={[
+            {
+              flex: 1,
+              paddingLeft: singleSource ? 16 : 40,
+              paddingRight: 16,
+            },
+            contentStyle,
+          ]}
         >
           <FlatList
             ref={list}
-            data={units.data.items}
+            data={visibleUnits}
             onContentSizeChange={scheduleDensityAlignment}
             onScrollToIndexFailed={({ index, averageItemLength }) => {
               const pending = retainedDensityAnchor.current;
@@ -887,14 +987,19 @@ function ScopedReviewHubScreen() {
             maxToRenderPerBatch={6}
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={() => {
+              setPaginationScope(checkpoint.identity);
+              restoreIdentity.current = null;
+              restored.current = checkpoint.identity;
               retainedDensityAnchor.current = null;
               densityAnchor.current = null;
               Keyboard.dismiss();
               setSearching(false);
             }}
-            onEndReached={() => {
-              if (!preview) units.actions.loadMore();
-            }}
+            onEndReached={
+              !preview && paginationScope === checkpoint.identity
+                ? units.actions.loadMore
+                : undefined
+            }
             onEndReachedThreshold={0.6}
             contentContainerStyle={{ paddingBottom: 110 }}
             ListHeaderComponent={
@@ -917,7 +1022,9 @@ function ScopedReviewHubScreen() {
                 });
             }}
             ListEmptyComponent={
-              !showBackgroundLoading ? null : units.data.isLoading ? (
+              !showBackgroundLoading ||
+              (units.data.isLoading && hasPresentedUnits.current) ? null : units
+                  .data.isLoading ? (
                 <ReviewHubLoadingState />
               ) : (
                 <Text
@@ -936,8 +1043,11 @@ function ScopedReviewHubScreen() {
               )
             }
             ListFooterComponent={
-              !showBackgroundLoading || units.data.isLoading ? null : units.data
-                  .isRefreshing && units.data.items.length > 0 ? (
+              !showBackgroundLoading ||
+              units.data.isLoading ? null : paginationScope ===
+                  checkpoint.identity &&
+                units.data.isRefreshing &&
+                visibleUnits.length > 0 ? (
                 <ActivityIndicator
                   color={colors.text.muted}
                   style={{ margin: 12 }}
@@ -954,7 +1064,7 @@ function ScopedReviewHubScreen() {
               ) : null
             }
           />
-        </View>
+        </Animated.View>
         {!singleSource ? (
           <ReviewSourceIndex
             category={value.category}
@@ -964,7 +1074,8 @@ function ScopedReviewHubScreen() {
             chooser={chooser}
             onCloseChooser={closeChooser}
             onChoose={choose}
-            onPreview={setPreview}
+            onPreview={setSourcePreview}
+            onHighlight={setPreviewSource}
           />
         ) : null}
       </View>

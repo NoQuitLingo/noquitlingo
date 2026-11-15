@@ -2,6 +2,7 @@ import { AppState, Platform } from "react-native";
 
 export type MobileHaptic =
   | "selection"
+  | "soft-selection"
   | "confirm"
   | "double-confirm"
   | "complete"
@@ -25,6 +26,18 @@ export function suppressMobileHaptics(): () => void {
 // Loading on demand keeps older custom binaries without ExpoHaptics usable.
 // Never make a learning action wait for native feedback or its availability.
 let nativeHaptics: Promise<typeof import("expo-haptics")> | undefined;
+let nativeSelectionHaptics:
+  Promise<typeof import("../../modules/lumora-haptics")> | undefined;
+let lastSoftSelectionAt = -Infinity;
+const softSelectionIntervalMs = 120;
+const androidSelectionPulseMs = 30;
+
+function admitSoftSelection(): boolean {
+  const now = performance.now();
+  if (now - lastSoftSelectionAt < softSelectionIntervalMs) return false;
+  lastSoftSelectionAt = now;
+  return true;
+}
 
 export function playMobileHaptic(
   cue: MobileHaptic,
@@ -38,12 +51,27 @@ export function playMobileHaptic(
 
   try {
     if (!canPlay()) return;
+    if (cue === "soft-selection" && Platform.OS === "android") {
+      nativeSelectionHaptics ??= import("../../modules/lumora-haptics");
+      void nativeSelectionHaptics
+        .then(({ default: haptics }) => {
+          if (!haptics || !canPlay() || !admitSoftSelection()) return;
+          return haptics.pulseAsync(androidSelectionPulseMs);
+        })
+        .catch(() => {
+          // An older client stays silent; never fall back to the stronger buzz.
+        });
+      return;
+    }
     nativeHaptics ??= import("expo-haptics");
     void nativeHaptics
       .then((haptics) => {
         // The capture, foreground state or originating owner may have changed
         // while the module loaded. A resolved promise never guarantees output.
         if (!canPlay()) return;
+        // Admit after loading so a cold import cannot bunch up selector ticks.
+        // Skipped detents never queue a late pulse.
+        if (cue === "soft-selection" && !admitSoftSelection()) return;
         if (
           cue === "double-confirm" ||
           (cue === "celebrate" && Platform.OS === "android")
@@ -84,7 +112,9 @@ export function playMobileHaptic(
               : haptics.NotificationFeedbackType.Success,
           );
         }
-        if (cue === "selection") return haptics.selectionAsync();
+        if (cue === "selection" || cue === "soft-selection") {
+          return haptics.selectionAsync();
+        }
         return haptics.impactAsync(haptics.ImpactFeedbackStyle.Light);
       })
       .catch(() => {

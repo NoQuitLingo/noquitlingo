@@ -73,7 +73,10 @@ export function useLocalResourceModel<T>(
   resource: LocalResource<T>,
   enabled = true,
   queryClient?: QueryClient,
-  { synchronize = true }: { synchronize?: boolean } = {},
+  {
+    synchronize = true,
+    continuityKey,
+  }: { synchronize?: boolean; continuityKey?: string } = {},
 ) {
   const runtime = getLocalDataRuntime(cache);
   if (!runtime) throw new Error("Local data unavailable");
@@ -83,6 +86,7 @@ export function useLocalResourceModel<T>(
     enabled,
     queryClient,
     synchronize,
+    continuityKey,
   });
   // A failed refresh can coexist with usable saved data. Keep its error stable
   // across unrelated redraws so consumers report one failure, not every render.

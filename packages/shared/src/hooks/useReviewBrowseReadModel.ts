@@ -130,6 +130,9 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
   );
   const model = useLocalResourceModel(cache, resource, enabled, queryClient, {
     synchronize: active,
+    // Keep admitted rows while a larger window is read. Semantic selections
+    // get a different resource ID; account/epoch fences remain in the hook.
+    continuityKey: resource.id,
   });
   const page = model.data.value;
   useEffect(() => {

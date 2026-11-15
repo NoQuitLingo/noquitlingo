@@ -39,6 +39,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   onCloseChooser,
   onChoose,
   onPreview,
+  onHighlight,
 }: {
   category: "reading" | "podcast";
   initials: Record<string, number>;
@@ -48,6 +49,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   onCloseChooser: () => void;
   onChoose: (id?: string, title?: string) => void;
   onPreview: (active: boolean) => void;
+  onHighlight?: (source: string) => void;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -116,7 +118,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     (id?: string, title?: string) => {
       if (id && id !== selected && id !== feedbackSource.current) {
         feedbackSource.current = id;
-        playMobileHaptic("selection");
+        playMobileHaptic("soft-selection");
       }
       onChoose(id, title);
     },
@@ -143,20 +145,21 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       !preview ||
       chooser ||
       !pointer.current.active ||
-      candidate?.index_initial !== preview ||
-      candidate.id === feedbackSource.current
+      candidate?.index_initial !== preview
     )
       return;
     const id = candidate.id;
+    onHighlight?.(id);
+    if (id === feedbackSource.current) return;
     feedbackSource.current = id;
     playMobileHaptic(
-      "selection",
+      "soft-selection",
       () =>
         pointer.current.active &&
         previewRef.current === preview &&
         latest.current.items[hoverRef.current]?.id === id,
     );
-  }, [preview, chooser, candidate?.id]);
+  }, [preview, chooser, candidate?.id, onHighlight]);
   const coverUris = useMemo(() => {
     const initials = new Set<string>();
     return directory
