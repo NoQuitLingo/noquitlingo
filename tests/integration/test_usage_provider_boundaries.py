@@ -384,6 +384,191 @@ async def test_multi_call_preflight_rejects_before_any_submission(ledger, monkey
         assert all(b.used == b.reserved == 0 for b in money)
 
 
+def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
+    import json
+    from decimal import Decimal
+    from dataclasses import replace
+    from app.config import Settings
+    from app.models.usage.pricing import PriceCatalog, UsagePolicy
+    from app.services.core import llm
+    from tests.helpers.usage import text_profile, usage_config
+
+    base = usage_config(budget="0.1")
+    backup = text_profile()
+    backup["id"] = "test_backup"
+    backup["binding"].update(
+        provider="backup",
+        endpoint="http://127.0.0.1:9192/v1",
+        requested_model="fake-backup",
+        returned_models=["fake-backup"],
+    )
+    for meter in backup["meters"]:
+        # Twice the primary tariff; settlement must use this binding's snapshot.
+        meter["rate"] = str(Decimal(meter["rate"]) * 2)
+    policy = base.policy.model_dump()
+    policy["features"]["text_ai"].update(
+        profile_ids=["test_text", "test_backup"],
+        max_attempts_per_operation=attempts,
+    )
+    if workflow:
+        policy["features"]["text_ai"]["workflows"] = {
+            "example": {
+                "max_input_units": 2000,
+                "max_output_units": 500,
+                "max_attempts": 2,
+            }
+        }
+    service.configuration = replace(
+        base,
+        catalog=PriceCatalog.model_validate_json(
+            json.dumps(
+                {
+                    "version": "test-v1",
+                    "profiles": [text_profile(), backup],
+                }
+            )
+        ),
+        policy=UsagePolicy.model_validate_json(json.dumps(policy)),
+    )
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    monkeypatch.setattr("app.services.usage.chat.get_usage_runtime", lambda: runtime)
+    monkeypatch.setattr(
+        "app.services.usage.workflow.get_usage_runtime", lambda: runtime
+    )
+    first, create_first = fake_client()
+    other_receipt = receipt()
+    other_receipt.model = "fake-backup"
+    other, create_other = fake_client(other_receipt)
+    monkeypatch.setattr(
+        llm,
+        "AsyncOpenAI",
+        lambda **kw: first if kw["api_key"] == "first-test" else other,
+    )
+    monkeypatch.setattr(
+        llm,
+        "settings",
+        Settings(
+            _env_file=None,
+            LLM_PRIMARY_PROVIDER="fake",
+            LLM_PRIMARY_BASE_URL="http://127.0.0.1:9191/v1",
+            LLM_PRIMARY_MODEL="fake-text",
+            LLM_PRIMARY_API_KEY="first-test",
+            LLM_FALLBACK_PROVIDER="backup",
+            LLM_FALLBACK_BASE_URL="http://127.0.0.1:9192/v1",
+            LLM_FALLBACK_MODEL="fake-backup",
+            LLM_FALLBACK_API_KEY="second-test",
+            GEMINI_API_KEY="",
+            DASHSCOPE_API_KEY="",
+        ),
+    )
+    routed = llm.LLMService()
+    monkeypatch.setattr(llm, "llm_service", routed)
+    return routed, runtime, create_first, create_other
+
+
+@pytest.mark.parametrize("workflow", [False, True])
+async def test_fallback_retains_primary_liability_and_settles_its_own_tariff(
+    ledger, monkeypatch, workflow
+):
+    service, sessions, _ = ledger
+    routed, runtime, first, other = configured_fallback(
+        service, monkeypatch, workflow=workflow
+    )
+    first.side_effect = [TimeoutError("lost primary"), receipt()]
+
+    async def action():
+        assert (
+            await routed.chat_complete([{"role": "user", "content": "Explain"}])
+            == "hello"
+        )
+        if workflow:
+            # Returning to the primary must not consume a leftover backup hold.
+            assert (
+                await routed.chat_complete([{"role": "user", "content": "Again"}])
+                == "hello"
+            )
+
+    run = funded_workflow("example")(action) if workflow else action
+    async with owned_usage_scope(
+        "1", f"fallback-{workflow}", "request", runtime=runtime
+    ):
+        await run()
+    assert first.await_count == (2 if workflow else 1)
+    assert other.await_count == 1
+    async with sessions() as db:
+        attempts = list(await db.scalars(sa.select(UsageAttempt)))
+        lost = [a for a in attempts if a.state == "uncertain"]
+        assert len(lost) == 1 and lost[0].profile_id == "test_text"
+        assert lost[0].capacity_held and lost[0].reserved_micro_usd > 0
+        settled = [
+            a
+            for a in attempts
+            if a.profile_id == "test_backup" and a.state == "settled"
+        ]
+        assert len(settled) == 1 and settled[0].settled_micro_usd == 850
+        if workflow:
+            assert sum(a.state == "cancelled" for a in attempts) == 1
+
+
+async def test_fallback_cannot_bypass_the_operation_attempt_limit(ledger, monkeypatch):
+    service, sessions, _ = ledger
+    routed, runtime, first, other = configured_fallback(
+        service, monkeypatch, attempts=1
+    )
+    first.side_effect = TimeoutError("lost primary")
+    async with owned_usage_scope("1", "fallback-limit", "request", runtime=runtime):
+        with pytest.raises(ApplicationError):
+            await routed.chat_complete([{"role": "user", "content": "Explain"}])
+    assert first.await_count == 1 and other.await_count == 0
+    async with sessions() as db:
+        assert len(list(await db.scalars(sa.select(UsageAttempt)))) == 1
+
+
+async def test_receipt_accounting_error_is_a_failure_not_admission_or_a_paid_retry(
+    ledger, monkeypatch
+):
+    service, sessions, _ = ledger
+    routed, runtime, first, other = configured_fallback(service, monkeypatch)
+    error = ApplicationError(
+        code="usage.temporarily_unavailable",
+        status_code=503,
+        safe_message="Controlled accounting failure",
+        expected=True,
+    )
+    monkeypatch.setattr(service, "settle", AsyncMock(side_effect=error))
+    observed = AsyncMock()
+    monkeypatch.setattr("app.services.core.operations_health.record_llm", observed)
+    async with owned_usage_scope("1", "receipt-error", "request", runtime=runtime):
+        with pytest.raises(ApplicationError):
+            await routed.chat_complete([{"role": "user", "content": "Explain"}])
+    assert first.await_count == 1 and other.await_count == 0
+    assert observed.call_args.kwargs["outcome"] == "failure"
+    assert dict(observed.call_args.args[0]) == {("llm_primary", "failure"): 1}
+    async with sessions() as db:
+        attempt = await db.scalar(sa.select(UsageAttempt))
+        assert attempt.state == "uncertain" and attempt.reserved_micro_usd > 0
+
+
+async def test_workflow_funds_all_routing_lanes_before_submitting(ledger, monkeypatch):
+    service, _, _ = ledger
+    routed, runtime, first, other = configured_fallback(
+        service, monkeypatch, attempts=3, workflow=True
+    )
+
+    @funded_workflow("example")
+    async def action():
+        await routed.chat_complete([{"role": "user", "content": "Explain"}])
+
+    async with owned_usage_scope(
+        "1", "fallback-work-limit", "request", runtime=runtime
+    ):
+        with pytest.raises(ApplicationError):
+            await action()
+    first.assert_not_awaited()
+    other.assert_not_awaited()
+
+
 async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cache(
     ledger, tmp_path, monkeypatch
 ):

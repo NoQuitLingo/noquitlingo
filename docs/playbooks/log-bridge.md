@@ -247,3 +247,36 @@ relevant auth/email changes. The owner deferred the automated inbox canary on
 2026-11-06: no special account-reset endpoint, CAPTCHA exception or automated
 inbox access belongs to this stage. Delivery/bounce signals require separate
 provider support. No mail queue is asserted for the current direct-send implementation.
+
+### LLM operational health
+
+The same exporter now includes an additive `llm` v1 block for ordinary shared
+Chat Completions calls (not explicit DashScope/native/live voice). Apply migration
+`c862e9a3bd15` before starting the candidate. Each producer attests
+`llm_version=1`; older producers retain zero, so a mixed fleet can keep valid
+auth counters while `llm.complete=false`.
+
+Final `requests = successes + failures` count one completed generation, including
+stream exhaustion/validation. Provider `primary` / `fallback` attempts are separate:
+a recovered primary failure is a successful final request. Admission-blocked and
+cancelled calls have separate counters and are excluded from success-rate
+denominators. If a real provider attempt failed before a later admission denial,
+the final generation remains a failure. `fallback_requests` counts eligible
+generations routed to the alternate; `fallback_successes` counts those recovered.
+These are completion-minute counters, not arrival-rate or token throughput.
+They describe the shared generation-call contract; later domain parsing or an
+entire multi-call business workflow is not represented as one LLM request.
+
+`latency_buckets` and `first_token_buckets` are disjoint eight-element histograms:
+upper bounds 250, 1000, 3000, 10000, 30000, 60000, 120000 ms, then overflow.
+Completion samples cover successful final calls; first-token samples cover
+successful streams. Merge counts, never per-process percentiles. Dedicated
+synthetic identities are excluded, including generation routes and owned jobs.
+
+One bounded SQL batch records the attempt/final/histogram facts after each call.
+Lost writes share the existing explicit coverage-gap machinery; no sampled logs
+or error reports serve as denominators. The LLM router emits content-free
+`llm.attempt.finished`, `llm.request.finished`, `llm.fallback.activated`,
+`llm.circuit.opened` and `llm.circuit.recovered` events through `log_event`.
+The emission seam can later feed an event/outbox consumer; no broker, paid
+synthetic probe or automatic alert delivery is introduced.

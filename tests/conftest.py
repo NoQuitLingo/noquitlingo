@@ -59,6 +59,13 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     for name in _PROVIDER_CREDENTIAL_ENV_NAMES:
         os.environ[name] = ""
+    # Clear complete endpoint groups: clearing only keys would leave partial
+    # settings when the developer's .env configures generic upstreams.
+    for role in ("PRIMARY", "FALLBACK"):
+        for field in ("API_KEY", "BASE_URL", "MODEL"):
+            os.environ[f"LLM_{role}_{field}"] = ""
+        os.environ[f"LLM_{role}_EXTRA_BODY"] = "{}"
+        os.environ[f"LLM_{role}_PROVIDER"] = "openai"
 
 
 @pytest.fixture

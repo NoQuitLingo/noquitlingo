@@ -274,7 +274,57 @@ class Settings(BaseSettings):
             self.CONTENT_DELIVERY_CLOUDFLARE_URL = origin
         return self
 
-    # LLM Settings
+    # Generic OpenAI-compatible Chat Completions endpoints. Empty primary
+    # fields retain the legacy provider settings below; partial endpoints fail
+    # startup. Keys must never appear in settings repr/validation diagnostics.
+    LLM_PRIMARY_BASE_URL: str = ""
+    LLM_PRIMARY_API_KEY: SecretStr = SecretStr("")
+    LLM_PRIMARY_MODEL: str = ""
+    LLM_PRIMARY_PROVIDER: str = Field(default="openai", pattern=r"^[a-z0-9_.-]{1,32}$")
+    LLM_PRIMARY_EXTRA_BODY: dict = Field(default_factory=dict)
+    LLM_FALLBACK_BASE_URL: str = ""
+    LLM_FALLBACK_API_KEY: SecretStr = SecretStr("")
+    LLM_FALLBACK_MODEL: str = ""
+    LLM_FALLBACK_PROVIDER: str = Field(default="openai", pattern=r"^[a-z0-9_.-]{1,32}$")
+    LLM_FALLBACK_EXTRA_BODY: dict = Field(default_factory=dict)
+    LLM_ATTEMPT_TIMEOUT_SECONDS: float = Field(
+        default=60, gt=0, le=600, allow_inf_nan=False
+    )
+    LLM_TOTAL_TIMEOUT_SECONDS: float = Field(
+        default=120, gt=0, le=1200, allow_inf_nan=False
+    )
+
+    @model_validator(mode="after")
+    def validate_llm_endpoints(self):
+        for role in ("PRIMARY", "FALLBACK"):
+            url = getattr(self, f"LLM_{role}_BASE_URL").strip()
+            key = getattr(self, f"LLM_{role}_API_KEY").get_secret_value().strip()
+            model = getattr(self, f"LLM_{role}_MODEL").strip()
+            extra = getattr(self, f"LLM_{role}_EXTRA_BODY")
+            if not (url or key or model or extra):
+                continue
+            if not (url and key and model):
+                raise ValueError(f"LLM_{role} requires BASE_URL, API_KEY and MODEL")
+            parsed = urlsplit(url)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.query
+                or parsed.fragment
+                or parsed.path.rstrip("/").endswith("/chat/completions")
+            ):
+                raise ValueError(
+                    f"LLM_{role}_BASE_URL must be an HTTP(S) base URL without credentials or query"
+                )
+            setattr(self, f"LLM_{role}_BASE_URL", url.rstrip("/"))
+            setattr(self, f"LLM_{role}_MODEL", model)
+        if self.LLM_TOTAL_TIMEOUT_SECONDS < self.LLM_ATTEMPT_TIMEOUT_SECONDS:
+            raise ValueError("LLM_TOTAL_TIMEOUT_SECONDS must cover one attempt")
+        return self
+
+    # Legacy LLM Settings (backward compatible)
     LLM_PROVIDER: str = "deepseek"
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com/v1"
@@ -733,22 +783,30 @@ class Settings(BaseSettings):
 
     @property
     def llm_provider(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_PROVIDER
         return (self.LLM_PROVIDER or "deepseek").strip().lower()
 
     @property
     def llm_api_key(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_API_KEY.get_secret_value().strip()
         if self.llm_provider == "minimax":
             return self.MINIMAX_API_KEY
         return self.DEEPSEEK_API_KEY
 
     @property
     def llm_base_url(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_BASE_URL
         if self.llm_provider == "minimax":
             return self.MINIMAX_BASE_URL
         return self.DEEPSEEK_BASE_URL
 
     @property
     def llm_model_name(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_MODEL
         if self.llm_provider == "minimax":
             return self.MINIMAX_MODEL_NAME
         return self.DEEPSEEK_MODEL_NAME

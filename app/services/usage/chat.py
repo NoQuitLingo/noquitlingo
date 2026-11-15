@@ -18,6 +18,15 @@ SUPPORTED_CONTRACTS = {
 }
 
 
+def _mark_submitted(exc: BaseException) -> None:
+    # Distinguish admission rejection from receipt/accounting failure after a
+    # potentially paid submission. This private fact never enters API payloads.
+    try:
+        exc.llm_provider_submitted = True
+    except Exception:
+        pass
+
+
 def _value(obj, name, default=None):
     return (
         obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
@@ -179,7 +188,8 @@ async def create_metered_chat(
             )
         )
         return response
-    except BaseException:
+    except BaseException as exc:
+        _mark_submitted(exc)
         await durable_cleanup(
             runtime.service.uncertain(attempt.id, terminated=response is not None)
         )
@@ -228,6 +238,9 @@ class MeteredChatStream:
                 )
             )
             complete = True
+        except BaseException as exc:
+            _mark_submitted(exc)
+            raise
         finally:
             try:
                 await self.stream.close()

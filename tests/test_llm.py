@@ -514,7 +514,10 @@ async def test_primary_fallback_logs_each_actual_request(caplog):
     mock_client = AsyncMock()
     response = MagicMock()
     response.choices = [MagicMock(message=MagicMock(content="ok"))]
-    mock_client.chat.completions.create.side_effect = [TypeError(), response]
+    mock_client.chat.completions.create.side_effect = [
+        TypeError("got an unexpected keyword argument 'response_format'"),
+        response,
+    ]
     service.async_client = mock_client
 
     with caplog.at_level(logging.INFO):

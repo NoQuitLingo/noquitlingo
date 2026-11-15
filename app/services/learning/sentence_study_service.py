@@ -11,7 +11,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Sequence
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Dict, List, Optional
@@ -1451,6 +1451,7 @@ class SentenceStudyService:
 
         # Stream from LLM
         full_text = ""
+        stream = None
         try:
             # Deep support-language stages need more room than target-language
             # simplification and analysis.
@@ -1502,6 +1503,17 @@ class SentenceStudyService:
                     "request_id": get_request_id(),
                 }
             )
+
+        finally:
+            # The consumer can disappear while this generator is yielding a
+            # chunk, outside the routed stream's own iterator. Retire its HTTP
+            # stream and hosted attempt promptly rather than waiting for GC.
+            close_stream = getattr(stream, "aclose", None) or getattr(
+                stream, "close", None
+            )
+            if callable(close_stream):
+                with suppress(asyncio.CancelledError, Exception):
+                    await close_stream()
 
     # -------------------------------------------------------------------------
     # Word Explanation Streaming

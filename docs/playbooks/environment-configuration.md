@@ -262,6 +262,60 @@ coordinated backup requirements.
 For installed Self-host, edit `/opt/lumoralingo/shared/.env` and recreate App;
 `docker restart` does not apply changed limits.
 
+## Unified LLM Endpoints and Fallback
+
+All ordinary text, JSON, tool and streaming generation continues through the
+shared `llm_service`. Configure any qualified OpenAI-compatible **Chat
+Completions** base URL (not a full `/chat/completions` URL):
+
+```env
+LLM_PRIMARY_BASE_URL=https://provider-a.example/v1
+LLM_PRIMARY_API_KEY='<secret>'
+LLM_PRIMARY_MODEL=model-a
+
+# Optional: omit all three fields to disable fallback.
+LLM_FALLBACK_BASE_URL=https://provider-b.example/v1
+LLM_FALLBACK_API_KEY='<different-secret>'
+LLM_FALLBACK_MODEL=model-b
+
+# Whole-attempt and whole-call budgets, including stream consumption.
+LLM_ATTEMPT_TIMEOUT_SECONDS=60
+LLM_TOTAL_TIMEOUT_SECONDS=120
+```
+
+Each configured endpoint requires all three fields; partial configuration fails
+startup without printing credentials. Generic primary settings take precedence
+over the retained `LLM_PROVIDER` / `DEEPSEEK_*` / `MINIMAX_*` settings. Leaving
+all generic primary fields empty preserves the legacy primary. A fallback can
+also be added to a legacy primary. Keep keys backend-only and restart the backend
+after edits; Compose installations must recreate App to reload environment.
+Desktop Local-Only continues to use its explicit provider settings; its launcher
+clears inherited generic endpoints so a disabled AI domain cannot acquire a paid
+fallback. Feature-level outer deadlines still apply: choose a shorter attempt
+budget when both providers must fit inside a particular caller's deadline.
+
+Optional `LLM_PRIMARY_PROVIDER` / `LLM_FALLBACK_PROVIDER` are bounded identifiers
+(default `openai` for generic endpoints), used for hosted pricing bindings and
+compatibility defaults. Select `deepseek` or `minimax` to retain their existing
+request-option normalization, or configure endpoint-local JSON
+`LLM_PRIMARY_EXTRA_BODY` / `LLM_FALLBACK_EXTRA_BODY`. Primary-specific options and
+model overrides are never copied to the alternate endpoint. Qualification must
+cover tools, JSON, streaming and usage receipts, not just an HTTP 200 response.
+
+Each shared generation call makes at most one alternate submission for an eligible network error,
+timeout, provider 429/5xx, or unusable provider response. Local quota/admission,
+invalid requests, credentials, cancellation and safety refusals do not trigger a
+switch. Streaming may switch only before emitting content, reasoning, refusal or
+tool-call deltas. Provider circuits are process-local: three eligible failures
+open a circuit for 30 seconds, followed by one recovery trial. SDK retries stay
+disabled. Explicit DashScope and native/live voice paths are not migrated.
+
+Hosted installations must approve both exact provider/endpoint/model/account
+bindings in `config/usage/`, fund each submission and allow sufficient attempts.
+Fallback never releases an uncertain primary charge or bypasses an admission
+failure. A gateway may be configured as an endpoint; prefer one failover owner
+rather than multiplying hidden upstream retries.
+
 ## LLM Request-Body Logging
 
 `LLM_REQUEST_BODY_LOGGING_ENABLED` defaults to `false`. Provider, model, latency,

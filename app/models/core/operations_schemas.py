@@ -5,6 +5,34 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 MAX_OPERATION_RELEASES = 16
+# Disjoint buckets, followed by one overflow bucket. Counts can be merged
+# across producers/windows; already-computed percentiles cannot.
+LLM_LATENCY_BOUNDS_MS = (250, 1000, 3000, 10000, 30000, 60000, 120000)
+LLMBuckets = Annotated[
+    list[Annotated[int, Field(ge=0)]], Field(min_length=8, max_length=8)
+]
+
+
+class LLMProviderHealth(BaseModel):
+    attempts: int = Field(ge=0)
+    failures: int = Field(ge=0)
+
+
+class LLMHealth(BaseModel):
+    version: Literal[1] = 1
+    complete: bool
+    requests: int = Field(ge=0)
+    successes: int = Field(ge=0)
+    failures: int = Field(ge=0)
+    blocked: int = Field(ge=0)
+    cancelled: int = Field(ge=0)
+    fallback_requests: int = Field(ge=0)
+    fallback_successes: int = Field(ge=0)
+    primary: LLMProviderHealth
+    fallback: LLMProviderHealth
+    # Successful final-call latency; first-token samples are successful streams.
+    latency_buckets: LLMBuckets
+    first_token_buckets: LLMBuckets
 
 
 class LoginHealth(BaseModel):
@@ -56,3 +84,4 @@ class OperationsHealth(BaseModel):
     release_evidence: OperationsReleaseEvidence
     login: LoginHealth
     verification: VerificationHealth
+    llm: LLMHealth
