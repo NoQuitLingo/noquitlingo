@@ -6,7 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
-  ScanText,
+  SlidersHorizontal,
   X,
 } from "lucide-react-native";
 import {
@@ -79,7 +79,6 @@ import {
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
-import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
@@ -102,8 +101,6 @@ import {
 import {
   getComicOcrStatus,
   getPdfOcrStatus,
-  scanComicOcrPage,
-  scanPdfOcrPage,
   type ContentOcrResponse,
 } from "./comicApi";
 import {
@@ -172,10 +169,8 @@ type VisualPageReaderConfig = {
   analyticsOpenEvent: string;
   analyticsCompleteEvent: string;
   analyticsImageFailureEvent: string;
-  analyticsOcrScanEvent: string;
-  ocrControlsEnabled: boolean;
+  ocrEnabled: boolean;
   getOcrStatus: typeof getComicOcrStatus;
-  scanOcrPage: typeof scanComicOcrPage;
 };
 
 type ComicPage = {
@@ -266,9 +261,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   },
   readerBadgeSelectedSurface: {
     backgroundColor: colors.action.primaryBg,
-  },
-  readerBadgeDisabled: {
-    opacity: 0.42,
   },
   ocrRegion: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.04),
@@ -424,25 +416,6 @@ const getContainedImageLayout = ({
   };
 };
 
-const getOcrControlLabelKey = ({
-  response,
-  overlay,
-  isLoading,
-  isScanning,
-}: {
-  response?: ContentOcrResponse | null;
-  overlay?: ComicOcrOverlayResult | null;
-  isLoading: boolean;
-  isScanning: boolean;
-}): MessageKey => {
-  if (isScanning || isLoading) return "content:comic.ocrWorking";
-  if (response?.status === "ready" && overlay) return "content:comic.ocrOn";
-  if (response?.status === "no_text") return "content:comic.ocrNoText";
-  if (response?.status === "failed") return "content:comic.ocrFailed";
-  if (response?.status === "unavailable") return "content:comic.ocrOff";
-  return "content:comic.ocrScan";
-};
-
 const getPageProtocolIndex = (
   page: ComicPage | null | undefined,
   fallbackIndex: number,
@@ -536,7 +509,10 @@ function SegmentButton({
   const themedStyles = useThemedStyles(styles);
   return (
     <TouchableOpacity
-      className="rounded-full px-3 py-1.5"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      className="min-h-11 flex-1 items-center justify-center rounded-full px-3 py-1.5"
       onPress={onPress}
       style={
         selected
@@ -545,7 +521,7 @@ function SegmentButton({
       }
     >
       <Text
-        className={`text-[11px] font-bold uppercase ${
+        className={`text-center text-xs font-semibold ${
           selected ? "text-text-inverse" : "text-text-muted"
         }`}
       >
@@ -835,9 +811,6 @@ function VisualPageReaderScreen({
   const [ocrLoadingPages, setOcrLoadingPages] = useState<Set<number>>(
     new Set(),
   );
-  const [ocrScanningPages, setOcrScanningPages] = useState<Set<number>>(
-    new Set(),
-  );
   const [activeOcrRegion, setActiveOcrRegion] =
     useState<ComicOcrOverlayRegion | null>(null);
   const highlightState = useEffectiveHighlightSets();
@@ -857,6 +830,10 @@ function VisualPageReaderScreen({
   }, [highlightState.studyWordSet, sessionKnownWords, sessionStudyWordSet]);
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
+  const [showReaderTools, setShowReaderTools] = useState(false);
+  useEffect(() => {
+    if (!controlsVisible) setShowReaderTools(false);
+  }, [controlsVisible]);
   const pdfChrome = useReaderChrome(
     config.sourceId,
     config.sourceType !== "pdf",
@@ -897,7 +874,6 @@ function VisualPageReaderScreen({
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
   const ocrRequestSequenceRef = useRef(0);
   const ocrStatusRequestsRef = useRef<Map<number, number>>(new Map());
-  const ocrScanRequestsRef = useRef<Map<number, number>>(new Map());
   const ocrControllersRef = useRef(new Map<string, AbortController>());
   const lastOcrRefreshRef = useRef("");
   const ocrResourceKeyRef = useRef("");
@@ -924,7 +900,7 @@ function VisualPageReaderScreen({
   const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
     getMobileClientCache(),
     `${model.data.scope}:${ocrResourceKey}`,
-    config.ocrControlsEnabled,
+    config.ocrEnabled,
   );
   useEffect(() => {
     setOcrResponses((previous) => retainOcrPages(previous, currentPage));
@@ -933,27 +909,15 @@ function VisualPageReaderScreen({
         controller.abort();
       ocrControllersRef.current.clear();
       ocrStatusRequestsRef.current.clear();
-      ocrScanRequestsRef.current.clear();
       setOcrLoadingPages(new Set());
-      setOcrScanningPages(new Set());
     };
   }, [currentPage, ocrResourceKey]);
-  const currentOcrResponse = config.ocrControlsEnabled
+  const currentOcrResponse = config.ocrEnabled
     ? ocrResponses[currentPage]
     : undefined;
   const currentOcrOverlay = useMemo(
     () => mapContentOcrResultToComicOverlay(currentOcrResponse?.result),
     [currentOcrResponse?.result],
-  );
-  const isCurrentOcrLoading = ocrLoadingPages.has(currentPage);
-  const isCurrentOcrScanning = ocrScanningPages.has(currentPage);
-  const currentOcrControlLabel = t(
-    getOcrControlLabelKey({
-      response: currentOcrResponse,
-      overlay: currentOcrOverlay,
-      isLoading: isCurrentOcrLoading,
-      isScanning: isCurrentOcrScanning,
-    }),
   );
   const currentImageUrl = currentPageData
     ? appendComicAssetRetryParam(
@@ -1269,18 +1233,6 @@ function VisualPageReaderScreen({
     [],
   );
 
-  const setOcrPageScanning = useCallback(
-    (pageIndex: number, isScanningPage: boolean) => {
-      setOcrScanningPages((previous) => {
-        const next = new Set(previous);
-        if (isScanningPage) next.add(pageIndex);
-        else next.delete(pageIndex);
-        return next;
-      });
-    },
-    [],
-  );
-
   const loadComicOcrStatus = useCallback(
     async (pageIndex: number, force = false) => {
       if (!isLiveReader()) return;
@@ -1398,141 +1350,6 @@ function VisualPageReaderScreen({
       sourceId,
     ],
   );
-
-  const scanCurrentComicOcrPage = useCallback(async () => {
-    if (!isLiveReader()) return;
-    const pageIndex = currentPageRef.current;
-    const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
-    const requestResourceKey = ocrResourceKey;
-    const requestGeneration = ++ocrRequestSequenceRef.current;
-    const controllerKey = `scan:${pageIndex}`;
-    ocrControllersRef.current.get(controllerKey)?.abort();
-    const controller = new AbortController();
-    ocrControllersRef.current.set(controllerKey, controller);
-    ocrScanRequestsRef.current.set(pageIndex, requestGeneration);
-    const isCurrentRequest = () =>
-      !controller.signal.aborted &&
-      currentPageRef.current === pageIndex &&
-      isLiveReader() &&
-      ocrResourceKeyRef.current === requestResourceKey &&
-      ocrScanRequestsRef.current.get(pageIndex) === requestGeneration;
-    const requestStatus = () =>
-      documentRevision
-        ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision, {
-            signal: controller.signal,
-          })
-        : config.getOcrStatus(sourceId, pageProtocolIndex, undefined, {
-            signal: controller.signal,
-          });
-
-    setActiveOcrRegion(null);
-    setOcrPageScanning(pageIndex, true);
-    try {
-      let response = documentRevision
-        ? await config.scanOcrPage(
-            sourceId,
-            pageProtocolIndex,
-            documentRevision,
-            { signal: controller.signal },
-          )
-        : await config.scanOcrPage(sourceId, pageProtocolIndex, undefined, {
-            signal: controller.signal,
-          });
-      while (isPendingOcrResponse(response)) {
-        await waitForOcrPoll(controller.signal);
-        if (!isCurrentRequest()) return;
-        response = await requestStatus();
-      }
-      if (!isCurrentRequest()) return;
-      if (
-        !hasExpectedPageOcrResult(
-          response,
-          sourceId,
-          pageProtocolIndex,
-          documentRevision,
-        )
-      )
-        throw new Error("Invalid OCR document or page identity");
-      setOcrResponses((previous) =>
-        retainOcrPages(previous, pageIndex, response),
-      );
-      trackEvent({
-        event_name: config.analyticsOcrScanEvent,
-        module: config.analyticsModule,
-        action: "scan_ocr_page",
-        source_type: config.sourceType,
-        content_id: config.contentId,
-        attributes: { page_index: pageIndex, status: response.status },
-      });
-    } catch (error) {
-      if (!isCurrentRequest()) return;
-
-      if (
-        error instanceof ApiError &&
-        (await handleDocumentStatus(error.status, error))
-      )
-        return;
-      showNativeNotice({
-        ...getMobileActionFailureFeedback(error, {
-          messageDescriptor: describeMessage(
-            "content:comic.ocrNotAvailablePage",
-          ),
-        }),
-        tone: "warning",
-        dedupeKey: "comic-ocr-scan-failed",
-      });
-      setOcrResponses((previous) =>
-        previous[pageIndex]?.result
-          ? previous
-          : {
-              ...previous,
-              [pageIndex]: {
-                status: usageFailureFromPayload(error) ? "missing" : "failed",
-                source_id: sourceId,
-                target: {
-                  kind: "page",
-                  id: String(pageProtocolIndex),
-                  index: pageProtocolIndex,
-                },
-                result: null,
-                error_code: "scan_failed",
-                retry_eligible: true,
-              },
-            },
-      );
-    } finally {
-      if (ocrControllersRef.current.get(controllerKey) === controller)
-        ocrControllersRef.current.delete(controllerKey);
-      if (isCurrentRequest()) {
-        ocrScanRequestsRef.current.delete(pageIndex);
-        setOcrPageScanning(pageIndex, false);
-      }
-    }
-  }, [
-    config,
-    documentRevision,
-    handleDocumentStatus,
-    isLiveReader,
-    ocrResourceKey,
-    pages,
-    setOcrPageScanning,
-    sourceId,
-  ]);
-
-  const handleComicOcrControlPress = useCallback(() => {
-    if (isCurrentOcrScanning || isCurrentOcrLoading) return;
-    if (currentOcrResponse?.status === "ready" && currentOcrOverlay) {
-      setActiveOcrRegion(null);
-      return;
-    }
-    void scanCurrentComicOcrPage();
-  }, [
-    currentOcrOverlay,
-    currentOcrResponse?.status,
-    isCurrentOcrLoading,
-    isCurrentOcrScanning,
-    scanCurrentComicOcrPage,
-  ]);
 
   const openVisualLookup = useCallback(
     (
@@ -1750,8 +1567,7 @@ function VisualPageReaderScreen({
   );
 
   useEffect(() => {
-    if (!config.ocrControlsEnabled || !currentPageData || loading || error)
-      return;
+    if (!config.ocrEnabled || !currentPageData || loading || error) return;
     const entryKey = `${ocrResourceKey}:${currentPage}:${ocrRefreshVersion}`;
     if (lastOcrRefreshRef.current === entryKey) return;
     lastOcrRefreshRef.current = entryKey;
@@ -1763,7 +1579,7 @@ function VisualPageReaderScreen({
     });
     void loadComicOcrStatus(currentPage, true);
   }, [
-    config.ocrControlsEnabled,
+    config.ocrEnabled,
     currentPage,
     currentPageData,
     error,
@@ -2043,7 +1859,6 @@ function VisualPageReaderScreen({
       aliveRef.current = false;
       imageProbeRef.current?.abort();
       ocrStatusRequestsRef.current.clear();
-      ocrScanRequestsRef.current.clear();
       for (const controller of ocrControllersRef.current.values())
         controller.abort();
       ocrControllersRef.current.clear();
@@ -2058,7 +1873,6 @@ function VisualPageReaderScreen({
           controller.abort();
         ocrControllersRef.current.clear();
         setOcrLoadingPages(new Set());
-        setOcrScanningPages(new Set());
         void finalWrites.current.flushProgress(currentPageRef.current);
         void finalWrites.current.flushActivity();
       }
@@ -2076,7 +1890,6 @@ function VisualPageReaderScreen({
       aliveRef.current = false;
       imageProbeRef.current?.abort();
       ocrStatusRequestsRef.current.clear();
-      ocrScanRequestsRef.current.clear();
     };
   }, []);
 
@@ -2393,52 +2206,106 @@ function VisualPageReaderScreen({
     >
       {controlsVisible ? (
         <View
-          className="absolute left-0 right-0 z-50 flex-row items-center justify-between gap-3 border-b border-border-default bg-surface-canvas px-3 pb-2"
+          className="absolute left-0 right-0 z-50 border-b border-border-default bg-surface-canvas px-3 pb-2"
           style={[
             nativeWindFallbacks.borderBottomDefault,
             { paddingTop: Math.max(10, insets.top + 8), top: 0 },
           ]}
         >
-          <TouchableOpacity
-            className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={() => router.back()}
-          >
-            <BackChevronIcon size={16} color={colors.text.secondary} />
-            <Text className="text-text-secondary ms-1 text-xs font-bold uppercase">
-              {t("common:actions.back")}
-            </Text>
-          </TouchableOpacity>
-
-          <View className="min-w-0 flex-1 items-center">
-            <Text
-              className="text-text-primary text-sm font-bold"
-              numberOfLines={1}
+          <View className="flex-row items-center justify-between gap-3">
+            <TouchableOpacity
+              className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => router.back()}
             >
-              {bundle?.title || t(config.fallbackTitleKey)}
-            </Text>
-            {loading || config.sourceType !== "comic" ? (
-              <Text className="text-text-muted text-[11px] font-semibold uppercase">
-                {loading ? t("content:comic.readerLoading") : pageLabel}
+              <BackChevronIcon size={16} color={colors.text.secondary} />
+              <Text className="text-text-secondary ms-1 text-xs font-bold uppercase">
+                {t("common:actions.back")}
               </Text>
-            ) : null}
+            </TouchableOpacity>
+
+            <View className="min-w-0 flex-1 items-center">
+              <Text
+                className="text-text-primary text-sm font-bold"
+                numberOfLines={1}
+              >
+                {bundle?.title || t(config.fallbackTitleKey)}
+              </Text>
+              {loading || config.sourceType !== "comic" ? (
+                <Text className="text-text-muted text-[11px] font-semibold uppercase">
+                  {loading ? t("content:comic.readerLoading") : pageLabel}
+                </Text>
+              ) : null}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("reading:library.actions.openSettings")}
+              accessibilityState={{ expanded: showReaderTools }}
+              className="h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-default bg-surface-card"
+              hitSlop={4}
+              style={
+                showReaderTools
+                  ? nativeWindFallbacks.primarySoft
+                  : nativeWindFallbacks.borderDefault
+              }
+              onPress={() => {
+                setShowReaderTools((visible) => !visible);
+                recordInteraction();
+              }}
+              testID="comic-reader-tools-toggle"
+            >
+              <SlidersHorizontal
+                size={15}
+                color={
+                  showReaderTools
+                    ? colors.action.primaryBg
+                    : colors.text.secondary
+                }
+              />
+            </Pressable>
           </View>
 
-          <TouchableOpacity
-            className="rounded-full border border-border-default bg-surface-card px-3 py-1.5"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={() =>
-              changeReaderMode(readerMode === "scroll" ? "paged" : "scroll")
-            }
-          >
-            <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              {t(
-                readerMode === "scroll"
-                  ? "content:comic.scroll"
-                  : "content:pdf.page",
-              )}
-            </Text>
-          </TouchableOpacity>
+          {showReaderTools ? (
+            <View
+              className="mt-3 gap-2 rounded-xl border border-border-default bg-surface-card p-2"
+              style={nativeWindFallbacks.borderDefault}
+              testID="comic-reader-tools-panel"
+            >
+              <View
+                className="flex-row rounded-full border border-border-subtle p-1"
+                style={nativeWindFallbacks.borderSubtle}
+              >
+                <SegmentButton
+                  label={t("content:comic.paged")}
+                  selected={readerMode === "paged"}
+                  onPress={() => changeReaderMode("paged")}
+                />
+                <SegmentButton
+                  label={t("content:comic.scroll")}
+                  selected={readerMode === "scroll"}
+                  onPress={() => changeReaderMode("scroll")}
+                />
+              </View>
+              {readerMode === "paged" ? (
+                <View
+                  className="flex-row rounded-full border border-border-subtle p-1"
+                  style={nativeWindFallbacks.borderSubtle}
+                >
+                  <SegmentButton
+                    label={t("content:comic.fitPage")}
+                    selected={fitMode === "page"}
+                    onPress={() => changeFitMode("page")}
+                  />
+                  <SegmentButton
+                    label={t("content:comic.fitWidth")}
+                    selected={fitMode === "width"}
+                    onPress={() => changeFitMode("width")}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -2659,7 +2526,7 @@ function VisualPageReaderScreen({
 
         {controlsVisible && !loading && !error && pageCount > 0 ? (
           <View
-            className="absolute left-5 right-5 flex-row items-end justify-between"
+            className="absolute left-5 right-5 flex-row items-center justify-between"
             style={{ bottom: Math.max(20, insets.bottom + 12) }}
             testID="comic-reader-bottom-controls"
           >
@@ -2677,65 +2544,12 @@ function VisualPageReaderScreen({
               <ChevronLeft size={20} color={colors.text.primary} />
             </TouchableOpacity>
 
-            <View className="items-center">
-              {readerMode === "paged" ? (
-                <>
-                  <View
-                    className="mb-2 flex-row rounded-full border border-border-subtle p-1"
-                    style={[
-                      themedStyles.readerBadgeSurface,
-                      nativeWindFallbacks.borderSubtle,
-                    ]}
-                  >
-                    <SegmentButton
-                      label={t("content:comic.fitPage")}
-                      selected={fitMode === "page"}
-                      onPress={() => changeFitMode("page")}
-                    />
-                    <SegmentButton
-                      label={t("content:comic.fitWidth")}
-                      selected={fitMode === "width"}
-                      onPress={() => changeFitMode("width")}
-                    />
-                  </View>
-                  {config.ocrControlsEnabled ? (
-                    <TouchableOpacity
-                      accessibilityLabel={t("content:comic.scanPage", {
-                        pageType: pageTypeLabel,
-                      })}
-                      className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
-                      style={[
-                        themedStyles.readerBadgeSurface,
-                        nativeWindFallbacks.borderSubtle,
-                        isCurrentOcrLoading || isCurrentOcrScanning
-                          ? themedStyles.readerBadgeDisabled
-                          : null,
-                      ]}
-                      disabled={isCurrentOcrLoading || isCurrentOcrScanning}
-                      onPress={handleComicOcrControlPress}
-                    >
-                      {isCurrentOcrLoading || isCurrentOcrScanning ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={colors.text.secondary}
-                        />
-                      ) : (
-                        <ScanText size={14} color={colors.text.secondary} />
-                      )}
-                      <Text className="text-text-secondary ml-1.5 text-[11px] font-bold uppercase">
-                        {currentOcrControlLabel}
-                      </Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </>
-              ) : null}
-              <PageProgressPill
-                label={pageLabel}
-                pageTypeLabel={pageTypeLabel}
-                percent={progressPercent}
-                onSeekRatio={jumpToProgressRatio}
-              />
-            </View>
+            <PageProgressPill
+              label={pageLabel}
+              pageTypeLabel={pageTypeLabel}
+              percent={progressPercent}
+              onSeekRatio={jumpToProgressRatio}
+            />
 
             <TouchableOpacity
               accessibilityLabel={t("content:comic.nextPage")}
@@ -2816,10 +2630,8 @@ const getVisualPageReaderConfig = (
       analyticsOpenEvent: "pdf_open_document",
       analyticsCompleteEvent: "pdf_complete_document",
       analyticsImageFailureEvent: "pdf_page_image_load_failure",
-      analyticsOcrScanEvent: "pdf_scan_ocr_page",
-      ocrControlsEnabled: false,
+      ocrEnabled: false,
       getOcrStatus: getPdfOcrStatus,
-      scanOcrPage: scanPdfOcrPage,
     };
   }
 
@@ -2842,10 +2654,8 @@ const getVisualPageReaderConfig = (
     analyticsOpenEvent: "visual_reading_open_comic",
     analyticsCompleteEvent: "visual_reading_complete_comic",
     analyticsImageFailureEvent: "visual_reading_page_image_load_failure",
-    analyticsOcrScanEvent: "visual_reading_scan_comic_ocr_page",
-    ocrControlsEnabled: true,
+    ocrEnabled: true,
     getOcrStatus: getComicOcrStatus,
-    scanOcrPage: scanComicOcrPage,
   };
 };
 

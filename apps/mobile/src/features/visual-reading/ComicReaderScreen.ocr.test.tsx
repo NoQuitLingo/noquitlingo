@@ -108,7 +108,6 @@ const comicReaderMocks = vi.hoisted(() => ({
   getComicProgress: vi.fn(),
   getComicOcrStatus: vi.fn(),
   scanComicOcrPage: vi.fn(),
-  showNativeNotice: vi.fn(),
   getPdfBundle: vi.fn(),
   getPdfProgress: vi.fn(),
   getPdfOcrStatus: vi.fn(),
@@ -124,10 +123,6 @@ const comicReaderMocks = vi.hoisted(() => ({
   DictionaryModal: vi.fn((_props: any) => null),
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
-}));
-
-vi.mock("../../components/ui/nativeNotice", () => ({
-  showNativeNotice: comicReaderMocks.showNativeNotice,
 }));
 
 vi.mock("expo-router", () => ({
@@ -149,7 +144,7 @@ vi.mock("lucide-react-native", () => {
     ChevronLeft: Icon,
     ChevronRight: Icon,
     RotateCcw: Icon,
-    ScanText: Icon,
+    SlidersHorizontal: Icon,
     X: Icon,
   };
 });
@@ -1071,7 +1066,7 @@ describe("ComicReaderScreen OCR", () => {
     expect(screen.queryByLabelText("Show comic controls")).toBeNull();
   });
 
-  it("uses readable cover badge styling on bottom control pills without adding a full-width bar", async () => {
+  it("keeps bottom navigation compact and expands reading options from the header", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
@@ -1094,6 +1089,58 @@ describe("ComicReaderScreen OCR", () => {
     expect(progressPill.backgroundColor).toBe(
       rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
     );
+    expect(screen.queryByText("Fit page")).toBeNull();
+    expect(screen.queryByText("Fit width")).toBeNull();
+    expect(
+      screen.queryByLabelText("Scan current comic page with OCR"),
+    ).toBeNull();
+    expect(
+      screen.getByLabelText("Open reading settings").props.accessibilityState
+        .expanded,
+    ).toBe(false);
+
+    fireEvent.press(screen.getByLabelText("Open reading settings"));
+    expect(
+      screen.getByLabelText("Open reading settings").props.accessibilityState
+        .expanded,
+    ).toBe(true);
+    expect(
+      screen.getByLabelText("Paged").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(
+      screen.getByLabelText("Fit page").props.accessibilityState.selected,
+    ).toBe(true);
+    fireEvent.press(screen.getByLabelText("Fit width"));
+    expect(
+      screen.getByLabelText("Fit width").props.accessibilityState.selected,
+    ).toBe(true);
+
+    fireEvent.press(screen.getByLabelText("Scroll"));
+    expect(
+      screen.getByLabelText("Scroll").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(screen.queryByText("Fit width")).toBeNull();
+    expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
+      "lumoralingo:comic-reader-mode:book-one",
+      "scroll",
+    );
+    fireEvent.press(screen.getByLabelText("Paged"));
+    expect(
+      screen.getByLabelText("Fit width").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
+      "lumoralingo:comic-reader-mode:book-one",
+      "paged",
+    );
+
+    fireEvent.press(screen.getByLabelText("Open reading settings"));
+    expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Open reading settings"));
+    fireEvent.press(screen.getByLabelText("Show comic controls"));
+    expect(screen.queryByTestId("comic-reader-tools-toggle")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Show comic controls"));
+    expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+    expect(comicReaderMocks.scanComicOcrPage).not.toHaveBeenCalled();
   });
 
   it("keeps disabled page navigation pills visually consistent with enabled ones", async () => {
@@ -1539,34 +1586,18 @@ describe("ComicReaderScreen OCR", () => {
       await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
       expect(screen.queryByLabelText("OCR region Hello from OCR")).toBeNull();
       expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledTimes(1);
-      fireEvent.press(screen.getByLabelText("Show comic controls"));
-      fireEvent.press(
-        screen.getByLabelText("Scan current comic page with OCR"),
-      );
-      await waitFor(() =>
-        expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy(),
-      );
-      expect(comicReaderMocks.scanComicOcrPage).toHaveBeenCalledTimes(1);
+      expect(comicReaderMocks.scanComicOcrPage).not.toHaveBeenCalled();
     },
   );
 
   it.each([
-    [
-      403,
-      "usage.email_verification_required",
-      "errors:usage.emailVerificationRequired",
-    ],
-    [409, "usage.operation_conflict", "errors:usage.operationConflict"],
+    [403, "usage.email_verification_required"],
+    [409, "usage.operation_conflict"],
   ])(
-    "keeps the document readable after OCR admission rejects HTTP %s",
-    async (status, code, messageId) => {
+    "keeps the document readable after an OCR status read rejects HTTP %s",
+    async (status, code) => {
       const { default: Reader } = await import("./ComicReaderScreen");
-      comicReaderMocks.getComicOcrStatus.mockResolvedValue({
-        status: "missing",
-        source_id: "comic:book-one:0",
-        result: null,
-      });
-      comicReaderMocks.scanComicOcrPage.mockRejectedValueOnce(
+      comicReaderMocks.getComicOcrStatus.mockRejectedValueOnce(
         new ApiError(status as number, "private service detail", undefined, {
           code: code as string,
           params: {},
@@ -1574,56 +1605,15 @@ describe("ComicReaderScreen OCR", () => {
         }),
       );
       await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
-      fireEvent.press(screen.getByLabelText("Show comic controls"));
-      fireEvent.press(
-        screen.getByLabelText("Scan current comic page with OCR"),
-      );
       await waitFor(() =>
-        expect(comicReaderMocks.showNativeNotice).toHaveBeenCalledWith(
-          expect.objectContaining({
-            messageDescriptor: { id: messageId },
-            tone: "warning",
-          }),
-        ),
+        expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledTimes(1),
       );
-      expect(
-        screen.getByLabelText("Scan current comic page with OCR"),
-      ).toBeTruthy();
+      expect(screen.getByTestId("visual-page-image")).toBeTruthy();
       expect(comicReaderMocks.replace).not.toHaveBeenCalled();
       expect(screen.queryByText("private service detail")).toBeNull();
+      expect(comicReaderMocks.scanComicOcrPage).not.toHaveBeenCalled();
     },
   );
-
-  it("retires an explicit OCR scan synchronously during batched account ABA", async () => {
-    const { default: Reader } = await import("./ComicReaderScreen");
-    comicReaderMocks.getComicOcrStatus.mockResolvedValue({
-      status: "missing",
-      source_id: "comic:book-one:0",
-      result: null,
-    });
-    let release!: (value: unknown) => void;
-    comicReaderMocks.scanComicOcrPage.mockReturnValue(
-      new Promise((resolve) => {
-        release = resolve;
-      }),
-    );
-    await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
-    fireEvent.press(screen.getByLabelText("Show comic controls"));
-    fireEvent.press(screen.getByLabelText("Scan current comic page with OCR"));
-    await waitFor(() =>
-      expect(comicReaderMocks.scanComicOcrPage).toHaveBeenCalledTimes(1),
-    );
-    comicReaderMocks.trackEvent.mockClear();
-    await act(async () => {
-      cache.setScope(otherScope);
-      cache.setScope(readerScope);
-      release(readyOcrResponse);
-      await Promise.resolve();
-    });
-    expect(comicReaderMocks.trackEvent).not.toHaveBeenCalledWith(
-      expect.objectContaining({ action: "scan_ocr_page" }),
-    );
-  });
 
   it("does not publish an old account's write or OCR after switching away and back", async () => {
     const { default: Reader } = await import("./ComicReaderScreen");
