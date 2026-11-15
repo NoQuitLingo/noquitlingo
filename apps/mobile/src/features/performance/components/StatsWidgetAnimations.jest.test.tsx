@@ -26,6 +26,7 @@ type Reaction = {
 };
 const mockReactions: Reaction[] = [];
 const mockMeasure = jest.fn();
+const mockPodcastRankingRender = jest.fn();
 const mockCancelAnimation = jest.fn();
 const mockWithDelay = jest.fn(
   (_delay: number, animation: number, _reduceMotion?: unknown) => animation,
@@ -113,6 +114,15 @@ jest.mock("react-native-svg", () => ({
 }));
 jest.mock("../../podcast/PodcastArtworkImage", () => ({
   PodcastArtworkImage: () => null,
+}));
+function mockRenderPodcastRanking(props: Record<string, unknown>) {
+  mockPodcastRankingRender();
+  const Ranking = jest.requireActual("./PerformanceWidgets").PodcastRanking;
+  return <Ranking {...props} />;
+}
+jest.mock("./PerformanceWidgets", () => ({
+  ...jest.requireActual("./PerformanceWidgets"),
+  PodcastRanking: require("react").memo(mockRenderPodcastRanking),
 }));
 
 import { StatsChartReveal, StatsChartRevealPlot } from "./StatsChartReveal";
@@ -252,6 +262,7 @@ it("mounts podcast channels in rank order without replaying on scroll, and repla
   expect(mockWithDelay).not.toHaveBeenCalled();
   view.rerender(ranking());
   reactToVisibility();
+  const rankingRenders = mockPodcastRankingRender.mock.calls.length;
   const mountedAt: number[] = [];
   for (const [index, id] of [10, 20, 30, 40].entries()) {
     act(() => {
@@ -285,6 +296,7 @@ it("mounts podcast channels in rank order without replaying on scroll, and repla
     );
   }
   expect(screen.getByText("Last channel")).toBeTruthy();
+  expect(mockPodcastRankingRender).toHaveBeenCalledTimes(rankingRenders);
   view.rerender(ranking());
   reactToVisibility();
   expect(mockWithDelay).toHaveBeenCalledTimes(4);
@@ -314,6 +326,70 @@ it("mounts podcast channels in rank order without replaying on scroll, and repla
     .forEach((delay, index) =>
       expect(delay).toBeGreaterThan(replayDelays[index]),
     );
+});
+
+it("pauses pending podcast rows offscreen, resumes with current data, and cancels admission on unmount", () => {
+  jest.useFakeTimers();
+  const channels = [
+    {
+      feed_id: 10,
+      title: "First channel",
+      total_seconds: 600,
+      total_minutes: 10,
+    },
+    {
+      feed_id: 20,
+      title: "Second channel",
+      total_seconds: 300,
+      total_minutes: 5,
+    },
+    {
+      feed_id: 30,
+      title: "Third channel",
+      total_seconds: 60,
+      total_minutes: 1,
+    },
+  ];
+  const ranking = (entries = channels) => (
+    <StatsPodcastRanking
+      channels={entries}
+      ready
+      active
+      viewportRef={mockViewportRef}
+      scrollPosition={mockScrollPosition}
+    />
+  );
+  const view = render(ranking());
+  fireEvent(screen.getByTestId("stats-podcast-ranking-reveal"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 500 } },
+  });
+  reactToVisibility();
+  act(() => jest.advanceTimersByTime(0));
+  reactToVisibility();
+  expect(screen.getByText("First channel")).toBeTruthy();
+  expect(screen.queryByText("Second channel")).toBeNull();
+
+  mockChartBounds.pageY = 800;
+  reactToVisibility();
+  act(() => jest.advanceTimersByTime(5000));
+  expect(screen.queryAllByTestId(/^podcast-ranking-row-/)).toHaveLength(1);
+  view.rerender(
+    ranking([
+      channels[0],
+      { ...channels[1], title: "Updated second channel" },
+      channels[2],
+    ]),
+  );
+  mockChartBounds.pageY = 120;
+  reactToVisibility();
+  act(() => jest.advanceTimersToNextTimer());
+  reactToVisibility();
+  expect(screen.getByText("Updated second channel")).toBeTruthy();
+  expect(screen.queryByText("Second channel")).toBeNull();
+  expect(screen.queryByText("Third channel")).toBeNull();
+
+  view.unmount();
+  expect(jest.getTimerCount()).toBe(0);
 });
 
 it("keeps an in-flight podcast entrance intact offscreen without restarting on return", () => {

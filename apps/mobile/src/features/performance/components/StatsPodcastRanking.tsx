@@ -3,7 +3,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { View } from "react-native";
@@ -108,6 +109,101 @@ const RankedEntrance = memo(function RankedEntrance({
   );
 });
 
+// Keep admission outside the container's React state. Each row selects a boolean
+// snapshot, so admitting one row only renders that row, not the ranking content.
+function createRowAdmission() {
+  const listeners = new Set<() => void>();
+  let requested = 0;
+  let committed = 0;
+  let rowCount = 0;
+  let delay = stagger;
+  let visible = false;
+  let running = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearTimer = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
+  const schedule = () => {
+    if (
+      !running ||
+      !visible ||
+      timer !== undefined ||
+      requested > committed ||
+      committed >= rowCount
+    ) {
+      return;
+    }
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        if (!running || !visible) return;
+        requested = committed + 1;
+        for (const notify of listeners) notify();
+      },
+      committed === 0 ? 0 : delay,
+    );
+  };
+
+  return {
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+    isAdmitted: (rank: number) => rank <= requested,
+    configure(count: number, reducedMotion: boolean) {
+      rowCount = count;
+      delay = reducedMotion ? 0 : stagger;
+      running = true;
+      schedule();
+    },
+    setVisible(next: boolean) {
+      visible = next;
+      if (next) schedule();
+      else clearTimer();
+    },
+    didCommit(rank: number) {
+      // A request is not a commit: wait for the admitted row's effect before
+      // scheduling another. Busy JS cannot accumulate queued row mounts.
+      if (rank !== requested || committed >= requested) return;
+      committed = rank;
+      schedule();
+    },
+    stop() {
+      running = false;
+      clearTimer();
+    },
+  };
+}
+
+type RowAdmission = ReturnType<typeof createRowAdmission>;
+
+const DeferredRankedRow = memo(function DeferredRankedRow({
+  admission,
+  rank,
+  ...props
+}: ComponentProps<typeof RankedEntrance> & { admission: RowAdmission }) {
+  const getSnapshot = useCallback(
+    () => admission.isAdmitted(rank),
+    [admission, rank],
+  );
+  const mounted = useSyncExternalStore(admission.subscribe, getSnapshot);
+  useEffect(() => {
+    if (mounted) admission.didCommit(rank);
+  }, [admission, mounted, rank]);
+  return mounted ? (
+    <RankedEntrance rank={rank} {...props} />
+  ) : (
+    <View
+      {...nativeOnly}
+      style={{ minHeight: PODCAST_RANKING_ROW_MIN_HEIGHT }}
+    />
+  );
+});
+
 export function StatsPodcastRanking({
   channels,
   active,
@@ -124,43 +220,32 @@ export function StatsPodcastRanking({
     [visible, appearance],
   );
   const reducedMotion = useReducedMotion();
-  const [inViewport, setInViewport] = useState(false);
-  const [mountedRows, setMountedRows] = useState(0);
+  const admission = useMemo(createRowAdmission, []);
+  const setInViewport = admission.setVisible;
   useAnimatedReaction(
     () => visible.value,
     (next, previous) => {
       if (next !== previous) scheduleOnRN(setInViewport, next);
     },
-    [visible],
+    [setInViewport, visible],
   );
   useEffect(() => {
-    if (!inViewport || mountedRows >= channels.length) return;
-    // Schedule the next row only AFTER the previous row's React commit. A busy
-    // JS thread cannot accumulate a batch of image/row mounts behind timers.
-    const timer = setTimeout(
-      () => setMountedRows((count) => count + 1),
-      mountedRows === 0 || reducedMotion ? 0 : stagger,
-    );
-    return () => clearTimeout(timer);
-  }, [channels.length, inViewport, mountedRows, reducedMotion]);
+    admission.configure(channels.length, reducedMotion);
+    return admission.stop;
+  }, [admission, channels.length, reducedMotion]);
   const renderRow = useCallback(
-    (row: ReactNode, rank: number, feedId: number) =>
-      rank <= mountedRows ? (
-        <RankedEntrance
-          rank={rank}
-          feedId={feedId}
-          entrance={entrance}
-          active={active}
-        >
-          {row}
-        </RankedEntrance>
-      ) : (
-        <View
-          {...nativeOnly}
-          style={{ minHeight: PODCAST_RANKING_ROW_MIN_HEIGHT }}
-        />
-      ),
-    [active, entrance, mountedRows],
+    (row: ReactNode, rank: number, feedId: number) => (
+      <DeferredRankedRow
+        admission={admission}
+        rank={rank}
+        feedId={feedId}
+        entrance={entrance}
+        active={active}
+      >
+        {row}
+      </DeferredRankedRow>
+    ),
+    [active, admission, entrance],
   );
   return (
     <View
