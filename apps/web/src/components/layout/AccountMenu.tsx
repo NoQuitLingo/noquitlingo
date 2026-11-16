@@ -42,8 +42,7 @@ import {
   useCacheAdmission,
 } from "@lumoralingo/shared";
 import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
-import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
-import { EmailVerificationCard } from "./EmailVerificationCard";
+import { EmailVerificationStatus } from "./EmailVerificationCard";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
@@ -529,6 +528,27 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                 activeAccount?.email ||
                 t("auth:account.noActiveSession")}
             </p>
+            {userEmail ? (
+              <div className="mt-1 flex min-h-9 max-w-full items-center justify-center gap-1 md:justify-start">
+                <p
+                  className="min-w-0 truncate text-sm text-text-secondary"
+                  dir="auto"
+                >
+                  {userEmail}
+                </p>
+                {canEditAvatar &&
+                typeof user?.is_verified === "boolean" &&
+                admission.scope ? (
+                  <EmailVerificationStatus
+                    key={`${admission.scope}:${avatarRuntime.generation}`}
+                    scope={admission.scope}
+                    email={userEmail}
+                    verified={user.is_verified}
+                    onVerified={revalidateUserProfile}
+                  />
+                ) : null}
+              </div>
+            ) : null}
             <p className="mt-1 max-w-full truncate text-sm text-text-muted">
               {activeServerLabel}
             </p>
@@ -547,19 +567,6 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             ) : null}
           </div>
         </div>
-
-        {canEditAvatar &&
-        user?.email &&
-        typeof user.is_verified === "boolean" &&
-        admission.scope ? (
-          <EmailVerificationCard
-            key={`${admission.scope}:${avatarRuntime.generation}`}
-            scope={admission.scope}
-            email={user.email}
-            verified={user.is_verified}
-            onVerified={revalidateUserProfile}
-          />
-        ) : null}
 
         {accountMessage ? (
           <p
@@ -639,12 +646,6 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             {t("auth:account.sections.accountActions")}
           </h3>
           <div className="divide-y divide-border-default">
-            {canEditAvatar && user?.email && activeAccount ? (
-              <DeleteOnlineAccount
-                email={user.email}
-                server={activeAccount.backendBaseUrl}
-              />
-            ) : null}
             <button
               type="button"
               onClick={() => setPasswordDialogOpen(true)}

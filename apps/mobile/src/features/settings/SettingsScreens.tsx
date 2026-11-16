@@ -125,7 +125,7 @@ import { getIosDictationLanguages } from "../contextualLookup/iosDictationLangua
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
-import { EmailVerificationCard } from "./EmailVerificationCard";
+import { EmailVerificationStatus } from "./EmailVerificationCard";
 import {
   ExpoSettingsCheckbox,
   ExpoSettingsPicker,
@@ -1585,15 +1585,41 @@ function SettingsScreen({
           )}
         </View>
       </Pressable>
-      <Text
-        className="text-text-primary font-semibold text-lg mt-4 text-center"
-        numberOfLines={1}
+      {user?.username ? (
+        <Text
+          className="text-text-primary font-semibold text-lg mt-4 text-center"
+          numberOfLines={1}
+        >
+          {user.username}
+        </Text>
+      ) : null}
+      <View
+        className={`min-h-6 max-w-full flex-row items-center justify-center gap-1 ${user?.username ? "mt-1" : "mt-4"}`}
       >
-        {user?.username ||
-          user?.email ||
-          activeAccount?.email ||
-          t("auth:account.noActiveSession")}
-      </Text>
+        <Text
+          className={
+            user?.username
+              ? "min-w-0 shrink text-sm text-text-secondary text-center"
+              : "min-w-0 shrink text-lg font-semibold text-text-primary text-center"
+          }
+          numberOfLines={1}
+        >
+          {user?.email ||
+            activeAccount?.email ||
+            t("auth:account.noActiveSession")}
+        </Text>
+        {user?.email &&
+        typeof user.is_verified === "boolean" &&
+        sessionScope ? (
+          <EmailVerificationStatus
+            key={sessionScope}
+            scope={sessionScope}
+            email={user.email}
+            verified={user.is_verified}
+            onVerified={refreshUser}
+          />
+        ) : null}
+      </View>
       <Text
         className="text-text-muted text-sm mt-1 text-center"
         numberOfLines={1}
@@ -1698,15 +1724,6 @@ function SettingsScreen({
     <>
       {renderHeader(t("settings:account.title"))}
       {renderAccountProfileHeader()}
-      {user?.email && typeof user.is_verified === "boolean" && sessionScope ? (
-        <EmailVerificationCard
-          key={sessionScope}
-          scope={sessionScope}
-          email={user.email}
-          verified={user.is_verified}
-          onVerified={refreshUser}
-        />
-      ) : null}
       {renderSavedAccountsList()}
 
       <Section title={t("settings:account.actionsTitle")}>
@@ -1722,24 +1739,6 @@ function SettingsScreen({
             testID="settings-account-sign-in"
           />
         ) : null}
-        {user?.email &&
-        accounts.some((account) => account.id === activeAccountId) ? (
-          <DeleteOnlineAccount
-            email={user.email}
-            server={
-              accounts.find((account) => account.id === activeAccountId)!
-                .backendBaseUrl
-            }
-          />
-        ) : null}
-        <Item
-          icon={Key}
-          label={t("auth:account.actions.changePassword")}
-          onPress={() => {
-            setPasswordError(null);
-            setPasswordFormVisible(true);
-          }}
-        />
         <Item
           icon={Plus}
           label={t("auth:account.actions.addAccount")}
@@ -1752,6 +1751,23 @@ function SettingsScreen({
           onPress={handleLogout}
           testID="settings-account-logout"
         />
+      </Section>
+      <Section title={t("auth:account.sections.security")}>
+        <Item
+          icon={Key}
+          label={t("auth:account.actions.changePassword")}
+          onPress={() => {
+            setPasswordError(null);
+            setPasswordFormVisible(true);
+          }}
+        />
+        {user?.email && activeAccount ? (
+          <DeleteOnlineAccount
+            key={sessionScope}
+            email={user.email}
+            server={activeAccount.backendBaseUrl}
+          />
+        ) : null}
       </Section>
     </>
   );

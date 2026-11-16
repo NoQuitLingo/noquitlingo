@@ -8,7 +8,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, authService } from "@lumoralingo/api";
-import { EmailVerificationCard } from "./EmailVerificationCard";
+import {
+  EmailVerificationCard,
+  EmailVerificationStatus,
+} from "./EmailVerificationCard";
 
 beforeEach(() => {
   authService.invalidateRuntime();
@@ -51,6 +54,37 @@ async function enterCode() {
 }
 
 describe("email verification account controls", () => {
+  it("opens from the email indicator, retains the draft and resend wait, then disappears on success", async () => {
+    vi.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
+      available: true,
+      is_verified: false,
+      retry_after_seconds: 0,
+      verification_retry_after_seconds: 0,
+      attempts_remaining: 3,
+      code_active: false,
+      turnstile_required: false,
+    });
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    render(<EmailVerificationStatus {...props} onVerified={refresh} />);
+    expect(authService.getEmailVerificationStatus).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Verify your email" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
+    await enterCode();
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Verify your email" }));
+    expect(screen.getByLabelText("Verification code")).toHaveValue("012345");
+    expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Verify your email" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Email verified")).not.toBeInTheDocument();
+  });
+
   it("sends a code, confirms it, and refreshes the profile", async () => {
     const refresh = vi.fn().mockResolvedValue(undefined);
     render(<EmailVerificationCard {...props} onVerified={refresh} />);

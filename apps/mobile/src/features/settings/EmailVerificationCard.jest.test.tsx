@@ -6,7 +6,22 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import { authService } from "@lumoralingo/api";
-import { EmailVerificationCard } from "./EmailVerificationCard";
+import {
+  EmailVerificationCard,
+  EmailVerificationStatus,
+} from "./EmailVerificationCard";
+
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
+);
+jest.mock("lucide-react-native", () => ({
+  CircleAlert: () => null,
+  X: () => null,
+}));
+jest.mock("../../components/ui/NativeBottomSheet", () => ({
+  NativeBottomSheet: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 // Widget bridge behavior is covered by RegistrationChallenge.jest.test.tsx.
 jest.mock("../../components/auth/RegistrationChallenge", () => ({
@@ -35,6 +50,51 @@ beforeEach(() => {
     .mockResolvedValue({ is_verified: true });
 });
 afterEach(() => jest.restoreAllMocks());
+
+it("opens from the email indicator, preserves the draft and wait, and hides after verification", async () => {
+  jest.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
+    available: true,
+    is_verified: false,
+    retry_after_seconds: 0,
+    verification_retry_after_seconds: 0,
+    attempts_remaining: 3,
+    code_active: false,
+    turnstile_required: false,
+  });
+  const refresh = jest.fn().mockResolvedValue(undefined);
+  await render(
+    <EmailVerificationStatus
+      scope="mobile-account"
+      email="learner@example.com"
+      verified={false}
+      onVerified={refresh}
+    />,
+  );
+  expect(authService.getEmailVerificationStatus).not.toHaveBeenCalled();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Verify your email" }),
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Send code" }),
+  );
+  const input = await screen.findByLabelText("Verification code");
+  expect(input.props.autoComplete).toBe("one-time-code");
+  await fireEvent.changeText(input, "012345");
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByLabelText("Verification code")).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Verify your email" }),
+  );
+  expect(screen.getByLabelText("Verification code").props.value).toBe("012345");
+  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  expect(
+    screen.queryByRole("button", { name: "Verify your email" }),
+  ).toBeNull();
+  expect(screen.queryByLabelText("Verification code")).toBeNull();
+  expect(screen.queryByText("Email verified")).toBeNull();
+});
 
 it("provides accessible native code entry, sends and confirms without leaving Account settings", async () => {
   const refresh = jest.fn().mockResolvedValue(undefined);

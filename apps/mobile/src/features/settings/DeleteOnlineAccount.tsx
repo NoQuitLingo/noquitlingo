@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { View, Text } from "react-native";
+import { Pressable, View, Text } from "react-native";
+import { Trash2 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { authService } from "@lumoralingo/api";
 import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { MessageKey } from "@lumoralingo/i18n";
 import { readMobileAccountRegistry } from "../../lib/platform-init";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
   SettingsActionButton,
   SettingsPasswordDialog,
@@ -20,6 +22,7 @@ export function DeleteOnlineAccount({
   server: string;
 }) {
   const { t } = useI18n();
+  const { colors } = useMobileTheme();
   const router = useRouter();
   const [confirmation, setConfirmation] = useState<{
     scope: string;
@@ -56,10 +59,10 @@ export function DeleteOnlineAccount({
     }
   };
   return (
-    <View className="py-3">
-      <SettingsActionButton
-        label={t("auth:account.delete.action")}
-        variant="danger"
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        className="min-h-11 flex-row items-center gap-3 py-4"
         onPress={() => {
           const scope = authService.getSessionScope();
           if (!scope) return;
@@ -70,7 +73,12 @@ export function DeleteOnlineAccount({
             current: authService.captureLocalAdmissionGuard(),
           });
         }}
-      />
+      >
+        <Trash2 size={18} color={colors.status.error} />
+        <Text className="flex-1 text-sm font-medium text-status-error-fg">
+          {t("auth:account.delete.action")}
+        </Text>
+      </Pressable>
       <SettingsPasswordDialog
         visible={confirmation !== null}
         title={t("auth:account.delete.title")}

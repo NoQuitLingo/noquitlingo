@@ -3,11 +3,42 @@ import { useNavigate } from "react-router-dom";
 import { Trash2 } from "lucide-react";
 import { authService } from "@lumoralingo/api";
 import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
+import { useCacheAdmission } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { MessageKey } from "@lumoralingo/i18n";
 import { ConfirmDialog } from "../ui";
 import { useAuth } from "../../context/AuthContext";
 import { readAccountRegistry } from "../../auth/accountProfiles";
+import { getWebClientCache } from "../../lib/webClientCache";
+
+export function SettingsAccountDeletion() {
+  const { t } = useI18n();
+  const { user } = useAuth();
+  const admission = useCacheAdmission(getWebClientCache());
+  const registry = readAccountRegistry();
+  const activeAccount = registry.accounts.find(
+    (account) => account.id === registry.activeAccountId,
+  );
+  if (
+    user?.isLocalProfile ||
+    !user?.email ||
+    !activeAccount ||
+    !admission.scope
+  )
+    return null;
+  return (
+    <section
+      aria-label={t("auth:account.delete.title")}
+      className="border-t border-border-default pt-4"
+    >
+      <DeleteOnlineAccount
+        key={`${admission.scope}:${admission.epoch}`}
+        email={user.email}
+        server={activeAccount.backendBaseUrl}
+      />
+    </section>
+  );
+}
 
 export function DeleteOnlineAccount({
   email,

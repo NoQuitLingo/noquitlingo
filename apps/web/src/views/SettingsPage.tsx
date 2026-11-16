@@ -107,6 +107,7 @@ import {
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
 import { AccountMenu } from "../components/layout/AccountMenu";
+import { SettingsAccountDeletion } from "../components/layout/DeleteOnlineAccount";
 import {
   readAccountRegistry,
   type AccountProfile,
@@ -3262,6 +3263,7 @@ const SettingsPage = () => {
                 ) : null}
               </SettingsSection>
             ) : null}
+            {showSettingsGroup("account") ? <SettingsAccountDeletion /> : null}
           </div>
         </div>
       </div>
