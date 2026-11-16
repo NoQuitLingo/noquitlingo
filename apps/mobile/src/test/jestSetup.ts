@@ -139,6 +139,9 @@ jest.mock("expo-speech-recognition", () => ({
 }));
 
 jest.mock("lucide-react-native", () => ({
+  AlertTriangle: () => null,
+  Check: () => null,
+  Info: () => null,
   ArrowLeft: () => null,
   ArrowRight: () => null,
   ChevronLeft: () => null,

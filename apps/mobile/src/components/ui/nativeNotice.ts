@@ -52,7 +52,7 @@ export function showRefreshNotice(message: NativeNoticeText) {
   showNativeNotice({
     message,
     tone: "info",
-    placement: "bottom",
+    placement: "top",
     durationMs: 4500,
     dedupeKey: "read-refresh-failed",
   });

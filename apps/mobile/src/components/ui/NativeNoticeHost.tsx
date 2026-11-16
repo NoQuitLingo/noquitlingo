@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isMessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { X } from "lucide-react-native";
+import { AlertTriangle, Check, Info, X } from "lucide-react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -22,7 +22,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { radiusTokens, rgbaToken } from "../../styles/tokens";
+import { radiusTokens } from "../../styles/tokens";
 import {
   dismissNativeNotice,
   getActiveNativeNotice,
@@ -44,26 +44,40 @@ export function NativeNoticeCard({
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const themedIndicatorStyles = useThemedStyles(indicatorStyles);
+  const Icon =
+    notice.tone === "success"
+      ? Check
+      : notice.tone === "warning"
+        ? AlertTriangle
+        : Info;
   const content = (
     <>
-      <View
-        style={[themedStyles.indicator, themedIndicatorStyles[notice.tone]]}
-        testID="native-notice-indicator"
-      />
-      <View style={themedStyles.copy}>
+      <View style={themedStyles.indicator} testID="native-notice-indicator">
+        <Icon
+          size={18}
+          strokeWidth={1.8}
+          color={themedIndicatorStyles[notice.tone].color}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+      </View>
+      <Text style={themedStyles.message}>
         {notice.title ? (
-          <Text style={themedStyles.title}>
-            {isMessageDescriptor(notice.title)
-              ? formatMessage(notice.title)
-              : notice.title}
-          </Text>
+          <>
+            <Text style={themedStyles.title}>
+              {isMessageDescriptor(notice.title)
+                ? formatMessage(notice.title)
+                : notice.title}
+            </Text>
+            {" · "}
+          </>
         ) : null}
-        <Text style={themedStyles.message}>
+        <Text>
           {isMessageDescriptor(notice.message)
             ? formatMessage(notice.message)
             : notice.message}
         </Text>
-      </View>
+      </Text>
     </>
   );
 
@@ -90,8 +104,8 @@ export function NativeNoticeCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("common:a11y.dismissNotification")}
-          hitSlop={14}
           onPress={onDismiss}
+          style={themedStyles.dismissButton}
         >
           <X size={16} color={themedStyles.message.color} />
         </Pressable>
@@ -111,13 +125,6 @@ export function NativeNoticeCard({
       testID="native-notice"
     >
       {content}
-      {onPress ? (
-        <X
-          size={16}
-          color={themedStyles.message.color}
-          accessibilityElementsHidden
-        />
-      ) : null}
     </Pressable>
   );
 }
@@ -224,9 +231,10 @@ export function NativeNoticeHost({
     );
     return () => cancelAnimation(progress);
   }, [active, clearPresentedNotice, notice, presentedNotice, progress]);
+  const fromBottom = presentedNotice?.placement === "bottom";
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ translateY: (1 - progress.value) * 6 }],
+    transform: [{ translateY: (1 - progress.value) * (fromBottom ? 6 : -6) }],
   }));
 
   if (!presentedNotice || appState !== "active") return null;
@@ -245,7 +253,8 @@ export function NativeNoticeHost({
         animatedStyle,
         presentedNotice.placement === "bottom"
           ? { bottom: Math.max(insets.bottom + 16, bottomOffset) }
-          : { top: Math.max(insets.top + 12, 20) },
+          : // Clear the shared 56pt header and leave an 8pt gap.
+            { top: insets.top + 64 },
       ]}
       testID="native-notice-root"
     >
@@ -261,7 +270,7 @@ export function NativeNoticeHost({
   );
 }
 
-const styles = createThemedStyles(({ colors }) => ({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   root: {
     alignItems: "center",
     left: 16,
@@ -270,58 +279,64 @@ const styles = createThemedStyles(({ colors }) => ({
     zIndex: 1000,
   },
   notice: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    ...shadows.soft,
+    backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
-    alignItems: "center",
+    alignItems: "flex-start",
     borderCurve: "continuous",
-    borderRadius: radiusTokens.lg,
+    borderRadius: radiusTokens.xxl,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 12,
-    maxWidth: 520,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    width: "100%",
+    gap: 10,
+    maxWidth: 390,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
   actionableNotice: {
-    // Keep the theme surface, but don't let underlying headings show through.
-    backgroundColor: colors.surface.card,
+    alignItems: "center",
+    gap: 4,
+    paddingEnd: 6,
+    paddingVertical: 6,
   },
   actionContent: {
-    alignItems: "center",
-    flex: 1,
+    alignItems: "flex-start",
+    flexShrink: 1,
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
+    minHeight: 44,
+    paddingVertical: 11,
+  },
+  dismissButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    height: 44,
+    width: 44,
   },
   indicator: {
-    borderRadius: 999,
-    height: 8,
-    width: 8,
-  },
-  copy: {
-    flex: 1,
-    gap: 3,
+    flexShrink: 0,
+    paddingTop: 2,
+    width: 18,
   },
   title: {
-    color: colors.text.primary,
-    fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "500",
   },
   message: {
-    color: colors.text.secondary,
-    fontSize: 13,
-    lineHeight: 18,
+    color: colors.text.primary,
+    flexShrink: 1,
+    fontSize: 14,
+    lineHeight: 22,
+    minWidth: 0,
   },
 }));
 
 const indicatorStyles = createThemedStyles(({ colors }) => ({
   info: {
-    backgroundColor: colors.status.info,
+    color: colors.status.info,
   },
   success: {
-    backgroundColor: colors.status.success,
+    color: colors.status.success,
   },
   warning: {
-    backgroundColor: colors.action.secondaryBg,
+    color: colors.status.warning,
   },
 }));

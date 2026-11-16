@@ -23,11 +23,7 @@ import {
   showNativeNotice,
   showRefreshNotice,
 } from "./nativeNotice";
-import {
-  colorTokensByTheme,
-  radiusTokens,
-  rgbaToken,
-} from "../../styles/tokens";
+import { colorTokensByTheme, radiusTokens } from "../../styles/tokens";
 
 describe("NativeNoticeHost", () => {
   const originalCurrentStateDescriptor = Object.getOwnPropertyDescriptor(
@@ -172,7 +168,7 @@ describe("NativeNoticeHost", () => {
     expect(dismiss).toHaveBeenCalledTimes(2);
   });
 
-  it("places one dismissible refresh notice above bottom chrome without moving the page", () => {
+  it("places one dismissible refresh notice below the header without moving the page", () => {
     render(<NativeNoticeHost bottomOffset={160} />);
     act(() => {
       showRefreshNotice("Couldn't refresh the library.");
@@ -181,10 +177,10 @@ describe("NativeNoticeHost", () => {
     expect(screen.getAllByTestId("native-notice")).toHaveLength(1);
     expect(
       StyleSheet.flatten(screen.getByTestId("native-notice-root").props.style),
-    ).toMatchObject({ position: "absolute", bottom: 160 });
+    ).toMatchObject({ position: "absolute", top: 64 });
     expect(
       StyleSheet.flatten(screen.getByTestId("native-notice-root").props.style)
-        .top,
+        .bottom,
     ).toBeUndefined();
     fireEvent.press(screen.getByRole("button"));
     expect(screen.queryByTestId("native-notice")).toBeNull();
@@ -203,41 +199,24 @@ describe("NativeNoticeHost", () => {
     expect(screen.queryByTestId("native-notice")).toBeNull();
   });
 
-  it("uses a shadow-free surface with a neutral warning indicator", () => {
+  it("uses an opaque capsule that does not force short notices to full width", () => {
     render(<NativeNoticeHost />);
     act(() => showNativeNotice({ message: "Unavailable", tone: "warning" }));
 
     expect(
       StyleSheet.flatten(screen.getByTestId("native-notice-root").props.style),
-    ).toMatchObject({ top: 20 });
+    ).toMatchObject({ top: 64 });
     const noticeStyle = StyleSheet.flatten(
       screen.getByTestId("native-notice").props.style,
     );
     expect(noticeStyle).toMatchObject({
-      backgroundColor: rgbaToken(
-        colorTokensByTheme.light.surface.cardRgb,
-        0.94,
-      ),
+      backgroundColor: colorTokensByTheme.light.surface.card,
       borderColor: colorTokensByTheme.light.border.default,
-      borderRadius: radiusTokens.lg,
+      borderRadius: radiusTokens.xxl,
       borderWidth: 1,
+      maxWidth: 390,
     });
-    for (const key of [
-      "elevation",
-      "shadowColor",
-      "shadowOffset",
-      "shadowOpacity",
-      "shadowRadius",
-      "boxShadow",
-    ]) {
-      expect(noticeStyle[key]).toBeUndefined();
-    }
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("native-notice-indicator").props.style,
-      ),
-    ).toMatchObject({
-      backgroundColor: colorTokensByTheme.light.action.secondaryBg,
-    });
+    expect(noticeStyle.width).toBeUndefined();
+    expect(noticeStyle.shadowOpacity).toBeGreaterThan(0);
   });
 });

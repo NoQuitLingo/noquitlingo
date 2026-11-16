@@ -77,6 +77,9 @@ jest.mock("./ui/nativeDialog", () => ({
 }));
 
 jest.mock("lucide-react-native", () => ({
+  AlertTriangle: () => null,
+  Check: () => null,
+  Info: () => null,
   BookOpen: () => null,
   Bookmark: () => null,
   Brain: () => null,

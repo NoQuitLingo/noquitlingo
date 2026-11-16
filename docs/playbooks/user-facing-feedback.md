@@ -50,6 +50,16 @@ Client code uses `getActionFailureDiagnostics` through its platform reporter. Ba
 | Long-running task                   | Persistent progress/status           | Do not use a sequence of short-lived toasts as the only status   |
 | Fatal application failure           | Recovery screen                      | Calm language; **Reload/Relaunch** plus optional support details |
 
+Shared notices use a compact, opaque capsule with a neutral border, soft shadow,
+status icon, and primary-color text. Short messages size to their content; longer
+messages wrap without truncation. Ordinary notices have no visible action or close
+button; selecting the capsule dismisses it. Existing recovery notices retain their
+action on the capsule body and a separate close control, without a second text
+button. Preserve existing queueing, timeout, screen-reader, and recovery behavior.
+Native Mobile and narrow Web place notices below the top safe area/header;
+desktop Web defaults to the bottom end, above the player. Explicit top/bottom
+placement remains available on desktop Web and native hosts for specialized callers.
+
 Do not use a blocking alert merely to acknowledge an ordinary failure. Do not tell users to retry without presenting a retry control when the app can safely perform it.
 
 Healthy cache restoration and background revalidation are silent, including stale
@@ -63,8 +73,8 @@ the normal refresh control remains available after dismissal. Inspect the comple
 read outcome, including retained-cache failures (which may resolve rather than
 reject), instead of reading stale React error state. Coalesce concurrent manual
 refreshes and discard feedback after the initiating account/resource is retired.
-Place refresh notices above bottom navigation, safe areas, and the mini-player,
-without moving page content. Do not replay notices on navigation or every failed
+Refresh notices follow the shared placement: top on Native Mobile and narrow
+Web, bottom end above the mini-player on desktop Web, without moving page content. Do not replay notices on navigation or every failed
 background request. A cached list is not a downloaded document/audio guarantee,
 and a failed request alone is not proof that the device is offline.
 

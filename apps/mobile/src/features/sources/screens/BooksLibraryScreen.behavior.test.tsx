@@ -3095,7 +3095,7 @@ describe("BooksLibraryScreen", () => {
     expect(getActiveNativeNotice()?.message).toEqual(
       message("common:refreshFailures.library"),
     );
-    expect(getActiveNativeNotice()?.placement).toBe("bottom");
+    expect(getActiveNativeNotice()?.placement).toBe("top");
     expect(screen.getByText("Book One")).toBeTruthy();
     expect(screen.queryByLabelText("Try again")).toBeNull();
     resetNativeNoticesForTests();

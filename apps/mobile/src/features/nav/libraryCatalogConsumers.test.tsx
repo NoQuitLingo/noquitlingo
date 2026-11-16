@@ -322,7 +322,7 @@ describe.each([
     expect(getActiveNativeNotice()?.message).toEqual(
       message("common:refreshFailures.library"),
     );
-    expect(getActiveNativeNotice()?.placement).toBe("bottom");
+    expect(getActiveNativeNotice()?.placement).toBe("top");
     mocks.request.mockImplementation(async (path: string) =>
       Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
@@ -442,7 +442,7 @@ describe.each([
     expect(getActiveNativeNotice()?.message).toEqual(
       message("common:refreshFailures.library"),
     );
-    expect(getActiveNativeNotice()?.placement).toBe("bottom");
+    expect(getActiveNativeNotice()?.placement).toBe("top");
     expectTitleHidden(title);
     expect(screen.queryByText("private network detail")).toBeNull();
   });
