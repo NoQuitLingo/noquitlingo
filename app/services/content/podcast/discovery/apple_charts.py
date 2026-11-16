@@ -606,9 +606,11 @@ class AppleChartCache:
             )
 
     async def start_refresher(self, *, initial_delay: int = 0) -> None:
+        from app.services.core.deployment_runtime import producer_sleep
+
         await self._ensure_snapshot_loaded()
         if initial_delay > 0:
-            await asyncio.sleep(initial_delay)
+            await producer_sleep(initial_delay)
         while True:
             try:
                 await self.refresh()
@@ -618,4 +620,4 @@ class AppleChartCache:
                 logger.error(
                     "Apple chart cache refresh failed: %s", type(error).__name__
                 )
-            await asyncio.sleep(12 * 3600)
+            await producer_sleep(12 * 3600)

@@ -232,7 +232,11 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     assert "location = /health" not in https_servers
     assert "Strict-Transport-Security" in https_servers
     assert "location = /health" in locations
-    assert "proxy_pass http://app:8000/readyz;" in locations
+    assert "proxy_pass http://lumora_backend/readyz;" in locations
+    assert "location ^~ /_deployment/" in locations
+    assert "include /etc/nginx/runtime/upstream.conf;" in nginx
+    assert "proxy_next_upstream off;" in nginx
+    assert "http://app:8000" not in locations + podcast
     assert "proxy_set_header X-Forwarded-Proto $scheme;" in locations
     assert "^/api/(speech-synthesis|sentence-study/" in locations
     assert "voice-lab/tts" not in locations
@@ -349,5 +353,5 @@ def test_gateway_dictionary_logging_is_private_without_changing_upstream_uri() -
     assert "error_log /dev/null;" in dictionary
     assert "error_log /dev/null;" not in ordinary
     # No URI replacement on proxy_pass: the source still receives the full query.
-    assert "proxy_pass http://app:8000;" in dictionary
+    assert "proxy_pass http://lumora_backend;" in dictionary
     assert "limit_req zone=req_api burst=40 nodelay;" in dictionary

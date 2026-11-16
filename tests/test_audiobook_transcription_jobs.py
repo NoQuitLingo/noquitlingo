@@ -189,6 +189,36 @@ async def test_expired_worker_cannot_publish_after_replacement(
         await new.reservation.release()
 
 
+@pytest.mark.asyncio
+async def test_peer_work_is_not_expired_or_readmitted_from_a_stale_timestamp(
+    target, audiobook_transcription_service, monkeypatch
+):
+    from app.services.core import deployment_runtime
+
+    service = audiobook_transcription_service
+    accepted = await service.accept(target, "u")
+    try:
+        async with service.session_factory() as db:
+            await db.execute(
+                update(Job)
+                .where(Job.id == accepted.job.id)
+                .values(
+                    updated_at=utc_now() - timedelta(seconds=module.LEASE_SECONDS + 1)
+                )
+            )
+            await db.commit()
+        monkeypatch.setattr(
+            deployment_runtime,
+            "current",
+            lambda: SimpleNamespace(peers=lambda: [{"alive": False}]),
+        )
+        assert (await service.latest(target.resource_key)).status == "queued"
+        joined = await service.accept(target, "u")
+        assert joined.job.id == accepted.job.id and joined.reservation is None
+    finally:
+        await accepted.reservation.release()
+
+
 @pytest.mark.parametrize("changed", ["audio", "subtitle", "vtt", "lrc"])
 @pytest.mark.asyncio
 async def test_manual_file_change_is_not_overwritten(

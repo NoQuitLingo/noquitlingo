@@ -6,8 +6,9 @@ archive or a registry. PostgreSQL and protected data remain host-owned runtime
 state.
 
 Supported hosts are `linux/amd64` and `linux/arm64`. The host needs Bash, Docker
-Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, and `flock`. It
-does not need source code, Git, Node.js, Python, `uv`, or pnpm.
+Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, and `flock`.
+Backend blue/green deployment additionally requires Python 3.10 or newer on the
+host. Source code, Git, Node.js, `uv`, and pnpm are not needed on the host.
 
 ## Install Runtime
 
@@ -92,6 +93,26 @@ data, podcast cache, or backups. App updates also leave installed Runtime
 versions in place.
 
 ## Update
+
+After adopting a deployment-protocol-1 App/Gateway baseline, compatible
+backend-only updates keep the Gateway running and reload its destination:
+
+```bash
+# In the source checkout; builds backend and reuses the current Gateway/Web:
+uv run python scripts/deploy_prod.py --blue-green
+# If old connections or jobs outlive the observation timeout:
+uv run python scripts/deploy_prod.py --drain --drain-timeout 900
+```
+
+On the host use `lumora update ... --blue-green [--drain-timeout 300]` and
+`lumora drain [--timeout 900]`. A timeout retains both Apps with new traffic
+on the new instance; it does not force-stop old work. `lumora status --json`
+includes the unfinished deployment. Schema/Gateway changes use maintenance.
+The default additional-memory admission budget is 1024 MiB available; tune
+`BLUE_GREEN_MIN_AVAILABLE_MB` from actual startup measurements. Blue/green
+requires both Apps to share the same local persistent mounts. See
+[the release playbook](../../docs/playbooks/self-host-release.md#backend-bluegreen-updates)
+for recovery and compatibility constraints.
 
 With a local image archive:
 

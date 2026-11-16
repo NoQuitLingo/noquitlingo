@@ -65,6 +65,75 @@ reports the differing file. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
+## Backend blue/green updates
+
+Runtime 2.5.0 adds `lumora update --blue-green` and
+`lumora drain [--timeout SECONDS]`. This path requires both images to implement deployment
+protocol 1, identical Gateway image IDs, unchanged Alembic revision, and
+operator-verified compatible persisted content formats. The first protocol-aware
+Release must be installed through the existing maintenance path. Subsequent
+backend-only Releases use the tracked local helper:
+
+```bash
+uv run python scripts/deploy_prod.py --blue-green
+# Drain timed out (new App remains selected):
+uv run python scripts/deploy_prod.py --drain --drain-timeout 900
+```
+
+`--blue-green` builds the App and retains the exact previous Gateway/Web image
+reference. The image archive carries only the new App; the verified Gateway
+image already exists on the host. The shared builder exposes this as
+`-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
+part of such a Release. The historical skill entrypoint delegates to this
+tracked helper. Ordinary `lumora update` automatically selects blue/green when
+its source supports protocol 1 and its schema/Gateway IDs are unchanged;
+`--blue-green` requires that strategy and never falls back to maintenance.
+
+The Gateway stays running. It reloads a single selected upstream, verifies the
+new instance's identity, and waits for its previous Nginx workers to retire.
+Only then is old-instance ingress sealed. Admitted HTTP requests, streams,
+WebSockets, detached work and physical storage work must all finish before the
+old container is stopped. A drain timeout keeps both containers running with
+new traffic on the new instance. Run `lumora drain` again to continue. A long
+WebSocket can keep drainage pending indefinitely.
+
+State lives in `shared/deployment/` (routing, slot images and deployment phase)
+and the shared App directory `.deployment/` (instance identities and OS locks).
+These locks require one host and a local filesystem with reliable `flock`;
+NFS, multiple hosts and separate App volumes are unsupported. During overlap,
+new-instance startup skips global recovery and independent producers wait for
+the old instance's clean exit. Upload session mutation and managed byte reader
+protection span both processes. An uncertain crashed peer prevents automatic
+producer takeover and subsequent overlap; inspect and use the maintenance
+recovery path. Do not remove lock files to resolve a live deployment.
+
+Blue/green requires Python 3.10 or newer (`python3`) on the host and additional free RAM. The default
+preflight requires 1024 MiB available; `BLUE_GREEN_MIN_AVAILABLE_MB` can set an
+operator-measured startup budget. Runtime 2.5.1 also accepts
+`--blue-green --min-available-mb <MiB>` on `lumora update` and the local helper
+as a per-deployment override, without modifying host configuration. This is an admission policy, not a peak-memory
+guarantee. Migrations, Gateway/Web changes and content-format migrations retain
+the maintenance flow. Rollback, restore, backup and ordinary lifecycle changes
+are blocked while a blue/green transaction is unfinished.
+
+The opt-in regression uses an existing local App image as the dependency base
+and creates disposable PostgreSQL/App/Gateway containers and volumes:
+
+```bash
+LUMORA_BLUEGREEN_TEST_APP_IMAGE=lumoralingo/app:<local-release>-amd64 \
+  uv run pytest tests/e2e/test_self_host_bluegreen.py -s --tb=short
+```
+
+It checks uninterrupted HTTP probes, held SSE/download/WebSocket connections,
+physical background work, retained timeout/resume, repeated slot reuse and a
+solo restart. Its synthetic routes exist only in the disposable test image.
+PRD acceptance can use an authenticated product WebSocket such as Voice Lab
+`/api/voice-lab/live/echo`, continuous readiness/authenticated HTTP probes, and
+`--drain-timeout 5` to prove retention before closing the connection and running
+`--drain`. Compare Gateway container/master and PostgreSQL identities before
+and after, and require the old boot's clean exit record. Readiness alone does
+not prove long-connection drainage or host memory capacity.
+
 ## Database identities and service configuration
 
 Runtime 2.2.0 requires Docker Compose 2.30 or newer for literal generated

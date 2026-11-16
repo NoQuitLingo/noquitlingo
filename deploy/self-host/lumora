@@ -16,6 +16,7 @@ SERVICE_ENV_ROOT="$SHARED_ROOT/service-envs"
 RECOVERY_INCOMPLETE="$SHARED_ROOT/recovery-incomplete"
 LOCAL_RECOVERY="$SHARED_ROOT/local-recovery"
 MAINTENANCE_ROOT="$SHARED_ROOT/maintenance"
+ROUTING_ROOT="$SHARED_ROOT/deployment"
 CURRENT_LINK="$LUMORA_ROOT/current"
 PREVIOUS_LINK="$LUMORA_ROOT/previous"
 STAGE_PARENT=
@@ -87,7 +88,8 @@ Usage: lumora <command> [options]
 Commands:
   version
   install <release-manifest.json> --env-file <path> [--image-archive <tar[.gz]>]
-  update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance [--defer-start]] [--yes]
+  update <release-manifest.json> [--image-archive <tar[.gz]>] [--blue-green] [--drain-timeout SECONDS] [--min-available-mb MIB] [--keep-maintenance [--defer-start]] [--yes]
+  drain [--timeout SECONDS]
   resume
   rollback [--dry-run] [--yes]
   backup [--scheduled]
@@ -413,6 +415,7 @@ compose_for() {
   [[ -f "$RUNTIME_ENV" ]] || fail "Runtime configuration is missing: $RUNTIME_ENV"
   local -a files=(
     -f "$RUNTIME_ROOT/compose.yml"
+    -f "$RUNTIME_ROOT/compose.rolling.yml"
   )
   local https
   https=$(env_value "$USER_ENV" USE_HTTPS) || fail "USE_HTTPS is missing from user configuration."
@@ -428,20 +431,45 @@ compose_for() {
   if [[ -f "$SHARED_ROOT/compose.override.yml" ]]; then
     files+=(-f "$SHARED_ROOT/compose.override.yml")
   fi
+  mkdir -p -- "$ROUTING_ROOT"
+  chmod 0755 "$ROUTING_ROOT"
+  if [[ ! -f "$ROUTING_ROOT/upstream.conf" ]]; then
+    printf 'upstream lumora_backend { server app:8000; }\n' > "$ROUTING_ROOT/upstream.conf"
+    chmod 0644 "$ROUTING_ROOT/upstream.conf"
+  fi
+  local slot=app argument app_ref release_version
+  [[ ! -f "$ROUTING_ROOT/active" ]] || slot=$(tr -d '[:space:]' < "$ROUTING_ROOT/active")
+  [[ "$slot" =~ ^(app|blue|green)$ ]] || fail "Invalid active backend slot."
+  local -a arguments=() slot_env=() slot_file=()
+  for argument in "$@"; do
+    if [[ "$argument" == app ]]; then argument=$slot; fi
+    arguments+=("$argument")
+  done
+  [[ ! -f "$ROUTING_ROOT/slots.env" ]] || slot_file=(--env-file "$ROUTING_ROOT/slots.env")
+  # Outside a pending overlap, the selected service follows the selected Release
+  # for ordinary maintenance updates/restores as well as diagnostic commands.
+  if [[ "$slot" != app && ! -f "$ROUTING_ROOT/pending.json" ]]; then
+    app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+    release_version=$(bootstrap_value "$release" RELEASE_VERSION)
+    slot_env+=("LUMORA_${slot^^}_IMAGE_REF=$app_ref" "LUMORA_${slot^^}_RELEASE=$release_version")
+  fi
   local -a compose_command=(
     docker compose
     --project-directory "$RUNTIME_ROOT"
     --env-file "$USER_ENV"
     --env-file "$release/release-bootstrap.env"
     --env-file "$RUNTIME_ENV"
+    "${slot_file[@]}"
     "${files[@]}"
-    "$@"
+    "${arguments[@]}"
   )
   env \
     "LUMORA_USER_ENV_PATH=$USER_ENV" \
     "LUMORA_SERVICE_ENV_ROOT=$SERVICE_ENV_ROOT" \
     "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
+    "LUMORA_ROUTING_ROOT=$ROUTING_ROOT" \
     "LUMORA_PGBACKREST_ROOT=$SHARED_ROOT/pgbackrest" \
+    "${slot_env[@]}" \
     "${compose_command[@]}"
 }
 
@@ -719,8 +747,23 @@ start_application_services() {
   # Retire any container scheduler left by an older runtime.
   compose_for "$release" stop backup-cron >/dev/null || return $?
   configure_backup_schedule || return $?
+  if [[ -f "$ROUTING_ROOT/active" && ! -f "$ROUTING_ROOT/pending.json" ]]; then
+    local slot
+    slot=$(tr -d '[:space:]' < "$ROUTING_ROOT/active")
+    if [[ "$slot" != app ]]; then
+      # Maintenance starts a new solo owner after all writers stopped; do not
+      # reuse a historical predecessor to justify skipping crash recovery.
+      export "LUMORA_${slot^^}_PREDECESSOR="
+    fi
+  fi
   compose_for "$release" up -d --no-build --no-deps \
     dictionary-service app gateway
+  # Ordinary maintenance replacement can change a slot's container IP. Reload
+  # only after the replacement is ready, including after a rollback/restore.
+  wait_for_service "$release" app 300 || fail "App did not become healthy."
+  wait_for_service "$release" gateway 180 || fail "Gateway did not become healthy."
+  compose_for "$release" exec -T gateway nginx -t
+  compose_for "$release" exec -T gateway nginx -s reload
 }
 
 create_shared_directories() {
@@ -1024,6 +1067,7 @@ cmd_install() {
 
 cmd_update() {
   local manifest='' image_archive='' auto_yes=false keep_maintenance=false defer_start=false
+  local blue_green=auto drain_timeout=300 min_available_mb=''
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --image-archive)
@@ -1034,6 +1078,17 @@ cmd_update() {
       --yes) auto_yes=true ;;
       --keep-maintenance) keep_maintenance=true ;;
       --defer-start) defer_start=true ;;
+      --blue-green) blue_green=required ;;
+      --min-available-mb)
+        shift
+        [[ ${1:-} =~ ^[1-9][0-9]*$ ]] || fail "--min-available-mb requires positive MiB."
+        min_available_mb=$1
+        ;;
+      --drain-timeout)
+        shift
+        [[ $# -gt 0 && "$1" =~ ^[1-9][0-9]*$ ]] || fail "--drain-timeout requires positive seconds."
+        drain_timeout=$1
+        ;;
       -*) fail "Unknown update option: $1" ;;
       *)
         [[ -z "$manifest" ]] || fail "update accepts one Release manifest."
@@ -1046,6 +1101,7 @@ cmd_update() {
     "Usage: lumora update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance [--defer-start]] [--yes]"
   [[ "$defer_start" != true || "$keep_maintenance" == true ]] || fail \
     "--defer-start requires --keep-maintenance."
+  [[ -z "$min_available_mb" || "$blue_green" == required ]] || fail "--min-available-mb requires --blue-green."
   prepare_common_tools
   ensure_runtime_postgres_identity
   local source
@@ -1084,9 +1140,29 @@ cmd_update() {
   local target=$INSTALLED_RELEASE
   confirm_operation "$auto_yes" "Continue with update to $target_version?"
 
-  if [[ "$keep_maintenance" == true || "$source_revision" != "$target_revision" ]]; then
-    enable_maintenance
+  local capable=false protocol=''
+  if [[ "$keep_maintenance" != true && "$source_revision" == "$target_revision" && \
+        "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$target" GATEWAY_IMAGE_ID)" ]]; then
+    protocol=$(compose_for "$source" exec -T app python -m app.services.core.deployment_control protocol 2>/dev/null || true)
+    [[ "$protocol" != 1 ]] || capable=true
   fi
+  if [[ "$blue_green" == required || "$capable" == true ]]; then
+    [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" ]] || fail "Blue/green cannot run in maintenance."
+    require_command python3
+    [[ -n "$min_available_mb" ]] || min_available_mb=$(env_value "$USER_ENV" BLUE_GREEN_MIN_AVAILABLE_MB || echo 1024)
+    python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$LUMORA_ROOT" --runtime "$RUNTIME_ROOT" \
+      --source "$source" --target "$target" --timeout "$drain_timeout" \
+      --min-available-mb "$min_available_mb"
+    health_internal "$target"
+    health_ingress "$target"
+    cleanup_releases
+    echo "Updated LumoraLingo to $target_version with backend blue/green."
+    return
+  fi
+
+  # Protocol adoption, Gateway/Web replacement and migrations use maintenance.
+  # Backend-only normal deployments returned through the blue/green path above.
+  enable_maintenance
   if [[ "$source_revision" == "$target_revision" ]]; then
     if [[ "$defer_start" == true ]]; then
       stop_writers "$source"
@@ -1122,6 +1198,16 @@ cmd_update() {
   else
     echo "Updated LumoraLingo to $target_version."
   fi
+}
+
+cmd_drain() {
+  local timeout=300
+  if [[ $# -gt 0 ]]; then
+    [[ $# -eq 2 && "$1" == --timeout && "$2" =~ ^[1-9][0-9]*$ ]] || fail "Usage: lumora drain [--timeout SECONDS]"
+    timeout=$2
+  fi
+  require_command python3
+  python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$LUMORA_ROOT" --runtime "$RUNTIME_ROOT" --timeout "$timeout"
 }
 
 cmd_resume() {
@@ -1589,6 +1675,11 @@ cmd_status() {
     else
       printf '  "latest_backup": null,\n'
     fi
+    if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
+      printf '  "deployment": %s,\n' "$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' "$ROUTING_ROOT/pending.json")"
+    else
+      printf '  "deployment": null,\n'
+    fi
     printf '  "services": %s\n' "$services"
     printf '}\n'
   else
@@ -1599,6 +1690,9 @@ cmd_status() {
     echo "Lumora runtime:   $LUMORA_VERSION"
     echo "Platform:         $platform"
     echo "Maintenance:      $maintenance"
+    if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
+      echo "Backend deployment is pending; continue with: lumora drain"
+    fi
     echo "App image ID:     ${observed_app_id:-unavailable} (expected $expected_app_id)"
     echo "Gateway image ID: ${observed_gateway_id:-unavailable} (expected $expected_gateway_id)"
     echo "Postgres image ID: ${observed_postgres_id:-unavailable} (expected ${expected_postgres_id:-unavailable})"
@@ -1707,7 +1801,7 @@ main() {
         fi
       fi
       ;;
-    install|update|resume|rollback|backup|restore|cleanup|compose)
+    install|update|drain|resume|rollback|backup|restore|cleanup|compose)
       acquire_lifecycle_lock
       case "$subcommand" in
         install|update|resume|rollback|backup|restore) require_backup_enable_complete ;;
@@ -1718,6 +1812,12 @@ main() {
       ;;
     *) usage >&2; fail "Unknown command: $subcommand" ;;
   esac
+  if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
+    case "$subcommand:${1:-}" in
+      status:*|version:*|drain:*|compose:ps|compose:logs|compose:top|compose:config) ;;
+      *) fail "A backend deployment is unfinished; use lumora status and lumora drain before other lifecycle changes." ;;
+    esac
+  fi
   case "$subcommand:${1:-}" in
     status:*|version:*|pgbackrest:status|pgbackrest:cleanup-end) ;;
     *)
@@ -1733,6 +1833,7 @@ main() {
     version) cmd_version "$@" ;;
     install) cmd_install "$@" ;;
     update) cmd_update "$@" ;;
+    drain) cmd_drain "$@" ;;
     resume) cmd_resume "$@" ;;
     rollback) cmd_rollback "$@" ;;
     backup) cmd_backup "$@" ;;

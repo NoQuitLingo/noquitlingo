@@ -1,3 +1,5 @@
+import asyncio
+
 from pydantic import SecretStr
 import pytest
 
@@ -54,6 +56,45 @@ def test_configuration_is_explicit_and_invalid_numbers_disable_safely():
 )
 def test_local_only_never_exposes_inherited_fleet_health(marker, value):
     assert not operations_health.enabled(configured(**{marker: value}))
+
+
+@pytest.mark.asyncio
+async def test_managed_drain_includes_isolated_sql_cancellation_cleanup(
+    tmp_path, monkeypatch
+):
+    from app.services.core.deployment_runtime import DeploymentRuntime
+
+    async def no_sql(self):
+        return True
+
+    monkeypatch.setattr(operations_health, "get_async_session_factory", lambda: None)
+    monkeypatch.setattr(operations_health.OperationsCounters, "_heartbeat", no_sql)
+    monkeypatch.setattr(operations_health.OperationsCounters, "_retire", no_sql)
+    runtime = DeploymentRuntime(tmp_path, "app", "v1")
+    await runtime.start()
+    runtime.serving()
+    finish = asyncio.Event()
+
+    async def blocked_driver_cleanup():
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await finish.wait()
+
+    try:
+        async with operations_health.operations_lifespan(configured()):
+            collector = operations_health._current
+            await collector._bounded(blocked_driver_cleanup, 0.01)
+            await runtime.drain()
+            runtime.seal()
+            assert runtime.snapshot()["background_jobs"] == 1
+            assert not runtime.snapshot()["can_stop"]
+            finish.set()
+            await asyncio.gather(*collector.jobs)
+            assert runtime.snapshot()["background_jobs"] == 0
+    finally:
+        finish.set()
+        await runtime.close()
 
 
 def test_frozen_backend_is_off_even_with_valid_hosted_configuration(monkeypatch):

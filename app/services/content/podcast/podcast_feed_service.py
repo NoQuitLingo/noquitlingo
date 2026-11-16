@@ -286,8 +286,10 @@ class PodcastFeedService:
             RefreshBudget,
         )
 
+        from app.services.core.deployment_runtime import producer_sleep
+
         _ = session_factory
-        sleep_fn = sleep or asyncio.sleep
+        sleep_fn = sleep or producer_sleep
         delay = max(int(initial_delay), 0)
         if delay:
             await sleep_fn(delay)

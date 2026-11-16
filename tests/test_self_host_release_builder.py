@@ -294,8 +294,10 @@ def test_active_self_host_baseline_is_pg17_only() -> None:
     POWERSHELL is None,
     reason="The single-host image builder requires PowerShell.",
 )
+@pytest.mark.parametrize("reuse_gateway", [False, True])
 def test_self_host_builder_produces_manifest_and_one_image_archive(
     tmp_path: Path,
+    reuse_gateway: bool,
 ) -> None:
     version = "v0.2.0"
     release_name = f"lumoralingo-self-host-{version}-linux-amd64"
@@ -331,6 +333,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
             str(output_root),
             "-PreviousManifest",
             str(previous_manifest),
+            *(["-ReuseGateway"] if reuse_gateway else []),
         ],
         cwd=REPO_ROOT,
         env=environment,
@@ -383,13 +386,19 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
         json.loads(line) for line in docker_log.read_text(encoding="utf-8").splitlines()
     ]
     build_calls = [call for call in docker_calls if call[:2] == ["buildx", "build"]]
-    assert [call[call.index("--target") + 1] for call in build_calls] == [
-        "app",
-        "gateway",
-    ]
+    assert [call[call.index("--target") + 1] for call in build_calls] == (
+        ["app"] if reuse_gateway else ["app", "gateway"]
+    )
     save_call = next(call for call in docker_calls if call[:1] == ["save"])
     assert "lumoralingo/app:v0.2.0-amd64" in save_call
-    assert "lumoralingo/gateway:v0.2.0-amd64" in save_call
+    if reuse_gateway:
+        assert not any("gateway" in argument for argument in save_call)
+        assert manifest["images"]["gateway"] == {
+            "ref": "lumoralingo/gateway:v0.1.0-amd64",
+            "image_id": "sha256:" + "2" * 64,
+        }
+    else:
+        assert "lumoralingo/gateway:v0.2.0-amd64" in save_call
     assert not any("postgres" in argument for argument in save_call)
 
     uv_calls = [

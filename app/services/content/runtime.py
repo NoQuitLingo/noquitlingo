@@ -41,6 +41,7 @@ from app.services.learning.managed_podcast_review_assets import (
 from app.services.core.managed_storage import StorageError
 from app.services.core.observability import log_event
 from app.services.core.storage_work import drain_task
+from app.services.core.deployment_runtime import current as current_deployment
 
 logger = logging.getLogger(__name__)
 _MAINTENANCE_SECONDS = 3600
@@ -100,6 +101,7 @@ class ContentRuntime:
             ocr = ContentOcrService(
                 managed_files=files,
                 scan_limiter=BoundedJobLimiter(
+                    deployment_name="content-ocr-scan",
                     max_concurrent=config.CONTENT_OCR_MAX_CONCURRENT_SCANS,
                     max_queued=config.CONTENT_OCR_MAX_QUEUED_SCANS,
                 ),
@@ -110,6 +112,7 @@ class ContentRuntime:
                 managed_files=files,
                 session_factory=session_factory,
                 job_limiter=BoundedJobLimiter(
+                    deployment_name="content-ocr-job",
                     max_concurrent=config.CONTENT_OCR_MAX_CONCURRENT_JOBS,
                     max_queued=config.CONTENT_OCR_MAX_QUEUED_JOBS,
                 ),
@@ -207,8 +210,52 @@ class ContentRuntime:
             return 0
         resumed = await self.uploads.resume_pending()
         if not self._stopping.is_set():
-            self._maintenance = asyncio.create_task(self._maintain())
+            self.start_maintenance()
         return resumed
+
+    def start_maintenance(self):
+        deployment = current_deployment()
+        if deployment is None:
+            self._maintenance = asyncio.create_task(self._maintain())
+        else:
+            self._maintenance = deployment.start_background(
+                "content_maintenance", self._maintain
+            )
+
+    def deployment_work(self):
+        """Owned tasks and physical resources that must outlive HTTP scopes."""
+        tasks = set()
+        resources = 0
+        owners = (
+            self.uploads,
+            self.ocr_jobs,
+            self.audiobook_transcription,
+            self.rss_audiobook_transcription,
+            self.avatars,
+            self.podcast_review_assets,
+            self.generated_images,
+            self.rebuilds,
+            self.content_index,
+            self.account_deletions,
+        )
+        for owner in owners:
+            for name in ("_tasks", "_starts", "_cleanup", "_operations"):
+                value = getattr(owner, name, ())
+                if isinstance(value, dict):
+                    value = value.values()
+                elif not isinstance(value, (set, list, tuple)):
+                    registry = value
+                    resources += len(getattr(registry, "_next", {}))
+                    value = getattr(registry, "_tasks", {}).values()
+                tasks.update(task for task in value if isinstance(task, asyncio.Task))
+            for flight in getattr(owner, "_flights", {}).values():
+                tasks.add(flight.task)
+        for name in ("_publications", "_maintenance"):
+            tasks.update(getattr(self.files, name, ()))
+        work = getattr(self.files, "work", None)
+        resources += getattr(work, "_admitted", 0) + getattr(work, "_resources", 0)
+        resources += sum(getattr(self.files, "_readers", {}).values())
+        return {"tasks": tasks, "resources": resources}
 
     async def _maintain(self) -> None:
         # Collection is bounded and already serializes against references/readers.
@@ -226,12 +273,17 @@ class ContentRuntime:
                     level=logging.WARNING,
                     fields={"exception_class": type(exc).__name__},
                 )
-            try:
-                await asyncio.wait_for(
-                    self._stopping.wait(), timeout=_MAINTENANCE_SECONDS
-                )
-            except TimeoutError:
-                pass
+            if current_deployment() is not None:
+                from app.services.core.deployment_runtime import producer_sleep
+
+                await producer_sleep(_MAINTENANCE_SECONDS)
+            else:
+                try:
+                    await asyncio.wait_for(
+                        self._stopping.wait(), timeout=_MAINTENANCE_SECONDS
+                    )
+                except TimeoutError:
+                    pass
 
     async def _stop(self) -> None:
         self._stopping.set()

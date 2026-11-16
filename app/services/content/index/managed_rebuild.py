@@ -100,8 +100,10 @@ class ManagedRebuilds:
             self._tasks.discard(task)
 
     async def _run(self, scope, item_id, retry_failed):
+        from app.services.core.deployment_runtime import resource_lock
+
         stats = {"considered": 0, "rebuilt": 0, "failed": 0, "skipped": 0}
-        async with self._serial:
+        async with self._serial, resource_lock("managed-rebuild", "global"):
             after = 0
             while not self._closing:
                 page = await self._sql(

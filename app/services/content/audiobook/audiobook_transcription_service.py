@@ -126,6 +126,10 @@ class AudiobookTranscriptionService:
         track_id: str | None = None,
         media_revision: str | None = None,
     ) -> AudiobookTranscriptionJobResponse | None:
+        from app.services.core.deployment_runtime import current
+
+        deployment = current()
+        allow_expiry = deployment is None or not deployment.peers()
         async with self.session_factory() as session:
             now = utc_now()
             await session.execute(
@@ -134,6 +138,7 @@ class AudiobookTranscriptionService:
                     Job.resource_key == resource_key,
                     Job.status.in_(ACTIVE),
                     Job.updated_at < now - timedelta(seconds=LEASE_SECONDS),
+                    allow_expiry,
                 )
                 .values(
                     status="failed",

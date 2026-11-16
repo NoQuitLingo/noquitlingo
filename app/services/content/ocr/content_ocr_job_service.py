@@ -113,7 +113,12 @@ class ContentOcrJobService:
         await self._require_comic_access(db, canonical_source_id, user_id=user_id)
         await self._close_db_before_work(db)
         start_lock = await self._get_item_start_lock(user_id, canonical_source_id)
-        async with start_lock:
+        from app.services.core.deployment_runtime import resource_lock
+
+        async with (
+            start_lock,
+            resource_lock("ocr-start", f"{user_id}:{canonical_source_id}"),
+        ):
             return await self._start_item_job_locked(
                 db,
                 user_id=user_id,

@@ -35,6 +35,10 @@ from app.models.core.operations_schemas import (
     OperationsReleaseHealth,
     VerificationHealth,
 )
+from app.services.core.deployment_runtime import (
+    current as current_deployment,
+    producer_sleep,
+)
 from app.services.core.observability import ApplicationError
 
 Operation = Literal["login", "verification_send", "verification_confirm"]
@@ -329,10 +333,19 @@ class OperationsCounters:
     async def run(self) -> None:
         while True:
             await self.heartbeat()
-            await asyncio.sleep(20)
+            await producer_sleep(20)
 
     async def close(self) -> None:
         self.closed = True
+        if current_deployment() is not None:
+            # Managed shutdown must also finish SQL driver cancellation cleanup,
+            # whose isolated Context intentionally bypasses request inheritance.
+            if self.jobs:
+                await asyncio.gather(*self.jobs, return_exceptions=True)
+            await self._bounded(self._retire, 0.6)
+            if self.jobs:
+                await asyncio.gather(*self.jobs, return_exceptions=True)
+            return
         for task in self.jobs:
             if not task.cancelling():
                 task.cancel()
@@ -619,17 +632,33 @@ async def operations_lifespan(config):
     previous = _current
     collector = OperationsCounters(get_async_session_factory(), config)
     _current = collector
-    task = asyncio.create_task(collector.run(), name="operations_heartbeat")
+    deployment = current_deployment()
+
+    def provider():
+        return {"tasks": set(collector.jobs), "resources": 0}
+
+    if deployment is not None:
+        deployment.work_providers.append(provider)
+        task = deployment.start_background("operations_heartbeat", collector.run)
+    else:
+        task = asyncio.create_task(collector.run(), name="operations_heartbeat")
     try:
         yield
     finally:
-        task.cancel()
+        if deployment is not None:
+            await deployment.pause_background()
+        else:
+            task.cancel()
         try:
             await task
         except asyncio.CancelledError:
             pass
-        await collector.close()
-        _current = previous
+        try:
+            await collector.close()
+        finally:
+            if deployment is not None:
+                deployment.work_providers.remove(provider)
+            _current = previous
 
 
 class OperationsAuthMiddleware:

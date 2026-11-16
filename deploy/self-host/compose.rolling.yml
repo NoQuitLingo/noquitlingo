@@ -1,0 +1,23 @@
+# Optional services only. The CLI pins both slot images in shared/deployment/slots.env.
+services:
+  blue:
+    extends:
+      file: compose.yml
+      service: app
+    profiles: [rolling]
+    image: ${LUMORA_BLUE_IMAGE_REF:-${APP_IMAGE_REF}}
+    environment:
+      RELEASE_VERSION: ${LUMORA_BLUE_RELEASE:-${RELEASE_VERSION}}
+      LUMORA_DEPLOYMENT_SLOT: blue
+      LUMORA_DEPLOYMENT_PREDECESSOR: ${LUMORA_BLUE_PREDECESSOR:-}
+
+  green:
+    extends:
+      file: compose.yml
+      service: app
+    profiles: [rolling]
+    image: ${LUMORA_GREEN_IMAGE_REF:-${APP_IMAGE_REF}}
+    environment:
+      RELEASE_VERSION: ${LUMORA_GREEN_RELEASE:-${RELEASE_VERSION}}
+      LUMORA_DEPLOYMENT_SLOT: green
+      LUMORA_DEPLOYMENT_PREDECESSOR: ${LUMORA_GREEN_PREDECESSOR:-}

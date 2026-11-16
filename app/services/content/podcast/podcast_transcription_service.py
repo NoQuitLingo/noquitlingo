@@ -382,6 +382,13 @@ async def mark_stale_transcription_jobs_interrupted(
     user_id: str | None = None,
     episode_ids: Sequence[int] | None = None,
 ) -> int:
+    from app.services.core.deployment_runtime import current
+
+    deployment = current()
+    if deployment is not None and deployment.peers():
+        # Neither a live peer nor an uncertain crashed peer is evidence that
+        # its accepted provider/native work may be interrupted or resubmitted.
+        return 0
     threshold = utc_now() - timedelta(
         seconds=stale_after_seconds or settings.TRANSCRIPTION_JOB_STALE_AFTER_SECONDS
     )

@@ -31,6 +31,8 @@ def test_runtime_source_contains_host_management_files_only() -> None:
         "compose.yml",
         "compose.https.yml",
         "compose.config.yml",
+        "compose.rolling.yml",
+        "scripts/bluegreen.py",
         "compose.pgbackrest.yml",
         "compose.override.yml.example",
         ".env.example",

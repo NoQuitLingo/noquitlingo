@@ -254,6 +254,12 @@ class AccountDeletions:
             await asyncio.gather(*list(self._tasks.values()))
 
     async def _erase(self, request_id: str):
+        from app.services.core.deployment_runtime import resource_lock
+
+        async with resource_lock("account-deletion", request_id):
+            return await self._erase_owned(request_id)
+
+    async def _erase_owned(self, request_id: str):
         async with self.sessions() as db:
             receipt = await db.scalar(
                 with_for_update_if_supported(

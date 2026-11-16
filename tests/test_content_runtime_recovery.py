@@ -67,6 +67,9 @@ async def test_transcript_recovery_finishes_before_resuming_uploads(
 
     monkeypatch.setattr(runtime_module, "recover_transcript_work", recover)
     runtime = ContentRuntime(Files(calls), Uploads(calls), session_factory=sessions)
+    # This transcript-ordering fixture has no SQL session. Account-deletion
+    # recovery is covered with a real session in its own lifecycle tests.
+    runtime.account_deletions = None
     try:
         if failure:
             with pytest.raises(RuntimeError, match="transcript SQL"):

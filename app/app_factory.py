@@ -27,6 +27,12 @@ from app.services.core.access_log_filter import (
     redact_sensitive_validation_errors,
 )
 from app.services.core.auth import authenticate_token
+from app.services.core.deployment_runtime import (
+    DeploymentMiddleware,
+    current as current_deployment,
+    deployment_lifespan,
+    producer_sleep,
+)
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.dictionary.managed_service import (
     create_managed_dictionary_service_controller,
@@ -179,7 +185,17 @@ async def _start_content_upload_recovery(runtime):
     # The same owner serves subsequent requests, including session mutation locks.
     # A recovery failure leaves HTTP upload admission disabled for this startup.
     module = runtime.uploads
-    resumed_uploads = await runtime.recover()
+    deployment = current_deployment()
+    if deployment is not None and deployment.overlap:
+        # Live predecessor work remains authoritative. Do not reset journals,
+        # truncate receiving files or reschedule its jobs during overlap.
+        runtime.start_maintenance()
+        return module, 0
+    if deployment is None:
+        resumed_uploads = await runtime.recover()
+    else:
+        with deployment.own_work():
+            resumed_uploads = await runtime.recover()
     return module, resumed_uploads
 
 
@@ -290,9 +306,19 @@ def _report_background_task_failure(task: asyncio.Task) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async with backend_sentry_lifespan(settings):
+    async with (
+        deployment_lifespan(settings) as deployment,
+        backend_sentry_lifespan(settings),
+    ):
         try:
             async with _owned_application_lifespan(app), operations_lifespan(settings):
+                if deployment is not None:
+                    if (
+                        not app.state.database_ready
+                        or app.state.content_upload_module is None
+                    ):
+                        raise RuntimeError("Managed App failed application readiness")
+                    deployment.serving()
                 yield
         except Exception as exc:
             report_exception(logger, "application.lifecycle_failed", exc)
@@ -307,6 +333,9 @@ async def _owned_application_lifespan(app: FastAPI):
     app.state.content_runtime = None
     runtime = await _create_content_runtime()
     app.state.content_runtime = runtime
+    deployment = current_deployment()
+    if deployment is not None:
+        deployment.work_providers.append(runtime.deployment_work)
     try:
         async with _application_lifespan(app):
             yield
@@ -324,6 +353,13 @@ async def _owned_application_lifespan(app: FastAPI):
 @asynccontextmanager
 async def _application_lifespan(app: FastAPI):
     background_tasks: list[tuple[str, asyncio.Task]] = []
+    deployment = current_deployment()
+
+    def background_task(name, factory):
+        if deployment is not None:
+            return deployment.start_background(name, factory)
+        return asyncio.create_task(factory())
+
     managed_dictionary_controller = None
     content_upload_module = None
     input_listener_started = False
@@ -348,10 +384,13 @@ async def _application_lifespan(app: FastAPI):
         from app.services.usage.recovery import run_recovery
 
         background_tasks.append(
-            ("hosted_usage_recovery", asyncio.create_task(run_recovery()))
+            (
+                "hosted_usage_recovery",
+                background_task("hosted_usage_recovery", run_recovery),
+            )
         )
 
-    if database_ready:
+    if database_ready and not (deployment is not None and deployment.overlap):
         try:
             interrupted_jobs = await _reconcile_stale_podcast_transcription_jobs()
             if interrupted_jobs:
@@ -418,8 +457,9 @@ async def _application_lifespan(app: FastAPI):
         cleanup_comic_page_cache,
     )
 
-    podcast_refresher_task = asyncio.create_task(
-        podcast_service.start_cache_refresher(initial_delay=3600)
+    podcast_refresher_task = background_task(
+        "podcast_cache_refresher",
+        lambda: podcast_service.start_cache_refresher(initial_delay=3600),
     )
     background_tasks.append(("podcast_cache_refresher", podcast_refresher_task))
 
@@ -428,13 +468,14 @@ async def _application_lifespan(app: FastAPI):
     )
     if settings.PODCAST_AUTO_REFRESH_ENABLED and podcast_auto_refresh_interval > 0:
         if database_ready:
-            podcast_auto_refresh_task = asyncio.create_task(
-                podcast_service.start_subscribed_feed_auto_refresher(
+            podcast_auto_refresh_task = background_task(
+                "podcast_subscribed_feed_auto_refresh",
+                lambda: podcast_service.start_subscribed_feed_auto_refresher(
                     interval_seconds=podcast_auto_refresh_interval,
                     initial_delay=int(
                         settings.PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
                     ),
-                )
+                ),
             )
             background_tasks.append(
                 ("podcast_subscribed_feed_auto_refresh", podcast_auto_refresh_task)
@@ -455,13 +496,14 @@ async def _application_lifespan(app: FastAPI):
             )
 
             audiobook_feed_module = AudiobookFeedModule(AsyncSessionLocal)
-            audiobook_refresh_task = asyncio.create_task(
-                audiobook_feed_module.start_auto_refresher(
+            audiobook_refresh_task = background_task(
+                "audiobook_rss_auto_refresh",
+                lambda: audiobook_feed_module.start_auto_refresher(
                     interval_seconds=audiobook_refresh_interval,
                     initial_delay_seconds=int(
                         settings.AUDIOBOOK_RSS_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
                     ),
-                )
+                ),
             )
             background_tasks.append(
                 ("audiobook_rss_auto_refresh", audiobook_refresh_task)
@@ -479,16 +521,16 @@ async def _application_lifespan(app: FastAPI):
         and index_service is not None
     ):
         if settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED:
-            content_index_prewarm_task = asyncio.create_task(
-                index_service.startup_prewarm()
+            content_index_prewarm_task = background_task(
+                "content_index_prewarm", index_service.startup_prewarm
             )
             background_tasks.append(
                 ("content_index_prewarm", content_index_prewarm_task)
             )
 
         if content_index_scan_interval > 0:
-            content_index_periodic_task = asyncio.create_task(
-                index_service.periodic_scan()
+            content_index_periodic_task = background_task(
+                "content_index_periodic", index_service.periodic_scan
             )
             background_tasks.append(
                 ("content_index_periodic", content_index_periodic_task)
@@ -596,13 +638,22 @@ async def _application_lifespan(app: FastAPI):
 
         async def run_comic_page_cache_cleanup():
             if settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED:
-                await asyncio.sleep(120)
+                await producer_sleep(120)
             elif comic_page_cache_cleanup_interval > 0:
-                await asyncio.sleep(comic_page_cache_cleanup_interval)
+                await producer_sleep(comic_page_cache_cleanup_interval)
 
             while True:
                 try:
-                    stats = await asyncio.to_thread(cleanup_comic_page_cache)
+                    from app.services.core.storage_work import drain_task
+
+                    cleanup = asyncio.create_task(
+                        asyncio.to_thread(cleanup_comic_page_cache)
+                    )
+                    try:
+                        stats = await asyncio.shield(cleanup)
+                    except asyncio.CancelledError:
+                        await drain_task(cleanup)
+                        raise
                     if stats.deleted_files or stats.deleted_bytes:
                         logger.info(
                             "Comic page cache cleanup finished: scanned=%s deleted=%s bytes=%s retained_bytes=%s",
@@ -618,10 +669,10 @@ async def _application_lifespan(app: FastAPI):
 
                 if comic_page_cache_cleanup_interval <= 0:
                     break
-                await asyncio.sleep(comic_page_cache_cleanup_interval)
+                await producer_sleep(comic_page_cache_cleanup_interval)
 
-        comic_page_cache_cleanup_task = asyncio.create_task(
-            run_comic_page_cache_cleanup()
+        comic_page_cache_cleanup_task = background_task(
+            "comic_page_cache_cleanup", run_comic_page_cache_cleanup
         )
         background_tasks.append(
             ("comic_page_cache_cleanup", comic_page_cache_cleanup_task)
@@ -638,13 +689,22 @@ async def _application_lifespan(app: FastAPI):
 
         async def run_podcast_artwork_cache_cleanup():
             if settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED:
-                await asyncio.sleep(120)
+                await producer_sleep(120)
             elif podcast_artwork_cache_cleanup_interval > 0:
-                await asyncio.sleep(podcast_artwork_cache_cleanup_interval)
+                await producer_sleep(podcast_artwork_cache_cleanup_interval)
 
             while True:
                 try:
-                    stats = await asyncio.to_thread(cleanup_podcast_artwork_cache)
+                    from app.services.core.storage_work import drain_task
+
+                    cleanup = asyncio.create_task(
+                        asyncio.to_thread(cleanup_podcast_artwork_cache)
+                    )
+                    try:
+                        stats = await asyncio.shield(cleanup)
+                    except asyncio.CancelledError:
+                        await drain_task(cleanup)
+                        raise
                     if stats.deleted_files or stats.deleted_bytes:
                         logger.info(
                             "Podcast artwork cache cleanup finished: scanned=%s deleted=%s bytes=%s retained_bytes=%s",
@@ -660,10 +720,10 @@ async def _application_lifespan(app: FastAPI):
 
                 if podcast_artwork_cache_cleanup_interval <= 0:
                     break
-                await asyncio.sleep(podcast_artwork_cache_cleanup_interval)
+                await producer_sleep(podcast_artwork_cache_cleanup_interval)
 
-        podcast_artwork_cache_cleanup_task = asyncio.create_task(
-            run_podcast_artwork_cache_cleanup()
+        podcast_artwork_cache_cleanup_task = background_task(
+            "podcast_artwork_cache_cleanup", run_podcast_artwork_cache_cleanup
         )
         background_tasks.append(
             (
@@ -683,7 +743,7 @@ async def _application_lifespan(app: FastAPI):
         )
 
         async def run_context_explain_cache_cleanup():
-            await asyncio.sleep(300)
+            await producer_sleep(300)
             interval_seconds = interval_days * 24 * 60 * 60
             while True:
                 try:
@@ -702,10 +762,10 @@ async def _application_lifespan(app: FastAPI):
                 except Exception as e:
                     report_exception(logger, "cache.context_cleanup_failed", e)
 
-                await asyncio.sleep(interval_seconds)
+                await producer_sleep(interval_seconds)
 
-        explain_cache_cleanup_task = asyncio.create_task(
-            run_context_explain_cache_cleanup()
+        explain_cache_cleanup_task = background_task(
+            "context_explain_cache_cleanup", run_context_explain_cache_cleanup
         )
         background_tasks.append(
             ("context_explain_cache_cleanup", explain_cache_cleanup_task)
@@ -1358,6 +1418,7 @@ def create_app() -> FastAPI:
     register_request_duration_middleware(app)
     app.add_middleware(BackendSentryMiddleware)
     app.add_middleware(OperationsAuthMiddleware)
+    app.add_middleware(DeploymentMiddleware)
     include_routers(app)
     register_remote_log_route(app)
     mount_frontend(app)

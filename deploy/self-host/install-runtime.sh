@@ -19,6 +19,11 @@ flock -w 600 9 || {
   exit 1
 }
 
+[[ ! -f "$lumora_root/shared/deployment/pending.json" ]] || {
+  echo "A backend deployment is unfinished; run lumora drain before replacing the Runtime." >&2
+  exit 1
+}
+
 [[ ! -f "$lumora_root/shared/pgbackrest/cleanup-incomplete" ]] || {
   echo "Off-host backup cleanup is incomplete; verify its worker has stopped and release its reservation before installing a Runtime." >&2
   exit 1
@@ -27,6 +32,8 @@ flock -w 600 9 || {
 for required in \
   runtime-version \
   lumora \
+  compose.rolling.yml \
+  scripts/bluegreen.py \
   compose.yml \
   compose.https.yml \
   compose.config.yml \
@@ -79,6 +86,7 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
   for required in \
     runtime-version \
     lumora \
+    compose.rolling.yml \
     compose.yml \
     compose.https.yml \
     compose.config.yml \
@@ -87,6 +95,7 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
     .env.example; do
     copy_runtime_file "$source_root/$required" "$staging/$required"
   done
+  copy_runtime_file "$source_root/scripts/bluegreen.py" "$staging/scripts/bluegreen.py"
   copy_runtime_file "$source_root/scripts/backup.sh" "$staging/scripts/backup.sh"
   copy_runtime_file "$source_root/scripts/database.py" "$staging/scripts/database.py"
   copy_runtime_file "$source_root/scripts/recovery.py" "$staging/scripts/recovery.py"
@@ -112,6 +121,8 @@ if [[ "$selected_version" == "$version" ]]; then
   for required in \
     runtime-version \
     lumora \
+    compose.rolling.yml \
+    scripts/bluegreen.py \
     compose.yml \
     compose.https.yml \
     compose.config.yml \
@@ -132,6 +143,8 @@ fi
 
 for required in \
   lumora \
+  compose.rolling.yml \
+  scripts/bluegreen.py \
   compose.yml \
   compose.https.yml \
   compose.config.yml \

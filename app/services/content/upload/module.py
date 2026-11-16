@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+from app.services.core.deployment_runtime import (
+    current as current_deployment,
+    resource_lock,
+    serialized,
+)
+
 import asyncio
 import base64
 import binascii
@@ -281,6 +287,27 @@ class ContentUploadAdmission:
 
     @asynccontextmanager
     async def reserve(self, user_id: str):
+        from app.services.core.deployment_runtime import try_capacity
+
+        locks = []
+        try:
+            if current_deployment() is not None:
+                for namespace, limit in (
+                    ("upload-active", self.max_active_global),
+                    (f"upload-active:{user_id}", self.max_active_per_user),
+                ):
+                    lock = try_capacity(namespace, limit)
+                    if lock is None:
+                        raise _ContentUploadBusy()
+                    locks.append(lock)
+            async with self._reserve_local(user_id):
+                yield
+        finally:
+            for lock in reversed(locks):
+                lock.close()
+
+    @asynccontextmanager
+    async def _reserve_local(self, user_id: str):
         normalized_user_id = str(user_id)
         async with self._lock:
             now = self._clock()
@@ -1279,6 +1306,7 @@ class ContentUploadModule:
             items=[self._to_session_response(item) for item in projections]
         )
 
+    @serialized("upload-session", lambda self, **kw: kw["session_id"])
     async def append_session_chunk(
         self,
         *,
@@ -1504,6 +1532,7 @@ class ContentUploadModule:
             await drain_task(task)
             raise
 
+    @serialized("upload-session", lambda self, **kw: kw["session_id"])
     async def _complete_received_session(
         self, *, user_id: str, session_id: str
     ) -> ContentUploadSessionResponse:
@@ -1576,6 +1605,7 @@ class ContentUploadModule:
             self._schedule_session(str(session_id))
         return await self.get_session(user_id=str(user_id), session_id=str(session_id))
 
+    @serialized("upload-session", lambda self, **kw: kw["session_id"])
     async def cancel_session(
         self, *, user_id: str, session_id: str
     ) -> ContentUploadSessionResponse:
@@ -2023,7 +2053,9 @@ class ContentUploadModule:
         )
         return False
 
-    def _audiobook_work_lock(self, key: str) -> asyncio.Lock:
+    def _audiobook_work_lock(self, key: str):
+        if current_deployment() is not None:
+            return resource_lock("audiobook-work", key)
         return self._audiobook_work_locks.setdefault(key, asyncio.Lock())
 
     async def _audiobook_generation_active(
@@ -4693,8 +4725,12 @@ class ContentUploadModule:
             candidates = list(await db.scalars(stmt))
         expired = 0
         for candidate in candidates:
-            lock = self._session_mutation_locks.setdefault(
-                str(candidate), asyncio.Lock()
+            lock = (
+                resource_lock("upload-session", str(candidate))
+                if current_deployment() is not None
+                else self._session_mutation_locks.setdefault(
+                    str(candidate), asyncio.Lock()
+                )
             )
             async with lock:
                 async with self._write_session() as db:

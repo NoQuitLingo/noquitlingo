@@ -12,6 +12,8 @@ class JobReservation:
         self._limiter = limiter
         self._started = False
         self._released = False
+        self._host_reserved = None
+        self._host_active = None
 
     async def wait_for_start(self) -> None:
         await self._limiter._wait_for_start(self)
@@ -23,7 +25,14 @@ class JobReservation:
 class BoundedJobLimiter:
     """In-memory cap for accepted background jobs and active workers."""
 
-    def __init__(self, *, max_concurrent: int, max_queued: int) -> None:
+    def __init__(
+        self,
+        *,
+        max_concurrent: int,
+        max_queued: int,
+        deployment_name: str | None = None,
+    ) -> None:
+        self._deployment_name = deployment_name
         self._max_concurrent = max(1, int(max_concurrent))
         self._max_queued = max(0, int(max_queued))
         self._condition = asyncio.Condition()
@@ -59,12 +68,25 @@ class BoundedJobLimiter:
         return self._idle_since
 
     def try_reserve(self) -> JobReservation | None:
+        from app.services.core.deployment_runtime import current, try_capacity
+
+        host_reserved = None
+        if current() is not None and self._deployment_name:
+            host_reserved = try_capacity(
+                self._deployment_name + ":accepted",
+                self._max_concurrent + self._max_queued,
+            )
+            if host_reserved is None:
+                return None
         if self._reserved >= self._max_concurrent + self._max_queued:
+            if host_reserved is not None:
+                host_reserved.close()
             return None
         self._idle_since = None
         self._reserved += 1
         self._queued += 1
         reservation = JobReservation(self)
+        reservation._host_reserved = host_reserved
         self._queue.append(reservation)
         return reservation
 
@@ -84,12 +106,25 @@ class BoundedJobLimiter:
             self._queue.popleft()
             self._queued = max(0, self._queued - 1)
             self._active += 1
+        if reservation._host_reserved is not None:
+            from app.services.core.deployment_runtime import try_capacity
+
+            while not reservation._released:
+                reservation._host_active = try_capacity(
+                    self._deployment_name + ":active", self._max_concurrent
+                )
+                if reservation._host_active is not None:
+                    return
+                await asyncio.sleep(0.05)
 
     async def _release(self, reservation: JobReservation) -> None:
         async with self._condition:
             if reservation._released:
                 return
             reservation._released = True
+            for lock in (reservation._host_active, reservation._host_reserved):
+                if lock is not None:
+                    lock.close()
             self._reserved = max(0, self._reserved - 1)
             if reservation._started:
                 self._active = max(0, self._active - 1)
@@ -105,6 +140,7 @@ class BoundedJobLimiter:
 
 
 transcription_job_limiter = BoundedJobLimiter(
+    deployment_name="transcription",
     max_concurrent=settings.TRANSCRIPTION_MAX_CONCURRENT_JOBS,
     max_queued=settings.TRANSCRIPTION_MAX_QUEUED_JOBS,
 )

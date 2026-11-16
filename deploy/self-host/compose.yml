@@ -17,6 +17,7 @@ services:
       - ${CACHE_ROOT:?CACHE_ROOT must be configured}/podcast:/var/cache/nginx
       - ${DATA_ROOT:?DATA_ROOT must be configured}/acme:/var/www/acme:ro
       - ${LUMORA_MAINTENANCE_ROOT:?LUMORA_MAINTENANCE_ROOT must be set}:/var/run/lumoralingo-maintenance:ro
+      - ${LUMORA_ROUTING_ROOT:?LUMORA_ROUTING_ROOT must be set}:/var/run/lumoralingo-deployment:ro
     depends_on:
       app:
         condition: service_healthy
@@ -49,6 +50,8 @@ services:
       LOG_FORMAT: "${LOG_FORMAT:-json}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
       RELEASE_VERSION: ${RELEASE_VERSION}
+      LUMORA_DEPLOYMENT_ROOT: /var/lib/lumoralingo/.deployment
+      LUMORA_DEPLOYMENT_SLOT: app
     volumes:
       - ${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo
       - ${RESOURCE_DATA_PATH:?RESOURCE_DATA_PATH must be configured}:/app/resources:ro

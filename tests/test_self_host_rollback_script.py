@@ -57,7 +57,7 @@ if [[ "${1:-}" == "compose" ]]; then
       fi
       ;;
     *" exec -T dictionary-service curl "*) echo '{"status":"ready"}' ;;
-    *" exec -T gateway nginx -t "*) ;;
+    *" exec -T gateway nginx -t "*|*" exec -T gateway nginx -s reload "*) ;;
     *" exec -T gateway wget "*)
       if [[ -f "${LUMORA_ROOT:?}/shared/maintenance/enabled" ]]; then
         echo 'Maintenance blocks ingress.' >&2
@@ -543,9 +543,16 @@ def test_manifest_update_without_migration_skips_backup(tmp_path: Path) -> None:
     assert "alembic upgrade" not in docker_log
     assert "up -d --no-build postgres" not in docker_log
     assert "exec -T gateway wget" in docker_log
-    assert all(
-        line.startswith("off\t")
+    events = [
+        line.split("\t", 2)
         for line in (state / "lifecycle.log").read_text(encoding="utf-8").splitlines()
+    ]
+    startup = [event for event in events if "up -d --no-build --no-deps" in event[2]]
+    assert startup and all(event[0] == "on" for event in startup)
+    # This fixture's legacy App lacks protocol 1; maintenance adoption completes
+    # before public ingress is verified with maintenance disabled.
+    assert any(
+        event[0] == "off" and "exec -T gateway wget" in event[2] for event in events
     )
 
 

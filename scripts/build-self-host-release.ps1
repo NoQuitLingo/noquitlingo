@@ -12,6 +12,9 @@ param(
 
     [switch]$InitialBaseline,
 
+    # Keep the exact previous Gateway/Web image for a backend-only Release.
+    [switch]$ReuseGateway,
+
     [switch]$Force
 )
 
@@ -25,6 +28,9 @@ if ($InitialBaseline -and $PreviousManifest) {
 }
 if (-not $InitialBaseline -and -not $PreviousManifest) {
     throw "A Release requires -PreviousManifest or -InitialBaseline."
+}
+if ($ReuseGateway -and -not $PreviousManifest) {
+    throw "-ReuseGateway requires -PreviousManifest."
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -157,25 +163,39 @@ docker buildx build `
     $repoRoot
 if ($LASTEXITCODE -ne 0) { throw "App image build failed." }
 
-Write-Host "Building $gatewayTag for $Platform..."
-docker buildx build `
-    --platform $Platform `
-    --file (Join-Path $repoRoot "Dockerfile") `
-    --target gateway `
-    --tag $gatewayTag `
-    --label "org.opencontainers.image.version=$Version" `
-    --label "org.opencontainers.image.revision=$sourceCommit" `
-    @proxyBuildArgs `
-    --load `
-    $repoRoot
-if ($LASTEXITCODE -ne 0) { throw "Gateway image build failed." }
+if ($ReuseGateway) {
+    # The exact image already lives on the selected host. Preserve its reference
+    # and identity; backend-only archives contain only the new App image.
+    $gatewayTag = [string]$previous.images.gateway.ref
+    $gatewayImageId = [string]$previous.images.gateway.image_id
+    if ([string]::IsNullOrWhiteSpace($gatewayTag) -or $gatewayImageId -notmatch '^sha256:[0-9a-f]{64}$') {
+        throw "Previous manifest has no valid Gateway image identity."
+    }
+    Write-Host "Reusing exact Gateway/Web image $gatewayImageId from the selected host."
+} else {
+    Write-Host "Building $gatewayTag for $Platform..."
+    docker buildx build `
+        --platform $Platform `
+        --file (Join-Path $repoRoot "Dockerfile") `
+        --target gateway `
+        --tag $gatewayTag `
+        --label "org.opencontainers.image.version=$Version" `
+        --label "org.opencontainers.image.revision=$sourceCommit" `
+        @proxyBuildArgs `
+        --load `
+        $repoRoot
+    if ($LASTEXITCODE -ne 0) { throw "Gateway image build failed." }
+}
 
 $appImageId = (docker image inspect --format '{{.Id}}' $appTag).Trim()
 if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
-$gatewayImageId = (docker image inspect --format '{{.Id}}' $gatewayTag).Trim()
-if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Gateway image identity." }
+if (-not $ReuseGateway) {
+    $gatewayImageId = (docker image inspect --format '{{.Id}}' $gatewayTag).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Gateway image identity." }
+}
 
-$imagesToSave = @($appTag, $gatewayTag)
+$imagesToSave = @($appTag)
+if (-not $ReuseGateway) { $imagesToSave += $gatewayTag }
 if ($includePostgresImage) {
     $imagesToSave += $postgresRef
 }

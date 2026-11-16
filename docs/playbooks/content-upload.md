@@ -39,8 +39,13 @@ download API.
 - Changed accepted paths or bytes create a new immutable asset.
 - Any included account may remove its own Library Entry. No public command
   globally deletes a shared upload asset, including for admins or Local profiles.
-- The supported runtime is one App process. Admission and rate counters are
-  process-local and are not a multi-replica quota system.
+- Normal operation uses one App process. Runtime-managed backend blue/green may
+  temporarily overlap two Apps on the same host and exact shared local volume.
+  Upload transfer admission and session mutations use host locks during overlap;
+  the one-hour start-rate counter remains process-local and resets per App boot.
+  Startup recovery and independent collectors do not run against a live peer.
+  This is not a multi-host or general replica quota system. See
+  [Single-host deployment](self-host-release.md#backend-bluegreen-updates).
 
 The owning implementation is `app/services/content/upload/`. Routes must call
 `ContentUploadModule`; they must not coordinate storage, database states,

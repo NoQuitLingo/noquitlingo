@@ -130,6 +130,8 @@ async def reconcile_once(runtime=None, *, client=None):
 
 
 async def run_recovery():
+    from app.services.core.deployment_runtime import producer_sleep
+
     while True:
         try:
             await reconcile_once()
@@ -139,4 +141,4 @@ async def run_recovery():
             logger.warning(
                 "usage.recovery.unavailable error_type=%s", type(exc).__name__
             )
-        await asyncio.sleep(60)
+        await producer_sleep(60)

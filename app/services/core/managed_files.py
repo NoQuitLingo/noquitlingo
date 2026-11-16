@@ -7,6 +7,8 @@ reader leases; database uniqueness/row locks also serialize competing publishers
 
 from __future__ import annotations
 
+from app.services.core.deployment_runtime import resource_lock, try_resource_lock
+
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -468,6 +470,12 @@ class ManagedFiles:
 
     @asynccontextmanager
     async def lease(self, object_id: str) -> AsyncIterator[ObjectReceipt]:
+        async with resource_lock("managed-reader", object_id, shared=True):
+            async with self._local_lease(object_id) as receipt:
+                yield receipt
+
+    @asynccontextmanager
+    async def _local_lease(self, object_id: str) -> AsyncIterator[ObjectReceipt]:
         if self._closed:
             raise StorageError("storage.closed")
         async with self._reader_lock:
@@ -770,7 +778,13 @@ class ManagedFiles:
         return removed
 
     async def _collect_one(self, object_id: str, *, now: datetime) -> bool:
-        """Delete only an eligible exact tracked receipt, retaining intent on error."""
+        """Never delete bytes leased by another App during a release overlap."""
+        async with try_resource_lock("managed-reader", object_id) as acquired:
+            if not acquired:
+                return False
+            return await self._collect_one_locked(object_id, now=now)
+
+    async def _collect_one_locked(self, object_id: str, *, now: datetime) -> bool:
         async with self._reader_lock:
             if self._readers.get(object_id):
                 return False

@@ -1,0 +1,619 @@
+#!/usr/bin/env python3
+"""Host-side single-Gateway backend cutover. Called under lumora's lifecycle lock."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from uuid import uuid4
+
+
+class DeploymentError(RuntimeError):
+    pass
+
+
+def read_env(path):
+    values = {}
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            line = line.strip().removeprefix("export ")
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip().strip("\"'")
+    return values
+
+
+def atomic(path, text, mode=0o600):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as stream:
+        stream.write(text)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+    if os.name == "posix":
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+class BlueGreen:
+    def __init__(self, root, runtime, *, timeout=300, ready_timeout=180):
+        self.root, self.runtime = Path(root), Path(runtime)
+        self.shared = self.root / "shared"
+        self.routing = self.shared / "deployment"
+        self.pending = self.routing / "pending.json"
+        self.timeout, self.ready_timeout = timeout, ready_timeout
+        self.environment = os.environ | {
+            "LUMORA_SERVICE_ENV_ROOT": str(self.shared / "service-envs"),
+            "LUMORA_MAINTENANCE_ROOT": str(self.shared / "maintenance"),
+            "LUMORA_ROUTING_ROOT": str(self.routing),
+            "LUMORA_PGBACKREST_ROOT": str(self.shared / "pgbackrest"),
+        }
+
+    def run(self, arguments, *, timeout=120):
+        result = subprocess.run(
+            arguments,
+            env=self.environment,
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+        )
+        if result.returncode:
+            # Never render expanded Compose configuration or backend environment.
+            raise DeploymentError(
+                f"Command failed ({result.returncode}): {' '.join(arguments[:3])}\n{result.stderr[-2000:]}"
+            )
+        return result.stdout.strip()
+
+    def compose(self, release, *arguments):
+        command = ["docker", "compose", "--project-directory", str(self.runtime)]
+        for path in [
+            self.shared / ".env",
+            Path(release) / "release-bootstrap.env",
+            self.shared / "runtime.env",
+            self.routing / "slots.env",
+        ]:
+            if path.is_file():
+                command += ["--env-file", str(path)]
+        files = [self.runtime / "compose.yml", self.runtime / "compose.rolling.yml"]
+        if read_env(self.shared / ".env").get("USE_HTTPS", "false").lower() == "true":
+            files += [self.runtime / "compose.https.yml"]
+        if read_env(self.shared / "runtime.env").get("PGBACKREST_ENABLED") == "true":
+            files += [self.runtime / "compose.pgbackrest.yml"]
+        if (self.shared / "compose.override.yml").is_file():
+            files += [self.shared / "compose.override.yml"]
+        for path in files:
+            command += ["-f", str(path)]
+        return self.run(command + list(arguments))
+
+    def container(self, release, slot):
+        identity = self.compose(release, "ps", "--all", "--quiet", slot)
+        if not re.fullmatch(r"[a-f0-9]{12,64}", identity):
+            raise DeploymentError(f"Expected exactly one container for {slot}")
+        return identity
+
+    def control(self, container, action="status", instance=""):
+        command = [
+            "docker",
+            "exec",
+            container,
+            "python",
+            "-m",
+            "app.services.core.deployment_control",
+            action,
+        ]
+        if instance:
+            command += ["--instance-id", instance]
+        return json.loads(
+            self.run(command, timeout=330 if action == "prepare-overlap" else 45)
+        )
+
+    def save(self, state):
+        atomic(self.pending, json.dumps(state, indent=2) + "\n")
+
+    def workers(self, gateway):
+        # PID plus kernel start ticks avoids mistaking PID reuse for a survivor.
+        script = "for p in $(ps -o pid,args | awk '/nginx: worker process/ && !/awk/ {print $1}'); do test ! -r /proc/$p/stat || awk '{print $1 \":\" $22}' /proc/$p/stat; done"
+        return self.run(["docker", "exec", gateway, "sh", "-c", script]).splitlines()
+
+    def retired_workers(self, state):
+        # Each successful route configuration creates a fresh Unix listener.
+        # New workers inherit that socket; old or gracefully exiting workers do
+        # not retain it. This also detects old-config replacements spawned after
+        # a PID snapshot and survives unrelated Gateway reloads during drainage.
+        path = "/etc/nginx/runtime/deployment-" + state["route_id"] + ".sock"
+        script = """inode=$(awk -v path="$1" '$8 == path {print $7}' /proc/net/unix | tail -n 1)
+[ -n "$inode" ] || exit 1
+for p in $(ps -o pid,args | awk '/nginx: worker process/ && !/awk/ {print $1}'); do
+  [ -r /proc/$p/stat ] || continue
+  if ! ls -l /proc/$p/fd 2>/dev/null | grep -Fq "socket:[$inode]"; then
+    awk '{print $1 ":" $22}' /proc/$p/stat
+  fi
+done"""
+        # Nginx workers drop privileges and are not ptrace-readable by root in
+        # ordinary Docker capabilities; inspect FDs as their own Unix user.
+        return self.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "nginx",
+                state["gateway"],
+                "sh",
+                "-c",
+                script,
+                "deployment-workers",
+                path,
+            ]
+        ).splitlines()
+
+    def verify_candidate(self, state):
+        candidate = self.control(state["new_container"])
+        if (
+            candidate["instance_id"] != state["new_instance"]
+            or candidate["phase"] != "serving"
+            or candidate["release"] != state["new_release"]
+        ):
+            raise DeploymentError(
+                "Candidate boot/readiness changed; automatic cutover is blocked"
+            )
+        self.run(
+            [
+                "docker",
+                "exec",
+                state["new_container"],
+                "curl",
+                "-fsS",
+                "--max-time",
+                "5",
+                "http://127.0.0.1:8000/readyz",
+            ]
+        )
+
+    def verify_route(self, state):
+        https = (
+            read_env(self.shared / ".env").get("USE_HTTPS", "false").lower() == "true"
+        )
+        url = ("https" if https else "http") + "://gateway/readyz"
+        headers = self.run(
+            [
+                "docker",
+                "exec",
+                state["new_container"],
+                "curl",
+                "-kfsS",
+                "--max-time",
+                "5",
+                "-H",
+                "Connection: close",
+                "-D",
+                "-",
+                "-o",
+                "/dev/null",
+                url,
+            ]
+        )
+        return any(
+            line.strip().lower() == "x-lumora-instance: " + state["new_instance"]
+            for line in headers.splitlines()
+        )
+
+    def available_memory_mb(self):
+        available = re.search(
+            r"^MemAvailable:\s+(\d+) kB$", Path("/proc/meminfo").read_text(), re.M
+        )
+        return int(available[1]) // 1024 if available else 0
+
+    def shared_mounts(self, container):
+        mounts = json.loads(
+            self.run(["docker", "inspect", "--format", "{{json .Mounts}}", container])
+        )
+        return {
+            mount["Destination"]: (mount["Type"], mount["Source"], mount["RW"])
+            for mount in mounts
+            if mount["Destination"].startswith(
+                ("/var/lib/lumoralingo", "/app/resources")
+            )
+        }
+
+    def begin(self, source, target, *, min_available_mb):
+        if self.pending.exists():
+            raise DeploymentError("An unfinished deployment exists; run lumora drain.")
+        source, target = Path(source).resolve(), Path(target).resolve()
+        for release in (source, target):
+            if release.parent != (self.root / "releases").resolve():
+                raise DeploymentError(
+                    "Release is outside the managed releases directory"
+                )
+        old, new = (
+            read_env(path / "release-bootstrap.env") for path in (source, target)
+        )
+        for key in ("ALEMBIC_REVISION", "POSTGRES_MAJOR", "GATEWAY_IMAGE_ID"):
+            if old[key] != new[key]:
+                raise DeploymentError(
+                    f"Blue/green requires unchanged {key}; use the maintenance path."
+                )
+        active = self.routing / "active"
+        old_slot = active.read_text().strip() if active.exists() else "app"
+        if old_slot not in {"app", "blue", "green"}:
+            raise DeploymentError("Invalid active slot")
+        new_slot = "green" if old_slot == "blue" else "blue"
+        old_container = self.container(source, old_slot)
+        status = self.control(old_container)
+        if (
+            status["protocol"] != 1
+            or status["phase"] != "serving"
+            or status["release"] != old["RELEASE_VERSION"]
+        ):
+            raise DeploymentError(
+                "Source is not a healthy protocol-1 Release; adopt the baseline with maintenance first."
+            )
+        protocol = self.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--entrypoint",
+                "python",
+                new["APP_IMAGE_REF"],
+                "-m",
+                "app.services.core.deployment_control",
+                "protocol",
+            ]
+        )
+        if protocol != "1":
+            raise DeploymentError("Candidate does not implement deployment protocol 1")
+        if self.available_memory_mb() < min_available_mb:
+            raise DeploymentError(
+                f"Blue/green requires at least {min_available_mb} MiB MemAvailable; active App remains serving."
+            )
+        if (
+            self.run(["docker", "inspect", "--format", "{{.Image}}", old_container])
+            != old["APP_IMAGE_ID"]
+        ):
+            raise DeploymentError("Running App image differs from the source Release")
+        gateway = self.container(source, "gateway")
+        expected_gateway = self.run(
+            ["docker", "inspect", "--format", "{{.Image}}", gateway]
+        )
+        if expected_gateway != old["GATEWAY_IMAGE_ID"]:
+            raise DeploymentError("Running Gateway image differs from the Release")
+        state = {
+            "version": 1,
+            "phase": "preparing",
+            "source": str(source),
+            "target": str(target),
+            "old_slot": old_slot,
+            "new_slot": new_slot,
+            "old_container": old_container,
+            "old_instance": status["instance_id"],
+            "gateway": gateway,
+            "new_release": new["RELEASE_VERSION"],
+            "new_image": new["APP_IMAGE_ID"],
+        }
+        self.save(state)
+        return self.continue_deployment()
+
+    def select(self, state):
+        for name, target in (
+            ("previous", state["source"]),
+            ("current", state["target"]),
+        ):
+            temporary = self.root / ("." + name + ".rolling")
+            temporary.unlink(missing_ok=True)
+            temporary.symlink_to("releases/" + Path(target).name)
+            os.replace(temporary, self.root / name)
+        atomic(self.routing / "active", state["new_slot"] + "\n")
+        if os.name == "posix":
+            directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+
+    def continue_deployment(self):
+        if not self.pending.exists():
+            print("No backend deployment is pending.")
+            return True
+        state = json.loads(self.pending.read_text())
+        if state["phase"] == "preparing":
+            self.control(
+                state["old_container"], "prepare-overlap", state["old_instance"]
+            )
+            candidate_release = read_env(
+                Path(state["target"]) / "release-bootstrap.env"
+            )
+            slots = read_env(self.routing / "slots.env")
+            prefix = "LUMORA_" + state["new_slot"].upper() + "_"
+            slots.update(
+                {
+                    prefix + "IMAGE_REF": candidate_release["APP_IMAGE_REF"],
+                    prefix + "RELEASE": candidate_release["RELEASE_VERSION"],
+                    prefix + "PREDECESSOR": state["old_instance"],
+                }
+            )
+            atomic(
+                self.routing / "slots.env",
+                "".join(f"{key}={value}\n" for key, value in sorted(slots.items())),
+            )
+            existing = self.compose(
+                state["target"], "ps", "--all", "--quiet", state["new_slot"]
+            )
+            if existing:
+                running = self.run(
+                    ["docker", "inspect", "--format", "{{.State.Running}}", existing]
+                )
+                if running == "false":
+                    # A retired slot can be reused. Removing its stopped container
+                    # does not remove volumes or its clean/unclean boot record.
+                    self.run(["docker", "rm", existing])
+                elif (
+                    self.run(["docker", "inspect", "--format", "{{.Image}}", existing])
+                    != state["new_image"]
+                ):
+                    raise DeploymentError(
+                        "Inactive slot is unexpectedly running a different image; it was retained"
+                    )
+            self.compose(
+                state["target"],
+                "up",
+                "--no-start",
+                "--no-build",
+                "--no-deps",
+                "--no-recreate",
+                state["new_slot"],
+            )
+            state["new_container"] = self.container(state["target"], state["new_slot"])
+            if (
+                self.run(
+                    [
+                        "docker",
+                        "inspect",
+                        "--format",
+                        "{{.Image}}",
+                        state["new_container"],
+                    ]
+                )
+                != state["new_image"]
+            ):
+                raise DeploymentError(
+                    "Inactive slot has an unexpected image; inspect it before retrying"
+                )
+            shared = self.shared_mounts(state["old_container"])
+            if not shared or shared != self.shared_mounts(state["new_container"]):
+                raise DeploymentError(
+                    "Candidate does not share the source App's exact persistent mounts; it was not started"
+                )
+            self.run(["docker", "start", state["new_container"]])
+            deadline = time.monotonic() + self.ready_timeout
+            while True:
+                try:
+                    candidate = self.control(state["new_container"])
+                    ready = self.run(
+                        [
+                            "docker",
+                            "exec",
+                            state["new_container"],
+                            "curl",
+                            "-fsS",
+                            "--max-time",
+                            "5",
+                            "http://127.0.0.1:8000/readyz",
+                        ]
+                    )
+                    if (
+                        candidate["phase"] == "serving"
+                        and candidate["slot"] == state["new_slot"]
+                        and candidate["release"] == state["new_release"]
+                        and json.loads(ready)["db_connected"]
+                    ):
+                        break
+                except (DeploymentError, json.JSONDecodeError):
+                    pass
+                if time.monotonic() >= deadline:
+                    raise DeploymentError(
+                        "Candidate is not ready; source traffic is unchanged. Inspect logs, then lumora drain."
+                    )
+                time.sleep(1)
+            state["new_instance"] = candidate["instance_id"]
+            state["route_id"] = uuid4().hex
+            state["previous_upstream"] = (self.routing / "upstream.conf").read_text()
+            state["workers"] = self.workers(state["gateway"])
+            if not state["workers"]:
+                raise DeploymentError("Cannot identify the Gateway worker generation")
+            state["phase"] = "switching"
+            self.save(state)
+        if state["phase"] == "switching":
+            self.verify_candidate(state)
+            atomic(
+                self.routing / "upstream.conf",
+                (
+                    f"upstream lumora_backend {{ server {state['new_slot']}:8000; }}\n"
+                    f"server {{ listen unix:/etc/nginx/runtime/deployment-{state['route_id']}.sock; return 204; }}\n"
+                ),
+                mode=0o644,
+            )
+            self.run(["docker", "exec", state["gateway"], "nginx", "-t"])
+            self.run(["docker", "exec", state["gateway"], "nginx", "-s", "reload"])
+            deadline = time.monotonic() + 30
+            while True:
+                try:
+                    if self.verify_route(state):
+                        break
+                except DeploymentError:
+                    pass
+                if time.monotonic() >= deadline:
+                    source = self.control(state["old_container"])
+                    if (
+                        source["instance_id"] == state["old_instance"]
+                        and source["phase"] == "serving"
+                    ):
+                        atomic(
+                            self.routing / "upstream.conf",
+                            state["previous_upstream"],
+                            mode=0o644,
+                        )
+                        self.run(["docker", "exec", state["gateway"], "nginx", "-t"])
+                        self.run(
+                            [
+                                "docker",
+                                "exec",
+                                state["gateway"],
+                                "nginx",
+                                "-s",
+                                "reload",
+                            ]
+                        )
+                    raise DeploymentError(
+                        "Gateway destination is unverified; previous route restored when source identity is still serving. Both Apps retained; run lumora drain to retry."
+                    )
+                time.sleep(0.25)
+            self.select(state)
+            state["phase"] = "draining"
+            self.save(state)
+            print(
+                f"New traffic now serves {state['new_release']} ({state['new_slot']}); old work is draining.",
+                flush=True,
+            )
+        if state["phase"] in {"draining", "stopping"}:
+            # Reconcile link/active writes after a host crash between atomics.
+            self.select(state)
+        if state["phase"] == "draining":
+            # Resume never treats a different boot as acknowledgement from the old one.
+            self.control(state["old_container"], "drain", state["old_instance"])
+            deadline = time.monotonic() + self.timeout
+            while True:
+                if not self.verify_route(state):
+                    raise DeploymentError(
+                        "Gateway no longer serves the verified candidate; old App retained"
+                    )
+                if not self.retired_workers(state):
+                    self.control(state["old_container"], "seal", state["old_instance"])
+                    status = self.control(state["old_container"])
+                    if status["instance_id"] != state["old_instance"]:
+                        raise DeploymentError(
+                            "Old instance restarted; automatic drainage is blocked"
+                        )
+                    if status["can_stop"]:
+                        state["phase"] = "stopping"
+                        self.save(state)
+                        break
+                if time.monotonic() >= deadline:
+                    print(
+                        "Drain timeout: new traffic stays on the new App; old App is retained. Continue with lumora drain.",
+                        flush=True,
+                    )
+                    return False
+                time.sleep(0.5)
+        if state["phase"] == "stopping":
+            self.verify_candidate(state)
+            if not self.verify_route(state):
+                raise DeploymentError(
+                    "Candidate route is no longer verified; old App retained"
+                )
+            running = self.run(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{.State.Running}}",
+                    state["old_container"],
+                ]
+            )
+            if running == "true":
+                observed = self.control(state["old_container"])
+                if (
+                    observed["instance_id"] != state["old_instance"]
+                    or not observed["can_stop"]
+                    or self.retired_workers(state)
+                ):
+                    raise DeploymentError(
+                        "Old boot or drain eligibility changed; automatic stop is blocked"
+                    )
+                # Infinite Docker grace: never turn an observation timeout into SIGKILL.
+                self.run(
+                    ["docker", "stop", "--time", "-1", state["old_container"]],
+                    timeout=max(120, self.timeout),
+                )
+            code = "import json,sys; from pathlib import Path; print((Path('/var/lib/lumoralingo/.deployment/instances')/(sys.argv[1]+'.json')).read_text())"
+            record = json.loads(
+                self.run(
+                    [
+                        "docker",
+                        "exec",
+                        state["new_container"],
+                        "python",
+                        "-c",
+                        code,
+                        state["old_instance"],
+                    ]
+                )
+            )
+            if not record.get("clean_exit"):
+                raise DeploymentError(
+                    "Old App exited without a clean resource-release acknowledgement"
+                )
+            state["phase"] = "completed"
+            atomic(self.routing / "last.json", json.dumps(state, indent=2) + "\n")
+            self.pending.unlink()
+            print(
+                "Old App drained and stopped; backend deployment completed.", flush=True
+            )
+            return True
+        raise DeploymentError("Unknown deployment phase")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--runtime", required=True)
+    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--ready-timeout", type=int, default=180)
+    parser.add_argument("--min-available-mb", type=int, default=1024)
+    parser.add_argument("--source")
+    parser.add_argument("--target")
+    args = parser.parse_args()
+    if min(args.timeout, args.ready_timeout, args.min_available_mb) < 1:
+        parser.error("timeouts and memory budget must be positive")
+    deployment = BlueGreen(
+        args.root, args.runtime, timeout=args.timeout, ready_timeout=args.ready_timeout
+    )
+    try:
+        complete = (
+            deployment.begin(
+                args.source, args.target, min_available_mb=args.min_available_mb
+            )
+            if args.source and args.target
+            else deployment.continue_deployment()
+        )
+        return 0 if complete else 3
+    except (
+        DeploymentError,
+        subprocess.TimeoutExpired,
+        OSError,
+        ValueError,
+        KeyError,
+    ) as exc:
+        print(f"Blue/green deployment paused: {exc}", file=sys.stderr)
+        print(
+            "Both instances are retained. Inspect lumora status and logs; continue with lumora drain.",
+            file=sys.stderr,
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

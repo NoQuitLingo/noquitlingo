@@ -263,6 +263,16 @@ class ImageGenerationService:
                     self._flights.pop(key)
 
     async def _generate_owned(self, key, sentence, prompt, user_id, idempotency_key):
+        from app.services.core.deployment_runtime import resource_lock
+
+        async with resource_lock("generated-image", repr(key)):
+            return await self._generate_with_usage(
+                key, sentence, prompt, user_id, idempotency_key
+            )
+
+    async def _generate_with_usage(
+        self, key, sentence, prompt, user_id, idempotency_key
+    ):
         from app.services.usage.runtime import get_usage_runtime, owned_usage_scope
 
         runtime = get_usage_runtime()

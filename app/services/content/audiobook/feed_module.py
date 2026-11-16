@@ -580,8 +580,10 @@ class AudiobookFeedModule:
         interval_seconds: int = 15 * 60,
         initial_delay_seconds: int = 300,
     ) -> None:
+        from app.services.core.deployment_runtime import producer_sleep
+
         if initial_delay_seconds > 0:
-            await asyncio.sleep(initial_delay_seconds)
+            await producer_sleep(initial_delay_seconds)
         interval = max(int(interval_seconds), 60)
         while True:
             try:
@@ -595,7 +597,7 @@ class AudiobookFeedModule:
                     "RSS audiobook auto-refresh sweep failed: error_type=%s",
                     type(exc).__name__,
                 )
-            await asyncio.sleep(interval)
+            await producer_sleep(interval)
 
     async def _fetch_and_parse(
         self, feed_url: str

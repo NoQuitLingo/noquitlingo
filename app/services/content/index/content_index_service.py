@@ -156,6 +156,11 @@ class ContentIndexService:
             await self.trigger_all(reason="periodic")
 
     async def _wait_for_stop(self, seconds: int) -> bool:
+        from app.services.core.deployment_runtime import current, producer_sleep
+
+        if current() is not None:
+            await producer_sleep(seconds)
+            return self._stopping.is_set()
         if self._stopping.is_set():
             return True
         if seconds <= 0:
