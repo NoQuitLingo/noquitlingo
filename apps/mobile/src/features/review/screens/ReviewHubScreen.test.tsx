@@ -127,6 +127,11 @@ describe("native Review workspace", () => {
     mocks.params = { tab: "sentence", query: "curious" };
     mount();
     await screen.findByText("Chapter one");
+    expect(
+      screen.getByLabelText("Compact").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(screen.queryByText("A curious fox jumped.")).toBeNull();
+    expect(screen.queryByText("All sources")).toBeNull();
     expect(tabs()).toHaveLength(2);
     expect(tabs()[0].props.accessibilityState.selected).toBe(true);
     fireEvent.press(screen.getByText("Chapter one"));
@@ -140,21 +145,40 @@ describe("native Review workspace", () => {
       },
     });
     expect(lastRoute().params.review_item_id).toBeUndefined();
+    expect(
+      new URL(
+        lastRoute().params.review_return,
+        "https://hub.test",
+      ).searchParams.get("density"),
+    ).toBe("compact");
   });
 
   it("keeps the directory independent of search and disclosure selects no task", async () => {
     mocks.params = { query: "curious" };
     mount();
     await screen.findByText("Chapter one");
+    fireEvent.press(screen.getByLabelText("Search review items"));
+    expect(screen.getByPlaceholderText("Search review items").props.value).toBe(
+      "curious",
+    );
+    expect(screen.queryByLabelText("Compact")).toBeNull();
+    fireEvent(screen.getByText("Reading"), "touchStart");
+    expect(screen.queryByPlaceholderText("Search review items")).toBeNull();
+    expect(screen.getByLabelText("Compact")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
+    await screen.findByText("Book two");
+    expect(screen.queryByPlaceholderText("Search review items")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Close"));
+    await waitFor(() => expect(screen.queryByText("Book two")).toBeNull());
     const calls = mocks.request.mock.calls.filter(([path]) =>
       String(path).includes("/sources?"),
     );
     expect(calls.length).toBeGreaterThan(0);
     expect(
-      calls.every(
-        ([path]) =>
-          !new URL(path, "https://hub.test").searchParams.has("query"),
-      ),
+      calls.every(([path]) => {
+        const params = new URL(path, "https://hub.test").searchParams;
+        return !params.has("query") && !params.has("source_query");
+      }),
     ).toBe(true);
     fireEvent.press(screen.getByLabelText("Chapter agenda · Chapter one"));
     await screen.findByText("curious");
@@ -167,8 +191,13 @@ describe("native Review workspace", () => {
   });
 
   it("resolves the toolbar selection from the task owner instead of a visible preview", async () => {
+    mocks.params = { density: "context" };
     mount();
     await screen.findByText("Chapter one");
+    expect(
+      screen.getByLabelText("Context").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(screen.getByText("A curious fox jumped.")).toBeTruthy();
     fireEvent.press(screen.getByText("Review"));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
     expect(
@@ -181,6 +210,12 @@ describe("native Review workspace", () => {
       source_id: "epub:book:0",
     });
     expect(lastRoute().params.review_unit).toBeUndefined();
+    expect(
+      new URL(
+        lastRoute().params.review_return,
+        "https://hub.test",
+      ).searchParams.get("density"),
+    ).toBe("context");
   });
 
   it("honors Podcast links and allows switching back to Reading", async () => {

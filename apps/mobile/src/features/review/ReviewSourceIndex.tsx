@@ -4,12 +4,9 @@ import {
   AppState,
   BackHandler,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
   PanResponder,
   Pressable,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -69,12 +66,6 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     setHoveredState(index);
   };
   const [chooserInitial, setChooserInitial] = useState<string | null>(null);
-  const [sourceQuery, setSourceQuery] = useState("");
-  const [search, setSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(sourceQuery), 180);
-    return () => clearTimeout(timer);
-  }, [sourceQuery]);
   const previewRef = useRef(preview);
   previewRef.current = preview;
   const pointer = useRef({
@@ -109,7 +100,6 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     scope: {
       category,
       initial: chooser ? (chooserInitial ?? undefined) : (preview ?? undefined),
-      source_query: chooser ? search : undefined,
     },
     enabled: chooser || (Boolean(preview) && !completeBucket),
   });
@@ -557,12 +547,9 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         <NativeBottomSheet
           visible
           onDismiss={closeChooser}
-          snapPoints={["100%"]}
+          snapPoints={["65%", "100%"]}
         >
-          <KeyboardAvoidingView
-            style={{ flex: 1, paddingBottom: Math.max(insets.bottom, 16) }}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-          >
+          <View style={{ flex: 1, paddingBottom: Math.max(insets.bottom, 16) }}>
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Text
                 style={{
@@ -584,27 +571,6 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
                 <X size={22} color={colors.text.secondary} />
               </Pressable>
             </View>
-            <TextInput
-              accessibilityLabel={t("learning:reviewWorkspace.search")}
-              value={sourceQuery}
-              onChangeText={(value) => {
-                setSourceQuery(value);
-                setChooserInitial(null);
-                cancel();
-              }}
-              placeholder={t("learning:reviewWorkspace.search")}
-              placeholderTextColor={colors.text.muted}
-              maxLength={200}
-              style={{
-                height: 44,
-                marginHorizontal: 16,
-                marginBottom: 12,
-                paddingHorizontal: 12,
-                borderRadius: 10,
-                color: colors.text.primary,
-                backgroundColor: colors.surface.raised,
-              }}
-            />
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -669,7 +635,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               </View>
               {content}
             </View>
-          </KeyboardAvoidingView>
+          </View>
         </NativeBottomSheet>
       ) : null}
     </>

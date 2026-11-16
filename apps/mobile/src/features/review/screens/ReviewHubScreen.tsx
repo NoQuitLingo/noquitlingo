@@ -324,8 +324,17 @@ function UnitEntries({
   );
 }
 
+function parseMobileReviewBrowseLocation(params: Record<string, unknown>) {
+  return parseReviewBrowseLocation({
+    ...params,
+    density: params.density === "context" ? "context" : "compact",
+  });
+}
+
 function reviewReturnHref(location: ReviewBrowseLocation) {
-  return `${reviewBrowseHref(location)}&restore=1`;
+  // Shared links omit Web's context default; Mobile must preserve it explicitly.
+  const density = location.density === "context" ? "&density=context" : "";
+  return `${reviewBrowseHref(location)}${density}&restore=1`;
 }
 
 export default function ReviewHubScreen() {
@@ -346,10 +355,22 @@ function ScopedReviewHubScreen() {
   const { colors } = useMobileTheme();
   const cache = getMobileClientCache();
   const [value, setValue] = useState<ReviewBrowseLocation>(() =>
-    parseReviewBrowseLocation(params),
+    parseMobileReviewBrowseLocation(params),
   );
   const [query, setQuery] = useState(value.query);
   const [searching, setSearching] = useState(false);
+  const dismissSearch = useCallback(() => {
+    Keyboard.dismiss();
+    setSearching(false);
+  }, []);
+  useEffect(() => {
+    if (!searching) return;
+    const subscription = Keyboard.addListener("keyboardDidHide", dismissSearch);
+    return () => subscription.remove();
+  }, [searching, dismissSearch]);
+  useEffect(() => {
+    if (!focused) setSearching(false);
+  }, [focused]);
   const [chooser, setChooser] = useState(false);
   const [chosenSource, setChosenSource] = useState<{
     id: string;
@@ -507,12 +528,12 @@ function ScopedReviewHubScreen() {
       })
       .catch(() => undefined);
   }, [preview, checkpoint.identity, checkpoint.save]);
-  const routeValue = JSON.stringify(parseReviewBrowseLocation(params));
+  const routeValue = JSON.stringify(parseMobileReviewBrowseLocation(params));
   const lastRoute = useRef(routeValue);
   useEffect(() => {
     if (lastRoute.current !== routeValue) {
       lastRoute.current = routeValue;
-      const next = parseReviewBrowseLocation(params);
+      const next = parseMobileReviewBrowseLocation(params);
       setValue(next);
       setQuery(next.query);
     }
@@ -614,19 +635,6 @@ function ScopedReviewHubScreen() {
   ]);
   const singleSource =
     sources.data.totalCount === 1 && Boolean(sources.data.version);
-  const selectedSource =
-    sources.data.items.find((source) => source.id === value.source) ??
-    (chosenSource?.id === value.source ? chosenSource : undefined);
-  const unresolvedSelectedSource =
-    selectedSource?.material_status === "unresolved" ||
-    (selectedSource?.material_status === undefined &&
-      value.source === "historical:reading");
-  const selectedSourceTitle = unresolvedSelectedSource
-    ? t("learning:reviewWorkspace.unresolvedTitle")
-    : (selectedSource?.title ??
-      units.data.items.find((unit) => unit.source_id === value.source)
-        ?.source_title ??
-      t("learning:reviewWorkspace.allSources"));
   const activity = useMemo(
     () => ({
       contribution: {
@@ -695,8 +703,7 @@ function ScopedReviewHubScreen() {
         return;
       const location = browseState.current.value;
       saveBrowse();
-      Keyboard.dismiss();
-      setSearching(false);
+      dismissSearch();
       if (location.category === "podcast") {
         const clipId = getPodcastReviewClipId(entry?.task);
         if (entry && clipId === null) return;
@@ -726,10 +733,11 @@ function ScopedReviewHubScreen() {
           ) as never,
         );
     },
-    [router, saveBrowse],
+    [router, saveBrowse, dismissSearch],
   );
   const review = async () => {
     if (busy) return;
+    dismissSearch();
     setBusy(true);
     const current = authService.captureLocalAdmissionGuard();
     try {
@@ -778,6 +786,7 @@ function ScopedReviewHubScreen() {
   return (
     <MobileTabScreen testID="review-workspace">
       <View
+        onTouchStart={dismissSearch}
         style={{
           flexDirection: "row",
           gap: 24,
@@ -793,6 +802,7 @@ function ScopedReviewHubScreen() {
             accessibilityRole="tab"
             accessibilityState={{ selected: value.category === category }}
             onPress={() => {
+              dismissSearch();
               setValue((previous) => ({
                 ...previous,
                 category,
@@ -834,6 +844,36 @@ function ScopedReviewHubScreen() {
             </Text>
           </Pressable>
         ))}
+        {!singleSource ? (
+          <Pressable
+            accessible
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
+            accessibilityState={{
+              expanded: chooser,
+              selected: Boolean(value.source),
+            }}
+            onPress={() => {
+              dismissSearch();
+              setChooser(true);
+            }}
+            style={{
+              marginLeft: "auto",
+              width: 32,
+              height: 32,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Library
+              size={18}
+              color={
+                value.source ? colors.action.primaryBg : colors.text.secondary
+              }
+            />
+          </Pressable>
+        ) : null}
       </View>
       <View
         style={{
@@ -869,10 +909,7 @@ function ScopedReviewHubScreen() {
             value={query}
             onChangeText={setQuery}
             onBlur={() => setSearching(false)}
-            onSubmitEditing={() => {
-              Keyboard.dismiss();
-              setSearching(false);
-            }}
+            onSubmitEditing={dismissSearch}
             returnKeyType="search"
             placeholder={t("learning:reviewWorkspace.search")}
             placeholderTextColor={colors.text.muted}
@@ -963,30 +1000,7 @@ function ScopedReviewHubScreen() {
           )}
         </Pressable>
       </View>
-      {!singleSource ? (
-        <Pressable
-          hitSlop={6}
-          onPress={() => setChooser(true)}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 16,
-            marginBottom: 10,
-          }}
-        >
-          <Library size={16} color={colors.text.muted} />
-          <Text
-            numberOfLines={1}
-            style={{ flex: 1, fontSize: 12, color: colors.text.muted }}
-          >
-            {selectedSourceTitle}
-          </Text>
-        </Pressable>
-      ) : null}
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} onTouchStart={dismissSearch}>
         <Animated.View
           ref={viewport}
           collapsable={false}
@@ -1067,8 +1081,7 @@ function ScopedReviewHubScreen() {
               restored.current = checkpoint.identity;
               retainedDensityAnchor.current = null;
               densityAnchor.current = null;
-              Keyboard.dismiss();
-              setSearching(false);
+              dismissSearch();
             }}
             onEndReached={
               !preview && paginationScope === checkpoint.identity
