@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
+import { focusManager } from "@tanstack/react-query";
 import { X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { type ReviewWorkspaceSource } from "@lumoralingo/api";
@@ -27,6 +28,8 @@ import { resolveSourceCoverUrl } from "../sources/sourceCoverUrl";
 import { rgbaToken } from "../../styles/tokens";
 
 const alphabet = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
+const INITIAL_PREVIEW_ROWS = 8;
+const MAX_PREPARED_COVERS = 32;
 export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   category,
   initials,
@@ -106,7 +109,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const visibleItems = completeBucket
     ? bucket
     : !chooser && items.data.isLoading && bucket.length > 0
-      ? bucket.slice(0, 8)
+      ? bucket.slice(0, INITIAL_PREVIEW_ROWS)
       : items.data.items;
   const chooseSource = useCallback(
     (
@@ -159,29 +162,69 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     );
   }, [preview, chooser, candidate?.id, onHighlight]);
   const coverUris = useMemo(() => {
-    const initials = new Set<string>();
-    return directory
-      .flatMap((source) => {
-        if (initials.has(source.index_initial)) return [];
-        const uri = resolveSourceCoverUrl(source.cover_url);
-        if (!uri) return [];
-        initials.add(source.index_initial);
-        return [uri];
-      })
-      .slice(0, 12);
+    const rowsPerInitial = new Map<string, number>();
+    const uris = new Set<string>();
+    // Prepare the initial preview rows, not just one cover per letter. Only use
+    // this admitted directory; never fetch more pages or scan the whole library.
+    for (const source of directory) {
+      if (uris.size >= MAX_PREPARED_COVERS) break;
+      const rows = rowsPerInitial.get(source.index_initial) ?? 0;
+      if (rows >= INITIAL_PREVIEW_ROWS) continue;
+      rowsPerInitial.set(source.index_initial, rows + 1);
+      const uri = resolveSourceCoverUrl(source.cover_url);
+      if (uri) uris.add(uri);
+    }
+    return [...uris];
   }, [directory]);
   useFocusEffect(
     useCallback(() => {
-      const controller = new AbortController();
-      // Only restore the first cover per letter, serially and from disk. Do not
-      // download an unseen library or retain extra view-owned image leases.
-      void (async () => {
-        for (const uri of coverUris) {
-          if (controller.signal.aborted) return;
-          await restoreMobileCoverLease(uri, controller.signal);
-        }
-      })().catch(() => undefined);
-      return () => controller.abort();
+      let controller: AbortController | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => {
+        controller?.abort();
+        clearTimeout(timer);
+      };
+      const start = () => {
+        stop();
+        if (!focusManager.isFocused() || !coverUris.length) return;
+        controller = new AbortController();
+        const { signal } = controller;
+        const prepare = async (retryMissing = true) => {
+          let nextExpiry = Infinity;
+          let missing = false;
+          // Serial, disk-only restoration; the shared tier still owns all leases
+          // and its existing count, byte, admission and display-lifetime limits.
+          for (const uri of coverUris) {
+            if (signal.aborted) return;
+            const expiry = await restoreMobileCoverLease(uri, signal).catch(
+              () => undefined,
+            );
+            if (typeof expiry === "number")
+              nextExpiry = Math.min(nextExpiry, expiry);
+            else missing = true;
+          }
+          if (signal.aborted) return;
+          if (missing && retryMissing) {
+            // One catch-up for a busy shared restoration slot, not endless
+            // polling for files that are absent from disk.
+            timer = setTimeout(() => void prepare(false), 750);
+          } else if (Number.isFinite(nextExpiry)) {
+            // Revisit expired entries while Review stays active, without
+            // extending their TTL or keeping extra view-owned file leases.
+            timer = setTimeout(
+              () => void prepare(),
+              Math.max(1, nextExpiry - Date.now() + 1),
+            );
+          }
+        };
+        void prepare();
+      };
+      const unsubscribe = focusManager.subscribe(start);
+      start();
+      return () => {
+        unsubscribe();
+        stop();
+      };
     }, [coverUris]),
   );
   const moveToLetter = (letter: string | null) => {
@@ -379,7 +422,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         data={visibleItems}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
-        initialNumToRender={8}
+        initialNumToRender={INITIAL_PREVIEW_ROWS}
         onEndReached={() => items.actions.loadMore()}
         onEndReachedThreshold={0.5}
         onScroll={(event) => {
