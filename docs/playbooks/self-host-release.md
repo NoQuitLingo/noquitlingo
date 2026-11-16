@@ -165,6 +165,26 @@ cannot identify uncommitted content. Retain and retry the exact generated
 manifest, bootstrap, and image archive. If the workspace changed, choose a new
 Release version rather than rebuilding the old version number.
 
+### Local Docker readiness
+
+The image builder and standalone migration gate check the selected Docker
+engine before doing Docker work. If a recognized local Docker Desktop endpoint
+is unavailable, they launch the installed Desktop application and wait up to
+120 seconds total for a Linux engine. Each CLI probe has its own bounded timeout.
+An already-ready engine is left running; remote/custom endpoints are not replaced
+with Desktop, and Windows-container mode must be changed manually. The preflight
+does not install software, change Docker contexts, or bypass migration checks.
+
+Run only the readiness check, without building images or deploying:
+
+```bash
+uv run python scripts/self_host_docker.py
+```
+
+If startup times out, open Docker Desktop and resolve any WSL/startup prompts
+before retrying. `--timeout-seconds` adjusts the standalone check's wait budget.
+Migration `--check-only` validates the revision graph without starting Docker.
+
 ### Local artifact cleanup
 
 After a successful internal production deployment, local transport artifacts
@@ -481,14 +501,18 @@ Focused cross-platform contracts:
 ```bash
 uv run pytest \
   tests/test_self_host_metadata_cli.py \
+  tests/test_self_host_docker.py \
   tests/test_self_host_postgres_observability_config.py \
   tests/test_local_self_host_artifact_cleanup.py \
   tests/test_self_host_release_builder.py \
   tests/test_self_host_release_bundle.py \
   tests/test_self_host_runtime_installer.py -q
 uv run ruff check \
+  scripts/self_host_docker.py \
+  scripts/self_host_migration_gate.py \
   scripts/self_host_metadata.py \
   scripts/cleanup_local_self_host_artifacts.py \
+  tests/test_self_host_docker.py \
   tests/test_self_host_metadata_cli.py \
   tests/test_local_self_host_artifact_cleanup.py \
   tests/test_self_host_postgres_observability_config.py \

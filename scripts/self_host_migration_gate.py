@@ -16,6 +16,11 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from alembic.script.revision import RangeNotAncestorError, ResolutionError
 
+if __package__:
+    from .self_host_docker import ensure_docker_ready
+else:
+    from self_host_docker import ensure_docker_ready
+
 
 POSTGRES_IMAGE = (
     "postgres:17-alpine@sha256:"
@@ -146,6 +151,7 @@ def main() -> int:
     try:
         validate_path(args.from_revision, args.to_revision)
         if not args.check_only:
+            ensure_docker_ready()
             round_trip(args.from_revision, args.to_revision)
     except (RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

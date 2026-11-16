@@ -60,6 +60,8 @@ with Path(os.environ["FAKE_UV_LOG"]).open("a", encoding="utf-8") as stream:
 
 if arguments == ["run", "alembic", "heads"]:
     print(os.environ["FAKE_ALEMBIC_HEAD"] + " (head)")
+elif arguments[:2] == ["run", "python"] and Path(arguments[2]).name == "self_host_docker.py":
+    raise SystemExit(int(os.environ.get("FAKE_DOCKER_PREFLIGHT_EXIT_CODE", "0")))
 elif arguments[:2] != ["run", "python"]:
     print(f"Unexpected fake uv command: {arguments}", file=sys.stderr)
     raise SystemExit(2)
@@ -222,6 +224,53 @@ def test_self_host_migration_gate_removes_its_anonymous_volume(
     ]
 
 
+@pytest.mark.parametrize("check_only", [False, True])
+def test_migration_gate_checks_readiness_before_round_trip_but_not_graph_only(
+    monkeypatch: pytest.MonkeyPatch,
+    check_only: bool,
+) -> None:
+    steps = []
+    arguments = ["gate", "--from-revision", "previous", "--to-revision", "candidate"]
+    if check_only:
+        arguments.append("--check-only")
+    monkeypatch.setattr(sys, "argv", arguments)
+    monkeypatch.setattr(
+        self_host_migration_gate, "validate_path", lambda *args: steps.append("graph")
+    )
+    monkeypatch.setattr(
+        self_host_migration_gate, "ensure_docker_ready", lambda: steps.append("docker")
+    )
+    monkeypatch.setattr(
+        self_host_migration_gate, "round_trip", lambda *args: steps.append("round-trip")
+    )
+    assert self_host_migration_gate.main() == 0
+    assert steps == (["graph"] if check_only else ["graph", "docker", "round-trip"])
+
+
+def test_migration_gate_stops_before_container_creation_when_docker_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["gate", "--from-revision", "previous", "--to-revision", "candidate"],
+    )
+    monkeypatch.setattr(self_host_migration_gate, "validate_path", lambda *args: None)
+
+    def fail_readiness():
+        raise RuntimeError("Docker Desktop could not start")
+
+    monkeypatch.setattr(self_host_migration_gate, "ensure_docker_ready", fail_readiness)
+    monkeypatch.setattr(
+        self_host_migration_gate,
+        "round_trip",
+        lambda *args: pytest.fail("must not create a container"),
+    )
+    assert self_host_migration_gate.main() == 1
+    assert "Docker Desktop could not start" in capsys.readouterr().err
+
+
 def test_active_self_host_baseline_is_pg17_only() -> None:
     builder = BUILD_SCRIPT.read_text(encoding="utf-8")
     migration_gate = (REPO_ROOT / "scripts/self_host_migration_gate.py").read_text(
@@ -347,7 +396,13 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
         json.loads(line) for line in uv_log.read_text(encoding="utf-8").splitlines()
     ]
     assert uv_calls[0] == ["run", "alembic", "heads"]
-    migration_call = next(call for call in uv_calls if call[:2] == ["run", "python"])
+    assert Path(uv_calls[1][2]).name == "self_host_docker.py"
+    migration_call = next(
+        call
+        for call in uv_calls
+        if call[:2] == ["run", "python"]
+        and Path(call[2]).name == "self_host_migration_gate.py"
+    )
     assert (
         Path(migration_call[2]).resolve()
         == (REPO_ROOT / "scripts" / "self_host_migration_gate.py").resolve()
@@ -431,6 +486,66 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
     ] in docker_calls
     save_call = next(call for call in docker_calls if call[:1] == ["save"])
     assert postgres_ref in save_call
+    uv_calls = [
+        json.loads(line)
+        for line in Path(environment["FAKE_UV_LOG"])
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert Path(uv_calls[1][2]).name == "self_host_docker.py"
+
+
+@pytest.mark.skipif(
+    POWERSHELL is None,
+    reason="The single-host image builder requires PowerShell.",
+)
+def test_self_host_builder_stops_before_docker_operations_when_readiness_fails(
+    tmp_path: Path,
+) -> None:
+    _, alembic_revision = _current_alembic_revision_pair()
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
+    _install_fake_cli(fake_bin, "uv", FAKE_UV)
+    docker_log = tmp_path / "docker.jsonl"
+    output_root = tmp_path / "output"
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
+            "FAKE_DOCKER_LOG": str(docker_log),
+            "FAKE_UV_LOG": str(tmp_path / "uv.jsonl"),
+            "FAKE_ALEMBIC_HEAD": alembic_revision,
+            "FAKE_DOCKER_PREFLIGHT_EXIT_CODE": "1",
+        }
+    )
+    result = subprocess.run(
+        [
+            str(POWERSHELL),
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(BUILD_SCRIPT),
+            "-Version",
+            "v0.2.0",
+            "-OutputRoot",
+            str(output_root),
+            "-InitialBaseline",
+        ],
+        cwd=REPO_ROOT,
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "Local Docker readiness check failed" in _normalize_powershell_diagnostic(
+        result.stderr
+    )
+    assert not docker_log.exists()
+    assert not output_root.exists()
 
 
 @pytest.mark.skipif(

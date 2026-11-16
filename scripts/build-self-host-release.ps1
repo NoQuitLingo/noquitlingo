@@ -60,6 +60,10 @@ if ($headMatches.Count -ne 1) {
 }
 $alembicRevision = $headMatches[0]
 
+$dockerReadiness = Join-Path $repoRoot "scripts/self_host_docker.py"
+uv run python $dockerReadiness
+if ($LASTEXITCODE -ne 0) { throw "Local Docker readiness check failed; no images were built." }
+
 $postgresSourceImages = @{
     "linux/amd64" = "postgres:17-alpine@sha256:7456ef82e5f5bc43d997f4781bbd7c0d6389bff397564649a356e206ba473aee"
     "linux/arm64" = "postgres:17-alpine@sha256:dfc2780980fe6ca2d158bfe4342660db5e4c6431fb969088e543430d09f8d0f2"
