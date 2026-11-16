@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isAddAccountLoginMode } from "./loginRouteMode";
+import { getLoginReturnPath, isAddAccountLoginMode } from "./loginRouteMode";
 
 describe("loginRouteMode", () => {
   it("returns true for explicit add-account mode", () => {
@@ -16,5 +16,18 @@ describe("loginRouteMode", () => {
     expect(isAddAccountLoginMode("")).toBe(false);
     expect(isAddAccountLoginMode("?mode=login")).toBe(false);
     expect(isAddAccountLoginMode("?addAccount=0")).toBe(false);
+    expect(getLoginReturnPath("/reading/book?chapter=2#sentence-3")).toBe(
+      "/reading/book?chapter=2#sentence-3",
+    );
+    for (const invalid of [
+      undefined,
+      "https://example.test",
+      "//example.test",
+      "/\\\\example.test",
+      "/login?mode=reauthenticate",
+      "/register",
+    ]) {
+      expect(getLoginReturnPath(invalid)).toBe("/nav");
+    }
   });
 });

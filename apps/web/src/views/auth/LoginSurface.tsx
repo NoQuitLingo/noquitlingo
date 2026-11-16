@@ -12,7 +12,7 @@ import {
   ForwardArrowIcon,
 } from "../../components/ui/DirectionalIcons";
 
-export type LoginSurfaceMode = "normal" | "add-account";
+export type LoginSurfaceMode = "normal" | "add-account" | "reauthenticate";
 
 export type LoginSurfaceAccount = {
   backendBaseUrl: string;
@@ -502,9 +502,11 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             className={`font-serif font-bold tracking-[-0.5px] text-text-primary ${compact ? "text-2xl leading-8" : "text-[28px] leading-[37px]"}`}
           >
             {t(
-              isAddAccountMode
-                ? "auth:login.title.addAccount"
-                : "auth:login.title.returning",
+              state.mode === "reauthenticate"
+                ? "auth:session.signInAgain"
+                : isAddAccountMode
+                  ? "auth:login.title.addAccount"
+                  : "auth:login.title.returning",
             )}
           </h1>
           <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">

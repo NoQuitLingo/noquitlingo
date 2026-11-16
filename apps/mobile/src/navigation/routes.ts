@@ -36,6 +36,8 @@ export const mobileRoutes = Object.freeze({
   authLogin: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/auth/login", query),
   authAddAccount: () => "/auth/add-account",
+  authReauthenticate: (returnTo: string = tabNavigatorRoutes.home) =>
+    withQuery("/auth/login", { mode: "reauthenticate", returnTo }),
   authRegister: () => "/auth/register",
   nav: () => "/nav",
   podcastClipReview: (queue: "due" | "new") =>

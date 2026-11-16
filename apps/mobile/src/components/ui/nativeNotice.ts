@@ -10,6 +10,8 @@ export interface NativeNoticeOptions {
   durationMs?: number;
   dedupeKey?: string;
   placement?: "top" | "bottom";
+  /** Actionable feedback stays available until acted on or dismissed. */
+  action?: { label: NativeNoticeText; onPress: () => void };
 }
 
 export interface NativeNoticeRequest extends NativeNoticeOptions {

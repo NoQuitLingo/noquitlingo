@@ -153,6 +153,14 @@ identity, and is revoked by explicit logout/removal or confirmed account revocat
 Browser authentication keeps its existing lease behavior. Expired credentials
 must not clear retained business data or be treated as explicit logout.
 
+`getReauthenticationEpisode()` and `subscribeReauthentication()` expose UI-only
+recovery state, consumed through the shared `useReauthenticationEpisode` hook.
+Confirmed credential expiry starts an episode; repeated failures do not renew it.
+A missing-token startup restores it only for a verified retained owner. Token renewal,
+runtime retirement, logout/removal, and revocation clear it. This signal grants no
+local or remote admission; see [User-facing feedback](user-facing-feedback.md#session-recovery)
+for platform-specific navigation and dismissal.
+
 Local feature owners needing the server user ID use
 `getVerifiedLocalSubject(scope, signal)`, not the saved account-profile UUID or
 credential/profile inspection. This auth-owned projection returns only a verified

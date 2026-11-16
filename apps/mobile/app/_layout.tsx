@@ -55,7 +55,8 @@ import {
   isTabNavigatorPath,
   shouldHideGlobalPlayerBar,
 } from "../src/navigation/routes";
-import { NativeDialogHost, NativeNoticeHost } from "../src/components/ui";
+import { NativeDialogHost } from "../src/components/ui";
+import { ReauthenticationNoticeHost } from "../src/features/auth/reauthentication-notice-host";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
 import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
@@ -165,7 +166,7 @@ function MobileGlobalFeedbackHosts() {
 
   return (
     <>
-      <NativeNoticeHost bottomOffset={noticeBottomOffset} />
+      <ReauthenticationNoticeHost bottomOffset={noticeBottomOffset} />
       <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
     </>
   );

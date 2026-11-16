@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProtectedRoute from "./ProtectedRoute";
@@ -106,9 +106,9 @@ describe("ProtectedRoute Local-Only behavior", () => {
     expect(screen.queryByText("Local workspace")).not.toBeInTheDocument();
   });
 
-  it("does not expose local content when central runtime binding failed or was signed out", () => {
+  it("keeps withdrawn content hidden and preserves the browser's reauthentication destination", async () => {
     mocks.auth.isAuthenticated = false;
-    render(
+    const view = render(
       <MemoryRouter initialEntries={["/nav"]}>
         <ProtectedRoute>
           <main>Private local content</main>
@@ -117,6 +117,48 @@ describe("ProtectedRoute Local-Only behavior", () => {
     );
     expect(screen.queryByText("Private local content")).not.toBeInTheDocument();
     expect(screen.getByRole("heading")).toBeInTheDocument();
+    view.unmount();
+
+    mocks.desktopRuntime.isDesktop = false;
+    const episode = vi
+      .spyOn(authService, "getReauthenticationEpisode")
+      .mockReturnValue(1);
+    function LoginLocation() {
+      const location = useLocation();
+      return (
+        <output data-testid="login-location">
+          {JSON.stringify(location.state)}
+        </output>
+      );
+    }
+    try {
+      render(
+        <MemoryRouter initialEntries={["/reading/book?chapter=2#sentence-3"]}>
+          <Routes>
+            <Route
+              path="/reading/book"
+              element={
+                <ProtectedRoute>
+                  <main>Private reading content</main>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/login" element={<LoginLocation />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(
+        JSON.parse((await screen.findByTestId("login-location")).textContent!),
+      ).toEqual({
+        returnTo: "/reading/book?chapter=2#sentence-3",
+        reauthenticate: true,
+      });
+      expect(
+        screen.queryByText("Private reading content"),
+      ).not.toBeInTheDocument();
+    } finally {
+      episode.mockRestore();
+    }
   });
 
   it("renders the Stats route for a valid Local-Only profile", () => {

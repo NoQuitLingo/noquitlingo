@@ -2,6 +2,7 @@
  * Protected Route - Redirects to login if not authenticated
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { authService } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -172,7 +173,16 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     !hasRetainedLocalAccess &&
     effectiveOfflineAdmission !== "allowed"
   ) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          returnTo: `${location.pathname}${location.search}${location.hash}`,
+          reauthenticate: authService.getReauthenticationEpisode() !== null,
+        }}
+      />
+    );
   }
 
   return children;

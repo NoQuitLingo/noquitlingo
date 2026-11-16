@@ -21,7 +21,10 @@ import {
   useDesktopRuntime,
 } from "./context/DesktopRuntimeContext";
 import ProtectedRoute from "./components/ProtectedRoute";
-import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
+import {
+  getLoginReturnPath,
+  isAddAccountLoginMode,
+} from "./views/auth/loginRouteMode";
 import {
   EXTENSION_AUTH_PATH,
   extensionContinuation,
@@ -173,7 +176,12 @@ function PublicRoute({ children }: { children: ReactNode }) {
     (isAuthenticated || hasRetainedLocalAccess) &&
     !isAddAccountLoginMode(location.search)
   ) {
-    return <Navigate to={continuation?.path ?? "/nav"} replace />;
+    return (
+      <Navigate
+        to={continuation?.path ?? getLoginReturnPath(location.state?.returnTo)}
+        replace
+      />
+    );
   }
 
   return children;

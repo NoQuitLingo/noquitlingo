@@ -56,6 +56,7 @@ import {
   User,
   Key,
   Plus,
+  LogIn,
   LogOut,
   ListChecks,
   Database,
@@ -93,6 +94,7 @@ import {
   useCacheAdmission,
   useLocalSnapshotQuery,
   useLocalWordbooks,
+  useReauthenticationEpisode,
   type AccountProfile,
   type CollocationDisplayLevel,
   type ExplanationLocale,
@@ -644,6 +646,7 @@ function SettingsScreen({
   const themedStyles = useThemedStyles(styles);
   const { logout, user, sessionScope, changePassword, isLoading, refreshUser } =
     useAuthStore();
+  const reauthenticationEpisode = useReauthenticationEpisode();
   const {
     betaFeaturesEnabled,
     setBetaFeaturesEnabled,
@@ -1707,6 +1710,18 @@ function SettingsScreen({
       {renderSavedAccountsList()}
 
       <Section title={t("settings:account.actionsTitle")}>
+        {reauthenticationEpisode !== null && user ? (
+          <Item
+            icon={LogIn}
+            label={t("auth:session.signInAgain")}
+            onPress={() =>
+              router.push(
+                mobileRoutes.authReauthenticate("/settings/account") as never,
+              )
+            }
+            testID="settings-account-sign-in"
+          />
+        ) : null}
         {user?.email &&
         accounts.some((account) => account.id === activeAccountId) ? (
           <DeleteOnlineAccount

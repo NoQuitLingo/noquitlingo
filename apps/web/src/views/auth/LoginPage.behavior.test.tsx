@@ -118,16 +118,37 @@ describe("LoginPage behavior", () => {
     });
   });
 
-  it("submits credentials through the public login form", async () => {
+  it("prefills the expired account and returns to its intended route after sign-in", async () => {
     const user = userEvent.setup();
-
+    const registry = authMocks.readAccountRegistry();
+    registry.activeAccountId = "account-1";
+    registry.accounts = [
+      {
+        id: "account-1",
+        email: "admin@test.com",
+        backendBaseUrl: "http://localhost",
+      },
+    ];
     render(
-      <MemoryRouter>
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/login",
+            state: {
+              reauthenticate: true,
+              returnTo: "/reading/book?chapter=2#sentence-3",
+            },
+          },
+        ]}
+      >
         <LoginPage />
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
+    expect(screen.getByRole("heading", { name: "Sign in again" })).toBeTruthy();
+    expect(screen.getByLabelText(/email address/i)).toHaveValue(
+      "admin@test.com",
+    );
     await user.type(screen.getByLabelText("Password"), "secret-password");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
@@ -138,7 +159,10 @@ describe("LoginPage behavior", () => {
       );
     });
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("account-1");
-    expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+    expect(authMocks.navigate).toHaveBeenCalledWith(
+      "/reading/book?chapter=2#sentence-3",
+      { replace: true },
+    );
   });
 
   it("returns extension sign-in to authorization and pins credentials to this website", async () => {
@@ -189,6 +213,7 @@ describe("LoginPage behavior", () => {
       await waitFor(() =>
         expect(authMocks.navigate).toHaveBeenCalledWith(
           extensionAuthorizationPath(handle),
+          { replace: true },
         ),
       );
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
@@ -494,7 +519,9 @@ describe("LoginPage behavior", () => {
 
     loginRequest.resolve();
     await waitFor(() => {
-      expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+      expect(authMocks.navigate).toHaveBeenCalledWith("/nav", {
+        replace: true,
+      });
     });
   });
 

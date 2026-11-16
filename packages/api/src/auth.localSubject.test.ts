@@ -63,6 +63,41 @@ describe("Auth-owned verified local subject capability", () => {
       expect(token).not.toHaveBeenCalled();
       expect(cached).not.toHaveBeenCalled();
       expect(f.fetcher).not.toHaveBeenCalled();
+      if (credentials === "expired") {
+        // Ordinary access-token age is not a failed renewal.
+        expect(f.auth.getReauthenticationEpisode()).toBeNull();
+      } else {
+        const episode = f.auth.getReauthenticationEpisode();
+        expect(episode).not.toBeNull();
+        await f.auth.clearTokens("expired");
+        expect(f.auth.getReauthenticationEpisode()).toBe(episode);
+
+        const restarted = new AuthService(f.storage);
+        restarted.setSessionScope(scope);
+        restarted.setRetainedLocalAccessEnabled(true);
+        expect(await restarted.getCurrentUser()).toBeNull();
+        expect(restarted.getReauthenticationEpisode()).not.toBeNull();
+        expect(await restarted.getVerifiedLocalSubject(scope)).toBe("25");
+        expect(f.fetcher).not.toHaveBeenCalled();
+        const previousCredentials = restarted.captureRuntimeGuard();
+        const localOwner = restarted.captureLocalAdmissionGuard();
+        f.fetcher.mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              access_token: jwt,
+              expires_in: 900,
+            }),
+          ),
+        );
+        await restarted.reauthenticate(user.email, "unused");
+        expect(previousCredentials()).toBe(false);
+        expect(localOwner()).toBe(true);
+        expect(restarted.getReauthenticationEpisode()).toBeNull();
+        await restarted.clearTokens("expired");
+        expect(restarted.getReauthenticationEpisode()).not.toBeNull();
+        restarted.setSessionScope(otherScope);
+        expect(restarted.getReauthenticationEpisode()).toBeNull();
+      }
     },
   );
   it("does not fall back to a live cached session when native retained authority is absent", async () => {
@@ -78,6 +113,11 @@ describe("Auth-owned verified local subject capability", () => {
     expect(await f.auth.getVerifiedLocalSubject(scope)).toBe("25");
     f.values.set("token_expiry", "1");
     expect(await f.auth.getVerifiedLocalSubject(scope)).toBeNull();
+    await f.auth.clearTokens("expired");
+    const episode = f.auth.getReauthenticationEpisode();
+    expect(episode).not.toBeNull();
+    expect(await f.auth.getCurrentUser()).toBeNull();
+    expect(f.auth.getReauthenticationEpisode()).toBe(episode);
     expect(f.fetcher).not.toHaveBeenCalled();
   });
   it("does not admit a verification-only browser profile", async () => {
@@ -186,7 +226,10 @@ describe("Auth-owned verified local subject capability", () => {
       await f.auth.getVerifiedLocalSubject(scope, controller.signal),
     ).toBeNull();
     expect(read).not.toHaveBeenCalled();
+    await f.auth.clearTokens("expired");
+    expect(f.auth.getReauthenticationEpisode()).not.toBeNull();
     await f.auth.clearTokens("logout");
+    expect(f.auth.getReauthenticationEpisode()).toBeNull();
     expect(await f.auth.getVerifiedLocalSubject(scope)).toBeNull();
     expect(f.fetcher).not.toHaveBeenCalled();
   });

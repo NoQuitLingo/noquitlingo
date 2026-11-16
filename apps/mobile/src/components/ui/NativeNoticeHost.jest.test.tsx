@@ -129,12 +129,47 @@ describe("NativeNoticeHost", () => {
     },
   );
 
-  it("allows a user to dismiss the active notice", () => {
-    render(<NativeNoticeHost />);
-    act(() => showNativeNotice({ message: "Transcription queued" }));
+  it("keeps actionable recovery available with separate action and dismissal, without blocking queued notices", () => {
+    const signIn = jest.fn();
+    const dismiss = jest.fn();
+    const notice = {
+      id: -1,
+      tone: "info" as const,
+      durationMs: 0,
+      title: "Sign in again",
+      message: "Reconnect your account.",
+      action: { label: "Sign in again", onPress: signIn },
+    };
+    const view = render(
+      <NativeNoticeHost fallbackNotice={notice} onDismissFallback={dismiss} />,
+    );
+    act(() => jest.advanceTimersByTime(30_000));
+    expect(screen.getByText("Reconnect your account.")).toBeTruthy();
+    expect(
+      StyleSheet.flatten(screen.getByTestId("native-notice").props.style)
+        .backgroundColor,
+    ).toBe(colorTokensByTheme.light.surface.card);
 
-    fireEvent.press(screen.getByTestId("native-notice"));
-    expect(screen.queryByText("Transcription queued")).toBeNull();
+    act(() =>
+      showNativeNotice({ message: "Transcription queued", durationMs: 1200 }),
+    );
+    expect(screen.getByText("Transcription queued")).toBeTruthy();
+    act(() => jest.advanceTimersByTime(1200));
+    expect(screen.getByText("Reconnect your account.")).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Dismiss notification" }),
+    );
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(signIn).not.toHaveBeenCalled();
+    view.rerender(<NativeNoticeHost />);
+    expect(screen.queryByText("Reconnect your account.")).toBeNull();
+
+    view.rerender(
+      <NativeNoticeHost fallbackNotice={notice} onDismissFallback={dismiss} />,
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(dismiss).toHaveBeenCalledTimes(2);
   });
 
   it("places one dismissible refresh notice above bottom chrome without moving the page", () => {

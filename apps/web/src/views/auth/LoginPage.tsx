@@ -29,7 +29,7 @@ import {
   rollbackLoginAccountAttempt,
   type LoginAccountAttempt,
 } from "./loginAccountPersistence";
-import { isAddAccountLoginMode } from "./loginRouteMode";
+import { getLoginReturnPath, isAddAccountLoginMode } from "./loginRouteMode";
 import {
   extensionContinuation,
   extensionRegistrationStatus,
@@ -60,7 +60,10 @@ export default function LoginPage() {
   const isAddAccountMode = isAddAccountLoginMode(location.search);
   const continuation = extensionContinuation(location.search);
   const extensionHandle = continuation?.handle;
-  const afterSignIn = continuation?.path ?? "/nav";
+  const isReauthenticationMode =
+    !continuation && location.state?.reauthenticate === true;
+  const afterSignIn =
+    continuation?.path ?? getLoginReturnPath(location.state?.returnTo);
   const {
     actions: { updateSetting },
   } = useGlobalState();
@@ -70,7 +73,13 @@ export default function LoginPage() {
   const [appliedConnectionSettings, setAppliedConnectionSettings] = useState(
     () => readStoredBackendOverrideSettings(),
   );
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() =>
+    isReauthenticationMode
+      ? (savedAccountRegistry.accounts.find(
+          (account) => account.id === savedAccountRegistry.activeAccountId,
+        )?.email ?? "")
+      : "",
+  );
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -251,7 +260,7 @@ export default function LoginPage() {
       activateAccountById(loginAttempt.accountId);
 
       await login(email.trim(), password);
-      navigate(afterSignIn);
+      navigate(afterSignIn, { replace: true });
     } catch (caughtError: unknown) {
       if (loginAttempt) {
         rollbackLoginAccountAttempt(loginAttempt);
@@ -313,7 +322,11 @@ export default function LoginPage() {
             email,
             error,
             loading,
-            mode: isAddAccountMode ? "add-account" : "normal",
+            mode: isAddAccountMode
+              ? "add-account"
+              : isReauthenticationMode
+                ? "reauthenticate"
+                : "normal",
             password,
             registrationAllowed,
             reviewOptionsForError,

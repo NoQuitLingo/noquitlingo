@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { AuthRuntimeChangedError } from "@lumoralingo/api";
 import type { MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -62,7 +63,6 @@ function shouldPrefillMaestroE2eLogin(
 
 export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const { formatMessage, t } = useI18n();
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,12 +80,21 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
   const params = useLocalSearchParams<{
     mode?: string;
+    returnTo?: string | string[];
     maestroLogin?: string | string[];
   }>();
   const routeMode = forcedMode ?? params.mode;
   const isAddAccountMode = routeMode === "add-account";
+  const isReauthenticationMode = routeMode === "reauthenticate";
+  const [email, setEmail] = useState(() =>
+    isReauthenticationMode ? (useAuthStore.getState().user?.email ?? "") : "",
+  );
+  const [reauthenticationScope] = useState(() =>
+    isReauthenticationMode ? useAuthStore.getState().sessionScope : null,
+  );
 
   const login = useAuthStore((state) => state.login);
+  const reauthenticate = useAuthStore((state) => state.reauthenticate);
   const refreshUser = useAuthStore((state) => state.refreshUser);
   const backendOverrideEnabled = useSettingsStore(
     (state) => state.backendOverrideEnabled,
@@ -105,6 +114,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   };
 
   useEffect(() => {
+    if (isReauthenticationMode) return;
     let cancelled = false;
 
     void (async () => {
@@ -127,7 +137,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isReauthenticationMode]);
 
   useEffect(() => {
     if (!shouldPrefillMaestroE2eLogin(params.maestroLogin)) {
@@ -175,24 +185,37 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     let loginAttempt: LoginAccountAttempt | null = null;
     try {
-      const targetBackendOrigin = await resolveTargetBackendOrigin();
-      loginAttempt = await beginMobileLoginAccountAttempt({
-        email: email.trim(),
-        backendBaseUrl: targetBackendOrigin,
-      });
+      if (isReauthenticationMode) {
+        if (!reauthenticationScope) throw new AuthRuntimeChangedError();
+        await reauthenticate(password, reauthenticationScope);
+        void syncMobilePreferencesOnce().catch((preferenceError) => {
+          reportMobileActionFailure(preferenceError, {
+            operation: "auth.reauthenticate.preferences",
+            severity: "warning",
+          });
+        });
+      } else {
+        const targetBackendOrigin = await resolveTargetBackendOrigin();
+        loginAttempt = await beginMobileLoginAccountAttempt({
+          email: email.trim(),
+          backendBaseUrl: targetBackendOrigin,
+        });
 
-      setBackendOverrideEnabled(backendOverrideEnabled);
-      setBackendBaseUrl(backendBaseUrl.trim());
+        setBackendOverrideEnabled(backendOverrideEnabled);
+        setBackendBaseUrl(backendBaseUrl.trim());
 
-      await login(email, password);
-      await syncMobilePreferencesOnce();
+        await login(email, password);
+        await syncMobilePreferencesOnce();
+      }
       invalidateAuthenticatedSseHeader();
       void warmAuthenticatedSseHeader();
       const successRedirect = getMobileLoginSuccessRedirect({
         mode: routeMode,
+        returnTo: params.returnTo,
       });
       if (successRedirect) {
-        router.replace(successRedirect as never);
+        if (isReauthenticationMode) router.dismissTo(successRedirect as never);
+        else router.replace(successRedirect as never);
       }
     } catch (caughtError: unknown) {
       if (loginAttempt) {
@@ -262,7 +285,11 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         email,
         error,
         loading,
-        mode: isAddAccountMode ? "add-account" : "normal",
+        mode: isReauthenticationMode
+          ? "reauthenticate"
+          : isAddAccountMode
+            ? "add-account"
+            : "normal",
         password,
         reviewOptionsForError,
         savedAccounts,
@@ -288,8 +315,16 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setAdvancedOptionsOpen(false);
           setSavedAccountError(null);
         },
-        openAccountManager: () =>
-          router.replace(mobileRoutes.tabSettings() as never),
+        openAccountManager: () => {
+          if (isReauthenticationMode) {
+            router.dismissTo(
+              getMobileLoginSuccessRedirect({
+                mode: routeMode,
+                returnTo: params.returnTo,
+              }) as never,
+            );
+          } else router.replace(mobileRoutes.tabSettings() as never);
+        },
         openAdvanced: () => setAdvancedOptionsOpen(true),
         openRegistration: () =>
           router.push(mobileRoutes.authRegister() as never),

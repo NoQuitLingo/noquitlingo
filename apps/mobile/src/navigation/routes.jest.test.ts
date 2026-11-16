@@ -255,6 +255,28 @@ describe("mobile auth guard under Jest", () => {
     expect(getMobileLoginSuccessRedirect({ mode: ["add-account"] })).toBe(
       mobileRoutes.tabSettings(),
     );
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "login"],
+        mode: "reauthenticate",
+      }),
+    ).toBeNull();
+    expect(mobileRoutes.authReauthenticate("/settings/account")).toBe(
+      "/auth/login?mode=reauthenticate&returnTo=%2Fsettings%2Faccount",
+    );
+    expect(
+      getMobileLoginSuccessRedirect({
+        mode: "reauthenticate",
+        returnTo: "/settings/account",
+      }),
+    ).toBe("/settings/account");
+    expect(
+      getMobileLoginSuccessRedirect({
+        mode: "reauthenticate",
+        returnTo: "https://example.test",
+      }),
+    ).toBe(mobileRoutes.tabHome());
     const base = {
       hasUser: false,
       segments: ["auth", "login"],

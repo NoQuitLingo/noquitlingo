@@ -29,6 +29,7 @@ export interface AuthState {
 
   // Actions
   login: (email: string, password: string) => Promise<void>;
+  reauthenticate: (password: string, expectedScope: string) => Promise<void>;
   logout: () => Promise<void>;
   register: (
     email: string,

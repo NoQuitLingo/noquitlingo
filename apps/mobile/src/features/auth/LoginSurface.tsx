@@ -35,7 +35,7 @@ import {
   ForwardArrowIcon,
 } from "../../components/ui/DirectionalIcons";
 
-export type LoginSurfaceMode = "normal" | "add-account";
+export type LoginSurfaceMode = "normal" | "add-account" | "reauthenticate";
 
 export type LoginSurfaceAccount = {
   backendBaseUrl: string;
@@ -519,6 +519,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
   const isAddAccountMode = state.mode === "add-account";
+  const isReauthenticationMode = state.mode === "reauthenticate";
   const emailMissing = validationAttempted && !state.email.trim();
   const passwordMissing = validationAttempted && !state.password;
   const validationAnnouncement = [
@@ -608,10 +609,14 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
           style={themedStyles.scrollView}
         >
           <View style={themedStyles.contentWrap}>
-            {isAddAccountMode ? (
+            {isAddAccountMode || isReauthenticationMode ? (
               <View style={themedStyles.navigationRow}>
                 <Pressable
-                  accessibilityLabel={t("auth:login.actions.backToAccounts")}
+                  accessibilityLabel={t(
+                    isReauthenticationMode
+                      ? "common:actions.back"
+                      : "auth:login.actions.backToAccounts",
+                  )}
                   accessibilityRole="button"
                   android_ripple={{ color: colors.border.default }}
                   onPress={actions.openAccountManager}
@@ -625,16 +630,20 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             <View style={themedStyles.header}>
               <Text style={themedStyles.titleText}>
                 {t(
-                  isAddAccountMode
-                    ? "auth:login.title.addAccount"
-                    : "auth:login.title.returning",
+                  isReauthenticationMode
+                    ? "auth:session.signInAgain"
+                    : isAddAccountMode
+                      ? "auth:login.title.addAccount"
+                      : "auth:login.title.returning",
                 )}
               </Text>
               <Text style={themedStyles.subtitleText}>
                 {t(
-                  isAddAccountMode
-                    ? "auth:login.subtitle.addAccount"
-                    : "auth:login.subtitle.returning",
+                  isReauthenticationMode
+                    ? "auth:session.localAccessKept"
+                    : isAddAccountMode
+                      ? "auth:login.subtitle.addAccount"
+                      : "auth:login.subtitle.returning",
                 )}
               </Text>
             </View>
@@ -660,6 +669,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                       autoComplete="email"
                       autoCorrect={false}
                       keyboardType="email-address"
+                      editable={!isReauthenticationMode}
                       onBlur={() => setEmailFocused(false)}
                       onChangeText={actions.changeEmail}
                       onFocus={() => setEmailFocused(true)}
@@ -748,7 +758,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   <View style={themedStyles.errorDot} />
                   <View style={themedStyles.errorCopy}>
                     <Text style={themedStyles.errorText}>{state.error}</Text>
-                    {state.reviewOptionsForError ? (
+                    {state.reviewOptionsForError && !isReauthenticationMode ? (
                       <Pressable
                         accessibilityRole="button"
                         android_ripple={{ color: colors.border.default }}
@@ -793,57 +803,61 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
               </Pressable>
             </View>
 
-            <View style={themedStyles.secondaryActions}>
-              <Pressable
-                accessibilityRole="button"
-                android_ripple={{ color: colors.border.default }}
-                onPress={actions.openRegistration}
-                style={themedStyles.registerLink}
-              >
-                <Text style={themedStyles.registerText}>
-                  {t(
-                    isAddAccountMode
-                      ? "auth:login.newAccount.addAccount"
-                      : "auth:login.newAccount.normal",
-                  )}{" "}
-                  <Text style={themedStyles.registerAction}>
-                    {t("auth:login.actions.createAccount")}
-                  </Text>
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityHint={t("auth:login.options.description")}
-                accessibilityLabel={
-                  configuredServerHost
-                    ? t("auth:login.options.openSelfHostedAccessibility", {
-                        server: configuredServerHost,
-                      })
-                    : t("auth:login.options.openDefaultAccessibility")
-                }
-                accessibilityRole="button"
-                android_ripple={{ color: colors.border.default }}
-                onPress={actions.openAdvanced}
-                style={themedStyles.advancedLink}
-              >
-                <Settings2 color={colors.text.muted} size={16} />
-                <Text style={themedStyles.advancedLinkText}>
-                  {t("auth:login.actions.openOptions")}
-                </Text>
-                {configuredServerHost ? (
-                  <View style={themedStyles.customServerStatus}>
-                    <View style={themedStyles.customServerDot} />
-                    <Text style={themedStyles.customServerStatusText}>
-                      {configuredServerHost}
+            {!isReauthenticationMode ? (
+              <View style={themedStyles.secondaryActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  android_ripple={{ color: colors.border.default }}
+                  onPress={actions.openRegistration}
+                  style={themedStyles.registerLink}
+                >
+                  <Text style={themedStyles.registerText}>
+                    {t(
+                      isAddAccountMode
+                        ? "auth:login.newAccount.addAccount"
+                        : "auth:login.newAccount.normal",
+                    )}{" "}
+                    <Text style={themedStyles.registerAction}>
+                      {t("auth:login.actions.createAccount")}
                     </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            </View>
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityHint={t("auth:login.options.description")}
+                  accessibilityLabel={
+                    configuredServerHost
+                      ? t("auth:login.options.openSelfHostedAccessibility", {
+                          server: configuredServerHost,
+                        })
+                      : t("auth:login.options.openDefaultAccessibility")
+                  }
+                  accessibilityRole="button"
+                  android_ripple={{ color: colors.border.default }}
+                  onPress={actions.openAdvanced}
+                  style={themedStyles.advancedLink}
+                >
+                  <Settings2 color={colors.text.muted} size={16} />
+                  <Text style={themedStyles.advancedLinkText}>
+                    {t("auth:login.actions.openOptions")}
+                  </Text>
+                  {configuredServerHost ? (
+                    <View style={themedStyles.customServerStatus}>
+                      <View style={themedStyles.customServerDot} />
+                      <Text style={themedStyles.customServerStatusText}>
+                        {configuredServerHost}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-      <AdvancedSignInModal actions={actions} state={state} />
+      {!isReauthenticationMode ? (
+        <AdvancedSignInModal actions={actions} state={state} />
+      ) : null}
     </View>
   );
 }

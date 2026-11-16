@@ -87,6 +87,25 @@ or learning sessions. Automatic optional OCR status checks remain quiet; an
 explicit scan may report its own failure. Pull-to-refresh indicators track the
 user's refresh gesture, not all background cache reads.
 
+## Session Recovery
+
+Credential recovery comes from the auth-owned reauthentication episode, not from
+cover failures, offline guesses, timeouts, or individual failed requests. A normal
+access-token refresh that succeeds stays silent.
+
+Mobile keeps the current screen and retained local access. Home uses the existing
+top notice: its body opens **Sign in again**, and a separate close control dismisses
+only that episode. Actionable notices are opaque themed surfaces, do not expire on
+a timer, and yield to ordinary queued feedback. Settings → Account keeps the same
+sign-in action available after dismissal. Reauthentication renews the current owner
+without account switching or local teardown; failure keeps local access, and success
+or cancellation returns to Home or the originating Account screen.
+
+Ordinary Web may redirect to login, with the saved email and a same-origin return
+path; extension authorization retains priority. This does not extend browser session
+admission. Explicit logout/removal and confirmed revocation keep their existing
+stronger boundaries. Desktop retained-local admission is unchanged.
+
 ## Destructive Copy
 
 - The title and primary button must use the same accurate verb: **Remove**, **Unsubscribe**, **Delete**, **Clear**, or **Abandon**.

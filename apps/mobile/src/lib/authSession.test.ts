@@ -118,13 +118,14 @@ describe("mobile session display admission", () => {
   it("admits retained native identity before a cached lease while online verification is pending or fails", async () => {
     lease();
     const localUser = { ...user, username: "Saved local reader" };
-    vi.mocked(authService.getRetainedCurrentUser).mockResolvedValue({
-      schema: 1,
+    const retained = {
+      schema: 1 as const,
       scope: "backend/account-a",
       subject: user.id,
       user: localUser,
       verifiedAt: Date.now() - CACHED_SESSION_LEASE_MS,
-    });
+    };
+    vi.mocked(authService.getRetainedCurrentUser).mockResolvedValue(retained);
     let reject!: (error: Error) => void;
     vi.mocked(authService.getCurrentUserWithAdmission).mockReturnValue(
       new Promise((_, fail) => {
@@ -153,6 +154,62 @@ describe("mobile session display admission", () => {
       remoteAdmission: null,
       displayUntil: null,
     });
+
+    const login = vi
+      .spyOn(authService, "login")
+      .mockRejectedValueOnce(new Error("Invalid credentials"));
+    await expect(
+      state().reauthenticate("incorrect", "backend/account-a"),
+    ).rejects.toThrow("Invalid credentials");
+    expect(state()).toMatchObject({
+      user: localUser,
+      retainedLocalAccess: true,
+      isLoading: false,
+    });
+
+    // An older restoration may still be waiting when the owner signs in.
+    let finishRestore!: () => void;
+    vi.mocked(authService.getCurrentUserWithAdmission).mockResolvedValueOnce(
+      admission(null),
+    );
+    vi.mocked(authService.getRetainedCurrentUser).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRestore = () => resolve(retained);
+      }),
+    );
+    const oldRefresh = state().refreshUser();
+    await settle();
+
+    let finishLogin!: (value: unknown) => void;
+    login.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLogin = resolve;
+        }),
+    );
+    vi.mocked(authService.getCurrentUserWithAdmission).mockImplementation(
+      async () => admission(user),
+    );
+    const reconnect = state().reauthenticate("correct", "backend/account-a");
+    expect(state()).toMatchObject({
+      user: localUser,
+      retainedLocalAccess: true,
+      isLoading: true,
+    });
+    finishLogin({});
+    await reconnect;
+    finishRestore();
+    await oldRefresh;
+    expect(state()).toMatchObject({
+      user,
+      retainedLocalAccess: false,
+      isLoading: false,
+    });
+    expect(state().remoteAdmission?.()).toBe(true);
+    await expect(
+      state().reauthenticate("unused", "backend/account-b"),
+    ).rejects.toMatchObject({ name: "AuthRuntimeChangedError" });
+    expect(login).toHaveBeenCalledTimes(2);
   });
 
   it("rejects a late retained identity after an account switch and return", async () => {

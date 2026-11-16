@@ -3,6 +3,7 @@ import { create } from "zustand";
 import {
   authService,
   AuthRuntimeChangedError,
+  AuthSessionExpiredError,
   CACHED_SESSION_LEASE_MS,
   type VerifiedUserAdmission,
 } from "@lumoralingo/api";
@@ -170,15 +171,19 @@ export const useAuthStore = create<AuthState>()((set, get) => {
   async function authenticate(
     work: (check: () => void) => Promise<unknown>,
     failure: string,
+    preserveLocalAccess = false,
   ) {
+    // Retire older verification/restore work, not the displayed local owner.
     cancelSessionWork();
     const epoch = generation;
     const scope = authService.getSessionScope();
     set({
-      user: null,
-      displayUntil: null,
-      retainedLocalAccess: false,
-      remoteAdmission: null,
+      ...(!preserveLocalAccess && {
+        user: null,
+        displayUntil: null,
+        retainedLocalAccess: false,
+        remoteAdmission: null,
+      }),
       isLoading: true,
       error: null,
     });
@@ -190,14 +195,20 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       const admission = await authService.getCurrentUserWithAdmission();
       if (!acceptsAdmission(epoch, scope, admission))
         throw new AuthRuntimeChangedError();
+      if (preserveLocalAccess && !admission.user) {
+        await restoreRetained(generation, admission.scope);
+        throw new AuthSessionExpiredError();
+      }
       publishVerified(admission);
     } catch (error) {
       if (current(epoch, scope)) {
         set({
-          user: null,
-          displayUntil: null,
-          retainedLocalAccess: false,
-          remoteAdmission: null,
+          ...(!preserveLocalAccess && {
+            user: null,
+            displayUntil: null,
+            retainedLocalAccess: false,
+            remoteAdmission: null,
+          }),
           isLoading: false,
           isInitialized: true,
           error: failure,
@@ -219,6 +230,22 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
     login: (email, password) =>
       authenticate(() => authService.login(email, password), "Login failed"),
+    reauthenticate: async (password, expectedScope) => {
+      const { user, sessionScope } = get();
+      if (
+        !user ||
+        sessionScope !== expectedScope ||
+        authService.getSessionScope() !== expectedScope
+      )
+        throw new AuthRuntimeChangedError();
+      // Renew the current owner without an account switch, playback teardown,
+      // or a transient loss of local admission while the form is submitted.
+      await authenticate(
+        () => authService.reauthenticate(user.email, password),
+        "Login failed",
+        true,
+      );
+    },
     register: (email, password, username, turnstileToken) =>
       authenticate(async (check) => {
         await authService.register(

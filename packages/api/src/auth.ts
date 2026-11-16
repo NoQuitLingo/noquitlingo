@@ -270,6 +270,9 @@ export class AuthService {
   private tokenRefreshOwner: "client" | "host" = "client";
   private retainedLocalAccessEnabled = false;
   private tokenClearReason: "expired" | "revoked" | "logout" | null = null;
+  private reauthenticationEpisode: number | null = null;
+  private nextReauthenticationEpisode = 1;
+  private reauthenticationListeners = new Set<() => void>();
   private accessTokenProjectionRevision = 0;
   private accessTokenWrites = 0;
   private retainedWrites: Promise<void> = Promise.resolve();
@@ -433,6 +436,33 @@ export class AuthService {
   getTokenClearReason() {
     return this.tokenClearReason;
   }
+
+  /** UI recovery state only: neither credentials nor local/remote admission. */
+  getReauthenticationEpisode() {
+    return this.reauthenticationEpisode;
+  }
+
+  subscribeReauthentication(listener: () => void): () => void {
+    this.reauthenticationListeners.add(listener);
+    return () => this.reauthenticationListeners.delete(listener);
+  }
+
+  private setReauthenticationRequired(required: boolean) {
+    required &&=
+      this.sessionScope !== null && this.tokenRefreshOwner === "client";
+    if (required === (this.reauthenticationEpisode !== null)) return;
+    this.reauthenticationEpisode = required
+      ? this.nextReauthenticationEpisode++
+      : null;
+    for (const listener of this.reauthenticationListeners) {
+      try {
+        listener();
+      } catch {
+        // Feedback subscribers cannot affect credential persistence or admission.
+      }
+    }
+  }
+
   async getRetainedCurrentUser(): Promise<RetainedLocalAccess | null> {
     const scope = this.sessionScope,
       guard = this.captureLocalAdmissionGuard();
@@ -515,6 +545,7 @@ export class AuthService {
     this.localAdmissionGeneration++;
     this.invalidateCredentials();
     this.hostTokenRefreshHandler = null;
+    this.setReauthenticationRequired(false);
   }
 
   private invalidateCredentials() {
@@ -596,7 +627,10 @@ export class AuthService {
     storage: TokenStorage = this.storage,
   ): Promise<void> {
     if (!scope) return;
-    if (scope === this.sessionScope) this.localAdmissionGeneration++;
+    if (scope === this.sessionScope) {
+      this.localAdmissionGeneration++;
+      this.setReauthenticationRequired(false);
+    }
     this.revokedLocalScopes.add(scope);
     const removal = this.retainedWrites
       .catch(() => undefined)
@@ -927,6 +961,7 @@ export class AuthService {
       this.accessTokenWrites--;
       this.accessTokenProjectionRevision++;
     }
+    this.setReauthenticationRequired(false);
     this.notifyAccessTokenListeners(token);
   }
 
@@ -938,6 +973,7 @@ export class AuthService {
     else this.invalidateRuntime();
     const generation = this.runtimeGeneration;
     this.tokenClearReason = reason;
+    this.setReauthenticationRequired(reason === "expired");
     if (reason !== "expired" && this.sessionScope)
       this.revokedLocalScopes.add(this.sessionScope);
     this.notifyAccessTokenListeners(null);
@@ -1129,6 +1165,12 @@ export class AuthService {
       (signal) => this.loginInternal(email, password, signal),
       15_000,
     );
+  }
+
+  /** Renew this owner's credentials without retiring retained local work. */
+  async reauthenticate(email: string, password: string) {
+    this.invalidateCredentials();
+    return this.login(email, password);
   }
 
   private async loginInternal(
@@ -1350,7 +1392,16 @@ export class AuthService {
     if (await this.reconcileAccountDeletion()) return result(null);
     const token = await this.getAccessToken();
     this.assertRuntime(generation);
-    if (!token) return result(null);
+    if (!token) {
+      // The clear reason is volatile. Restore the recovery affordance after a
+      // restart only for a verified retained owner, never an anonymous profile.
+      const retained = await this.getRetainedCurrentUser();
+      this.assertRuntime(generation);
+      this.setReauthenticationRequired(
+        this.tokenClearReason === "expired" || Boolean(retained),
+      );
+      return result(null);
+    }
     let response: Response;
     try {
       response = await this.authFetch(`${API_BASE}/me`, { signal });

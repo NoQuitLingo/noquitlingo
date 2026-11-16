@@ -35,24 +35,17 @@ import { createThemedStyles } from "../../theme/mobileTheme";
 export function NativeNoticeCard({
   notice,
   onPress,
+  onDismiss,
 }: {
   notice: NativeNoticeRequest;
   onPress?: () => void;
+  onDismiss?: () => void;
 }) {
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const themedIndicatorStyles = useThemedStyles(indicatorStyles);
-  return (
-    <Pressable
-      accessibilityLiveRegion="polite"
-      accessibilityRole={onPress ? "button" : "text"}
-      accessibilityHint={
-        onPress ? t("common:a11y.dismissNotification") : undefined
-      }
-      onPress={onPress}
-      style={themedStyles.notice}
-      testID="native-notice"
-    >
+  const content = (
+    <>
       <View
         style={[themedStyles.indicator, themedIndicatorStyles[notice.tone]]}
         testID="native-notice-indicator"
@@ -71,6 +64,53 @@ export function NativeNoticeCard({
             : notice.message}
         </Text>
       </View>
+    </>
+  );
+
+  if (notice.action) {
+    return (
+      <View
+        accessibilityLiveRegion="polite"
+        style={[themedStyles.notice, themedStyles.actionableNotice]}
+        testID="native-notice"
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            isMessageDescriptor(notice.action.label)
+              ? formatMessage(notice.action.label)
+              : notice.action.label
+          }
+          hitSlop={12}
+          onPress={onPress ?? notice.action.onPress}
+          style={themedStyles.actionContent}
+        >
+          {content}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("common:a11y.dismissNotification")}
+          hitSlop={14}
+          onPress={onDismiss}
+        >
+          <X size={16} color={themedStyles.message.color} />
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityLiveRegion="polite"
+      accessibilityRole={onPress ? "button" : "text"}
+      accessibilityHint={
+        onPress ? t("common:a11y.dismissNotification") : undefined
+      }
+      onPress={onPress}
+      style={themedStyles.notice}
+      testID="native-notice"
+    >
+      {content}
       {onPress ? (
         <X
           size={16}
@@ -84,16 +124,22 @@ export function NativeNoticeCard({
 
 export function NativeNoticeHost({
   bottomOffset = 16,
+  fallbackNotice = null,
+  onDismissFallback,
 }: {
   bottomOffset?: number;
+  fallbackNotice?: NativeNoticeRequest | null;
+  onDismissFallback?: () => void;
 }) {
   const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
-  const notice = useSyncExternalStore(
+  const queuedNotice = useSyncExternalStore(
     subscribeToNativeNotices,
     getActiveNativeNotice,
     getActiveNativeNotice,
   );
+  // A persistent recovery action must not block ordinary queued feedback.
+  const notice = queuedNotice ?? fallbackNotice;
   const [appState, setAppState] = useState<AppStateStatus>(() => {
     const currentState = AppState.currentState;
     return currentState && currentState !== "unknown" ? currentState : "active";
@@ -123,7 +169,13 @@ export function NativeNoticeHost({
   }, []);
 
   useEffect(() => {
-    if (!notice || appState !== "active" || screenReaderEnabled) return;
+    if (
+      !notice ||
+      notice.action ||
+      appState !== "active" ||
+      screenReaderEnabled
+    )
+      return;
     let cancelled = false;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const schedule = (duration: number) => {
@@ -178,6 +230,10 @@ export function NativeNoticeHost({
   }));
 
   if (!presentedNotice || appState !== "active") return null;
+  const dismiss = () => {
+    if (presentedNotice.id === fallbackNotice?.id) onDismissFallback?.();
+    else dismissNativeNotice(presentedNotice.id);
+  };
 
   return (
     <Animated.View
@@ -195,7 +251,11 @@ export function NativeNoticeHost({
     >
       <NativeNoticeCard
         notice={presentedNotice}
-        onPress={() => dismissNativeNotice(presentedNotice.id)}
+        onPress={() => {
+          presentedNotice.action?.onPress();
+          dismiss();
+        }}
+        onDismiss={dismiss}
       />
     </Animated.View>
   );
@@ -222,6 +282,16 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 16,
     paddingVertical: 13,
     width: "100%",
+  },
+  actionableNotice: {
+    // Keep the theme surface, but don't let underlying headings show through.
+    backgroundColor: colors.surface.card,
+  },
+  actionContent: {
+    alignItems: "center",
+    flex: 1,
+    flexDirection: "row",
+    gap: 12,
   },
   indicator: {
     borderRadius: 999,
