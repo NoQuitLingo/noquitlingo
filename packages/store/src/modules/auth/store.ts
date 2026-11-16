@@ -13,15 +13,28 @@ import type { AuthState, User } from "./types";
 let generation = 0;
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshFlight: Promise<void> | undefined;
+let refreshFlightCurrent: (() => boolean) | undefined;
 
 function cancelSessionWork() {
   generation++;
   clearTimeout(expiryTimer);
   expiryTimer = undefined;
   refreshFlight = undefined;
+  refreshFlightCurrent = undefined;
 }
 
 export const useAuthStore = create<AuthState>()((set, get) => {
+  let publishedRuntimeCurrent: () => boolean = () => false;
+  let authenticationEpoch: number | null = null;
+  const hasCurrentAdmission = () => {
+    const state = get();
+    return (
+      publishedRuntimeCurrent() &&
+      state.sessionScope === authService.getSessionScope() &&
+      state.user !== null &&
+      (state.retainedLocalAccess || state.remoteAdmission?.() === true)
+    );
+  };
   const current = (epoch: number, scope: string | null) =>
     generation === epoch &&
     get().sessionScope === scope &&
@@ -49,6 +62,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
   ) {
     clearTimeout(expiryTimer);
     expiryTimer = undefined;
+    publishedRuntimeCurrent = authService.captureLocalAdmissionGuard();
     set({
       user,
       displayUntil,
@@ -109,8 +123,9 @@ export const useAuthStore = create<AuthState>()((set, get) => {
   }
 
   async function restoreRetained(epoch: number, scope: string | null) {
+    const localCurrent = authService.captureLocalAdmissionGuard();
     const retained = await authService.getRetainedCurrentUser();
-    if (!current(epoch, scope)) return false;
+    if (!current(epoch, scope) || !localCurrent()) return false;
     publish(retained?.user ?? null, null, Boolean(retained));
     return Boolean(retained);
   }
@@ -125,22 +140,24 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         remoteAdmission: null,
       });
     }
-    if (refreshFlight) return refreshFlight;
+    if (refreshFlight && refreshFlightCurrent?.()) return refreshFlight;
     const epoch = generation;
     const scope = authService.getSessionScope();
+    const localCurrent = authService.captureLocalAdmissionGuard();
+    const currentRefresh = () => current(epoch, scope) && localCurrent();
     let flight: Promise<void>;
     flight = (async () => {
       try {
-        if (!get().user) {
-          // Native retained identity admits local pages while /me revalidates.
-          // A display-only cached lease cannot admit the native tab navigator.
+        if (!hasCurrentAdmission()) {
+          // Restore admission even if a display-only user survived a runtime
+          // change. That profile alone cannot admit the native tab navigator.
           const retained = await authService.getRetainedCurrentUser();
-          if (!current(epoch, scope)) return;
+          if (!currentRefresh()) return;
           if (retained) {
             publish(retained.user, null, true);
           } else {
             const cached = await authService.getCachedCurrentUser();
-            if (!current(epoch, scope)) return;
+            if (!currentRefresh()) return;
             if (cached)
               publish(cached.user, cached.verifiedAt + CACHED_SESSION_LEASE_MS);
             else publish(null, null);
@@ -151,7 +168,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         if (admission.user) publishVerified(admission);
         else await restoreRetained(generation, admission.scope);
       } catch {
-        if (!current(epoch, scope)) return;
+        if (!currentRefresh()) return;
         // A temporary verification failure neither logs out an admitted session
         // nor extends its lease. Confirmed rejection is null / token revocation.
         const until = get().displayUntil;
@@ -162,9 +179,13 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         }
       }
     })().finally(() => {
-      if (refreshFlight === flight) refreshFlight = undefined;
+      if (refreshFlight === flight) {
+        refreshFlight = undefined;
+        refreshFlightCurrent = undefined;
+      }
     });
     refreshFlight = flight;
+    refreshFlightCurrent = currentRefresh;
     return flight;
   }
 
@@ -176,6 +197,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     // Retire older verification/restore work, not the displayed local owner.
     cancelSessionWork();
     const epoch = generation;
+    authenticationEpoch = epoch;
     const scope = authService.getSessionScope();
     set({
       ...(!preserveLocalAccess && {
@@ -215,6 +237,8 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         });
       }
       throw error;
+    } finally {
+      if (authenticationEpoch === epoch) authenticationEpoch = null;
     }
   }
 
@@ -302,7 +326,17 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       void Promise.resolve(
         zustandStorage.removeItem("lumoralingo-auth-store"),
       ).catch(() => undefined);
-      if (get().isInitialized) return;
+      // A hot update may preserve isInitialized while retiring the API proof.
+      // Reconcile this runtime, but never race an explicit login/renewal owner.
+      if (authenticationEpoch === generation) return;
+      const state = get();
+      if (
+        state.isInitialized &&
+        publishedRuntimeCurrent() &&
+        state.sessionScope === authService.getSessionScope() &&
+        (!state.user || hasCurrentAdmission())
+      )
+        return;
       set({ isLoading: true });
       await refresh();
     },

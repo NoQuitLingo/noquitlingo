@@ -58,7 +58,8 @@ vi.mock("../../services/AudiobookProgressService", () => ({
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mocks.cache,
 }));
-vi.mock("@lumoralingo/store", () => ({
+vi.mock("@lumoralingo/store", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/store")>()),
   useDownloadStore: (selector: (state: object) => unknown) =>
     selector({ downloads: mocks.downloads }),
 }));

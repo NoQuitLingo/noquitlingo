@@ -132,6 +132,8 @@ describe("mobile session display admission", () => {
         reject = fail;
       }),
     );
+    // A hot update can leave a display user without current tab admission.
+    useAuthStore.setState({ user, isInitialized: true });
     const initialized = state()._initialize();
     await settle();
     try {
@@ -196,6 +198,8 @@ describe("mobile session display admission", () => {
       retainedLocalAccess: true,
       isLoading: true,
     });
+    // Startup reconciliation must not compete with an explicit sign-in.
+    await state()._initialize();
     finishLogin({});
     await reconnect;
     finishRestore();
@@ -340,6 +344,8 @@ describe("mobile session display admission", () => {
     await state()._initialize();
     const first = state().remoteAdmission!;
     expect(first()).toBe(true);
+    await state()._initialize();
+    expect(authService.getCurrentUserWithAdmission).toHaveBeenCalledTimes(1);
     await state().refreshUser();
     expect(state().remoteAdmission).toBe(first);
 
@@ -347,7 +353,7 @@ describe("mobile session display admission", () => {
     authService.invalidateRuntime();
     expect(state().user).toEqual(user);
     expect(first()).toBe(false);
-    await state().refreshUser();
+    await state()._initialize();
     const second = state().remoteAdmission!;
     expect(second()).toBe(true);
     bind("backend/account-b");

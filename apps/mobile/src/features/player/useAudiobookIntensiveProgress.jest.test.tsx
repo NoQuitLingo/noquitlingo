@@ -32,6 +32,7 @@ jest.mock("@lumoralingo/api", () => ({
   },
 }));
 jest.mock("@lumoralingo/shared", () => ({
+  ...jest.requireActual("@lumoralingo/shared"),
   notifyContentProgressChanged: jest.fn(),
 }));
 jest.mock("../../services/AudiobookProgressService", () => ({

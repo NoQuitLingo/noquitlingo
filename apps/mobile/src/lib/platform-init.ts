@@ -71,23 +71,61 @@ type BackendOverrideSettingsLike = {
   backendBaseUrl?: string;
 };
 
-let platformAdaptersInitialized = false;
-let settingsStoreUnsubscribe: (() => void) | null = null;
-let backendSettingsKey = "";
-let applyingSyncedPreferences = false;
-let runtimeBindingGeneration = 0;
-let pendingVerifiedOwnerScope: string | null = null;
-const mobilePreferencesRefreshPromises = new Map<string, Promise<void>>();
-const mobilePreferenceLocalWrites = new Set<Promise<void>>();
-let activeMobilePreferences: {
-  key: string;
-  owner: PreferenceJournal;
-  unsubscribe: () => void;
-} | null = null;
-
 const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
-
 const mobileStorageAdapter = mobileStorageAsync;
+
+function createPlatformRuntime() {
+  return {
+    authService,
+    authStore: useAuthStore,
+    settingsStore: useSettingsStore,
+    storage: mobileStorageAdapter,
+    tokenStorage: createAccountAwareTokenStorage(mobileStorageAdapter),
+    initialized: false,
+    disposed: false,
+    subscriptions: [] as Array<() => void>,
+    settingsStoreUnsubscribe: null as (() => void) | null,
+    backendSettingsKey: "",
+    applyingSyncedPreferences: false,
+    runtimeBindingGeneration: 0,
+    pendingVerifiedOwnerScope: null as string | null,
+    mobilePreferencesRefreshPromises: new Map<string, Promise<void>>(),
+    mobilePreferenceLocalWrites: new Set<Promise<void>>(),
+    activeMobilePreferences: null as {
+      key: string;
+      owner: PreferenceJournal;
+      unsubscribe: () => void;
+    } | null,
+    currentApiBaseUrl: "",
+  };
+}
+
+// Fast Refresh can re-evaluate this module while auth/store singletons survive.
+// Keep their adapter, subscriptions and routing epochs in the same JS lifetime.
+const runtimeHost = globalThis as typeof globalThis & {
+  __lumoraMobilePlatformRuntimeV1?: ReturnType<typeof createPlatformRuntime>;
+};
+const previousRuntime = runtimeHost.__lumoraMobilePlatformRuntimeV1;
+if (
+  previousRuntime &&
+  (previousRuntime.authService !== authService ||
+    previousRuntime.authStore !== useAuthStore ||
+    previousRuntime.settingsStore !== useSettingsStore ||
+    previousRuntime.storage !== mobileStorageAdapter)
+) {
+  previousRuntime.disposed = true;
+  previousRuntime.runtimeBindingGeneration++;
+  previousRuntime.settingsStoreUnsubscribe?.();
+  previousRuntime.subscriptions.forEach((unsubscribe) => unsubscribe());
+  previousRuntime.activeMobilePreferences?.unsubscribe();
+  previousRuntime.activeMobilePreferences?.owner.retire();
+  previousRuntime.authService.invalidateRuntime();
+  previousRuntime.authStore.getState()._bindSession(null);
+}
+const runtime =
+  previousRuntime && !previousRuntime.disposed
+    ? previousRuntime
+    : (runtimeHost.__lumoraMobilePlatformRuntimeV1 = createPlatformRuntime());
 
 type MobileAccountScope = {
   id: string;
@@ -122,7 +160,7 @@ export function applySyncedPreferencesToSettingsStore(
   if (Object.keys(syncable).length === 0 && configuredKeys === undefined) {
     return;
   }
-  applyingSyncedPreferences = true;
+  runtime.applyingSyncedPreferences = true;
   try {
     useSettingsStore.setState({
       ...syncable,
@@ -142,7 +180,7 @@ export function applySyncedPreferencesToSettingsStore(
         : {}),
     });
   } finally {
-    applyingSyncedPreferences = false;
+    runtime.applyingSyncedPreferences = false;
   }
 }
 
@@ -183,15 +221,15 @@ function getMobileAccountScopeKey(active: MobileAccountScope) {
 }
 
 function retireMobilePreferences() {
-  activeMobilePreferences?.unsubscribe();
-  activeMobilePreferences?.owner.retire();
-  activeMobilePreferences = null;
+  runtime.activeMobilePreferences?.unsubscribe();
+  runtime.activeMobilePreferences?.owner.retire();
+  runtime.activeMobilePreferences = null;
 }
 
 function bindMobilePreferences(active: MobileAccountScope) {
   const key = getMobileAccountScopeKey(active);
-  if (activeMobilePreferences?.key === key)
-    return activeMobilePreferences.owner;
+  if (runtime.activeMobilePreferences?.key === key)
+    return runtime.activeMobilePreferences.owner;
   retireMobilePreferences();
   const owner = preferenceJournal(mobileStorageAdapter, {
     backendOrigin: active.backendBaseUrl,
@@ -202,7 +240,7 @@ function bindMobilePreferences(active: MobileAccountScope) {
     key,
     owner,
     unsubscribe: owner.subscribe(() => {
-      if (activeMobilePreferences === binding) {
+      if (runtime.activeMobilePreferences === binding) {
         const snapshot = owner.getSnapshot();
         applySyncedPreferencesToSettingsStore(
           snapshot.preferences,
@@ -211,7 +249,7 @@ function bindMobilePreferences(active: MobileAccountScope) {
       }
     }),
   };
-  activeMobilePreferences = binding;
+  runtime.activeMobilePreferences = binding;
   return owner;
 }
 
@@ -240,8 +278,8 @@ async function writeMobileSyncedPreferencesPatch(
 
 /** Local durability barrier only: an offline server cannot delay RTL reload. */
 export async function waitForMobilePreferenceLocalWrites() {
-  while (mobilePreferenceLocalWrites.size) {
-    await Promise.all([...mobilePreferenceLocalWrites]);
+  while (runtime.mobilePreferenceLocalWrites.size) {
+    await Promise.all([...runtime.mobilePreferenceLocalWrites]);
   }
 }
 
@@ -265,7 +303,7 @@ async function refreshMobilePreferencesFromNetwork() {
   }
 
   const scopeKey = getMobileAccountScopeKey(active);
-  const existing = mobilePreferencesRefreshPromises.get(scopeKey);
+  const existing = runtime.mobilePreferencesRefreshPromises.get(scopeKey);
   if (existing) return existing;
 
   const owner = bindMobilePreferences(active);
@@ -275,7 +313,7 @@ async function refreshMobilePreferencesFromNetwork() {
       await owner.refresh(preferencesApi);
       const preferences = owner.getSnapshot().preferences;
       if (
-        activeMobilePreferences?.owner === owner &&
+        runtime.activeMobilePreferences?.owner === owner &&
         preferences.explanationLocale === null
       ) {
         await owner.update({
@@ -290,11 +328,13 @@ async function refreshMobilePreferencesFromNetwork() {
       });
     }
   })().finally(() => {
-    if (mobilePreferencesRefreshPromises.get(scopeKey) === refreshPromise) {
-      mobilePreferencesRefreshPromises.delete(scopeKey);
+    if (
+      runtime.mobilePreferencesRefreshPromises.get(scopeKey) === refreshPromise
+    ) {
+      runtime.mobilePreferencesRefreshPromises.delete(scopeKey);
     }
   });
-  mobilePreferencesRefreshPromises.set(scopeKey, refreshPromise);
+  runtime.mobilePreferencesRefreshPromises.set(scopeKey, refreshPromise);
   return refreshPromise;
 }
 
@@ -384,15 +424,16 @@ async function resolveLegacyBackendOriginFromStorage(
 async function syncApiBaseUrlFromRuntime(
   settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
 ): Promise<string> {
-  const generation = ++runtimeBindingGeneration;
+  const generation = ++runtime.runtimeBindingGeneration;
   const fallbackApiBaseUrl = detectApiUrl();
   const registry = await readMobileAccountRegistry();
-  if (generation !== runtimeBindingGeneration) return currentApiBaseUrl;
+  if (runtime.disposed || generation !== runtime.runtimeBindingGeneration)
+    return runtime.currentApiBaseUrl;
   const active = getActiveMobileAccount(registry);
   const resolvedApiBaseUrl = active
     ? normalizeBackendOrigin(active.backendBaseUrl)
     : resolveApiBaseUrlFromSettings(settings, fallbackApiBaseUrl);
-  if (resolvedApiBaseUrl !== currentApiBaseUrl) {
+  if (resolvedApiBaseUrl !== runtime.currentApiBaseUrl) {
     setApiBaseUrl(resolvedApiBaseUrl);
   }
   const scope = active ? createCacheScope(resolvedApiBaseUrl, active.id) : null;
@@ -409,8 +450,8 @@ async function suspendMobileAuthRuntime() {
   // facts and account-scoped cancellations have settled.
   const releaseLookup = holdNativeLookupProjection();
   try {
-    runtimeBindingGeneration++;
-    pendingVerifiedOwnerScope = null;
+    runtime.runtimeBindingGeneration++;
+    runtime.pendingVerifiedOwnerScope = null;
     retireMobilePreferences();
     const previousScopePromise = Promise.resolve()
       .then(() => getActiveMobilePersistenceScope())
@@ -572,14 +613,14 @@ export async function rollbackMobileLoginAccountAttempt(
  * Initialize all platform adapters
  */
 export function initializePlatformAdapters() {
-  if (platformAdaptersInitialized) {
+  if (runtime.initialized) {
     return;
   }
-  platformAdaptersInitialized = true;
+  runtime.initialized = true;
   retireNativeLookupProjection();
 
   // 1. Set storage adapter for auth tokens and store persistence
-  authService.setStorage(createAccountAwareTokenStorage(mobileStorageAdapter));
+  authService.setStorage(runtime.tokenStorage);
   authService.setVerifiedAccountResolver(async ({ user, scope, isCurrent }) => {
     const resolvedScope = await resolveVerifiedAccountOwner(
       mobileStorageAdapter,
@@ -594,13 +635,13 @@ export function initializePlatformAdapters() {
         // Retire pending routing before binding the one operation-owned epoch.
         // Preferences/network preparation resume only after user admission.
         retireNativeLookupProjection();
-        runtimeBindingGeneration++;
+        runtime.runtimeBindingGeneration++;
         retireMobilePreferences();
         invalidateMobilePersistenceScopeCache();
         invalidateAuthenticatedSseHeader();
         getMobileClientCache().setScope(null);
         bindMedia3PlaybackCacheOwner(resolvedScope);
-        pendingVerifiedOwnerScope = resolvedScope;
+        runtime.pendingVerifiedOwnerScope = resolvedScope;
         useAuthStore.getState()._bindSession(resolvedScope);
       },
     };
@@ -612,54 +653,61 @@ export function initializePlatformAdapters() {
   setStorageAdapter(mobileStorageAdapter);
 
   // The session lease, not a persisted Zustand user, enables protected reads.
-  useAuthStore.subscribe((state) => {
-    // A display-lease expiry is not logout: retained audiobook files keep their
-    // already-bound native owner. Explicit account transitions call
-    // suspendMobileAuthRuntime(), which revokes playback synchronously.
-    if (state.user && state.sessionScope) {
-      bindMedia3PlaybackCacheOwner(state.sessionScope);
-    }
-    const admittedScope =
-      state.user &&
-      (state.retainedLocalAccess ||
-        (state.displayUntil && state.displayUntil > Date.now()))
-        ? state.sessionScope
-        : null;
-    getMobileClientCache().setScope(admittedScope);
-    if (admittedScope && admittedScope === pendingVerifiedOwnerScope) {
-      pendingVerifiedOwnerScope = null;
-      // Finish owner-dependent preparation only after canonical admission.
-      // Startup has no login-screen callback to refresh these bindings for it.
-      void syncMobilePreferencesOnce().catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "settings.preferences.owner_rebind",
-          severity: "warning",
+  runtime.subscriptions.push(
+    useAuthStore.subscribe((state) => {
+      // A display-lease expiry is not logout: retained audiobook files keep their
+      // already-bound native owner. Explicit account transitions call
+      // suspendMobileAuthRuntime(), which revokes playback synchronously.
+      if (state.user && state.sessionScope) {
+        bindMedia3PlaybackCacheOwner(state.sessionScope);
+      }
+      const admittedScope =
+        state.user &&
+        (state.retainedLocalAccess ||
+          (state.displayUntil && state.displayUntil > Date.now()))
+          ? state.sessionScope
+          : null;
+      getMobileClientCache().setScope(admittedScope);
+      if (
+        admittedScope &&
+        admittedScope === runtime.pendingVerifiedOwnerScope
+      ) {
+        runtime.pendingVerifiedOwnerScope = null;
+        // Finish owner-dependent preparation only after canonical admission.
+        // Startup has no login-screen callback to refresh these bindings for it.
+        void syncMobilePreferencesOnce().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "settings.preferences.owner_rebind",
+            severity: "warning",
+          });
         });
-      });
-      void refreshActiveNativePodcastSyncScopeId().catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "podcast.native_sync_scope.owner_rebind",
-          severity: "warning",
+        void refreshActiveNativePodcastSyncScopeId().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "podcast.native_sync_scope.owner_rebind",
+            severity: "warning",
+          });
         });
-      });
-      void warmAuthenticatedSseHeader();
-    }
-    if (STARTUP_TIMELINE_ENABLED && getMobileClientCache().getScope())
-      markStartupPhase("auth-admitted");
-  });
-  authService.subscribeAccessToken((token) => {
-    if (token !== null) return;
-    retireNativeLookupProjection();
-    if (authService.getTokenClearReason() === "expired") {
-      void useAuthStore.getState().refreshUser();
-      return;
-    }
-    const scope = authService.getSessionScope();
-    void mobileAudioOwnership.stopActive();
-    bindMedia3PlaybackCacheOwner(null);
-    useAuthStore.getState()._clearSession();
-    if (scope) void getMobileClientCache().invalidateScope(scope);
-  });
+        void warmAuthenticatedSseHeader();
+      }
+      if (STARTUP_TIMELINE_ENABLED && getMobileClientCache().getScope())
+        markStartupPhase("auth-admitted");
+    }),
+  );
+  runtime.subscriptions.push(
+    authService.subscribeAccessToken((token) => {
+      if (token !== null) return;
+      retireNativeLookupProjection();
+      if (authService.getTokenClearReason() === "expired") {
+        void useAuthStore.getState().refreshUser();
+        return;
+      }
+      const scope = authService.getSessionScope();
+      void mobileAudioOwnership.stopActive();
+      bindMedia3PlaybackCacheOwner(null);
+      useAuthStore.getState()._clearSession();
+      if (scope) void getMobileClientCache().invalidateScope(scope);
+    }),
+  );
 
   // 2. Set platform adapter for shared hooks
   setPlatformAdapter({
@@ -685,19 +733,22 @@ export function initializePlatformAdapters() {
   // never mistaken for a user-authored synced preference change.
   void waitForSettingsStoreHydration()
     .then(() => {
+      if (runtime.disposed) return;
       ensureMobileInitialExplanationLocale();
-      settingsStoreUnsubscribe?.();
-      backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
-      settingsStoreUnsubscribe = useSettingsStore.subscribe(
+      runtime.settingsStoreUnsubscribe?.();
+      runtime.backendSettingsKey = getBackendSettingsKey(
+        useSettingsStore.getState(),
+      );
+      runtime.settingsStoreUnsubscribe = useSettingsStore.subscribe(
         (state, previousState) => {
-          backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
-            previousBackendSettingsKey: backendSettingsKey,
+          runtime.backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
+            previousBackendSettingsKey: runtime.backendSettingsKey,
             settings: state,
             syncApiBaseUrlFromRuntime: (nextSettings) => {
               void syncApiBaseUrlFromRuntime(nextSettings);
             },
           });
-          if (applyingSyncedPreferences) {
+          if (runtime.applyingSyncedPreferences) {
             return;
           }
           const syncableChanges = getSyncableSettingsChanges(
@@ -706,7 +757,7 @@ export function initializePlatformAdapters() {
           );
           if (Object.keys(syncableChanges).length > 0) {
             const write = writeMobileSyncedPreferencesPatch(syncableChanges);
-            mobilePreferenceLocalWrites.add(write);
+            runtime.mobilePreferenceLocalWrites.add(write);
             void write
               .catch((error) => {
                 reportMobileActionFailure(error, {
@@ -714,36 +765,39 @@ export function initializePlatformAdapters() {
                   severity: "warning",
                 });
               })
-              .finally(() => mobilePreferenceLocalWrites.delete(write));
+              .finally(() => runtime.mobilePreferenceLocalWrites.delete(write));
           }
         },
       );
       return syncApiBaseUrlFromRuntime();
     })
     .then(() => {
+      if (runtime.disposed) return;
       // Own this once for the app, not once per shared-hook subscriber. A
       // failed startup read can then recover without signing in again.
-      AppState.addEventListener("change", (nextAppState) => {
-        if (nextAppState !== "active") return;
-        void refreshMobilePreferencesFromNetwork().catch((error) => {
-          reportMobileActionFailure(error, {
-            operation: "settings.preferences.refresh",
-            severity: "warning",
+      const subscription = AppState.addEventListener(
+        "change",
+        (nextAppState) => {
+          if (nextAppState !== "active") return;
+          void refreshMobilePreferencesFromNetwork().catch((error) => {
+            reportMobileActionFailure(error, {
+              operation: "settings.preferences.refresh",
+              severity: "warning",
+            });
           });
-        });
-      });
+        },
+      );
+      runtime.subscriptions.push(() => subscription.remove());
       return syncMobilePreferencesOnce();
     })
-    .then(() => refreshActiveNativePodcastSyncScopeId())
-    .then(() => refreshActiveWordbookSnapshot())
-    .then(() => flushPendingPreviewDiagnostics())
+    .then(() => !runtime.disposed && refreshActiveNativePodcastSyncScopeId())
+    .then(() => !runtime.disposed && refreshActiveWordbookSnapshot())
+    .then(() => !runtime.disposed && flushPendingPreviewDiagnostics())
     .catch(() => undefined);
 }
 
-export let currentApiBaseUrl = "";
-
 export function getApiBaseUrl() {
-  return currentApiBaseUrl;
+  return runtime.currentApiBaseUrl;
 }
 
 /**
@@ -751,9 +805,9 @@ export function getApiBaseUrl() {
  */
 export function setApiBaseUrl(url: string) {
   const normalizedUrl = normalizeApiBaseUrl(url);
-  const changed = normalizedUrl !== currentApiBaseUrl;
+  const changed = normalizedUrl !== runtime.currentApiBaseUrl;
   if (changed) retireNativeLookupProjection();
-  currentApiBaseUrl = normalizedUrl;
+  runtime.currentApiBaseUrl = normalizedUrl;
   authService.setBaseUrl(normalizedUrl);
   if (changed) refreshNativeLookupProjection();
 }
