@@ -309,7 +309,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   actionableNotice: {
     alignItems: "center",
     backgroundColor: colors.surface.inverse,
-    borderRadius: radiusTokens.lg,
     borderWidth: 0,
     gap: 4,
     minHeight: 48,
