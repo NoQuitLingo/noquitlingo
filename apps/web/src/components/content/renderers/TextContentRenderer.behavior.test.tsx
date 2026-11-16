@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe("TextContentRenderer lists", () => {
-  it("does not repeat a source paragraph indent on later block-level sentences", () => {
+  it("keeps source paragraph sentences inline without repeating its indent", () => {
     const bundle: ContentBundle = {
       id: "epub:source-layout:1",
       source_type: "epub",
@@ -46,6 +46,7 @@ describe("TextContentRenderer lists", () => {
     expect(sentences[0].parentElement!.style.textIndent).toContain("2em");
     expect(["0", "0px"]).toContain(sentences[1].style.textIndent);
     expect(sentences[2].style.textIndent).toBe("");
+    expect(container.querySelector("[data-sentence-idx] p")).toBeNull();
   });
 
   it("explains an empty chapter instead of rendering a blank surface", () => {
@@ -90,7 +91,7 @@ describe("TextContentRenderer lists", () => {
     expect(item).toHaveAttribute("data-list-level", "1");
     expect(item.querySelector("[data-sentence-idx='0']")).not.toBeNull();
     expect(item).toHaveClass("mb-1");
-    expect(item.querySelector("[data-sentence-idx='0'] p")).toHaveClass("mb-1");
+    expect(item.querySelector("[data-sentence-idx='0'] p")).toBeNull();
   });
 
   it("queries only visible highlights in highlighted lookup scope", () => {

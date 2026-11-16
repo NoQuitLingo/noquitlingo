@@ -55,6 +55,7 @@ export type ReadingNode = ReadingTextLayout &
         listLevel?: number;
         listIndex?: number;
         showListMarker: boolean;
+        paragraphContinues?: boolean;
         sentenceStartIndex: number;
         sentenceEndIndex: number;
         sentenceInlineSpans: ContentInlineSpan[][];
@@ -202,6 +203,7 @@ export function normalizeReadingNodes(
           listLevel: block.list_level,
           listIndex: block.list_index,
           showListMarker: localStart === 0,
+          paragraphContinues: localStart + chunk.length < sentences.length,
           sentenceStartIndex,
           sentenceEndIndex,
           sentenceInlineSpans: chunk.map((_sentence, offset) =>

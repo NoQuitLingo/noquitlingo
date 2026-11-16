@@ -65,17 +65,23 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
     const paragraph = layer.current?.parentElement;
     if (!paragraph || !hasHints) return;
     const original = {
+      display: paragraph.style.display,
       position: paragraph.style.position,
       lineHeight: paragraph.style.lineHeight,
     };
     const style = getComputedStyle(paragraph);
     const fontSize = parseFloat(style.fontSize) || 18;
     const ratio = (parseFloat(style.lineHeight) || fontSize * 1.8) / fontSize;
+    // Measured annotations need one block-local coordinate space, not the
+    // disjoint fragments of an inline sentence. Restore ordinary prose flow
+    // when its hints disappear; do not rerender or regroup the token owners.
+    paragraph.style.display = "block";
     paragraph.style.position = "relative";
     // Reserve a real annotation lane, including at large reader/font settings.
     // em preserves the original leading ratio when the font size changes.
     paragraph.style.lineHeight = `calc(${ratio}em + ${Math.max(18, geometry.fontSize * 1.3, expanded ? expandedHeight : 0) * 2}px)`;
     return () => {
+      paragraph.style.display = original.display;
       paragraph.style.position = original.position;
       paragraph.style.lineHeight = original.lineHeight;
     };

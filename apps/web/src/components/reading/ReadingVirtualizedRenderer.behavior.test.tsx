@@ -134,6 +134,9 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     );
     expect(["0", "0px"]).toContain(next.style.textIndent);
     expect(container.querySelectorAll("[data-sentence-idx]")).toHaveLength(4);
+    expect(container.querySelector("[data-sentence-idx] p")).toBeNull();
+    expect(first).toHaveClass("!mb-0");
+    expect(next).not.toHaveClass("!mb-0");
     fireEvent.click(screen.getByRole("button", { name: "Sentence help" }));
     expect(select).toHaveBeenCalledWith("Two.", 1, true);
   });
@@ -165,7 +168,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     expect(item).toHaveAttribute("data-list-level", "1");
     expect(item.querySelector("[data-sentence-idx='0']")).not.toBeNull();
     expect(item).toHaveClass("mb-1");
-    expect(item.querySelector("[data-sentence-idx='0'] p")).toHaveClass("mb-1");
+    expect(item.querySelector("[data-sentence-idx='0'] p")).toBeNull();
   });
 
   it("does not open lookup when clicking Han text", () => {

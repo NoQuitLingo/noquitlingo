@@ -25,7 +25,7 @@ export function getReadingTextStyle(
 
 const continuationSentenceStyle: CSSProperties = { textIndent: 0 };
 
-/** SentenceBlock is block-level: later sentences must not inherit a new first line. */
+/** Sentence-local styles must not introduce a new paragraph or first-line indent. */
 export function getReadingSentenceStyle(
   layout: ReadingTextLayout,
   sentenceOffset: number,

@@ -1651,8 +1651,12 @@ def _logical_unit_span_anomalies(lumora: dict[str, Any]) -> list[dict[str, Any]]
     return failures
 
 
-def _boundary_should_be_protected(before: str, after: str) -> bool:
+def _boundary_should_be_protected(
+    before: str, after: str, *, at_block_start: bool = False
+) -> bool:
     terminal = before.rstrip("\"'’”)]}»")
+    if at_block_start and re.fullmatch(r"\s*\d+\.", terminal):
+        return bool(after.strip())
     match = re.search(
         r"(?:^|[\s(\[{\"'“‘])([A-Za-z](?:[A-Za-z.]*)?)\.$",
         terminal,
@@ -1731,7 +1735,9 @@ def _protected_boundary_failures(
         for sentence_index in range(len(sentences) - 1):
             before = str(sentences[sentence_index]).strip()
             after = str(sentences[sentence_index + 1]).strip()
-            if _boundary_should_be_protected(before, after):
+            if _boundary_should_be_protected(
+                before, after, at_block_start=sentence_index == 0
+            ):
                 failures.append(
                     {
                         "candidate_block_order": candidate_index,

@@ -1212,7 +1212,7 @@ def test_source_ledger_records_explained_exclusions(
     assert {"script", "style", "generated_navigation", "hidden_content"} <= reasons
 
 
-def test_protected_abbreviation_boundary_is_machine_readable(
+def test_protected_abbreviation_and_numbered_prefix_are_machine_readable(
     ledger_module, tmp_path: Path
 ) -> None:
     epub = write_epub_fixture(
@@ -1223,7 +1223,10 @@ def test_protected_abbreviation_boundary_is_machine_readable(
                     item_id="chapter",
                     href="chapter.xhtml",
                     title="Chapter",
-                    body="<p>Green Tea Inc. expects demand to remain strong.</p>",
+                    body=(
+                        "<p>Green Tea Inc. expects demand to remain strong.</p>"
+                        "<p>1. Follow this instruction.</p>"
+                    ),
                 )
             ]
         ),
@@ -1237,7 +1240,9 @@ def test_protected_abbreviation_boundary_is_machine_readable(
         "expects demand to remain strong.",
     ]
 
+    lumora["blocks"][1]["sentences"] = ["1.", "Follow this instruction."]
     comparison = ledger_module.compare_ledgers(source, calibre, lumora)
 
-    assert comparison["gates"]["protected_sentence_boundary_failures"] == 1
+    assert comparison["gates"]["protected_sentence_boundary_failures"] == 2
     assert comparison["protected_sentence_boundaries"][0]["before"].endswith("Inc.")
+    assert comparison["protected_sentence_boundaries"][1]["before"] == "1."

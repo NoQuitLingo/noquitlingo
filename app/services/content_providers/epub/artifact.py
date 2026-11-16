@@ -77,7 +77,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 43
+EPUB_PARSER_SCHEMA_VERSION = 44
 
 
 def compute_source_sha256(path: str | Path) -> str:

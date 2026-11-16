@@ -144,6 +144,7 @@ const arePropsEqual = (
   if (prev.interactiveWords !== next.interactiveWords) return false;
   if (prev.interactiveLookupScope !== next.interactiveLookupScope) return false;
   if (prev.compactSpacing !== next.compactSpacing) return false;
+  if (prev.inline !== next.inline) return false;
   if (prev.inlineSpans !== next.inlineSpans) return false;
   return true;
 };
@@ -166,6 +167,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   interactiveWords = true,
   interactiveLookupScope = "all",
   compactSpacing = false,
+  inline = false,
   inlineSpans,
 }: SentenceBlockProps) {
   const { t } = useI18n();
@@ -844,14 +846,15 @@ export const SentenceBlock = memo(function SentenceBlock({
 
   if (!text) return null;
 
-  // 句子容器样式
-  const spacingClass = compactSpacing ? "mb-1" : "mb-6";
+  // Paragraph owners supply spacing; sentence interactions stay inline.
+  const Container = inline ? "span" : "p";
+  const spacingClass = inline ? "" : compactSpacing ? "mb-1" : "mb-6";
   const sentenceClass = unclearInfo
     ? `${spacingClass} cursor-pointer hover:bg-opacity-20 break-words [overflow-wrap:anywhere] ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
     : `${spacingClass} break-words [overflow-wrap:anywhere]`;
 
   return (
-    <p
+    <Container
       dir="ltr"
       className={`${sentenceClass} ${reviewSelected ? "rounded bg-action-primary-bg/5" : ""}`}
       title={
@@ -885,7 +888,7 @@ export const SentenceBlock = memo(function SentenceBlock({
           collocationTerms={rendered.collocationTerms}
         />
       ) : null}
-    </p>
+    </Container>
   );
 }, arePropsEqual);
 

@@ -882,6 +882,7 @@ const ReadingVirtualizedRenderer = forwardRef<
             style={getReadingSentenceStyle(node, sentenceOffset)}
           >
             <SentenceBlock
+              inline
               text={sentence}
               sentenceIndex={sentenceIndex}
               reviewSelectable={Boolean(onSentenceSelect)}
@@ -921,7 +922,7 @@ const ReadingVirtualizedRenderer = forwardRef<
           <div
             data-list-kind={node.listKind}
             data-list-level={listLevel}
-            className="mb-1 flex items-start"
+            className={`${node.paragraphContinues ? "mb-0" : "mb-1"} flex items-start`}
             style={{ paddingInlineStart: `${listLevel * 1.5}rem` }}
             onClick={handleClick}
           >
@@ -948,7 +949,7 @@ const ReadingVirtualizedRenderer = forwardRef<
             : "mb-4";
       return (
         <div
-          className={paragraphClassName}
+          className={`${paragraphClassName} ${node.paragraphContinues ? "!mb-0" : ""}`}
           style={sourceStyle}
           onClick={handleClick}
         >

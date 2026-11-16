@@ -1,6 +1,10 @@
 import React, { act } from "react";
 import { Image } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  createReadingWordWise,
+  ReadingWordWiseContext,
+} from "@lumoralingo/shared";
 
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
@@ -52,23 +56,29 @@ describe("NativeParagraphBlock", () => {
     ).toEqual(["sentence-4", "sentence-5"]);
   });
 
-  it("renders sentences in order and reports layout by sentence index", () => {
+  it("keeps paragraph flow with an idle WordWise controller and reports sentence layout", () => {
     const onSentenceLayout = jest.fn();
+    const wordWise = createReadingWordWise(jest.fn());
 
     render(
-      <NativeParagraphBlock
-        node={paragraphNode}
-        showHighlights={true}
-        getCollocations={() => []}
-        onSentenceLayout={onSentenceLayout}
-        onWordPress={jest.fn()}
-      />,
+      <ReadingWordWiseContext.Provider value={wordWise}>
+        <NativeParagraphBlock
+          node={paragraphNode}
+          showHighlights={true}
+          getCollocations={() => []}
+          onSentenceLayout={onSentenceLayout}
+          onWordPress={jest.fn()}
+        />
+      </ReadingWordWiseContext.Provider>,
     );
 
     expect(
       screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID),
     ).toEqual(["sentence-4", "sentence-5"]);
     expect(screen.getByTestId("sentence-4").props.style).toEqual({
+      marginBottom: 0,
+    });
+    expect(screen.getByTestId("sentence-5").props.style).toEqual({
       marginBottom: 18,
     });
 
@@ -77,6 +87,39 @@ describe("NativeParagraphBlock", () => {
     });
 
     expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, 48);
+  });
+
+  it("adds a prose gap only after the final source paragraph chunk", () => {
+    const { rerender } = render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          paragraphChunkIndex: 0,
+          paragraphChunkCount: 2,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("sentence-5").props.style).toEqual({
+      marginBottom: 0,
+    });
+
+    rerender(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          paragraphChunkIndex: 1,
+          paragraphChunkCount: 2,
+          sentenceStartIndex: 6,
+          sentenceEndIndex: 6,
+          sentences: ["The source paragraph ends here."],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("sentence-6").props.style).toEqual({
+      marginBottom: 18,
+    });
   });
 
   it("renders an ordered marker only on the first virtualized chunk", () => {

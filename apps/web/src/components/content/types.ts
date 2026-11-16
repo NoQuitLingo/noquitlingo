@@ -382,7 +382,10 @@ export interface SentenceBlockProps {
   /** Limit lookup interaction to rendered highlights/collocations when requested. */
   interactiveLookupScope?: "all" | "highlighted";
 
-  /** Use tighter vertical rhythm inside list items. */
+  /** Keep learning sentences in their authored paragraph's inline flow. */
+  inline?: boolean;
+
+  /** Use tighter vertical rhythm for standalone list sentence blocks. */
   compactSpacing?: boolean;
 
   /** Inline EPUB semantics relative to this sentence. */

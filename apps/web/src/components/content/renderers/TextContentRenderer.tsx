@@ -339,6 +339,7 @@ function TextContentRendererComponent({
                     style={getReadingSentenceStyle(sourceLayout, sentIdx)}
                   >
                     <SentenceBlock
+                      inline
                       text={sentence}
                       highlightSet={highlightSet}
                       studyWordSet={studyWordSet}

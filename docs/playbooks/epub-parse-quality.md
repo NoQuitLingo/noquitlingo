@@ -210,6 +210,7 @@ dominant-coverage protection.
   concatenate a paragraph's prefix/suffix before a nested address subtree.
   Preserve a preceding empty TOC anchor on the first replacement paragraph run,
   without repeating that boundary on later runs.
+- A literal leading numbered prefix (`1. Read this instruction.`) belongs to the following instruction, not a numeric-only learning sentence. Match its exact block-start boundary; do not protect real numeric endings such as `I chose 1. You chose 2.`. Multi-sentence instructions still retain their later sentence boundaries. The structural reference gate must reject a deliberately detached leading prefix even when all text and emphasis survive.
 - CJK `。！？` sentence terminals may create boundaries without following whitespace. Keep exact span reconstruction and existing English abbreviation protections covered whenever sentence splitting changes.
 - Treat `St.` contextually. Protect saint/place names such as `St. Peter`, but
   allow a street suffix only when a close, capitalized street-name token proves

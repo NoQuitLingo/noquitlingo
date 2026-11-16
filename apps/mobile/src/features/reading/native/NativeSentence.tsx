@@ -73,6 +73,7 @@ interface NativeSentenceProps {
   text: string;
   sentenceIndex: number;
   compactSpacing?: boolean;
+  paragraphContinues?: boolean;
   firstLineIndentEm?: number;
   textAlign?: SourceTextAlign;
   rich?: boolean;
@@ -206,6 +207,7 @@ const cjkNoBreakUnitStyle = {
 };
 
 const sentenceContainerStyle = { marginBottom: 18 };
+const continuingParagraphSentenceContainerStyle = { marginBottom: 0 };
 const hardBreakStyle = { height: 0, width: "100%" as const };
 // This subtree only uses explicit React Native styles. NativeWind otherwise
 // inserts a CssInterop component around every token-level Text/View, doubling
@@ -613,6 +615,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
   compactSpacing = false,
+  paragraphContinues = false,
   firstLineIndentEm,
   textAlign,
   showHighlights = true,
@@ -1721,6 +1724,15 @@ export const NativeSentence = React.memo(function NativeSentence({
     measureReviewTarget();
   };
 
+  // Keep sentence/token geometry owners; only the source paragraph end adds a
+  // prose gap. Actual WordWise hints retain their annotation coordinate space;
+  // the source-owned controller is also present when hints are disabled.
+  const containerStyle = compactSpacing
+    ? compactSentenceContainerStyle
+    : paragraphContinues && wordWiseGap === 0
+      ? continuingParagraphSentenceContainerStyle
+      : sentenceContainerStyle;
+
   if (onSentencePress || onReviewSelect) {
     return (
       <Pressable
@@ -1760,9 +1772,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           } else onSentencePress?.(text, sentenceIndex);
         }}
         style={[
-          compactSpacing
-            ? compactSentenceContainerStyle
-            : sentenceContainerStyle,
+          containerStyle,
           reviewSelected
             ? {
                 backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.05),
@@ -1781,9 +1791,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       {...disableCssInteropProps}
       testID={`sentence-${sentenceIndex}`}
       onLayout={handleContainerLayout}
-      style={
-        compactSpacing ? compactSentenceContainerStyle : sentenceContainerStyle
-      }
+      style={containerStyle}
     >
       {sentenceBody}
     </View>

@@ -68,6 +68,22 @@ forward it through `AudioPlayerUI` and `AudioSegmentBlock` before
 
 ## Source-Aware Reading Typography
 
+Web structured prose renders learning-sentence interactions inline; only the
+paragraph owner supplies paragraph spacing. Bounded virtual chunks retain their
+existing sentence anchors and add no paragraph gap before a continuation chunk
+(the bounded virtual seam can still begin a new line). WordWise sentences with
+presented hints retain a block-local annotation coordinate space and restore
+inline flow when hints disappear; do not position annotations against fragmented
+inline boxes. Standalone sentence/audio cards keep their block presentation. Do
+not flatten native token/WordWise/layout owners to imitate Web inline elements;
+the numbered instruction correction comes from canonical segmentation there.
+Ordinary native prose also omits inter-sentence margins before a source paragraph
+continues, including across virtual chunks. Paragraph ends, compact lists, review
+selection and presented WordWise annotation space retain their existing presentation.
+The WordWise controller exists even with hints disabled; base the native spacing
+exception on actual hint-lane space, not controller presence. Native sentence-owner
+seams can still begin a new line.
+
 EPUB blocks may carry `first_line_indent_em` (finite, 0–4) and `text_align`
 (`start|end|left|right|center|justify`). Missing/null values retain Reader defaults;
 explicit zero is meaningful. The parser consumes simple nonnegative `em` indents

@@ -171,6 +171,7 @@ _INLINE_SEMANTICS = {
     "u": "underline",
 }
 _CLOSING_PUNCTUATION = "\"'’”)]}»」』】）》〕〗〙〛"
+_LEADING_NUMBERED_PREFIX_RE = re.compile(r"\s*\d+\.")
 _NEXT_WORD_RE = re.compile(rf"[{re.escape(_CLOSING_PUNCTUATION)}“‘\s(\[{{]*([\w’'-]+)")
 _SENTENCE_BOUNDARY_RE = re.compile(
     # Match a complete dot run even without a following boundary. Requiring
@@ -376,6 +377,8 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
         return ()
     spans: list[RichSentenceSpan] = []
     start = 0
+    numbered_prefix = _LEADING_NUMBERED_PREFIX_RE.match(text)
+    numbered_prefix_end = numbered_prefix.end() if numbered_prefix else -1
     for match in _SENTENCE_BOUNDARY_RE.finditer(text):
         is_cjk_boundary = match.group("cjk_terminal") is not None
         is_ellipsis = match.group("ellipsis_terminal") is not None
@@ -388,6 +391,11 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
         )
         terminal_end = match.end(terminal_group)
         next_start = match.end()
+        # A leading list label belongs to the following instruction. Check its
+        # exact block offset, not a truncated suffix or every numeric ending:
+        # "I chose 1. You chose 2." must retain its ordinary boundary.
+        if terminal_end == numbered_prefix_end:
+            continue
         if is_ellipsis and next_start == terminal_end and next_start < len(text):
             # "wait...and" is not a whitespace-delimited ASCII boundary.
             continue

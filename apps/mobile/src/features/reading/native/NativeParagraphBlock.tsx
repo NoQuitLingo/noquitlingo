@@ -298,6 +298,11 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         }
         onReviewSelect={onReviewSelect}
         compactSpacing={Boolean(node.listKind)}
+        paragraphContinues={
+          !onReviewSelect &&
+          !node.listKind &&
+          (offset < node.sentences.length - 1 || chunkIndex < chunkCount - 1)
+        }
         firstLineIndentEm={offset === 0 ? node.firstLineIndentEm : undefined}
         textAlign={node.textAlign}
         showHighlights={decorationsFrozen ? false : showHighlights}
