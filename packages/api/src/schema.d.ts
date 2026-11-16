@@ -9231,6 +9231,44 @@ export interface components {
             /** Voice Display Name */
             voice_display_name: string;
         };
+        /** LLMHealth */
+        LLMHealth: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Complete */
+            complete: boolean;
+            /** Requests */
+            requests: number;
+            /** Successes */
+            successes: number;
+            /** Failures */
+            failures: number;
+            /** Blocked */
+            blocked: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Fallback Requests */
+            fallback_requests: number;
+            /** Fallback Successes */
+            fallback_successes: number;
+            primary: components["schemas"]["LLMProviderHealth"];
+            fallback: components["schemas"]["LLMProviderHealth"];
+            /** Latency Buckets */
+            latency_buckets: number[];
+            /** First Token Buckets */
+            first_token_buckets: number[];
+        };
+        /** LLMProviderHealth */
+        LLMProviderHealth: {
+            /** Attempts */
+            attempts: number;
+            /** Failures */
+            failures: number;
+        };
         /** LastSessionResponse */
         LastSessionResponse: {
             /** Source Id */
@@ -10333,6 +10371,7 @@ export interface components {
             release_evidence: components["schemas"]["OperationsReleaseEvidence"];
             login: components["schemas"]["LoginHealth"];
             verification: components["schemas"]["VerificationHealth"];
+            llm: components["schemas"]["LLMHealth"];
         };
         /** OperationsReleaseEvidence */
         OperationsReleaseEvidence: {

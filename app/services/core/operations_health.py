@@ -26,6 +26,9 @@ from app.db.upsert import insert_for_session
 from app.models.core.operations_orm import OperationsBucket, OperationsProducer
 from app.models.core.operations_schemas import (
     MAX_OPERATION_RELEASES,
+    LLM_LATENCY_BOUNDS_MS,
+    LLMHealth,
+    LLMProviderHealth,
     LoginHealth,
     OperationsHealth,
     OperationsReleaseEvidence,
@@ -165,6 +168,9 @@ class OperationsCounters:
         await self._bounded(lambda: self._record(operation, outcome), 0.3)
 
     async def _record(self, operation: Operation, outcome: Outcome) -> None:
+        await self._record_many({(operation, outcome): 1})
+
+    async def _record_many(self, counts) -> None:
         now = int(self.clock())
         pending = object()
         self.pending[pending] = now
@@ -172,11 +178,17 @@ class OperationsCounters:
             async with asyncio.timeout(0.25):
                 async with open_async_session(self.sessions) as db:
                     statement = insert_for_session(db, OperationsBucket).values(
-                        minute=now // 60 * 60,
-                        operation=operation,
-                        outcome=outcome,
-                        release=self.release,
-                        count=1,
+                        [
+                            {
+                                "minute": now // 60 * 60,
+                                "operation": operation,
+                                "outcome": outcome,
+                                "release": self.release,
+                                "count": count,
+                            }
+                            for (operation, outcome), count in counts.items()
+                            if count > 0
+                        ]
                     )
                     await db.execute(
                         statement.on_conflict_do_update(
@@ -186,7 +198,10 @@ class OperationsCounters:
                                 OperationsBucket.outcome,
                                 OperationsBucket.release,
                             ],
-                            set_={"count": OperationsBucket.count + 1},
+                            set_={
+                                "count": OperationsBucket.count
+                                + statement.excluded.count
+                            },
                         )
                     )
                     await db.commit()
@@ -258,6 +273,7 @@ class OperationsCounters:
                         settled_until=min([now, *self.pending.values()]),
                         stopped_at=None,
                         release=self.release,
+                        llm_version=1,
                     )
                     await db.execute(
                         statement.on_conflict_do_update(
@@ -267,6 +283,7 @@ class OperationsCounters:
                                 "last_gap": self.last_gap,
                                 "settled_until": min([now, *self.pending.values()]),
                                 "stopped_at": None,
+                                "llm_version": 1,
                             },
                         )
                     )
@@ -360,6 +377,7 @@ class OperationsCounters:
                             OperationsProducer.last_gap,
                             OperationsProducer.settled_until,
                             OperationsProducer.release,
+                            OperationsProducer.llm_version,
                         ).where(
                             OperationsProducer.stopped_at.is_(None),
                             OperationsProducer.last_seen >= now - 60,
@@ -393,6 +411,9 @@ class OperationsCounters:
                         .where(
                             OperationsBucket.minute >= start,
                             OperationsBucket.minute < end,
+                            OperationsBucket.operation.in_(
+                                ("login", "verification_send", "verification_confirm")
+                            ),
                         )
                         .group_by(
                             OperationsBucket.operation,
@@ -466,6 +487,11 @@ class OperationsCounters:
             active_producers=len(producers),
             release=self.release,
             environment=self.environment,
+            llm=summarize_llm(
+                counts,
+                complete=coverage == "complete"
+                and all(row.llm_version == 1 for row in producers),
+            ),
             release_evidence=OperationsReleaseEvidence(
                 complete=(
                     coverage == "complete"
@@ -488,6 +514,78 @@ class OperationsCounters:
         )
 
 
+def summarize_llm(values, *, complete: bool) -> LLMHealth:
+    def count(operation, outcome):
+        return values.get((operation, outcome), 0)
+
+    def provider(role):
+        failures = count(f"llm_{role}", "failure")
+        return LLMProviderHealth(
+            attempts=count(f"llm_{role}", "success") + failures,
+            failures=failures,
+        )
+
+    successes = count("llm_final", "success")
+    failures = count("llm_final", "failure")
+    return LLMHealth(
+        complete=complete,
+        requests=successes + failures,
+        successes=successes,
+        failures=failures,
+        blocked=count("llm_final", "blocked"),
+        cancelled=count("llm_final", "cancelled"),
+        fallback_requests=count("llm_route", "success") + count("llm_route", "failure"),
+        fallback_successes=count("llm_route", "success"),
+        primary=provider("primary"),
+        fallback=provider("fallback"),
+        latency_buckets=[count("llm_latency", f"b{index}") for index in range(8)],
+        first_token_buckets=[
+            count("llm_first_token", f"b{index}") for index in range(8)
+        ],
+    )
+
+
+async def record_llm(
+    attempts,
+    *,
+    outcome: str,
+    fallback_used: bool,
+    duration_ms: int,
+    first_token_ms: int | None,
+) -> None:
+    """One atomic set of facts per completed generation, never prompts/identity.
+
+    Attribute attempts and the final outcome to the completion minute, so a
+    recovered primary failure cannot inflate the final-request denominator.
+    """
+    collector = _current
+    if collector is None or collector.closed or not enabled(collector.config):
+        return
+    synthetic = _synthetic_request.get()
+    if not synthetic:
+        from app.services.usage.runtime import current_scope
+
+        scope = current_scope.get()
+        try:
+            user_id = int(scope.account_key) if scope and scope.account_key else None
+        except ValueError:
+            user_id = None
+        synthetic = collector.synthetic(user_id=user_id)
+    if synthetic:
+        return
+    counts = dict(attempts)
+    counts[("llm_final", outcome)] = 1
+    if outcome in {"success", "failure"} and fallback_used:
+        counts[("llm_route", outcome)] = 1
+    if outcome == "success":
+        bucket = sum(duration_ms > bound for bound in LLM_LATENCY_BOUNDS_MS)
+        counts[("llm_latency", f"b{bucket}")] = 1
+        if first_token_ms is not None:
+            bucket = sum(first_token_ms > bound for bound in LLM_LATENCY_BOUNDS_MS)
+            counts[("llm_first_token", f"b{bucket}")] = 1
+    await collector._bounded(lambda: collector._record_many(counts), 0.3)
+
+
 def current() -> OperationsCounters | None:
     return _current
 
@@ -499,7 +597,7 @@ def bind_login_identity(email: str) -> None:
 
 def bind_verified_identity(user_id: int) -> None:
     # Called only after JWT signature/type validation, before the account query.
-    if _current is not None and _http_observation.get() is not None:
+    if _current is not None:
         _synthetic_request.set(_current.synthetic(user_id=user_id))
 
 
@@ -548,13 +646,17 @@ class OperationsAuthMiddleware:
     async def __call__(self, scope, receive, send):
         collector = _current
         operation = self._operations.get(scope.get("path", ""))
-        if (
-            scope["type"] != "http"
-            or scope.get("method") != "POST"
-            or operation is None
-            or collector is None
-        ):
+        if scope["type"] != "http" or collector is None:
             await self.app(scope, receive, send)
+            return
+        if scope.get("method") != "POST" or operation is None:
+            # JWT binding also identifies dedicated LLM synthetics. Give every
+            # HTTP request its own marker and retire it even on cancellation.
+            marker = _synthetic_request.set(False)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _synthetic_request.reset(marker)
             return
         observation = Observation()
         marker = _synthetic_request.set(False)

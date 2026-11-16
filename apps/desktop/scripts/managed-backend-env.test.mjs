@@ -90,8 +90,17 @@ assert.equal(
   "sqlite+aiosqlite:///C:/Users/Ada/AppData/Roaming/LumoraLingo/local/lumoralingo.sqlite",
 );
 
+const inheritedLlmEnv = {
+  LLM_PRIMARY_BASE_URL: "https://primary.invalid/v1",
+  LLM_PRIMARY_API_KEY: "private-primary",
+  LLM_PRIMARY_MODEL: "primary-model",
+  LLM_FALLBACK_BASE_URL: "https://backup.invalid/v1",
+  LLM_FALLBACK_API_KEY: "private-backup",
+  LLM_FALLBACK_MODEL: "backup-model",
+  LLM_FALLBACK_EXTRA_BODY: '{"provider_option":true}',
+};
 const localOnlyEnv = buildManagedBackendContentEnv(
-  { DATABASE_URL: "postgresql+asyncpg://localhost/cloud" },
+  { DATABASE_URL: "postgresql+asyncpg://localhost/cloud", ...inheritedLlmEnv },
   root,
   "",
   {
@@ -115,6 +124,13 @@ assert.equal(localOnlyEnv.MINIMAX_API_KEY, "");
 assert.equal(localOnlyEnv.DASHSCOPE_API_KEY, "");
 assert.equal(localOnlyEnv.ZHIPU_API_KEY, "");
 assert.equal(localOnlyEnv.ENABLE_IMAGE_GENERATION, "false");
+for (const role of ["PRIMARY", "FALLBACK"]) {
+  for (const field of ["BASE_URL", "API_KEY", "MODEL"]) {
+    assert.equal(localOnlyEnv[`LLM_${role}_${field}`], "");
+  }
+  assert.equal(localOnlyEnv[`LLM_${role}_EXTRA_BODY`], "{}");
+}
+assert.equal(inheritedLlmEnv.LLM_PRIMARY_API_KEY, "private-primary");
 
 const cloudEnv = buildManagedBackendContentEnv(
   { DATABASE_URL: "postgresql+asyncpg://localhost/cloud" },
@@ -128,7 +144,7 @@ const cloudEnv = buildManagedBackendContentEnv(
 assert.equal(cloudEnv.DATABASE_URL, "postgresql+asyncpg://localhost/cloud");
 assert.equal(cloudEnv.LUMORALINGO_LOCAL_DATABASE_PATH, undefined);
 
-const providerEnv = buildManagedBackendContentEnv({}, root, "", {
+const providerEnv = buildManagedBackendContentEnv(inheritedLlmEnv, root, "", {
   desktopRuntimeMode: "local-only",
   localDatabasePath,
   providerSettings: {
@@ -163,6 +179,8 @@ const providerEnv = buildManagedBackendContentEnv({}, root, "", {
   },
 });
 assert.equal(providerEnv.LLM_PROVIDER, "deepseek");
+assert.equal(providerEnv.LLM_PRIMARY_BASE_URL, "");
+assert.equal(providerEnv.LLM_FALLBACK_API_KEY, "");
 assert.equal(providerEnv.DEEPSEEK_BASE_URL, "http://127.0.0.1:11434/v1");
 assert.equal(providerEnv.SPEECH_SYNTHESIS_PROVIDER, undefined);
 assert.equal(providerEnv.CONTENT_OCR_PROVIDER, "local");

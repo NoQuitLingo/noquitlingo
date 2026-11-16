@@ -24,18 +24,24 @@ def funded_workflow(name):
                 return await function(*args, **kwargs)
             from app.services.core.llm import llm_service
 
-            profile, limits = runtime.profile(
-                "text_ai",
-                provider=llm_service.provider,
-                endpoint=llm_service.base_url,
-                protocol="chat_completions",
-                model=llm_service.model_name,
-            )
+            # Fund every configured routing lane before the first submission.
+            # Reserves are deliberately conservative: an unavailable primary may
+            # still be charged, so its hold cannot fund the alternate provider.
+            profiles = []
+            for endpoint in llm_service.routing_endpoints():
+                profile, limits = runtime.profile(
+                    "text_ai",
+                    provider=endpoint.provider,
+                    endpoint=endpoint.base_url,
+                    protocol="chat_completions",
+                    model=endpoint.model,
+                )
+                profiles.append(profile)
             work = limits.workflows.get(name)
             if (
                 work is None
                 or not limits.max_attempts_per_operation
-                or work.max_attempts > limits.max_attempts_per_operation
+                or work.max_attempts * len(profiles) > limits.max_attempts_per_operation
             ):
                 raise usage_error("temporarily_unavailable", feature="text_ai")
             context = await runtime.context("text_ai")
@@ -44,25 +50,28 @@ def funded_workflow(name):
             scope.preflight["text_ai"] = pool
             token = current_workflow.set(name)
             try:
-                rates = {m.name: Fraction(m.rate) / m.per_units for m in profile.meters}
-                meter = max(
-                    ("uncached_input_tokens", "cached_input_tokens"), key=rates.get
-                )
-                bound = {
-                    "uncached_input_tokens": 0,
-                    "cached_input_tokens": 0,
-                    "output_tokens": work.max_output_units,
-                }
-                bound[meter] = work.max_input_units
-                for index in range(work.max_attempts):
-                    attempt = await runtime.service.reserve(
-                        context.operation_id,
-                        attempt_key=f"workflow:{name}:{index}",
-                        profile_id=profile.id,
-                        quantities=bound,
-                        defer_capacity=True,
+                for lane, profile in enumerate(profiles):
+                    rates = {
+                        m.name: Fraction(m.rate) / m.per_units for m in profile.meters
+                    }
+                    meter = max(
+                        ("uncached_input_tokens", "cached_input_tokens"), key=rates.get
                     )
-                    pool.append(PreflightAttempt(profile.id, bound, attempt))
+                    bound = {
+                        "uncached_input_tokens": 0,
+                        "cached_input_tokens": 0,
+                        "output_tokens": work.max_output_units,
+                    }
+                    bound[meter] = work.max_input_units
+                    for index in range(work.max_attempts):
+                        attempt = await runtime.service.reserve(
+                            context.operation_id,
+                            attempt_key=f"workflow:{name}:{lane}:{index}",
+                            profile_id=profile.id,
+                            quantities=bound,
+                            defer_capacity=True,
+                        )
+                        pool.append(PreflightAttempt(profile.id, bound, attempt))
                 return await function(*args, **kwargs)
             finally:
                 for held in pool:

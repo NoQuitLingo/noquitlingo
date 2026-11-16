@@ -726,6 +726,27 @@ def test_default_collocation_prompt_encodes_calibrated_selection_before_target()
 
 
 @pytest.mark.asyncio
+async def test_stream_simplification_close_retires_its_upstream():
+    service = ss_mod.SentenceStudyService()
+    upstream = _AsyncStream([_chunk("partial"), _chunk("remaining")])
+    upstream.aclose = AsyncMock()
+    service.llm = SimpleNamespace(
+        model_name="m", create_primary_chat_completion=AsyncMock(return_value=upstream)
+    )
+    stream = service.stream_simplification(
+        "A test sentence",
+        "normal",
+        "reading",
+        1,
+        LEARNING_LANGUAGE,
+        EXPLANATION_LOCALE,
+    )
+    assert json.loads(await anext(stream))["content"] == "partial"
+    await stream.aclose()
+    upstream.aclose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_stream_simplification_cached_and_error_paths(monkeypatch):
     service = ss_mod.SentenceStudyService()
 

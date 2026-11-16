@@ -231,15 +231,15 @@ class UsageRuntime:
                     raise usage_error(
                         "temporarily_unavailable", feature=context.feature
                     )
-                attempt = pool[0]
-                if attempt.profile_id != profile.id or any(
-                    quantities[k] > attempt.price_bound[k] for k in quantities
-                ):
-                    raise usage_error(
-                        "temporarily_unavailable", feature=context.feature
-                    )
-                pool.pop(0)
-                return attempt.attempt
+                # A funded workflow may interleave primary and fallback calls;
+                # never consume or rebind another provider's immutable hold.
+                for index, attempt in enumerate(pool):
+                    if attempt.profile_id == profile.id and all(
+                        quantities[k] <= attempt.price_bound[k] for k in quantities
+                    ):
+                        pool.pop(index)
+                        return attempt.attempt
+                raise usage_error("temporarily_unavailable", feature=context.feature)
             count = scope.attempt_counts.get(context.feature, 0) + 1
             limits = self.service.configuration.policy.features[context.feature]
             if (

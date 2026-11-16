@@ -1,6 +1,6 @@
 """Low-cardinality fleet counters, never per-account activity records."""
 
-from sqlalchemy import BigInteger, CheckConstraint, Index, String
+from sqlalchemy import BigInteger, CheckConstraint, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -32,3 +32,8 @@ class OperationsProducer(Base):
     settled_until: Mapped[int] = mapped_column(BigInteger, nullable=False)
     stopped_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     release: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Old producers retain zero after the additive migration. Their presence
+    # prevents an exporter from claiming fleet-wide LLM instrumentation.
+    llm_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )

@@ -2,16 +2,25 @@ import json
 import logging
 
 import pytest
+from pydantic import SecretStr
 from unittest.mock import MagicMock, AsyncMock, patch
-from app.services.core.llm import LLMService
+from app.services.core.llm import LLMService, settings
 
 # Since LLMService is a singleton instantiated at import time,
 # we can test the class directly or patch the instance.
 
 
 @pytest.fixture(autouse=True)
-def _stub_provider_client_constructors():
-    """Keep LLM unit tests independent from local provider credentials."""
+def _stub_provider_client_constructors(monkeypatch):
+    """Keep legacy-provider cases independent from explicit local endpoints."""
+    for role in ("PRIMARY", "FALLBACK"):
+        monkeypatch.setattr(settings, f"LLM_{role}_BASE_URL", "")
+        monkeypatch.setattr(settings, f"LLM_{role}_API_KEY", SecretStr(""))
+        monkeypatch.setattr(settings, f"LLM_{role}_MODEL", "")
+        monkeypatch.setattr(settings, f"LLM_{role}_PROVIDER", "openai")
+        monkeypatch.setattr(settings, f"LLM_{role}_EXTRA_BODY", {})
+    monkeypatch.setattr(settings, "LLM_ATTEMPT_TIMEOUT_SECONDS", 60.0)
+    monkeypatch.setattr(settings, "LLM_TOTAL_TIMEOUT_SECONDS", 120.0)
     with (
         patch("app.services.core.llm.AsyncOpenAI"),
         patch("app.services.core.llm.genai.Client"),
@@ -514,7 +523,10 @@ async def test_primary_fallback_logs_each_actual_request(caplog):
     mock_client = AsyncMock()
     response = MagicMock()
     response.choices = [MagicMock(message=MagicMock(content="ok"))]
-    mock_client.chat.completions.create.side_effect = [TypeError(), response]
+    mock_client.chat.completions.create.side_effect = [
+        TypeError("got an unexpected keyword argument 'response_format'"),
+        response,
+    ]
     service.async_client = mock_client
 
     with caplog.at_level(logging.INFO):

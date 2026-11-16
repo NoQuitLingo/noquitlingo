@@ -17,6 +17,10 @@ from sqlalchemy import delete, select, text
 from app.api.routers.core import auth as auth_routes
 from app.api.routers.core import operations as health_routes
 from app.db.operations_schema import upgrade_operations
+from app.db.llm_operations_schema import (
+    upgrade_llm_operations,
+    downgrade_llm_operations,
+)
 from app.models.core.operations_orm import OperationsBucket, OperationsProducer
 from app.services.core import operations_health as operations
 from tests.helpers.library_runtime import library_database  # noqa: F401
@@ -50,12 +54,16 @@ async def fleet(library_database, monkeypatch):
     engine, sessions = library_database
     async with engine.begin() as connection:
         await connection.run_sync(upgrade_operations)
+        await connection.run_sync(upgrade_llm_operations)
     if engine.dialect.name == "sqlite":
         # These are portable SQL semantics tests, not SQLite startup benchmarks.
         # Its synchronous connect hooks can exceed the hosted exporter budget;
         # initialize both concurrent writers without changing any runtime limit.
         async with engine.connect() as first, engine.connect() as second:
-            await first.execute(text("SELECT 1"))
+            # Warm ORM metadata as well as native connection hooks. Lazy
+            # global mapper setup is not part of this steady-state SQL test
+            # and can otherwise consume the first heartbeat's caller budget.
+            await first.execute(select(OperationsProducer).limit(1))
             # SQLite begins IMMEDIATE even for SELECT: release its writer lock
             # before checking the other still-checked-out connection.
             await first.rollback()
@@ -116,6 +124,135 @@ async def test_shared_counts_are_atomic_and_exclude_expected_and_synthetic_traff
         ("login", "unexpected", 1),
         ("verification_send", "success", 1),
     ]
+
+
+async def test_llm_final_outcomes_attempts_histograms_and_old_producer_coverage(fleet):
+    from app.services.core.llm_routing import ChatEndpoint, LLMRouter
+    from app.services.core.observability import ApplicationError
+
+    _, sessions, now, _, collector = fleet
+    await collector.heartbeat()
+    router = LLMRouter(attempt_timeout=1, total_timeout=2)
+    endpoints = [
+        ChatEndpoint("primary", "fake", "https://first.invalid/v1", "model-a", None),
+        ChatEndpoint("fallback", "fake", "https://second.invalid/v1", "model-b", None),
+    ]
+    good = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(content="PRIVATE-CONTENT", tool_calls=None),
+                finish_reason="stop",
+            )
+        ]
+    )
+
+    async def recovered(endpoint):
+        if endpoint.role == "primary":
+            raise TimeoutError("PRIVATE-ERROR")
+        return good
+
+    await router.complete(endpoints, recovered, stream=False)
+
+    async def down(_endpoint):
+        raise TimeoutError()
+
+    with pytest.raises(TimeoutError):
+        await router.complete(endpoints, down, stream=False)
+
+    async def denied(_endpoint):
+        raise ApplicationError(
+            code="usage.quota_exhausted", status_code=429, safe_message="Quota"
+        )
+
+    with pytest.raises(ApplicationError):
+        await router.complete(endpoints, denied, stream=False)
+
+    async def cancelled(_endpoint):
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        await router.complete(endpoints, cancelled, stream=False)
+
+    class Stream:
+        async def __aiter__(self):
+            yield SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        delta=SimpleNamespace(content="PRIVATE-CONTENT"),
+                        finish_reason=None,
+                    )
+                ]
+            )
+            yield SimpleNamespace(
+                choices=[SimpleNamespace(delta=None, finish_reason="stop")]
+            )
+
+        async def close(self):
+            pass
+
+    async def streaming(_endpoint):
+        return Stream()
+
+    stream = await router.complete(endpoints, streaming, stream=True)
+    assert len([chunk async for chunk in stream]) == 2
+    marker = operations._synthetic_request.set(True)
+    try:
+
+        async def synthetic(_endpoint):
+            return good
+
+        await router.complete(endpoints, synthetic, stream=False)
+    finally:
+        operations._synthetic_request.reset(marker)
+    await advance(now, 360, collector)
+    snapshot = await collector.snapshot()
+    metrics = snapshot.llm
+    assert metrics.complete
+    assert (metrics.requests, metrics.successes, metrics.failures) == (3, 2, 1)
+    assert (metrics.blocked, metrics.cancelled) == (1, 1)
+    assert (metrics.fallback_requests, metrics.fallback_successes) == (2, 1)
+    assert (metrics.primary.attempts, metrics.primary.failures) == (3, 2)
+    assert (metrics.fallback.attempts, metrics.fallback.failures) == (2, 1)
+    assert sum(metrics.latency_buckets) == 2
+    assert sum(metrics.first_token_buckets) == 1
+    assert snapshot.release_evidence.complete
+    assert "PRIVATE-" not in snapshot.model_dump_json()
+    async with sessions() as db:
+        await db.execute(text("UPDATE operations_producers SET llm_version=0"))
+        await db.commit()
+    mixed = await collector.snapshot()
+    assert mixed.complete and not mixed.llm.complete
+
+
+async def test_llm_synthetic_identity_is_request_scoped_outside_auth_routes(fleet):
+    _, _, now, _, collector = fleet
+    await collector.heartbeat()
+    app = FastAPI()
+    app.add_middleware(operations.OperationsAuthMiddleware)
+
+    @app.post("/test-generation/{user_id}")
+    async def generate(user_id: int):
+        operations.bind_verified_identity(user_id)
+        await operations.record_llm(
+            {("llm_primary", "success"): 1},
+            outcome="success",
+            fallback_used=False,
+            duration_ms=1000,
+            first_token_ms=250,
+        )
+        return {"ok": True}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        assert (await client.post("/test-generation/99")).status_code == 200
+        assert (await client.post("/test-generation/1")).status_code == 200
+    assert not operations._synthetic_request.get()
+    await advance(now, 360, collector)
+    metrics = (await collector.snapshot()).llm
+    assert metrics.requests == metrics.successes == 1
+    assert metrics.latency_buckets == [0, 1, 0, 0, 0, 0, 0, 0]
+    assert metrics.first_token_buckets == [1, 0, 0, 0, 0, 0, 0, 0]
 
 
 async def test_release_evidence_describes_counted_population_not_responding_process(
@@ -488,6 +625,9 @@ async def test_additive_schema_is_repeatable_without_changing_retained_data(flee
         )
         await connection.run_sync(upgrade_operations)
         await connection.run_sync(upgrade_operations)
+        await connection.run_sync(downgrade_llm_operations)
+        await connection.run_sync(upgrade_llm_operations)
+        await connection.run_sync(upgrade_llm_operations)
         assert (
             await connection.scalar(
                 text("SELECT value FROM retained_fixture WHERE id=1")

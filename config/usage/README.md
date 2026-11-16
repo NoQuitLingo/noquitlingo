@@ -54,7 +54,13 @@ provider. Larger multi-call workflows use named `workflows` bounds. For example,
 `library_collections` needs explicitly selected `max_input_units`,
 `max_output_units`, and `max_attempts` sufficient for taxonomy, both assignment
 passes, repairs and empty-content retries. The workflow reserves this whole
-bounded envelope first and cancels unused child reservations. No sample values
+bounded envelope first and cancels unused child reservations. With LLM fallback,
+it conservatively funds `workflows.<name>.max_attempts` slots for **each**
+configured endpoint before submitting anything. `max_attempts_per_operation`
+must cover their sum (twice the workflow bound for two endpoints), and budgets
+must cover both sets of holds. Each lane consumes only its exact approved
+profile; uncertain primary liability is never transferred to a backup. Unused
+slots are canceled on workflow completion. No sample values
 in documentation grant an allowance. Clients send one `Idempotency-Key` per
 intentional action and retain it across transport retries; replay returns the
 existing operation status without repeating upstream work.
