@@ -1,7 +1,7 @@
 """Attest LLM instrumentation without rewriting retained service counters.
 
 Revision ID: c862e9a3bd15
-Revises: b641c8f2a903
+Revises: c752d9e3ba14
 """
 
 from alembic import op
@@ -11,7 +11,7 @@ from app.db.llm_operations_schema import (
 )
 
 revision = "c862e9a3bd15"
-down_revision = "b641c8f2a903"
+down_revision = "c752d9e3ba14"
 branch_labels = None
 depends_on = None
 
