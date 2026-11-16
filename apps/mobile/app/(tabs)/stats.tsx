@@ -26,7 +26,7 @@ import {
   Clock,
   Download,
   FileText,
-  Target,
+  CalendarDays,
 } from "lucide-react-native";
 import {
   memo,
@@ -127,14 +127,14 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
   minutes,
   words,
   articles,
-  clearRate,
+  activeDays,
   entrance: metricEntrance,
 }: {
   active: boolean;
   minutes: number | null;
   words: number | null;
   articles: number | null;
-  clearRate: number | null;
+  activeDays: number | null;
   entrance: ReturnType<typeof useStatsWidgetVisibility>;
 }) {
   const { t } = useI18n();
@@ -228,7 +228,7 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
           className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
           style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
         >
-          <Target
+          <CalendarDays
             size={16}
             color={colors.text.primary}
             className="opacity-80"
@@ -236,15 +236,15 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
           <View className="min-w-0 flex-1">
             <StatsMetricValue
               active={active}
-              kind="rate"
-              value={clearRate}
+              kind="count"
+              value={activeDays}
               entrance={metricEntrance}
             />
             <Text
               numberOfLines={1}
               className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
             >
-              {t("learning:performance.kpis.clearRate")}
+              {t("learning:performance.kpis.activeDays")}
             </Text>
           </View>
         </View>
@@ -463,11 +463,9 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   const days = getPerformanceWindowDays(granularity);
   const {
     stats,
-    profile,
+    activeDays,
     isLoading,
-    isProfileLoading,
     error: statsError,
-    profileError,
     refetch,
     revalidate,
   } = usePerformanceStats(days, granularity, runtime);
@@ -483,18 +481,14 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
       ]),
     [refetchDetail, refetchYear],
   );
-  const hasData = Boolean(
-    stats || profile || detailQuery.data || yearQuery.data,
-  );
+  const hasData = Boolean(stats || detailQuery.data || yearQuery.data);
   const metricEntrance = useStatsWidgetVisibility({
-    ready: Boolean(stats || profile),
+    ready: Boolean(stats),
     active: revealActive,
     viewportRef: scroll.ref,
     scrollPosition: scrollContinuity.position,
   });
-  const missingSummary = Boolean(
-    (statsError && !stats) || (profileError && !profile),
-  );
+  const missingSummary = Boolean(statsError && !stats);
   const missingDetails = Boolean(
     (detailQuery.error && !detailQuery.data) ||
     (yearQuery.error && !yearQuery.data),
@@ -543,12 +537,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   // account switch. Missing values stay unknown; never borrow another scope.
   const isInitialLoading =
     !hasData &&
-    Boolean(
-      isLoading ||
-      isProfileLoading ||
-      detailQuery.isLoading ||
-      yearQuery.isLoading,
-    );
+    Boolean(isLoading || detailQuery.isLoading || yearQuery.isLoading);
 
   const study_time = stats?.study_time;
   const reading_stats = stats?.reading_stats;
@@ -716,7 +705,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
               minutes={study_time?.total_minutes ?? null}
               words={reading_stats?.total_words ?? null}
               articles={reading_stats?.articles_count ?? null}
-              clearRate={profile?.clear_rate ?? null}
+              activeDays={activeDays}
               entrance={metricEntrance}
             />
 
@@ -904,7 +893,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
       refresh,
       study_time,
       reading_stats,
-      profile,
+      activeDays,
       chartRefs,
       handleExportLearningTrends,
       exportingTrends,

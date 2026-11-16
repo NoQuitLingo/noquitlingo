@@ -2,15 +2,12 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
-import { performanceProfileResource } from "../clientCache/resources/statistics";
 import {
   statisticsLocalResource,
   StatisticsSnapshotExpiredError,
-  STATISTICS_FOCUS_REFRESH_MS,
 } from "../localData/features/statistics";
 import { ApiError } from "@lumoralingo/api";
 import { getLocalDataRuntime } from "../localData/runtime";
-import { snapshotLocalResource } from "../localData/snapshot";
 import { useLocalDataResource } from "./useLocalDataResource";
 import { CacheReadError } from "../clientCache/errors";
 import { LocalDataError, type LocalResource } from "../localData/contracts";
@@ -122,30 +119,6 @@ function useStatistics(
   );
 }
 
-function statisticsProfileLocalResource(request: NavigationRequest) {
-  const source = snapshotLocalResource(
-    "statistics",
-    performanceProfileResource(request),
-  );
-  return {
-    ...source,
-    refreshMs: 0,
-    async synchronize(context) {
-      const saved = await context.checkpoint(source.id);
-      const age = Date.now() - (saved?.synchronizedAt ?? 0);
-      if (
-        !context.refreshRequested &&
-        saved?.coverage === "complete" &&
-        age >= 0 &&
-        age < STATISTICS_FOCUS_REFRESH_MS &&
-        (await source.read(context)).complete
-      )
-        return;
-      await source.synchronize(context);
-    },
-  } satisfies typeof source;
-}
-
 /** Restore the initial screen's exact Query identities from durable records.
  * This has no transport/preparation side effects and no screen rendering. The
  * observers keep activity, publication and denial changes current while idle. */
@@ -154,10 +127,6 @@ export function usePerformanceStatsWarmup(runtime: PerformanceReadRuntime) {
   if (!local) throw new Error("Local data unavailable");
   const selected = useStatisticsResource(30, "day", runtime);
   const annual = useStatisticsResource(365, "day", runtime);
-  const profile = useMemo(
-    () => statisticsProfileLocalResource(runtime.request),
-    [runtime.request],
-  );
   const options = {
     runtime: local,
     queryClient: runtime.queryClient,
@@ -165,7 +134,6 @@ export function usePerformanceStatsWarmup(runtime: PerformanceReadRuntime) {
   };
   useLocalDataResource({ ...options, resource: selected });
   useLocalDataResource({ ...options, resource: annual });
-  useLocalDataResource({ ...options, resource: profile });
 }
 
 export function usePerformanceStats(
@@ -174,72 +142,33 @@ export function usePerformanceStats(
   runtime: PerformanceReadRuntime,
 ) {
   const model = useStatistics(days, granularity, runtime);
-  const profileResource = useMemo(
-    () => statisticsProfileLocalResource(runtime.request),
-    [runtime.request],
-  );
-  const profile = useLocalResourceModel(
-    runtime.cache,
-    profileResource,
-    true,
-    runtime.queryClient,
-  );
-  const profileQuery = {
-    data: profile.data.value,
-    error: profile.data.error,
-    isLoading: profile.data.isLoading,
-    isFetching: profile.data.isRefreshing,
-  };
   const refetchStats = model.actions.refresh,
-    refetchProfile = profile.actions.refresh,
-    revalidateStats = model.actions.revalidate,
-    revalidateProfile = profile.actions.revalidate;
-  const refreshOwners = useRef({
-    refetchStats,
-    refetchProfile,
-    revalidateStats,
-    revalidateProfile,
-  });
+    revalidateStats = model.actions.revalidate;
+  const refreshOwners = useRef({ refetchStats, revalidateStats });
   useLayoutEffect(() => {
-    refreshOwners.current = {
-      refetchStats,
-      refetchProfile,
-      revalidateStats,
-      revalidateProfile,
-    };
-  }, [refetchStats, refetchProfile, revalidateStats, revalidateProfile]);
+    refreshOwners.current = { refetchStats, revalidateStats };
+  }, [refetchStats, revalidateStats]);
   // Focus subscriptions remain stable across window changes, while actions
   // call only the latest committed window (never values from a suspended render).
   const refetch = useCallback(
-    () =>
-      Promise.all([
-        refreshOwners.current.refetchStats(),
-        refreshOwners.current.refetchProfile(),
-      ]),
+    () => Promise.all([refreshOwners.current.refetchStats()]),
     [],
   );
   const revalidate = useCallback(
-    () =>
-      Promise.all([
-        refreshOwners.current.revalidateStats(),
-        refreshOwners.current.revalidateProfile(),
-      ]),
+    () => Promise.all([refreshOwners.current.revalidateStats()]),
     [],
   );
   return {
     stats: model.data.value?.totals,
-    profile: profileQuery.data ?? null,
+    activeDays: model.data.value?.activeDays ?? null,
     asOf: model.data.value?.asOf,
     coverage: model.data.coverage,
     isLoading: model.data.isLoading,
-    isProfileLoading: profileQuery.isLoading,
-    isRefreshing: model.data.isRefreshing || profileQuery.isFetching,
+    isRefreshing: model.data.isRefreshing,
     error: model.data.error,
-    profileError: profileQuery.error,
     showingSavedData: Boolean(
-      (model.data.value &&
-        (model.data.error || model.data.coverage !== "complete")) ||
-      (profileQuery.data && profileQuery.error),
+      model.data.value &&
+      (model.data.error || model.data.coverage !== "complete"),
     ),
     refetch,
     revalidate,

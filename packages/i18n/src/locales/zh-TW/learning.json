@@ -214,7 +214,7 @@
       "totalTime": "學習總時長",
       "wordsRead": "閱讀詞數",
       "articles": "文章數",
-      "clearRate": "理解率"
+      "activeDays": "學習天數"
     },
     "sections": {
       "trends": "學習趨勢",

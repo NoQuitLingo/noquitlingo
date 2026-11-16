@@ -6,7 +6,7 @@ import {
   BookOpen,
   FileText,
   AlertTriangle,
-  Target,
+  CalendarDays,
   Download,
 } from "lucide-react";
 import {
@@ -84,7 +84,7 @@ export function PerformanceRefreshNotice({
 
 /**
  * Unified Learning Analytics Dashboard
- * Combines: Study Time, Reading Stats, and Sentence Study Profile
+ * Combines: Study Time, Reading Stats, and Active Days
  */
 const PerformanceReport = () => {
   const { formatter, t, locale } = useI18n();
@@ -107,32 +107,25 @@ const PerformanceReport = () => {
   const { scrollRef, contentRef, capture } = useStatsScrollContinuity(scopeKey);
   const {
     stats: data,
-    profile,
+    activeDays,
     isLoading,
-    isProfileLoading,
     error,
-    profileError,
     refetch,
   } = usePerformanceStats(days, granularity, runtime);
   const detailQuery = useStudyTimeDetail(days, granularity, runtime);
   const yearQuery = useStudyTimeDetail(365, "day", runtime);
   const studyTimeDetail = detailQuery.data;
   const contributionDaily = yearQuery.data?.daily ?? [];
-  const hasData = Boolean(data || profile || studyTimeDetail || yearQuery.data);
+  const hasData = Boolean(data || studyTimeDetail || yearQuery.data);
   const loading =
-    !hasData &&
-    (isLoading ||
-      isProfileLoading ||
-      detailQuery.isLoading ||
-      yearQuery.isLoading);
+    !hasData && (isLoading || detailQuery.isLoading || yearQuery.isLoading);
   const {
     ref: kpiRef,
     entered,
     reducedMotion,
-  } = useStatsEntrance(visitKey, Boolean(data || profile));
+  } = useStatsEntrance(visitKey, Boolean(data));
   const metricMotion = { visitKey, entered, reducedMotion };
-  const loadError =
-    error || profileError || detailQuery.error || yearQuery.error;
+  const loadError = error || detailQuery.error || yearQuery.error;
   const refresh = () =>
     Promise.all([
       refetch(),
@@ -196,8 +189,7 @@ const PerformanceReport = () => {
             studyMinutes: study_time?.total_minutes,
             totalWords: reading_stats?.total_words,
             articles: reading_stats?.articles_count,
-            sentencesStudied: profile?.total_sentences_studied,
-            clearRate: profile?.clear_rate,
+            activeDays,
           }
         : undefined,
     },
@@ -385,12 +377,12 @@ const PerformanceReport = () => {
                   </div>
                 </div>
 
-                {/* Clear Rate Card */}
+                {/* Active Days Card */}
                 <div
                   data-testid="stats-kpi-card"
                   className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6"
                 >
-                  <Target
+                  <CalendarDays
                     className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
@@ -398,17 +390,14 @@ const PerformanceReport = () => {
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
                       <StatsMetricValue
                         {...metricMotion}
-                        value={profile?.clear_rate ?? null}
+                        value={activeDays}
                         format={(value) =>
-                          formatter.formatNumber(value, {
-                            style: "percent",
-                            maximumFractionDigits: 0,
-                          })
+                          formatter.formatNumber(Math.round(value))
                         }
                       />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                      {t("learning:performance.kpis.clearRate")}
+                      {t("learning:performance.kpis.activeDays")}
                     </div>
                   </div>
                 </div>

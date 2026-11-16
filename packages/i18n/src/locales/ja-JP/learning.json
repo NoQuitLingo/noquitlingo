@@ -214,7 +214,7 @@
       "totalTime": "合計時間",
       "wordsRead": "読んだ単語数",
       "articles": "記事",
-      "clearRate": "理解率"
+      "activeDays": "学習日数"
     },
     "sections": {
       "trends": "学習傾向",

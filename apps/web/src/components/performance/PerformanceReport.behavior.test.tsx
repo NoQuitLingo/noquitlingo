@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -12,7 +12,6 @@ import { createClientReadQueryClient } from "@lumoralingo/shared";
 import {
   navigationContinueResource,
   navigationSummaryResource,
-  performanceProfileResource,
   sentenceReviewPreviewResource,
   readingReviewPreviewResource,
   podcastReviewPreviewResource,
@@ -111,23 +110,12 @@ vi.mock("./widgets/PodcastChannelRanking", () => ({
   default: () => <div>Podcast channel ranking</div>,
 }));
 
-const profileData = {
-  unclear_count: 0,
-  vocab_gap_count: 0,
-  grammar_gap_count: 0,
-  meaning_gap_count: 0,
-  collocation_gap_count: 0,
-  total_sentences_studied: 10,
-  clear_count: 8,
-  clear_rate: 0.8,
-};
-
 describe("PerformanceReport loading", () => {
   beforeEach(async () => {
     apiMocks.apiGet.mockReset();
     apiMocks.apiPost
       .mockReset()
-      .mockImplementation(async () => statisticsSnapshot({ daily: [] }));
+      .mockImplementation(async () => statisticsSnapshot());
     apiMocks.cache = new ClientReadCache(createMemoryCacheStorage());
     apiMocks.cache.setScope(
       createCacheScope("https://statistics.test", "account-a"),
@@ -204,7 +192,6 @@ describe("PerformanceReport loading", () => {
           initials: reading ? { S: 1 } : {},
         };
       }
-      if (url === "/api/sentence-study/profile") return profileData;
       if (url.startsWith("/api/review/queue")) return { count: 2, items: [] };
       if (url.startsWith("/api/reading-review/queue"))
         return {
@@ -231,13 +218,6 @@ describe("PerformanceReport loading", () => {
       throw new Error(`Unexpected saved-tab warmup route: ${url}`);
     });
     await prepareStatistics(business);
-    await business.runtime.synchronize(
-      snapshotLocalResource(
-        "statistics",
-        performanceProfileResource(authFetch),
-      ),
-      true,
-    );
     await business.runtime.synchronize(
       snapshotLocalResource(
         "navigation",
@@ -313,7 +293,7 @@ describe("PerformanceReport loading", () => {
             feature,
           ],
         });
-        expect(saved).toHaveLength(feature === "statistics" ? 3 : 4);
+        expect(saved).toHaveLength(feature === "statistics" ? 2 : 4);
         expect(saved.every((query) => query.state.status === "success")).toBe(
           true,
         );
@@ -338,7 +318,9 @@ describe("PerformanceReport loading", () => {
       );
       expect(screen.getByText("1h 30m")).toBeVisible();
       expect(screen.getByText("1.3K")).toBeVisible();
-      expect(screen.getByText("80%")).toBeVisible();
+      expect(
+        within(screen.getAllByTestId("stats-kpi-card")[3]).getByText("1"),
+      ).toBeVisible();
       expect(
         screen.queryByRole("status", { name: "Loading statistics dashboard" }),
       ).not.toBeInTheDocument();
@@ -373,14 +355,10 @@ describe("PerformanceReport loading", () => {
   it("keeps labeled cards and chart shells visible until initial metrics load", async () => {
     const performanceRequest =
       createDeferred<ReturnType<typeof statisticsSnapshot>>();
-    const profileRequest = createDeferred<typeof profileData>();
     const studyTimeRequest = createDeferred<void>();
     apiMocks.apiPost.mockImplementation(() => performanceRequest.promise);
 
     apiMocks.apiGet.mockImplementation((url: string) => {
-      if (url === "/api/sentence-study/profile") {
-        return profileRequest.promise;
-      }
       if (url.includes("/receipts"))
         return studyTimeRequest.promise.then(() => statisticsReceiptPage(url));
       throw new Error(`Unexpected statistics route: ${url}`);
@@ -411,7 +389,6 @@ describe("PerformanceReport loading", () => {
 
     await act(async () => {
       performanceRequest.resolve(statisticsSnapshot({ daily: [] }));
-      profileRequest.resolve(profileData);
       studyTimeRequest.resolve();
       await prepareStatistics(business);
     });
@@ -421,7 +398,9 @@ describe("PerformanceReport loading", () => {
     });
     expect(screen.getByText("1h 30m")).toBeVisible();
     expect(screen.getByText("1.3K")).toBeVisible();
-    expect(screen.getByText("80%")).toBeVisible();
+    expect(
+      within(screen.getAllByTestId("stats-kpi-card")[3]).getByText("0"),
+    ).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Export Learning Trends" }),
     ).toBeVisible();
@@ -439,7 +418,7 @@ describe("PerformanceReport loading", () => {
     const weekStudyTimeRequest = createDeferred<void>();
 
     apiMocks.apiGet.mockImplementation(async (url: string) =>
-      url.includes("/receipts") ? statisticsReceiptPage(url) : profileData,
+      statisticsReceiptPage(url),
     );
     await prepareStatistics(business);
     business.runtime.setAvailable(false);
@@ -496,7 +475,7 @@ describe("PerformanceReport loading", () => {
 
   it("updates committed metrics from background publication without a manual refresh control", async () => {
     apiMocks.apiGet.mockImplementation(async (url: string) =>
-      url.includes("/receipts") ? statisticsReceiptPage(url) : profileData,
+      statisticsReceiptPage(url),
     );
     await prepareStatistics(business);
     business.runtime.setAvailable(false);
@@ -517,35 +496,10 @@ describe("PerformanceReport loading", () => {
     expect(screen.getByText("1.3K")).toBeVisible();
   });
 
-  it("does not insert a warning or make summary claims when only the profile is available", async () => {
-    apiMocks.apiGet.mockResolvedValue(profileData);
-    apiMocks.apiPost.mockRejectedValue(new Error("private snapshot failure"));
-    render(
-      <MemoryRouter>
-        <PerformanceReport />
-      </MemoryRouter>,
+  it("renders all four metrics without requesting the retired sentence profile", async () => {
+    apiMocks.apiGet.mockRejectedValue(
+      new Error("Unexpected sentence-profile request"),
     );
-    expect(await screen.findByText("80%")).toBeVisible();
-    await screen.findAllByText("Not available right now.");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.queryByText(/Your summary is still available/)).toBeNull();
-    expect(screen.getAllByText("—")).toHaveLength(3);
-    expect(
-      screen.getByRole("button", { name: "Export Learning Trends" }),
-    ).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Refresh learning insights" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("80%")).toBeVisible();
-    expect(screen.queryByText("private snapshot failure")).toBeNull();
-  });
-
-  it("does not insert a partial warning when committed metrics are available but the profile fails", async () => {
-    apiMocks.apiGet.mockImplementation(async (url: string) => {
-      if (url.includes("/receipts")) return statisticsReceiptPage(url);
-      throw new Error("private profile failure");
-    });
     await prepareStatistics(business);
     render(
       <MemoryRouter>
@@ -553,35 +507,12 @@ describe("PerformanceReport loading", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("1h 30m")).toBeVisible();
-    await waitFor(() =>
-      expect(apiMocks.apiGet).toHaveBeenCalledWith(
-        "/api/sentence-study/profile",
-        expect.anything(),
-      ),
-    );
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.queryByText("private profile failure")).toBeNull();
-    expect(screen.getByText("Study time chart")).toBeVisible();
-  });
-
-  it("waits for the pending profile instead of flashing whole-report recovery", async () => {
-    const held = createDeferred<typeof profileData>();
-    apiMocks.apiGet.mockImplementation(() => held.promise);
-    apiMocks.apiPost.mockRejectedValue(new Error("private snapshot failure"));
-    render(
-      <MemoryRouter>
-        <PerformanceReport />
-      </MemoryRouter>,
-    );
-    await waitFor(() => expect(apiMocks.apiPost).toHaveBeenCalled());
     expect(
-      screen.getByRole("status", { name: "Loading statistics dashboard" }),
+      within(screen.getAllByTestId("stats-kpi-card")[3]).getByText("1"),
     ).toBeVisible();
+    expect(screen.queryByText("Clear Rate")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
-    await act(async () => held.resolve(profileData));
-    expect(await screen.findByText("80%")).toBeVisible();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(apiMocks.apiGet).not.toHaveBeenCalled();
   });
 
   it("replaces the skeleton with the existing fetch error state", async () => {
@@ -611,7 +542,7 @@ describe("PerformanceReport loading", () => {
 
     apiMocks.apiPost.mockImplementation(async () => statisticsSnapshot());
     apiMocks.apiGet.mockImplementation(async (url: string) =>
-      url.includes("/receipts") ? statisticsReceiptPage(url) : profileData,
+      statisticsReceiptPage(url),
     );
     await userEvent
       .setup()

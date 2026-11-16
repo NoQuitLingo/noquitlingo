@@ -214,7 +214,7 @@
       "totalTime": "Temps total",
       "wordsRead": "Mots lus",
       "articles": "Articles",
-      "clearRate": "Taux de compréhension"
+      "activeDays": "Jours actifs"
     },
     "sections": {
       "trends": "Tendances d’apprentissage",

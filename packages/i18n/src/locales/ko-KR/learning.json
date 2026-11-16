@@ -214,7 +214,7 @@
       "totalTime": "총 시간",
       "wordsRead": "읽은 단어",
       "articles": "글",
-      "clearRate": "이해율"
+      "activeDays": "학습 일수"
     },
     "sections": {
       "trends": "학습 추세",

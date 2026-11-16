@@ -854,6 +854,7 @@ export function statisticsLocalResource(options: {
 }): LocalResource<{
   detail: StatisticsDetail;
   totals: PerformanceData;
+  activeDays: number;
   asOf: string;
 }> {
   const id = activeId(options.timezone);
@@ -1145,13 +1146,19 @@ export function statisticsLocalResource(options: {
           channel.total_seconds += pendingPodcast.get(String(episode.id)) ?? 0;
           channels.set(feed.id, channel);
         }
-        const daily = aggregateStatisticsDays(
-          [...days.values()],
-          options.granularity,
-        );
+        const rows = [...days.values()];
+        // Match the heatmap's positive daily study-time definition before
+        // grouping: active weeks/months are not active days.
+        const calendarDays = aggregateStatisticsDays(rows, "day");
+        const activeDays = calendarDays.filter((row) => row.total > 0).length;
+        const daily =
+          options.granularity === "day"
+            ? calendarDays
+            : aggregateStatisticsDays(rows, options.granularity);
         return {
           data: {
             totals,
+            activeDays,
             asOf: snapshot.as_of,
             detail: {
               daily,

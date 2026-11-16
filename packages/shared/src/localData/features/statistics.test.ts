@@ -151,6 +151,45 @@ const event = (id: string, delivered = false) =>
   });
 
 describe("statistics snapshot publication", () => {
+  it("counts distinct active dates within each window before grouping weeks or months", async () => {
+    const ctx = await context();
+    const report = snapshot();
+    report.daily = [
+      projectDailyActivity({ date: "2025-09-30", reading: 60 }),
+      projectDailyActivity({ date: "2025-10-05", sentence_study: 60 }),
+      projectDailyActivity({ date: "2026-08-01", youtube: 60 }),
+      projectDailyActivity({ date: "2026-10-01", reading: 60, voice: 60 }),
+      projectDailyActivity({
+        date: "2026-10-02",
+        podcast_normal: 60,
+        podcast: 60,
+      }),
+      projectDailyActivity({ date: "2026-10-03", article_review_ms: 1000 }),
+      projectDailyActivity({ date: "2026-10-04" }),
+      projectDailyActivity({ date: "2026-10-05", reading: 60 }),
+    ];
+    vi.mocked(apiPost).mockResolvedValue(report);
+    await finish(ctx);
+    for (const [days, granularity, expected] of [
+      [30, "day", 3],
+      [84, "week", 4],
+      [365, "month", 5],
+    ] as const) {
+      const result = await statisticsLocalResource({
+        timezone: "UTC",
+        dateKey: "2026-10-04",
+        days,
+        granularity,
+      }).read(ctx);
+      expect(result.data?.activeDays).toBe(expected);
+    }
+    await ctx.commit({
+      origin: "local",
+      upserts: [event("event:same-day"), event("event:another-session")],
+    });
+    expect((await resource().read(ctx)).data?.activeDays).toBe(4);
+  });
+
   it("rebuilds an outdated acquisition without losing the published report or local activity", async () => {
     const ctx = await context();
     const first = snapshot();
@@ -449,6 +488,7 @@ describe("statistics snapshot publication", () => {
     const ctx = await context();
     vi.mocked(apiPost).mockResolvedValue(snapshot(undefined, 0, 0, 900));
     await finish(ctx);
+    expect((await resource().read(ctx)).data?.activeDays).toBe(0);
     const delta = buildReviewActiveAnalyticsEvent(
       {
         eventVersion: 2,
@@ -481,10 +521,12 @@ describe("statistics snapshot publication", () => {
     const current = await resource().read(ctx);
     expect(current.data?.totals.study_time.total_seconds).toBe(1);
     expect(current.data?.detail.daily[0].sentence_review).toBe(1);
+    expect(current.data?.activeDays).toBe(1);
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-05T12:00:00Z"));
     const tomorrow = await resource("2026-10-05").read(ctx);
     expect(tomorrow.complete).toBe(false);
     expect(tomorrow.data?.asOf).toBe(asOf);
+    expect(tomorrow.data?.activeDays).toBe(1);
     expect(
       tomorrow.data?.detail.daily.some((row) => row.date === "2026-10-05"),
     ).toBe(false);

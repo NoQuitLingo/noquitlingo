@@ -20,15 +20,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { apiGet, apiPost, authFetch } from "@lumoralingo/api";
+import { apiGet, apiPost } from "@lumoralingo/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
-import { performanceProfileResource } from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
 import {
   statisticsLocalResource,
   synchronizeStatistics,
@@ -225,22 +223,9 @@ const loadedStats = {
     study_time: { total_minutes: 42 },
     reading_stats: { total_words: 1200, articles_count: 3 },
   },
-  profile: {
-    clear_rate: 0.8,
-    unclear_count: 0,
-    vocab_gap_count: 0,
-    grammar_gap_count: 0,
-    meaning_gap_count: 0,
-    collocation_gap_count: 0,
-  },
+  activeDays: 18,
   isLoading: false,
   refetch: mockRefetch,
-};
-const profile = {
-  ...loadedStats.profile,
-  total_sentences_studied: 10,
-  clear_count: 8,
-  unclear_count: 2,
 };
 const periodLabel = (date: string) =>
   createLocaleFormatter("en-US").formatCalendarDate(date, {
@@ -249,6 +234,7 @@ const periodLabel = (date: string) =>
     year: "numeric",
   });
 const currentLabel = () => periodLabel(statisticsDate());
+const activeDaysCard = () => within(screen.getAllByTestId("stats-kpi-card")[3]);
 async function seed(input: Parameters<typeof statisticsSnapshot>[0] = {}) {
   jest.mocked(apiPost).mockResolvedValue(statisticsSnapshot(input) as never);
   await prepareStatistics(fixture);
@@ -348,7 +334,6 @@ beforeEach(async () => {
     .mocked(apiGet)
     .mockReset()
     .mockImplementation(async (path) => {
-      if (path === "/api/sentence-study/profile") return profile as never;
       return statisticsReceiptPage(String(path)) as never;
     });
   jest
@@ -359,7 +344,7 @@ beforeEach(async () => {
   mockFocusActive = undefined;
   mockUsePerformanceStats.mockReset().mockReturnValue({
     stats: undefined,
-    profile: null,
+    activeDays: null,
     isLoading: true,
     refetch: mockRefetch,
   });
@@ -379,13 +364,6 @@ describe("StatsScreen", () => {
     realSummary();
     mockFocusActive = true;
     fixture.runtime.setAvailable(true);
-    await fixture.runtime.synchronize(
-      snapshotLocalResource(
-        "statistics",
-        performanceProfileResource(authFetch),
-      ),
-      true,
-    );
     const snapshot = {
       ...statisticsSnapshot(),
       daily: Array.from({ length: 245 }, (_, index) => {
@@ -413,7 +391,6 @@ describe("StatsScreen", () => {
       return snapshot as never;
     });
     jest.mocked(apiGet).mockImplementation(async (path) => {
-      if (path === "/api/sentence-study/profile") return profile as never;
       const url = new URL(String(path), "https://api.test");
       const offset = Number(url.searchParams.get("offset"));
       const snapshotId = url.pathname.split("/")[4];
@@ -467,9 +444,9 @@ describe("StatsScreen", () => {
       ).length;
     render(<StatsScreen />);
     try {
-      await screen.findByText("80%");
+      await screen.findByText("Active Days");
       expect(screen.getAllByTestId("stats-kpi-card")).toHaveLength(4);
-      expect(screen.getAllByText("—")).toHaveLength(3);
+      expect(screen.getAllByText("—")).toHaveLength(4);
       await waitFor(() => expect(clients[0].isFetching()).toBe(0));
       const initialReads = activeReads();
       expect(initialReads).toBeGreaterThan(0);
@@ -512,13 +489,6 @@ describe("StatsScreen", () => {
     realSummary();
     await seed();
     fixture.runtime.setAvailable(true);
-    await fixture.runtime.synchronize(
-      snapshotLocalResource(
-        "statistics",
-        performanceProfileResource(authFetch),
-      ),
-      true,
-    );
     fixture.runtime.setAvailable(false);
     mockFocusActive = true;
     const view = render(<StatsScreen />);
@@ -564,18 +534,11 @@ describe("StatsScreen", () => {
     realSummary();
     await seed();
     fixture.runtime.setAvailable(true);
-    await fixture.runtime.synchronize(
-      snapshotLocalResource(
-        "statistics",
-        performanceProfileResource(authFetch),
-      ),
-      true,
-    );
     fixture.runtime.setAvailable(false);
     const view = render(<StatsScreen />);
     await screen.findByText("1h 30m");
     await screen.findByText(currentLabel());
-    await screen.findByText("80%");
+    await activeDaysCard().findByLabelText("1");
     await view.unmountAsync();
     clients.splice(0).forEach((client) => client.clear());
     mockStatsCache.dispose();
@@ -584,7 +547,6 @@ describe("StatsScreen", () => {
     await fixture.reopen(mockStatsCache);
     clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 5, 1));
     let finishSnapshot!: (value: unknown) => void;
-    let finishProfile!: (value: unknown) => void;
     jest
       .mocked(apiPost)
       .mockClear()
@@ -598,26 +560,21 @@ describe("StatsScreen", () => {
       .mocked(apiGet)
       .mockClear()
       .mockImplementation((path) => {
-        if (path === "/api/sentence-study/profile")
-          return new Promise((resolve) => {
-            finishProfile = resolve;
-          }) as never;
         return Promise.resolve(statisticsReceiptPage(String(path))) as never;
       });
     fixture.runtime.setAvailable(true);
     render(<StatsScreen />);
     await waitFor(() => {
       expect(apiPost).toHaveBeenCalledTimes(1);
-      expect(apiGet).toHaveBeenCalledTimes(1);
+      expect(apiGet).not.toHaveBeenCalled();
     });
     await screen.findByText("1h 30m");
     expect(screen.getByText(currentLabel())).toBeTruthy();
-    expect(screen.getByText("80%")).toBeTruthy();
+    expect(activeDaysCard().getByLabelText("1")).toBeTruthy();
     expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
     const updatedSnapshot = statisticsSnapshot({ minutes: 120 });
     await act(async () => {
       finishSnapshot(updatedSnapshot);
-      finishProfile(profile);
     });
     // The actual foreground owner now drains the original acquisition through
     // publication. A second fixture preparation would start a new held POST.
@@ -643,7 +600,7 @@ describe("StatsScreen", () => {
       included.records.map((row) => (row.value as { eventId: string }).eventId),
     ).toEqual([]);
     await screen.findByText("2h");
-    expect(screen.getByText("80%")).toBeTruthy();
+    expect(activeDaysCard().getByLabelText("1")).toBeTruthy();
     jest
       .mocked(apiPost)
       .mockRejectedValue(new Error("private backend diagnostic"));
@@ -665,13 +622,6 @@ describe("StatsScreen", () => {
     realSummary();
     await seed();
     fixture.runtime.setAvailable(true);
-    await fixture.runtime.synchronize(
-      snapshotLocalResource(
-        "statistics",
-        performanceProfileResource(authFetch),
-      ),
-      true,
-    );
     fixture.runtime.setAvailable(false);
     const context = await fixture.runtime.context();
     const expired = { ...statisticsSnapshot(), feed_rows: 1 };
@@ -680,7 +630,7 @@ describe("StatsScreen", () => {
     await synchronizeStatistics(context, statisticsZone());
     render(<StatsScreen />);
     await screen.findByText("1h 30m");
-    await screen.findByText("80%");
+    await activeDaysCard().findByLabelText("1");
     const fresh = statisticsSnapshot({ minutes: 120 });
     let release!: () => void, requested!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -698,7 +648,6 @@ describe("StatsScreen", () => {
         return fresh as never;
       });
     jest.mocked(apiGet).mockImplementation(async (path) => {
-      if (path === "/api/sentence-study/profile") return profile as never;
       if (String(path).includes(`/${expired.snapshot_id}/feeds`)) {
         const { ApiError } = jest.requireActual("@lumoralingo/api");
         throw new ApiError(410, "fixture snapshot expired");
@@ -741,32 +690,6 @@ describe("StatsScreen", () => {
     }
   });
 
-  it("keeps a cold snapshot failure out of the layout when profile data is available", async () => {
-    realSummary();
-    fixture.runtime.setAvailable(true);
-    jest
-      .mocked(apiPost)
-      .mockRejectedValue(new Error("private snapshot failure"));
-    render(<StatsScreen />);
-    expect(await screen.findByText("80%")).toBeTruthy();
-    await screen.findAllByText("Not available right now.");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("Learning insights unavailable")).toBeNull();
-    expect(screen.queryByText(/Your summary is still available/)).toBeNull();
-    expect(screen.getAllByText("—")).toHaveLength(3);
-    expect(screen.getByLabelText("Export Learning Trends")).toBeDisabled();
-    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
-    const snapshotRequests = jest.mocked(apiPost).mock.calls.length;
-    clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 0, 10));
-    await returnToStats();
-    await waitFor(() =>
-      expect(apiPost).toHaveBeenCalledTimes(snapshotRequests + 1),
-    );
-    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
-    expect(screen.getByText("80%")).toBeTruthy();
-    expect(screen.queryByText("private snapshot failure")).toBeNull();
-  });
-
   it("shows one recovery state rather than empty report cards when all cold reads fail", async () => {
     realSummary();
     fixture.runtime.setAvailable(true);
@@ -792,10 +715,8 @@ describe("StatsScreen", () => {
       );
     jest
       .mocked(apiGet)
-      .mockImplementation(async (path) =>
-        path === "/api/sentence-study/profile"
-          ? (profile as never)
-          : (statisticsReceiptPage(String(path)) as never),
+      .mockImplementation(
+        async (path) => statisticsReceiptPage(String(path)) as never,
       );
     fireEvent.press(retry);
     fireEvent.press(retry);
@@ -815,7 +736,7 @@ describe("StatsScreen", () => {
     });
     expect(screen.getAllByTestId("stats-kpi-card")).toHaveLength(4);
     expect(screen.getAllByText("—")).toHaveLength(4);
-    for (const title of ["Total Time", "Words Read", "Articles", "Clear Rate"])
+    for (const title of ["Total Time", "Words Read", "Articles", "Active Days"])
       expect(screen.getByText(title)).toBeVisible();
     for (const title of [
       "Learning Trends",
@@ -1115,7 +1036,12 @@ describe("StatsScreen", () => {
     await seed();
     mockUsePerformanceStats.mockImplementation((_days, granularity) =>
       granularity === "week"
-        ? { ...loadedStats, stats: undefined, isLoading: true }
+        ? {
+            ...loadedStats,
+            stats: undefined,
+            activeDays: null,
+            isLoading: true,
+          }
         : loadedStats,
     );
     const view = render(<StatsScreen />);
@@ -1129,8 +1055,7 @@ describe("StatsScreen", () => {
     fireEvent.press(screen.getByText("Week"));
     expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
     expect(screen.getByTestId("stats-kpi-strip")).toBeVisible();
-    expect(screen.getAllByText("—")).toHaveLength(3);
-    expect(screen.getByText("80%")).toBeVisible();
+    expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.queryByText(/loading/i)).toBeNull();
     expect(screen.queryByText("42m")).toBeNull();
     expect(screen.getByLabelText(label)).toBeSelected();
@@ -1183,25 +1108,6 @@ describe("StatsScreen", () => {
     } finally {
       sections.mockRestore();
     }
-  });
-  it("keeps the shell usable after a totals failure and revalidates on return focus", async () => {
-    mockUsePerformanceStats.mockReturnValue(loadedStats);
-    const view = render(<StatsScreen />);
-    mockUsePerformanceStats.mockReturnValue({
-      ...loadedStats,
-      stats: undefined,
-      error: "private backend error",
-    });
-    view.rerender(<StatsScreen />);
-    expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
-    expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
-    expect(screen.queryByText("private backend error")).toBeNull();
-    expect(screen.queryByText("Learning insights unavailable")).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getAllByText("—")).toHaveLength(3);
-    expect(screen.getByText("80%")).toBeTruthy();
-    await returnToStats();
-    expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
   it("selects the latest trend bar after switching from Week back to committed Day data", async () => {
     await seed({
@@ -1329,7 +1235,7 @@ describe("StatsScreen", () => {
       },
     });
     const view = render(<StatsScreen />);
-    for (const title of ["Total Time", "Words Read", "Articles", "Clear Rate"])
+    for (const title of ["Total Time", "Words Read", "Articles", "Active Days"])
       expect(screen.getByText(title)).toBeTruthy();
     expect(screen.queryByText("Visual Pages")).toBeNull();
     const strip = screen.getByTestId("stats-kpi-strip");
@@ -1364,28 +1270,12 @@ describe("StatsScreen", () => {
     });
   });
   it("does not render the Problem Distribution panel", () => {
-    mockUsePerformanceStats.mockReturnValue({
-      ...loadedStats,
-      profile: {
-        ...loadedStats.profile,
-        unclear_count: 4,
-        vocab_gap_count: 1,
-        grammar_gap_count: 1,
-        meaning_gap_count: 1,
-        collocation_gap_count: 1,
-      },
-    });
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
     expect(screen.queryByText("Problem Distribution")).toBeNull();
   });
   it("does not render the Insights panel", () => {
-    mockUsePerformanceStats.mockReturnValue({
-      ...loadedStats,
-      profile: {
-        ...loadedStats.profile,
-        insights: ["Review long sentences more often"],
-      },
-    });
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
     expect(screen.queryByText("Insights")).toBeNull();
   });

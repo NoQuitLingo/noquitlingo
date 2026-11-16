@@ -190,21 +190,6 @@ async function mockPerformanceApis(page: Page) {
         });
         return true;
       }
-      if (url.pathname === "/api/sentence-study/profile") {
-        requests.push({ endpoint: "sentence-profile" });
-        await fulfillJson(route, {
-          recommendation: "Keep reviewing context-rich sentences.",
-          clear_rate: 0.72,
-          unclear_count: 3,
-          vocab_gap_count: 2,
-          grammar_gap_count: 1,
-          meaning_gap_count: 0,
-          collocation_gap_count: 1,
-          total_sentences_studied: 25,
-          clear_count: 18,
-        });
-        return true;
-      }
 
       return fulfillIdleInteractionRoute(route, url);
     },
@@ -382,13 +367,15 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
   await expect(page.getByText("2.5k")).toBeVisible();
   await expect(page.getByText("Articles")).toBeVisible();
   await expect(page.getByText("9")).toBeVisible();
-  await expect(page.getByText("Clear Rate")).toBeVisible();
-  await expect(page.getByText("72%")).toBeVisible();
+  await expect(page.getByText("Active Days", { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId("stats-kpi-card").nth(3).getByText("1", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Performance Feed")).toBeVisible();
 
   await expect
     .poll(() => requests.map((request) => request.endpoint))
-    .toEqual(expect.arrayContaining(["snapshot", "feeds", "sentence-profile"]));
+    .toEqual(expect.arrayContaining(["snapshot", "feeds"]));
 
   await page.getByRole("button", { name: "Week" }).click();
 

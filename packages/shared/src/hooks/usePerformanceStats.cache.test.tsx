@@ -13,7 +13,6 @@ import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { createCacheScope } from "../clientCache/identity";
 import { CLIENT_CACHE_LIMITS } from "../clientCache/policies";
-import { performanceProfileResource } from "../clientCache/resources/statistics";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
   statisticsLocalResource,
@@ -21,7 +20,6 @@ import {
   projectDailyActivity,
 } from "../localData/features/statistics";
 import { registerActivityCommands } from "../localData/features/activity";
-import { snapshotLocalResource } from "../localData/snapshot";
 import { createHookLocalDataFixture } from "./testing/localDataFixture";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { getStatisticsCalendar } from "./useStatisticsCalendar";
@@ -100,22 +98,10 @@ function snapshot(zone: string, count = value, candidates: string[] = []) {
     }),
   };
 }
-function response(count = value) {
-  return Response.json({
-    total_sentences_studied: count,
-    clear_count: count,
-    unclear_count: 0,
-    clear_rate: 1,
-    vocab_gap_count: 0,
-    grammar_gap_count: 0,
-    meaning_gap_count: 0,
-    collocation_gap_count: 0,
-  });
-}
 function values() {
   return [
     stats.stats?.study_time.total_minutes,
-    stats.profile?.total_sentences_studied,
+    stats.activeDays,
     detail.data ? detail.data.total_seconds! / 60 : undefined,
     annual.data ? annual.data.total_seconds! / 60 : undefined,
   ];
@@ -165,12 +151,6 @@ async function prepare(zone = runtime.calendar.timezone) {
     );
   }
 }
-async function prepareProfile() {
-  await local.runtime.synchronize(
-    snapshotLocalResource("statistics", performanceProfileResource(request)),
-    true,
-  );
-}
 async function restart() {
   await act(async () => renderer?.unmount());
   renderer = undefined;
@@ -214,10 +194,8 @@ beforeEach(async () => {
   cache.setScope(scopeA);
   local = await createHookLocalDataFixture(cache);
   queries = createClientReadQueryClient(cache);
-  request = vi.fn(async (path) => {
-    if (path !== "/api/sentence-study/profile")
-      throw new Error("Unexpected profile request");
-    return response();
+  request = vi.fn(async () => {
+    throw new Error("Stats must not fetch a sentence profile");
   });
   runtime = {
     cache,
@@ -252,7 +230,6 @@ function Warmup() {
 describe("local-only statistics warmup", () => {
   it("restores saved screen queries before the first visit without remote work", async () => {
     await prepare();
-    await prepareProfile();
     await restart();
     local.runtime.setAvailable(true);
     const synchronize = vi.spyOn(local.runtime, "synchronize");
@@ -268,13 +245,13 @@ describe("local-only statistics warmup", () => {
         "statistics",
       ],
     });
-    expect(warmed).toHaveLength(3);
+    expect(warmed).toHaveLength(2);
     expect(
       warmed.every(([, result]) => (result as { data?: unknown }).data),
     ).toBe(true);
     expect(synchronize).not.toHaveBeenCalled();
     expect(apiPost).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
     local.runtime.setAvailable(false);
     await act(async () => {
       renderer!.update(
@@ -284,16 +261,14 @@ describe("local-only statistics warmup", () => {
         </>,
       );
     });
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     expect(stats.isLoading).toBe(false);
-    expect(stats.isProfileLoading).toBe(false);
     expect(detail.isLoading).toBe(false);
     expect(annual.isLoading).toBe(false);
   });
 
   it("keeps local contributions current without acquiring another snapshot", async () => {
     await prepare();
-    await prepareProfile();
     await restart();
     await act(async () => {
       renderer = create(<Warmup />);
@@ -317,14 +292,13 @@ describe("local-only statistics warmup", () => {
         </>,
       );
     });
-    expect(values()).toEqual([15, 10, 15, 15]);
+    expect(values()).toEqual([15, 1, 15, 15]);
     expect(apiPost).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("does not admit warm snapshots across account retirement", async () => {
     await prepare();
-    await prepareProfile();
     await restart();
     await act(async () => {
       renderer = create(<Warmup />);
@@ -340,14 +314,13 @@ describe("local-only statistics warmup", () => {
         </>,
       );
     });
-    expect(values()).toEqual([undefined, undefined, undefined, undefined]);
+    expect(values()).toEqual([undefined, null, undefined, undefined]);
     expect(apiPost).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("observes report denial before the first screen mount", async () => {
     await prepare();
-    await prepareProfile();
     await restart();
     await act(async () => {
       renderer = create(<Warmup />);
@@ -380,21 +353,20 @@ describe("local-only statistics warmup", () => {
         </>,
       );
     });
-    expect(values()).toEqual([undefined, 10, undefined, undefined]);
+    expect(values()).toEqual([undefined, null, undefined, undefined]);
     expect(stats.error).toMatchObject({ code: "restricted" });
     expect(apiPost).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
   });
 });
 
 describe("committed statistics lifecycle", () => {
   it("projects local activity once, preserves it after transport acknowledgment, and restores all windows after replay and cache recreation", async () => {
     await prepare();
-    await prepareProfile();
     await mount();
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     expect(apiPost).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
     local.runtime.setAvailable(false);
     await act(async () => {
       for (let i = 0; i < 2; i++)
@@ -407,7 +379,7 @@ describe("committed statistics lifecycle", () => {
         });
     });
     await flush();
-    expect(values()).toEqual([20, 10, 20, 20]);
+    expect(values()).toEqual([20, 1, 20, 20]);
     expect(await local.storage.operations(scopeA, 100)).toHaveLength(2);
     local.runtime.setAvailable(true);
     await act(async () => {
@@ -416,7 +388,7 @@ describe("committed statistics lifecycle", () => {
     await flush();
     expect(contentProgressApi.sendActivity).toHaveBeenCalledTimes(2);
     expect(await local.storage.operations(scopeA, 100)).toEqual([]);
-    expect(values()).toEqual([20, 10, 20, 20]);
+    expect(values()).toEqual([20, 1, 20, 20]);
     included = (
       await (
         await local.runtime.context()
@@ -425,18 +397,16 @@ describe("committed statistics lifecycle", () => {
     value = 20;
     await act(async () => {
       await prepare();
-      await prepareProfile();
     });
     await flush();
-    expect(values()).toEqual([20, 20, 20, 20]);
+    expect(values()).toEqual([20, 1, 20, 20]);
     expect(apiPost).toHaveBeenCalledTimes(2);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).not.toHaveBeenCalled();
     await restart();
     publishApiMutation(scopeA, "POST", "/api/voice-session/end");
-    request.mockReturnValue(new Promise<Response>(() => undefined));
     await mount();
-    expect(values()).toEqual([20, 20, 20, 20]);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(values()).toEqual([20, 1, 20, 20]);
+    expect(request).not.toHaveBeenCalled();
     expect(
       (
         await local.storage.query(scopeA, {
@@ -459,19 +429,12 @@ describe("committed statistics lifecycle", () => {
           );
         }),
     );
-    request.mockImplementation(
-      () =>
-        new Promise<Response>((resolve) =>
-          releases.push(() => resolve(response(10))),
-        ),
-    );
     await mount();
-    expect(releases).toHaveLength(2);
+    expect(releases).toHaveLength(1);
     vi.mocked(apiPost).mockImplementation(
       async (_path, input) =>
         snapshot((input as { timezone: string }).timezone, 50) as never,
     );
-    request.mockImplementation(async () => response(50));
     value = 50;
     await act(async () => {
       cache.setScope(scopeB);
@@ -481,10 +444,10 @@ describe("committed statistics lifecycle", () => {
       await prepare();
     });
     await flush();
-    expect(values()).toEqual([50, 50, 50, 50]);
+    expect(values()).toEqual([50, 1, 50, 50]);
     await act(async () => releases.forEach((release) => release()));
     await flush();
-    expect(values()).toEqual([50, 50, 50, 50]);
+    expect(values()).toEqual([50, 1, 50, 50]);
     expect(
       (
         await local.storage.query(scopeA, {
@@ -495,28 +458,27 @@ describe("committed statistics lifecycle", () => {
     ).toEqual([]);
     publishApiMutation(scopeA, "POST", "/api/content/progress/replay");
     await flush();
-    expect(values()).toEqual([50, 50, 50, 50]);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(values()).toEqual([50, 1, 50, 50]);
+    expect(request).not.toHaveBeenCalled();
   });
 
-  it("shares canonical history across supported ranges and dates but isolates timezone acquisition from profile", async () => {
+  it("shares canonical history across supported ranges and dates but isolates timezone acquisition", async () => {
     await prepare();
-    await prepareProfile();
     await mount();
     local.runtime.setAvailable(false);
     value = 20;
     days = 84;
     await rerender();
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     expect(apiPost).toHaveBeenCalledOnce();
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
     vi.setSystemTime(new Date("2026-09-09T12:00:00Z"));
     runtime = {
       ...runtime,
       calendar: { ...runtime.calendar, dateKey: "2026-09-09" },
     };
     await rerender();
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     expect(detail.coverage).toBe("partial");
     expect(detail.asOf).toBe(asOf);
     value = 40;
@@ -525,30 +487,29 @@ describe("committed statistics lifecycle", () => {
       calendar: { ...runtime.calendar, timezone: "Asia/Shanghai" },
     };
     await rerender();
-    expect(values()).toEqual([undefined, 10, undefined, undefined]);
+    expect(values()).toEqual([undefined, null, undefined, undefined]);
     local.runtime.setAvailable(true);
     await act(async () => {
       await prepare("Asia/Shanghai");
     });
     await flush();
-    expect(values()).toEqual([40, 10, 40, 40]);
+    expect(values()).toEqual([40, 1, 40, 40]);
     expect(apiPost).toHaveBeenCalledTimes(2);
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
     runtime = {
       ...runtime,
       calendar: { ...runtime.calendar, utcDateKey: "2026-09-09" },
     };
     await rerender();
-    expect(values()).toEqual([40, 10, 40, 40]);
+    expect(values()).toEqual([40, 1, 40, 40]);
     expect(apiPost).toHaveBeenCalledTimes(2);
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("retains every published report window when an immutable acquisition expires, then recovers on explicit retry", async () => {
     await prepare();
-    await prepareProfile();
     await mount();
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     value = 20;
     included = ["event:included"];
     vi.mocked(apiPost).mockImplementation(
@@ -563,7 +524,7 @@ describe("committed statistics lifecycle", () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
     });
     await flush();
-    expect(values()).toEqual([10, 20, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     expect(stats.error).toMatchObject({ code: "unavailable" });
     expect(
       (
@@ -584,7 +545,7 @@ describe("committed statistics lifecycle", () => {
     });
     await flush();
     expect(apiPost).toHaveBeenCalledTimes(3);
-    expect(values()).toEqual([10, 20, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     vi.mocked(apiPost).mockImplementation(
       async (_path, input) =>
         snapshot((input as { timezone: string }).timezone) as never,
@@ -594,12 +555,11 @@ describe("committed statistics lifecycle", () => {
     });
     await flush();
     expect(apiPost).toHaveBeenCalledTimes(4);
-    expect(values()).toEqual([20, 20, 20, 20]);
+    expect(values()).toEqual([20, 1, 20, 20]);
   });
 
   it("preserves report admission when candidate registration expires before metadata acquisition", async () => {
     await prepare();
-    await prepareProfile();
     await mount();
     const context = await local.runtime.context();
     const active = await context.checkpoint(
@@ -612,7 +572,7 @@ describe("committed statistics lifecycle", () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
     });
     await flush();
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     expect(
       await context.checkpoint(
         `statistics:active:${runtime.calendar.timezone}`,
@@ -636,41 +596,37 @@ describe("committed statistics lifecycle", () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
     });
     await flush();
-    expect(values()).toEqual([20, 20, 20, 20]);
+    expect(values()).toEqual([20, 1, 20, 20]);
   });
 
   it("retains committed history past cache age and transient failure, but withdraws denial until explicit retry", async () => {
     await prepare();
-    await prepareProfile();
     await mount();
     vi.mocked(apiPost).mockRejectedValue(
       new TypeError("private transport diagnostic"),
     );
-    request.mockRejectedValue(new TypeError("private profile diagnostic"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(
         CLIENT_CACHE_LIMITS.domains.statistics.displayMs + 1,
       );
     });
     await flush();
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     await act(async () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
     });
     await flush();
-    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(values()).toEqual([10, 1, 10, 10]);
     expect(stats.error).toMatchObject({ code: "unavailable" });
     const refreshFailure = stats.error;
-    const profileFailure = stats.profileError;
     const failedRefreshCalls =
       vi.mocked(apiPost).mock.calls.length + request.mock.calls.length;
     // Background observations redraw normal retained charts. Neither their error
     // identity nor transport count should change without another refresh attempt.
     for (let render = 0; render < 3; render++) {
       await rerender();
-      expect(values()).toEqual([10, 10, 10, 10]);
+      expect(values()).toEqual([10, 1, 10, 10]);
       expect(stats.error).toBe(refreshFailure);
-      expect(stats.profileError).toBe(profileFailure);
     }
     expect(
       vi.mocked(apiPost).mock.calls.length + request.mock.calls.length,
@@ -678,12 +634,11 @@ describe("committed statistics lifecycle", () => {
     vi.mocked(apiPost).mockRejectedValue(
       new ApiError(403, "statistics_denied"),
     );
-    request.mockImplementation(async () => new Response(null, { status: 403 }));
     await act(async () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
     });
     await flush();
-    expect(values()).toEqual([undefined, undefined, undefined, undefined]);
+    expect(values()).toEqual([undefined, null, undefined, undefined]);
     const deniedCalls =
       vi.mocked(apiPost).mock.calls.length + request.mock.calls.length;
     await act(async () => {
@@ -701,12 +656,11 @@ describe("committed statistics lifecycle", () => {
       async (_path, input) =>
         snapshot((input as { timezone: string }).timezone) as never,
     );
-    request.mockImplementation(async () => response());
     await act(async () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
       await prepare();
     });
     await flush();
-    expect(values()).toEqual([60, 60, 60, 60]);
+    expect(values()).toEqual([60, 1, 60, 60]);
   });
 });

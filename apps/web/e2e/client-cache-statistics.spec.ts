@@ -8,11 +8,7 @@ import {
 } from "./helpers/apiMock";
 import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
 
-async function expectPersistedStats(
-  page: Page,
-  snapshotId: string,
-  clearCount: number,
-) {
+async function expectPersistedStats(page: Page, snapshotId: string) {
   await expect
     .poll(async () => {
       const local = await readCommittedLocalData(page);
@@ -23,11 +19,6 @@ async function expectPersistedStats(
         (row) =>
           row.collection === "resource-snapshots" &&
           row.id === `statistics:metadata:${snapshotId}`,
-      );
-      const profile = local.records.find(
-        (row) =>
-          row.collection === "resource-snapshots" &&
-          row.id.includes("statistics-profile-v1"),
       );
       return {
         snapshot: active?.snapshot,
@@ -46,7 +37,6 @@ async function expectPersistedStats(
               row.parent === snapshotId,
           )
           .map((row) => row.value.eventId),
-        clearCount: profile?.value.clear_count,
       };
     })
     .toEqual({
@@ -54,28 +44,25 @@ async function expectPersistedStats(
       coverage: "complete",
       windows: [30, 84, 365],
       days: 1,
-      inclusions: ["fixture-recorded-activity"],
-      clearCount,
+      inclusions: [],
     });
 }
 
 test.use({ timezoneId: "UTC" });
 
-test("statistics survives restart, renders all four saved representations before validation, updates independently and retries transient failures", async ({
+test("statistics survives restart, restores active days before validation and retains them through refresh failures", async ({
   page,
 }) => {
+  // This journey qualifies retained data, not count-up animation timing.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install({ time: new Date("2026-09-08T12:00:00Z") });
   await installAuthenticatedSession(page);
   let phase = "cold";
   let sequence = 0;
   const requests: Array<{ phase: string; lane: string }> = [];
-  const snapshots = new Map<string, { phase: string; total: number }>();
-  let releaseTotals!: () => void, releaseRest!: () => void;
+  let releaseTotals!: () => void;
   const totalsBarrier = new Promise<void>((resolve) => {
     releaseTotals = resolve;
-  });
-  const restBarrier = new Promise<void>((resolve) => {
-    releaseRest = resolve;
   });
   const annualDay = page.locator(
     '.react-activity-calendar [data-date="2026-09-08"]',
@@ -99,7 +86,10 @@ test("statistics survives restart, renders all four saved representations before
     async (route, url) => {
       if (url.pathname === "/api/performance/snapshots") {
         expect(route.request().method()).toBe("POST");
-        expect(route.request().postDataJSON()).toEqual({ timezone: "UTC" });
+        expect(route.request().postDataJSON()).toEqual({
+          timezone: "UTC",
+          candidate_event_ids: [],
+        });
         const acquiredPhase = phase;
         requests.push({ phase, lane: "snapshot" });
         if (acquiredPhase === "held") await totalsBarrier;
@@ -114,7 +104,6 @@ test("statistics survives restart, renders all four saved representations before
         const minutes = cold ? 90 : acquiredPhase === "recovered" ? 180 : 120;
         const total = cold ? 600 : 1200;
         const id = `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`;
-        snapshots.set(id, { phase: acquiredPhase, total });
         const totals = {
           study_time: { total_minutes: minutes, total_seconds: minutes * 60 },
           reading_stats: { total_words: 1250, articles_count: 3 },
@@ -140,7 +129,9 @@ test("statistics survives restart, renders all four saved representations before
               },
             ],
             feed_rows: 0,
-            receipt_rows: 1,
+            receipt_rows: 0,
+            candidate_event_count: 0,
+            included_event_ids: [],
             windows: [30, 84, 365].map((days) => ({
               days,
               start_inclusive: "2025-09-09",
@@ -156,52 +147,6 @@ test("statistics survives restart, renders all four saved representations before
         });
         return true;
       }
-      const receipts = url.pathname.match(
-        /^\/api\/performance\/snapshots\/([a-f0-9-]{36})\/receipts$/,
-      );
-      if (receipts) {
-        expect(route.request().method()).toBe("GET");
-        expect(url.searchParams.get("offset")).toBe("0");
-        expect(url.searchParams.get("limit")).toBe("200");
-        const snapshot = snapshots.get(receipts[1]);
-        expect(snapshot).toBeDefined();
-        requests.push({ phase: snapshot!.phase, lane: "receipts" });
-        await route.fulfill({
-          json: {
-            snapshot_id: receipts[1],
-            event_ids: ["fixture-recorded-activity"],
-            next_offset: null,
-          },
-        });
-        return true;
-      }
-      if (url.pathname === "/api/sentence-study/profile") {
-        expect(route.request().method()).toBe("GET");
-        const acquiredPhase = phase;
-        requests.push({ phase, lane: "profile" });
-        if (acquiredPhase === "held") await restBarrier;
-        if (acquiredPhase === "error") {
-          await route.fulfill({
-            status: 503,
-            json: { detail: "private backend diagnostic" },
-          });
-          return true;
-        }
-        const cold = acquiredPhase === "cold";
-        await route.fulfill({
-          json: {
-            total_sentences_studied: 10,
-            clear_count: cold ? 8 : 9,
-            unclear_count: cold ? 2 : 1,
-            clear_rate: cold ? 0.8 : 0.9,
-            vocab_gap_count: 1,
-            grammar_gap_count: 0,
-            meaning_gap_count: 0,
-            collocation_gap_count: 0,
-          },
-        });
-        return true;
-      }
       if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
       return fulfillNavBootstrapRoute(route, url);
     },
@@ -209,11 +154,13 @@ test("statistics survives restart, renders all four saved representations before
   try {
     await page.goto("/performance", { waitUntil: "domcontentloaded" });
     await expect(page.getByText("1h 30m", { exact: true })).toBeVisible();
-    await expect(page.getByText("80%", { exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("stats-kpi-card").nth(3).getByText("1", { exact: true }),
+    ).toBeVisible();
     await expect(detailDay).toBeVisible();
     await expectAnnualMinutes("10m");
-    // Establish the committed active snapshot and independent profile before
-    // aging/restart; four rendered views no longer mean four disposable rows.
+    // Establish the committed report before aging/restart. All four metrics
+    // now restore from the same published statistics snapshot.
     await expect
       .poll(async () => {
         const local = await readCommittedLocalData(page);
@@ -228,16 +175,11 @@ test("statistics survives restart, renders all four saved representations before
           inclusions: local.records.filter(
             (row) => row.collection === "statistics-inclusions",
           ).length,
-          profile: local.records.filter(
-            (row) =>
-              row.collection === "resource-snapshots" &&
-              row.id.includes("statistics-profile-v1"),
-          ).length,
         };
       })
-      .toEqual({ active: 1, days: 1, inclusions: 1, profile: 1 });
-    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000001", 8);
-    await page.clock.fastForward(61_000);
+      .toEqual({ active: 1, days: 1, inclusions: 0 });
+    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000001");
+    await page.clock.fastForward(5 * 60_000 + 1);
     phase = "held";
     try {
       await reloadWithControlledCacheRestoration(
@@ -247,7 +189,7 @@ test("statistics survives restart, renders all four saved representations before
             .filter((item) => item.phase === "held")
             .map((item) => item.lane)
             .sort(),
-        ["profile", "snapshot"],
+        ["snapshot"],
       );
       await expect
         .poll(() =>
@@ -256,9 +198,14 @@ test("statistics survives restart, renders all four saved representations before
             .map((item) => item.lane)
             .sort(),
         )
-        .toEqual(["profile", "snapshot"]);
+        .toEqual(["snapshot"]);
       await expect(page.getByText("1h 30m", { exact: true })).toBeVisible();
-      await expect(page.getByText("80%", { exact: true })).toBeVisible();
+      await expect(
+        page
+          .getByTestId("stats-kpi-card")
+          .nth(3)
+          .getByText("1", { exact: true }),
+      ).toBeVisible();
       await expect(detailDay).toBeVisible();
       await expectAnnualMinutes("10m");
       const before = (await readCommittedLocalData(page)).checkpoints.find(
@@ -268,19 +215,24 @@ test("statistics survives restart, renders all four saved representations before
       expect(before.snapshot).toBe("00000000-0000-4000-8000-000000000001");
       releaseTotals();
       await expect(page.getByText("2h", { exact: true })).toBeVisible();
-      await expect(page.getByText("80%", { exact: true })).toBeVisible();
-      // The numerical windows are one atomic snapshot, while profile remains an
-      // independent owner. Neither waits for the other's held validation.
+      await expect(
+        page
+          .getByTestId("stats-kpi-card")
+          .nth(3)
+          .getByText("1", { exact: true }),
+      ).toBeVisible();
+      // The metrics and charts update from one atomic report publication.
       await expectAnnualMinutes("20m");
     } finally {
       releaseTotals();
-      releaseRest();
     }
-    await expect(page.getByText("90%", { exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("stats-kpi-card").nth(3).getByText("1", { exact: true }),
+    ).toBeVisible();
     await expect(detailDay).toBeVisible();
     await expectAnnualMinutes("20m");
-    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000002", 9);
-    await page.clock.fastForward(61_000);
+    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000002");
+    await page.clock.fastForward(5 * 60_000 + 1);
     phase = "error";
     await page.reload();
     await expect
@@ -290,7 +242,7 @@ test("statistics survives restart, renders all four saved representations before
           .map((item) => item.lane)
           .sort(),
       )
-      .toEqual(["profile", "snapshot"]);
+      .toEqual(["snapshot"]);
     await expect(
       page.getByText("Your previous insights are still shown.", {
         exact: true,
@@ -305,26 +257,25 @@ test("statistics survives restart, renders all four saved representations before
     ).toHaveCount(0);
     await expect(page.getByText("Couldn't update your stats.")).toHaveCount(0);
     await expect(page.getByText("2h", { exact: true })).toBeVisible();
-    await expect(page.getByText("90%", { exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("stats-kpi-card").nth(3).getByText("1", { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("private backend diagnostic")).toHaveCount(0);
-    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000002", 9);
+    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000002");
     phase = "recovered";
     await page.reload();
     await expect
       .poll(() =>
         requests
-          .filter(
-            (item) => item.phase === "recovered" && item.lane !== "receipts",
-          )
+          .filter((item) => item.phase === "recovered")
           .map((item) => item.lane)
           .sort(),
       )
-      .toEqual(["profile", "snapshot"]);
+      .toEqual(["snapshot"]);
     await expect(page.getByText("3h", { exact: true })).toBeVisible();
-    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000003", 9);
+    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000003");
     await expect(page.getByRole("alert")).toHaveCount(0);
   } finally {
     releaseTotals();
-    releaseRest();
   }
 });
