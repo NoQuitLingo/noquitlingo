@@ -6,6 +6,7 @@ export type NativeNoticeText = string | MessageDescriptor;
 export interface NativeNoticeOptions {
   message: NativeNoticeText;
   title?: NativeNoticeText;
+  showIcon?: boolean;
   tone?: NativeNoticeTone;
   durationMs?: number;
   dedupeKey?: string;

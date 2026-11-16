@@ -31,6 +31,7 @@ import {
 } from "./nativeNotice";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { StyledPressable } from "./StyledPressable";
 
 export function NativeNoticeCard({
   notice,
@@ -52,16 +53,23 @@ export function NativeNoticeCard({
         : Info;
   const content = (
     <>
-      <View style={themedStyles.indicator} testID="native-notice-indicator">
-        <Icon
-          size={18}
-          strokeWidth={1.8}
-          color={themedIndicatorStyles[notice.tone].color}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      </View>
-      <Text style={themedStyles.message}>
+      {notice.showIcon !== false ? (
+        <View style={themedStyles.indicator} testID="native-notice-indicator">
+          <Icon
+            size={18}
+            strokeWidth={1.8}
+            color={themedIndicatorStyles[notice.tone].color}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        </View>
+      ) : null}
+      <Text
+        style={[
+          themedStyles.message,
+          notice.action ? themedStyles.actionMessage : null,
+        ]}
+      >
         {notice.title ? (
           <>
             <Text style={themedStyles.title}>
@@ -88,7 +96,7 @@ export function NativeNoticeCard({
         style={[themedStyles.notice, themedStyles.actionableNotice]}
         testID="native-notice"
       >
-        <Pressable
+        <StyledPressable
           accessibilityRole="button"
           accessibilityLabel={
             isMessageDescriptor(notice.action.label)
@@ -97,18 +105,24 @@ export function NativeNoticeCard({
           }
           hitSlop={12}
           onPress={onPress ?? notice.action.onPress}
-          style={themedStyles.actionContent}
+          style={({ pressed }) => [
+            themedStyles.actionContent,
+            pressed ? themedStyles.pressed : null,
+          ]}
         >
           {content}
-        </Pressable>
-        <Pressable
+        </StyledPressable>
+        <StyledPressable
           accessibilityRole="button"
           accessibilityLabel={t("common:a11y.dismissNotification")}
           onPress={onDismiss}
-          style={themedStyles.dismissButton}
+          style={({ pressed }) => [
+            themedStyles.dismissButton,
+            pressed ? themedStyles.pressed : null,
+          ]}
         >
-          <X size={16} color={themedStyles.message.color} />
-        </Pressable>
+          <X size={16} color={themedStyles.dismissIcon.color} />
+        </StyledPressable>
       </View>
     );
   }
@@ -294,23 +308,38 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   },
   actionableNotice: {
     alignItems: "center",
+    backgroundColor: colors.surface.inverse,
+    borderRadius: radiusTokens.lg,
+    borderWidth: 0,
     gap: 4,
-    paddingEnd: 6,
-    paddingVertical: 6,
+    minHeight: 48,
+    paddingEnd: 4,
+    paddingStart: 16,
+    paddingVertical: 0,
   },
   actionContent: {
-    alignItems: "flex-start",
+    alignItems: "center",
     flexShrink: 1,
     flexDirection: "row",
     gap: 10,
-    minHeight: 44,
-    paddingVertical: 11,
+    minHeight: 48,
+    paddingVertical: 12,
+  },
+  actionMessage: {
+    color: colors.text.inverse,
+    lineHeight: 20,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   dismissButton: {
     alignItems: "center",
     justifyContent: "center",
     height: 44,
     width: 44,
+  },
+  dismissIcon: {
+    color: colors.text.inverse,
   },
   indicator: {
     flexShrink: 0,

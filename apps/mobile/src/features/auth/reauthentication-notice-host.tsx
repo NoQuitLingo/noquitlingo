@@ -32,8 +32,8 @@ export function ReauthenticationNoticeHost({
       tone: "info",
       placement: "top",
       durationMs: 0,
-      title: message("auth:session.signInAgain"),
-      message: message("auth:session.reconnectHint"),
+      message: message("auth:session.signInAgain"),
+      showIcon: false,
       action: {
         label: message("auth:session.signInAgain"),
         onPress: () => {

@@ -16,14 +16,31 @@ jest.mock("react-native-reanimated", () => ({
   }),
 }));
 
+jest.mock("expo-router", () => ({
+  usePathname: () => "/nav",
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
+jest.mock("@lumoralingo/shared", () => ({
+  useReauthenticationEpisode: () => 1,
+}));
+
+jest.mock("@lumoralingo/store", () => ({
+  ...jest.requireActual("@lumoralingo/store"),
+  useAuthStore: () => true,
+}));
+
 import { withTiming } from "react-native-reanimated";
 import { NativeNoticeHost } from "./NativeNoticeHost";
+import { ReauthenticationNoticeHost } from "../../features/auth/reauthentication-notice-host";
 import {
   resetNativeNoticesForTests,
   showNativeNotice,
   showRefreshNotice,
 } from "./nativeNotice";
 import { colorTokensByTheme, radiusTokens } from "../../styles/tokens";
+import { getMobileTheme } from "../../theme/mobileTheme";
+import { MobileThemeContext } from "../../theme/mobileThemeContext";
 
 describe("NativeNoticeHost", () => {
   const originalCurrentStateDescriptor = Object.getOwnPropertyDescriptor(
@@ -144,7 +161,7 @@ describe("NativeNoticeHost", () => {
     expect(
       StyleSheet.flatten(screen.getByTestId("native-notice").props.style)
         .backgroundColor,
-    ).toBe(colorTokensByTheme.light.surface.card);
+    ).toBe(colorTokensByTheme.light.surface.inverse);
 
     act(() =>
       showNativeNotice({ message: "Transcription queued", durationMs: 1200 }),
@@ -167,6 +184,31 @@ describe("NativeNoticeHost", () => {
     expect(signIn).toHaveBeenCalledTimes(1);
     expect(dismiss).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["light", "dark"] as const)(
+    "presents concise, icon-free reauthentication feedback in the %s theme",
+    (themeId) => {
+      render(
+        <MobileThemeContext.Provider value={getMobileTheme(themeId)}>
+          <ReauthenticationNoticeHost bottomOffset={16} />
+        </MobileThemeContext.Provider>,
+      );
+
+      expect(screen.getByText("Sign in again")).toBeTruthy();
+      expect(screen.queryByText("Tap to reconnect your account.")).toBeNull();
+      expect(screen.queryByTestId("native-notice-indicator")).toBeNull();
+      const noticeStyle = StyleSheet.flatten(
+        screen.getByTestId("native-notice").props.style,
+      );
+      expect(noticeStyle.width).toBeUndefined();
+      expect(noticeStyle.backgroundColor).toBe(
+        colorTokensByTheme[themeId].surface.inverse,
+      );
+      expect(
+        screen.getByRole("button", { name: "Dismiss notification" }),
+      ).toBeTruthy();
+    },
+  );
 
   it("places one dismissible refresh notice below the header without moving the page", () => {
     render(<NativeNoticeHost bottomOffset={160} />);
