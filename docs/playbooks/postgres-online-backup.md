@@ -96,6 +96,88 @@ repository cannot recover its own passphrase. Configure refuses to overwrite
 an existing configuration. Do not print these files, expanded Compose output or
 raw storage errors into shared logs or reports.
 
+## Optional off-host expiration (Runtime 2.4.6+)
+
+```mermaid
+flowchart LR
+    P["Production: backup writer"] -->|"Backups and WAL"| R["COS repository"]
+    O["Trusted machine: cleanup credentials"] -->|"Expire old backups"| R
+    O -.->|"Reserve cleanup over SSH; no secrets"| P
+```
+
+Automatic expiration is **disabled by default** for new configurations:
+`lumora pgbackrest configure` writes `expire-auto=n` in the generated private
+`pgbackrest.conf`. `--no-auto-expire` remains accepted as an explicit choice.
+To opt into automatic expiration on production, pass `--auto-expire`; production
+repository credentials must then permit retention cleanup.
+
+Run off-host cleanup regularly, manually or through a trusted-machine scheduler.
+Without an expiration job, backups and archived WAL accumulate indefinitely;
+`--retention-days` alone does not remove them.
+
+Existing generated configurations are not rewritten. Retain their passphrase and
+do not rerun `configure`. To disable expiration on an existing repository, an
+administrator can set `expire-auto=n` in that file's `[global]` section while no
+backup is running, preserving its owner and mode. The next pgBackRest invocation
+reads the setting; no database restart is needed.
+
+Disabling expiration does not itself make the repository immutable or prove that
+all backup operations work without delete permission. In particular, pgBackRest
+can remove files while resuming an interrupted backup independently of automatic
+expiration. Qualify the provider's restricted writer policy with a full backup,
+interruption/resume, WAL archiving and recovery before relying on it. Write access
+can still permit overwrites; version protection or an independent protected copy
+remains a separate safeguard.
+
+Run cleanup from a trusted machine with Docker, SSH and a checkout of this
+repository. Securely prepare an off-host copy of `pgbackrest.conf`, replacing
+only `repo1-s3-key`, `repo1-s3-key-secret` and, if needed, `repo1-s3-token` with
+separate cleanup credentials. Preserve the repository, encryption passphrase,
+retention settings and stanza. Keep this file private (0600 on POSIX; restricted
+ACLs on Windows). Never copy the cleanup credentials to production.
+
+```bash
+# Preview: pgBackRest expire --dry-run, without deleting repository objects.
+python scripts/expire_self_host_backups.py \
+  --host root@your-host --config /private/pgbackrest-cleanup.conf
+
+# Apply the configured retention policy. Can also be invoked by an operator's scheduler.
+python scripts/expire_self_host_backups.py \
+  --host root@your-host --config /private/pgbackrest-cleanup.conf --yes
+```
+
+For a non-root SSH account, add `--sudo`; it uses noninteractive `sudo -n`.
+SSH is noninteractive and requires an already trusted host key. The trusted
+machine must have the exact PostgreSQL/pgBackRest image selected on production
+loaded locally; the script does not pull or build an image automatically.
+
+The script first reserves cleanup through `lumora pgbackrest cleanup-begin`.
+Production must have a healthy matching backup and automatic expiration disabled.
+The reservation blocks conflicting lifecycle operations and scheduled backups,
+but does not stop App or continuous WAL archiving. Cleanup runs in a local,
+read-only-filesystem container with private configuration mounted read-only and
+scratch state in tmpfs. Repository/passphrase/retention fingerprints must match
+production; the cleanup access-key identity must differ from the writer's.
+Neither credentials nor passphrases travel over SSH.
+
+The reservation clears only after the local cleanup container has been removed.
+If the operator process or SSH connection is lost, the persistent
+`shared/pgbackrest/cleanup-incomplete` reservation can remain. Normal lifecycle
+operations fail closed and scheduled backups skip; status inspection remains
+available. After independently verifying that the named off-host cleanup
+container has stopped, an administrator may release the recorded reservation:
+
+```bash
+sudo lumora pgbackrest cleanup-end \
+  --token <recorded-token> --worker-stopped --yes
+```
+
+The script reports the token and container name on failure. On production, the
+private reservation file also records the token. Do not clear it merely because
+a local SSH command timed out. Use pgBackRest expiration, not manual object or
+bucket lifecycle deletion; backup metadata and required WAL must stay consistent.
+Keep the cleanup job's credentials and schedule outside production.
+
 ## Enable and operate
 
 After escrow and a maintenance window are arranged:
@@ -150,9 +232,10 @@ this Runtime does not send QQ or webhook alerts itself. `BACKUP_SCHEDULE=disable
 removes both entries. A skipped run is not a completed backup.
 
 `process-max=1` limits concurrency; full backups use ordinary checkpoints.
-Fourteen days uses pgBackRest's time-based full retention and required WAL
-retention. It is not a promise of exactly fourteen retained objects or a strict
-storage quota. Keep bucket lifecycle/version retention compatible with the
+The fourteen-day policy uses pgBackRest's time-based full retention and required
+WAL retention. It is applied when expiration runs: off-host cleanup by default,
+or after backups if automatic expiration was explicitly enabled. It is not a
+promise of exactly fourteen retained objects or a strict storage quota. Keep bucket lifecycle/version retention compatible with the
 recovery window. Backup annotations preserve the base App Release and Alembic
 revision with each backup and expire with that backup.
 

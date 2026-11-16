@@ -19,6 +19,11 @@ flock -w 600 9 || {
   exit 1
 }
 
+[[ ! -f "$lumora_root/shared/pgbackrest/cleanup-incomplete" ]] || {
+  echo "Off-host backup cleanup is incomplete; verify its worker has stopped and release its reservation before installing a Runtime." >&2
+  exit 1
+}
+
 for required in \
   runtime-version \
   lumora \

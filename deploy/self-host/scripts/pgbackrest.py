@@ -8,7 +8,9 @@ or declares external application content recovered.
 from __future__ import annotations
 
 import argparse
+import configparser
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -129,7 +131,13 @@ def sql(expression: str) -> dict:
     return json.loads(next(line for line in raw.splitlines() if line.startswith("{")))
 
 
-def render(document: dict, root: Path, repo_path: str, retention: int) -> dict:
+def render(
+    document: dict,
+    root: Path,
+    repo_path: str,
+    retention: int,
+    auto_expire: bool = False,
+) -> dict:
     if not re.fullmatch(
         r"/lumoralingo/postgres-backups/[A-Za-z0-9][A-Za-z0-9/_-]{7,180}", repo_path
     ) or ".." in repo_path.split("/"):
@@ -196,6 +204,7 @@ def render(document: dict, root: Path, repo_path: str, retention: int) -> dict:
         "repo1-cipher-pass": passphrase,
         "repo1-retention-full-type": "time",
         "repo1-retention-full": str(retention),
+        "expire-auto": "y" if auto_expire else "n",
         "repo1-bundle": "y",
         "compress-type": "zst",
         "process-max": "1",
@@ -229,8 +238,88 @@ def render(document: dict, root: Path, repo_path: str, retention: int) -> dict:
         "status": "configured",
         "encrypted": True,
         "retention_days": retention,
+        "auto_expire": auto_expire,
         "process_max": 1,
         "off_host_passphrase_escrow_required": True,
+    }
+
+
+def repository_configuration() -> dict:
+    """Bind off-host expiration to this repository, passphrase and retention.
+
+    Credentials deliberately do not participate in the repository fingerprint:
+    cleanup must use its own access key. Only one-way fingerprints leave the host.
+    """
+    configuration = configparser.ConfigParser(interpolation=None)
+    try:
+        configuration.read_string(Path(CONFIG).read_text(encoding="utf-8"))
+        settings = configuration["global"]
+        if set(configuration.sections()) != {"global", STANZA}:
+            raise ValueError
+        # Include every non-credential option, not just the storage address:
+        # command-specific overrides or changed retention must not slip through.
+        binding = {
+            section: {
+                key: value
+                for key, value in configuration[section].items()
+                if key not in {"repo1-s3-key", "repo1-s3-key-secret", "repo1-s3-token"}
+            }
+            for section in configuration.sections()
+        }
+        if settings["repo1-type"] != "s3":
+            raise ValueError
+        retention = int(settings["repo1-retention-full"])
+        if not 1 <= retention <= 365 or settings.get("expire-auto", "y") not in (
+            "y",
+            "n",
+        ):
+            raise ValueError
+        credential = settings["repo1-s3-key"]
+        if not credential or not settings["repo1-cipher-pass"]:
+            raise ValueError
+        return {
+            "repository_fingerprint": hashlib.sha256(
+                json.dumps(binding, sort_keys=True).encode()
+            ).hexdigest(),
+            "credential_fingerprint": hashlib.sha256(credential.encode()).hexdigest(),
+            "retention_days": retention,
+            "auto_expire": settings.get("expire-auto", "y") != "n",
+        }
+    except (OSError, configparser.Error, KeyError, ValueError):
+        raise BackupError("backup.invalid_cleanup_configuration") from None
+
+
+def cleanup_context() -> dict:
+    context = repository_configuration()
+    if context["auto_expire"]:
+        raise BackupError("backup.automatic_expiration_enabled")
+    if status(require_healthy=True).get("error_code"):
+        raise BackupError("backup.cleanup_requires_healthy_backup")
+    return context
+
+
+def expire_repository(
+    expected_repository: str, writer_credential: str, *, dry_run: bool
+) -> dict:
+    context = repository_configuration()
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", expected_repository)
+        or context["repository_fingerprint"] != expected_repository
+        or context["auto_expire"]
+    ):
+        raise BackupError("backup.cleanup_repository_mismatch")
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", writer_credential)
+        or context["credential_fingerprint"] == writer_credential
+    ):
+        raise BackupError("backup.cleanup_requires_separate_credentials")
+    arguments = ["--repo=1"]
+    if dry_run:
+        arguments.append("--dry-run")
+    native("expire", *arguments)
+    return {
+        "status": "dry_run" if dry_run else "expired",
+        "retention_days": context["retention_days"],
     }
 
 
@@ -460,6 +549,12 @@ def main() -> int:
     config.add_argument("--root", type=Path, required=True)
     config.add_argument("--repo-path", required=True)
     config.add_argument("--retention-days", type=int, default=14)
+    config.add_argument("--auto-expire", choices=("true", "false"), default="false")
+    sub.add_parser("cleanup-context")
+    expiration = sub.add_parser("expire")
+    expiration.add_argument("--expected-repository", required=True)
+    expiration.add_argument("--writer-credential", required=True)
+    expiration.add_argument("--dry-run", action="store_true")
     action = sub.add_parser("run")
     action.add_argument(
         "action", choices=("stanza-create", "backup", "check", "archive-push")
@@ -475,7 +570,17 @@ def main() -> int:
     try:
         if args.command == "render":
             result = render(
-                json.load(sys.stdin), args.root, args.repo_path, args.retention_days
+                json.load(sys.stdin),
+                args.root,
+                args.repo_path,
+                args.retention_days,
+                auto_expire=args.auto_expire == "true",
+            )
+        elif args.command == "cleanup-context":
+            result = cleanup_context()
+        elif args.command == "expire":
+            result = expire_repository(
+                args.expected_repository, args.writer_credential, dry_run=args.dry_run
             )
         elif args.command == "run":
             result = run(args.action, args.release, args.wal_path)

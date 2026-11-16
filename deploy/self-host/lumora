@@ -91,7 +91,7 @@ Commands:
   resume
   rollback [--dry-run] [--yes]
   backup [--scheduled]
-  pgbackrest configure|enable|backup|status|check|restore [options]
+  pgbackrest configure|enable|backup|status|check|restore|cleanup-begin|cleanup-end [options]
   restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]
   status [--json]
   cleanup
@@ -699,6 +699,11 @@ configure_backup_schedule() {
   } > "$temporary" || return $?
   chmod 0644 "$temporary" || return $?
   mv -f -- "$temporary" "$cron_file"
+}
+
+require_backup_cleanup_complete() {
+  [[ ! -f "$SHARED_ROOT/pgbackrest/cleanup-incomplete" ]] \
+    || fail "Off-host backup cleanup is incomplete; verify its worker has stopped, then use lumora pgbackrest cleanup-end --token <recorded-token> --worker-stopped --yes."
 }
 
 require_backup_enable_complete() {
@@ -1712,6 +1717,17 @@ main() {
       acquire_lifecycle_lock 600
       ;;
     *) usage >&2; fail "Unknown command: $subcommand" ;;
+  esac
+  case "$subcommand:${1:-}" in
+    status:*|version:*|pgbackrest:status|pgbackrest:cleanup-end) ;;
+    *)
+      if [[ -f "$SHARED_ROOT/pgbackrest/cleanup-incomplete" && \
+            "$subcommand" == pgbackrest && ${1:-} == backup && ${2:-} == --scheduled ]]; then
+        echo '{"status":"skipped","reason":"cleanup_in_progress"}'
+        return
+      fi
+      require_backup_cleanup_complete
+      ;;
   esac
   case "$subcommand" in
     version) cmd_version "$@" ;;

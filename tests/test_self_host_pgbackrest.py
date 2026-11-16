@@ -1,6 +1,7 @@
 """Contracts of the Linux-only physical backup adapter and host CLI."""
 
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -82,6 +83,8 @@ def test_render_escrows_private_key_and_refuses_to_overwrite_it(tmp_path, monkey
     passphrase = (root / "config/repository-passphrase").read_text().strip()
     assert "repo1-s3-region=ap-test\n" in rendered
     assert "repo1-cipher-type=aes-256-cbc\n" in rendered
+    assert "expire-auto=n\n" in rendered
+    assert result["auto_expire"] is False
     assert f"repo1-cipher-pass={passphrase}\n" in rendered
     assert "fixture-secret" not in json.dumps(result)
     assert passphrase not in json.dumps(result)
@@ -96,6 +99,137 @@ def test_render_escrows_private_key_and_refuses_to_overwrite_it(tmp_path, monkey
         )
     assert error.value.code == "backup.configuration_already_exists"
     assert (root / "config/repository-passphrase").read_text().strip() == passphrase
+
+
+@pytest.mark.parametrize(
+    "options,enabled", [([], False), (["--auto-expire", "true"], True)]
+)
+def test_render_cli_defaults_to_no_expiration_but_allows_opt_in(
+    tmp_path, monkeypatch, capsys, options, enabled
+):
+    monkeypatch.setattr(
+        backup.pwd,
+        "getpwnam",
+        lambda _: SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()),
+    )
+    root = tmp_path / "private"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pgbackrest.py",
+            "render",
+            "--root",
+            str(root),
+            "--repo-path",
+            "/lumoralingo/postgres-backups/fixture-12345678",
+            *options,
+        ],
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(configuration())))
+    assert backup.main() == 0
+    assert json.loads(capsys.readouterr().out)["auto_expire"] is enabled
+    assert (
+        f"expire-auto={'y' if enabled else 'n'}\n"
+        in (root / "config/pgbackrest.conf").read_text()
+    )
+
+
+@pytest.fixture
+def private_repository(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        backup.pwd,
+        "getpwnam",
+        lambda _: SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()),
+    )
+    root = tmp_path / "private"
+    backup.render(
+        configuration(),
+        root,
+        "/lumoralingo/postgres-backups/fixture-12345678",
+        14,
+    )
+    path = root / "config/pgbackrest.conf"
+    monkeypatch.setattr(backup, "CONFIG", str(path))
+    monkeypatch.setattr(backup, "status", lambda **kwargs: {"status": "healthy"})
+    return path
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_off_host_expiration_binds_repository_but_requires_its_own_key(
+    private_repository, monkeypatch, dry_run
+):
+    context = backup.cleanup_context()
+    assert context["auto_expire"] is False
+    original = private_repository.read_text()
+    private_repository.write_text(
+        original.replace("fixture-access", "cleanup-access").replace(
+            "fixture-secret", "cleanup-secret"
+        )
+    )
+    calls = []
+    monkeypatch.setattr(backup, "native", lambda *args: calls.append(args))
+    result = backup.expire_repository(
+        context["repository_fingerprint"],
+        context["credential_fingerprint"],
+        dry_run=dry_run,
+    )
+    assert result == {
+        "status": "dry_run" if dry_run else "expired",
+        "retention_days": 14,
+    }
+    assert calls == [
+        ("expire", "--repo=1", "--dry-run") if dry_run else ("expire", "--repo=1")
+    ]
+    assert "fixture-access" not in json.dumps(context)
+    assert "fixture-secret" not in json.dumps(context)
+
+
+@pytest.mark.parametrize(
+    "failure,code",
+    [
+        ("automatic", "backup.automatic_expiration_enabled"),
+        ("legacy_default", "backup.automatic_expiration_enabled"),
+        ("unhealthy", "backup.cleanup_requires_healthy_backup"),
+        ("same_key", "backup.cleanup_requires_separate_credentials"),
+        ("retention", "backup.cleanup_repository_mismatch"),
+        ("command_override", "backup.invalid_cleanup_configuration"),
+    ],
+)
+def test_expiration_refuses_unsafe_context(
+    private_repository, monkeypatch, failure, code
+):
+    context = backup.cleanup_context()
+    text = private_repository.read_text()
+    if failure == "automatic":
+        private_repository.write_text(text.replace("expire-auto=n", "expire-auto=y"))
+    elif failure == "legacy_default":
+        private_repository.write_text(text.replace("expire-auto=n\n", ""))
+    elif failure == "unhealthy":
+        monkeypatch.setattr(
+            backup, "status", lambda **kwargs: {"error_code": "unhealthy"}
+        )
+    elif failure == "retention":
+        private_repository.write_text(
+            text.replace("repo1-retention-full=14", "repo1-retention-full=1")
+        )
+    elif failure == "command_override":
+        private_repository.write_text(
+            text + "\n[global:expire]\nrepo1-retention-full=1\n"
+        )
+    monkeypatch.setattr(
+        backup, "native", lambda *args: pytest.fail("unsafe expiration reached S3")
+    )
+    with pytest.raises(backup.BackupError) as error:
+        if failure in {"automatic", "legacy_default", "unhealthy"}:
+            backup.cleanup_context()
+        else:
+            backup.expire_repository(
+                context["repository_fingerprint"],
+                context["credential_fingerprint"],
+                dry_run=False,
+            )
+    assert error.value.code == code
 
 
 @pytest.mark.parametrize(
@@ -376,6 +510,106 @@ complete_health() { rm "$MAINTENANCE_ROOT/enabled"; }
     assert not (shared / "pgbackrest/enable-incomplete").exists()
     assert not (shared / "maintenance/enabled").exists()
     assert (shared / "events").read_text() == "safety\napp\n"
+
+
+@pytest.mark.parametrize(
+    "option,expected",
+    [("", "false"), ("--no-auto-expire", "false"), ("--auto-expire", "true")],
+)
+def test_configure_forwards_expiration_choice_to_private_renderer(
+    tmp_path, option, expected
+):
+    result = shell(
+        tmp_path,
+        r"""
+mkdir -p "$SHARED_ROOT"
+touch "$LUMORA_ROOT/s3.env" "$RUNTIME_ENV"
+current_release() { echo /release; }
+bootstrap_value() { echo linux/amd64; }
+verify_image() { :; }
+# The production command invokes Docker through env; keep this fixture offline.
+env() { shift 2; docker "$@"; }
+docker() {
+  case "$1" in
+    image) printf '17' ;;
+    compose) printf '{}' ;;
+    run)
+      while [[ "$1" != --auto-expire ]]; do shift; done
+      printf '%s' "$2" > "$LUMORA_ROOT/renderer-expiration"
+      cat >/dev/null
+      printf '{"status":"configured"}'
+      ;;
+  esac
+}
+cmd_pgbackrest configure --s3-env-file "$LUMORA_ROOT/s3.env" \
+  --repo-path /lumoralingo/postgres-backups/fixture-12345678 \
+  --image tools:fixture --image-id "sha256:$(printf 'a%.0s' {1..64})" """
+        + option,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "root/renderer-expiration").read_text() == expected
+
+
+def test_cleanup_reservation_blocks_lifecycle_until_matching_worker_release(tmp_path):
+    token = "a" * 64
+    started = shell(
+        tmp_path,
+        r"""
+mkdir -p "$SHARED_ROOT/pgbackrest"
+current_release() { echo /release; }
+pgbackrest_image() { :; }
+pgbackrest_exec() { printf '{"retention_days":14}'; }
+env_value() { printf 'sha256:%s' "$(printf 'b%.0s' {1..64})"; }
+cmd_pgbackrest cleanup-begin --token "$(printf 'a%.0s' {1..64})"
+""",
+    )
+    assert started.returncode == 0, started.stderr
+    root = tmp_path / "root"
+    marker = root / "shared/pgbackrest/cleanup-incomplete"
+    assert marker.read_text().strip() == token
+    assert marker.stat().st_mode & 0o777 == 0o600
+    environment = {**os.environ, "LUMORA_ROOT": str(root)}
+
+    def command(*arguments):
+        return subprocess.run(
+            ["bash", str(RUNTIME / "lumora"), *arguments],
+            env=environment,
+            capture_output=True,
+            text=True,
+        )
+
+    scheduled = command("pgbackrest", "backup", "--scheduled")
+    assert scheduled.returncode == 0
+    assert json.loads(scheduled.stdout)["reason"] == "cleanup_in_progress"
+    update = command("update", "/nonexistent-release")
+    assert update.returncode != 0
+    assert "cleanup is incomplete" in update.stderr
+    assert command("version").returncode == 0
+    observation = shell(
+        tmp_path,
+        "current_release() { echo /release; }\n"
+        "pgbackrest_exec() { exit 99; }\n"
+        "cmd_pgbackrest status --check --quiet\n",
+    )
+    assert observation.returncode == 1
+    assert json.loads(observation.stdout)["error_code"] == "backup.cleanup_incomplete"
+    installed = subprocess.run(
+        ["bash", str(RUNTIME / "install-runtime.sh"), str(RUNTIME)],
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+    assert installed.returncode != 0
+    assert "cleanup is incomplete" in installed.stderr
+    rejected = command(
+        "pgbackrest", "cleanup-end", "--token", "c" * 64, "--worker-stopped", "--yes"
+    )
+    assert rejected.returncode != 0 and marker.exists()
+    released = command(
+        "pgbackrest", "cleanup-end", "--token", token, "--worker-stopped", "--yes"
+    )
+    assert released.returncode == 0, released.stderr
+    assert not marker.exists()
 
 
 def test_scheduled_backup_skips_maintenance_without_contacting_database(tmp_path):

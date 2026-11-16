@@ -38,7 +38,7 @@ pgbackrest_exec() {
 }
 
 cmd_pgbackrest_configure() {
-  local source='' repository='' image='' expected='' retention=14 release platform staging
+  local source='' repository='' image='' expected='' retention=14 auto_expire=false release platform staging
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --s3-env-file) source=${2:?}; shift ;;
@@ -46,6 +46,8 @@ cmd_pgbackrest_configure() {
       --image) image=${2:?}; shift ;;
       --image-id) expected=${2:?}; shift ;;
       --retention-days) retention=${2:?}; shift ;;
+      --auto-expire) auto_expire=true ;;
+      --no-auto-expire) auto_expire=false ;;
       *) fail "Unknown physical backup configuration option." ;;
     esac
     shift
@@ -71,7 +73,8 @@ cmd_pgbackrest_configure() {
       -v "$staging:/configuration" \
       -v "$RUNTIME_ROOT/scripts/pgbackrest.py:/runtime/pgbackrest.py:ro" \
       --entrypoint python3 "$image" /runtime/pgbackrest.py render \
-      --root /configuration --repo-path "$repository" --retention-days "$retention"; then
+      --root /configuration --repo-path "$repository" --retention-days "$retention" \
+      --auto-expire "$auto_expire"; then
     rm -rf -- "$staging"
     fail "Unable to prepare private physical backup configuration."
   fi
@@ -196,6 +199,45 @@ cmd_pgbackrest_restore() {
   echo "Replay in isolation and verify revision, roles and required media. This export does not permit App startup or replace the live database."
 }
 
+cmd_pgbackrest_cleanup_begin() {
+  [[ $# -eq 2 && "$1" == --token && "$2" =~ ^[0-9a-f]{64}$ ]] \
+    || fail "cleanup-begin requires --token with a 64-character hexadecimal identifier."
+  local token=$2 release context image_id
+  [[ ! -f "$MAINTENANCE_ROOT/enabled" && ! -f "$RECOVERY_INCOMPLETE" ]] \
+    || fail "Cleanup is unavailable during maintenance or incomplete recovery."
+  require_backup_enable_complete
+  require_backup_cleanup_complete
+  release=$(current_release) || fail "No current Release is selected."
+  pgbackrest_image >/dev/null
+  context=$(pgbackrest_exec "$release" cleanup-context) || return $?
+  image_id=$(env_value "$RUNTIME_ENV" PGBACKREST_IMAGE_ID)
+  [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Invalid physical backup image identity."
+  umask 077
+  printf '%s\n' "$token" > "$SHARED_ROOT/pgbackrest/cleanup-incomplete"
+  chmod 0600 "$SHARED_ROOT/pgbackrest/cleanup-incomplete"
+  printf '{"image_id":"%s","repository":%s}\n' "$image_id" "$context"
+}
+
+cmd_pgbackrest_cleanup_end() {
+  local token='' stopped=false yes=false marker="$SHARED_ROOT/pgbackrest/cleanup-incomplete"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --token) token=${2:?}; shift ;;
+      --worker-stopped) stopped=true ;;
+      --yes) yes=true ;;
+      *) fail "Unknown cleanup release option." ;;
+    esac
+    shift
+  done
+  [[ "$token" =~ ^[0-9a-f]{64}$ && "$stopped" == true ]] \
+    || fail "cleanup-end requires --token and --worker-stopped after verifying the off-host container has stopped."
+  [[ -f "$marker" && "$(< "$marker")" == "$token" ]] \
+    || fail "Cleanup reservation does not match; retain it for investigation."
+  confirm_operation "$yes" "Release cleanup reservation after verifying the off-host worker has stopped?"
+  rm -- "$marker"
+  printf '{"status":"released"}\n'
+}
+
 cmd_pgbackrest() {
   local action=${1:-}
   [[ -z "$action" ]] || shift
@@ -204,6 +246,8 @@ cmd_pgbackrest() {
     enable) cmd_pgbackrest_enable "$@" ;;
     backup) cmd_pgbackrest_backup "$@" ;;
     restore) cmd_pgbackrest_restore "$@" ;;
+    cleanup-begin) cmd_pgbackrest_cleanup_begin "$@" ;;
+    cleanup-end) cmd_pgbackrest_cleanup_end "$@" ;;
     check|status)
       local release quiet=false check=false
       if [[ "$action" == status ]]; then
@@ -218,6 +262,10 @@ cmd_pgbackrest() {
       if [[ "$action" == check ]]; then
         pgbackrest_exec "$release" run check
       elif [[ "$check" == true ]]; then
+        if [[ -f "$SHARED_ROOT/pgbackrest/cleanup-incomplete" ]]; then
+          printf '{"status":"unhealthy","error_code":"backup.cleanup_incomplete"}\n'
+          return 1
+        fi
         local result code=0
         result=$(pgbackrest_exec "$release" status --check) || code=$?
         [[ "$quiet" == true && "$code" == 0 ]] || printf '%s\n' "$result"
@@ -226,6 +274,6 @@ cmd_pgbackrest() {
         pgbackrest_exec "$release" status
       fi
       ;;
-    *) fail "Usage: lumora pgbackrest configure|enable|backup|status|check|restore [options]" ;;
+    *) fail "Usage: lumora pgbackrest configure|enable|backup|status|check|restore|cleanup-begin|cleanup-end [options]" ;;
   esac
 }
