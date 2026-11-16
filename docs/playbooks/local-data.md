@@ -483,38 +483,58 @@ history retains final text only; reopening it never restarts capture or synthesi
 
 `features/learning.ts` owns prepared learning material and durable evidence. A
 prepared queue is a saved eligibility snapshot, not a newly computed due queue.
-Sentence answers and Reading/Podcast session facts carry an opaque server basis;
-subsequent operations refer to the preceding exact receipt. Replay checks the
-current content, schedule and session under the domain lock before changing it.
-Reading preparation/replay locks Source, Item, Schedule, then Session. The Item
-lock is PostgreSQL `FOR NO KEY UPDATE`: it still serializes Item writes while
-allowing the `KEY SHARE` check when an online Session holder inserts new Evidence.
-Using `FOR UPDATE` there can create a reverse wait through the Session. The opt-in
-independent-connection regression source is
-`tests/integration/test_local_learning_postgres.py`; SQLite cannot qualify it.
-A stale basis becomes a preserved conflict, never an automatic rebase or new Rating.
+`useReadingTargetReview` uses this owner for contextual word/phrase/sentence targets,
+each with a UUID and independent Schedule. Workspace task keys are
+`reading_target:<UUID>`, never old numeric Sentence/Reading identities. Podcast
+review IDs remain positive integers. Replay checks current material, schedule and
+attempt under the domain locks; Reading target lock order is source publication/Unit,
+account, target, Schedule, then attempt. Global Known uses account, target, Schedule
+without acquiring a source lock. A stale basis is a preserved conflict, never an
+automatic rebase or new Rating.
 
 `/api/learning/local/*` uses typed commands and the transactional command receipt
-owner. Receipt, evidence, existing domain effects and Desktop Local-Only outbox
-commit together. Retry returns the stored result even after the schedule advances.
-Sentence/Reading still use the shared FSRS owner; the `podcast` domain here means
-whole-episode Review and keeps its legacy scheduler. Podcast Clip Review has a
-separate preparation/evidence protocol over its existing FSRS owner, described below.
-Client acceptance contains only a local operation identity, not invented Ratings,
-transition IDs or due dates. Local session references remain opaque until replay.
+owner. Receipt, evidence, domain effects and Desktop Local-Only outbox commit
+together. Exact operation UUID/payload retries return the stored result even after
+the schedule advances. Reading targets use the shared server FSRS owner; the
+`podcast` domain here means whole-episode Review and keeps its legacy scheduler.
+Podcast Clip Review has a separate preparation/evidence protocol over its existing
+FSRS owner, described below. A durable local acceptance may advance the reader but
+cannot invent a Rating, Transition or due date, or claim confirmed synchronization.
+Local session references remain opaque until replay.
 
-The version-1 envelope carries an explicit content revision as well as its opaque
-basis. The basis includes account, domain, target and the server's scheduling/rating
-policy versions. Clients bind evidence to the material actually opened; preparation
-or background refresh cannot silently rebind a visible exercise. `after:<UUID>`
-resolves only an exact receipt for the same account/domain/target/content revision.
-Session and answer UUID references must resolve to the corresponding start/answer
-receipt. Unknown versions, missing predecessors and changed material are conflicts.
+The `reading-target` domain uses protocol 2; ordinary `study` and whole-episode
+`podcast` retain protocol 1. Both envelopes carry an explicit content revision and
+opaque basis binding account, domain, target and scheduling/rating policy versions.
+Clients bind evidence to the material actually opened; preparation or background
+refresh cannot silently rebind a visible exercise. `after:<UUID>` resolves only an
+exact receipt for the same account/domain/target/content revision. Unknown versions,
+missing predecessors and changed material are conflicts.
 
-Study evidence binds the prepared source revision. Observations are append-only,
-while progress and completion count distinct sentence indexes using each sentence's
-latest observation. Repeating a sentence can replace its clear/unclear projection
-without increasing the studied count; historical lookup highlights remain available.
+`target.start` identifies one UUID attempt for the admitted target/cycle;
+`target.help` adds a deduplicated event UUID and bounded help kind; `target.complete`
+carries the attempt UUID and exact durable `evidence_count` watermark. Cached,
+streamed and native-hosted help must await committed disclosure evidence before
+its first non-whitespace content is visible, once per logical response, not per
+chunk. Failed admission exposes no content; pending/failed help blocks completion.
+No questions, answers, prompts or provider errors enter these evidence records.
+Target/cycle/attempt, source/revision and account/admission fences apply throughout.
+
+The server's `reading-target-help-v1` mapper uses the strongest help: none → Good,
+`hint`/`follow_up` → Hard, `full_meaning`/`still_unclear` → Again, never automatic
+Easy. FSRS and dates remain server-owned, including Desktop Local-Only's Python/SQLite
+backend. Accepted completion is immutable; a failed next-target read retries
+advancement only. Restore active/pending evidence before refreshed queue projections.
+Retired numeric `sentence`/`reading` commands remain preserved conflicts, not new
+UUID commands, executable legacy grades or silently rebased evidence. Historical
+rows and migration provenance remain intact; see
+[Content Review Queues](content-review-queues.md#historical-data-and-migration).
+
+Study evidence binds the prepared source revision. Ordinary Reading queries and
+applicable Study enrollment use the target owner without becoming review attempts
+or recreating aggregate schedules. Observations are append-only, while progress and
+completion count distinct sentence indexes using each sentence's latest observation.
+Repeating a sentence can replace its clear/unclear projection without increasing
+the studied count; historical lookup highlights remain available.
 A transport retry keeps its UUID and cannot append another observation. Provider
 generation is excluded from replay; saved learning results use the existing
 deterministic diagnosis owner. Storage failure blocks acceptance. Account retirement,

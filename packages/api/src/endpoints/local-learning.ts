@@ -1,8 +1,46 @@
 import type { components } from "../schema";
 
-export type LearningDomain = "study" | "sentence" | "reading" | "podcast";
+export type LearningDomain =
+  components["schemas"]["LocalLearningSnapshot"]["domain"];
+export type ReadingTargetHelpKind = components["schemas"]["TargetHelp"]["kind"];
+export interface ReadingTarget {
+  id: string;
+  source_id: string;
+  source_type: string;
+  sentence_index: number;
+  sentence_text: string;
+  kind: "word" | "phrase" | "sentence";
+  text: string;
+}
+export interface ReadingTargetAttempt {
+  id: string;
+  evidence_count: number;
+  strongest_help: "none" | ReadingTargetHelpKind;
+}
+export interface ReadingTargetPrepared {
+  target: ReadingTarget;
+  cycle: number;
+  eligible: boolean;
+  attempt: ReadingTargetAttempt | null;
+}
 export type LearningCommand =
   components["schemas"]["LocalLearningCommand"]["command"];
+export type ReadingTargetCommand = Extract<
+  LearningCommand,
+  { type: `target.${string}` }
+>;
+/** Local projection, not an invented scheduling result. */
+export interface ReadingTargetReviewState extends ReadingTargetPrepared {
+  learning_version: LearningVersion;
+  completed: boolean;
+  failure?: "conflict" | "restricted";
+}
+export function isReadingTargetId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value)
+  );
+}
 export type LearningSnapshot = components["schemas"]["LocalLearningSnapshot"];
 export type LearningReceipt = components["schemas"]["LocalLearningReceipt"];
 export interface LearningVersion {
@@ -12,6 +50,8 @@ export interface LearningVersion {
 export interface LocalLearningSaved {
   status: "saved-local";
   operation_id: string;
+  /** Committed local disclosure watermark, never a grade or due date. */
+  target_attempt?: ReadingTargetAttempt;
   /** Only a server receipt can supply scheduling facts. */
   transition_id?: undefined;
   /** Corrections keep referring to the original answer, not a correction receipt. */
@@ -20,6 +60,12 @@ export interface LocalLearningSaved {
   progress?: components["schemas"]["StudyProgressResponse"];
 }
 export type LearningRead =
+  | {
+      type: "target.item";
+      targetId: string;
+      refresh?: boolean;
+      localOnly?: boolean;
+    }
   | {
       type: "sentence.queue";
       limit: number;
@@ -51,12 +97,12 @@ export interface LocalLearningAccess {
     version?: LearningVersion,
   ): Promise<LocalLearningSaved>;
   start<T>(
-    domain: "reading" | "podcast",
+    domain: "podcast",
     itemId: string | number,
     version?: LearningVersion,
   ): Promise<T>;
   session(
-    domain: "reading" | "podcast",
+    domain: "podcast",
     reference: string | number,
     command: LearningCommand,
   ): Promise<LocalLearningSaved>;

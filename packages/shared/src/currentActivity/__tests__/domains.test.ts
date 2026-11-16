@@ -14,13 +14,12 @@ import { visualActivity } from "../domains/visual";
 import { libraryActivity } from "../domains/library";
 import { getPodcastBackgroundTasks } from "../domains/podcastTaskStore";
 import { getSemanticBackgroundTasks } from "../domains/semanticTaskStore";
-import { recordReviewObservationActivity } from "../domains/review";
+import { reviewActivity } from "../domains/review";
 import { recordLookupObservationActivity } from "../domains/lookup";
 import {
   buildSentenceStudyObservationAnalyticsEvent,
   type SentenceStudyObservation,
 } from "../domains/sentenceStudy";
-import type { ReviewQueueObservation } from "../../hooks/useReviewQueue";
 import type { LookupObservation } from "../../hooks/useWordExplainer";
 import {
   createPodcastPlaybackActivityContribution,
@@ -474,49 +473,18 @@ describe("Activity domain capabilities", () => {
   });
 
   it("deduplicates Review terminal observations by session sequence", () => {
-    const observation = {
-      type: "session_completed",
+    const completion = {
+      sourceId: "web:podcast-review",
       reviewSessionId: "review-session",
-      reviewMode: "due",
+      reviewMode: "podcast",
       sequence: 7,
-      observedAt: new Date().toISOString(),
+      occurredAt: new Date().toISOString(),
       reviewedItemCount: 4,
-    } satisfies ReviewQueueObservation;
-    const first = recordReviewObservationActivity(observation, "web:review");
-    const duplicate = recordReviewObservationActivity(
-      observation,
-      "web:review",
-    );
-    expect(first).not.toBeNull();
-    expect(duplicate).not.toBeNull();
-    if (!first || !duplicate) throw new Error("Expected terminal facts.");
+    };
+    const first = reviewActivity.sessionCompleted(completion);
+    const duplicate = reviewActivity.sessionCompleted(completion);
     expect(duplicate.id).toBe(first.id);
     expect(getCurrentActivityContext().recent).toHaveLength(1);
-  });
-
-  it("preserves assisted got-it as initially unclear", () => {
-    const observation = {
-      type: "help_responded",
-      reviewSessionId: "review-session",
-      reviewMode: "due",
-      sequence: 3,
-      observedAt: new Date().toISOString(),
-      item: {
-        id: "item-1",
-        sourceId: "article-1",
-        sentenceText: "Sentence content",
-      },
-      response: "got_it",
-      helpStage: 2,
-      advances: true,
-    } satisfies ReviewQueueObservation;
-    const fact = recordReviewObservationActivity(observation, "web:review");
-    expect(fact).not.toBeNull();
-    if (!fact) throw new Error("Expected a help response fact.");
-    expect(fact.payload).toMatchObject({
-      response: "got_it",
-      initialResponse: "unclear",
-    });
   });
 
   it("keeps Sentence Study analytics free of learning content", () => {

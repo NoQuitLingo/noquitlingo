@@ -471,6 +471,7 @@ it("captures Ctrl/Command-click as a single quick highlight, while normal clicks
     "fragile",
     "A fragile box.",
     undefined,
+    0,
   );
   expect(lookup).not.toHaveBeenCalled();
   fireEvent.click(term, { metaKey: true });

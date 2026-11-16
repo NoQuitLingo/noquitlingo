@@ -702,11 +702,23 @@ describe("WordInspector behavior", () => {
     expect(screen.getByRole("button", { name: /^Wiktextract$/i })).toBeTruthy();
   });
 
-  it("rotates dictionary tabs from the selected source for quick next-source clicks", async () => {
+  it("rotates dictionary tabs and independently admits each visited source", async () => {
     const user = userEvent.setup();
+    const onMeaningExposure = vi
+      .fn<
+        (
+          word: string,
+          sentence: string | null,
+          kind: "full_meaning" | "follow_up",
+          eventId: string,
+        ) => Promise<boolean>
+      >()
+      .mockResolvedValue(true);
     const { container } = render(
       <WordInspector
         {...baseProps}
+        meaningExposureKey="attempt-1"
+        onMeaningExposure={onMeaningExposure}
         inspectorData={{ found: true, sources: makeDictionarySources() }}
       />,
     );
@@ -719,6 +731,17 @@ describe("WordInspector behavior", () => {
       );
 
     expect(tabLabels()).toEqual(dictionarySourceIds);
+    await waitFor(() => expect(screen.getByText("the past")).toBeVisible());
+    expect(onMeaningExposure).toHaveBeenCalledTimes(1);
+    const firstEventId = onMeaningExposure.mock.calls[0][3];
+    expect(firstEventId).toMatch(/^[a-f0-9-]{36}$/);
+    let allow!: (accepted: boolean) => void;
+    onMeaningExposure.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          allow = resolve;
+        }),
+    );
 
     await user.click(
       screen.getByRole("button", { name: /free_wiktextract_en/i }),
@@ -730,6 +753,10 @@ describe("WordInspector behavior", () => {
       "local_collins",
       "free_ecdict",
     ]);
+    expect(onMeaningExposure).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("the past")).not.toBeInTheDocument();
+    await act(async () => allow(true));
+    expect(screen.getByText("the past")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: /local_ldoce/i }));
 
@@ -738,6 +765,18 @@ describe("WordInspector behavior", () => {
       "local_collins",
       "free_ecdict",
       "free_wiktextract_en",
+    ]);
+    expect(onMeaningExposure).toHaveBeenCalledTimes(3);
+    expect(
+      new Set(onMeaningExposure.mock.calls.map((call) => call[3])).size,
+    ).toBe(3);
+    await user.click(screen.getByRole("button", { name: /free_ecdict/i }));
+    expect(onMeaningExposure).toHaveBeenCalledTimes(4);
+    expect(onMeaningExposure.mock.calls[3]).toEqual([
+      baseProps.selectedWord,
+      baseProps.currentSentenceContext,
+      "full_meaning",
+      firstEventId,
     ]);
   });
 

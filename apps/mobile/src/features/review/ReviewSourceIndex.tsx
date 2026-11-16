@@ -47,7 +47,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   selected?: string;
   chooser: boolean;
   onCloseChooser: () => void;
-  onChoose: (id?: string, title?: string) => void;
+  onChoose: (
+    id?: string,
+    title?: string,
+    materialStatus?: ReviewWorkspaceSource["material_status"],
+  ) => void;
   onPreview: (active: boolean) => void;
   onHighlight?: (source: string) => void;
 }) {
@@ -115,12 +119,16 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       ? bucket.slice(0, 8)
       : items.data.items;
   const chooseSource = useCallback(
-    (id?: string, title?: string) => {
+    (
+      id?: string,
+      title?: string,
+      materialStatus?: ReviewWorkspaceSource["material_status"],
+    ) => {
       if (id && id !== selected && id !== feedbackSource.current) {
         feedbackSource.current = id;
         playMobileHaptic("soft-selection");
       }
-      onChoose(id, title);
+      onChoose(id, title, materialStatus);
     },
     [onChoose, selected],
   );
@@ -320,7 +328,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               : undefined;
           cancel();
           if (chosen) {
-            latest.current.onChoose(chosen.id, chosen.title);
+            latest.current.onChoose(
+              chosen.id,
+              chosen.title,
+              chosen.material_status,
+            );
             if (chooser) onCloseChooser();
           }
         },
@@ -386,10 +398,14 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         renderItem={({ item, index }) => (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={item.title}
+            accessibilityLabel={
+              item.material_status === "unresolved"
+                ? t("learning:reviewWorkspace.unresolvedTitle")
+                : item.title
+            }
             accessibilityState={{ selected: item.id === selected }}
             onPress={() => {
-              chooseSource(item.id, item.title);
+              chooseSource(item.id, item.title, item.material_status);
               onCloseChooser();
               cancel();
             }}
@@ -429,7 +445,9 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               numberOfLines={3}
               style={{ flex: 1, color: colors.text.primary, fontSize: 13 }}
             >
-              {item.title}
+              {item.material_status === "unresolved"
+                ? t("learning:reviewWorkspace.unresolvedTitle")
+                : item.title}
             </Text>
           </Pressable>
         )}

@@ -1,9 +1,9 @@
 import type { ReviewWorkspaceTask } from "@lumoralingo/api";
 
 export const reviewWorkspaceTask: ReviewWorkspaceTask = {
-  key: "sentence:12",
-  kind: "sentence",
-  item_id: 12,
+  key: "reading_target:00000000-0000-4000-8000-000000000012",
+  kind: "reading_target",
+  item_id: "00000000-0000-4000-8000-000000000012",
   source_id: "book:1",
   unit_id: "epub:book:0",
   eligible: true,
@@ -16,6 +16,17 @@ export const reviewWorkspaceTask: ReviewWorkspaceTask = {
 export function reviewWorkspaceFixture(path: string, title = "Book one") {
   const url = new URL(path, "https://hub.test");
   const podcast = url.searchParams.get("category") === "podcast";
+  const task: ReviewWorkspaceTask = podcast
+    ? {
+        ...reviewWorkspaceTask,
+        key: "podcast_clip:12",
+        kind: "podcast_clip",
+        item_id: 12,
+        source_id: "feed:1",
+        unit_id: "episode:81",
+        queue_kind: "due",
+      }
+    : reviewWorkspaceTask;
   const source = (id: string, name: string) => ({
     id,
     title: name,
@@ -53,8 +64,8 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
     items = [
       {
         id: "entry:1",
-        task: reviewWorkspaceTask,
-        kind: "word",
+        task,
+        kind: podcast ? "clip" : "word",
         text: "curious",
         context: "A curious fox jumped.",
         sentence_index: 2,
@@ -62,7 +73,7 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
       },
     ];
   } else if (url.pathname.endsWith("/tasks")) {
-    items = [reviewWorkspaceTask];
+    items = [task];
   } else {
     throw new Error(`Unexpected fixture request: ${url.pathname}`);
   }

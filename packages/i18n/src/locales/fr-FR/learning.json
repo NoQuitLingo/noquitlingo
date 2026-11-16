@@ -425,6 +425,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "Trace d’apprentissage passée",
+    "unresolvedMessage": "Cette trace d’apprentissage est conservée, mais son contexte d’origine ne peut pas être retrouvé dans la source canonique. Elle ne peut donc pas être révisée.",
     "complete": "Terminer",
     "reading": "Lecture",
     "podcast": "Podcasts",

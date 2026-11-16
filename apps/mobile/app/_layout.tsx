@@ -587,7 +587,6 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <Stack.Screen name="voice-lab" />
                   <Stack.Screen name="settings" options={settingsTransition} />
                   <Stack.Screen name="sentence-study" />
-                  <Stack.Screen name="review-queue" />
                   <Stack.Screen name="weak-points" />
                   <Stack.Screen name="debug/design-system" />
                   <Stack.Screen name="study/[id]" />

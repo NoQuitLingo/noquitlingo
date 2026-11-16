@@ -657,9 +657,12 @@ describe("DictionaryExplanationSection layout", () => {
 
   it("subscribes the explanation leaf directly to live mobile chunks", () => {
     const explanationStore = createMobileExplanationStore();
+    explanationStore.reset("previous-response");
+    explanationStore.append("Unrelated old content");
     const view = render(
       <DictionaryExplanationSection
         contextExplanation=""
+        explanationResponseId="current-response"
         explanationStore={explanationStore}
         isExplaining
         generatedImage={null}
@@ -675,7 +678,11 @@ describe("DictionaryExplanationSection layout", () => {
 
     expect(screen.getByText("Analyzing…")).toBeTruthy();
 
-    act(() => explanationStore.append("Live words "));
+    expect(screen.queryByText("Unrelated old content")).toBeNull();
+    act(() => {
+      explanationStore.reset("current-response");
+      explanationStore.append("Live words ");
+    });
 
     expect(screen.queryByText("Analyzing…")).toBeNull();
     expect(view.UNSAFE_getByType(StreamingSimpleMarkdown).props.children).toBe(
@@ -1335,7 +1342,11 @@ describe("DictionaryModal contextual conversation", () => {
 
     const markdown = UNSAFE_getByType(StreamingSimpleMarkdown);
     expect(markdown.props.isStreaming).toBe(false);
-    expect(StyleSheet.flatten(markdown.parent?.props.style)).toEqual(
+    let bubble = markdown.parent;
+    while (bubble && !bubble.props.style) {
+      bubble = bubble.parent;
+    }
+    expect(StyleSheet.flatten(bubble?.props.style)).toEqual(
       expect.objectContaining({ width: "90%" }),
     );
   });

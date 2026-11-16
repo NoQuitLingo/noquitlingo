@@ -1,7 +1,4 @@
-import type {
-  ReviewAnswerTrigger,
-  ReviewQueueObservation,
-} from "../../hooks/useReviewQueue";
+import type { ReviewAnswerTrigger } from "../../hooks/useReviewQueue";
 import type { ActivityFactV1, ActivityResourceRef } from "../types";
 import { defineActivityDomain } from "./definition";
 import { publishDomainActivityFact } from "./factFactory";
@@ -27,40 +24,12 @@ interface ReviewSessionBaseInput {
 export const reviewActivityDefinition = defineActivityDomain({
   domain: "review",
   facts: {
-    lookupOpened: {
-      type: "review.lookup_opened.v1",
-      projection: "recent_action",
-      analytics: "specialized_pipeline",
-      privacy: "local_content",
-      test: "lookup begins from the current Review item",
-    },
     responseRecorded: {
       type: "review.response_recorded.v1",
       projection: "recent_action",
       analytics: "emit",
       privacy: "local_content",
       test: "due response follows accepted backend transition",
-    },
-    helpRequested: {
-      type: "review.help_requested.v1",
-      projection: "recent_action",
-      analytics: "emit",
-      privacy: "identifier_only",
-      test: "help fact follows successful entry into assistance",
-    },
-    helpResponse: {
-      type: "review.help_response.v1",
-      projection: "recent_action",
-      analytics: "emit",
-      privacy: "identifier_only",
-      test: "assisted got-it retains initial unclear semantics",
-    },
-    helpSkipped: {
-      type: "review.help_skipped.v1",
-      projection: "recent_action",
-      analytics: "emit",
-      privacy: "identifier_only",
-      test: "skip is recorded once after state transition",
     },
     itemAdvanced: {
       type: "review.item_advanced.v1",
@@ -106,6 +75,9 @@ export const reviewActivityDefinition = defineActivityDomain({
     },
   },
   capabilities: {
+    // Canonical-reader lookup uses the Reading domain. Target-help admission
+    // uses durable target evidence, not the removed Sentence queue's got-it/skip
+    // events. Podcast Review and reader pronunciation remain active here.
     activeReview: {
       projection: "ongoing",
       authority: "loaded Review queue and current accepted item state",
@@ -114,14 +86,6 @@ export const reviewActivityDefinition = defineActivityDomain({
       coverage: "journey",
       test: "mode, item, phase, context, and assistance remain bounded",
     },
-    contextualLookup: {
-      projection: "ongoing_and_recent",
-      authority: "confirmed Review selection and opened lookup surface",
-      platforms: ["web", "mobile", "desktop"],
-      factKeys: ["lookupOpened"],
-      coverage: "journey",
-      test: "lookup preserves Review item, term, and sentence target",
-    },
     answer: {
       projection: "ongoing_and_recent",
       authority: "accepted schedule transition or Review session state",
@@ -129,14 +93,6 @@ export const reviewActivityDefinition = defineActivityDomain({
       factKeys: ["responseRecorded", "itemAdvanced"],
       coverage: "journey",
       test: "answer, correction, authority, transition, and advance are exact",
-    },
-    assistance: {
-      projection: "ongoing_and_recent",
-      authority: "applied Review assistance transition",
-      platforms: ["web", "mobile", "desktop"],
-      factKeys: ["helpRequested", "helpResponse", "helpSkipped"],
-      coverage: "journey",
-      test: "stage, response, skip, and advance result remain explicit",
     },
     contextReveal: {
       projection: "ongoing_and_recent",
@@ -201,32 +157,8 @@ function nonNegative(value: number, name: string): number {
   return Math.floor(value);
 }
 
-function reviewResource(
-  observation: Exclude<
-    ReviewQueueObservation,
-    {
-      type: "session_started" | "session_completed" | "session_exited";
-    }
-  >,
-): ActivityResourceRef {
-  return {
-    type: "review_set",
-    id: observation.item.sourceId || observation.item.id,
-    sourceId: observation.item.id,
-    title: observation.item.sourceTitle,
-  };
-}
-
 function publishItemFact(
-  key:
-    | "lookupOpened"
-    | "responseRecorded"
-    | "helpRequested"
-    | "helpResponse"
-    | "helpSkipped"
-    | "itemAdvanced"
-    | "contextRevealed"
-    | "audioPlayed",
+  key: "responseRecorded" | "itemAdvanced" | "contextRevealed" | "audioPlayed",
   input: ReviewBaseInput & {
     reviewSessionId?: string;
     sequence?: number;
@@ -273,14 +205,6 @@ function publishSessionFact(
 }
 
 export const reviewActivity = {
-  lookupOpened(input: ReviewBaseInput & { term: string }) {
-    const term = input.term.trim();
-    if (!term) throw new TypeError("term must be non-empty.");
-    return publishItemFact("lookupOpened", {
-      ...input,
-      payload: { term },
-    });
-  },
   responseRecorded(
     input: ReviewBaseInput & {
       action: string;
@@ -310,60 +234,6 @@ export const reviewActivity = {
           input.transitionId === undefined
             ? undefined
             : itemId(input.transitionId),
-      },
-    });
-  },
-  helpRequested(
-    input: ReviewBaseInput &
-      Required<Pick<ReviewSessionBaseInput, "reviewSessionId" | "sequence">> & {
-        reviewMode: string;
-        helpStage: number;
-        trigger: "explicit" | "help";
-      },
-  ) {
-    return publishItemFact("helpRequested", {
-      ...input,
-      payload: {
-        reviewMode: input.reviewMode,
-        helpStage: positive(input.helpStage, "helpStage"),
-        trigger: input.trigger,
-      },
-    });
-  },
-  helpResponse(
-    input: ReviewBaseInput &
-      Required<Pick<ReviewSessionBaseInput, "reviewSessionId" | "sequence">> & {
-        reviewMode: string;
-        response: "got_it" | "still_unclear";
-        helpStage: number;
-        advances: boolean;
-      },
-  ) {
-    return publishItemFact("helpResponse", {
-      ...input,
-      payload: {
-        reviewMode: input.reviewMode,
-        response: input.response,
-        helpStage: positive(input.helpStage, "helpStage"),
-        advances: input.advances,
-        initialResponse: "unclear",
-      },
-    });
-  },
-  helpSkipped(
-    input: ReviewBaseInput &
-      Required<Pick<ReviewSessionBaseInput, "reviewSessionId" | "sequence">> & {
-        reviewMode: string;
-        helpStage: number;
-        reason: "continue";
-      },
-  ) {
-    return publishItemFact("helpSkipped", {
-      ...input,
-      payload: {
-        reviewMode: input.reviewMode,
-        helpStage: positive(input.helpStage, "helpStage"),
-        reason: input.reason,
       },
     });
   },
@@ -460,107 +330,3 @@ export const reviewActivity = {
     });
   },
 } as const;
-
-export function recordReviewObservationActivity(
-  observation: ReviewQueueObservation,
-  sourceId = "review:queue",
-): ActivityFactV1 | null {
-  const commonSession = {
-    sourceId,
-    reviewSessionId: observation.reviewSessionId,
-    reviewMode: observation.reviewMode,
-    sequence: observation.sequence,
-    occurredAt: observation.observedAt,
-  } as const;
-  switch (observation.type) {
-    case "session_started":
-      return reviewActivity.sessionStarted({
-        ...commonSession,
-        initialItemCount: observation.initialItemCount,
-      });
-    case "session_completed":
-      return reviewActivity.sessionCompleted({
-        ...commonSession,
-        reviewedItemCount: observation.reviewedItemCount,
-      });
-    case "session_exited":
-      return reviewActivity.sessionExited({
-        ...commonSession,
-        reviewedItemCount: observation.reviewedItemCount,
-        reason: observation.reason,
-      });
-    case "response_recorded":
-      return reviewActivity.responseRecorded({
-        ...commonSession,
-        resource: reviewResource(observation),
-        reviewItemId: observation.item.id,
-        sentence: observation.item.sentenceText,
-        action: observation.action,
-        kind: observation.responseKind,
-        durationMs: observation.durationMs,
-        trigger: observation.trigger,
-        outcomeAuthority: observation.outcomeAuthority,
-        transitionId: observation.result?.transition_id,
-      });
-    case "help_requested":
-      return reviewActivity.helpRequested({
-        ...commonSession,
-        resource: reviewResource(observation),
-        reviewItemId: observation.item.id,
-        sentence: observation.item.sentenceText,
-        helpStage: observation.helpStage,
-        trigger: observation.trigger,
-      });
-    case "help_responded":
-      return reviewActivity.helpResponse({
-        ...commonSession,
-        resource: reviewResource(observation),
-        reviewItemId: observation.item.id,
-        sentence: observation.item.sentenceText,
-        response: observation.response,
-        helpStage: observation.helpStage,
-        advances: observation.advances,
-      });
-    case "help_skipped":
-      return reviewActivity.helpSkipped({
-        ...commonSession,
-        resource: reviewResource(observation),
-        reviewItemId: observation.item.id,
-        sentence: observation.item.sentenceText,
-        helpStage: observation.helpStage,
-        reason: observation.reason,
-      });
-    case "item_advanced":
-      return reviewActivity.itemAdvanced({
-        ...commonSession,
-        resource: reviewResource(observation),
-        reviewItemId: observation.item.id,
-        sentence: observation.item.sentenceText,
-        toItemId: observation.toItemId,
-        reason: observation.reason,
-        queueCompleted: observation.queueCompleted,
-      });
-    case "context_visibility_changed":
-      return observation.visible
-        ? reviewActivity.contextRevealed({
-            ...commonSession,
-            resource: reviewResource(observation),
-            reviewItemId: observation.item.id,
-            sentence: observation.item.sentenceText,
-          })
-        : null;
-    case "audio_played":
-      return reviewActivity.audioPlayed({
-        ...commonSession,
-        resource: reviewResource(observation),
-        reviewItemId: observation.item.id,
-        sentence: observation.item.sentenceText,
-        target: observation.target,
-        trigger: observation.trigger,
-      });
-    default: {
-      const exhaustive: never = observation;
-      return exhaustive;
-    }
-  }
-}

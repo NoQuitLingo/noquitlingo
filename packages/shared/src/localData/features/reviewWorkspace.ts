@@ -1,5 +1,6 @@
 import {
   authFetch,
+  isReadingTargetId,
   reviewWorkspacePath,
   type PodcastReviewClipResponse,
   type ReviewWorkspacePage,
@@ -85,10 +86,19 @@ function clip(value: unknown): PodcastReviewClipResponse {
 }
 function task(value: unknown): ReviewWorkspaceTask {
   const row = object(value);
+  const kind = oneOf(row.kind, ["reading_target", "podcast_clip"]);
+  const itemId =
+    kind === "reading_target"
+      ? isReadingTargetId(row.item_id)
+        ? row.item_id
+        : invalid()
+      : count(row.item_id);
+  const key = text(row.key);
+  if (key !== `${kind}:${itemId}`) invalid();
   return {
-    key: text(row.key),
-    kind: oneOf(row.kind, ["sentence", "reading", "podcast_clip"]),
-    item_id: count(row.item_id),
+    key,
+    kind,
+    item_id: itemId,
     source_id: text(row.source_id),
     unit_id: text(row.unit_id),
     eligible: bool(row.eligible),
@@ -109,18 +119,18 @@ export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
   const items = (page.items as unknown[]).map((value) => {
     const row = object(value);
     if (view === "tasks") return task(row);
-    const base = { id: text(row.id) };
+    const base = {
+      id: text(row.id),
+      material_status: oneOf(
+        row.material_status === undefined ? "canonical" : row.material_status,
+        ["canonical", "unresolved"],
+      ),
+    };
     if (view === "entries")
       return {
         ...base,
         task: task(row.task),
-        kind: oneOf(row.kind, [
-          "word",
-          "phrase",
-          "sentence",
-          "history",
-          "clip",
-        ]),
+        kind: oneOf(row.kind, ["word", "phrase", "sentence", "clip"]),
         text: text(row.text),
         context: text(row.context),
         revision: optionalText(row.revision),
@@ -219,7 +229,7 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
   pageSize = view === "sources" ? 8 : view === "units" ? 6 : 40,
 ): LocalResource<ReviewWorkspaceWindow<ReviewWorkspaceRows[V]>> {
   const identity = reviewWorkspacePath(view, scope, null, pageSize);
-  const id = `learning:workspace:v2:${localInputDigest(identity)}`;
+  const id = `learning:workspace:v3:${localInputDigest(identity)}`;
   const admissionId = `${id}:admission`;
   const rowId = (key: string) => `${id}:row:${localInputDigest(key)}`;
   let transient:
@@ -339,7 +349,14 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       ];
       const local = new Set([
         ...(await readLearningTaskStates(context, tasks)),
-        ...(await readPodcastTaskStates(context, tasks)),
+        ...(await readPodcastTaskStates(
+          context,
+          tasks.flatMap((task) =>
+            task.kind === "podcast_clip" && typeof task.item_id === "number"
+              ? [{ ...task, item_id: task.item_id }]
+              : [],
+          ),
+        )),
       ]);
       const blocked = tasks.filter((task) => local.has(task.key));
       const candidates = await reviewCountCandidates(context, scope.category);

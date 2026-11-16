@@ -9,14 +9,19 @@ from app.models.learning.content_review_schemas import (
     ContentReviewSignalUpsert,
     PodcastReviewProgressState,
 )
-from app.models.learning.reading_review_schemas import ReadingReviewSignalRequest
+from app.models.learning.reading_target_review_schemas import (
+    TargetStart,
+    TargetHelp,
+    TargetComplete,
+    canonical_uuid,
+)
 from app.models.learning.sentence_study_schemas import (
     RecordRequest,
     SentenceReviewEvidenceRequest,
 )
 from app.models.learning.vocabulary_schemas import VocabularyLogRequest
 
-LearningDomain = Literal["study", "sentence", "reading", "podcast"]
+LearningDomain = Literal["study", "reading-target", "podcast"]
 ContentRevision = Annotated[str, Field(min_length=1, max_length=200)]
 EvidenceBasis = Annotated[str, Field(pattern=r"^sha256:[a-f0-9]{64}$")]
 ReceiptReference = Annotated[int, Field(gt=0, strict=True)] | UUID
@@ -65,36 +70,8 @@ class ReadingLookup(StrictEvidence):
     value: ReadingLookupValue
 
 
-class SentenceAnswer(StrictEvidence):
-    type: Literal["sentence.answer"]
-    action: Literal["forgot", "remembered", "easy"]
-
-
-class SentenceCorrection(StrictEvidence):
-    type: Literal["sentence.correct"]
-    action: Literal["forgot", "remembered", "easy"]
-    answer: ReceiptReference
-
-
 class ReviewStart(StrictEvidence):
-    type: Literal["reading.start", "podcast.start"]
-
-
-class ReadingSignal(StrictEvidence):
-    type: Literal["reading.signal"]
-    session: ReceiptReference
-    value: ReadingReviewSignalRequest
-
-
-class ReadingProgress(StrictEvidence):
-    type: Literal["reading.progress"]
-    session: ReceiptReference
-    sentence_index: int | None = Field(default=None, ge=0)
-
-
-class ReadingComplete(StrictEvidence):
-    type: Literal["reading.complete"]
-    session: ReceiptReference
+    type: Literal["podcast.start"]
 
 
 class PodcastProgress(StrictEvidence):
@@ -116,12 +93,10 @@ LearningEvidence = Annotated[
     StudyRecord
     | StudyEnrollment
     | ReadingLookup
-    | SentenceAnswer
-    | SentenceCorrection
+    | TargetStart
+    | TargetHelp
+    | TargetComplete
     | ReviewStart
-    | ReadingSignal
-    | ReadingProgress
-    | ReadingComplete
     | PodcastProgress
     | PodcastComplete,
     Field(discriminator="type"),
@@ -129,7 +104,7 @@ LearningEvidence = Annotated[
 
 
 class LocalLearningCommand(StrictEvidence):
-    protocol_version: Literal[1]
+    protocol_version: Literal[1, 2]
     operation_id: UUID
     domain: LearningDomain
     target: str = Field(min_length=1, max_length=500)
@@ -142,13 +117,7 @@ class LocalLearningCommand(StrictEvidence):
     def validate_subject(self):
         allowed = {
             "study": {"study.record", "study.enroll", "reading.lookup"},
-            "sentence": {"sentence.answer", "sentence.correct"},
-            "reading": {
-                "reading.start",
-                "reading.signal",
-                "reading.progress",
-                "reading.complete",
-            },
+            "reading-target": {"target.start", "target.help", "target.complete"},
             "podcast": {
                 "podcast.start",
                 "podcast.progress",
@@ -156,13 +125,18 @@ class LocalLearningCommand(StrictEvidence):
                 "podcast.abandon",
             },
         }
+        expected_version = 2 if self.domain == "reading-target" else 1
+        if self.protocol_version != expected_version:
+            raise ValueError("Protocol version does not belong to this domain")
+        if self.domain == "reading-target":
+            canonical_uuid(self.target)
         if self.command.type not in allowed[self.domain]:
             raise ValueError("Evidence does not belong to this domain")
         if self.basis.startswith("after:"):
             predecessor = UUID(self.basis[6:])
             if str(predecessor) != self.basis[6:] or predecessor == self.operation_id:
                 raise ValueError("Invalid predecessor")
-        if self.domain != "study" and (
+        if self.domain == "podcast" and (
             not self.target.isascii()
             or not self.target.isdigit()
             or str(int(self.target)) != self.target
@@ -173,7 +147,7 @@ class LocalLearningCommand(StrictEvidence):
 
 
 class LocalLearningSnapshot(StrictEvidence):
-    protocol_version: Literal[1] = 1
+    protocol_version: Literal[1, 2] = 1
     domain: LearningDomain
     target: str
     basis: EvidenceBasis
@@ -182,7 +156,7 @@ class LocalLearningSnapshot(StrictEvidence):
 
 
 class LocalLearningReceipt(StrictEvidence):
-    protocol_version: Literal[1] = 1
+    protocol_version: Literal[1, 2] = 1
     operation_id: str
     domain: LearningDomain
     target: str

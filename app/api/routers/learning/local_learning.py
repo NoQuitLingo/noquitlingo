@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/learning/local", tags=["local-learning"])
 
 @router.get("/prepare/{domain}/{target:path}", response_model=LocalLearningSnapshot)
 async def prepare(
-    domain: Literal["study", "sentence", "reading", "podcast"],
+    domain: Literal["study", "reading-target", "podcast"],
     target: str,
     response: Response,
     user_id: str = Depends(get_current_user_id),

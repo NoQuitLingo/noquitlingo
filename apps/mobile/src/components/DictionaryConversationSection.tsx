@@ -20,6 +20,7 @@ import {
 import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
+import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { showNativeNotice } from "./ui/nativeNotice";
 import { StyledPressable } from "./ui/StyledPressable";
@@ -164,6 +165,8 @@ interface ConversationProps {
 }
 
 interface ConversationSectionProps extends ConversationProps {
+  onBeforeResponse?: (eventId: string) => Promise<boolean>;
+  disclosureIdentity?: string;
   onLatestUserLayout?: (relativeY: number | null) => void;
 }
 
@@ -171,6 +174,8 @@ export const DictionaryConversationSection = memo(
   function DictionaryConversationSection({
     conversation,
     onLatestUserLayout,
+    onBeforeResponse,
+    disclosureIdentity,
   }: ConversationSectionProps) {
     const { t, formatMessage } = useI18n();
     const { colors } = useMobileTheme();
@@ -267,14 +272,24 @@ export const DictionaryConversationSection = memo(
                 {message.role === "user" ? (
                   <Text style={themedStyles.userText}>{message.content}</Text>
                 ) : message.content ? (
-                  <StreamingSimpleMarkdown
-                    compact
-                    isStreaming={message.status === "streaming"}
-                    revealKey={message.id}
-                    style={themedStyles.assistantText}
+                  <ReviewHelpDisclosure
+                    identity={JSON.stringify([
+                      disclosureIdentity,
+                      "follow_up",
+                      message.id,
+                    ])}
+                    available={Boolean(message.content.trim())}
+                    onExpose={onBeforeResponse}
                   >
-                    {message.content}
-                  </StreamingSimpleMarkdown>
+                    <StreamingSimpleMarkdown
+                      compact
+                      isStreaming={message.status === "streaming"}
+                      revealKey={message.id}
+                      style={themedStyles.assistantText}
+                    >
+                      {message.content}
+                    </StreamingSimpleMarkdown>
+                  </ReviewHelpDisclosure>
                 ) : message.status === "streaming" ? (
                   <View style={themedStyles.streaming}>
                     <ActivityIndicator

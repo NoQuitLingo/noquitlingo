@@ -117,14 +117,15 @@
       "detailSourceId": "web:review-hub"
     },
     {
-      "id": "review.sentences",
-      "path": "/review/sentences",
-      "domain": "review",
+      "id": "review.chapter",
+      "path": "/review/chapter",
+      "domain": "reading",
       "activity": "reviewing",
-      "journey": "review_sentence",
-      "title": "Sentence review",
+      "journey": "review_reading",
+      "title": "Reading review",
       "priority": 25,
-      "detailSourceId": "web:sentence-review"
+      "searchParams": ["source_id", "review_task"],
+      "detailSourceId": "web:reading-mode"
     },
     {
       "id": "settings.device_dictionaries",

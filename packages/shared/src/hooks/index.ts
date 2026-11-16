@@ -2,7 +2,7 @@ export * from "./useArticleList";
 export * from "./useReadingTracker";
 export * from "./useWordExplainer";
 export * from "./useReadingWordWise";
-export * from "./useReviewQueue";
+export type * from "./useReviewQueue";
 export * from "./usePerformanceStats";
 export * from "./useStatisticsCalendar";
 export * from "./useReviewHubReadModel";

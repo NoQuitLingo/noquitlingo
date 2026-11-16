@@ -97,6 +97,12 @@ from app.models.learning.review_scheduling_orm import (
     ReviewSchedule,
     ReviewTransition,
 )
+from app.models.learning.reading_target_review_orm import (
+    ReadingReviewTarget,
+    ReadingReviewTargetOrigin,
+    ReadingReviewTargetAttempt,
+    ReadingReviewTargetHelp,
+)
 from app.models.learning.reading_review_orm import (
     ReadingReviewEvidence,
     ReadingReviewItem,
@@ -128,6 +134,10 @@ from app.models.content.podcast_orm import (
 )
 
 __all__ = [
+    "ReadingReviewTarget",
+    "ReadingReviewTargetOrigin",
+    "ReadingReviewTargetAttempt",
+    "ReadingReviewTargetHelp",
     "ContentParseReport",
     "LocalCommandReceipt",
     "ContentActivityReceipt",

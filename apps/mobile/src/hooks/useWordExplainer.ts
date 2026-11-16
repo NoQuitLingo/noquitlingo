@@ -232,7 +232,7 @@ export const createStoreBackedExplanationStreamer =
     store: MobileExplanationStore,
   ): WordExplanationStreamer =>
   (payload, handlers) => {
-    store.reset();
+    store.reset(handlers.responseId);
     let fullText = "";
     let settled = false;
 

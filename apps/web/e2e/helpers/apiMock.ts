@@ -618,11 +618,23 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
     route.request().method() === "POST" &&
     !url.search
   ) {
-    const body = await readJsonBody<{ timezone: string }>(route);
+    const body = await readJsonBody<{
+      timezone: string;
+      candidate_event_ids: string[];
+    }>(route);
     if (
       typeof body.timezone !== "string" ||
       !body.timezone ||
-      Object.keys(body).some((key) => key !== "timezone")
+      !Array.isArray(body.candidate_event_ids) ||
+      body.candidate_event_ids.length > 1000 ||
+      body.candidate_event_ids.some(
+        (id) => typeof id !== "string" || !/^[a-zA-Z0-9:_.-]{1,200}$/.test(id),
+      ) ||
+      new Set(body.candidate_event_ids).size !==
+        body.candidate_event_ids.length ||
+      Object.keys(body).some(
+        (key) => !["timezone", "candidate_event_ids"].includes(key),
+      )
     )
       throw new Error("Invalid bootstrap Statistics snapshot request");
     const asOf = new Date();
@@ -644,6 +656,8 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       daily: [],
       feed_rows: 0,
       receipt_rows: 0,
+      candidate_event_count: body.candidate_event_ids.length,
+      included_event_ids: [],
       windows: [30, 84, 365].map((days) => ({
         days,
         start_inclusive: start(days),

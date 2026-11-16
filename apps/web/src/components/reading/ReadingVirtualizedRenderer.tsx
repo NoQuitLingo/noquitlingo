@@ -3,12 +3,18 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from "react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ReadingFinaleFooter } from "./ReadingFinale";
+import {
+  canonicalizeLexicalText,
+  resolveReadingReviewTarget,
+  type ReadingReviewTarget,
+} from "@lumoralingo/shared";
 
 import type {
   Collocation,
@@ -35,6 +41,172 @@ import {
   type ReadingNode,
   type SentenceRange,
 } from "./readingNodes";
+
+// One visit to an exact review target/material/cycle. The reader installs a
+// live geometry check; rendered/overscan ranges never authorize completion.
+export interface ReadingReviewPosition {
+  sentenceIndex: number;
+  target: ReadingReviewTarget;
+  isVisible: () => boolean;
+  onVisibilityChange: (visible: boolean) => void;
+}
+
+// Read the actual text leaves rather than a data-word wrapper: a phrase can
+// wrap across lines and semantic markup can split even a single word.
+function getReadingReviewRange(
+  sentence: HTMLElement,
+  target: ReadingReviewTarget,
+): Range | null {
+  if (!target.range) return null;
+  const leaves: { node: Text; start: number; end: number }[] = [];
+  let text = "";
+  const walker = document.createTreeWalker(
+    sentence,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+    {
+      acceptNode(node) {
+        if (
+          node instanceof Element &&
+          node.matches("button,[data-wordwise-hints]")
+        )
+          return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    },
+  );
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node instanceof Text) {
+      leaves.push({ node, start: text.length, end: text.length + node.length });
+      text += node.data;
+    } else if (node instanceof HTMLBRElement) text += "\n";
+  }
+  if (
+    canonicalizeLexicalText(text) !==
+    canonicalizeLexicalText(target.sentenceText)
+  )
+    return null;
+  const occurrence = resolveReadingReviewTarget(
+    text,
+    target.kind,
+    target.text,
+  ).range;
+  if (!occurrence) return null;
+  const first = leaves.find(
+    (leaf) => leaf.start <= occurrence.start && leaf.end > occurrence.start,
+  );
+  const last = leaves.find(
+    (leaf) => leaf.start < occurrence.end && leaf.end >= occurrence.end,
+  );
+  if (!first || !last) return null;
+  const range = document.createRange();
+  range.setStart(first.node, occurrence.start - first.start);
+  range.setEnd(last.node, occurrence.end - last.start);
+  return range;
+}
+
+export function scrollReadingReviewTarget(
+  container: HTMLElement | null,
+  position: Pick<ReadingReviewPosition, "sentenceIndex" | "target">,
+): boolean {
+  const sentence = container?.querySelector<HTMLElement>(
+    `[data-sentence-idx="${position.sentenceIndex}"]`,
+  );
+  if (!sentence || position.target.kind === "sentence") return false;
+  const range = getReadingReviewRange(sentence, position.target);
+  if (
+    !range ||
+    !Array.from(range.getClientRects()).some((rect) => rect.height > 0)
+  )
+    return false;
+  for (
+    let parent = sentence.parentElement;
+    parent;
+    parent = parent.parentElement
+  ) {
+    if (!/(auto|scroll)/.test(window.getComputedStyle(parent).overflowY))
+      continue;
+    const rect = range.getBoundingClientRect();
+    const viewport = parent.getBoundingClientRect();
+    const top = Math.max(0, viewport.top + parent.clientTop);
+    const bottom = Math.min(
+      window.innerHeight,
+      viewport.top + parent.clientTop + parent.clientHeight,
+    );
+    if (bottom <= top) continue;
+    parent.scrollTo({
+      top: parent.scrollTop + (rect.top + rect.bottom - top - bottom) / 2,
+      behavior: "instant",
+    });
+    return true;
+  }
+  return false;
+}
+
+export function isReadingSentenceVisible(
+  container: HTMLElement | null,
+  sentenceIndex: number,
+  reviewTarget?: ReadingReviewTarget,
+): boolean {
+  const target = container?.querySelector<HTMLElement>(
+    `[data-sentence-idx="${sentenceIndex}"]`,
+  );
+  if (!target || !target.isConnected || document.visibilityState === "hidden")
+    return false;
+
+  const lexical = reviewTarget && reviewTarget.kind !== "sentence";
+  const range = lexical ? getReadingReviewRange(target, reviewTarget) : null;
+  if (lexical && !range) return false;
+  const rects = Array.from(
+    range ? range.getClientRects() : target.getClientRects(),
+  ).filter((rect) => rect.height > 0 && rect.width > 0);
+  if (!rects.length) return false;
+  let top = 0;
+  let left = 0;
+  let bottom = window.innerHeight;
+  let right = window.innerWidth;
+  // Virtuoso's overscan can mount the target beyond an overflow-hidden parent.
+  // Intersect every clipping ancestor, not just the browser viewport.
+  for (let node = target.parentElement; node; node = node.parentElement) {
+    const style = window.getComputedStyle(node);
+    if (style.visibility === "hidden" || style.display === "none") return false;
+    const rect = node.getBoundingClientRect();
+    if (/(auto|scroll|hidden|clip)/.test(style.overflowY)) {
+      top = Math.max(top, rect.top + node.clientTop);
+      bottom = Math.min(bottom, rect.top + node.clientTop + node.clientHeight);
+    }
+    if (/(auto|scroll|hidden|clip)/.test(style.overflowX)) {
+      left = Math.max(left, rect.left + node.clientLeft);
+      right = Math.min(right, rect.left + node.clientLeft + node.clientWidth);
+    }
+  }
+  if (bottom <= top || right <= left) return false;
+  const visible = (rect: DOMRect) => {
+    const visibleTop = Math.max(top, rect.top);
+    const visibleBottom = Math.min(bottom, rect.bottom);
+    const visibleLeft = Math.max(left, rect.left);
+    const visibleRight = Math.min(right, rect.right);
+    if (
+      rect.height <= 0 ||
+      visibleBottom - visibleTop < Math.min(rect.height, bottom - top) / 2 ||
+      visibleRight <= visibleLeft ||
+      (lexical &&
+        (rect.top < top - 1 ||
+          rect.bottom > bottom + 1 ||
+          rect.left < left - 1 ||
+          rect.right > right + 1))
+    )
+      return false;
+    // Fixed reader chrome, the review dock and open panels can obscure a
+    // geometrically intersecting sentence. Hit testing excludes those too.
+    const hit = document.elementFromPoint?.(
+      (visibleLeft + visibleRight) / 2,
+      (visibleTop + visibleBottom) / 2,
+    );
+    return Boolean(hit && (hit === target || target.contains(hit)));
+  };
+  return lexical ? rects.every(visible) : rects.some(visible);
+}
 
 export interface ReadingVirtualizedRendererHandle {
   scrollToSentence: (
@@ -74,7 +246,12 @@ interface ReadingVirtualizedRendererProps {
   trackerRef?: React.RefObject<ReadingTrackerRef | null>;
   onInitialPositionReady?: () => void;
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
-  onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+  onWordClick: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    sentenceIndex?: number,
+  ) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   selectedHelpSentenceIndex?: number | null;
   onSentenceSelect?: (
@@ -84,6 +261,7 @@ interface ReadingVirtualizedRendererProps {
   ) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   reserveReviewChromeSpace?: boolean;
+  reviewPosition?: ReadingReviewPosition | null;
 }
 
 const EMPTY_COLLOCATIONS: Collocation[] = [];
@@ -302,10 +480,28 @@ const ReadingVirtualizedRenderer = forwardRef<
     onSentenceSelect,
     onImageClick,
     reserveReviewChromeSpace = false,
+    reviewPosition,
   },
   ref,
 ) {
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
+  const jumpGenerationRef = useRef(0);
+  const reviewPositionRef = useRef(reviewPosition);
+  useLayoutEffect(() => {
+    reviewPositionRef.current = reviewPosition;
+  }, [reviewPosition]);
+  const activeStudySets = useMemo(() => {
+    const target = reviewPosition?.target;
+    const wordSet = new Set(studyWordSet);
+    const phraseSet = new Set(studyPhraseSet);
+    if (target?.range) {
+      // Position by the visible source span, but keep lookup/help bound to the
+      // target's logical query when the source contains inert punctuation.
+      const text = target.text.toLowerCase();
+      (target.kind === "word" ? wordSet : phraseSet).add(text);
+    }
+    return { wordSet, phraseSet };
+  }, [reviewPosition, studyWordSet, studyPhraseSet]);
   const scrollerElementRef = useRef<HTMLElement | null>(null);
   const scrollerCleanupRef = useRef<(() => void) | null>(null);
   const lastRangeKeyRef = useRef<string>("");
@@ -347,7 +543,12 @@ const ReadingVirtualizedRenderer = forwardRef<
 
       if (action.word.length < 2) return;
 
-      onWordClick(action.word, action.sentence, action.keyWord);
+      onWordClick(
+        action.word,
+        action.sentence,
+        action.keyWord,
+        action.sentenceIndex,
+      );
       trackerRef?.current?.onWordClick();
     },
     [onSentenceClick, onSentenceSelect, onWordClick, trackerRef],
@@ -430,8 +631,18 @@ const ReadingVirtualizedRenderer = forwardRef<
       align: "start" | "center" | "end",
       behavior: "auto" | "smooth",
     ) => {
+      const generation = jumpGenerationRef.current;
       const selector = `[data-sentence-idx="${sentenceIndex}"]`;
       const scrollRenderedTarget = () => {
+        if (generation !== jumpGenerationRef.current) return;
+        const position = reviewPositionRef.current;
+        if (
+          position?.sentenceIndex === sentenceIndex &&
+          position.target.kind !== "sentence"
+        ) {
+          scrollReadingReviewTarget(scrollerElementRef.current, position);
+          return;
+        }
         const target =
           scrollerElementRef.current?.querySelector<HTMLElement>(selector);
         target?.scrollIntoView({ block: align, behavior });
@@ -450,6 +661,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       align: "start" | "center" | "end" = "center",
       behavior: "auto" | "smooth" = "smooth",
     ) => {
+      jumpGenerationRef.current += 1;
       const safeIndex = clampSentenceIndex(sentenceIndex);
       const nodeIndex = normalized.sentenceToNodeIndex[safeIndex];
       if (nodeIndex === undefined) {
@@ -475,6 +687,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       if (nodeIndex === null || !virtuosoRef.current) {
         return false;
       }
+      jumpGenerationRef.current += 1;
       virtuosoRef.current.scrollToIndex({
         index: nodeIndex,
         align,
@@ -526,6 +739,7 @@ const ReadingVirtualizedRenderer = forwardRef<
 
   useEffect(() => {
     return () => {
+      jumpGenerationRef.current += 1;
       scrollerCleanupRef.current?.();
       scrollerCleanupRef.current = null;
     };
@@ -539,6 +753,7 @@ const ReadingVirtualizedRenderer = forwardRef<
         scrollToSentence(...args);
       },
       scrollToTop: () => {
+        jumpGenerationRef.current += 1;
         allowNavigation();
         virtuosoRef.current?.scrollToIndex({
           index: 0,
@@ -672,8 +887,16 @@ const ReadingVirtualizedRenderer = forwardRef<
               reviewSelectable={Boolean(onSentenceSelect)}
               reviewSelected={selectedHelpSentenceIndex === sentenceIndex}
               highlightSet={highlightSet}
-              studyWordSet={studyWordSet}
-              studyPhraseSet={studyPhraseSet}
+              studyWordSet={
+                reviewPosition?.sentenceIndex === sentenceIndex
+                  ? activeStudySets.wordSet
+                  : studyWordSet
+              }
+              studyPhraseSet={
+                reviewPosition?.sentenceIndex === sentenceIndex
+                  ? activeStudySets.phraseSet
+                  : studyPhraseSet
+              }
               emphasizedStudyWordSet={emphasizedStudyWordSet}
               emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
               wordbookPhraseSet={wordbookPhraseSet}
@@ -736,6 +959,8 @@ const ReadingVirtualizedRenderer = forwardRef<
     },
     [
       articleId,
+      activeStudySets,
+      reviewPosition,
       documentRevision,
       imageDeliveryUrls,
       emphasizedStudyPhraseSet,

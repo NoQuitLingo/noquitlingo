@@ -84,6 +84,12 @@ jest.mock("lucide-react-native", () =>
   ),
 );
 jest.mock("@lumoralingo/api", () => ({
+  authService: {
+    captureLocalAdmissionGuard: () => {
+      const epoch = mockAdmission.epoch;
+      return () => mockAdmission.epoch === epoch;
+    },
+  },
   vocabularyApi: {
     getContexts: jest.fn().mockResolvedValue([]),
     getUsages: jest.fn().mockResolvedValue([]),
@@ -127,10 +133,11 @@ const props = {
   currentSentenceContext: "US and us.",
 };
 beforeEach(() => jest.clearAllMocks());
-const nativePage = () =>
-  JSON.parse(screen.getByTestId("linked-native-view").props.page);
+const nativeView = () =>
+  screen.getByTestId("linked-native-view", { includeHiddenElements: true });
+const nativePage = () => JSON.parse(nativeView().props.page);
 const nativeEvent = (value: object) =>
-  fireEvent(screen.getByTestId("linked-native-view"), "dictionaryEvent", {
+  fireEvent(nativeView(), "dictionaryEvent", {
     nativeEvent: { message: JSON.stringify(value) },
   });
 
@@ -304,16 +311,48 @@ it("keeps a ready entry usable when pronunciation reports an optional media fail
     dictionarySourceId: "device:one",
   });
 });
-it("retries with a new page identity and handles current-page retirement", async () => {
-  render(<DictionaryModal {...props} />);
-  await screen.findByTestId("linked-native-view");
+it("retries with a new page identity but the same response evidence and handles retirement", async () => {
+  let finishFirst!: (ok: boolean) => void;
+  const onMeaningExposure = jest
+    .fn()
+    .mockResolvedValue(true)
+    .mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+  render(
+    <DictionaryModal
+      {...props}
+      meaningExposureKey="attempt-1"
+      onMeaningExposure={onMeaningExposure}
+    />,
+  );
+  await screen.findByTestId("linked-native-view", {
+    includeHiddenElements: true,
+  });
   const first = nativePage();
+  expect(onMeaningExposure).not.toHaveBeenCalled();
+  nativeEvent({ type: "ready", pageId: first.pageId });
+  expect(onMeaningExposure).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("linked-native-view")).toBeNull();
   nativeEvent({ type: "error", pageId: first.pageId, code: "read-failed" });
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   const second = nativePage();
   expect(second.pageId).not.toBe(first.pageId);
   expect(mockUnmount).toHaveBeenCalledWith(first.pageId);
+  await act(async () => finishFirst(true));
+  expect(screen.queryByTestId("linked-native-view")).toBeNull();
   nativeEvent({ type: "ready", pageId: first.pageId });
+  expect(onMeaningExposure).toHaveBeenCalledTimes(1);
+  await act(async () => nativeEvent({ type: "ready", pageId: second.pageId }));
+  expect(onMeaningExposure).toHaveBeenCalledTimes(2);
+  expect(onMeaningExposure.mock.calls[1][3]).toBe(
+    onMeaningExposure.mock.calls[0][3],
+  );
+  expect(onMeaningExposure.mock.calls[1][3]).toMatch(/^[a-f0-9-]{36}$/);
+  expect(screen.getByTestId("linked-native-view")).toBeTruthy();
   expect(props.onClose).not.toHaveBeenCalled();
   nativeEvent({ type: "retired", pageId: second.pageId });
   expect(props.onClose).toHaveBeenCalledTimes(1);

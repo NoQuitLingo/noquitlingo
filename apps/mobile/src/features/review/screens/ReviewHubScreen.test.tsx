@@ -162,7 +162,7 @@ describe("native Review workspace", () => {
     fireEvent.press(screen.getByText("curious"));
     expect(lastRoute().params).toMatchObject({
       review_entry: "entry:1",
-      review_task: "sentence:12",
+      review_task: "reading_target:00000000-0000-4000-8000-000000000012",
     });
   });
 
@@ -177,7 +177,7 @@ describe("native Review workspace", () => {
       ),
     ).toBe(true);
     expect(lastRoute().params).toMatchObject({
-      review_task: "sentence:12",
+      review_task: "reading_target:00000000-0000-4000-8000-000000000012",
       source_id: "epub:book:0",
     });
     expect(lastRoute().params.review_unit).toBeUndefined();

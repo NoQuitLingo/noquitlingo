@@ -31,9 +31,10 @@ appId: com.lumoralingo.practice
     visible: "Playlists|Create|New|No playlists|No playlists yet"
     timeout: 30000
 
-- openLink: "lumoralingo://review-queue"
+- openLink: "lumoralingo://review"
 - extendedWaitUntil:
-    visible: "Loading Queue|Review Queue|No review items right now|All caught up|Start random review|Refresh"
+    visible:
+      id: "review-workspace"
     timeout: 30000
 
 - openLink: "lumoralingo://settings/account"

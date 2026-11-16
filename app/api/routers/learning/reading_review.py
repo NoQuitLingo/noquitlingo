@@ -83,10 +83,6 @@ async def get_reading_review_queue(
     )
 
 
-@router.post(
-    "/items/{item_id}/sessions",
-    response_model=StartReadingReviewSessionResponse,
-)
 async def start_reading_review_session(
     item_id: int,
     user_id: str = Depends(get_current_user_id),
@@ -151,10 +147,6 @@ async def start_reading_review_session(
     return response
 
 
-@router.post(
-    "/sessions/{session_id}/signals",
-    response_model=ReadingReviewSignalResponse,
-)
 async def record_reading_review_signal(
     session_id: int,
     req: ReadingReviewSignalRequest,
@@ -205,10 +197,6 @@ async def record_reading_review_signal(
     return response
 
 
-@router.put(
-    "/sessions/{session_id}/progress",
-    response_model=ReadingReviewProgressResponse,
-)
 async def update_reading_review_progress(
     session_id: int,
     req: ReadingReviewProgressRequest,
@@ -255,10 +243,6 @@ async def update_reading_review_progress(
     return response
 
 
-@router.post(
-    "/sessions/{session_id}/complete",
-    response_model=CompleteReadingReviewSessionResponse,
-)
 async def complete_reading_review_session(
     session_id: int,
     user_id: str = Depends(get_current_user_id),

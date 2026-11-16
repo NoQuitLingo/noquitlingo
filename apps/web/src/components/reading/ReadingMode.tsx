@@ -37,10 +37,12 @@ import { ReadingOpeningState } from "./ReadingOpeningState";
 import ReaderView from "./ReaderView";
 import { useReadingFlowNavigation } from "./useReadingFlowNavigation";
 import type { ReadingTocProgress } from "./ReadingTocPanel";
-import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
 import { ReadingConfirmDialog } from "./ReadingConfirmDialog";
 import { ReadingLookupPanel } from "./ReadingLookupPanel";
-import type { ReadingVirtualizedRendererHandle } from "./ReadingVirtualizedRenderer";
+import type {
+  ReadingReviewPosition,
+  ReadingVirtualizedRendererHandle,
+} from "./ReadingVirtualizedRenderer";
 import WordInspector from "./WordInspector";
 import SentenceInspector from "./SentenceInspector";
 import Lightbox from "./Lightbox";
@@ -78,15 +80,6 @@ import {
   getReadingUnitsWithStatus,
   markReadingUnitCompleted,
 } from "../../utils/readingContentAdapter";
-import {
-  completeReadingReviewSession,
-  getReadingReviewQueue,
-  recordReadingReviewSignal,
-  saveReadingReviewProgress,
-  startReadingReviewSession,
-  type ReadingReviewEntityId,
-  type ReadingReviewTarget,
-} from "../../utils/readingReviewAdapter";
 import { vocabularyApi, runWithRequestDeadline } from "@lumoralingo/api";
 import { learningContentRevision } from "@lumoralingo/shared/local-data";
 import { trackEvent } from "../../utils/analyticsTracker";
@@ -103,7 +96,6 @@ import {
   mapVocabularyLookupLogsToItems,
   mergeReadingLookupItems,
 } from "./lookupItems";
-import { getReadingReviewSessionArticleId } from "./reviewState";
 import {
   buildEnrichedEpubToc,
   buildReadingTocProgressBySourceId,
@@ -111,11 +103,6 @@ import {
   getAdjacentNavigableEpubTocItems,
   getArticleReaderErrorCode,
   getArticleReaderErrorDescriptor,
-  getReadingReviewHighlightNavigationTarget,
-  getReadingReviewHighlightSentenceIndexes,
-  getReadingReviewResumeSentenceIndex,
-  getReadingReviewTargetAgenda,
-  getReadingReviewTargetStudySets,
   subscribeContentProgressChanged,
   useCollocationLoader,
   useReadingWordWise,
@@ -145,13 +132,6 @@ import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
-import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
-import {
-  addReadingReviewSignal,
-  removeReadingReviewSignal,
-  replaceReadingReviewSignal,
-  type ReadingReviewSignalMap,
-} from "./readingReviewSignals";
 import { buildReadingActivityContribution } from "../../currentActivity/buildReadingActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
 import {
@@ -162,6 +142,9 @@ import {
 import { useToast } from "../ui";
 import {
   parseReviewChapterLocation,
+  canonicalizeLexicalText,
+  normalizeContextualLookupSentence,
+  resolveReadingReviewTarget,
   type ReviewSentenceHelpTarget,
 } from "@lumoralingo/shared";
 import {
@@ -221,14 +204,6 @@ interface BookItem {
   title: string;
   size_bytes: number;
 }
-
-interface ReadingContentReviewQueueItem {
-  id: ReadingReviewEntityId;
-  unit_source_id: string;
-}
-
-const buildReadingContentReviewUrl = (item: ReadingContentReviewQueueItem) =>
-  `/reading?source_id=${encodeURIComponent(item.unit_source_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
 
 interface ArticleListItem {
   source_id: string;
@@ -473,23 +448,7 @@ const ScopedReadingMode = () => {
     const target = resolveReadingBootstrapTarget(location.search);
     return chapterUnitId ? { ...target, sourceId: chapterUnitId } : target;
   }, [location.search, chapterUnitId]);
-  const isContentReviewMode =
-    Boolean(chapter) ||
-    (bootstrapTarget.reviewMode === "content_review" &&
-      bootstrapTarget.reviewItemId !== null);
-  const reviewItemId = chapter
-    ? chapter.session.data.current?.task.kind === "reading" &&
-      chapter.session.data.current.task.eligible
-      ? chapter.session.data.current.task.item_id
-      : null
-    : bootstrapTarget.reviewItemId;
-  const [activeReviewItemId, setActiveReviewItemId] =
-    useState<ReadingReviewEntityId | null>(reviewItemId);
-  const activeReviewItemIdRef = useRef(activeReviewItemId);
-  useLayoutEffect(() => {
-    activeReviewItemIdRef.current = activeReviewItemId;
-  }, [activeReviewItemId]);
-
+  const isContentReviewMode = Boolean(chapter);
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [articleListPage, setArticleListPage] = useState<ArticleListPageState>({
@@ -502,8 +461,10 @@ const ScopedReadingMode = () => {
   const [selectedHelpSentence, setSelectedHelpSentence] =
     useState<ReviewSentenceHelpTarget | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
-  const articleAccepted = useRef(false);
-  const reviewTaskKey = chapter?.session.data.current?.task.key;
+  const currentChapterEntry = chapter?.session.data.current;
+  const reviewTaskKey = currentChapterEntry
+    ? `${currentChapterEntry.task.key}@${currentChapterEntry.task.cycle ?? 0}`
+    : undefined;
   const reviewTaskRef = useRef(reviewTaskKey);
   useLayoutEffect(() => {
     reviewTaskRef.current = reviewTaskKey;
@@ -667,22 +628,6 @@ const ScopedReadingMode = () => {
     [],
   );
 
-  const resolveSentenceIndex = useCallback(
-    (article: ReadingArticleData | null, sentence: string): number => {
-      const normalized = sentence.trim();
-      if (!normalized) return 0;
-      const allSentences = collectArticleSentences(article);
-      const exactIdx = allSentences.findIndex((s) => s.trim() === normalized);
-      if (exactIdx >= 0) return exactIdx;
-      const normalizedLower = normalized.toLowerCase();
-      const fuzzyIdx = allSentences.findIndex(
-        (s) => s.trim().toLowerCase() === normalizedLower,
-      );
-      return fuzzyIdx >= 0 ? fuzzyIdx : 0;
-    },
-    [collectArticleSentences],
-  );
-
   const findUniqueSentenceIndex = useCallback(
     (article: ReadingArticleData | null, sentence: string): number | null => {
       const normalized = sentence.trim();
@@ -759,33 +704,7 @@ const ScopedReadingMode = () => {
   );
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
-  const [reviewSessionId, setReviewSessionId] =
-    useState<ReadingReviewEntityId | null>(null);
-  const [reviewActivityItem, setReviewActivityItem] =
-    useState<ReviewActivityItem | null>(null);
-  const {
-    recordInteraction: recordReviewInteraction,
-    stop: stopReviewActivity,
-  } = useReviewActivityTracker({
-    item: reviewActivityItem,
-    enabled: isContentReviewMode,
-  });
-  const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
-  const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
-  const [pendingReviewSignalWrites, setPendingReviewSignalWrites] = useState(0);
-  const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
-    {},
-  );
-  const [reviewEvidenceSentenceIndexes, setReviewEvidenceSentenceIndexes] =
-    useState<number[] | null>(null);
-  const [reviewTargets, setReviewTargets] = useState<ReadingReviewTarget[]>([]);
-  const [reviewHighlightCursor, setReviewHighlightCursor] = useState<
-    number | null
-  >(null);
-  const [reviewResumeSentenceIndex, setReviewResumeSentenceIndex] = useState<
-    number | null
-  >(null);
-  const contentReviewBaselineStudySetsRef = useRef<{
+  const studyHighlightsBaselineRef = useRef<{
     wordSet: Set<string>;
     phraseSet: Set<string>;
   }>({ wordSet: new Set(), phraseSet: new Set() });
@@ -798,6 +717,7 @@ const ScopedReadingMode = () => {
     isInspecting,
     retryDictionary,
     contextExplanation,
+    explanationResponseId,
     isExplaining,
     explainStyle,
     currentSentenceContext,
@@ -836,32 +756,22 @@ const ScopedReadingMode = () => {
       if (!sourceId) return;
 
       const sentence = payload.contextSentence || "";
-      const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
+      const sentenceIndex = findUniqueSentenceIndex(selectedArticle, sentence);
+      if (sentenceIndex === null) return;
       const key = payload.id
         ? `id:${payload.id}`
         : `${sourceId}:${sentenceIndex}:${normalizedText}`;
 
-      setLookupItems((prev) => {
-        if (
-          isContentReviewMode &&
-          prev.some(
-            (item) =>
-              item.sourceId.trim() === sourceId &&
-              item.sentenceIndex === sentenceIndex &&
-              normalizeLookupText(item.text) === normalizedText,
-          )
-        ) {
-          return prev;
-        }
-        return upsertLookupItem(prev, {
+      setLookupItems((prev) =>
+        upsertLookupItem(prev, {
           key,
           id: payload.id,
           text: normalizedText,
           sentence,
           sentenceIndex,
           sourceId,
-        });
-      });
+        }),
+      );
 
       setSelectedArticle((prev) => {
         if (!prev) return prev;
@@ -888,11 +798,6 @@ const ScopedReadingMode = () => {
     start: number;
     end: number;
   } | null>(null);
-  const activityVisibleSentenceIndexRef = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    activityVisibleSentenceIndexRef.current =
-      activityVisibleRange?.start ?? null;
-  }, [activityVisibleRange?.start]);
   const [activitySelectedLookup, setActivitySelectedLookup] = useState<
     LookupSelectionActivityState | undefined
   >(undefined);
@@ -914,120 +819,152 @@ const ScopedReadingMode = () => {
   );
   const lookupLogsNextOffsetRef = useRef(0);
   const lookupLogsRequestRef = useRef<Promise<void> | null>(null);
-  const reviewSessionRequestEpochRef = useRef(0);
-  const readingReviewContextSequenceRef = useRef(0);
-  const readingReviewExitedSessionRef = useRef<string | null>(null);
   const isUnmountedRef = useRef(false);
 
   const initializedRef = useRef(false);
-  const reviewSignalsList = useMemo(
-    () => Object.values(reviewSignals),
-    [reviewSignals],
-  );
-  const reviewTargetStudySets = useMemo(() => {
-    if (chapter?.sentence?.currentItem) {
-      const items = chapter.sentence.currentItem.highlighted_items;
-      return {
-        wordSet: new Set(
-          items
-            .filter((text) => !text.includes(" "))
-            .map((text) => text.toLowerCase()),
-        ),
-        phraseSet: new Set(
-          items
-            .filter((text) => text.includes(" "))
-            .map((text) => text.toLowerCase()),
-        ),
-      };
-    }
-    return getReadingReviewTargetStudySets(
-      isContentReviewMode ? [...reviewTargets, ...reviewSignalsList] : [],
-    );
-  }, [
-    chapter?.sentence?.currentItem,
-    isContentReviewMode,
-    reviewSignalsList,
-    reviewTargets,
-  ]);
-  const reviewAgendaItems = useMemo(
-    () =>
-      isContentReviewMode
-        ? getReadingReviewTargetAgenda(reviewTargets, reviewSignalsList)
-        : [],
-    [isContentReviewMode, reviewSignalsList, reviewTargets],
+  const reviewTargetStudySets = useMemo(
+    () => ({
+      wordSet: new Set(
+        currentChapterEntry?.kind === "word"
+          ? [currentChapterEntry.text.toLowerCase()]
+          : [],
+      ),
+      phraseSet: new Set(
+        currentChapterEntry?.kind === "phrase"
+          ? [currentChapterEntry.text.toLowerCase()]
+          : [],
+      ),
+    }),
+    [currentChapterEntry?.kind, currentChapterEntry?.text],
   );
   const selectedArticleSentenceCount = useMemo(
     () => getReadingArticleSentenceCount(selectedArticle),
     [selectedArticle],
   );
-  const reviewHighlightSentenceIndexes = useMemo(() => {
-    if (!isContentReviewMode) return [];
-    if (chapter) {
-      const sentences = collectArticleSentences(selectedArticle);
-      const matching = new Set(
-        chapter.session.data.items
-          .filter((entry) => entry.task.key === reviewTaskKey)
-          .map((entry) => entry.sentence_index),
-      );
-      return getReadingReviewHighlightSentenceIndexes(
-        reviewTargets
-          .filter(
-            (target) =>
-              sentences[target.sentence_index] === target.sentence_text &&
-              (!chapter.route.scope.query ||
-                matching.has(target.sentence_index)),
-          )
-          .map((target) => ({ sentenceIndex: target.sentence_index })),
-        selectedArticleSentenceCount,
-      );
-    }
-    const candidates = [
-      ...(reviewEvidenceSentenceIndexes || []).map((sentenceIndex) => ({
-        sentenceIndex,
-      })),
-      ...(!chapter
-        ? reviewSignalsList.map((signal) => ({
-            sentenceIndex: signal.sentence_index,
-          }))
-        : []),
-    ];
-    return getReadingReviewHighlightSentenceIndexes(
-      candidates,
-      selectedArticleSentenceCount,
-    );
-  }, [
-    isContentReviewMode,
-    reviewEvidenceSentenceIndexes,
-    reviewSignalsList,
-    chapter,
-    reviewTargets,
-    reviewTaskKey,
-    selectedArticle,
-    collectArticleSentences,
-    selectedArticleSentenceCount,
-  ]);
-  const reviewHighlightNavigationTargets = useMemo(
-    () => ({
-      previous: getReadingReviewHighlightNavigationTarget({
-        sentenceIndexes: reviewHighlightSentenceIndexes,
-        currentSentenceIndex: activityVisibleRange?.start ?? null,
-        navigatedSentenceIndex: reviewHighlightCursor,
-        direction: "up",
-      }),
-      next: getReadingReviewHighlightNavigationTarget({
-        sentenceIndexes: reviewHighlightSentenceIndexes,
-        currentSentenceIndex: activityVisibleRange?.start ?? null,
-        navigatedSentenceIndex: reviewHighlightCursor,
-        direction: "down",
-      }),
-    }),
-    [
-      activityVisibleRange?.start,
-      reviewHighlightCursor,
-      reviewHighlightSentenceIndexes,
-    ],
+  const reviewArticleSentences = useMemo(
+    () => collectArticleSentences(selectedArticle),
+    [selectedArticle, collectArticleSentences],
   );
-  const selectedArticleId = getReadingReviewSessionArticleId(selectedArticle);
+  const reviewContentRevision = selectedArticle
+    ? learningContentRevision(selectedArticle)
+    : "";
+  const preparedReviewTarget = chapter?.targetReview.data.target;
+  const targetLocatorReady = Boolean(
+    currentChapterEntry &&
+    selectedArticle &&
+    currentChapterEntry.task.unit_id === selectedArticle.id &&
+    currentChapterEntry.sentence_index != null &&
+    reviewArticleSentences[currentChapterEntry.sentence_index] ===
+      currentChapterEntry.context &&
+    (!currentChapterEntry.revision ||
+      currentChapterEntry.revision ===
+        learningContentRevision(selectedArticle)) &&
+    (!currentChapterEntry.task.eligible ||
+      (chapter?.targetReview.data.ready &&
+        preparedReviewTarget?.id === String(currentChapterEntry.task.item_id) &&
+        preparedReviewTarget.source_id === selectedArticle.id &&
+        preparedReviewTarget.kind === currentChapterEntry.kind &&
+        (preparedReviewTarget.kind === "sentence" ||
+          canonicalizeLexicalText(preparedReviewTarget.text) ===
+            canonicalizeLexicalText(currentChapterEntry.text)) &&
+        preparedReviewTarget.sentence_index ===
+          currentChapterEntry.sentence_index &&
+        preparedReviewTarget.sentence_text === currentChapterEntry.context &&
+        chapter.targetReview.data.contentRevision ===
+          learningContentRevision(selectedArticle))),
+  );
+  const [positionedReviewTarget, setPositionedReviewTarget] =
+    useState<ReadingReviewPosition | null>(null);
+  const reviewPositionRef = useRef<ReadingReviewPosition | null>(null);
+  const reviewPosition = useMemo(() => {
+    if (
+      !targetLocatorReady ||
+      currentChapterEntry?.sentence_index == null ||
+      currentChapterEntry.kind === "clip"
+    )
+      return null;
+    const position: ReadingReviewPosition = {
+      sentenceIndex: currentChapterEntry.sentence_index,
+      target: resolveReadingReviewTarget(
+        currentChapterEntry.context,
+        currentChapterEntry.kind,
+        currentChapterEntry.text,
+      ),
+      isVisible: () => false,
+      onVisibilityChange: (visible) => {
+        if (reviewPositionRef.current !== position) return;
+        setPositionedReviewTarget(visible ? position : null);
+      },
+    };
+    return position;
+  }, [
+    targetLocatorReady,
+    reviewTaskKey,
+    currentChapterEntry?.id,
+    currentChapterEntry?.sentence_index,
+    currentChapterEntry?.context,
+    currentChapterEntry?.kind,
+    currentChapterEntry?.text,
+    selectedArticle?.id,
+    reviewContentRevision,
+    chapter?.targetReview.data.attemptId,
+    chapter?.targetReview.data.helpExposureKey,
+  ]);
+  // State identity rejects stale readiness during render. Publish callback
+  // ownership before paint, preserving the fence across A -> B -> A visits.
+  useLayoutEffect(() => {
+    reviewPositionRef.current = reviewPosition;
+  }, [reviewPosition]);
+  const targetPositionReady = Boolean(
+    // eslint-disable-next-line react-hooks/refs -- Compares memo/state identities, not ref.current or mutable geometry.
+    reviewPosition && positionedReviewTarget === reviewPosition,
+  );
+  const isTargetPositionReady = useCallback(
+    () =>
+      Boolean(
+        reviewPosition &&
+        reviewPositionRef.current === reviewPosition &&
+        reviewPosition.isVisible(),
+      ),
+    [reviewPosition],
+  );
+  const reviewAttemptId = chapter?.targetReview.data.attemptId;
+  const reviewActivityItem = useMemo<ReviewActivityItem | null>(
+    () =>
+      preparedReviewTarget && reviewAttemptId
+        ? {
+            reviewKind:
+              preparedReviewTarget.kind === "sentence" ? "sentence" : "article",
+            reviewItemId: preparedReviewTarget.id,
+            reviewMode: "due",
+            sourceType: preparedReviewTarget.source_type,
+            sourceId: preparedReviewTarget.source_id,
+            reviewSessionId: reviewAttemptId,
+          }
+        : null,
+    [preparedReviewTarget, reviewAttemptId],
+  );
+  const reviewActivityEnabled = Boolean(
+    currentChapterEntry?.task.eligible &&
+    targetLocatorReady &&
+    !cachedReadingPreview &&
+    !articleLoadFailure &&
+    !chapter?.targetReview.data.accepted &&
+    !chapter?.session.data.currentCompleted &&
+    !chapter?.session.data.advancing,
+  );
+  const {
+    recordInteraction: recordReviewInteraction,
+    stop: stopReviewActivity,
+  } = useReviewActivityTracker({
+    item: reviewActivityItem,
+    enabled: reviewActivityEnabled,
+  });
+  const reviewActivitySequenceRef = useRef(0);
+  useEffect(() => {
+    reviewActivitySequenceRef.current = 0;
+  }, [reviewAttemptId]);
+  const selectedArticleId = selectedArticle?.id.trim() || null;
   const readingActivityContribution = useMemo(
     () =>
       buildReadingActivityContribution({
@@ -1491,7 +1428,6 @@ const ScopedReadingMode = () => {
       options: {
         background?: boolean;
         navigationIntent?: ReadingNavigationIntent;
-        reviewItemId?: ReadingReviewEntityId;
       } = {},
     ): Promise<void> => {
       navigationIntentRef.current?.retire();
@@ -1504,10 +1440,6 @@ const ScopedReadingMode = () => {
       readingRequestBusyRef.current = true;
       requestedReadingSourceRef.current = sourceId;
       if (!options.background) refreshReadingQueuedRef.current = false;
-      if (isContentReviewMode && !options.background) {
-        await stopReviewActivity("route_exit");
-        setReviewActivityItem(null);
-      }
       const loadEpoch = ++articleLoadEpochRef.current;
       readAbortRef.current?.abort();
       const controller = new AbortController();
@@ -1543,11 +1475,6 @@ const ScopedReadingMode = () => {
         const pendingBinding = createReadingProgressBinding(scope, readCurrent);
         const loaded = await loadReadingContent({
           cache,
-          reviewItemId: isContentReviewMode
-            ? (options.reviewItemId ??
-              activeReviewItemIdRef.current ??
-              undefined)
-            : undefined,
           delivery: createWebChapterDelivery(readCurrent),
           sourceId,
           locale,
@@ -1672,7 +1599,7 @@ const ScopedReadingMode = () => {
         data.studyWordSet = studyWordSet;
         data.studyPhraseSet = studyPhraseSet;
         if (!loaded.bookmark || !options.background || stoppingPrevious) {
-          contentReviewBaselineStudySetsRef.current = {
+          studyHighlightsBaselineRef.current = {
             wordSet: new Set(studyWordSet),
             phraseSet: new Set(studyPhraseSet),
           };
@@ -1707,8 +1634,7 @@ const ScopedReadingMode = () => {
                 !readingStateMatchesCore(loaded.core, live)
               )
                 return;
-              const previousBaseline =
-                contentReviewBaselineStudySetsRef.current;
+              const previousBaseline = studyHighlightsBaselineRef.current;
               const words = new Set<string>(),
                 phrases = new Set<string>();
               for (const value of live.study_highlights) {
@@ -1716,7 +1642,7 @@ const ScopedReadingMode = () => {
                 if (text.includes(" ")) phrases.add(text);
                 else if (text.length > 1) words.add(text);
               }
-              contentReviewBaselineStudySetsRef.current = {
+              studyHighlightsBaselineRef.current = {
                 wordSet: words,
                 phraseSet: phrases,
               };
@@ -1936,13 +1862,6 @@ const ScopedReadingMode = () => {
         setLookupLogsHasMore(false);
         setLookupLogsLoadFailed(false);
         lookupLogsNextOffsetRef.current = 0;
-        setReviewSignals({});
-        setReviewSessionId(null);
-        setReviewActivityItem(null);
-        setReviewTargets([]);
-        setReviewEvidenceSentenceIndexes(null);
-        setReviewHighlightCursor(null);
-        setReviewResumeSentenceIndex(null);
         setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
 
@@ -1966,19 +1885,6 @@ const ScopedReadingMode = () => {
             }
           }
           if (mappedItemsAll.length > 0) {
-            if (isContentReviewMode) {
-              const baseline = contentReviewBaselineStudySetsRef.current;
-              mappedItemsAll.forEach((item) => {
-                if (item.isMastered) return;
-                const normalized = normalizeLookupText(item.text);
-                if (!normalized) return;
-                if (normalized.includes(" ")) {
-                  baseline.phraseSet.add(normalized);
-                } else {
-                  baseline.wordSet.add(normalized);
-                }
-              });
-            }
             setSelectedArticle((prev) => {
               if (!prev) return prev;
               const nextWordSet = new Set(prev.studyWordSet || []);
@@ -2048,14 +1954,6 @@ const ScopedReadingMode = () => {
                 operation: "reading.lookup_logs.load_initial",
                 severity: "warning",
               });
-              if (
-                !isUnmountedRef.current &&
-                loadEpoch === articleLoadEpochRef.current
-              ) {
-                if (!isContentReviewMode) {
-                  setLookupItems([]);
-                }
-              }
             });
         }
       } catch (e) {
@@ -2124,7 +2022,6 @@ const ScopedReadingMode = () => {
       locale,
       scheduleDeferredLookupLogHydration,
       shutdownTracker,
-      stopReviewActivity,
     ],
   );
 
@@ -2353,267 +2250,35 @@ const ScopedReadingMode = () => {
     });
   }, [buildCustomHighlightSetForArticle, customWordbookPhraseSet]);
 
-  useEffect(() => {
-    setActiveReviewItemId(reviewItemId);
-    setReviewSessionId(null);
-    setReviewSignals({});
-    setPendingReviewSignalWrites(0);
-    articleAccepted.current = false;
-  }, [reviewItemId]);
-
-  useEffect(() => {
-    setReviewActivityItem(null);
-    setReviewTargets([]);
-    setReviewEvidenceSentenceIndexes(null);
-    setReviewHighlightCursor(null);
-  }, [activeReviewItemId, isContentReviewMode, selectedArticleId]);
-
-  const reviewContentRevision = selectedArticle
-    ? learningContentRevision(selectedArticle)
-    : "";
-  const explicitChapterSentenceIndex = chapter?.session.data.explicitSelection
-    ? chapter.session.data.current?.sentence_index
-    : null;
-  useEffect(() => {
-    if (
-      !isContentReviewMode ||
-      !selectedArticleId ||
-      (hasChapter &&
-        (selectedArticleId !== chapterUnitId ||
-          activeReviewItemId !== reviewItemId)) ||
-      activeReviewItemId === null ||
-      reviewSessionId !== null
-    ) {
-      return;
-    }
-
-    const requestEpoch = ++reviewSessionRequestEpochRef.current;
-    let cancelled = false;
-    setIsReviewSessionLoading(true);
-
-    void startReadingReviewSession(activeReviewItemId, runtimeSettings, {
-      content_revision: reviewContentRevision,
-    })
-      .then((response) => {
-        if (
-          cancelled ||
-          requestEpoch !== reviewSessionRequestEpochRef.current
-        ) {
-          return;
-        }
-        const nextSessionId = response?.session_id;
-        if (
-          nextSessionId === undefined ||
-          nextSessionId === null ||
-          String(nextSessionId).trim() === ""
-        ) {
-          throw new Error("Missing session_id");
-        }
-        const responseItem = response?.item;
-        const responseItemId = String(responseItem?.id ?? "").trim();
-        const responseSourceType = String(
-          responseItem?.source_type ?? "",
-        ).trim();
-        const responseSourceId = String(
-          responseItem?.unit_source_id ?? "",
-        ).trim();
-        if (
-          responseItemId !== String(activeReviewItemId) ||
-          !responseSourceType ||
-          !responseSourceId
-        ) {
-          throw new Error("Invalid Article Review activity context");
-        }
-        const contextSessionId = String(nextSessionId);
-        readingReviewContextSequenceRef.current = 0;
-        readingReviewExitedSessionRef.current = null;
-        reviewActivity.sessionStarted({
-          sourceId: "web:reading-review",
-          reviewSessionId: contextSessionId,
-          reviewMode: "reading",
-          sequence: ++readingReviewContextSequenceRef.current,
-          initialItemCount: 1,
-        });
-        setReviewSessionId(nextSessionId);
-        setReviewActivityItem({
-          reviewKind: "article",
-          reviewItemId: responseItemId,
-          reviewMode: "due",
-          sourceType: responseSourceType,
-          sourceId: responseSourceId,
-          reviewSessionId: String(nextSessionId),
-        });
-        setReviewSignals(
-          Object.fromEntries(
-            (response.signals || []).map((signal) => [
-              signal.signal_key,
-              signal,
-            ]),
-          ),
-        );
-        setReviewTargets(response.review_targets || []);
-        const evidenceSentenceIndexes =
-          getReadingReviewHighlightSentenceIndexes(
-            (response.highlight_sentence_indexes || []).map(
-              (sentenceIndex) => ({ sentenceIndex }),
-            ),
-            selectedArticleSentenceCount,
-          );
-        const rawResumeSentenceIndex = response.progress?.sentence_index;
-        const progressSentenceIndex =
-          typeof rawResumeSentenceIndex === "number" &&
-          Number.isFinite(rawResumeSentenceIndex) &&
-          rawResumeSentenceIndex >= 0 &&
-          rawResumeSentenceIndex < selectedArticleSentenceCount
-            ? Math.floor(rawResumeSentenceIndex)
-            : null;
-        const explicitIndex = explicitChapterSentenceIndex;
-        const initialSentenceIndex =
-          explicitIndex != null &&
-          evidenceSentenceIndexes.includes(explicitIndex)
-            ? explicitIndex
-            : getReadingReviewResumeSentenceIndex({
-                sentenceIndexes: evidenceSentenceIndexes,
-                progressSentenceIndex,
-              });
-        setReviewEvidenceSentenceIndexes(evidenceSentenceIndexes);
-        setReviewHighlightCursor(
-          initialSentenceIndex !== null &&
-            evidenceSentenceIndexes.includes(initialSentenceIndex)
-            ? initialSentenceIndex
-            : null,
-        );
-        setReviewResumeSentenceIndex(
-          initialSentenceIndex !== null && initialSentenceIndex > 0
-            ? initialSentenceIndex
-            : null,
-        );
-      })
-      .catch((error) => {
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "reading:feedback.reviewUnavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "reading:feedback.reviewUnavailableMessage",
-            ),
-          },
-          { operation: "reading_review.session.start" },
-        );
-        if (
-          !cancelled &&
-          requestEpoch === reviewSessionRequestEpochRef.current
-        ) {
-          setReviewActivityItem(null);
-          setReviewTargets([]);
-          setReviewEvidenceSentenceIndexes([]);
-          setReviewHighlightCursor(null);
-          setReviewResumeSentenceIndex(null);
-          addToast(formatMessage(feedback.messageDescriptor), "error");
-        }
-      })
-      .finally(() => {
-        if (
-          !isUnmountedRef.current &&
-          requestEpoch === reviewSessionRequestEpochRef.current
-        ) {
-          setIsReviewSessionLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    addToast,
-    activeReviewItemId,
-    chapterUnitId,
-    explicitChapterSentenceIndex,
-    formatMessage,
-    hasChapter,
-    isContentReviewMode,
-    reviewContentRevision,
-    reviewItemId,
-    reviewSessionId,
-    runtimeSettings,
-    selectedArticleId,
-    selectedArticleSentenceCount,
-  ]);
-
-  useEffect(() => {
-    if (
-      !isContentReviewMode ||
-      reviewSessionId === null ||
-      reviewResumeSentenceIndex !== null ||
-      !selectedArticleId
-    ) {
-      return;
-    }
-    const visibleRange = activityVisibleRange;
-    const sentenceIndex =
-      reviewHighlightCursor !== null &&
-      visibleRange !== null &&
-      reviewHighlightCursor >= visibleRange.start &&
-      reviewHighlightCursor <= visibleRange.end
-        ? reviewHighlightCursor
-        : (visibleRange?.start ?? null);
-    const timeoutId = window.setTimeout(() => {
-      void saveReadingReviewProgress(
-        reviewSessionId,
-        sentenceIndex,
-        runtimeSettings,
-        selectedArticleId,
-      ).catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "reading_review.progress.save",
-          severity: "warning",
-        });
-      });
-    }, 800);
-    return () => window.clearTimeout(timeoutId);
-  }, [
-    isContentReviewMode,
-    activityVisibleRange,
-    reviewHighlightCursor,
-    reviewResumeSentenceIndex,
-    reviewSessionId,
-    runtimeSettings,
-    selectedArticleId,
-  ]);
-
   const recordPronunciationStarted = useCallback(
     (text: string, trigger: "explicit" | "auto") => {
-      if (!isContentReviewMode) return;
-      recordReviewInteraction();
       if (
-        activeReviewItemId !== null &&
-        reviewSessionId !== null &&
-        selectedArticle?.id
-      ) {
-        reviewActivity.audioPlayed({
-          sourceId: "web:reading-review",
-          resource: {
-            type: "article",
-            id: selectedArticle.id,
-            title: selectedArticle.title,
-          },
-          reviewItemId: String(activeReviewItemId),
-          reviewMode: "reading",
-          reviewSessionId: String(reviewSessionId),
-          sequence: ++readingReviewContextSequenceRef.current,
-          target: "lookup_term",
-          trigger,
-          sentence: text,
-        });
-      }
+        !reviewActivityEnabled ||
+        !reviewActivityItem?.reviewSessionId ||
+        !selectedArticle
+      )
+        return;
+      recordReviewInteraction();
+      reviewActivity.audioPlayed({
+        sourceId: "web:reading-review",
+        resource: {
+          type: "article",
+          id: selectedArticle.id,
+          title: selectedArticle.title,
+        },
+        reviewItemId: reviewActivityItem.reviewItemId,
+        reviewMode: "reading",
+        reviewSessionId: reviewActivityItem.reviewSessionId,
+        sequence: ++reviewActivitySequenceRef.current,
+        target: "lookup_term",
+        trigger,
+        sentence: text,
+      });
     },
     [
-      activeReviewItemId,
-      isContentReviewMode,
       recordReviewInteraction,
-      reviewSessionId,
+      reviewActivityEnabled,
+      reviewActivityItem,
       selectedArticle,
     ],
   );
@@ -2660,90 +2325,6 @@ const ScopedReadingMode = () => {
     },
     [setVisibleCount],
   );
-
-  const jumpToReviewHighlight = useCallback(
-    (sentenceIndex: number) => {
-      setReviewHighlightCursor(sentenceIndex);
-      jumpToSentence(sentenceIndex);
-    },
-    [jumpToSentence],
-  );
-
-  const rebuildContentReviewStudySets = useCallback(
-    (items: ReadingLookupItem[]) => {
-      setSelectedArticle((prev) => {
-        if (!prev) return prev;
-        const knownWords = prev.knownWords || new Set<string>();
-        const baseline = contentReviewBaselineStudySetsRef.current;
-        const nextWordSet = new Set(
-          Array.from(baseline.wordSet).filter((text) => !knownWords.has(text)),
-        );
-        const nextPhraseSet = new Set(
-          Array.from(baseline.phraseSet).filter(
-            (text) => !knownWords.has(text),
-          ),
-        );
-
-        items.forEach((item) => {
-          const normalized = normalizeLookupText(item.text);
-          if (!normalized || knownWords.has(normalized)) return;
-          if (normalized.includes(" ")) {
-            nextPhraseSet.add(normalized);
-          } else {
-            nextWordSet.add(normalized);
-          }
-        });
-
-        return {
-          ...prev,
-          studyWordSet: nextWordSet,
-          studyPhraseSet: nextPhraseSet,
-        };
-      });
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (!isContentReviewMode || !selectedArticleId) return;
-    const restoredItems: ReadingLookupItem[] = reviewSignalsList.map(
-      (signal) => ({
-        key: signal.signal_key,
-        text: signal.normalized_query,
-        sentence: signal.sentence_text,
-        sentenceIndex: signal.sentence_index,
-        sourceId: selectedArticleId,
-        createdAt: signal.observed_at,
-        count: 1,
-      }),
-    );
-    const targetItems: ReadingLookupItem[] = reviewTargets.map((target) => ({
-      key: `review-target:${target.query_type}:${target.sentence_index}:${target.normalized_query}`,
-      text: target.normalized_query,
-      sentence: target.sentence_text,
-      sentenceIndex: target.sentence_index,
-      sourceId: selectedArticleId,
-      createdAt: "",
-      count: 1,
-    }));
-    setLookupItems(restoredItems);
-    rebuildContentReviewStudySets([...targetItems, ...restoredItems]);
-  }, [
-    isContentReviewMode,
-    rebuildContentReviewStudySets,
-    reviewSignalsList,
-    reviewTargets,
-    selectedArticleId,
-  ]);
-
-  useEffect(() => {
-    if (
-      reviewResumeSentenceIndex !== null &&
-      activityVisibleRange?.start === reviewResumeSentenceIndex
-    ) {
-      setReviewResumeSentenceIndex(null);
-    }
-  }, [activityVisibleRange?.start, reviewResumeSentenceIndex]);
 
   const removeLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
@@ -2822,20 +2403,6 @@ const ScopedReadingMode = () => {
     ],
   );
 
-  const currentChapterEntry = chapter?.session.data.current;
-  const chapterLocator = chapter?.locator;
-  const sentenceLocatorReady = Boolean(
-    chapter?.sentence &&
-    selectedArticle &&
-    chapterLocator?.locator_status === "exact" &&
-    chapterLocator.source_id === selectedArticle.id &&
-    chapterLocator.sentence_index != null &&
-    collectArticleSentences(selectedArticle)[chapterLocator.sentence_index] ===
-      chapter.sentence.currentItem?.sentence_text &&
-    (!chapterLocator.content_revision ||
-      chapterLocator.content_revision ===
-        learningContentRevision(selectedArticle)),
-  );
   const lookupSelectionGeneration = useRef(0);
   const handleWordClick = useCallback(
     async (
@@ -2844,6 +2411,7 @@ const ScopedReadingMode = () => {
       keyWord?: string,
       lookupOrigin?: LookupOrigin,
       quickHighlight = false,
+      sentenceIndexHint?: number,
     ) => {
       const generation = ++lookupSelectionGeneration.current;
       const expectedTask = reviewTaskRef.current;
@@ -2852,30 +2420,33 @@ const ScopedReadingMode = () => {
         setHelpOpen(false);
       }
       if (
-        chapter?.sentence &&
-        chapter.session.data.current?.task.eligible &&
-        sentence === chapter.sentence.currentItem?.sentence_text
-      ) {
-        if (!sentenceLocatorReady) return;
-        const current = authService.captureLocalAdmissionGuard();
-        if (
-          !(await chapter.sentence.ensureForgotBeforeAnswerHelp("lookup")) ||
-          !current() ||
-          isUnmountedRef.current ||
-          reviewTaskRef.current !== expectedTask ||
-          lookupSelectionGeneration.current !== generation
-        )
-          return;
-      }
+        currentChapterEntry?.task.eligible &&
+        sentence === currentChapterEntry.context &&
+        !targetLocatorReady
+      )
+        return;
+      if (
+        isUnmountedRef.current ||
+        reviewTaskRef.current !== expectedTask ||
+        lookupSelectionGeneration.current !== generation
+      )
+        return;
       const normalizedLookupText = word.toLowerCase().trim();
       const sourceId = (selectedArticle?.id || "").trim();
-      const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
+      const articleSentences = collectArticleSentences(selectedArticle);
+      const sentenceIndex =
+        typeof sentenceIndexHint === "number" &&
+        Number.isSafeInteger(sentenceIndexHint) &&
+        sentenceIndexHint >= 0 &&
+        articleSentences[sentenceIndexHint] === sentence
+          ? sentenceIndexHint
+          : findUniqueSentenceIndex(selectedArticle, sentence);
 
       if (normalizedLookupText && sourceId) {
         const lookupContext: LookupSelectionActivityState = {
           term: normalizedLookupText,
           keyWord,
-          sentenceIndex,
+          sentenceIndex: sentenceIndex ?? undefined,
           sentenceText: sentence,
           sourceId,
           createdAt: new Date().toISOString(),
@@ -2889,7 +2460,7 @@ const ScopedReadingMode = () => {
             title: selectedArticle?.title,
           },
           term: normalizedLookupText,
-          sentenceIndex,
+          sentenceIndex: sentenceIndex ?? undefined,
           sentence,
           keyWord,
         });
@@ -2900,7 +2471,7 @@ const ScopedReadingMode = () => {
         (quickHighlight && !isContentReviewMode)
       ) {
         const normalizedText = normalizedLookupText;
-        if (!normalizedText || !sourceId) {
+        if (!normalizedText || !sourceId || sentenceIndex === null) {
           return;
         }
         const sourceType = selectedArticle?.source_type || "epub";
@@ -2975,13 +2546,15 @@ const ScopedReadingMode = () => {
         return;
       }
 
-      const articleSentences = collectArticleSentences(selectedArticle);
-      const contextWindow = articleSentences
-        .slice(Math.max(0, sentenceIndex - 4), sentenceIndex + 6)
-        .map((text, offset) => ({
-          text,
-          index: Math.max(0, sentenceIndex - 4) + offset,
-        }));
+      const contextWindow =
+        sentenceIndex === null
+          ? [{ text: sentence }]
+          : articleSentences
+              .slice(Math.max(0, sentenceIndex - 4), sentenceIndex + 6)
+              .map((text, offset) => ({
+                text,
+                index: Math.max(0, sentenceIndex - 4) + offset,
+              }));
       hookOpenLookup({
         text: word,
         sentence,
@@ -2990,133 +2563,82 @@ const ScopedReadingMode = () => {
         source: {
           sourceType: selectedArticle?.source_type || "epub",
           resourceId: selectedArticle?.id || null,
-          sourceId: selectedArticle?.id
-            ? `${selectedArticle.id}:${sentenceIndex}`
-            : null,
+          sourceId:
+            selectedArticle?.id && sentenceIndex !== null
+              ? `${selectedArticle.id}:${sentenceIndex}`
+              : null,
           sourceTitle: lookupSourceTitle,
           chapterTitle: selectedArticle?.title || null,
         },
-        location: { sentenceIndex },
+        location: sentenceIndex === null ? undefined : { sentenceIndex },
         contextWindow,
         lookupOrigin,
       });
-      if (
-        isContentReviewMode &&
-        !chapter?.sentence &&
-        reviewItemId !== null &&
-        !articleAccepted.current &&
-        selectedArticle?.id
-      ) {
-        const normalizedText = normalizeLookupText(word);
-        if (!normalizedText) {
-          return;
-        }
-        const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
-        const sourceId = selectedArticle.id;
-        if (reviewSessionId === null) {
-          addToast(t("reading:feedback.reviewStarting"), "warning");
-          return;
-        }
-        const nextSignals = addReadingReviewSignal(
-          {},
-          {
-            sourceId,
-            sentenceIndex,
-            sentence: sentence || normalizedText,
-            text: normalizedText,
-          },
-        );
-        const signal = Object.values(nextSignals)[0];
-        if (!signal) return;
-
-        setLookupItems((prev) =>
-          upsertLookupItem(prev, {
-            key: signal.signal_key,
-            text: normalizedText,
-            sentence,
-            sentenceIndex,
-            sourceId,
-          }),
-        );
-
-        setSelectedArticle((prev) => {
-          if (!prev || prev.knownWords?.has(normalizedText)) {
-            return prev;
-          }
-          const nextSets = applyLookupToStudySets(
-            prev.studyWordSet || new Set<string>(),
-            prev.studyPhraseSet || new Set<string>(),
-            normalizedText,
-          );
-          return {
-            ...prev,
-            studyWordSet: nextSets.wordSet,
-            studyPhraseSet: nextSets.phraseSet,
-          };
-        });
-
-        setReviewSignals((prev) => ({
-          ...prev,
-          [signal.signal_key]: signal,
-        }));
-        setPendingReviewSignalWrites((count) => count + 1);
-        const expectedTask = reviewTaskRef.current;
-        void recordReadingReviewSignal(
-          reviewSessionId,
-          sourceId,
-          signal,
-          runtimeSettings,
-        )
-          .then((persisted) => {
-            if (reviewTaskRef.current !== expectedTask) return;
-            setReviewSignals((prev) =>
-              replaceReadingReviewSignal(prev, signal.signal_key, persisted),
-            );
-          })
-          .catch((error) => {
-            if (reviewTaskRef.current !== expectedTask) return;
-            const feedback = resolveWebActionFailure(
-              error,
-              {
-                titleDescriptor: describeMessage(
-                  "reading:feedback.reviewNoteNotSavedTitle",
-                ),
-                messageDescriptor: describeMessage(
-                  "reading:feedback.reviewNoteNotSavedMessage",
-                ),
-              },
-              { operation: "reading_review.signal.save" },
-            );
-            setReviewSignals((prev) =>
-              removeReadingReviewSignal(prev, signal.signal_key),
-            );
-            addToast(formatMessage(feedback.messageDescriptor), "error");
-          })
-          .finally(() => {
-            if (reviewTaskRef.current !== expectedTask) return;
-            setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
-          });
-      }
     },
     [
       collectArticleSentences,
       chapter,
-      sentenceLocatorReady,
-      reviewItemId,
+      currentChapterEntry,
+      targetLocatorReady,
       effectiveMarkerModeEnabled,
-      formatMessage,
       hookOpenLookup,
       isContentReviewMode,
       lookupSourceTitle,
-      resolveSentenceIndex,
+      findUniqueSentenceIndex,
       selectedArticle,
       settings.markerModePrefetchExplanation,
       wordWise,
       addToast,
       prefetchContextExplanation,
-      reviewSessionId,
-      runtimeSettings,
       t,
+    ],
+  );
+
+  const handleReaderWordClick = useCallback(
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      sentenceIndex?: number,
+    ) =>
+      handleWordClick(word, sentence, keyWord, undefined, false, sentenceIndex),
+    [handleWordClick],
+  );
+  const handleReaderQuickHighlight = useCallback(
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      sentenceIndex?: number,
+    ) =>
+      handleWordClick(word, sentence, keyWord, undefined, true, sentenceIndex),
+    [handleWordClick],
+  );
+  const handleRelatedTermLookup = useCallback(
+    (term: string, origin?: LookupOrigin) => {
+      const lookupContext = contextualLookupSession?.context;
+      const sourceId = selectedArticleRef.current?.id;
+      if (
+        isContentReviewMode &&
+        (!sourceId || lookupContext?.source?.id !== sourceId)
+      )
+        return;
+      return handleWordClick(
+        term,
+        currentSentenceContext || "",
+        term,
+        origin,
+        false,
+        lookupContext?.source?.id === sourceId
+          ? lookupContext?.selection.sentence_index
+          : undefined,
+      );
+    },
+    [
+      contextualLookupSession,
+      currentSentenceContext,
+      handleWordClick,
+      isContentReviewMode,
     ],
   );
 
@@ -3232,50 +2754,6 @@ const ScopedReadingMode = () => {
     ],
   );
 
-  const exitContentReviewTo = useCallback(
-    async (href: string) => {
-      articleLoadEpochRef.current += 1;
-      const contextSessionId =
-        reviewSessionId === null ? null : String(reviewSessionId);
-      await stopReviewActivity("route_exit");
-      if (
-        contextSessionId &&
-        readingReviewExitedSessionRef.current !== contextSessionId
-      ) {
-        readingReviewExitedSessionRef.current = contextSessionId;
-        reviewActivity.sessionExited({
-          sourceId: "web:reading-review",
-          reviewSessionId: contextSessionId,
-          reviewMode: "reading",
-          sequence: ++readingReviewContextSequenceRef.current,
-          reviewedItemCount: 0,
-          reason: "route_exit",
-        });
-      }
-      setReviewActivityItem(null);
-      await shutdownTracker();
-      setIsLoading(false);
-      setSelectedArticle(null);
-      setLookupItems([]);
-      setReviewSignals({});
-      setReviewSessionId(null);
-      setReviewTargets([]);
-      setReviewEvidenceSentenceIndexes(null);
-      setReviewHighlightCursor(null);
-      setReviewResumeSentenceIndex(null);
-      setLookupSidebarMobileOpen(false);
-      closeInspector();
-      navigate(href);
-    },
-    [
-      closeInspector,
-      navigate,
-      reviewSessionId,
-      shutdownTracker,
-      stopReviewActivity,
-    ],
-  );
-
   const retireReader = useCallback(async () => {
     const epoch = ++articleLoadEpochRef.current;
     readAbortRef.current?.abort();
@@ -3297,9 +2775,10 @@ const ScopedReadingMode = () => {
 
   const handleBackToLibrary = useCallback(async () => {
     if (isContentReviewMode) {
-      await exitContentReviewTo(
-        chapter?.route.returnTo ?? "/review?tab=reading",
-      );
+      await stopReviewActivity("route_exit");
+      if (await retireReader()) {
+        navigate(chapter?.route.returnTo ?? "/review?tab=reading");
+      }
       return;
     }
 
@@ -3309,13 +2788,6 @@ const ScopedReadingMode = () => {
     setSelectedArticle(null);
     setCachedReadingPreview(null);
     setLookupItems([]);
-    setReviewSignals({});
-    setReviewSessionId(null);
-    setReviewActivityItem(null);
-    setReviewTargets([]);
-    setReviewEvidenceSentenceIndexes(null);
-    setReviewHighlightCursor(null);
-    setReviewResumeSentenceIndex(null);
     setLookupSidebarMobileOpen(false);
     closeInspector();
     await refreshReadingLibraryAfterExit({
@@ -3326,104 +2798,12 @@ const ScopedReadingMode = () => {
   }, [
     closeInspector,
     chapter?.route.returnTo,
-    exitContentReviewTo,
     fetchArticleList,
     isContentReviewMode,
+    navigate,
     retireReader,
     selectedBookFilename,
-  ]);
-
-  const handleCompleteContentReview = useCallback(async () => {
-    if (
-      !isContentReviewMode ||
-      activeReviewItemId === null ||
-      reviewSessionId === null
-    ) {
-      return;
-    }
-    if (pendingReviewSignalWrites > 0) {
-      addToast(t("reading:feedback.waitForSignal"), "warning");
-      return;
-    }
-
-    setIsReviewSubmitting(true);
-    try {
-      if (!articleAccepted.current) {
-        const current = authService.captureRuntimeGuard();
-        await completeReadingReviewSession(reviewSessionId, runtimeSettings);
-        if (!current() || reviewTaskRef.current !== reviewTaskKey) return;
-        articleAccepted.current = true;
-        const contextSessionId = String(reviewSessionId);
-        readingReviewExitedSessionRef.current = contextSessionId;
-        reviewActivity.sessionCompleted({
-          sourceId: "web:reading-review",
-          reviewSessionId: contextSessionId,
-          reviewMode: "reading",
-          sequence: ++readingReviewContextSequenceRef.current,
-          reviewedItemCount: 1,
-        });
-        await stopReviewActivity("route_exit");
-        setReviewActivityItem(null);
-        addToast(t("reading:feedback.reviewScheduled"), "success");
-        requestReviewWorkspaceRefresh();
-      }
-      try {
-        if (chapter) {
-          await chapter.session.actions.advance();
-          return;
-        }
-        const queue = await getReadingReviewQueue(2, runtimeSettings);
-        const nextItem = (queue.items || []).find(
-          (item) => String(item.id) !== String(activeReviewItemId),
-        );
-        if (nextItem) {
-          setActiveReviewItemId(nextItem.id);
-          navigate(buildReadingContentReviewUrl(nextItem));
-          await loadArticle(nextItem.unit_source_id, {
-            reviewItemId: nextItem.id,
-          });
-        } else {
-          navigate("/review?tab=reading");
-        }
-      } catch (error) {
-        reportWebActionFailure(error, {
-          operation: "reading_review.next.load",
-          severity: "warning",
-        });
-        addToast(t("reading:feedback.nextReviewUnavailable"), "warning");
-        if (!chapter) navigate("/review?tab=reading");
-      }
-    } catch (error) {
-      const feedback = resolveWebActionFailure(
-        error,
-        {
-          titleDescriptor: describeMessage(
-            "reading:feedback.reviewNotCompletedTitle",
-          ),
-          messageDescriptor: describeMessage(
-            "reading:feedback.reviewNotCompletedMessage",
-          ),
-        },
-        { operation: "reading_review.session.complete" },
-      );
-      addToast(formatMessage(feedback.messageDescriptor), "error");
-    } finally {
-      setIsReviewSubmitting(false);
-    }
-  }, [
-    addToast,
-    activeReviewItemId,
-    chapter,
-    formatMessage,
-    isContentReviewMode,
-    loadArticle,
-    navigate,
-    pendingReviewSignalWrites,
-    reviewSessionId,
-    reviewTaskKey,
-    runtimeSettings,
     stopReviewActivity,
-    t,
   ]);
 
   const handleImageClick = useCallback(
@@ -3539,22 +2919,12 @@ const ScopedReadingMode = () => {
       if (articleId === selectedArticle?.id) {
         setActivityReadyArticle(articleId);
         setIsDirectArticlePositionPending(false);
-        if (isContentReviewMode) {
-          setReviewResumeSentenceIndex(null);
-        }
       }
     },
-    [isContentReviewMode, selectedArticle?.id],
+    [selectedArticle?.id],
   );
-  const isWaitingForDirectArticlePosition =
-    isDirectArticlePositionPending && selectedArticle !== null;
-  const isWaitingForReviewSessionPosition =
-    isContentReviewMode &&
-    activeReviewItemId !== null &&
-    (reviewEvidenceSentenceIndexes === null ||
-      reviewResumeSentenceIndex !== null);
   const isWaitingForInitialPosition =
-    isWaitingForDirectArticlePosition || isWaitingForReviewSessionPosition;
+    isDirectArticlePositionPending && selectedArticle !== null;
   // Background loading does not hide an already rendered, usable reader.
   useActiveLearning(
     Boolean(
@@ -3715,7 +3085,7 @@ const ScopedReadingMode = () => {
       if (sentences[index] !== text) return;
       lookupSelectionGeneration.current += 1;
       setSelectedHelpSentence({
-        key: `${selectedArticle.id}:${learningContentRevision(selectedArticle)}:${index}`,
+        key: `${selectedArticle.id}:${learningContentRevision(selectedArticle)}:${index}:${reviewTaskRef.current}`,
         text,
         sourceId: selectedArticle.id,
         sourceType: selectedArticle.source_type,
@@ -3735,23 +3105,14 @@ const ScopedReadingMode = () => {
     setSelectedHelpSentence(null);
     closeInspector();
   }, [hasChapter, reviewTaskKey, closeInspector]);
-  const chapterSentenceMode = Boolean(chapter?.sentence);
   const chapterEntryId = currentChapterEntry?.id;
   const chapterEntryKind = currentChapterEntry?.kind;
-  const selectedChapterSentenceIndex = chapterSentenceMode
-    ? chapterLocator?.sentence_index
-    : currentChapterEntry?.sentence_index;
-  const selectedChapterSentenceText = chapterSentenceMode
-    ? chapterLocator?.target_sentence
-    : currentChapterEntry?.context;
-  const explicitChapterSelection = Boolean(
-    chapter?.session.data.explicitSelection,
-  );
+  const selectedChapterSentenceIndex = currentChapterEntry?.sentence_index;
+  const selectedChapterSentenceText = currentChapterEntry?.context;
   useEffect(() => {
     const article = selectedArticleRef.current;
     const index = selectedChapterSentenceIndex;
     if (!article || !chapterEntryId || index == null) return;
-    if (chapterSentenceMode && !sentenceLocatorReady) return;
     const sentences = collectArticleSentences(article);
     if (sentences[index] !== selectedChapterSentenceText) return;
     if (chapterEntryKind === "sentence")
@@ -3760,41 +3121,196 @@ const ScopedReadingMode = () => {
       setSelectedHelpSentence(null);
       setHelpOpen(false);
     }
-    if (chapterSentenceMode || explicitChapterSelection) jumpToSentence(index);
+    jumpToSentence(index);
   }, [
     selectedArticleId,
     selectedArticleSentenceCount,
     reviewContentRevision,
     chapterEntryId,
     chapterEntryKind,
-    chapterSentenceMode,
+    reviewTaskKey,
+    reviewPosition,
     selectedChapterSentenceIndex,
     selectedChapterSentenceText,
-    sentenceLocatorReady,
-    explicitChapterSelection,
     selectHelpSentence,
     jumpToSentence,
     collectArticleSentences,
   ]);
   const closeSentenceHelp = useCallback(() => setHelpOpen(false), []);
-  const beforeSentenceReveal = useCallback(async () => {
+  const validHelpSentence = useMemo(() => {
     if (
-      !chapter?.sentence ||
-      !currentChapterEntry?.task.eligible ||
-      selectedHelpSentence?.text !==
-        chapter.sentence.currentItem?.sentence_text ||
-      selectedHelpSentence?.sentenceIndex !== chapterLocator?.sentence_index
+      !hasChapter ||
+      !selectedArticle ||
+      !selectedHelpSentence ||
+      typeof selectedHelpSentence.sentenceIndex !== "number" ||
+      !Number.isSafeInteger(selectedHelpSentence.sentenceIndex) ||
+      selectedHelpSentence.sentenceIndex < 0 ||
+      selectedHelpSentence.sourceId !== selectedArticle.id ||
+      selectedHelpSentence.revision !== reviewContentRevision ||
+      collectArticleSentences(selectedArticle)[
+        selectedHelpSentence.sentenceIndex
+      ] !== selectedHelpSentence.text ||
+      selectedHelpSentence.key !==
+        `${selectedArticle.id}:${reviewContentRevision}:${selectedHelpSentence.sentenceIndex}:${reviewTaskKey}`
     )
-      return true;
-    if (!sentenceLocatorReady) return false;
-    return chapter.sentence.ensureForgotBeforeAnswerHelp();
+      return null;
+    return selectedHelpSentence;
   }, [
-    chapter?.sentence,
-    currentChapterEntry?.task.eligible,
+    collectArticleSentences,
+    hasChapter,
+    reviewContentRevision,
+    reviewTaskKey,
+    selectedArticle,
     selectedHelpSentence,
-    chapterLocator,
-    sentenceLocatorReady,
   ]);
+  const sentenceHelpTarget = useMemo(
+    () =>
+      validHelpSentence
+        ? {
+            ...validHelpSentence,
+            key: JSON.stringify([
+              validHelpSentence.key,
+              chapter?.targetReview.data.helpExposureKey,
+            ]),
+          }
+        : null,
+    [validHelpSentence, chapter?.targetReview.data.helpExposureKey],
+  );
+  const sentenceHelpReadyRef = useRef(targetLocatorReady);
+  useLayoutEffect(() => {
+    sentenceHelpReadyRef.current = targetLocatorReady;
+  }, [targetLocatorReady]);
+  const currentHelpSentenceRef = useRef(validHelpSentence);
+  useLayoutEffect(() => {
+    currentHelpSentenceRef.current = validHelpSentence;
+    return () => {
+      currentHelpSentenceRef.current = null;
+    };
+  }, [validHelpSentence]);
+  const isCurrentSentenceHelp = useCallback(
+    () =>
+      Boolean(
+        validHelpSentence &&
+        currentHelpSentenceRef.current === validHelpSentence &&
+        reviewTaskRef.current === reviewTaskKey,
+      ),
+    [reviewTaskKey, validHelpSentence],
+  );
+  const isActiveTargetHelp = Boolean(
+    currentChapterEntry?.task.eligible &&
+    !chapter?.targetReview.data.accepted &&
+    !chapter?.session.data.currentCompleted &&
+    validHelpSentence?.text === currentChapterEntry.context &&
+    validHelpSentence?.sentenceIndex === currentChapterEntry.sentence_index,
+  );
+  const beforeSentenceReveal = useCallback(
+    async () =>
+      isCurrentSentenceHelp() && (!isActiveTargetHelp || targetLocatorReady),
+    [isActiveTargetHelp, isCurrentSentenceHelp, targetLocatorReady],
+  );
+  const recordReviewHelpExposure = useCallback(
+    async (
+      kind: "hint" | "full_meaning" | "follow_up" | "still_unclear",
+      eventId: string,
+    ) => {
+      if (!isCurrentSentenceHelp()) return false;
+      if (!isActiveTargetHelp) return true;
+      if (!sentenceHelpReadyRef.current) return false;
+      const recorded = await chapter?.targetReview.actions.recordHelp(
+        kind,
+        eventId,
+      );
+      return isCurrentSentenceHelp() && Boolean(recorded);
+    },
+    [
+      chapter?.targetReview.actions.recordHelp,
+      isActiveTargetHelp,
+      isCurrentSentenceHelp,
+    ],
+  );
+  const dictionaryExposureKey = JSON.stringify([
+    chapter?.targetReview.data.helpExposureKey ?? null,
+    reviewTaskKey,
+    selectedArticle?.id,
+    reviewContentRevision,
+    contextualLookupSession?.key,
+  ]);
+  const dictionaryExposureRef = useRef<string | null>(dictionaryExposureKey);
+  useLayoutEffect(() => {
+    dictionaryExposureRef.current = dictionaryExposureKey;
+    return () => {
+      if (dictionaryExposureRef.current === dictionaryExposureKey)
+        dictionaryExposureRef.current = null;
+    };
+  }, [dictionaryExposureKey]);
+  const recordDictionaryExposure = useCallback(
+    async (
+      word: string,
+      sentence: string | null,
+      helpKind: "full_meaning" | "follow_up",
+      eventId: string,
+    ) => {
+      const current = () =>
+        reviewTaskRef.current === reviewTaskKey &&
+        dictionaryExposureRef.current === dictionaryExposureKey;
+      if (!current()) return false;
+      const lookupContext = contextualLookupSession?.context;
+      const lookupSentenceIndex = lookupContext?.selection.sentence_index;
+      if (
+        !selectedArticle ||
+        !lookupContext ||
+        lookupContext.source?.id !== selectedArticle.id ||
+        typeof lookupSentenceIndex !== "number" ||
+        !Number.isSafeInteger(lookupSentenceIndex) ||
+        lookupSentenceIndex < 0 ||
+        lookupContext.selection.sentence !==
+          normalizeContextualLookupSentence(sentence) ||
+        collectArticleSentences(selectedArticle)[lookupSentenceIndex] !==
+          sentence ||
+        canonicalizeLexicalText(lookupContext.target.text) !==
+          canonicalizeLexicalText(word)
+      )
+        return false;
+      if (
+        !currentChapterEntry?.task.eligible ||
+        chapter?.targetReview.data.accepted ||
+        chapter?.session.data.currentCompleted ||
+        sentence !== currentChapterEntry.context
+      )
+        return true;
+      const kind =
+        helpKind === "follow_up"
+          ? "follow_up"
+          : currentChapterEntry.kind === "sentence"
+            ? "hint"
+            : "full_meaning";
+      if (
+        currentChapterEntry.kind !== "sentence" &&
+        canonicalizeLexicalText(word) !==
+          canonicalizeLexicalText(currentChapterEntry.text)
+      )
+        return true;
+      if (lookupSentenceIndex !== currentChapterEntry.sentence_index)
+        return true;
+      if (!targetLocatorReady) return false;
+      const recorded = await chapter?.targetReview.actions.recordHelp(
+        kind,
+        eventId,
+      );
+      return current() && Boolean(recorded);
+    },
+    [
+      currentChapterEntry,
+      chapter?.targetReview,
+      chapter?.session.data.currentCompleted,
+      contextualLookupSession,
+      collectArticleSentences,
+      selectedArticle,
+      reviewTaskKey,
+      dictionaryExposureKey,
+      targetLocatorReady,
+    ],
+  );
 
   // --- Views ---
   if (cachedReadingPreview) {
@@ -3867,52 +3383,12 @@ const ScopedReadingMode = () => {
       {chapter && selectedArticle ? (
         <ReviewChapterAgenda
           title={selectedArticle.title}
-          articleBusy={
-            isReviewSubmitting ||
-            pendingReviewSignalWrites > 0 ||
-            isReviewSessionLoading
-          }
-          articleReady={reviewSessionId !== null}
-          articleTargets={reviewSessionId !== null ? reviewTargets : undefined}
-          sentenceReady={sentenceLocatorReady}
-          savedLookupCount={Math.max(
-            0,
-            reviewSignalsList.length - pendingReviewSignalWrites,
-          )}
-          previous={reviewHighlightNavigationTargets.previous}
-          next={reviewHighlightNavigationTargets.next}
-          onJump={jumpToReviewHighlight}
-          onComplete={() => void handleCompleteContentReview()}
-          onHelp={() => {
-            const index = chapterLocator?.sentence_index;
-            if (sentenceLocatorReady && index != null && selectedArticle)
-              selectHelpSentence(
-                collectArticleSentences(selectedArticle)[index],
-                index,
-                true,
-              );
-          }}
+          materialReady={targetLocatorReady}
+          positionReady={targetPositionReady}
+          isPositionReady={isTargetPositionReady}
+          onRetryMaterial={() => void loadArticle(selectedArticle.id)}
         />
       ) : null}
-      {isContentReviewMode && !chapter && selectedArticle && (
-        <ReadingContentReviewSidebar
-          isMobileOpen={lookupSidebarMobileOpen}
-          isReviewSessionLoading={isReviewSessionLoading}
-          isReviewSubmitting={
-            isReviewSubmitting || pendingReviewSignalWrites > 0
-          }
-          reviewSessionId={reviewSessionId}
-          savedLookupCount={reviewSignalsList.length}
-          title={selectedArticle.title}
-          targets={reviewAgendaItems}
-          previousTarget={reviewHighlightNavigationTargets.previous}
-          nextTarget={reviewHighlightNavigationTargets.next}
-          onComplete={() => void handleCompleteContentReview()}
-          onJumpToSentence={jumpToReviewHighlight}
-          onMobileOpenChange={setLookupSidebarMobileOpen}
-        />
-      )}
-
       <div
         className={isContentReviewMode ? "review-study-highlights" : undefined}
         style={
@@ -3934,8 +3410,9 @@ const ScopedReadingMode = () => {
             setShowWordlistHighlights={setShowWordlistHighlights}
             wordbookSize={highlightState.wordbookWordSet.size}
             selectedWord={selectedWord}
-            onWordClick={handleWordClick}
+            onWordClick={handleReaderWordClick}
             onVisibleSentenceRangeChange={setActivityVisibleRange}
+            reviewPosition={reviewPosition}
             markerModeEnabled={effectiveMarkerModeEnabled}
             wordWiseEnabled={settings.readingWordWiseEnabled === true}
             onToggleWordWise={() =>
@@ -3949,16 +3426,12 @@ const ScopedReadingMode = () => {
                 ? undefined
                 : (word) => void handleMarkAsKnown(word, true)
             }
-            onQuickHighlight={(word, sentence, keyWord) =>
-              handleWordClick(word, sentence, keyWord, undefined, true)
-            }
+            onQuickHighlight={handleReaderQuickHighlight}
             setMarkerModeEnabled={
               isContentReviewMode ? () => {} : setMarkerModeEnabled
             }
             selectedHelpSentenceIndex={
-              chapter
-                ? (selectedHelpSentence?.sentenceIndex ?? null)
-                : undefined
+              chapter ? (validHelpSentence?.sentenceIndex ?? null) : undefined
             }
             onSentenceSelect={chapter ? selectHelpSentence : undefined}
             onSentenceClick={(sentence, info) => {
@@ -3994,17 +3467,11 @@ const ScopedReadingMode = () => {
             onTocFragmentHandled={handleTocFragmentHandled}
             reviewWorkspaceHeader={null}
             suppressReadingControls={isContentReviewMode}
-            reviewTitle={
-              chapterSentenceMode
-                ? t("learning:sentenceReview.title")
-                : undefined
-            }
+            reviewTitle={undefined}
             tocProgressBySourceId={tocProgressBySourceId}
             onTocOpen={handleReaderTocOpen}
             onInitialPositionReady={handleReaderInitialPositionReady}
-            resumeSentenceIndexOverride={
-              isContentReviewMode ? reviewResumeSentenceIndex : undefined
-            }
+            resumeSentenceIndexOverride={isContentReviewMode ? null : undefined}
             emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
             emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
             interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
@@ -4045,15 +3512,15 @@ const ScopedReadingMode = () => {
         inspectorData={inspectorData}
         isInspecting={isInspecting}
         onRetryDictionary={retryDictionary}
+        onMeaningExposure={chapter ? recordDictionaryExposure : undefined}
+        meaningExposureKey={dictionaryExposureKey}
         onClose={closeInspector}
         autoPronounce={settings.autoPronounce && automaticLookupAudioAllowed}
         onPronunciationStarted={recordPronunciationStarted}
         onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={addToReview}
-        onLookupTerm={(term, origin) =>
-          handleWordClick(term, currentSentenceContext || "", term, origin)
-        }
+        onLookupTerm={handleRelatedTermLookup}
         onUserActivity={() => {
           if (isContentReviewMode) {
             recordReviewInteraction();
@@ -4063,6 +3530,7 @@ const ScopedReadingMode = () => {
         }}
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
+        explanationResponseId={explanationResponseId}
         isExplaining={isExplaining}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
@@ -4086,11 +3554,17 @@ const ScopedReadingMode = () => {
         conversation={contextualLookupSession ? conversation : undefined}
       />
 
-      {chapter && helpOpen && selectedHelpSentence ? (
+      {chapter && helpOpen && sentenceHelpTarget ? (
         <ReviewSentenceHelpPanel
-          key={selectedHelpSentence.key}
-          target={selectedHelpSentence}
+          key={sentenceHelpTarget.key}
+          target={sentenceHelpTarget}
           beforeReveal={beforeSentenceReveal}
+          onHelpExposure={recordReviewHelpExposure}
+          reviewTargetKind={
+            isActiveTargetHelp
+              ? chapter.targetReview.data.target?.kind
+              : undefined
+          }
           onClose={closeSentenceHelp}
         />
       ) : null}

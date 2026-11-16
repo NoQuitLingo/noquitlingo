@@ -4365,40 +4365,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/review/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Complete Review */
-        post: operations["complete_review_api_review_complete_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/correct": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Correct Review */
-        post: operations["correct_review_api_review_correct_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/review/create": {
         parameters: {
             query?: never;
@@ -4512,74 +4478,6 @@ export interface paths {
         get: operations["get_reading_review_queue_api_reading_review_queue_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reading-review/items/{item_id}/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start Reading Review Session */
-        post: operations["start_reading_review_session_api_reading_review_items__item_id__sessions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reading-review/sessions/{session_id}/signals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Record Reading Review Signal */
-        post: operations["record_reading_review_signal_api_reading_review_sessions__session_id__signals_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reading-review/sessions/{session_id}/progress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Reading Review Progress */
-        put: operations["update_reading_review_progress_api_reading_review_sessions__session_id__progress_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reading-review/sessions/{session_id}/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Complete Reading Review Session */
-        post: operations["complete_reading_review_session_api_reading_review_sessions__session_id__complete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6506,71 +6404,6 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** CompleteReadingReviewSessionResponse */
-        CompleteReadingReviewSessionResponse: {
-            /** Item Id */
-            item_id: number;
-            /** Session Id */
-            session_id: number;
-            /** Transition Id */
-            transition_id: number;
-            /** Signal Count */
-            signal_count: number;
-            /**
-             * Rating
-             * @enum {string}
-             */
-            rating: "Again" | "Hard" | "Good";
-            /**
-             * Answered At
-             * Format: date-time
-             */
-            answered_at: string;
-            /**
-             * Next Due At
-             * Format: date-time
-             */
-            next_due_at: string;
-        };
-        /** CompleteReviewRequest */
-        CompleteReviewRequest: {
-            /** Item Id */
-            item_id: number;
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "forgot" | "remembered" | "easy";
-        };
-        /** CompleteReviewResponse */
-        CompleteReviewResponse: {
-            /** Item Id */
-            item_id: number;
-            /** Transition Id */
-            transition_id: number;
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "forgot" | "remembered" | "easy";
-            /**
-             * Rating
-             * @enum {string}
-             */
-            rating: "Again" | "Good" | "Easy";
-            /**
-             * Answered At
-             * Format: date-time
-             */
-            answered_at: string;
-            /**
-             * Next Due At
-             * Format: date-time
-             */
-            next_due_at: string;
-            /** Corrected At */
-            corrected_at?: string | null;
-        };
         /** ContentActivityRequest */
         ContentActivityRequest: {
             /** Event Id */
@@ -8236,18 +8069,6 @@ export interface components {
             /** Question */
             question: string;
         };
-        /** CorrectReviewRequest */
-        CorrectReviewRequest: {
-            /** Item Id */
-            item_id: number;
-            /** Transition Id */
-            transition_id: number;
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "forgot" | "remembered" | "easy";
-        };
         /** CoverResource */
         CoverResource: {
             /** Thumbnail Url */
@@ -8281,7 +8102,7 @@ export interface components {
         /** CreateReviewResponse */
         CreateReviewResponse: {
             /** Id */
-            id: number;
+            id: string;
             /**
              * Due At
              * Format: date-time
@@ -10084,9 +9905,9 @@ export interface components {
         LocalLearningCommand: {
             /**
              * Protocol Version
-             * @constant
+             * @enum {integer}
              */
-            protocol_version: 1;
+            protocol_version: 1 | 2;
             /**
              * Operation Id
              * Format: uuid
@@ -10096,7 +9917,7 @@ export interface components {
              * Domain
              * @enum {string}
              */
-            domain: "study" | "sentence" | "reading" | "podcast";
+            domain: "study" | "reading-target" | "podcast";
             /** Target */
             target: string;
             /** Content Revision */
@@ -10104,23 +9925,23 @@ export interface components {
             /** Basis */
             basis: string;
             /** Command */
-            command: components["schemas"]["StudyRecord"] | components["schemas"]["StudyEnrollment"] | components["schemas"]["ReadingLookup"] | components["schemas"]["SentenceAnswer"] | components["schemas"]["SentenceCorrection"] | components["schemas"]["ReviewStart"] | components["schemas"]["ReadingSignal"] | components["schemas"]["ReadingProgress"] | components["schemas"]["ReadingComplete"] | components["schemas"]["PodcastProgress"] | components["schemas"]["PodcastComplete"];
+            command: components["schemas"]["StudyRecord"] | components["schemas"]["StudyEnrollment"] | components["schemas"]["ReadingLookup"] | components["schemas"]["TargetStart"] | components["schemas"]["TargetHelp"] | components["schemas"]["TargetComplete"] | components["schemas"]["ReviewStart"] | components["schemas"]["PodcastProgress"] | components["schemas"]["PodcastComplete"];
         };
         /** LocalLearningReceipt */
         LocalLearningReceipt: {
             /**
              * Protocol Version
              * @default 1
-             * @constant
+             * @enum {integer}
              */
-            protocol_version: 1;
+            protocol_version: 1 | 2;
             /** Operation Id */
             operation_id: string;
             /**
              * Domain
              * @enum {string}
              */
-            domain: "study" | "sentence" | "reading" | "podcast";
+            domain: "study" | "reading-target" | "podcast";
             /** Target */
             target: string;
             /** Content Revision */
@@ -10139,14 +9960,14 @@ export interface components {
             /**
              * Protocol Version
              * @default 1
-             * @constant
+             * @enum {integer}
              */
-            protocol_version: 1;
+            protocol_version: 1 | 2;
             /**
              * Domain
              * @enum {string}
              */
-            domain: "study" | "sentence" | "reading" | "podcast";
+            domain: "study" | "reading-target" | "podcast";
             /** Target */
             target: string;
             /** Basis */
@@ -12625,16 +12446,6 @@ export interface components {
             /** Db Connected */
             db_connected: boolean;
         };
-        /** ReadingComplete */
-        ReadingComplete: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "reading.complete";
-            /** Session */
-            session: number | string;
-        };
         /** ReadingCoreResponse */
         ReadingCoreResponse: {
             /** Requested Source Id */
@@ -12704,18 +12515,6 @@ export interface components {
             chapter_title?: string | null;
             /** Sentence Index */
             sentence_index: number;
-        };
-        /** ReadingProgress */
-        ReadingProgress: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "reading.progress";
-            /** Session */
-            session: number | string;
-            /** Sentence Index */
-            sentence_index?: number | null;
         };
         /**
          * ReadingProgressReplayRequest
@@ -12793,28 +12592,6 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** ReadingReviewProgress */
-        ReadingReviewProgress: {
-            /** Sentence Index */
-            sentence_index?: number | null;
-        };
-        /** ReadingReviewProgressRequest */
-        ReadingReviewProgressRequest: {
-            progress: components["schemas"]["ReadingReviewProgress"];
-            /** Unit Source Id */
-            unit_source_id?: string | null;
-        };
-        /** ReadingReviewProgressResponse */
-        ReadingReviewProgressResponse: {
-            /** Session Id */
-            session_id: number;
-            progress: components["schemas"]["ReadingReviewProgress"];
-            /**
-             * Progress Updated At
-             * Format: date-time
-             */
-            progress_updated_at: string;
-        };
         /** ReadingReviewQueueResponse */
         ReadingReviewQueueResponse: {
             /** Items */
@@ -12829,71 +12606,6 @@ export interface components {
              * @default 0
              */
             total_count: number;
-        };
-        /** ReadingReviewSignalRequest */
-        ReadingReviewSignalRequest: {
-            /** Unit Source Id */
-            unit_source_id: string;
-            /** Sentence Index */
-            sentence_index: number;
-            /** Sentence Text */
-            sentence_text: string;
-            /** Query */
-            query: string;
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-        };
-        /** ReadingReviewSignalResponse */
-        ReadingReviewSignalResponse: {
-            /** Signal Key */
-            signal_key: string;
-            /**
-             * Query Type
-             * @enum {string}
-             */
-            query_type: "word" | "phrase";
-            /** Normalized Query */
-            normalized_query: string;
-            /** Sentence Index */
-            sentence_index: number;
-            /** Sentence Text */
-            sentence_text: string;
-            /**
-             * Observed At
-             * Format: date-time
-             */
-            observed_at: string;
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-        };
-        /** ReadingReviewTargetResponse */
-        ReadingReviewTargetResponse: {
-            /**
-             * Query Type
-             * @enum {string}
-             */
-            query_type: "word" | "phrase";
-            /** Normalized Query */
-            normalized_query: string;
-            /** Sentence Index */
-            sentence_index: number;
-            /** Sentence Text */
-            sentence_text: string;
-        };
-        /** ReadingSignal */
-        ReadingSignal: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "reading.signal";
-            /** Session */
-            session: number | string;
-            value: components["schemas"]["ReadingReviewSignalRequest"];
         };
         /** ReadingStateMetadata */
         ReadingStateMetadata: {
@@ -13104,7 +12816,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "podcast.start" | "reading.start";
+            type: "podcast.start";
         };
         /** ReviewWorkspaceContribution */
         ReviewWorkspaceContribution: {
@@ -13123,11 +12835,17 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "word" | "phrase" | "sentence" | "history" | "clip";
+            kind: "word" | "phrase" | "sentence" | "clip";
             /** Text */
             text: string;
             /** Context */
             context: string;
+            /**
+             * Material Status
+             * @default canonical
+             * @enum {string}
+             */
+            material_status: "canonical" | "unresolved";
             /** Sentence Index */
             sentence_index?: number | null;
             /** Revision */
@@ -13248,6 +12966,12 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /**
+             * Material Status
+             * @default canonical
+             * @enum {string}
+             */
+            material_status: "canonical" | "unresolved";
             /** Cover Url */
             cover_url?: string | null;
             /** Index Initial */
@@ -13269,9 +12993,9 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "sentence" | "reading" | "podcast_clip";
+            kind: "reading_target" | "podcast_clip";
             /** Item Id */
-            item_id: number;
+            item_id: number | string;
             /** Source Id */
             source_id: string;
             /** Unit Id */
@@ -13302,6 +13026,12 @@ export interface components {
             cover_url?: string | null;
             /** Source Type */
             source_type: string;
+            /**
+             * Material Status
+             * @default canonical
+             * @enum {string}
+             */
+            material_status: "canonical" | "unresolved";
             /** Unit Index */
             unit_index: number;
             /** Revision */
@@ -13333,34 +13063,6 @@ export interface components {
              */
             reason: "widget_failure";
         };
-        /** SentenceAnswer */
-        SentenceAnswer: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "sentence.answer";
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "forgot" | "remembered" | "easy";
-        };
-        /** SentenceCorrection */
-        SentenceCorrection: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "sentence.correct";
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "forgot" | "remembered" | "easy";
-            /** Answer */
-            answer: number | string;
-        };
         /**
          * SentenceReviewEvidenceRequest
          * @description A qualifying Sentence Study event that enrolls Review immediately.
@@ -13388,7 +13090,7 @@ export interface components {
         /** SentenceReviewEvidenceResponse */
         SentenceReviewEvidenceResponse: {
             /** Id */
-            id: number;
+            id: string;
             /**
              * Due At
              * Format: date-time
@@ -13556,21 +13258,6 @@ export interface components {
              */
             resumed: boolean;
             progress_state?: components["schemas"]["PodcastReviewProgressState"] | null;
-        };
-        /** StartReadingReviewSessionResponse */
-        StartReadingReviewSessionResponse: {
-            /** Session Id */
-            session_id: number;
-            item: components["schemas"]["ReadingReviewItemResponse"];
-            /** Resumed */
-            resumed: boolean;
-            progress?: components["schemas"]["ReadingReviewProgress"] | null;
-            /** Signals */
-            signals?: components["schemas"]["ReadingReviewSignalResponse"][];
-            /** Review Targets */
-            review_targets?: components["schemas"]["ReadingReviewTargetResponse"][];
-            /** Highlight Sentence Indexes */
-            highlight_sentence_indexes?: number[];
         };
         /** StartSessionRequest */
         StartSessionRequest: {
@@ -14185,6 +13872,45 @@ export interface components {
         SubscribeRequest: {
             /** Rss Url */
             rss_url: string;
+        };
+        /** TargetComplete */
+        TargetComplete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "target.complete";
+            /** Attempt Id */
+            attempt_id: string;
+            /** Evidence Count */
+            evidence_count: number;
+        };
+        /** TargetHelp */
+        TargetHelp: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "target.help";
+            /** Attempt Id */
+            attempt_id: string;
+            /** Event Id */
+            event_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "full_meaning" | "follow_up" | "still_unclear";
+        };
+        /** TargetStart */
+        TargetStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "target.start";
+            /** Attempt Id */
+            attempt_id: string;
         };
         /**
          * TokenResponse
@@ -23585,7 +23311,7 @@ export interface operations {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path: {
-                domain: "study" | "sentence" | "reading" | "podcast";
+                domain: "study" | "reading-target" | "podcast";
                 target: string;
             };
             cookie?: never;
@@ -24156,76 +23882,6 @@ export interface operations {
             };
         };
     };
-    complete_review_api_review_complete_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CompleteReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompleteReviewResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    correct_review_api_review_correct_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CorrectReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompleteReviewResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     create_review_item_api_review_create_post: {
         parameters: {
             query?: never;
@@ -24476,146 +24132,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadingReviewQueueResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    start_reading_review_session_api_reading_review_items__item_id__sessions_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                item_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartReadingReviewSessionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    record_reading_review_signal_api_reading_review_sessions__session_id__signals_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                session_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReadingReviewSignalRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReadingReviewSignalResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_reading_review_progress_api_reading_review_sessions__session_id__progress_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                session_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReadingReviewProgressRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReadingReviewProgressResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    complete_reading_review_session_api_reading_review_sessions__session_id__complete_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                session_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompleteReadingReviewSessionResponse"];
                 };
             };
             /** @description Validation Error */

@@ -235,7 +235,6 @@ def _complete_response(result, action: str) -> CompleteReviewResponse:
     )
 
 
-@router.post("/complete", response_model=CompleteReviewResponse)
 async def complete_review(
     req: CompleteReviewRequest,
     user_id: str = Depends(get_current_user_id),
@@ -259,7 +258,6 @@ async def complete_review(
     return response
 
 
-@router.post("/correct", response_model=CompleteReviewResponse)
 async def correct_review(
     req: CorrectReviewRequest,
     user_id: str = Depends(get_current_user_id),

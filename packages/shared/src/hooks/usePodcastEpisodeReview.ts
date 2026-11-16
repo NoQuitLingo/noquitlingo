@@ -7,6 +7,7 @@ import {
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
+  getPodcastReviewClipId,
   resolveReviewWorkspaceTask,
   useReviewBrowseReadModel,
 } from "./useReviewBrowseReadModel";
@@ -15,6 +16,13 @@ import {
   usePodcastReview,
   type PodcastReviewOutcome,
 } from "./usePodcastReview";
+
+type PodcastReviewEntry = ReviewWorkspaceEntry & {
+  task: ReviewWorkspaceEntry["task"] & {
+    kind: "podcast_clip";
+    item_id: number;
+  };
+};
 
 /** One episode surface, two original scheduling owners, independent playback selection. */
 export function usePodcastEpisodeReview({
@@ -76,16 +84,26 @@ export function usePodcastEpisodeReview({
   const [assistance, setAssistance] = useState<
     Record<number, Record<string, boolean>>
   >({});
+  const items = useMemo(
+    () =>
+      entries.data.items.filter(
+        (entry): entry is PodcastReviewEntry =>
+          getPodcastReviewClipId(entry.task) !== null,
+      ),
+    [entries.data.items],
+  );
   const current =
-    entries.data.items.find((item) => item.task.item_id === selected) ??
-    (!selected ? entries.data.items[0] : undefined);
+    items.find((item) => item.task.item_id === selected) ??
+    (!selected ? items[0] : undefined);
   const owner = current?.task.queue_kind === "due" ? due : fresh;
   const membership = owner.data.items.find(
     (item) => item.clip.id === current?.task.item_id,
   );
   const select = useCallback((entry: ReviewWorkspaceEntry) => {
+    const clipId = getPodcastReviewClipId(entry.task);
+    if (clipId === null) return;
     setContinueFrom(null);
-    setSelected(entry.task.item_id);
+    setSelected(clipId);
   }, []);
   useEffect(() => {
     if (selected && !current && entries.data.hasMore)
@@ -187,7 +205,7 @@ export function usePodcastEpisodeReview({
       owner.data.currentItem?.id,
       assistance,
       episodeId,
-      entries.data.items,
+      items,
       due.data.items,
       fresh.data.items,
     ],
@@ -196,7 +214,7 @@ export function usePodcastEpisodeReview({
     () =>
       new Set([
         ...completedHere,
-        ...entries.data.items
+        ...items
           .filter((entry) => {
             const items =
               entry.task.queue_kind === "due"
@@ -210,11 +228,11 @@ export function usePodcastEpisodeReview({
           })
           .map((entry) => entry.task.item_id),
       ]),
-    [completedHere, entries.data.items, due.data.items, fresh.data.items],
+    [completedHere, items, due.data.items, fresh.data.items],
   );
   useEffect(() => {
     if (continueFrom == null) return;
-    const next = entries.data.items.find(
+    const next = items.find(
       (entry) => entry.task.eligible && !answeredIds.has(entry.task.item_id),
     );
     if (next) {
@@ -224,7 +242,7 @@ export function usePodcastEpisodeReview({
     else setContinueFrom(null);
   }, [
     continueFrom,
-    entries.data.items,
+    items,
     entries.data.hasMore,
     entries.actions.loadMore,
     answeredIds,
@@ -244,8 +262,14 @@ export function usePodcastEpisodeReview({
         refresh: true,
       });
       if (!current()) return null;
-      setScopeFinished(!task);
-      return task;
+      if (!task) {
+        setScopeFinished(true);
+        return null;
+      }
+      const clipId = getPodcastReviewClipId(task);
+      if (clipId === null) throw new Error("invalid_podcast_review_task");
+      setScopeFinished(false);
+      return { ...task, item_id: clipId };
     } catch (error) {
       if (current()) setScopeError(error);
       return null;
@@ -257,6 +281,7 @@ export function usePodcastEpisodeReview({
   return {
     data: {
       ...entries.data,
+      items,
       current,
       clip: membership?.clip ?? current?.clip,
       loading: entries.data.isLoading,
@@ -283,7 +308,7 @@ export function usePodcastEpisodeReview({
         !entries.data.error &&
         Boolean(current) &&
         !entries.data.hasMore &&
-        entries.data.items.every(
+        items.every(
           (entry) =>
             !entry.task.eligible || answeredIds.has(entry.task.item_id),
         ),

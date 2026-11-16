@@ -419,6 +419,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "Bukti pembelajaran terdahulu",
+    "unresolvedMessage": "Bukti pembelajaran ini tetap disimpan, tetapi konteks aslinya tidak dapat ditemukan dalam sumber kanonis sehingga tidak dapat diulas.",
     "complete": "Selesaikan",
     "reading": "Membaca",
     "podcast": "Podcast",

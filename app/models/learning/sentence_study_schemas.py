@@ -10,6 +10,7 @@ from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.core.language_schemas import ExplanationLocale, LearningLanguage
+from app.models.learning.reading_target_review_schemas import TargetUUID
 
 
 # ============================================================
@@ -94,7 +95,7 @@ class SentenceReviewEvidenceRequest(BaseModel):
 
 
 class SentenceReviewEvidenceResponse(BaseModel):
-    id: int
+    id: TargetUUID
     due_at: datetime
 
 

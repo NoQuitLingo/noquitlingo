@@ -8,6 +8,7 @@ from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.models.orm import (
     SentenceReviewItem,
+    ReadingReviewTarget,
     SentenceLearningRecord,
     VocabLearningLog,
 )
@@ -300,28 +301,33 @@ async def collect_usage_rows(
         if scope == "current_book" and matched_sentence_rows >= sentence_fetch_limit:
             break
 
-    review_stmt = (
-        select(
-            SentenceReviewItem.source_id,
-            SentenceReviewItem.sentence_text,
-            SentenceReviewItem.enrolled_at,
+    # Keep original history and target-only enrollment in one bounded read.
+    review_statements = []
+    for review_model in (SentenceReviewItem, ReadingReviewTarget):
+        statement = select(
+            review_model.source_id,
+            review_model.sentence_text,
+            review_model.enrolled_at,
+        ).where(
+            review_model.user_id == user_id,
+            review_model.sentence_text.isnot(None),
+            func.lower(review_model.sentence_text).like(contains_pattern),
         )
-        .where(
-            SentenceReviewItem.user_id == user_id,
-            SentenceReviewItem.sentence_text.isnot(None),
-            func.lower(SentenceReviewItem.sentence_text).like(contains_pattern),
+        review_statements.append(
+            _apply_source_scope(
+                statement,
+                review_model.source_id,
+                source_type=source_type,
+                source_id=source_id,
+                scope=scope,
+            )
         )
-        .order_by(desc(SentenceReviewItem.enrolled_at))
+    review_result = await db.execute(
+        review_statements[0]
+        .union(review_statements[1])
+        .order_by(desc("enrolled_at"))
+        .limit(fetch_limit)
     )
-    review_stmt = _apply_source_scope(
-        review_stmt,
-        SentenceReviewItem.source_id,
-        source_type=source_type,
-        source_id=source_id,
-        scope=scope,
-    )
-    review_stmt = review_stmt.limit(fetch_limit)
-    review_result = await db.execute(review_stmt)
     for row in review_result.all():
         if not source_id_matches_usage_scope(
             row.source_id,
@@ -331,16 +337,14 @@ async def collect_usage_rows(
         ):
             continue
         sentence = (row.sentence_text or "").strip()
-        if not sentence:
-            continue
-        if not sentence_contains_item(sentence, word_lower):
+        if not sentence or not sentence_contains_item(sentence, word_lower):
             continue
         if excluded_context and " ".join(sentence.split()).lower() == excluded_context:
             continue
-        source_type = get_source_type(row.source_id, default="unknown") or "unknown"
         usage_rows.append(
             {
-                "source_type": source_type,
+                "source_type": get_source_type(row.source_id, default="unknown")
+                or "unknown",
                 "source_id": row.source_id,
                 "context_sentence": sentence,
                 "created_at": row.enrolled_at,

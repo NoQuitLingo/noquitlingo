@@ -4,11 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.db.upsert import with_for_update_if_supported
 from app.models.learning.review_schemas import CreateReviewRequest
 from app.models.orm import (
     ReviewSchedule,
@@ -20,18 +18,15 @@ from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
 from app.services.learning.lexical_item import canonicalize_unique_lexical_items
-from app.services.learning.lexical_mastery_service import (
-    get_mastered_lexical_item_keys,
-)
+from app.models.learning.reading_target_review_orm import ReadingReviewTarget
+from app.services.learning.reading_target_review_service import enroll_target
 from app.services.learning.review_projection_service import (
-    merge_enrollment_reasons,
     normalize_enrollment_reasons,
 )
 from app.services.learning.review_scheduling_service import (
     AcceptedRating,
     accept_due_rating,
     correct_latest_rating,
-    create_schedule,
 )
 
 SENTENCE_RATING_MAPPER_VERSION = "sentence-rating-v1"
@@ -72,7 +67,7 @@ async def _record_local_review_mutation(
     *,
     db: AsyncSession,
     user_id: str,
-    item_id: int,
+    item_id: int | str,
     operation: str,
     request_payload: dict,
     response_payload: dict,
@@ -82,12 +77,24 @@ async def _record_local_review_mutation(
         user_id=user_id,
         mutation_class="append_only_event",
         domain="learning",
-        entity_type="sentence_review_item",
+        entity_type="reading_review_target"
+        if isinstance(item_id, str)
+        else "sentence_review_item",
         entity_id=str(item_id),
         operation=operation,
         payload={"request": request_payload, "response": response_payload},
         commit=False,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class TargetEnrollment:
+    targets: tuple[ReadingReviewTarget, ...]
+    schedule: ReviewSchedule
+
+    @property
+    def id(self) -> str:
+        return self.targets[0].id
 
 
 async def enroll_sentence_review_item(
@@ -101,78 +108,38 @@ async def enroll_sentence_review_item(
     difficulty_type: str,
     enrollment_reasons: list[str],
     enrolled_at: datetime,
-) -> SentenceReviewItem:
-    """Enroll once or merge Sentence-owned evidence without rescheduling."""
+) -> TargetEnrollment:
+    """Expand ordinary Study evidence into independently scheduled targets."""
     if sentence_index < 0:
         raise ValueError("sentence_index must be non-negative")
-
-    incoming_reasons = normalize_enrollment_reasons(enrollment_reasons)
-    if not incoming_reasons:
+    reasons = normalize_enrollment_reasons(enrollment_reasons)
+    if not reasons:
         raise ValueError("At least one valid enrollment reason is required")
-
-    requested_identities = canonicalize_unique_lexical_items(highlighted_items)
-    mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
-    filtered_items = [
-        identity.canonical_text
-        for identity in requested_identities
-        if identity.key not in mastered_keys
+    identities = canonicalize_unique_lexical_items(highlighted_items)
+    candidates = [
+        (identity.item_type, identity.canonical_text) for identity in identities
     ]
-    statement = with_for_update_if_supported(
-        select(SentenceReviewItem)
-        .where(SentenceReviewItem.user_id == user_id)
-        .where(SentenceReviewItem.source_id == source_id)
-        .where(SentenceReviewItem.sentence_index == sentence_index),
-        db,
-        of=SentenceReviewItem,
-    ).execution_options(populate_existing=True)
-
-    def merge(existing: SentenceReviewItem) -> None:
-        current_items = list(existing.highlighted_items or [])
-        current_keys = {
-            identity.key
-            for identity in canonicalize_unique_lexical_items(current_items)
-        }
-        for identity in requested_identities:
-            if identity.key in mastered_keys or identity.key in current_keys:
-                continue
-            current_items.append(identity.canonical_text)
-            current_keys.add(identity.key)
-        existing.highlighted_items = current_items
-        existing.enrollment_reasons = merge_enrollment_reasons(
-            existing.enrollment_reasons,
-            incoming_reasons,
-        )
-
-    existing = (await db.execute(statement)).scalar_one_or_none()
-    if existing is not None:
-        merge(existing)
-        await db.flush()
-        return existing
-
-    try:
-        async with db.begin_nested():
-            schedule = await create_schedule(db=db, enrolled_at=enrolled_at)
-            item = SentenceReviewItem(
-                schedule=schedule,
+    if {"sentence_unclear", "explicit_sentence"}.intersection(reasons):
+        candidates.append(("sentence", sentence_text))
+    if not candidates:
+        raise ValueError("Lookup enrollment requires a lexical target")
+    targets = []
+    for kind, text in sorted(candidates):
+        targets.append(
+            await enroll_target(
+                db=db,
                 user_id=user_id,
                 source_id=source_id,
                 sentence_index=sentence_index,
                 sentence_text=sentence_text,
-                highlighted_items=filtered_items,
-                difficulty_type=difficulty_type,
-                enrollment_reasons=incoming_reasons,
+                kind=kind,
+                text=text,
                 enrolled_at=enrolled_at,
             )
-            db.add(item)
-            await db.flush()
-        return item
-    except IntegrityError:
-        existing = (await db.execute(statement)).scalar_one_or_none()
-        if existing is None:
-            raise
-        merge(existing)
-        await db.flush()
-        return existing
+        )
+    schedule = await db.get(ReviewSchedule, targets[0].schedule_id)
+    assert schedule is not None
+    return TargetEnrollment(targets=tuple(targets), schedule=schedule)
 
 
 async def create_sentence_review_item_command(
@@ -181,7 +148,7 @@ async def create_sentence_review_item_command(
     user_id: str,
     req: CreateReviewRequest,
     enrolled_at: datetime | None = None,
-) -> SentenceReviewItem:
+) -> TargetEnrollment:
     try:
         item = await enroll_sentence_review_item(
             db=db,

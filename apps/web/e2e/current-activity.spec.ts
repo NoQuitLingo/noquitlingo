@@ -571,7 +571,10 @@ async function mockAuthenticatedReadingApis(
         await fulfillJson(route, {});
         return;
       case "/api/review/create":
-        await fulfillJson(route, { id: 9901, status: "created" });
+        await fulfillJson(route, {
+          id: "c42045a0-dd6c-4093-988a-8054c51a01fa",
+          due_at: "2026-08-27T00:00:00.000Z",
+        });
         return;
       case "/api/content/progress":
         await fulfillJson(route, {

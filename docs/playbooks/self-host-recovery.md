@@ -55,7 +55,27 @@ sudo lumora restore <printed-safety-backup.sql.gz> \
 ```
 
 Restore is same-PostgreSQL-major and in-place. It creates another safety backup
-before replacing the canonical database.
+before replacing the canonical database. The commands above require a complete
+v3 backup for application recovery. For v2 SQL/Clip backups that depend on
+unchanged original storage, see [Retained-content recovery](#retained-content-recovery).
+
+## Successful Deferred Update
+
+With Runtime 2.4.4+, `lumora update <release-manifest.json> --keep-maintenance
+--defer-start` deliberately succeeds with the target selected, any ordinary schema
+migration completed, maintenance enabled, and managed writers stopped. No target
+application startup, health checks, or Release/image cleanup have run. This is not
+a failed deployment to repair, nor proof of application health. `--keep-maintenance`
+alone instead starts services, checks internal health and performs normal cleanup.
+
+Keep operator-managed/external writers stopped too. Perform the authorized offline
+work and independent data audits before normal `lumora resume`; do not manually
+start App or remove maintenance to bypass this gate. No new recovery marker is
+created. Resume performs the existing full health gate without migrating SQL,
+rotating Releases or pruning retained descriptors/tags. Older artifacts remain
+available, including Releases outside `current`/`previous`; a later ordinary update
+or `lumora cleanup` can still remove them. If schema migration failed, use the
+failed-update recovery below rather than treating it as a successful deferred gate.
 
 ## Failed Update
 
@@ -110,6 +130,9 @@ content tree and upload staging. SQL/clip v1/v2 manifests remain partial inputs.
 They must not automatically reopen a database whose required content has not
 been restored and verified. An explicit `--database-only` restore permits
 forensic SQL/clip import while retaining maintenance and the incomplete marker.
+Runtime 2.4.3 adds a separate, explicit v2-only `--retain-content` attestation for
+same-host recovery dependent on unchanged original storage; it is not complete
+content recovery.
 
 The complete backup destination must have capacity for the SQL and all required
 bytes and must be outside App's writable data mounts. Runtime 2.3.1 preflight
@@ -130,9 +153,9 @@ rejected; configure the tool mounts consistently before retrying.
 Configuration, dictionaries, TLS and other operator files have their own host
 backup policy; the content exporter does not read private-key files.
 
-Before starting App after SQL import, keep writers stopped, restore into a
-staging content directory, verify every required file's size and SHA-256, and
-compare the imported managed inventory with the recorded source inventory.
+For complete restore, before starting App after SQL import, keep writers stopped,
+restore into a staging content directory, verify every required file's size and
+SHA-256, and compare the imported managed inventory with the recorded source inventory.
 Rebind every managed object's backend, intent and receipt consistently to the
 isolated local managed root, preserving logical IDs, hashes, states and domain
 references. The restored installation records local recovery mode so future
@@ -155,6 +178,46 @@ Treat separately captured SQL, managed and legacy content as an experimental
 recovery set until their inventories and bytes agree. Independent read-only
 captures are not evidence of a coordinated live production snapshot.
 
+## Retained-content recovery
+
+Runtime 2.4.3 supports an explicit same-host SQL/Clip restore when the original
+content has not changed:
+
+```bash
+sudo lumora restore <verified-v2-sql-clip-backup.sql.gz> --retain-content --yes
+# Verify authenticated learning/content/audio flows while maintenance stays enabled.
+sudo lumora resume
+```
+
+`--retain-content` is the operator's attestation, including with `--yes`, that the
+original same-host local content, S3 objects and storage configuration/credentials
+remain available and unchanged. It depends on that external storage and access;
+it does not verify retained local/S3 bytes, copy S3 files, or provide independent
+or offline recovery. Keep legacy files, dictionaries and operator archives in
+place. SQL and Podcast Clips are restored; managed bindings and S3 configuration
+are not rebound or stripped. Do not use this mode for a disposable/off-host
+restore or after content-changing migrations.
+
+Only v2 SQL/Clip inputs are accepted. `--database-only` is mutually exclusive;
+v1/v3 inputs and an existing `shared/local-recovery` marker are rejected before
+destructive operations. A prior database-only or complete local-rebound recovery
+cannot be converted with this flag; never remove its markers to bypass the guard.
+
+Normal SQL hash/gzip, Clip archive, Release/revision, PostgreSQL-major, mount and
+role checks remain. Maintenance, stopped writers and a verified pre-restore safety
+backup precede database replacement. The safety backup follows the existing
+`BACKUP_INCLUDE_CONTENT` setting; keep it `false` for SQL/Clip-only capture without
+S3 copying. The CLI sets `shared/recovery-incomplete` but not `shared/local-recovery`.
+After SQL revision, Clip import, role provisioning, mount and quiescence checks
+succeed, it clears the incomplete marker through the normal command, starts App
+and dictionary services and checks health. Maintenance stays enabled until business
+acceptance and normal `lumora resume`. This is not evidence of S3 byte integrity.
+
+If a retained-content attempt fails with only `recovery-incomplete` present,
+retry the original verified v2 input with `--retain-content` while the attestation
+still holds. The normal forensic backup path preserves an existing partial
+database (or reports its absence); no manual marker removal is needed.
+
 ## Failed Restore
 
 A failure after restore enters maintenance keeps it enabled. When the active
@@ -163,9 +226,11 @@ early validation failures may occur before any backup is made. The canonical
 database may be absent, empty or partially imported after an interrupted attempt.
 An incomplete retry checks database existence through the maintenance database;
 when it is absent, the CLI explains that no forensic SQL was available and
-continues from the verified complete input. Otherwise it preserves forensic
+continues from the verified restore input. Otherwise it preserves forensic
 SQL without a recovery manifest before replacement. Retry the original verified
-complete input, or an earlier verified complete safety backup:
+input with its original restore mode: complete v3 recovery below, or retained v2
+recovery as described above. An earlier verified complete safety backup is also
+eligible:
 
 ```bash
 sudo lumora restore <verified-complete-backup.sql.gz> --yes
@@ -219,8 +284,11 @@ verification and rebinding before application startup.
 ## Exit Maintenance
 
 Ordinary successful `update` and `rollback` exit maintenance after their health
-gates. Complete `restore` intentionally keeps it enabled. Verify authenticated
-learning/content/audio flows, selected image IDs, revision and readiness, then:
+gates. Held updates and complete/retained-content `restore` intentionally keep it
+enabled. For `--defer-start`, first pass the stopped-writer data gates described
+above; application readiness is still pending until resume starts services. For
+already-started held updates and restores, verify authenticated learning/content/audio
+flows, selected image IDs, revision and readiness, then:
 
 ```bash
 sudo lumora status

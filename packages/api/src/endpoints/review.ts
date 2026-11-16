@@ -1,8 +1,8 @@
 import { apiGet, apiPost } from "../auth";
+import type { components } from "../schema";
 import {
   getLocalLearningAccess,
   type LearningVersion,
-  type LearningSnapshot,
   type LocalLearningSaved,
 } from "./local-learning";
 
@@ -49,10 +49,8 @@ export interface CreateReviewRequest {
   enrollment_reason: "lookup" | "explicit_sentence";
 }
 
-export interface CreateReviewResponse {
-  id: number;
-  due_at: string;
-}
+export type CreateReviewResponse =
+  components["schemas"]["CreateReviewResponse"];
 
 export interface CompleteReviewResponse {
   item_id: number;
@@ -109,22 +107,6 @@ export const reviewApi = {
     );
   },
 
-  async getItem(itemId: number): Promise<ReviewQueueItem> {
-    const local = getLocalLearningAccess();
-    if (local) return local.read({ type: "sentence.item", itemId });
-    const snapshot = await apiGet<LearningSnapshot>(
-      `/api/learning/local/prepare/sentence/${itemId}`,
-    );
-    return {
-      ...(snapshot.data.item as unknown as ReviewQueueItem),
-      eligible: snapshot.data.eligible === true,
-      learning_version: {
-        basis: snapshot.basis,
-        content_revision: snapshot.content_revision,
-      },
-    };
-  },
-
   getContext(
     itemId: number,
     options?: RequestInit,
@@ -135,46 +117,6 @@ export const reviewApi = {
         options?.signal ?? undefined,
       ) ?? apiGet(`/api/review/context/${itemId}`, options)
     );
-  },
-
-  complete(
-    itemId: number,
-    action: SentenceReviewAction,
-    version?: LearningVersion,
-  ): Promise<CompleteReviewResponse | LocalLearningSaved> {
-    const local = getLocalLearningAccess();
-    if (local)
-      return local.save(
-        "sentence",
-        String(itemId),
-        { type: "sentence.answer", action },
-        version,
-      );
-    return apiPost("/api/review/complete", {
-      item_id: itemId,
-      action,
-    });
-  },
-
-  correct(
-    itemId: number,
-    transitionId: number | string,
-    action: SentenceReviewAction,
-    version?: LearningVersion,
-  ): Promise<CompleteReviewResponse | LocalLearningSaved> {
-    const local = getLocalLearningAccess();
-    if (local)
-      return local.save(
-        "sentence",
-        String(itemId),
-        { type: "sentence.correct", action, answer: transitionId },
-        version,
-      );
-    return apiPost("/api/review/correct", {
-      item_id: itemId,
-      transition_id: transitionId,
-      action,
-    });
   },
 
   getStats(options?: { refresh?: boolean }): Promise<ReviewStats> {

@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.models.learning.reading_target_review_schemas import TargetUUID
 
 SentenceReviewAction = Literal["forgot", "remembered", "easy"]
 SentenceReviewRating = Literal["Again", "Good", "Easy"]
@@ -65,7 +66,7 @@ class CreateReviewRequest(BaseModel):
 
 
 class CreateReviewResponse(BaseModel):
-    id: int
+    id: TargetUUID
     due_at: datetime
 
 

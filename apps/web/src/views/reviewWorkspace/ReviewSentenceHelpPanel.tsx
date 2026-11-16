@@ -33,10 +33,18 @@ const explanationClient = createWebFollowUpStreamClient<
 export function ReviewSentenceHelpPanel({
   target,
   beforeReveal,
+  onHelpExposure,
+  reviewTargetKind,
   onClose,
 }: {
   target: ReviewSentenceHelpTarget;
   beforeReveal: () => Promise<boolean>;
+  onHelpExposure?: Parameters<
+    typeof useReviewSentenceHelp
+  >[0]["onHelpExposure"];
+  reviewTargetKind?: Parameters<
+    typeof useReviewSentenceHelp
+  >[0]["reviewTargetKind"];
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -46,6 +54,8 @@ export function ReviewSentenceHelpPanel({
   const help = useReviewSentenceHelp({
     target,
     beforeReveal,
+    onHelpExposure,
+    reviewTargetKind,
     explanationClient,
     followUpClient,
     learningLanguage: settings.learningLanguage,
@@ -123,7 +133,11 @@ export function ReviewSentenceHelpPanel({
               <div role="alert" className="text-status-error-fg">
                 <p>{t("learning:sentenceAssistance.errors.message")}</p>
                 <button
-                  onClick={() => void help.requestStage(help.stage)}
+                  onClick={() =>
+                    void (help.unclearError
+                      ? help.reportStillUnclear()
+                      : help.requestStage(help.stage))
+                  }
                   className={browseButton}
                 >
                   {t("common:actions.retry")}
@@ -131,6 +145,22 @@ export function ReviewSentenceHelpPanel({
               </div>
             ) : null}
           </div>
+          {reviewTargetKind ? (
+            <div className="px-4 pb-3">
+              <button
+                type="button"
+                data-testid="review-target-still-unclear"
+                aria-pressed={help.reportedUnclear}
+                disabled={
+                  help.reportedUnclear || !help.conversation.data.canSubmit
+                }
+                onClick={() => void help.reportStillUnclear()}
+                className={`${browseButton} !h-11 w-full disabled:opacity-100 ${help.reportedUnclear ? "bg-action-primary-bg text-text-inverse" : "bg-surface-canvas text-text-secondary"}`}
+              >
+                {t("learning:sentenceReview.stillUnclear")}
+              </button>
+            </div>
+          ) : null}
           <ContextualLookupConversation conversation={help.conversation} />
         </div>
         <ContextualLookupComposer

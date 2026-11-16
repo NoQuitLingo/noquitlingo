@@ -42,6 +42,11 @@ function cleanText(value: unknown, maxChars = TEXT_FIELD_CHARS): string {
   return truncate(normalizeActivityText(value), maxChars);
 }
 
+/** The bounded prompt copy is not the full canonical sentence identity. */
+export function normalizeContextualLookupSentence(value: unknown): string {
+  return cleanText(value, SELECTION_SENTENCE_CHARS);
+}
+
 function cleanId(value: unknown): string | undefined {
   const normalized = cleanText(value);
   return normalized || undefined;
@@ -362,7 +367,7 @@ export function freezeContextualLookupSession(
     .filter((entry): entry is ContextualLookupSnippet => Boolean(entry));
   const activitySnippets = activityStateSnippets(primaryState);
   const sentence =
-    cleanText(input.sentence, SELECTION_SENTENCE_CHARS) ||
+    normalizeContextualLookupSentence(input.sentence) ||
     activitySelectionSentence(primaryState) ||
     directSnippets[0]?.text ||
     activitySnippets[0]?.text ||

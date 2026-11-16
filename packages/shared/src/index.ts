@@ -2,9 +2,13 @@ export * from "./hooks/useReviewBrowseReadModel";
 export * from "./hooks/useReviewBrowseCheckpoint";
 export * from "./hooks/useReviewChapterSession";
 export * from "./hooks/useReviewSentenceHelp";
+export * from "./hooks/useReadingTargetReview";
+export * from "./hooks/useHelpDisclosure";
 export * from "./hooks/usePodcastEpisodeReview";
 
 // Utils
+export { canonicalizeLexicalText } from "./utils/lexicalIdentity";
+export * from "./utils/readingReviewPosition";
 export * from "./utils/formatSeconds";
 export * from "./utils/reviewActivityTracker";
 export * from "./utils/lookupObservation";
@@ -102,7 +106,7 @@ export * from "./hooks/useReadingWordWise";
 export * from "./utils/readingWordWise";
 export * from "./utils/wordWiseLayout";
 export * from "./hooks/useReadingTracker";
-export * from "./hooks/useReviewQueue";
+export type * from "./hooks/useReviewQueue";
 export * from "./hooks/useArticleList";
 export * from "./hooks/usePerformanceStats";
 export * from "./hooks/useStatisticsCalendar";

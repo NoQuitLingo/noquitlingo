@@ -130,22 +130,42 @@ export async function openSavedTextResult(input: SavedTextRequest) {
   const id = identity(input),
     context = await runtime.context();
   if (!current() || context.signal.aborted) return null;
+  const readResponse = async () => {
+    const row = await readRecord(context, "generated-results", id);
+    if (!current() || context.signal.aborted)
+      throw new LocalDataError("retired");
+    const value = recordObject(row);
+    const text = value?.text;
+    if (
+      typeof text !== "string" ||
+      text.length > 32000 ||
+      row?.revision !== localInputDigest(text)
+    )
+      return null;
+    // Existing records have a stable request/revision identity. New generations
+    // retain the same ID used before their first visible chunk, not a new ID on
+    // cache restoration. This is result metadata, not another evidence journal.
+    const responseId =
+      typeof value?.response_id === "string" &&
+      value.response_id.length > 0 &&
+      value.response_id.length <= 256
+        ? value.response_id
+        : `saved:${id}:${row.revision}`;
+    return { text, responseId };
+  };
   return {
+    readResponse,
     async read(): Promise<string | null> {
-      const row = await readRecord(context, "generated-results", id);
-      if (!current() || context.signal.aborted)
-        throw new LocalDataError("retired");
-      const text = recordObject(row)?.text;
-      return typeof text === "string" &&
-        text.length <= 32000 &&
-        row?.revision === localInputDigest(text)
-        ? text
-        : null;
+      return (await readResponse())?.text ?? null;
     },
-    async save(text: string) {
+    async save(text: string, responseId?: string) {
       if (!current() || context.signal.aborted)
         throw new LocalDataError("retired");
-      if (!text.trim() || text.length > 32000)
+      if (
+        !text.trim() ||
+        text.length > 32000 ||
+        (responseId !== undefined && (!responseId || responseId.length > 256))
+      )
         throw new LocalDataError("invalid-data");
       return context.commit({
         origin: "remote",
@@ -153,7 +173,7 @@ export async function openSavedTextResult(input: SavedTextRequest) {
           projectedRecord(
             "generated-results",
             id,
-            { text },
+            { text, ...(responseId ? { response_id: responseId } : {}) },
             { parent: input.kind, revision: localInputDigest(text) },
           ),
         ],

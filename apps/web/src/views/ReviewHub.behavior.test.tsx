@@ -46,10 +46,12 @@ vi.mock("../utils/podcastClipUploadQueue", () => ({
   flushPendingPodcastClipUploads: vi.fn(),
 }));
 let local: WebLocalFixture;
+const targetId = "00000000-0000-4000-8000-000000000012";
 const task = {
-  key: "sentence:12",
-  kind: "sentence",
-  item_id: 12,
+  key: `reading_target:${targetId}`,
+  kind: "reading_target",
+  item_id: targetId,
+  cycle: 0,
   source_id: "book:1",
   unit_id: "epub:book:0",
   eligible: true,

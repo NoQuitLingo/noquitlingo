@@ -1,6 +1,6 @@
 # LumoraLingo Domain Language
 
-This file defines LumoraLingo's Current Activity vocabulary and the shared language for libraries, imported content, and audio learning.
+This file defines LumoraLingo's Current Activity vocabulary and the shared language for libraries, imported content, reading review, and audio learning.
 
 **Current Activity architecture status:** The Current Activity sections describe the running V1 vocabulary and Consumer contract. The clean-cut migration in `docs/plans/2026-08-24-current-activity-context-architecture.md` has landed; legacy Current Context, Context Event, Derived Behavior Signal, and generalized Activity Behavior APIs have been removed.
 
@@ -127,6 +127,40 @@ _Avoid_: Screenshot, arbitrary archive entry, library membership
 **Bulk Import**:
 An explicit operation that adds a selected set of source files to a specified account's library. Merely placing files in a folder is not a Bulk Import.
 _Avoid_: Folder watching, library refresh, parser upgrade
+
+## Reading Review Language
+
+**Reading Review**:
+Contextual review of due words, phrases and whole sentences in the full original reader, with one result per completed target. It is distinct from ordinary Reading and Sentence Study, which may enroll targets without being review attempts.
+_Avoid_: Separate Sentence/Article grading modes, flashcard rounds, whole-chapter grade
+
+**Review Target**:
+One account's word, phrase or whole sentence in an exact canonical Unit and sentence position, with its own review schedule. Kind and normalized lexical identity distinguish a word from its containing phrase or sentence; repeated occurrences of the same lexical target in that sentence do not create extra targets.
+_Avoid_: Global vocabulary item, visual highlight occurrence, aggregate Reading Item
+
+**Review Attempt**:
+One admitted review of a target for a particular due cycle and material revision, with retained assistance evidence and at most one accepted completion. Skipping, navigating or leaving is not completion.
+_Avoid_: Reading visit, fixed-size round, ordinary Study observation
+
+**Review Help Evidence**:
+A retained fact that assistance was admitted for a particular target attempt, classified by what it reveals about that target. It is not the conversation text, a request that failed before disclosure, or proof the learner perceived the content.
+_Avoid_: Lookup count, streamed text chunk, analytics event, self-rating
+
+**Target Completion**:
+The single accepted, immutable result of an explicitly completed attempt, estimated from its strongest admitted assistance and used with that target's scheduling history. It is an assistance-based estimate, not proof of knowledge or automatic global mastery.
+_Avoid_: Continue navigation alone, bulk success, Mark Known
+
+**Target Origin**:
+Preserved lineage connecting a target to its original Sentence or Reading records and their historical state. Multiple origins can explain one target without becoming additional grading owners.
+_Avoid_: Duplicate target, replacement history, second schedule
+
+**Historical Sentence Review Item**:
+An earlier sentence-level review record that could group several lexical highlights under one schedule. Its original evidence and results remain history, not an active alternative to target review.
+_Avoid_: Current Review Target, deleted record, ordinary Sentence Study observation
+
+**Historical Reading Review Item**:
+An earlier Unit-level aggregate of lookup evidence with a shared review schedule and sessions. Its original rows, progress and results remain historical provenance, not current target attempts or help disclosures.
+_Avoid_: Current chapter review owner, independently graded lexical target, deleted history
 
 ## Dictionary Language
 

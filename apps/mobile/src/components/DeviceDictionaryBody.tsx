@@ -7,7 +7,7 @@ import {
 } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import { useHelpDisclosure, type LookupOrigin } from "@lumoralingo/shared";
 import type { DictionaryHtmlBody } from "@lumoralingo/shared/local-dictionaries";
 import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
 import { useDeviceDictionaryEntries } from "@lumoralingo/shared/local-dictionaries/entries-view-model";
@@ -26,6 +26,8 @@ type Props = {
   onScrollOffset?: (offset: number) => void;
   horizontalGesture?: PanGesture;
   onInteractionStart?: () => void;
+  onBeforeExpose?: (eventId: string) => Promise<boolean>;
+  disclosureIdentity?: string;
 };
 export function DeviceDictionaryBody(props: Props) {
   const { installationId, revision, body, query } = props;
@@ -145,6 +147,8 @@ function NativeEntry({
   horizontalGesture,
   onInteractionStart,
   onRetry,
+  onBeforeExpose,
+  disclosureIdentity,
 }: Props & { documentId: string; onRetry: () => void }) {
   const { t } = useI18n();
   const { colors, colorScheme } = useMobileTheme();
@@ -153,6 +157,17 @@ function NativeEntry({
   const [warning, setWarning] = useState(false);
   const [suggestion, setSuggestion] = useState<string>();
   const key = `${installationId}:${revision}:${documentId}`;
+  const disclosure = useHelpDisclosure({
+    identity: JSON.stringify([
+      disclosureIdentity,
+      "dictionary",
+      installationId,
+      revision,
+      documentId,
+    ]),
+    available: status === "ready",
+    onExpose: onBeforeExpose,
+  });
   const NativeView = getLocalDictionaryView();
   const page = useMemo(
     () =>
@@ -183,7 +198,7 @@ function NativeEntry({
   const code = NativeView ? status : "unsupported";
   return (
     <View style={styles.viewer}>
-      {suggestion && (
+      {suggestion && disclosure.allowed && (
         <View style={styles.controls}>
           <Pressable
             accessibilityRole="button"
@@ -246,56 +261,85 @@ function NativeEntry({
           </Pressable>
         </View>
       )}
+      {disclosure.failed && (
+        <View style={styles.feedback}>
+          <Text style={{ color: colors.text.secondary }}>
+            {t("dictionary:cache.readFailed")}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void disclosure.admit()}
+            style={styles.button}
+          >
+            <Text style={{ color: colors.action.primaryBg }}>
+              {t("common:actions.retry")}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       <DictionaryTouchSurface
         horizontalGesture={horizontalGesture}
         onInteractionStart={onInteractionStart}
       >
         {NativeView && (
-          <NativeView
-            style={styles.viewer}
-            page={page}
-            scrollOffset={scrollOffsets.get(key) ?? 0}
-            onDictionaryEvent={(event) => {
-              const message = event.nativeEvent.message;
-              if (typeof message !== "string" || message.length > 8192) return;
-              try {
-                const value = JSON.parse(message);
-                if (value.pageId !== pageId) return;
-                if (value.type === "ready") {
-                  setStatus("ready");
-                  onScrollOffset?.(scrollOffsets.get(key) ?? 0);
-                } else if (value.type === "retired") onClose();
-                else if (value.type === "asset-error") setWarning(true);
-                else if (value.type === "error")
-                  setStatus(
-                    typeof value.code === "string" ? value.code : "read-failed",
-                  );
-                else if (
-                  value.type === "entry" &&
-                  typeof value.term === "string" &&
-                  value.term.trim() &&
-                  value.term.length <= 1024
-                )
-                  setSuggestion(value.term);
-                else if (
-                  value.type === "scroll" &&
-                  typeof value.offset === "number" &&
-                  Number.isFinite(value.offset) &&
-                  value.offset >= 0 &&
-                  value.offset <= 33554432
-                ) {
-                  if (!scrollOffsets.has(key) && scrollOffsets.size >= 32)
-                    scrollOffsets.delete(scrollOffsets.keys().next().value!);
-                  scrollOffsets.set(key, value.offset);
-                  onScrollOffset?.(value.offset);
+          <View
+            style={[styles.viewer, !disclosure.allowed && { opacity: 0 }]}
+            pointerEvents={disclosure.allowed ? "auto" : "none"}
+            accessibilityElementsHidden={!disclosure.allowed}
+            importantForAccessibility={
+              disclosure.allowed ? "auto" : "no-hide-descendants"
+            }
+          >
+            <NativeView
+              style={styles.viewer}
+              page={page}
+              scrollOffset={scrollOffsets.get(key) ?? 0}
+              onDictionaryEvent={(event) => {
+                const message = event.nativeEvent.message;
+                if (typeof message !== "string" || message.length > 8192)
+                  return;
+                try {
+                  const value = JSON.parse(message);
+                  if (value.pageId !== pageId) return;
+                  if (value.type === "ready") {
+                    setStatus("ready");
+                    onScrollOffset?.(scrollOffsets.get(key) ?? 0);
+                  } else if (value.type === "retired") onClose();
+                  else if (value.type === "asset-error") setWarning(true);
+                  else if (value.type === "error")
+                    setStatus(
+                      typeof value.code === "string"
+                        ? value.code
+                        : "read-failed",
+                    );
+                  else if (
+                    value.type === "entry" &&
+                    typeof value.term === "string" &&
+                    value.term.trim() &&
+                    value.term.length <= 1024
+                  )
+                    setSuggestion(value.term);
+                  else if (
+                    value.type === "scroll" &&
+                    typeof value.offset === "number" &&
+                    Number.isFinite(value.offset) &&
+                    value.offset >= 0 &&
+                    value.offset <= 33554432
+                  ) {
+                    if (!scrollOffsets.has(key) && scrollOffsets.size >= 32)
+                      scrollOffsets.delete(scrollOffsets.keys().next().value!);
+                    scrollOffsets.set(key, value.offset);
+                    onScrollOffset?.(value.offset);
+                  }
+                } catch {
+                  /* Only native view events are accepted; no publisher bridge. */
                 }
-              } catch {
-                /* Only native view events are accepted; no publisher bridge. */
-              }
-            }}
-          />
+              }}
+            />
+          </View>
         )}
-        {code === "loading" && (
+        {(code === "loading" ||
+          (code === "ready" && !disclosure.allowed && !disclosure.failed)) && (
           <View
             style={[styles.loading, { backgroundColor: colors.surface.canvas }]}
           >

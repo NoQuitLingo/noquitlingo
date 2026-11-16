@@ -14,6 +14,8 @@ afterEach(() => {
   cleanup.splice(0).forEach((dispose) => dispose());
   vi.unstubAllGlobals();
 });
+const targetId = (id: number) =>
+  `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 const source = (id: string) => ({
   id,
   title: id,
@@ -59,18 +61,42 @@ async function fixture() {
 
 it("extends saved windows, retains full counts and restarts changed membership", async () => {
   const f = await fixture();
+  f.request.mockResolvedValueOnce(
+    Response.json({
+      ...page([], "next"),
+      items: [
+        source("book:1"),
+        {
+          ...source("historical:reading"),
+          material_status: "unresolved",
+          eligible_task_count: 0,
+        },
+      ],
+      eligible_task_count: 2,
+    }),
+  );
   await f.resource(2).synchronize(f.context);
   expect(f.request.mock.calls[0][0]).not.toContain("query=");
   expect((await f.resource(2).read(f.context)).data).toMatchObject({
     total_count: 3,
-    eligible_task_count: 3,
+    eligible_task_count: 2,
     hasMore: true,
   });
-  f.request.mockResolvedValueOnce(Response.json(page(["book:3"], null)));
+  f.request.mockResolvedValueOnce(
+    Response.json({ ...page(["book:3"], null), eligible_task_count: 2 }),
+  );
   await f.resource(4).synchronize(f.context);
   expect(
-    (await f.resource(4).read(f.context)).data?.items.map((row) => row.id),
-  ).toEqual(["book:1", "book:2", "book:3"]);
+    (await f.resource(4).read(f.context)).data?.items.map((row) => [
+      row.id,
+      row.material_status,
+      row.eligible_task_count,
+    ]),
+  ).toEqual([
+    ["book:1", "canonical", 1],
+    ["historical:reading", "unresolved", 0],
+    ["book:3", "canonical", 1],
+  ]);
   f.request.mockResolvedValueOnce(
     Response.json(page(["book:4"], null, "changed")),
   );
@@ -109,12 +135,13 @@ it("grows no-store windows without persisting their rows or repeating the first 
 it("overlays a no-store entry window and subtracts an answered owner only once", async () => {
   const f = await fixture();
   const task = {
-    key: "sentence:12",
-    kind: "sentence",
-    item_id: 12,
+    key: `reading_target:${targetId(12)}`,
+    kind: "reading_target",
+    item_id: targetId(12),
     source_id: "book:1",
     unit_id: "unit:1",
     eligible: true,
+    cycle: 0,
     due_at: null,
     queue_kind: null,
   };
@@ -147,11 +174,15 @@ it("overlays a no-store entry window and subtracts an answered owner only once",
   await f.context.commit({
     origin: "local",
     upserts: [
-      projectedRecord("review-items", `sentence:${localInputDigest("12")}`, {
-        action: "forgot",
-        head: "unconfirmed",
-        data: { item: {} },
-      }),
+      projectedRecord(
+        "review-items",
+        `reading-target:${localInputDigest(targetId(12))}`,
+        {
+          completed: true,
+          head: "unconfirmed",
+          data: { cycle: 0 },
+        },
+      ),
     ],
   });
   const result = (await resource.read(f.context)).data!;
@@ -169,9 +200,9 @@ it.each([false, true])(
   async (noStore) => {
     const f = await fixture();
     const task = {
-      key: "sentence:12",
-      kind: "sentence",
-      item_id: 12,
+      key: `reading_target:${targetId(12)}`,
+      kind: "reading_target",
+      item_id: targetId(12),
       source_id: "book:2",
       unit_id: "unit:2",
       eligible: true,
@@ -182,12 +213,16 @@ it.each([false, true])(
     await f.context.commit({
       origin: "local",
       upserts: [
-        projectedRecord("review-items", `sentence:${localInputDigest("12")}`, {
-          snapshot: { domain: "sentence", target: "12" },
-          action: "remembered",
-          head: "pending",
-          data: { item: {} },
-        }),
+        projectedRecord(
+          "review-items",
+          `reading-target:${localInputDigest(targetId(12))}`,
+          {
+            snapshot: { domain: "reading-target", target: targetId(12) },
+            completed: true,
+            head: "pending",
+            data: { cycle: 0 },
+          },
+        ),
       ],
     });
     let counted = true;
@@ -196,7 +231,7 @@ it.each([false, true])(
         new URL(path, "https://review.test").searchParams.getAll(
           "probe_task_keys",
         ),
-      ).toEqual(["sentence:12"]);
+      ).toEqual([`reading_target:${targetId(12)}`]);
       return Response.json(
         {
           ...page(["book:1", "book:2"], "next", counted ? "before" : "after"),
@@ -236,7 +271,7 @@ it("probes local owners in bounded batches and restarts when the count version c
   await f.context.commit({
     origin: "local",
     upserts: Array.from({ length: 101 }, (_, index) => {
-      const key = `sentence:${index + 1}`;
+      const key = `reading_target:${targetId(index + 1)}`;
       return projectedRecord(
         "review-items",
         `review:accepted:${key}`,
@@ -279,12 +314,16 @@ it("leaves an unproven offline count unresolved instead of calling it complete",
   await f.context.commit({
     origin: "local",
     upserts: [
-      projectedRecord("review-items", `sentence:${localInputDigest("12")}`, {
-        snapshot: { domain: "sentence", target: "12" },
-        action: "remembered",
-        head: "pending",
-        data: { item: {} },
-      }),
+      projectedRecord(
+        "review-items",
+        `reading-target:${localInputDigest(targetId(12))}`,
+        {
+          snapshot: { domain: "reading-target", target: targetId(12) },
+          completed: true,
+          head: "pending",
+          data: { cycle: 0 },
+        },
+      ),
     ],
   });
   expect((await resource.read(f.context)).data).toMatchObject({
@@ -301,8 +340,12 @@ it("preserves acknowledgement watermarks across preparation and ignores another 
     upserts: [
       projectedRecord(
         "review-items",
-        "review:accepted:sentence:12",
-        { key: "sentence:12", transition: 20, operation: "accepted" },
+        `review:accepted:reading_target:${targetId(12)}`,
+        {
+          key: `reading_target:${targetId(12)}`,
+          transition: 20,
+          operation: "accepted",
+        },
         { parent: "review:accepted" },
       ),
       projectedRecord(
@@ -321,9 +364,9 @@ it("preserves acknowledgement watermarks across preparation and ignores another 
     ],
   });
   const sentence = {
-    key: "sentence:12",
-    kind: "sentence",
-    item_id: 12,
+    key: `reading_target:${targetId(12)}`,
+    kind: "reading_target",
+    item_id: targetId(12),
     cycle: 0,
   };
   expect(await readLearningTaskStates(f.context, [sentence])).toEqual(
@@ -349,11 +392,15 @@ it("allows a later due cycle while retaining unconfirmed domain evidence", async
   await f.context.commit({
     origin: "local",
     upserts: [
-      projectedRecord("review-items", `sentence:${localInputDigest("12")}`, {
-        action: "remembered",
-        head: null,
-        data: { item: { due_at: "2026-01-01T00:00:00Z" } },
-      }),
+      projectedRecord(
+        "review-items",
+        `reading-target:${localInputDigest(targetId(12))}`,
+        {
+          completed: true,
+          head: null,
+          data: { cycle: 0 },
+        },
+      ),
       projectedRecord("review-items", "clip:answer:13", {
         session_id: "local:clip",
         answered_at: "2026-01-02T00:00:00Z",
@@ -362,18 +409,17 @@ it("allows a later due cycle while retaining unconfirmed domain evidence", async
     ],
   });
   const previous = {
-    key: "sentence:12",
-    kind: "sentence",
-    item_id: 12,
+    key: `reading_target:${targetId(12)}`,
+    kind: "reading_target",
+    item_id: targetId(12),
+    cycle: 0,
     due_at: "2026-01-01T00:00:00Z",
   };
   expect(await readLearningTaskStates(f.context, [previous])).toEqual(
     new Set([previous.key]),
   );
   expect(
-    await readLearningTaskStates(f.context, [
-      { ...previous, due_at: "2026-02-01T00:00:00Z" },
-    ]),
+    await readLearningTaskStates(f.context, [{ ...previous, cycle: 1 }]),
   ).toEqual(new Set());
   const clip = {
     key: "podcast_clip:13",
@@ -441,8 +487,12 @@ it("withdraws a retained window when its count probe is denied", async () => {
     upserts: [
       projectedRecord(
         "review-items",
-        "review:accepted:reading:3",
-        { key: "reading:3", transition: 5, operation: "accepted" },
+        `review:accepted:reading_target:${targetId(3)}`,
+        {
+          key: `reading_target:${targetId(3)}`,
+          transition: 5,
+          operation: "accepted",
+        },
         { parent: "review:accepted" },
       ),
     ],

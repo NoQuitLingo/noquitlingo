@@ -6,7 +6,7 @@ import {
   ApiError,
   authService,
   getLocalLearningAccess,
-  type LearningSnapshot,
+  type ReadingTargetPrepared,
   type LearningReceipt,
 } from "@lumoralingo/api";
 import { createCacheScope } from "../../clientCache/identity";
@@ -42,50 +42,84 @@ const basis = "sha256:" + "a".repeat(64),
   revision = "revision-1";
 const version = { content_revision: revision, basis };
 const scopeA = createCacheScope("https://learning.test", "a");
+const targetId = "00000000-0000-4000-8000-000000000001";
+const attemptId = "10000000-0000-4000-8000-000000000001";
+const eventId = "20000000-0000-4000-8000-000000000001";
+const targetData: ReadingTargetPrepared = {
+  target: {
+    id: targetId,
+    source_id: "plain_text:text:0",
+    source_type: "plain_text",
+    sentence_index: 1,
+    sentence_text: "A difficult sentence.",
+    kind: "sentence",
+    text: "A difficult sentence.",
+  },
+  cycle: 0,
+  eligible: true,
+  attempt: null,
+};
+// Historical numeric snapshots are retained read data, never current admission.
 const snapshot = (
-  domain: "sentence" | "reading" = "sentence",
-): LearningSnapshot => ({
-  protocol_version: 1,
+  domain:
+    "sentence" | "reading" | "podcast" | "reading-target" = "reading-target",
+) => ({
+  protocol_version: domain === "reading-target" ? 2 : 1,
   domain,
-  target: "1",
+  target: domain === "reading-target" ? targetId : "1",
   content_revision: revision,
   basis,
-  data: {
-    eligible: true,
-    sentence_total: 4,
-    item: {
-      id: 1,
-      unit_source_id: "plain_text:text:0",
-      sentence_text: "A difficult sentence.",
-    },
-    signals: [],
-    highlight_sentence_indexes: [1],
-    session_id: null,
-  },
+  data:
+    domain === "reading-target"
+      ? targetData
+      : {
+          eligible: true,
+          sentence_total: 4,
+          item: {
+            id: 1,
+            unit_source_id: "plain_text:text:0",
+            sentence_text: "A difficult sentence.",
+          },
+          signals: [],
+          highlight_sentence_indexes: [1],
+          session_id: null,
+        },
 });
 function receipt(body: unknown): LearningReceipt {
   const request = body as {
     operation_id: string;
-    domain: "sentence" | "reading";
+    domain: "reading-target";
     target: string;
-    command: { type: string };
+    command: {
+      type: "target.start" | "target.help";
+      attempt_id: string;
+      kind?: string;
+    };
   };
   return {
-    protocol_version: 1,
+    protocol_version: 2,
     operation_id: request.operation_id,
     domain: request.domain,
     target: request.target,
     command_type: request.command.type,
     content_revision: revision,
     basis: "sha256:" + "b".repeat(64),
-    result: { session_id: 7, transition_id: 8 },
+    result: {
+      attempt_id: request.command.attempt_id,
+      evidence_count: request.command.type === "target.start" ? 0 : 1,
+      strongest_help: request.command.kind ?? "none",
+    },
   };
 }
 
 for (const adapter of ["sqlite", "indexeddb"] as const)
   describe(`learning evidence on ${adapter}`, () => {
     async function fixture(
-      domain: "sentence" | "reading" = "sentence",
+      domain:
+        | "sentence"
+        | "reading"
+        | "podcast"
+        | "reading-target" = "reading-target",
       now: () => number = Date.now,
     ) {
       vi.stubGlobal("BroadcastChannel", undefined);
@@ -106,9 +140,30 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       );
       cleanup.push(registerLearning(runtime));
       vi.mocked(apiGet).mockResolvedValue(snapshot(domain));
-      await learningSubjectResource(domain, "1").synchronize(
-        await runtime.context(),
-      );
+      const context = await runtime.context();
+      if (domain === "sentence" || domain === "reading") {
+        const retained = snapshot(domain);
+        await context.commit({
+          origin: "remote",
+          upserts: [
+            projectedRecord(
+              "review-items",
+              `${domain}:${localInputDigest("1")}`,
+              {
+                snapshot: retained,
+                data: retained.data,
+                head: null,
+                preparedAt: 1,
+              },
+            ),
+          ],
+        });
+      } else {
+        await learningSubjectResource(
+          domain,
+          domain === "reading-target" ? targetId : "1",
+        ).synchronize(context);
+      }
       return { runtime, storage, access: getLocalLearningAccess()! };
     }
     it.each(["sentence", "reading"] as const)(
@@ -196,14 +251,22 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         expect(query).toHaveBeenCalledTimes(1);
       },
     );
-    it("opens not-due sentences for random practice without authorizing scheduled answers", async () => {
-      const { runtime, storage, access } = await fixture();
-      vi.mocked(apiGet).mockResolvedValueOnce({
-        ...snapshot(),
-        data: { ...snapshot().data, eligible: false },
-      });
+    it("restores not-due historical sentences for read-only random browsing", async () => {
+      const { runtime, storage, access } = await fixture("sentence");
       const context = await runtime.context();
-      await learningSubjectResource("sentence", "1").synchronize(context);
+      const retained = snapshot("sentence");
+      retained.data.eligible = false;
+      await context.commit({
+        origin: "remote",
+        upserts: [
+          projectedRecord("review-items", `sentence:${localInputDigest("1")}`, {
+            snapshot: retained,
+            data: retained.data,
+            head: null,
+            preparedAt: 1,
+          }),
+        ],
+      });
       await context.commit({
         origin: "remote",
         upserts: ["due", "random"].map((mode) =>
@@ -228,23 +291,18 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(practice.items.map((item) => item.id)).toEqual([1]);
       expect(practice.count).toBe(1);
       expect(practice.items[0].learning_version).toEqual(version);
-      await expect(
-        access.save(
-          "sentence",
-          "1",
-          { type: "sentence.answer", action: "easy" },
-          version,
-        ),
-      ).rejects.toThrow("conflict");
       expect(await storage.operations(scopeA, 100)).toEqual([]);
     });
-    it("keeps a lost response retry and chains subsequent corrections to the original answer", async () => {
+    it("keeps a lost response retry and chains subsequent target help to the original start", async () => {
       let now = 0;
-      const { runtime, storage, access } = await fixture("sentence", () => now);
+      const { runtime, storage, access } = await fixture(
+        "reading-target",
+        () => now,
+      );
       const answer = await access.save(
-        "sentence",
-        "1",
-        { type: "sentence.answer", action: "easy" },
+        "reading-target",
+        targetId,
+        { type: "target.start", attempt_id: attemptId },
         version,
       );
       vi.mocked(apiPost).mockRejectedValueOnce(
@@ -254,16 +312,17 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       await runtime.flush();
       runtime.setAvailable(false);
       const correction = await access.save(
-        "sentence",
-        "1",
+        "reading-target",
+        targetId,
         {
-          type: "sentence.correct",
-          action: "remembered",
-          answer: answer.operation_id,
+          type: "target.help",
+          attempt_id: attemptId,
+          event_id: eventId,
+          kind: "hint",
         },
         version,
       );
-      expect(correction.answer_operation_id).toBe(answer.operation_id);
+      expect(correction.target_attempt?.evidence_count).toBe(1);
       const operations = await storage.operations(scopeA, 100);
       expect(operations).toHaveLength(2);
       expect(operations[1].basis).toBe(`after:${answer.operation_id}`);
@@ -280,48 +339,46 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         vi.mocked(apiPost).mock.calls[1][1],
       );
       expect(await storage.operations(scopeA, 100)).toEqual([]);
-      const saved = await learningSubjectResource("sentence", "1").read(
-        await runtime.context(),
-      );
+      const saved = await learningSubjectResource(
+        "reading-target",
+        targetId,
+      ).read(await runtime.context());
       expect(saved.data).toMatchObject({
-        action: "remembered",
-        answerRef: answer.operation_id,
+        data: {
+          attempt: { id: attemptId, evidence_count: 1, strongest_help: "hint" },
+        },
+        acknowledgedEvidenceCount: 1,
         head: null,
-      });
-      const acknowledgement = await (
-        await runtime.context()
-      ).query({
-        collection: "review-items",
-        ids: ["review:accepted:sentence:1"],
-        limit: 1,
-      });
-      expect(acknowledgement.records[0].value).toMatchObject({
-        key: "sentence:1",
-        transition: 8,
       });
     });
     it("opens a later prepared candidate after an answered item and an unavailable item", async () => {
-      const { runtime, access } = await fixture();
-      await access.save(
-        "sentence",
+      const { runtime, access } = await fixture("podcast");
+      const started = await access.save(
+        "podcast",
         "1",
-        { type: "sentence.answer", action: "easy" },
+        { type: "podcast.start" },
+        version,
+      );
+      await access.save(
+        "podcast",
+        "1",
+        { type: "podcast.complete", session: started.operation_id },
         version,
       );
       vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
       vi.mocked(apiGet).mockImplementation(async (path) => {
-        if (path === "/api/review/queue?limit=100")
+        if (path === "/api/content-review/podcast/queue?limit=100")
           return {
             items: [{ id: 1 }, { id: 2 }, { id: 3 }],
             count: 3,
           } as never;
-        if (path.endsWith("/sentence/2"))
+        if (path.endsWith("/podcast/2"))
           throw new ApiError(404, "learning_item_unavailable");
-        if (path.endsWith("/sentence/3"))
+        if (path.endsWith("/podcast/3"))
           return {
-            ...snapshot(),
+            ...snapshot("podcast"),
             target: "3",
-            data: { ...snapshot().data, item: { id: 3 } },
+            data: { ...snapshot("podcast").data, item: { id: 3 } },
           } as never;
         throw new Error(`Unexpected read: ${path}`);
       });
@@ -329,7 +386,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const value = await access.read<{
         items: Array<{ id: number }>;
         preparation: unknown;
-      }>({ type: "sentence.queue", limit: 20, random: false });
+      }>({ type: "podcast.queue", limit: 20 });
       runtime.setAvailable(false);
       expect(value.items.map((item) => item.id)).toEqual([3]);
       expect(value.preparation).toEqual({
@@ -341,17 +398,17 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(
         vi
           .mocked(apiGet)
-          .mock.calls.filter(([path]) => path.endsWith("/sentence/2")),
+          .mock.calls.filter(([path]) => path.endsWith("/podcast/2")),
       ).toHaveLength(1);
     });
     it("retains per-target preparation backoff across restart while preparing later items", async () => {
-      const { runtime, storage } = await fixture();
+      const { runtime, storage } = await fixture("podcast");
       await (
         await runtime.context()
       ).commit({
         origin: "remote",
         upserts: [
-          projectedRecord("resource-snapshots", "learning:queue:sentence:due", {
+          projectedRecord("resource-snapshots", "learning:queue:podcast:due", {
             items: [{ id: 2 }, { id: 3 }],
           }),
         ],
@@ -375,17 +432,16 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         return {
           next,
           recipe: recipes.find(
-            (recipe) => recipe.id === "learning:prepare:sentence",
+            (recipe) => recipe.id === "learning:prepare:podcast",
           )!,
         };
       }
       vi.mocked(apiGet).mockImplementation(async (path) => {
-        if (path.endsWith("/sentence/2"))
-          throw new ApiError(503, "unavailable");
+        if (path.endsWith("/podcast/2")) throw new ApiError(503, "unavailable");
         return {
-          ...snapshot(),
+          ...snapshot("podcast"),
           target: "3",
-          data: { ...snapshot().data, item: { id: 3 } },
+          data: { ...snapshot("podcast").data, item: { id: 3 } },
         } as never;
       });
       const first = await restart();
@@ -395,7 +451,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       await second.recipe.run(await second.next.context());
       expect(
         (
-          await learningSubjectResource("sentence", "3").read(
+          await learningSubjectResource("podcast", "3").read(
             await second.next.context(),
           )
         ).data,
@@ -403,66 +459,65 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(
         vi
           .mocked(apiGet)
-          .mock.calls.filter(([path]) => path.endsWith("/sentence/2")),
+          .mock.calls.filter(([path]) => path.endsWith("/podcast/2")),
       ).toHaveLength(1);
     });
     it("allows explicit refresh to retry transient preparation immediately while ordinary reads retain backoff", async () => {
-      const { runtime, access } = await fixture();
+      const { runtime, access } = await fixture("podcast");
       vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
       let ready = false;
       vi.mocked(apiGet).mockImplementation(async (path) => {
-        if (path === "/api/review/queue?limit=100")
+        if (path === "/api/content-review/podcast/queue?limit=100")
           return { items: [{ id: 2 }], count: 1 } as never;
-        if (path.endsWith("/sentence/2")) {
+        if (path.endsWith("/podcast/2")) {
           if (!ready) throw new ApiError(503, "unavailable");
           return {
-            ...snapshot(),
+            ...snapshot("podcast"),
             target: "2",
-            data: { ...snapshot().data, item: { id: 2 } },
+            data: { ...snapshot("podcast").data, item: { id: 2 } },
           } as never;
         }
         throw new Error(`Unexpected read: ${path}`);
       });
       runtime.setAvailable(true);
       await expect(
-        access.read({ type: "sentence.queue", limit: 20, random: false }),
+        access.read({ type: "podcast.queue", limit: 20 }),
       ).rejects.toThrow("missing");
       expect(
         vi
           .mocked(apiGet)
-          .mock.calls.filter(([path]) => path.endsWith("/sentence/2")),
+          .mock.calls.filter(([path]) => path.endsWith("/podcast/2")),
       ).toHaveLength(1);
       ready = true;
       await expect(
-        access.read({ type: "sentence.queue", limit: 20, random: false }),
+        access.read({ type: "podcast.queue", limit: 20 }),
       ).rejects.toThrow("missing");
       expect(
         vi
           .mocked(apiGet)
-          .mock.calls.filter(([path]) => path.endsWith("/sentence/2")),
+          .mock.calls.filter(([path]) => path.endsWith("/podcast/2")),
       ).toHaveLength(1);
       const queue = await access.read<{ items: Array<{ id: number }> }>({
-        type: "sentence.queue",
+        type: "podcast.queue",
         limit: 20,
-        random: false,
         refresh: true,
       });
       expect(queue.items.map((item) => item.id)).toEqual([2]);
       expect(
         vi
           .mocked(apiGet)
-          .mock.calls.filter(([path]) => path.endsWith("/sentence/2")),
+          .mock.calls.filter(([path]) => path.endsWith("/podcast/2")),
       ).toHaveLength(2);
       runtime.setAvailable(false);
     });
     it("reacquires a newly due item on explicit refresh without replacing pending evidence", async () => {
-      const { runtime, storage, access } = await fixture();
+      const { runtime, storage, access } = await fixture("podcast");
       vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
       vi.mocked(apiGet).mockResolvedValueOnce({
-        ...snapshot(),
-        data: { ...snapshot().data, eligible: false },
+        ...snapshot("podcast"),
+        data: { ...snapshot("podcast").data, eligible: false },
       });
-      await learningSubjectResource("sentence", "1").synchronize(
+      await learningSubjectResource("podcast", "1").synchronize(
         await runtime.context(),
       );
       await (
@@ -470,7 +525,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       ).commit({
         origin: "remote",
         upserts: [
-          projectedRecord("resource-snapshots", "learning:queue:sentence:due", {
+          projectedRecord("resource-snapshots", "learning:queue:podcast:due", {
             items: [{ id: 1 }],
             count: 1,
           }),
@@ -479,45 +534,42 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(
         (
           await access.read<{ items: unknown[] }>({
-            type: "sentence.queue",
+            type: "podcast.queue",
             limit: 20,
-            random: false,
           })
         ).items,
       ).toEqual([]);
       vi.mocked(apiGet).mockImplementation(async (path) =>
-        path === "/api/review/queue?limit=100"
+        path === "/api/content-review/podcast/queue?limit=100"
           ? ({ items: [{ id: 1 }], count: 1 } as never)
-          : (snapshot() as never),
+          : (snapshot("podcast") as never),
       );
       runtime.setAvailable(true);
       const queue = await access.read<{ items: Array<{ id: number }> }>({
-        type: "sentence.queue",
+        type: "podcast.queue",
         limit: 20,
-        random: false,
         refresh: true,
       });
       expect(queue.items.map((item) => item.id)).toEqual([1]);
       runtime.setAvailable(false);
       const answer = await access.save(
-        "sentence",
+        "podcast",
         "1",
-        { type: "sentence.answer", action: "remembered" },
+        { type: "podcast.start" },
         version,
       );
       vi.mocked(apiGet).mockClear();
       runtime.setAvailable(true);
       await access.read({
-        type: "sentence.queue",
+        type: "podcast.queue",
         limit: 20,
-        random: false,
         refresh: true,
       });
       runtime.setAvailable(false);
       expect(
         vi
           .mocked(apiGet)
-          .mock.calls.filter(([path]) => path.endsWith("/sentence/1")),
+          .mock.calls.filter(([path]) => path.endsWith("/podcast/1")),
       ).toHaveLength(0);
       expect(
         (await storage.operations(scopeA, 100)).map(
@@ -526,13 +578,13 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       ).toEqual([answer.operation_id]);
     });
     it("returns a partial local window without waiting for missing subjects", async () => {
-      const { runtime, access } = await fixture();
+      const { runtime, access } = await fixture("podcast");
       await (
         await runtime.context()
       ).commit({
         origin: "remote",
         upserts: [
-          projectedRecord("resource-snapshots", "learning:queue:sentence:due", {
+          projectedRecord("resource-snapshots", "learning:queue:podcast:due", {
             items: [{ id: 2 }, { id: 1 }],
           }),
         ],
@@ -541,7 +593,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const value = await access.read<{
         items: Array<{ id: number }>;
         preparation: unknown;
-      }>({ type: "sentence.queue", limit: 20, random: false });
+      }>({ type: "podcast.queue", limit: 20 });
       expect(value.items.map((item) => item.id)).toEqual([1]);
       expect(value.preparation).toEqual({
         window: 2,
@@ -551,81 +603,103 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       });
       expect(apiGet).not.toHaveBeenCalled();
     });
-    it("never saves an answer against a newly acquired content revision", async () => {
+    it("never starts a target attempt against a newly acquired content revision", async () => {
       const { storage, access } = await fixture();
       await expect(
         access.save(
-          "sentence",
-          "1",
-          { type: "sentence.answer", action: "easy" },
+          "reading-target",
+          targetId,
+          { type: "target.start", attempt_id: attemptId },
           { ...version, content_revision: "older" },
         ),
       ).rejects.toThrow("conflict");
       expect(await storage.operations(scopeA, 100)).toEqual([]);
       await expect(
-        access.save("sentence", "1", {
-          type: "sentence.answer",
-          action: "easy",
+        access.save("reading-target", targetId, {
+          type: "target.start",
+          attempt_id: attemptId,
         }),
       ).rejects.toThrow("conflict");
     });
-    it("restores an offline Reading session and saves normalized evidence after account A to B to A", async () => {
-      const { runtime, access } = await fixture("reading");
-      const first = await access.start<{ session_id: string }>(
-        "reading",
-        1,
+    it("restores an offline target attempt and its help after account A to B to A", async () => {
+      const { runtime, access } = await fixture();
+      const first = await access.save(
+        "reading-target",
+        targetId,
+        { type: "target.start", attempt_id: attemptId },
         version,
       );
       runtime.setScope(createCacheScope("https://learning.test", "b"));
       expect(
         (
-          await learningSubjectResource("reading", "1").read(
+          await learningSubjectResource("reading-target", targetId).read(
             await runtime.context(),
           )
         ).data,
       ).toBeUndefined();
       runtime.setScope(scopeA);
       await runtime.context();
-      const resumed = await access.start<{
-        session_id: string;
-        resumed: boolean;
-      }>("reading", 1, version);
-      expect(resumed.session_id).toBe(first.session_id);
-      expect(resumed.resumed).toBe(true);
-      const result = await access.session("reading", first.session_id, {
-        type: "reading.signal",
-        session: first.session_id.slice(6),
-        value: {
-          unit_source_id: "plain_text:text:0",
-          sentence_index: 1,
-          sentence_text: "A difficult sentence.",
-          query: " DIFFICULT ",
-        },
-      });
-      expect(result.signal?.normalized_query).toBe("difficult");
-      await access.session("reading", first.session_id, {
-        type: "reading.complete",
-        session: first.session_id.slice(6),
-      });
-      await expect(access.start("reading", 1, version)).rejects.toThrow(
-        "conflict",
+      const resumed = await access.save(
+        "reading-target",
+        targetId,
+        { type: "target.start", attempt_id: attemptId },
+        version,
       );
+      expect(resumed.operation_id).toBe(first.operation_id);
+      const result = await access.save(
+        "reading-target",
+        targetId,
+        {
+          type: "target.help",
+          attempt_id: attemptId,
+          event_id: eventId,
+          kind: "hint",
+        },
+        version,
+      );
+      expect(result.target_attempt).toEqual({
+        id: attemptId,
+        evidence_count: 1,
+        strongest_help: "hint",
+      });
+      await access.save(
+        "reading-target",
+        targetId,
+        {
+          type: "target.complete",
+          attempt_id: attemptId,
+          evidence_count: 1,
+        },
+        version,
+      );
+      await expect(
+        access.save(
+          "reading-target",
+          targetId,
+          {
+            type: "target.start",
+            attempt_id: attemptId,
+          },
+          version,
+        ),
+      ).rejects.toThrow("conflict");
     });
     it("quarantines conflicting evidence and preserves dependent local edits", async () => {
       const { runtime, storage, access } = await fixture();
       const answer = await access.save(
-        "sentence",
-        "1",
-        { type: "sentence.answer", action: "easy" },
+        "reading-target",
+        targetId,
+        { type: "target.start", attempt_id: attemptId },
         version,
       );
       await access.save(
-        "sentence",
-        "1",
+        "reading-target",
+        targetId,
         {
-          type: "sentence.correct",
-          action: "remembered",
-          answer: answer.operation_id,
+          type: "target.help",
+          attempt_id: attemptId,
+          event_id: eventId,
+          kind: "hint",
         },
         version,
       );
@@ -638,23 +712,24 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       runtime.setAvailable(false);
       expect(apiPost).toHaveBeenCalledTimes(1);
       expect(await storage.operations(scopeA, 100)).toEqual([]);
-      const saved = await learningSubjectResource("sentence", "1").read(
-        await runtime.context(),
-      );
+      const saved = await learningSubjectResource(
+        "reading-target",
+        targetId,
+      ).read(await runtime.context());
       expect(saved.data).toMatchObject({
         failure: "conflict",
-        action: "remembered",
+        data: { attempt: { evidence_count: 1, strongest_help: "hint" } },
       });
     });
     it.each([409, 403, 404, 410])(
-      "fences a stale correction after replay fails with %s",
+      "fences a stale help disclosure after replay fails with %s",
       async (status) => {
         const { runtime, storage, access } = await fixture();
         vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
         const answer = await access.save(
-          "sentence",
-          "1",
-          { type: "sentence.answer", action: "easy" },
+          "reading-target",
+          targetId,
+          { type: "target.start", attempt_id: attemptId },
           version,
         );
         const apply = storage.apply.bind(storage);
@@ -671,7 +746,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               (
                 batch.operation?.payload as
                   { command?: { type?: string } } | undefined
-              )?.command?.type === "sentence.correct"
+              )?.command?.type === "target.help"
             ) {
               entered();
               await held;
@@ -680,12 +755,13 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           },
         );
         const correction = access.save(
-          "sentence",
-          "1",
+          "reading-target",
+          targetId,
           {
-            type: "sentence.correct",
-            action: "remembered",
-            answer: answer.operation_id,
+            type: "target.help",
+            attempt_id: attemptId,
+            event_id: eventId,
+            kind: "hint",
           },
           version,
         );
@@ -700,25 +776,27 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           runtime.setAvailable(true);
           await runtime.flush();
           runtime.setAvailable(false);
-          const failed = await learningSubjectResource("sentence", "1").read(
-            await runtime.context(),
-          );
+          const failed = await learningSubjectResource(
+            "reading-target",
+            targetId,
+          ).read(await runtime.context());
           expect(failed.data).toMatchObject({
             failure,
-            action: "easy",
+            data: { attempt: { evidence_count: 0, strongest_help: "none" } },
             head: answer.operation_id,
-            answerRef: answer.operation_id,
+            targetStartOperationId: answer.operation_id,
           });
           release();
           await rejected;
-          const saved = await learningSubjectResource("sentence", "1").read(
-            await runtime.context(),
-          );
+          const saved = await learningSubjectResource(
+            "reading-target",
+            targetId,
+          ).read(await runtime.context());
           expect(saved.data).toMatchObject({
             failure,
-            action: "easy",
+            data: { attempt: { evidence_count: 0, strongest_help: "none" } },
             head: answer.operation_id,
-            answerRef: answer.operation_id,
+            targetStartOperationId: answer.operation_id,
           });
           expect(await storage.operations(scopeA, 100)).toEqual([]);
           expect(apiPost).toHaveBeenCalledTimes(1);
@@ -730,7 +808,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       },
     );
     it.each([403, 404, 410])(
-      "fences a stale answer after preparation is denied with %s",
+      "fences a stale attempt start after preparation is denied with %s",
       async (status) => {
         const { runtime, storage, access } = await fixture();
         vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
@@ -760,7 +838,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               (
                 batch.operation?.payload as
                   { command?: { type?: string } } | undefined
-              )?.command?.type === "sentence.answer"
+              )?.command?.type === "target.start"
             ) {
               enteredAnswer();
               await held;
@@ -770,7 +848,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         );
         runtime.setAvailable(true);
         const synchronizing = runtime.synchronize(
-          learningSubjectResource("sentence", "1"),
+          learningSubjectResource("reading-target", targetId),
           true,
         );
         const synchronizationRejected = expect(
@@ -782,9 +860,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         try {
           await preparationStarted;
           answer = access.save(
-            "sentence",
-            "1",
-            { type: "sentence.answer", action: "easy" },
+            "reading-target",
+            targetId,
+            { type: "target.start", attempt_id: attemptId },
             version,
           );
           rejected = expect(answer).rejects.toThrow("conflict");
@@ -794,24 +872,25 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           await synchronizationRejected;
           runtime.setAvailable(false);
           const restricted = await learningSubjectResource(
-            "sentence",
-            "1",
+            "reading-target",
+            targetId,
           ).read(await runtime.context());
           expect(restricted.data).toMatchObject({
             failure: "restricted",
             head: null,
           });
-          expect(restricted.data).not.toHaveProperty("action");
+          expect(restricted.data?.data.attempt).toBeNull();
           release();
           await rejected;
-          const saved = await learningSubjectResource("sentence", "1").read(
-            await runtime.context(),
-          );
+          const saved = await learningSubjectResource(
+            "reading-target",
+            targetId,
+          ).read(await runtime.context());
           expect(saved.data).toMatchObject({
             failure: "restricted",
             head: null,
           });
-          expect(saved.data).not.toHaveProperty("action");
+          expect(saved.data?.data.attempt).toBeNull();
           expect(await storage.operations(scopeA, 100)).toEqual([]);
           expect(apiPost).not.toHaveBeenCalled();
         } finally {
@@ -834,9 +913,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       );
       await expect(
         access.save(
-          "sentence",
-          "1",
-          { type: "sentence.answer", action: "easy" },
+          "reading-target",
+          targetId,
+          { type: "target.start", attempt_id: attemptId },
           version,
         ),
       ).rejects.toThrow("disk unavailable");
@@ -845,9 +924,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
     it("does not let a receipt clear a newer offline edit", async () => {
       const { runtime, storage, access } = await fixture();
       const answer = await access.save(
-        "sentence",
-        "1",
-        { type: "sentence.answer", action: "easy" },
+        "reading-target",
+        targetId,
+        { type: "target.start", attempt_id: attemptId },
         version,
       );
       let release!: (value: LearningReceipt) => void;
@@ -861,12 +940,13 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const sending = runtime.flush();
       await vi.waitFor(() => expect(release).toBeDefined());
       const correction = await access.save(
-        "sentence",
-        "1",
+        "reading-target",
+        targetId,
         {
-          type: "sentence.correct",
-          action: "forgot",
-          answer: answer.operation_id,
+          type: "target.help",
+          attempt_id: attemptId,
+          event_id: eventId,
+          kind: "hint",
         },
         version,
       );
@@ -876,12 +956,13 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(
         (await storage.operations(scopeA, 100)).map((op) => op.id),
       ).toEqual([correction.operation_id]);
-      const saved = await learningSubjectResource("sentence", "1").read(
-        await runtime.context(),
-      );
+      const saved = await learningSubjectResource(
+        "reading-target",
+        targetId,
+      ).read(await runtime.context());
       expect(saved.data).toMatchObject({
         head: correction.operation_id,
-        action: "forgot",
+        data: { attempt: { evidence_count: 1, strongest_help: "hint" } },
       });
     });
   });

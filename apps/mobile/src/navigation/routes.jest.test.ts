@@ -150,7 +150,6 @@ describe("mobile podcast routes under Jest", () => {
     expect(shouldHideGlobalPlayerBar("/pdf/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf-visual/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/debug/design-system")).toBe(true);
-    expect(shouldHideGlobalPlayerBar(mobileRoutes.reviewQueue())).toBe(true);
     expect(
       shouldHideGlobalPlayerBar(mobileRoutes.studyDetail("source-1")),
     ).toBe(true);

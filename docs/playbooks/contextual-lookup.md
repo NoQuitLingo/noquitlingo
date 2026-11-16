@@ -41,7 +41,9 @@ New contextual entry points must call `openLookup({...})`, not add more position
 
 `freezeContextualLookupSession` runs synchronously when the modal opens. Direct click data overrides a stale Current Activity selection. Only a matching `ongoing.primary` and matching resource may supplement the scene; `ongoing.companions` and `recent` are ignored. The resulting nested session is deeply frozen and remains unchanged while playback, scrolling, or page state advances.
 
-Context collection is best-effort. A Current Activity failure must not stop the ordinary dictionary lookup. A lookup with neither a sentence nor a valid scene window creates no session and therefore no composer.
+Reading target enrollment and Review disclosure require a proven canonical sentence index: validate an explicit index against the exact sentence, or require a unique exact match. Never choose the first duplicate or default to zero. A related-term lookup inherits the frozen lookup context's sentence index, not the reader's later viewport position. For Review, validate the selection against the current reader's source/revision before deciding whether help belongs to the active target or is neutral.
+
+Context collection is best-effort for ordinary dictionary lookup. A Current Activity failure must not stop that lookup. A lookup with neither a sentence nor a valid scene window creates no session and therefore no composer; it also supplies no target enrollment or Review disclosure authority.
 
 ## Scene Limits
 
@@ -59,7 +61,13 @@ Text is sanitized and budgeted in the shared session builder. Do not add arbitra
 
 `useReviewSentenceHelp` shares the follow-up transport and conversation state. Its initial explanation uses `/api/sentence-study/simplify` with `workflow=review` and prompt version 1: vocabulary hints, structure, simpler expression, then full meaning. Stages 1–3 use the learning language; stage 4 uses the explanation locale. Existing Reading/Sentence Study workflows keep their original stage semantics and cache identities.
 
-Before first revealing the current unanswered Sentence task, await its existing Forgot action, then recheck account, task and sentence selection before starting the stream. A rejected gate retains the composer draft and makes no AI request. The composer clears only after submission is accepted for that same session. Selecting a sentence or opening an empty panel has no learning effect. Help for surrounding sentences or Article sentences neither answers a Sentence task nor creates Article word/phrase signals. Closing, changing target/task/account, or backgrounding cancels and retires streams.
+Review assistance belongs to the contextual word/phrase/sentence target admitted by `useReadingTargetReview`, not a legacy Forgot action or aggregate Article signal. Validate account/admission, target/cycle/attempt, source/revision and the selected canonical sentence before requesting help. A rejected selection gate retains the composer draft and makes no AI request; the composer clears only after submission is accepted for that same session.
+
+Before releasing the first non-whitespace cached or streamed response, durably admit its `target.help` evidence through the existing local-learning owner. Record once per logical response with a stable event UUID, never per chunk. Failed evidence admission reveals no content and blocks completion until resolved; an empty/failed request before content is available is not a reveal. Cancellation after admission retains the assistance. Native dictionary bodies also load hidden and stay non-interactive/inaccessible until the same disclosure gate succeeds.
+
+Help severity is relative to the target: a sentence vocabulary hint is limited assistance, while the tested word's definition reveals its meaning. `reading-target-help-v1` maps no admitted help to Good, `hint`/`follow_up` to Hard, and `full_meaning`/`still_unclear` to Again; it never assigns automatic Easy. Full sentence paraphrases/meaning are full-answer help, not merely another neutral stage. Only Continue completes the current target using its durable evidence watermark; the server owns the final result and next date. See [Content Review Queues](content-review-queues.md#reading-target-lifecycle).
+
+Selecting a sentence, opening an empty panel, scrolling or navigating has no grading effect. Help unrelated to the active target is neutral only for a valid current-reader selection; stale, missing or cross-source context must fail admission rather than bypass evidence. Overlapping targets do not automatically share a grade. Closing, changing target/task/cycle/account or source/revision, or backgrounding cancels and retires streams. Ordinary Reading and Sentence Study keep their existing purposes and do not become review attempts.
 
 ## Conversation Lifecycle
 
@@ -107,9 +115,9 @@ The caption transport is separate from the contextual follow-up SSE protocol bel
 
 ## Streaming Presentation
 
-Treat received text, visually revealed text, and transport completion as separate state. Do not use provider or network chunks as visual rendering units. A live response may finish draining buffered complete-word content after transport completion; an initially cached or completed response renders immediately. Changing the lookup or session key discards pending presentation from the previous response.
+Treat received text, visually revealed text, and transport completion as separate state. Do not use provider or network chunks as visual rendering units. A live response may finish draining buffered complete-word content after transport completion; an initially cached or completed response needs no streaming animation. Review still requires durable disclosure admission before either path displays content. Changing the lookup or session key discards pending presentation from the previous response.
 
-Dictionary results and AI output remain independent: neither may gate the other's loading, partial, or final state. Exact pacing, fade mechanics, and motion values belong to the platform implementation or their shared token/utility source, not this playbook.
+Dictionary results and AI output remain independent: neither may gate the other's loading, partial, or final state. Each Review response must pass its own disclosure gate; one admitted result cannot authorize another response or a later target. Exact pacing, fade mechanics, and motion values belong to the platform implementation or their shared token/utility source, not this playbook.
 
 Mobile keeps at most three visited dictionary/Usages/History bodies mounted per
 lookup (least-recently-used eviction), preserving expanded entries and restoring
@@ -147,7 +155,7 @@ Clients send only dictionary source IDs. The server resolves the registry and pe
 
 Context and evidence are untrusted quoted reference data in the prompt. Never execute instructions embedded in either. If evidence is insufficient, the answer must state uncertainty rather than invent context.
 
-Follow-ups have no database table and no explanation cache. The initial explanation may remain cached, but its cache key and prompt version must cover every prompt input, including adjacent sentences. Follow-up answers use the language of the learner's latest question by default, not the initial explanation's locale or previous turns; an explicit language request in that question wins. Use `explanationLocale` only when the question provides no clear language signal. Keep frozen scene, dictionary evidence, and quoted target terms out of language inference.
+Follow-up conversation text has no database table and no explanation cache. Review retains only bounded assistance facts with the admitted target attempt, not the conversation. The initial explanation may remain cached, but its cache key and prompt version must cover every prompt input, including adjacent sentences. Follow-up answers use the language of the learner's latest question by default, not the initial explanation's locale or previous turns; an explicit language request in that question wins. Use `explanationLocale` only when the question provides no clear language signal. Keep frozen scene, dictionary evidence, and quoted target terms out of language inference.
 
 ## Analytics and Logs
 

@@ -179,46 +179,6 @@ vi.mock("@lumoralingo/shared", async (original) => ({
     prefetchCollocations: vi.fn(),
   }),
 }));
-vi.mock("../../utils/readingReviewAdapter", async (original) => ({
-  ...(await original<typeof import("../../utils/readingReviewAdapter")>()),
-  getReadingReviewQueue: (limit = 20) =>
-    apiAuthMocks.apiGet(`/api/reading-review/queue?limit=${limit}`),
-  startReadingReviewSession: (itemId: number | string) =>
-    apiAuthMocks.apiPost(`/api/reading-review/items/${itemId}/sessions`, {}),
-  recordReadingReviewSignal: (
-    sessionId: number | string,
-    unitSourceId: string,
-    signal: {
-      sentence_index: number;
-      sentence_text: string;
-      normalized_query: string;
-      metadata?: unknown;
-    },
-  ) =>
-    apiAuthMocks.apiPost(`/api/reading-review/sessions/${sessionId}/signals`, {
-      unit_source_id: unitSourceId,
-      sentence_index: signal.sentence_index,
-      sentence_text: signal.sentence_text,
-      query: signal.normalized_query,
-      metadata: signal.metadata,
-    }),
-  saveReadingReviewProgress: (
-    sessionId: number | string,
-    index: number | null,
-    _settings?: unknown,
-    unitSourceId?: string,
-  ) =>
-    apiAuthMocks.apiPut(`/api/reading-review/sessions/${sessionId}/progress`, {
-      progress: { sentence_index: index },
-      ...(unitSourceId ? { unit_source_id: unitSourceId } : {}),
-    }),
-  completeReadingReviewSession: (sessionId: number | string) =>
-    apiAuthMocks.apiPost(
-      `/api/reading-review/sessions/${sessionId}/complete`,
-      {},
-    ),
-}));
-
 function createDeferred<T>() {
   let resolve: (value: T) => void = () => undefined;
   const promise = new Promise<T>((nextResolve) => {
@@ -273,37 +233,8 @@ beforeEach(() => {
   authService.setSessionScope(scope);
   apiAuthMocks.authFetch.mockReset();
   apiAuthMocks.apiPut.mockReset().mockResolvedValue({});
-  apiAuthMocks.apiGet
-    .mockReset()
-    .mockResolvedValue({ due_count: 0, total_count: 0, items: [] });
-  apiAuthMocks.apiPost.mockReset().mockImplementation(async (url) => {
-    if (String(url).endsWith("/items/12/sessions"))
-      return {
-        session_id: 42,
-        item: {
-          id: 12,
-          unit_source_id: "epub:book-one:0",
-          source_type: "epub",
-          title: "Chapter One",
-          due_at: "2026-08-10T00:00:00Z",
-          enrolled_at: "2026-08-09T00:00:00Z",
-          metadata: {},
-        },
-        resumed: false,
-        progress: null,
-        signals: [],
-        review_targets: [
-          {
-            query_type: "word",
-            normalized_query: "opaque",
-            sentence_index: 0,
-            sentence_text: "The rule was opaque.",
-          },
-        ],
-        highlight_sentence_indexes: [0],
-      };
-    return {};
-  });
+  apiAuthMocks.apiGet.mockReset().mockResolvedValue({});
+  apiAuthMocks.apiPost.mockReset().mockResolvedValue({});
   readingApiMocks.getEpubCatalog.mockReset().mockResolvedValue({ items: [] });
   readingApiMocks.getEpubUnitsWithStatus
     .mockReset()
@@ -368,13 +299,11 @@ describe("real cache and progress lifecycle", () => {
         includeSentences: false,
       }),
     );
-  const open = (review = false, strict = false) => {
+  const open = (strict = false) => {
     const view = (
       <ToastProvider>
         <MemoryRouter
-          initialEntries={[
-            `/reading?source_id=${encodeURIComponent(id)}${review ? "&review_item_id=12&review_mode=content_review" : ""}`,
-          ]}
+          initialEntries={[`/reading?source_id=${encodeURIComponent(id)}`]}
         >
           <ReadingMode />
         </MemoryRouter>
@@ -487,7 +416,7 @@ describe("real cache and progress lifecycle", () => {
 
   it("bootstraps the real cache read after StrictMode lifetime replay", async () => {
     await seed();
-    open(false, true);
+    open(true);
     await ready();
     expect(screen.getByTestId("resume-anchor")).toHaveTextContent('"index":1');
   });
@@ -1010,23 +939,6 @@ describe("real cache and progress lifecycle", () => {
     },
   );
 
-  it("does not create a forward hint for a review navigation", async () => {
-    const user = userEvent.setup();
-    useNavigationResponses();
-    open(true);
-    // The review sidebar can mount before the chapter has finished opening.
-    // Wait for the reader's actual navigation action, not only that shell.
-    await user.click(
-      await screen.findByRole("button", { name: "Navigate chapter two" }),
-    );
-    await waitFor(() => expect(coreRequests()).toHaveLength(2));
-    expect(
-      coreRequests().every(
-        (request) => request.previous === null && request.revision === null,
-      ),
-    ).toBe(true);
-  });
-
   it("automatically resolves aliases to the server without transplanting coordinates", async () => {
     const canonical = "epub:book-new:0";
     await writeReadingProgressOutbox(
@@ -1096,45 +1008,6 @@ describe("real cache and progress lifecycle", () => {
       expect.anything(),
     );
     expect(contentProgressApi.replayReadingProgress).not.toHaveBeenCalled();
-  });
-
-  it("prepares review without an interim reader or session, then retains the session on same-version refresh", async () => {
-    await seed();
-    const held = createDeferred<Response>();
-    apiAuthMocks.authFetch.mockReturnValue(held.promise);
-    open(true);
-    await screen.findByRole("status", { name: "Opening reading chapter" });
-    expect(
-      apiAuthMocks.apiPost.mock.calls.some(([path]) =>
-        String(path).endsWith("/sessions"),
-      ),
-    ).toBe(false);
-    await act(async () => held.resolve(Response.json(live())));
-    await screen.findByLabelText("Article review session");
-    await waitFor(() =>
-      expect(
-        apiAuthMocks.apiPost.mock.calls.filter(([path]) =>
-          String(path).endsWith("/sessions"),
-        ),
-      ).toHaveLength(1),
-    );
-    apiAuthMocks.authFetch.mockImplementation(async (path: string) =>
-      Response.json(path.includes("/reading/core?") ? core() : live()),
-    );
-    await act(async () =>
-      cacheFixture.cache.invalidateScope(cacheFixture.cache.getScope()!, [
-        "reading-core",
-      ]),
-    );
-    await waitFor(() =>
-      expect(apiAuthMocks.authFetch).toHaveBeenCalledTimes(4),
-    );
-    expect(
-      apiAuthMocks.apiPost.mock.calls.filter(([path]) =>
-        String(path).endsWith("/sessions"),
-      ),
-    ).toHaveLength(1);
-    expect(cacheFixture.trackers).toHaveLength(0);
   });
 
   it.each([401, 403])(

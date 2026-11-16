@@ -53,6 +53,7 @@ import {
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
+import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { router } from "expo-router";
 import { DeviceDictionaryBody } from "./DeviceDictionaryBody";
 import type { InspectorSourceData } from "@lumoralingo/shared";
@@ -197,8 +198,16 @@ export const getLoopedDictionaryTabs = (
 interface DictionaryModalProps {
   visible: boolean;
   onClose: () => void;
+  meaningExposureKey?: string;
+  onMeaningExposure?: (
+    word: string,
+    sentence: string | null,
+    kind: "full_meaning" | "follow_up",
+    eventId: string,
+  ) => Promise<boolean>;
   inspectorData: any;
   contextExplanation: string | null;
+  explanationResponseId?: string | null;
   explanationStore?: MobileExplanationStore;
   isInspecting: boolean;
   onRetryDictionary?: () => void;
@@ -503,6 +512,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
 export const DictionaryExplanationSection = memo(
   function DictionaryExplanationSection({
     contextExplanation,
+    explanationResponseId,
     explanationStore,
     isExplaining,
     generatedImage,
@@ -514,8 +524,10 @@ export const DictionaryExplanationSection = memo(
     onGenerateImage,
     onScrollToTop,
     revealKey,
+    onBeforeExpose,
   }: {
     contextExplanation: string | null;
+    explanationResponseId?: string | null;
     explanationStore?: MobileExplanationStore;
     isExplaining: boolean;
     generatedImage: string | null;
@@ -527,6 +539,7 @@ export const DictionaryExplanationSection = memo(
     onGenerateImage: () => void;
     onScrollToTop: () => void;
     revealKey?: string;
+    onBeforeExpose?: (eventId: string) => Promise<boolean>;
   }) {
     const { t } = useI18n();
     const { colors, nativeWindFallbacks } = useMobileTheme();
@@ -537,130 +550,145 @@ export const DictionaryExplanationSection = memo(
       explanationStore,
       contextExplanation || "",
     );
-    const displayedExplanation =
-      streamedExplanation || contextExplanation || "";
+    // A retained store may still hold the previous response while the owner
+    // opens a cached result. Never admit those bytes under the new generation.
+    const currentStream =
+      !explanationResponseId ||
+      explanationStore?.getResponseId() === explanationResponseId
+        ? streamedExplanation
+        : "";
+    const displayedExplanation = currentStream || contextExplanation || "";
 
     if (!displayedExplanation && !isExplaining) {
       return null;
     }
 
     return (
-      <View
-        testID="dictionary-explanation-section"
-        className="m-4 rounded-xl border p-4"
-        style={themedDictionaryExplanationStyles.section}
+      <ReviewHelpDisclosure
+        identity={
+          explanationResponseId ? (revealKey ?? explanationResponseId) : null
+        }
+        available={Boolean(displayedExplanation.trim() || generatedImage)}
+        onExpose={onBeforeExpose}
       >
-        {displayedExplanation ? (
-          <StreamingSimpleMarkdown
-            compact
-            isStreaming={isExplaining}
-            revealKey={
-              revealKey || `${selectedWord || "lookup"}:${explainStyle}`
-            }
-            style={{
-              color: colors.text.primary,
-              lineHeight: 22,
-              fontSize: 16,
-            }}
-          >
-            {displayedExplanation}
-          </StreamingSimpleMarkdown>
-        ) : (
-          <Text className="text-text-primary leading-7 font-serif text-base">
-            {t("dictionary:status.analyzing")}
-          </Text>
-        )}
+        <View
+          testID="dictionary-explanation-section"
+          className="m-4 rounded-xl border p-4"
+          style={themedDictionaryExplanationStyles.section}
+        >
+          {displayedExplanation ? (
+            <StreamingSimpleMarkdown
+              compact
+              isStreaming={isExplaining}
+              revealKey={
+                revealKey || `${selectedWord || "lookup"}:${explainStyle}`
+              }
+              style={{
+                color: colors.text.primary,
+                lineHeight: 22,
+                fontSize: 16,
+              }}
+            >
+              {displayedExplanation}
+            </StreamingSimpleMarkdown>
+          ) : (
+            <Text className="text-text-primary leading-7 font-serif text-base">
+              {t("dictionary:status.analyzing")}
+            </Text>
+          )}
 
-        {(isGeneratingImage || generatedImage || imagePrompt) && (
-          <View
-            className="mt-4 pt-3 border-t border-action-primary-bg/20"
-            style={nativeWindFallbacks.primaryTopBorder20}
-          >
-            <View className="flex-row items-center gap-2 mb-2">
-              <ImageIcon size={12} color={colors.status.warning} />
-              <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
-                {t("dictionary:media.visualizationTitle")}
-              </Text>
-            </View>
-            {isGeneratingImage ? (
-              <View
-                className="flex-row items-center justify-center py-4 rounded"
-                style={nativeWindFallbacks.bgBase20}
-              >
-                <Loader2
-                  size={20}
-                  color={colors.status.warning}
-                  className="animate-spin"
-                />
-                <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
-                  {t("dictionary:status.generatingImage")}
-                </Text>
-              </View>
-            ) : generatedImage ? (
-              <View
-                className="relative rounded overflow-hidden border border-border"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <DictionaryGeneratedImage
-                  imageUrl={generatedImage}
-                  altText={t("dictionary:media.visualizationAlt", {
-                    term: selectedWord || t("dictionary:result.lookupFallback"),
-                  })}
-                />
-              </View>
-            ) : imagePrompt ? (
-              <TouchableOpacity
-                onPress={onGenerateImage}
-                className="py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-2"
-                style={nativeWindFallbacks.warningSoft}
-              >
+          {(isGeneratingImage || generatedImage || imagePrompt) && (
+            <View
+              className="mt-4 pt-3 border-t border-action-primary-bg/20"
+              style={nativeWindFallbacks.primaryTopBorder20}
+            >
+              <View className="flex-row items-center gap-2 mb-2">
                 <ImageIcon size={12} color={colors.status.warning} />
-                <Text className="text-status-warning-fg text-xs font-bold uppercase tracking-wider font-mono">
-                  {t("dictionary:actions.generateVisualization")}
+                <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
+                  {t("dictionary:media.visualizationTitle")}
                 </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        )}
+              </View>
+              {isGeneratingImage ? (
+                <View
+                  className="flex-row items-center justify-center py-4 rounded"
+                  style={nativeWindFallbacks.bgBase20}
+                >
+                  <Loader2
+                    size={20}
+                    color={colors.status.warning}
+                    className="animate-spin"
+                  />
+                  <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
+                    {t("dictionary:status.generatingImage")}
+                  </Text>
+                </View>
+              ) : generatedImage ? (
+                <View
+                  className="relative rounded overflow-hidden border border-border"
+                  style={nativeWindFallbacks.borderDefault}
+                >
+                  <DictionaryGeneratedImage
+                    imageUrl={generatedImage}
+                    altText={t("dictionary:media.visualizationAlt", {
+                      term:
+                        selectedWord || t("dictionary:result.lookupFallback"),
+                    })}
+                  />
+                </View>
+              ) : imagePrompt ? (
+                <TouchableOpacity
+                  onPress={onGenerateImage}
+                  className="py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-2"
+                  style={nativeWindFallbacks.warningSoft}
+                >
+                  <ImageIcon size={12} color={colors.status.warning} />
+                  <Text className="text-status-warning-fg text-xs font-bold uppercase tracking-wider font-mono">
+                    {t("dictionary:actions.generateVisualization")}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
 
-        {!isExplaining && contextExplanation && (
-          <View
-            className="mt-3 flex-row gap-2 border-t border-action-primary-bg/20 pt-2"
-            style={nativeWindFallbacks.primaryTopBorder20}
-          >
-            {explainStyle !== "simple" && (
-              <TouchableOpacity
-                onPress={() => {
-                  onExplainStyle("simple");
-                  onScrollToTop();
-                }}
-                className="flex-1 py-1.5 border border-action-primary-bg/30 rounded flex-row items-center justify-center gap-1"
-                style={nativeWindFallbacks.primarySoft}
-              >
-                <BookOpen size={12} color={colors.action.primaryBg} />
-                <Text className="text-action-primary-bg text-xs font-mono uppercase">
-                  {t("learning:dictionary.actions.simpler")}
-                </Text>
-              </TouchableOpacity>
-            )}
-            {explainStyle !== "deep" && (
-              <TouchableOpacity
-                onPress={() => {
-                  onExplainStyle("deep");
-                  onScrollToTop();
-                }}
-                className="flex-1 py-1.5 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-1"
-                style={nativeWindFallbacks.warningSoft}
-              >
-                <Languages size={12} color={colors.status.warning} />
-                <Text className="text-status-warning-fg text-xs font-mono uppercase">
-                  {t("learning:dictionary.actions.goDeeper")}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-      </View>
+          {!isExplaining && contextExplanation && (
+            <View
+              className="mt-3 flex-row gap-2 border-t border-action-primary-bg/20 pt-2"
+              style={nativeWindFallbacks.primaryTopBorder20}
+            >
+              {explainStyle !== "simple" && (
+                <TouchableOpacity
+                  onPress={() => {
+                    onExplainStyle("simple");
+                    onScrollToTop();
+                  }}
+                  className="flex-1 py-1.5 border border-action-primary-bg/30 rounded flex-row items-center justify-center gap-1"
+                  style={nativeWindFallbacks.primarySoft}
+                >
+                  <BookOpen size={12} color={colors.action.primaryBg} />
+                  <Text className="text-action-primary-bg text-xs font-mono uppercase">
+                    {t("learning:dictionary.actions.simpler")}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {explainStyle !== "deep" && (
+                <TouchableOpacity
+                  onPress={() => {
+                    onExplainStyle("deep");
+                    onScrollToTop();
+                  }}
+                  className="flex-1 py-1.5 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-1"
+                  style={nativeWindFallbacks.warningSoft}
+                >
+                  <Languages size={12} color={colors.status.warning} />
+                  <Text className="text-status-warning-fg text-xs font-mono uppercase">
+                    {t("learning:dictionary.actions.goDeeper")}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </View>
+      </ReviewHelpDisclosure>
     );
   },
 );
@@ -935,6 +963,9 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   onLookupTerm,
   onRetryDictionary,
   onClose,
+  onBeforeExpose,
+  disclosureIdentity,
+  active = true,
 }: {
   hasInspectorData: boolean;
   inspectorFound?: boolean;
@@ -950,6 +981,9 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   onRetryDictionary?: () => void;
   onClose?: () => void;
+  onBeforeExpose?: (eventId: string) => Promise<boolean>;
+  disclosureIdentity?: string;
+  active?: boolean;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -965,13 +999,25 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
           {dictionaryTabs.map((tab) =>
             effectiveTab === tab.key ? (
               tab.entries.length > 0 ? (
-                <DictionaryResults
+                <ReviewHelpDisclosure
                   key={tab.key}
-                  word={selectedWord || ""}
-                  source={tab.label}
-                  entries={tab.entries}
-                  onLookupTerm={onLookupTerm}
-                />
+                  identity={JSON.stringify([
+                    disclosureIdentity ?? selectedWord,
+                    "dictionary",
+                    tab.key,
+                    tab.payload?.revision,
+                    tab.entries,
+                  ])}
+                  available={active}
+                  onExpose={onBeforeExpose}
+                >
+                  <DictionaryResults
+                    word={selectedWord || ""}
+                    source={tab.label}
+                    entries={tab.entries}
+                    onLookupTerm={onLookupTerm}
+                  />
+                </ReviewHelpDisclosure>
               ) : (
                 <View key={tab.key}>
                   <Text
@@ -1191,8 +1237,11 @@ export function DictionaryModal(props: DictionaryModalProps) {
 function DictionaryModalContent({
   visible,
   onClose,
+  onMeaningExposure,
+  meaningExposureKey,
   inspectorData,
   contextExplanation,
+  explanationResponseId,
   explanationStore,
   isInspecting,
   onRetryDictionary,
@@ -1226,6 +1275,37 @@ function DictionaryModalContent({
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
+  const disclosureIdentity = JSON.stringify([
+    meaningExposureKey,
+    contextualLookupSessionKey,
+    selectedWord,
+    currentSentenceContext,
+    visible,
+  ]);
+  const beforeMeaning = useCallback(
+    (eventId: string) =>
+      onMeaningExposure && selectedWord && visible
+        ? onMeaningExposure(
+            selectedWord,
+            currentSentenceContext,
+            "full_meaning",
+            eventId,
+          )
+        : Promise.resolve(false),
+    [onMeaningExposure, selectedWord, currentSentenceContext, visible],
+  );
+  const beforeFollowUp = useCallback(
+    (eventId: string) =>
+      onMeaningExposure && selectedWord && visible
+        ? onMeaningExposure(
+            selectedWord,
+            currentSentenceContext,
+            "follow_up",
+            eventId,
+          )
+        : Promise.resolve(false),
+    [onMeaningExposure, selectedWord, currentSentenceContext, visible],
+  );
   const lookupPronunciationSource = useSettingsStore(
     (state) => state.lookupPronunciationSource,
   );
@@ -1618,7 +1698,9 @@ function DictionaryModalContent({
     <>
       {!localOnly && (
         <DictionaryExplanationSection
+          onBeforeExpose={onMeaningExposure ? beforeMeaning : undefined}
           contextExplanation={contextExplanation}
+          explanationResponseId={explanationResponseId}
           explanationStore={explanationStore}
           isExplaining={isExplaining}
           generatedImage={generatedImage}
@@ -1629,10 +1711,11 @@ function DictionaryModalContent({
           onExplainStyle={onExplainStyle}
           onGenerateImage={onGenerateImage}
           onScrollToTop={scrollToTop}
-          revealKey={
-            contextualLookupSessionKey ||
-            `${selectedWord || "lookup"}:${currentSentenceContext || ""}:${explainStyle}`
-          }
+          revealKey={JSON.stringify([
+            disclosureIdentity,
+            "explanation",
+            explanationResponseId,
+          ])}
         />
       )}
 
@@ -1643,6 +1726,8 @@ function DictionaryModalContent({
         >
           <DictionaryConversationSection
             conversation={conversation}
+            onBeforeResponse={onMeaningExposure ? beforeFollowUp : undefined}
+            disclosureIdentity={disclosureIdentity}
             onLatestUserLayout={handleLatestUserLayout}
           />
         </View>
@@ -1826,6 +1911,11 @@ function DictionaryModalContent({
                   }
                 >
                   <DictionaryBodySection
+                    disclosureIdentity={disclosureIdentity}
+                    onBeforeExpose={
+                      onMeaningExposure ? beforeMeaning : undefined
+                    }
+                    active={tab === effectiveTab}
                     hasInspectorData={hasInspectorData}
                     inspectorFound={inspectorData?.found}
                     dictionaryState={inspectorData?.dictionaryState}
@@ -1854,7 +1944,9 @@ function DictionaryModalContent({
                 style={{ height: Math.max(1, contentHeight - tabsHeight) }}
               >
                 <DeviceDictionaryBody
-                  key={`${activeDictionarySource.sourceId}:${activeDictionarySource.revision}:${inspectorData?.word}`}
+                  key={`${activeDictionarySource.sourceId}:${activeDictionarySource.revision}:${inspectorData?.word}:${meaningExposureKey}`}
+                  onBeforeExpose={onMeaningExposure ? beforeMeaning : undefined}
+                  disclosureIdentity={disclosureIdentity}
                   installationId={activeDictionarySource.source.installationId}
                   revision={activeDictionarySource.revision}
                   body={activeDictionarySource.body}

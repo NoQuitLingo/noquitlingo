@@ -278,6 +278,10 @@ async def provision_database(connection, credentials: dict) -> dict:
         await connection.execute(
             f"GRANT CONNECT ON DATABASE {identifier(database)} TO {all_roles}"
         )
+        # Historical migrations use scratch tables; request and backup roles do not.
+        await connection.execute(
+            f"GRANT TEMPORARY ON DATABASE {identifier(database)} TO {migrator}"
+        )
         await connection.execute(
             f"REVOKE ALL ON SCHEMA public FROM PUBLIC, {all_roles}"
         )

@@ -38,7 +38,6 @@ export const mobileRoutes = Object.freeze({
   authAddAccount: () => "/auth/add-account",
   authRegister: () => "/auth/register",
   nav: () => "/nav",
-  reviewQueue: () => "/review-queue",
   podcastClipReview: (queue: "due" | "new") =>
     withQuery("/review/podcast-clips", { queue }),
   podcastEpisodeReview: (
@@ -146,7 +145,6 @@ export const shouldHideGlobalPlayerBar = (
   pathname.startsWith("/player/") ||
   pathname.startsWith("/comic") ||
   pathname.startsWith("/pdf") ||
-  pathname === "/review-queue" ||
   pathname.startsWith("/study/") ||
   pathname.startsWith("/debug/design-system") ||
   pathname.startsWith("/auth/");

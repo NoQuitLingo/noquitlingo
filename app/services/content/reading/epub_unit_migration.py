@@ -12,6 +12,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.learning.reading_target_review_orm import ReadingReviewTargetOrigin
 from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
@@ -24,6 +25,9 @@ from app.services.content.reading.content_note_locator_migration import (
 from app.services.content.reading.reading_review_locator_migration import (
     ReadingReviewLocatorMigrationError,
     plan_reading_review_locators,
+)
+from app.services.content.reading.reading_target_locator_migration import (
+    migrate_epub_reading_target_locators,
 )
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
 from app.services.learning.progress_cursor_service import (
@@ -46,7 +50,11 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # Version 6 also admits complete one-to-many physical partitions certified by
 # the producer against the actual full-document sentence stream. Version 7
 # reconciles historical Reading Review key sources only with exact alias proof.
-EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 7
+# Version 8 moves unified Reading targets through exact aliases without changing
+# UUIDs, attempts or retained original aggregate/history records.
+# Version 9 retains explicitly unresolved target material as historical-only,
+# without refusing otherwise proven canonical relocation or changing originals.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 9
 # Retained aliases may traverse every older generation, including unversioned
 # v1 ids. Keep a finite budget that does not strand a valid chain at v10+.
 _EPUB_UNIT_ALIAS_MAX_HOPS = max(8, EPUB_UNIT_MODEL_VERSION)
@@ -92,6 +100,10 @@ class EpubUnitReferenceMigrationStats:
     migrated_reading_review_items: int = 0
     conflicted_reading_review_items: int = 0
     unmapped_reading_review_items: int = 0
+    migrated_reading_targets: int = 0
+    conflicted_reading_targets: int = 0
+    unmapped_reading_targets: int = 0
+    unresolved_reading_targets: int = 0
     migrated_notes: int = 0
     conflicted_notes: int = 0
     unmapped_notes: int = 0
@@ -111,6 +123,10 @@ class EpubUnitReferenceMigrationStats:
             "migrated_reading_review_items": self.migrated_reading_review_items,
             "conflicted_reading_review_items": self.conflicted_reading_review_items,
             "unmapped_reading_review_items": self.unmapped_reading_review_items,
+            "migrated_reading_targets": self.migrated_reading_targets,
+            "conflicted_reading_targets": self.conflicted_reading_targets,
+            "unmapped_reading_targets": self.unmapped_reading_targets,
+            "unresolved_reading_targets": self.unresolved_reading_targets,
             "migrated_notes": self.migrated_notes,
             "conflicted_notes": self.conflicted_notes,
             "unmapped_notes": self.unmapped_notes,
@@ -131,6 +147,8 @@ def _raise_if_epub_review_reference_migration_unsafe(
         "unmapped_review_items": stats.unmapped_review_items,
         "conflicted_reading_review_items": stats.conflicted_reading_review_items,
         "unmapped_reading_review_items": stats.unmapped_reading_review_items,
+        "conflicted_reading_targets": stats.conflicted_reading_targets,
+        "unmapped_reading_targets": stats.unmapped_reading_targets,
         "conflicted_notes": stats.conflicted_notes,
         "unmapped_notes": stats.unmapped_notes,
     }
@@ -1511,7 +1529,19 @@ async def _migrate_epub_review_records(
         (
             await db.scalars(
                 select(SentenceReviewItem)
-                .where(SentenceReviewItem.source_id.in_(old_source_ids))
+                .where(
+                    SentenceReviewItem.source_id.in_(old_source_ids),
+                    # Converted originals are immutable lineage, not live locator
+                    # owners. In particular, never rewrite their snapshots.
+                    ~select(ReadingReviewTargetOrigin.id)
+                    .where(
+                        ReadingReviewTargetOrigin.origin_kind == "sentence",
+                        ReadingReviewTargetOrigin.legacy_item_id
+                        == SentenceReviewItem.id,
+                        ReadingReviewTargetOrigin.user_id == SentenceReviewItem.user_id,
+                    )
+                    .exists(),
+                )
                 .order_by(SentenceReviewItem.id.asc())
             )
         ).all()
@@ -1656,7 +1686,18 @@ async def _migrate_epub_review_records(
     }
     reading_review_stmt = (
         select(ReadingReviewItem)
-        .where(ReadingReviewItem.unit_source_id.in_(old_source_ids))
+        .where(
+            ReadingReviewItem.unit_source_id.in_(old_source_ids),
+            # Multiple original evidence keys can converge onto one target. They
+            # remain original rows/keys; do not pass them to the in-place helper.
+            ~select(ReadingReviewTargetOrigin.id)
+            .where(
+                ReadingReviewTargetOrigin.origin_kind == "reading",
+                ReadingReviewTargetOrigin.legacy_item_id == ReadingReviewItem.id,
+                ReadingReviewTargetOrigin.user_id == ReadingReviewItem.user_id,
+            )
+            .exists(),
+        )
         .order_by(ReadingReviewItem.id.asc())
     )
     reading_review_rows = list((await db.scalars(reading_review_stmt)).all())
@@ -2049,6 +2090,12 @@ async def migrate_epub_unit_references_or_raise(
         migration_run_id=migration_run_id,
         target_sentence_texts=target_sentence_texts,
     )
+    targets = await migrate_epub_reading_target_locators(
+        db,
+        alias_payload,
+        resolve_alias=resolve_epub_unit_alias,
+        target_sentence_texts=target_sentence_texts,
+    )
     notes = await migrate_epub_content_note_locators(
         db,
         alias_payload,
@@ -2069,6 +2116,10 @@ async def migrate_epub_unit_references_or_raise(
         migrated_reading_review_items=reviews.migrated_reading_review_items,
         conflicted_reading_review_items=reviews.conflicted_reading_review_items,
         unmapped_reading_review_items=reviews.unmapped_reading_review_items,
+        migrated_reading_targets=targets.migrated_targets,
+        conflicted_reading_targets=targets.conflicted_targets,
+        unmapped_reading_targets=targets.unmapped_targets,
+        unresolved_reading_targets=targets.unresolved_targets,
         migrated_notes=notes.migrated_notes,
         conflicted_notes=notes.conflicted_notes,
         unmapped_notes=notes.unmapped_notes,

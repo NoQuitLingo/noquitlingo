@@ -135,24 +135,5 @@ export const selectReviewWorkspaceMode = (
   return getFirstDueMode(data);
 };
 
-export const buildReadingReviewHref = (item: ReadingReviewWorkspaceItem) =>
-  `/reading?source_id=${encodeURIComponent(item.unit_source_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
-
 export const buildReviewWorkspaceTabHref = (mode: ReviewModeId) =>
   `/review?tab=${mode}`;
-
-export const buildReviewLaunchHref = (
-  mode: ReviewModeId,
-  data: ReviewWorkspaceData,
-) => {
-  if (mode === "sentence") return "/review/sentences";
-  if (mode === "reading") {
-    const item = data.reading.items[0];
-    return data.reading.dueCount > 0 && item
-      ? buildReadingReviewHref(item)
-      : buildReviewWorkspaceTabHref("reading");
-  }
-  if (data.podcast.dueCount > 0) return "/review/podcast-clips?queue=due";
-  if (data.podcast.newCount > 0) return "/review/podcast-clips?queue=new";
-  return buildReviewWorkspaceTabHref("podcast");
-};

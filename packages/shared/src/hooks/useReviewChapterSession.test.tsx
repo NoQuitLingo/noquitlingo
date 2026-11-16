@@ -24,17 +24,21 @@ let queries: ReturnType<typeof createClientReadQueryClient>;
 let session: ReturnType<typeof useReviewChapterSession>;
 let checkpoint: ReturnType<typeof useReviewBrowseCheckpoint>;
 let failNext: boolean;
+let availableEntries: ReviewWorkspaceEntry[];
+const targetId = (id: number) =>
+  `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 const entry = (id: number): ReviewWorkspaceEntry => ({
   id: `entry:${id}`,
   kind: "sentence",
+  material_status: "canonical",
   text: `Sentence ${id}.`,
   context: `Sentence ${id}.`,
   sentence_index: id,
   revision: "version",
   task: {
-    key: `sentence:${id}`,
-    kind: "sentence",
-    item_id: id,
+    key: `reading_target:${targetId(id)}`,
+    kind: "reading_target",
+    item_id: targetId(id),
     source_id: "book:1",
     unit_id: "epub:book:0",
     eligible: true,
@@ -49,14 +53,14 @@ const request = vi.fn(async (path: string) => {
     failNext = false;
     throw new Error("offline");
   }
-  const items = [entry(1), entry(2)];
+  const items = availableEntries;
   return Response.json({
     items: taskRead ? items.map((row) => row.task) : items,
-    total_count: 2,
-    entry_count: 2,
-    eligible_task_count: 2,
+    total_count: items.length,
+    entry_count: items.length,
+    eligible_task_count: items.length,
     next_cursor: null,
-    version: "one",
+    version: String(items.length),
     complete: true,
   });
 });
@@ -89,6 +93,7 @@ beforeEach(async () => {
   local = await createHookLocalDataFixture(cache);
   queries = createClientReadQueryClient(cache);
   failNext = false;
+  availableEntries = [entry(1), entry(2)];
   request.mockClear();
   await act(async () => {
     renderer = create(
@@ -108,51 +113,65 @@ afterEach(async () => {
 });
 
 it("holds the accepted task through an advance failure and retries without leaving controls busy", async () => {
-  expect(session.data.current?.task.item_id).toBe(1);
+  expect(session.data.current?.task.item_id).toBe(targetId(1));
+  request.mockClear();
+  await act(async () => session.actions.advance());
+  await flush();
+  expect(session.data.current?.task.item_id).toBe(targetId(2));
+  expect(request).not.toHaveBeenCalled();
   await act(async () => {
     await (
       await local.runtime.context()
     ).commit({
       origin: "local",
       upserts: [
-        projectedRecord("review-items", `sentence:${localInputDigest("1")}`, {
-          action: "remembered",
-          head: "unconfirmed",
-          data: { item: { due_at: "2026-01-01T00:00:00Z" } },
-        }),
+        projectedRecord(
+          "review-items",
+          `reading-target:${localInputDigest(targetId(2))}`,
+          {
+            completed: true,
+            head: "10000000-0000-4000-8000-000000000002",
+            data: { cycle: 0 },
+          },
+        ),
       ],
     });
   });
   await flush();
-  expect(session.data.current?.task.item_id).toBe(1);
+  expect(session.data.current?.task.item_id).toBe(targetId(2));
   failNext = true;
   await act(async () => {
     await expect(session.actions.advance()).rejects.toBeDefined();
   });
   expect(session.data.advancing).toBe(false);
-  expect(session.data.current?.task.item_id).toBe(1);
-  await act(async () => {
-    await session.actions.advance();
-  });
+  expect(session.data.current?.task.item_id).toBe(targetId(2));
+  availableEntries = [entry(1), entry(2), entry(3)];
+  await act(async () => session.actions.advance());
   await flush();
   expect(session.data.advancing).toBe(false);
-  expect(session.data.current?.task.item_id).toBe(2);
-  expect(session.data.completedKeys).toEqual(new Set(["sentence:1"]));
+  expect(session.data.current?.task.item_id).toBe(targetId(3));
+  expect(session.data.completedKeys).toEqual(
+    new Set([`reading_target:${targetId(1)}`, `reading_target:${targetId(2)}`]),
+  );
 });
 
 it("advances offline using the entry window already retained by the chapter", async () => {
-  expect(session.data.current?.task.item_id).toBe(1);
+  expect(session.data.current?.task.item_id).toBe(targetId(1));
   local.runtime.setAvailable(false);
   request.mockClear();
   await act(async () => {
     await session.actions.advance();
   });
   await flush();
-  expect(session.data.current?.task.item_id).toBe(2);
+  expect(session.data.current?.task.item_id).toBe(targetId(2));
   expect(request).not.toHaveBeenCalled();
 });
 
 it("retires a pending advance after manually selecting A to B to A", async () => {
+  await act(async () => session.actions.select(entry(2)));
+  await act(async () => session.actions.advance());
+  await flush();
+  expect(session.data.current?.task.item_id).toBe(targetId(1));
   let release!: (response: Response) => void;
   request.mockImplementationOnce(
     () =>
@@ -185,7 +204,7 @@ it("retires a pending advance after manually selecting A to B to A", async () =>
     );
     expect(await outcome).toMatchObject({ code: "retired" });
   });
-  expect(session.data.current?.task.item_id).toBe(1);
+  expect(session.data.current?.task.item_id).toBe(targetId(1));
   expect(session.data.advancing).toBe(false);
 });
 

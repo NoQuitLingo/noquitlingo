@@ -3,29 +3,13 @@ import type {
   ReviewWorkspaceScope,
   ReviewWorkspaceTask,
   ReviewWorkspaceEntry,
-  ReadingReviewTarget,
 } from "@lumoralingo/api";
 
 export function filterReviewChapterEntries(
   entries: readonly ReviewWorkspaceEntry[],
   currentTask: ReviewWorkspaceTask,
-  articleTargets?: readonly ReadingReviewTarget[],
 ): ReviewWorkspaceEntry[] {
-  const targets =
-    articleTargets &&
-    new Set(
-      articleTargets.map((target) =>
-        JSON.stringify([target.sentence_index, target.normalized_query]),
-      ),
-    );
-  return entries.filter(
-    (entry) =>
-      entry.task.unit_id === currentTask.unit_id &&
-      (entry.task.key !== currentTask.key ||
-        currentTask.kind !== "reading" ||
-        !targets ||
-        targets.has(JSON.stringify([entry.sentence_index, entry.text]))),
-  );
+  return entries.filter((entry) => entry.task.unit_id === currentTask.unit_id);
 }
 
 export interface ReviewBrowseLocation {
@@ -157,7 +141,12 @@ export function parseReviewChapterLocation(params: Params) {
     entryId: entryId.slice(0, 513) || undefined,
     invalid:
       Boolean(!value(params, "source_id") && !value(params, "id")) ||
-      Boolean(taskKey && !/^(sentence|reading):\d+$/.test(taskKey)) ||
+      Boolean(
+        taskKey &&
+        !/^reading_target:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+          taskKey,
+        ),
+      ) ||
       entryId.length > 512,
     returnTo:
       /^\/review(?:\?|$)/.test(returnTo) && returnTo.length <= 1600

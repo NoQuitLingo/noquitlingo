@@ -195,7 +195,10 @@ export function ReviewSourceCard({
 }) {
   const { t } = useI18n();
   const [tooltip, setTooltip] = useState<DOMRect | null>(null);
-  const label = source?.title ?? t("learning:reviewWorkspace.allSources");
+  const label =
+    source?.material_status === "unresolved"
+      ? t("learning:reviewWorkspace.unresolvedTitle")
+      : (source?.title ?? t("learning:reviewWorkspace.allSources"));
   return (
     <>
       <button
@@ -277,6 +280,7 @@ export function ReviewSourceCard({
 }
 export function ReviewUnitCard({
   unit,
+  sourceMaterialStatus,
   scope,
   density,
   expanded,
@@ -285,6 +289,7 @@ export function ReviewUnitCard({
   onSource,
 }: {
   unit: ReviewWorkspaceUnit;
+  sourceMaterialStatus?: ReviewWorkspaceSource["material_status"];
   scope: ReviewWorkspaceScope;
   density: ReviewBrowseLocation["density"];
   expanded: boolean;
@@ -293,6 +298,15 @@ export function ReviewUnitCard({
   onSource: () => void;
 }) {
   const { t } = useI18n();
+  const unresolved = unit.material_status === "unresolved";
+  // The paginated directory may not have loaded the neutral Source yet.
+  const unresolvedSource =
+    sourceMaterialStatus === "unresolved" ||
+    (sourceMaterialStatus === undefined &&
+      unit.source_id === "historical:reading");
+  const title = unresolved
+    ? t("learning:reviewWorkspace.unresolvedTitle")
+    : unit.title;
   const entries = useReviewBrowseReadModel({
     cache: getWebClientCache(),
     view: "entries",
@@ -317,25 +331,33 @@ export function ReviewUnitCard({
             onClick={onSource}
             className="mb-1 max-w-full truncate text-start text-xs text-text-muted hover:text-action-primary-bg"
           >
-            {unit.source_title}
+            {unresolvedSource
+              ? t("learning:reviewWorkspace.unresolvedTitle")
+              : unit.source_title}
           </button>
           <button
             data-review-open={unit.id}
-            onClick={() => onOpen()}
+            onClick={unresolved ? onExpand : () => onOpen()}
+            aria-expanded={unresolved ? expanded : undefined}
             className="block text-start text-base font-semibold leading-6 text-text-primary hover:text-action-primary-bg"
           >
-            {unit.title}
+            {title}
           </button>
           <p className="mt-1 text-xs text-text-muted">
             {t("learning:reviewWorkspace.entries", { count: unit.entry_count })}
           </p>
+          {unresolved ? (
+            <p className="mt-2 text-sm leading-6 text-text-secondary">
+              {t("learning:reviewWorkspace.unresolvedMessage")}
+            </p>
+          ) : null}
         </div>
         <button
           type="button"
           aria-expanded={expanded}
           onClick={onExpand}
           aria-label={t("learning:reviewWorkspace.agendaForChapter", {
-            title: unit.title,
+            title,
           })}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-surface-raised"
         >
@@ -348,7 +370,7 @@ export function ReviewUnitCard({
       </div>
       {density === "context" && !expanded && unit.preview ? (
         <button
-          onClick={() => onOpen()}
+          onClick={unresolved ? onExpand : () => onOpen()}
           className="block w-full px-4 pb-4 text-start"
         >
           <p
@@ -361,26 +383,32 @@ export function ReviewUnitCard({
       ) : null}
       {expanded ? (
         <div className="border-t border-border-subtle px-4 py-2">
-          {entries.data.items.map((entry) => (
-            <button
-              key={entry.id}
-              data-review-open={entry.id}
-              onClick={() => onOpen(entry)}
-              className="block w-full border-b border-border-subtle py-3 text-start last:border-0 hover:text-action-primary-bg"
-            >
-              <span dir="auto" className="font-medium">
-                {entry.text}
-              </span>
-              {density === "context" && entry.context !== entry.text ? (
-                <p
-                  dir="auto"
-                  className="mt-1 line-clamp-2 font-serif text-sm leading-6 text-text-secondary"
-                >
-                  {entry.context}
-                </p>
-              ) : null}
-            </button>
-          ))}
+          {entries.data.items.map((entry) => {
+            const evidenceOnly =
+              unresolved || entry.material_status === "unresolved";
+            const Row = evidenceOnly ? "div" : "button";
+            return (
+              <Row
+                key={entry.id}
+                data-review-open={evidenceOnly ? undefined : entry.id}
+                onClick={evidenceOnly ? undefined : () => onOpen(entry)}
+                className={`block w-full border-b border-border-subtle py-3 text-start last:border-0 ${evidenceOnly ? "" : "hover:text-action-primary-bg"}`}
+              >
+                <span dir="auto" className="font-medium">
+                  {entry.text}
+                </span>
+                {(evidenceOnly || density === "context") &&
+                entry.context !== entry.text ? (
+                  <p
+                    dir="auto"
+                    className={`mt-1 font-serif text-sm leading-6 text-text-secondary ${evidenceOnly ? "" : "line-clamp-2"}`}
+                  >
+                    {entry.context}
+                  </p>
+                ) : null}
+              </Row>
+            );
+          })}
           {entries.data.error ? (
             <button
               onClick={() => void entries.actions.refresh()}

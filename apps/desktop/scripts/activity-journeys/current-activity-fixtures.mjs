@@ -31,12 +31,6 @@ export const currentActivityFixture = Object.freeze({
     },
   },
   review: {
-    itemId: 7101,
-    transitionId: 8101,
-    sentence: "The learner noticed a subtle phrase in the paragraph.",
-    highlight: "subtle",
-    readingItemId: 7201,
-    readingSessionId: 8201,
     podcastItemId: 7301,
     podcastSessionId: 8301,
   },
@@ -177,7 +171,9 @@ function fixtureReadingBundle() {
     ],
     highlights: [],
     study_highlights: [],
-    unclear_sentences: [{ sentence_index: 0, unclear_choice: "meaning" }],
+    unclear_sentences: [
+      { sentence_index: 0, max_simplify_stage: 0, unclear_choice: "meaning" },
+    ],
   };
 }
 
@@ -277,63 +273,6 @@ function fixtureOcr(sourceId) {
         },
       ],
     },
-  };
-}
-
-function fixtureReviewQueue() {
-  const fixture = currentActivityFixture;
-  return {
-    items: [
-      {
-        id: fixture.review.itemId,
-        source_id: fixture.reading.sourceId,
-        source_type: "epub",
-        sentence_index: 0,
-        sentence_text: fixture.review.sentence,
-        source_title: fixture.reading.title,
-        chapter_title: "Fixture chapter",
-        highlighted_items: [fixture.review.highlight],
-        difficulty_type: "vocabulary",
-        due_at: FIXED_AT,
-        enrolled_at: FIXED_AT,
-        is_first_review: true,
-      },
-      {
-        id: fixture.review.itemId + 1,
-        source_id: fixture.reading.sourceId,
-        source_type: "epub",
-        sentence_index: 1,
-        sentence_text: fixture.reading.sentences[1],
-        source_title: fixture.reading.title,
-        chapter_title: "Fixture chapter",
-        highlighted_items: [],
-        difficulty_type: "meaning",
-        due_at: FIXED_AT,
-        enrolled_at: FIXED_AT,
-        is_first_review: true,
-      },
-    ],
-    count: 2,
-  };
-}
-
-function fixtureReviewTransition(body, correction = false) {
-  const action = String(requestBody(body).action || "remembered");
-  const rating =
-    action === "forgot" ? "Again" : action === "easy" ? "Easy" : "Good";
-  return {
-    item_id: Number(
-      requestBody(body).item_id || currentActivityFixture.review.itemId,
-    ),
-    transition_id: Number(
-      requestBody(body).transition_id ||
-        currentActivityFixture.review.transitionId,
-    ),
-    action,
-    rating,
-    answered_at: FIXED_AT,
-    next_due_at: "2026-08-27T00:00:00.000Z",
-    corrected_at: correction ? "2026-08-26T00:00:05.000Z" : null,
   };
 }
 
@@ -798,7 +737,10 @@ function readingResponse(method, url, body, state) {
     case "/api/vocabulary/log":
       return json({ id: 9101 });
     case "/api/review/create":
-      return json({ id: 9102, due_at: FIXED_AT });
+      return json({
+        id: "87c5cae6-54f4-4231-9165-6bcde1e47d92",
+        due_at: "2026-08-27T00:00:00.000Z",
+      });
     case "/api/vocabulary/mastery":
       return json({
         canonical_text: String(
@@ -914,10 +856,17 @@ function readingResponse(method, url, body, state) {
   return null;
 }
 
-function reviewResponse(method, url, body) {
+function reviewResponse(method, url, body, state) {
   const fixture = currentActivityFixture;
+  const podcastReview = state
+    ? (state.podcastReview ??= {
+        basis: `sha256:${PROGRESS_VERSION}`,
+        progress: null,
+        completed: false,
+      })
+    : { basis: `sha256:${PROGRESS_VERSION}`, progress: null, completed: false };
   const preparation =
-    /^\/api\/learning\/local\/prepare\/(study|sentence|reading|podcast)\/([^/]+)$/.exec(
+    /^\/api\/learning\/local\/prepare\/(study|podcast)\/([^/]+)$/.exec(
       url.pathname,
     );
   if (preparation) {
@@ -946,40 +895,38 @@ function reviewResponse(method, url, body) {
           clear_count: 0,
         },
       };
-    } else if (domain === "sentence") {
-      const item = fixtureReviewQueue().items.find(
-        (item) => String(item.id) === target,
-      );
-      if (item) data = { eligible: true, item };
-    } else if (
-      domain === "reading" &&
-      target === String(fixture.review.readingItemId)
-    ) {
-      data = {
-        eligible: true,
-        item: {
-          id: fixture.review.readingItemId,
-          source_type: "epub",
-          unit_source_id: fixture.reading.sourceId,
-        },
-        progress: { sentence_index: 0 },
-        signals: [],
-        review_targets: [],
-        highlight_sentence_indexes: [0],
-      };
     } else if (
       domain === "podcast" &&
       target === String(fixture.review.podcastItemId)
     ) {
       data = {
-        eligible: true,
+        eligible: !podcastReview.completed,
         item: {
           id: fixture.review.podcastItemId,
           content_scope_id: fixture.podcast.episodeId,
           title: fixture.podcast.title,
         },
-        signals: [],
-        progress_state: null,
+        signals: [
+          {
+            id: 1,
+            signal_key: "podcast:42:0",
+            sentence_text: "Context audio opens with a useful sentence.",
+            sentence_index: 0,
+            review_fail_count: 0,
+            start_time_seconds: 0,
+            end_time_seconds: 4,
+          },
+          {
+            id: 2,
+            signal_key: "podcast:42:1",
+            sentence_text: "The transcript keeps nearby material available.",
+            sentence_index: 1,
+            review_fail_count: 0,
+            start_time_seconds: 4,
+            end_time_seconds: 8,
+          },
+        ],
+        progress_state: podcastReview.progress,
       };
     }
     return data
@@ -987,7 +934,10 @@ function reviewResponse(method, url, body) {
           protocol_version: 1,
           domain,
           target,
-          basis: `sha256:${PROGRESS_VERSION}`,
+          basis:
+            domain === "podcast"
+              ? podcastReview.basis
+              : `sha256:${PROGRESS_VERSION}`,
           content_revision: READING_REVISION,
           data,
         })
@@ -997,6 +947,38 @@ function reviewResponse(method, url, body) {
     case "/api/learning/local/evidence": {
       const value = requestBody(body);
       const lookup = value.command?.value;
+      if (
+        method === "POST" &&
+        value.protocol_version === 1 &&
+        value.domain === "podcast" &&
+        value.target === String(fixture.review.podcastItemId) &&
+        value.content_revision === READING_REVISION &&
+        typeof value.operation_id === "string" &&
+        [
+          "podcast.start",
+          "podcast.progress",
+          "podcast.complete",
+          "podcast.abandon",
+        ].includes(value.command?.type)
+      ) {
+        podcastReview.basis = `sha256:${createHash("sha256").update(value.operation_id).digest("hex")}`;
+        if (value.command.type === "podcast.progress")
+          podcastReview.progress = value.command.value;
+        if (
+          ["podcast.complete", "podcast.abandon"].includes(value.command.type)
+        )
+          podcastReview.completed = true;
+        return json({
+          protocol_version: 1,
+          operation_id: value.operation_id,
+          domain: value.domain,
+          target: value.target,
+          content_revision: value.content_revision,
+          command_type: value.command.type,
+          basis: podcastReview.basis,
+          result: {},
+        });
+      }
       if (
         method !== "POST" ||
         value.protocol_version !== 1 ||
@@ -1024,29 +1006,22 @@ function reviewResponse(method, url, body) {
         result: {},
       });
     }
-    case "/api/review/queue":
-    case "/api/review/random":
-      return json(fixtureReviewQueue());
-    case "/api/review/stats":
-      return json({ total_items: 2, due_items: 2, total_reviews: 0 });
-    case "/api/review/complete":
-      return json(fixtureReviewTransition(body, false));
-    case "/api/review/correct":
-      return json(fixtureReviewTransition(body, true));
-    case "/api/reading-review/queue":
+    case "/api/review-workspace/sources":
+    case "/api/review-workspace/units":
+      if (
+        method !== "GET" ||
+        !["reading", "podcast"].includes(url.searchParams.get("category"))
+      )
+        return null;
       return json({
-        due_count: 1,
-        total_count: 1,
-        items: [
-          {
-            id: fixture.review.readingItemId,
-            unit_source_id: fixture.reading.sourceId,
-            title: fixture.reading.title,
-            subtitle: "Fixture chapter",
-            due_at: FIXED_AT,
-            metadata: { source_title: fixture.reading.title },
-          },
-        ],
+        items: [],
+        total_count: 0,
+        entry_count: 0,
+        eligible_task_count: 0,
+        next_cursor: null,
+        version: `fixture-empty-${url.searchParams.get("category")}`,
+        complete: true,
+        initials: {},
       });
     case "/api/content-review/queue":
     case "/api/content-review/podcast/queue":
@@ -1072,42 +1047,6 @@ function reviewResponse(method, url, body) {
       break;
   }
 
-  if (url.pathname.startsWith("/api/review/context/")) {
-    return json({
-      previous_sentence: "A previous fixture sentence.",
-      target_sentence: fixture.review.sentence,
-      next_sentence: fixture.reading.sentences[1],
-      source_title: fixture.reading.title,
-      chapter_title: "Fixture chapter",
-    });
-  }
-  if (
-    url.pathname ===
-    `/api/reading-review/items/${fixture.review.readingItemId}/sessions`
-  ) {
-    return json({
-      session_id: fixture.review.readingSessionId,
-      item: {
-        id: fixture.review.readingItemId,
-        source_type: "epub",
-        unit_source_id: fixture.reading.sourceId,
-      },
-      signals: [],
-      review_targets: [],
-      highlight_sentence_indexes: [0],
-      progress: { sentence_index: 0 },
-    });
-  }
-  if (
-    url.pathname.startsWith(
-      `/api/reading-review/sessions/${fixture.review.readingSessionId}`,
-    )
-  ) {
-    return json({
-      accepted: true,
-      completed: url.pathname.endsWith("/complete"),
-    });
-  }
   if (
     url.pathname === `/api/content-review/items/${fixture.review.podcastItemId}`
   ) {
@@ -1535,7 +1474,7 @@ export function resolveCurrentActivityFixtureResponse({
   return (
     commonResponse(normalizedMethod, parsedUrl, body) ||
     readingResponse(normalizedMethod, parsedUrl, body, state) ||
-    reviewResponse(normalizedMethod, parsedUrl, body) ||
+    reviewResponse(normalizedMethod, parsedUrl, body, state) ||
     mediaResponse(normalizedMethod, parsedUrl, body) ||
     visualResponse(normalizedMethod, parsedUrl, body) ||
     voiceResponse(normalizedMethod, parsedUrl, body) ||

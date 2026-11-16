@@ -627,9 +627,11 @@ describe("createStoreBackedExplanationStreamer", () => {
         onDone,
         onError: vi.fn(),
         onImagePrompt: vi.fn(),
+        responseId: "generation-1",
       },
     );
 
+    expect(store.getResponseId()).toBe("generation-1");
     expect(snapshots).toEqual(["One ", "One two"]);
     expect(onChunk).toHaveBeenCalledTimes(1);
     expect(onChunk).toHaveBeenCalledWith("One two");

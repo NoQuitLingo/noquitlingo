@@ -1,3 +1,4 @@
+import { isReadingTargetId } from "@lumoralingo/api";
 import type { LocalReadContext } from "../contracts";
 import { projectedRecord, readRecord, readRecords } from "../records";
 
@@ -74,12 +75,14 @@ export async function reviewCountCandidates(
         key = `podcast_clip:${record.id.slice(12)}`;
       else if (row.snapshot && typeof row.snapshot === "object") {
         const snapshot = row.snapshot as { domain?: string; target?: string };
-        if (["sentence", "reading"].includes(snapshot.domain ?? ""))
-          key = `${snapshot.domain}:${snapshot.target}`;
+        if (snapshot.domain === "reading-target")
+          key = `reading_target:${snapshot.target}`;
       }
       if (
         key &&
-        /^(sentence|reading|podcast_clip):[1-9]\d*$/.test(key) &&
+        (/^podcast_clip:[1-9]\d*$/.test(key) ||
+          (key.startsWith("reading_target:") &&
+            isReadingTargetId(key.slice(15)))) &&
         (category === "podcast") === key.startsWith("podcast_clip:")
       )
         keys.add(key);

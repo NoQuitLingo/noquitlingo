@@ -45,7 +45,7 @@ finish() {
       if [[ "$LAST_BACKUP_RESTORABLE" == true ]]; then
         printf "Recover: lumora restore %q --yes\n" "$LAST_BACKUP" >&2
       else
-        echo "This forensic SQL archive requires manual inspection; recover with the verified complete input." >&2
+        echo "This forensic SQL archive requires manual inspection; retry the original verified input with its original restore mode." >&2
       fi
     fi
   fi
@@ -87,16 +87,25 @@ Usage: lumora <command> [options]
 Commands:
   version
   install <release-manifest.json> --env-file <path> [--image-archive <tar[.gz]>]
-  update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance] [--yes]
+  update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance [--defer-start]] [--yes]
   resume
   rollback [--dry-run] [--yes]
   backup [--scheduled]
   pgbackrest configure|enable|backup|status|check|restore [options]
-  restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only] [--yes]
+  restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]
   status [--json]
   cleanup
   reload-tls
   compose <docker-compose-arguments...>
+
+--keep-maintenance holds ingress but still starts services, checks internal health
+and performs normal Release/image cleanup. --defer-start requires --keep-maintenance;
+it leaves managed writers stopped after selection/migrations and skips startup,
+all health checks and Release/image cleanup. Verify data, then run lumora resume.
+
+--retain-content is v2 SQL/Clip-only, same-host recovery. It attests that original
+local content, S3 objects and storage configuration remain available and unchanged.
+It does not verify retained bytes and is not independent/offline recovery.
 EOF
 }
 
@@ -700,7 +709,7 @@ require_backup_enable_complete() {
 start_application_services() {
   local release=$1
   require_backup_enable_complete
-  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete; restore a verified complete backup before starting App."
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete; retry lumora restore with the verified input and its original restore mode before starting App."
   prepare_database_access "$release" || return $?
   # Retire any container scheduler left by an older runtime.
   compose_for "$release" stop backup-cron >/dev/null || return $?
@@ -825,7 +834,7 @@ create_forensic_backup() {
     f)
       LAST_BACKUP=
       LAST_BACKUP_RESTORABLE=false
-      warn "Canonical database is absent; no forensic SQL was available. Retrying the verified complete input."
+      warn "Canonical database is absent; no forensic SQL was available. Retrying the verified restore input."
       return 0
       ;;
     t) ;;
@@ -1009,7 +1018,7 @@ cmd_install() {
 }
 
 cmd_update() {
-  local manifest='' image_archive='' auto_yes=false keep_maintenance=false
+  local manifest='' image_archive='' auto_yes=false keep_maintenance=false defer_start=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --image-archive)
@@ -1019,6 +1028,7 @@ cmd_update() {
         ;;
       --yes) auto_yes=true ;;
       --keep-maintenance) keep_maintenance=true ;;
+      --defer-start) defer_start=true ;;
       -*) fail "Unknown update option: $1" ;;
       *)
         [[ -z "$manifest" ]] || fail "update accepts one Release manifest."
@@ -1028,7 +1038,9 @@ cmd_update() {
     shift
   done
   [[ -n "$manifest" ]] || fail \
-    "Usage: lumora update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance] [--yes]"
+    "Usage: lumora update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance [--defer-start]] [--yes]"
+  [[ "$defer_start" != true || "$keep_maintenance" == true ]] || fail \
+    "--defer-start requires --keep-maintenance."
   prepare_common_tools
   ensure_runtime_postgres_identity
   local source
@@ -1071,6 +1083,9 @@ cmd_update() {
     enable_maintenance
   fi
   if [[ "$source_revision" == "$target_revision" ]]; then
+    if [[ "$defer_start" == true ]]; then
+      stop_writers "$source"
+    fi
     select_target_release "$target"
   else
     echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
@@ -1080,6 +1095,13 @@ cmd_update() {
     select_target_release "$target"
     run_migrations "$target" upgrade "$target_revision" \
       || fail "Alembic upgrade failed. Safety backup: $LAST_BACKUP"
+  fi
+  if [[ "$defer_start" == true ]]; then
+    echo "Staged LumoraLingo $target_version; application startup is deferred."
+    echo "Maintenance remains enabled; managed writers remain stopped."
+    echo "Health checks and Release/image cleanup were not run."
+    echo "After authorized offline work and independent data verification, run: lumora resume"
+    return 0
   fi
   start_application_services "$target"
   if [[ "$keep_maintenance" == true ]]; then
@@ -1284,7 +1306,7 @@ restore_podcast_clip_assets() {
 }
 
 cmd_restore() {
-  local backup='' release_manifest='' image_archive='' auto_yes=false database_only=false
+  local backup='' release_manifest='' image_archive='' auto_yes=false database_only=false retain_content=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --release)
@@ -1299,6 +1321,7 @@ cmd_restore() {
         ;;
       --yes) auto_yes=true ;;
       --database-only) database_only=true ;;
+      --retain-content) retain_content=true ;;
       -*) fail "Unknown restore option: $1" ;;
       *)
         [[ -z "$backup" ]] || fail "restore accepts one backup."
@@ -1308,7 +1331,11 @@ cmd_restore() {
     shift
   done
   [[ -n "$backup" ]] || fail \
-    "Usage: lumora restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only] [--yes]"
+    "Usage: lumora restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]"
+  [[ "$database_only" != true || "$retain_content" != true ]] || fail "--retain-content and --database-only are mutually exclusive."
+  if [[ "$retain_content" == true && -f "$LOCAL_RECOVERY" ]]; then
+    fail "--retain-content is unavailable after local recovery; it cannot undo local content rebinding. Do not remove recovery markers."
+  fi
   prepare_common_tools
   ensure_runtime_postgres_identity
   backup=$(absolute_path "$backup")
@@ -1329,13 +1356,16 @@ cmd_restore() {
   fi
   ensure_release_images "$backup_identity"
   backup_manifest_version=$(backup_field "$source" "$backup" manifest_version)
+  if [[ "$retain_content" == true && "$backup_manifest_version" != 2 ]]; then
+    fail "--retain-content requires a v2 SQL/Clip backup; v1 and complete v3 inputs are not supported in this mode."
+  fi
   target_version=$(backup_field "$source" "$backup" release_version)
   target_revision=$(backup_field "$source" "$backup" alembic_revision)
   backup_major=$(backup_field "$source" "$backup" postgres_major)
   if [[ "$backup_manifest_version" == 3 ]]; then
     metadata_validate_backup "$source" "$backup" || fail "Complete content verification failed before restore."
-  elif [[ "$database_only" != true ]]; then
-    fail "SQL/Clip-only backups require --database-only; application startup will remain blocked."
+  elif [[ "$database_only" != true && "$retain_content" != true ]]; then
+    fail "SQL/Clip-only backups require --database-only, or --retain-content for v2 same-host recovery; application startup otherwise remains blocked."
   fi
   if [[ "$backup_manifest_version" == 2 ]]; then
     clip_archive_filename=$(backup_field "$source" "$backup" clip_archive_filename)
@@ -1357,12 +1387,21 @@ cmd_restore() {
   [[ "$(bootstrap_value "$target" ALEMBIC_REVISION)" == "$target_revision" ]] || fail "Backup revision does not match target Release."
   metadata_validate_user_env "$target" "$USER_ENV"
   compose_for "$target" config --quiet
+  if [[ "$retain_content" == true ]]; then
+    verify_recovery_mounts "$target" || return $?
+  fi
   local active_major
   active_major=$(observed_postgres_version "$source")
   active_major=${active_major%%.*}
   [[ "$active_major" == "$backup_major" ]] || fail "Cross-major restore is not supported."
   echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
-  confirm_operation "$auto_yes" "Restore $backup and select $target_version?"
+  if [[ "$retain_content" == true ]]; then
+    warn "--retain-content attests that original same-host local content, S3 objects and storage configuration remain available and unchanged, including when using --yes."
+    warn "Recovery depends on that retained storage and access; retained local/S3 bytes are not verified or restored. This is not independent/offline recovery."
+    confirm_operation "$auto_yes" "Restore $backup and select $target_version, relying on original unchanged same-host local/S3 content and configuration (not independent/offline recovery)?"
+  else
+    confirm_operation "$auto_yes" "Restore $backup and select $target_version?"
+  fi
 
   enable_maintenance
   stop_writers "$source"
@@ -1374,7 +1413,10 @@ cmd_restore() {
   local safety_backup=${LAST_BACKUP:-unavailable}
   echo "Safety backup: $safety_backup"
   [[ "$LAST_BACKUP_RESTORABLE" == true ]] || warn "Retrying incomplete recovery; forensic SQL is partial or unavailable."
-  touch "$RECOVERY_INCOMPLETE" "$LOCAL_RECOVERY"
+  touch "$RECOVERY_INCOMPLETE"
+  if [[ "$retain_content" != true ]]; then
+    touch "$LOCAL_RECOVERY"
+  fi
   if [[ "$(readlink -f -- "$source")" != "$(readlink -f -- "$target")" ]]; then
     select_target_release "$target"
   fi
@@ -1388,13 +1430,21 @@ cmd_restore() {
     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null \
     || fail "Database restore failed. Safety backup: $safety_backup"
   [[ "$(observed_revision "$target")" == "$target_revision" ]] || fail "Restored Alembic revision is incorrect. Safety backup: $safety_backup"
-  if [[ "$backup_manifest_version" == 3 && "$database_only" == false ]]; then
+  if [[ "$backup_manifest_version" == 2 ]]; then
+    restore_podcast_clip_assets "$backup" "$clip_archive_filename" "$safety_backup"
+  fi
+  if [[ "$database_only" == false ]]; then
     prepare_database_access "$target" || fail "Restored database provisioning failed."
     verify_database_quiescent "$target"
-    compose_for "$target" run --rm --no-deps \
-      -v "$(dirname "$backup"):/backup:ro" content-restore restore \
-      --backup "/backup/$(basename "$backup")" --content-root /var/lib/lumoralingo/content \
-      || fail "Complete content restore failed. Safety backup: $safety_backup"
+    if [[ "$retain_content" == true ]]; then
+      verify_writers_stopped "$target"
+      verify_recovery_mounts "$target" || return $?
+    else
+      compose_for "$target" run --rm --no-deps \
+        -v "$(dirname "$backup"):/backup:ro" content-restore restore \
+        --backup "/backup/$(basename "$backup")" --content-root /var/lib/lumoralingo/content \
+        || fail "Complete content restore failed. Safety backup: $safety_backup"
+    fi
     verify_database_quiescent "$target"
     rm -f -- "$RECOVERY_INCOMPLETE"
     start_application_services "$target"
@@ -1403,9 +1453,6 @@ cmd_restore() {
     echo "Restored $backup and selected $target_version; maintenance remains enabled."
     echo "Verify authenticated learning/content/audio flows, then run lumora resume."
   else
-    if [[ "$backup_manifest_version" == 2 ]]; then
-      restore_podcast_clip_assets "$backup" "$clip_archive_filename" "$safety_backup"
-    fi
     echo "Imported database-only recovery; maintenance and the incomplete marker remain enabled."
   fi
 }

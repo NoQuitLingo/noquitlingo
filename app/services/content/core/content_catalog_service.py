@@ -25,11 +25,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ContentProgress,
-    SentenceReviewItem,
+    ReadingReviewTarget,
+    ReviewSchedule,
+    UserMasteredLexicalItem,
     SentenceLearningRecord,
-)
-from app.services.learning.review_projection_service import (
-    project_review_items_for_user,
 )
 from app.services.learning.progress_activity import progress_activity_at
 from app.services.learning.sentence_study_projection import (
@@ -291,23 +290,30 @@ async def get_article_status(
             row.source_id: row for row in progress_rows_result.fetchall()
         }
 
-        review_items_result = await db.execute(
-            select(SentenceReviewItem)
-            .where(SentenceReviewItem.user_id == user_id)
-            .where(SentenceReviewItem.source_id.in_(source_ids))
-        )
-        projected_review_items = await project_review_items_for_user(
-            db,
-            user_id,
-            review_items_result.scalars().all(),
-        )
-        review_stats: dict[str, int] = {}
-        for review_item, projection in projected_review_items:
-            if not projection.queue_eligible:
-                continue
-            review_stats[review_item.source_id] = (
-                review_stats.get(review_item.source_id, 0) + 1
+        mastered_target = (
+            select(UserMasteredLexicalItem.id)
+            .where(
+                UserMasteredLexicalItem.user_id == user_id,
+                UserMasteredLexicalItem.item_type == ReadingReviewTarget.kind,
+                UserMasteredLexicalItem.canonical_text
+                == ReadingReviewTarget.lexical_key,
             )
+            .correlate(ReadingReviewTarget)
+            .exists()
+        )
+        review_counts = await db.execute(
+            select(ReadingReviewTarget.source_id, func.count())
+            .join(ReviewSchedule, ReviewSchedule.id == ReadingReviewTarget.schedule_id)
+            .where(
+                ReadingReviewTarget.user_id == user_id,
+                ReadingReviewTarget.material_status == "canonical",
+                ReadingReviewTarget.source_id.in_(source_ids),
+                ReviewSchedule.status == "active",
+                ~mastered_target,
+            )
+            .group_by(ReadingReviewTarget.source_id)
+        )
+        review_stats = dict(review_counts.all())
 
         articles = []
         for article in valid_articles:

@@ -422,6 +422,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "歷史學習紀錄",
+    "unresolvedMessage": "這筆歷史學習紀錄已保留，但無法在正式來源中定位其原始上下文，因此無法複習。",
     "complete": "完成",
     "reading": "閱讀",
     "podcast": "Podcast",

@@ -20,18 +20,6 @@ const podcastEpisodeId = "9319";
 const podcastTitle = "Desktop Full Player Analytics";
 const publisherAudioUrl = "https://media.example.test/desktop-podcast.mp3";
 const contentRevision = "a".repeat(64);
-const reviewItem = {
-  id: 8101,
-  source_id: "manual:desktop-review",
-  sentence_index: 0,
-  sentence_text: "Desktop Review active time is tracked.",
-  highlighted_items: ["tracked"],
-  difficulty_type: "word",
-  due_at: "2026-08-23T00:00:00.000Z",
-  enrolled_at: "2026-08-22T00:00:00.000Z",
-  is_first_review: false,
-};
-
 const podcastSegments = [
   {
     type: "audio_segment",
@@ -188,13 +176,26 @@ async function handleApiRoute(req, res, url, state) {
       });
       return true;
     }
-    if (
-      [
-        "/api/reading-review/queue",
-        "/api/content-review/podcast/queue",
-      ].includes(url.pathname)
-    ) {
+    if (url.pathname === "/api/content-review/podcast/queue") {
       sendJson(res, { items: [], due_count: 0, total_count: 0 });
+      return true;
+    }
+    if (
+      ["/api/review-workspace/sources", "/api/review-workspace/units"].includes(
+        url.pathname,
+      )
+    ) {
+      assert(["reading", "podcast"].includes(url.searchParams.get("category")));
+      sendJson(res, {
+        items: [],
+        total_count: 0,
+        entry_count: 0,
+        eligible_task_count: 0,
+        next_cursor: null,
+        version: `empty-${url.searchParams.get("category")}`,
+        complete: true,
+        initials: {},
+      });
       return true;
     }
     if (
@@ -215,17 +216,6 @@ async function handleApiRoute(req, res, url, state) {
           upload_failed_count: 0,
         },
         items: [],
-      });
-      return true;
-    }
-    if (url.pathname === "/api/learning/local/prepare/sentence/8101") {
-      sendJson(res, {
-        protocol_version: 1,
-        domain: "sentence",
-        target: "8101",
-        basis: `sha256:${"b".repeat(64)}`,
-        content_revision: contentRevision,
-        data: { eligible: true, item: reviewItem },
       });
       return true;
     }
@@ -382,19 +372,6 @@ async function handleApiRoute(req, res, url, state) {
       day: { session_count: 0 },
       active_session: null,
     });
-    return true;
-  }
-
-  if (url.pathname === "/api/review/queue") {
-    sendJson(res, {
-      items: [reviewItem],
-      count: 1,
-    });
-    return true;
-  }
-
-  if (url.pathname === "/api/review/stats") {
-    sendJson(res, { total_items: 1, due_items: 1, total_reviews: 0 });
     return true;
   }
 
@@ -1312,47 +1289,12 @@ async function run() {
         join(workspaceRoot, ".tmp", "podcast-intensive-interactions"),
     });
 
-    await window.goto(`${baseUrl}/review/sentences`, {
-      waitUntil: "domcontentloaded",
-      timeout: 30_000,
-    });
-    await window
-      .getByText("Desktop Review active time is tracked.", { exact: true })
-      .waitFor({ state: "visible", timeout: 10_000 });
-    await waitForCondition(
-      () =>
-        flattenAnalyticsEvents(state).some(
-          (event) => event.event_name === "review_active_delta",
-        ),
-      "desktop Review heartbeat should emit active time",
-      10_000,
-    );
-
-    const reviewActiveEvent = flattenAnalyticsEvents(state).find(
-      (event) => event.event_name === "review_active_delta",
-    );
-    assert(reviewActiveEvent, "review_active_delta event should be emitted");
-    assert.equal(reviewActiveEvent.event_version, 2);
-    assert.equal(reviewActiveEvent.module, "review");
-    assert.equal(reviewActiveEvent.action, "active_delta");
-    assert.equal(reviewActiveEvent.source, "desktop");
-    assert.equal(reviewActiveEvent.content_id, "8101");
-    assert.equal(reviewActiveEvent.attributes.review_mode, "due");
-    assert.equal(
-      reviewActiveEvent.attributes.timing_authority,
-      "review_active_v2",
-    );
-    assert(reviewActiveEvent.duration_ms > 0);
-    assert(reviewActiveEvent.duration_ms <= 60_000);
-
     assert.deepEqual(
       state.unhandledRoutes,
       [],
       "all fixture API routes must be declared",
     );
-    process.stdout.write(
-      "Desktop podcast full-player and Review activity E2E passed.\n",
-    );
+    process.stdout.write("Desktop podcast full-player E2E passed.\n");
   } catch (error) {
     runError = error;
     throw error;

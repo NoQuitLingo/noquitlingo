@@ -118,28 +118,38 @@ maintenance only after health passes.
 
 ### Keep Maintenance Until An Offline Migration Is Complete
 
-Runtime 2.1.9 or newer supports holding public ingress closed during a multi-phase
-content cutover:
+Runtime 2.4.4 or newer supports a stopped-writer handoff after Release selection
+and any required schema migration:
 
 ```bash
 sudo lumora update ./release-manifest.json \
   --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
-  --keep-maintenance
-sudo lumora compose stop app dictionary-service backup-cron
-# Complete the authorized offline content migration and independent data gates.
+  --keep-maintenance --defer-start
+# Complete the authorized offline work and independent data gates with writers stopped.
 sudo lumora resume
 ```
 
-The flag enables maintenance before any Release switch, even without a schema
-change. Update still performs its normal backup/migration when required, starts
-target application services, and verifies internal health. The maintenance marker
-stays present throughout; ingress verification and resume are explicitly pending.
-Omit the flag to retain the ordinary update behavior.
+`--keep-maintenance` alone (Runtime 2.1.9+) holds public ingress closed but still
+starts target services, verifies internal health and performs normal Release/image
+cleanup. Maintenance blocks public traffic, **not background writers**; stopping
+App afterward does not prevent its startup/background work.
 
-Maintenance blocks public traffic, **not background writers**. The operator must
-explicitly stop App writers, including any additional operator-managed writers,
-before the offline migration. Update does not perform or validate that content
-migration. Do not resume until its independent data gates pass.
+`--defer-start` requires `--keep-maintenance` and is rejected without it before
+update preparation. Managed writers are stopped and verified before target selection,
+including same-revision updates. Normal schema-change safety backups and exact-target
+migrations through the migrator role are unchanged; same-revision updates still do
+not create a deployment backup or run migrations. Success then returns **before**
+application startup, health checks and Release/image cleanup. Maintenance remains
+held and managed writers remain stopped; this reports a staged/deferred Release,
+not a healthy or fully deployed application. No new persistent startup block is
+created, so do not start services before the data gates pass.
+
+Stop any additional operator-managed/external writers before the update and keep
+them stopped during offline work. The command does not perform or validate that
+work. Older Release descriptors and App/Gateway tags remain available, even outside
+`current`/`previous`; resume also leaves them intact. A later ordinary update or
+`lumora cleanup` can still prune them, so avoid those commands while the artifacts
+are required. Omit both flags to retain ordinary update behavior.
 
 `lumora resume` accepts no arguments and holds the normal lifecycle lock. It enables
 maintenance before service checks, validates `current`, starts the application

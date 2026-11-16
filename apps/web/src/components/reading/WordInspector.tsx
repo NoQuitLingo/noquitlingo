@@ -40,6 +40,7 @@ import {
   type ContextualLookupConversationHandle,
 } from "./ContextualLookupConversation";
 import { StreamingMarkdown } from "./StreamingMarkdown";
+import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -135,6 +136,13 @@ interface WordInspectorProps {
   isInspecting: boolean;
   onRetryDictionary?: () => void;
   onClose: () => void;
+  meaningExposureKey?: string;
+  onMeaningExposure?: (
+    word: string,
+    sentence: string | null,
+    kind: "full_meaning" | "follow_up",
+    eventId: string,
+  ) => Promise<boolean>;
   autoPronounce?: boolean;
   onPronunciationStarted?: (text: string, trigger: "explicit" | "auto") => void;
   onMarkAsKnown: (word: string) => void | Promise<void>;
@@ -148,6 +156,7 @@ interface WordInspectorProps {
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   currentSentenceContext: string | null;
   contextExplanation?: string;
+  explanationResponseId?: string | null;
   isExplaining?: boolean;
   onExplainStyle?: (style: string) => void;
   currentStyle?: string;
@@ -220,6 +229,8 @@ const WordInspector = ({
   isInspecting,
   onRetryDictionary,
   onClose,
+  onMeaningExposure,
+  meaningExposureKey,
   autoPronounce = false,
   onPronunciationStarted,
   onMarkAsKnown,
@@ -230,6 +241,7 @@ const WordInspector = ({
   currentSentenceContext,
   // New props for streaming context explanation
   contextExplanation = "",
+  explanationResponseId,
   isExplaining = false,
   onExplainStyle = () => {}, // Handle style change request
   currentStyle = "default", // default, simple, deep
@@ -250,6 +262,41 @@ const WordInspector = ({
   const globalSettings = useOptionalGlobalState()?.state.settings;
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const localOnly = typedInspectorData?.lookupPolicy === "local-only";
+  const disclosureIdentity = JSON.stringify([
+    meaningExposureKey,
+    contextualLookupSessionKey,
+    selectedWord,
+    currentSentenceContext,
+  ]);
+  // Each child owns its response's presentation gate. Never cache admission
+  // for the whole lookup: another source/document/generation is another reveal.
+  const beforeMeaning = useCallback(
+    (eventId: string) =>
+      onMeaningExposure && selectedWord
+        ? onMeaningExposure(
+            selectedWord,
+            currentSentenceContext,
+            "full_meaning",
+            eventId,
+          )
+        : Promise.resolve(false),
+    [onMeaningExposure, selectedWord, currentSentenceContext],
+  );
+  const beforeFollowUp = useCallback(
+    (eventId: string) =>
+      onMeaningExposure && selectedWord
+        ? onMeaningExposure(
+            selectedWord,
+            currentSentenceContext,
+            "follow_up",
+            eventId,
+          )
+        : Promise.resolve(false),
+    [onMeaningExposure, selectedWord, currentSentenceContext],
+  );
+  const explanationIdentity = explanationResponseId
+    ? JSON.stringify([disclosureIdentity, "explanation", explanationResponseId])
+    : null;
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const protectedImage = useProtectedGeneratedImageUrl(
     !localOnly && selectedWord && !isGeneratingImage ? generatedImage : null,
@@ -713,100 +760,112 @@ const WordInspector = ({
           {!localOnly &&
             !htmlActive &&
             (contextExplanation || isExplaining) && (
-              <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
-                <div className="text-sm leading-relaxed text-text-secondary font-sans">
-                  {contextExplanation ? (
-                    <StreamingMarkdown
-                      components={markdownComponents}
-                      isStreaming={isExplaining}
-                      revealKey={
-                        contextualLookupSessionKey ||
-                        `${selectedWord}:${currentSentenceContext}:${currentStyle}`
-                      }
-                    >
-                      {contextExplanation}
-                    </StreamingMarkdown>
-                  ) : (
-                    t("dictionary:status.analyzing")
-                  )}
-                </div>
+              <ReviewHelpDisclosure
+                identity={explanationIdentity}
+                available={Boolean(contextExplanation.trim() || generatedImage)}
+                onExpose={onMeaningExposure ? beforeMeaning : undefined}
+              >
+                <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
+                  <div className="text-sm leading-relaxed text-text-secondary font-sans">
+                    {contextExplanation ? (
+                      <StreamingMarkdown
+                        components={markdownComponents}
+                        isStreaming={isExplaining}
+                        revealKey={
+                          explanationIdentity ||
+                          `${selectedWord}:${currentSentenceContext}:${currentStyle}`
+                        }
+                      >
+                        {contextExplanation}
+                      </StreamingMarkdown>
+                    ) : (
+                      t("dictionary:status.analyzing")
+                    )}
+                  </div>
 
-                {/* Generated Image Section */}
-                {(isGeneratingImage || generatedImage || canGenerateImage) && (
-                  <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
-                    <div className="flex items-center gap-2 mb-2">
-                      <ImageIcon className="w-3 h-3 text-status-warning-fg" />
-                      <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
-                        {t("dictionary:media.visualizationTitle")}
-                      </span>
-                    </div>
-
-                    {isGeneratingImage || protectedImage.isLoading ? (
-                      <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
-                        <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
-                        <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
-                          {t("dictionary:status.generatingImage")}
+                  {/* Generated Image Section */}
+                  {(isGeneratingImage ||
+                    generatedImage ||
+                    canGenerateImage) && (
+                    <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
+                      <div className="flex items-center gap-2 mb-2">
+                        <ImageIcon className="w-3 h-3 text-status-warning-fg" />
+                        <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
+                          {t("dictionary:media.visualizationTitle")}
                         </span>
                       </div>
-                    ) : protectedImage.url ? (
-                      <div className="relative group overflow-hidden rounded border border-border">
-                        <img
-                          src={protectedImage.url}
-                          onError={protectedImage.onError}
-                          alt={t("dictionary:media.visualizationAlt", {
-                            term: selectedWord,
-                          })}
-                          className="w-full h-auto object-cover max-h-[200px]"
-                        />
-                      </div>
-                    ) : (
-                      <button
-                        onClick={
-                          generatedImage
-                            ? protectedImage.retry
-                            : onGenerateImage
-                        }
-                        className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
-                      >
-                        <ImageIcon className="w-3 h-3" />
-                        {t("dictionary:actions.generateVisualization")}
-                      </button>
-                    )}
-                  </div>
-                )}
 
-                {/* Explanation styles rerender this inline result; typed questions alone create chat turns. */}
-                {!isExplaining && contextExplanation && (
-                  <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
-                    {currentStyle !== "simple" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onExplainStyle("simple");
-                          scrollContentToTop();
-                        }}
-                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raisedHover/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <BookOpen className="h-3 w-3" />
-                        <span>{t("learning:dictionary.actions.simpler")}</span>
-                      </button>
-                    )}
-                    {currentStyle !== "deep" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onExplainStyle("deep");
-                          scrollContentToTop();
-                        }}
-                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Languages className="h-3 w-3" />
-                        <span>{t("learning:dictionary.actions.goDeeper")}</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+                      {isGeneratingImage || protectedImage.isLoading ? (
+                        <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
+                          <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
+                          <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
+                            {t("dictionary:status.generatingImage")}
+                          </span>
+                        </div>
+                      ) : protectedImage.url ? (
+                        <div className="relative group overflow-hidden rounded border border-border">
+                          <img
+                            src={protectedImage.url}
+                            onError={protectedImage.onError}
+                            alt={t("dictionary:media.visualizationAlt", {
+                              term: selectedWord,
+                            })}
+                            className="w-full h-auto object-cover max-h-[200px]"
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          onClick={
+                            generatedImage
+                              ? protectedImage.retry
+                              : onGenerateImage
+                          }
+                          className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
+                        >
+                          <ImageIcon className="w-3 h-3" />
+                          {t("dictionary:actions.generateVisualization")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Explanation styles rerender this inline result; typed questions alone create chat turns. */}
+                  {!isExplaining && contextExplanation && (
+                    <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
+                      {currentStyle !== "simple" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onExplainStyle("simple");
+                            scrollContentToTop();
+                          }}
+                          className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raisedHover/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <BookOpen className="h-3 w-3" />
+                          <span>
+                            {t("learning:dictionary.actions.simpler")}
+                          </span>
+                        </button>
+                      )}
+                      {currentStyle !== "deep" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onExplainStyle("deep");
+                            scrollContentToTop();
+                          }}
+                          className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Languages className="h-3 w-3" />
+                          <span>
+                            {t("learning:dictionary.actions.goDeeper")}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </ReviewHelpDisclosure>
             )}
 
           {!htmlActive && conversation ? (
@@ -817,6 +876,10 @@ const WordInspector = ({
               <ContextualLookupConversation
                 ref={conversationHandleRef}
                 conversation={conversation}
+                onBeforeResponse={
+                  onMeaningExposure ? beforeFollowUp : undefined
+                }
+                disclosureIdentity={disclosureIdentity}
               />
             </div>
           ) : null}
@@ -1160,7 +1223,11 @@ const WordInspector = ({
                       tab.payload.source?.origin === "device" &&
                       tab.payload.revision ? (
                         <DeviceDictionaryBody
-                          key={`${tab.key}:${tab.payload.revision}:${typedInspectorData?.word}`}
+                          key={`${tab.key}:${tab.payload.revision}:${typedInspectorData?.word}:${meaningExposureKey}`}
+                          onBeforeExpose={
+                            onMeaningExposure ? beforeMeaning : undefined
+                          }
+                          disclosureIdentity={disclosureIdentity}
                           installationId={tab.payload.source.installationId}
                           revision={tab.payload.revision}
                           body={tab.payload.body}
@@ -1170,13 +1237,26 @@ const WordInspector = ({
                           scrollOffsets={dictionaryScrollOffsets}
                         />
                       ) : tab.entries.length > 0 ? (
-                        <MemoizedDictionaryResults
+                        <ReviewHelpDisclosure
                           key={tab.key}
-                          word={selectedWord}
-                          source={tab.label}
-                          entries={tab.entries}
-                          onLookupTerm={onLookupTerm}
-                        />
+                          identity={JSON.stringify([
+                            disclosureIdentity,
+                            "dictionary",
+                            tab.key,
+                            tab.payload.revision,
+                            tab.entries,
+                          ])}
+                          onExpose={
+                            onMeaningExposure ? beforeMeaning : undefined
+                          }
+                        >
+                          <MemoizedDictionaryResults
+                            word={selectedWord}
+                            source={tab.label}
+                            entries={tab.entries}
+                            onLookupTerm={onLookupTerm}
+                          />
+                        </ReviewHelpDisclosure>
                       ) : (
                         <div
                           key={tab.key}

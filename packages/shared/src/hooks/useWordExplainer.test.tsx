@@ -1284,6 +1284,34 @@ describe("useWordExplainer lookup logging", () => {
       }),
       expect.anything(),
     );
+    const first = streamExplanation.mock.calls[0][1];
+    const firstId = hook.explanationResponseId;
+    expect(firstId).toEqual(expect.any(String));
+    expect(first.responseId).toBe(firstId);
+    await act(async () => {
+      first.onChunk("First ");
+      first.onChunk("response");
+    });
+    expect(hook.contextExplanation).toBe("First response");
+    expect(hook.explanationResponseId).toBe(firstId);
+    await act(async () => {
+      hook.setExtraContext({
+        prevSentence: "Different grounding.",
+        nextSentence: null,
+      });
+      await flushPromises();
+    });
+    expect(streamExplanation).toHaveBeenCalledTimes(2);
+    expect(hook.explainStyle).toBe("default");
+    expect(hook.explanationResponseId).not.toBe(firstId);
+    expect(hook.contextExplanation).toBe("");
+    await act(async () => {
+      first.onChunk("stale completion");
+      first.onDone();
+    });
+    expect(hook.contextExplanation).toBe("");
+    await act(async () => hook.closeInspector());
+    expect(hook.explanationResponseId).toBeNull();
   });
 
   it("restores successful terminal explanation text through the same SQLite storage after runtime recreation", async () => {

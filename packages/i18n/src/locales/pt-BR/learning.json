@@ -425,6 +425,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "Evidência histórica",
+    "unresolvedMessage": "Esta evidência histórica foi preservada, mas seu contexto original não pode ser localizado na fonte canônica e, por isso, não pode ser revisada.",
     "complete": "Concluir",
     "reading": "Leitura",
     "podcast": "Podcasts",

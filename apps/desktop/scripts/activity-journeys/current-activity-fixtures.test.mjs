@@ -168,9 +168,6 @@ assert.equal(response("/api/voice/captions/capability")?.body.enabled, false);
 
 for (const [domain, target] of [
   ["study", currentActivityFixture.reading.sourceId],
-  ["sentence", "7101"],
-  ["sentence", "7102"],
-  ["reading", "7201"],
   ["podcast", "7301"],
 ]) {
   const prepared = response(
@@ -227,11 +224,17 @@ assert.equal(
   currentActivityFixture.reading.sourceId,
 );
 assert.equal(
-  response("/api/review/complete", {
+  response("/api/review/create", {
     method: "POST",
-    body: { item_id: 17, action: "easy" },
-  })?.body?.rating,
-  "Easy",
+    body: {
+      source_id: currentActivityFixture.reading.sourceId,
+      sentence_index: 0,
+      sentence_text: currentActivityFixture.reading.sentences[0],
+      highlighted_items: ["subtle"],
+      enrollment_reason: "lookup",
+    },
+  })?.body?.id,
+  "87c5cae6-54f4-4231-9165-6bcde1e47d92",
 );
 assert.equal(
   response("/api/sentence-study/simplify", { method: "POST" })?.kind,

@@ -15,7 +15,7 @@ import sqlalchemy as sa
 
 from app.config import settings
 from app.core.datetime_utils import utc_now
-from app.db.extension_auth_v1 import ACCOUNT_TABLES
+from app.db.reading_target_review_v1 import ACCOUNT_TABLES, SCHEDULE_OWNERS
 from app.db.upsert import with_for_update_if_supported
 from app.models.ai_tools.cache_orm import (
     ContextExplanationCache,
@@ -383,11 +383,7 @@ class AccountDeletions:
                 for item_id in item_ids:
                     await withdraw_content_entry(db, item_id=item_id, user_id=subject)
                 schedules = set()
-                for name in (
-                    "sentence_review_items",
-                    "reading_review_items",
-                    "podcast_review_items",
-                ):
+                for name in SCHEDULE_OWNERS:
                     table = metadata.tables.get(name)
                     if table is not None:
                         schedules.update(
@@ -430,11 +426,7 @@ class AccountDeletions:
                 # surviving item. Such a schedule is not exclusively this account's.
                 for schedule_id in schedules:
                     used = False
-                    for name in (
-                        "sentence_review_items",
-                        "reading_review_items",
-                        "podcast_review_items",
-                    ):
+                    for name in SCHEDULE_OWNERS:
                         table = metadata.tables.get(name)
                         if table is not None and await db.scalar(
                             sa.select(table.c.id)

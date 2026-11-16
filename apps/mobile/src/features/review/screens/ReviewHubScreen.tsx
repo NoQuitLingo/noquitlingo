@@ -19,9 +19,11 @@ import {
   authService,
   type ReviewWorkspaceEntry,
   type ReviewWorkspaceScope,
+  type ReviewWorkspaceSource,
   type ReviewWorkspaceUnit,
 } from "@lumoralingo/api";
 import {
+  getPodcastReviewClipId,
   parseReviewBrowseLocation,
   reviewBrowseHref,
   reviewChapterParams,
@@ -93,6 +95,7 @@ export function ReviewHubFeedbackNotice({
 }
 const UnitCard = memo(function UnitCard({
   unit,
+  sourceMaterialStatus,
   scope,
   density,
   expanded,
@@ -101,6 +104,7 @@ const UnitCard = memo(function UnitCard({
   onSource,
 }: {
   unit: ReviewWorkspaceUnit;
+  sourceMaterialStatus?: ReviewWorkspaceSource["material_status"];
   scope: ReviewWorkspaceScope;
   density: string;
   expanded: boolean;
@@ -110,6 +114,15 @@ const UnitCard = memo(function UnitCard({
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
+  const unresolved = unit.material_status === "unresolved";
+  // The paginated directory may not have loaded the neutral Source yet.
+  const unresolvedSource =
+    sourceMaterialStatus === "unresolved" ||
+    (sourceMaterialStatus === undefined &&
+      unit.source_id === "historical:reading");
+  const title = unresolved
+    ? t("learning:reviewWorkspace.unresolvedTitle")
+    : unit.title;
   return (
     <View
       style={{
@@ -146,10 +159,16 @@ const UnitCard = memo(function UnitCard({
               style={{ color: colors.text.muted, fontSize: 11 }}
               numberOfLines={1}
             >
-              {unit.source_title}
+              {unresolvedSource
+                ? t("learning:reviewWorkspace.unresolvedTitle")
+                : unit.source_title}
             </Text>
           </Pressable>
-          <Pressable onPress={() => onOpen(unit)} style={{ paddingTop: 5 }}>
+          <Pressable
+            onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
+            accessibilityState={unresolved ? { expanded } : undefined}
+            style={{ paddingTop: 5 }}
+          >
             <Text
               style={{
                 color: colors.text.primary,
@@ -158,7 +177,7 @@ const UnitCard = memo(function UnitCard({
                 lineHeight: 21,
               }}
             >
-              {unit.title}
+              {title}
             </Text>
             <Text
               style={{ color: colors.text.muted, fontSize: 11, marginTop: 5 }}
@@ -168,12 +187,24 @@ const UnitCard = memo(function UnitCard({
               })}
             </Text>
           </Pressable>
+          {unresolved ? (
+            <Text
+              style={{
+                color: colors.text.secondary,
+                fontSize: 13,
+                lineHeight: 22,
+                marginTop: 8,
+              }}
+            >
+              {t("learning:reviewWorkspace.unresolvedMessage")}
+            </Text>
+          ) : null}
         </View>
         <Pressable
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={t("learning:reviewWorkspace.agendaForChapter", {
-            title: unit.title,
+            title,
           })}
           accessibilityState={{ expanded }}
           onPress={() => onExpand(unit.id)}
@@ -188,7 +219,7 @@ const UnitCard = memo(function UnitCard({
       </View>
       {density === "context" && !expanded && unit.preview ? (
         <Pressable
-          onPress={() => onOpen(unit)}
+          onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
           style={{ paddingHorizontal: 12, paddingBottom: 12 }}
         >
           <Text
@@ -241,40 +272,47 @@ function UnitEntries({
         paddingHorizontal: 12,
       }}
     >
-      {entries.data.items.map((entry) => (
-        <Pressable
-          key={entry.id}
-          onPress={() => onOpen(unit, entry)}
-          style={{
-            paddingVertical: 12,
-            borderBottomWidth: 0.5,
-            borderColor: colors.border.default,
-          }}
-        >
-          <Text
+      {entries.data.items.map((entry) => {
+        const evidenceOnly =
+          unit.material_status === "unresolved" ||
+          entry.material_status === "unresolved";
+        const Row = evidenceOnly ? View : Pressable;
+        return (
+          <Row
+            key={entry.id}
+            onPress={evidenceOnly ? undefined : () => onOpen(unit, entry)}
             style={{
-              color: colors.text.primary,
-              fontSize: 14,
-              fontWeight: "500",
+              paddingVertical: 12,
+              borderBottomWidth: 0.5,
+              borderColor: colors.border.default,
             }}
           >
-            {entry.text}
-          </Text>
-          {density === "context" && entry.text !== entry.context ? (
             <Text
-              numberOfLines={2}
               style={{
-                color: colors.text.secondary,
-                fontSize: 12,
-                lineHeight: 20,
-                marginTop: 4,
+                color: colors.text.primary,
+                fontSize: 14,
+                fontWeight: "500",
               }}
             >
-              {entry.context}
+              {entry.text}
             </Text>
-          ) : null}
-        </Pressable>
-      ))}
+            {(evidenceOnly || density === "context") &&
+            entry.text !== entry.context ? (
+              <Text
+                numberOfLines={evidenceOnly ? undefined : 2}
+                style={{
+                  color: colors.text.secondary,
+                  fontSize: 12,
+                  lineHeight: 20,
+                  marginTop: 4,
+                }}
+              >
+                {entry.context}
+              </Text>
+            ) : null}
+          </Row>
+        );
+      })}
       {entries.data.hasMore ? (
         <Pressable onPress={entries.actions.loadMore} style={{ padding: 12 }}>
           <Text style={{ color: colors.text.muted }}>
@@ -316,6 +354,7 @@ function ScopedReviewHubScreen() {
   const [chosenSource, setChosenSource] = useState<{
     id: string;
     title: string;
+    material_status?: ReviewWorkspaceSource["material_status"];
   } | null>(null);
   const [preview, setPreview] = useState(false);
   const [previewSource, setPreviewSource] = useState<string | null>(null);
@@ -575,6 +614,19 @@ function ScopedReviewHubScreen() {
   ]);
   const singleSource =
     sources.data.totalCount === 1 && Boolean(sources.data.version);
+  const selectedSource =
+    sources.data.items.find((source) => source.id === value.source) ??
+    (chosenSource?.id === value.source ? chosenSource : undefined);
+  const unresolvedSelectedSource =
+    selectedSource?.material_status === "unresolved" ||
+    (selectedSource?.material_status === undefined &&
+      value.source === "historical:reading");
+  const selectedSourceTitle = unresolvedSelectedSource
+    ? t("learning:reviewWorkspace.unresolvedTitle")
+    : (selectedSource?.title ??
+      units.data.items.find((unit) => unit.source_id === value.source)
+        ?.source_title ??
+      t("learning:reviewWorkspace.allSources"));
   const activity = useMemo(
     () => ({
       contribution: {
@@ -605,12 +657,23 @@ function ScopedReviewHubScreen() {
     );
     return () => clearTimeout(timer);
   }, [query]);
-  const choose = useCallback((source?: string, title?: string) => {
-    hasPresentedUnits.current = true;
-    setChosenSource(source && title ? { id: source, title } : null);
-    setValue((previous) => ({ ...previous, source, view: "chapters" }));
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, []);
+  const choose = useCallback(
+    (
+      source?: string,
+      title?: string,
+      materialStatus?: ReviewWorkspaceSource["material_status"],
+    ) => {
+      hasPresentedUnits.current = true;
+      setChosenSource(
+        source && title
+          ? { id: source, title, material_status: materialStatus }
+          : null,
+      );
+      setValue((previous) => ({ ...previous, source, view: "chapters" }));
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+    },
+    [],
+  );
   const onExpand = useCallback(
     (id: string) =>
       setExpanded((ids) =>
@@ -625,19 +688,26 @@ function ScopedReviewHubScreen() {
   );
   const open = useCallback(
     (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
+      if (
+        unit.material_status === "unresolved" ||
+        entry?.material_status === "unresolved"
+      )
+        return;
       const location = browseState.current.value;
       saveBrowse();
       Keyboard.dismiss();
       setSearching(false);
-      if (location.category === "podcast")
+      if (location.category === "podcast") {
+        const clipId = getPodcastReviewClipId(entry?.task);
+        if (entry && clipId === null) return;
         router.push(
           mobileRoutes.podcastEpisodeReview(unit.episode_id!, {
-            clip: entry?.task.item_id,
+            clip: clipId ?? undefined,
             query: location.query,
             returnTo: reviewReturnHref(location),
           }) as never,
         );
-      else
+      } else
         router.push(
           mobileRoutes.readingChapter(
             unit.id,
@@ -666,19 +736,21 @@ function ScopedReviewHubScreen() {
       const task = await resolveReviewWorkspaceTask(cache, scope);
       if (!current() || !task) return;
       saveBrowse();
-      if (task.kind === "podcast_clip")
+      if (task.kind === "podcast_clip") {
+        const clipId = getPodcastReviewClipId(task);
+        if (clipId === null) throw new Error("invalid_podcast_review_task");
         router.push(
           mobileRoutes.podcastEpisodeReview(
             Number(task.unit_id.replace("episode:", "")),
             reviewPodcastParams(Number(task.unit_id.slice(8)), {
-              clipId: task.item_id,
+              clipId,
               query: value.query,
               scope,
               returnTo: reviewReturnHref(value),
             }),
           ) as never,
         );
-      else
+      } else
         router.push(
           mobileRoutes.readingChapter(
             task.unit_id,
@@ -910,14 +982,7 @@ function ScopedReviewHubScreen() {
             numberOfLines={1}
             style={{ flex: 1, fontSize: 12, color: colors.text.muted }}
           >
-            {sources.data.items.find((source) => source.id === value.source)
-              ?.title ??
-              (chosenSource?.id === value.source
-                ? chosenSource?.title
-                : undefined) ??
-              units.data.items.find((unit) => unit.source_id === value.source)
-                ?.source_title ??
-              t("learning:reviewWorkspace.allSources")}
+            {selectedSourceTitle}
           </Text>
         </Pressable>
       ) : null}
@@ -973,6 +1038,16 @@ function ScopedReviewHubScreen() {
               >
                 <UnitCard
                   unit={item}
+                  sourceMaterialStatus={
+                    (
+                      sources.data.items.find(
+                        (source) => source.id === item.source_id,
+                      ) ??
+                      (chosenSource?.id === item.source_id
+                        ? chosenSource
+                        : undefined)
+                    )?.material_status
+                  }
                   scope={scope}
                   density={value.density}
                   expanded={expanded.includes(item.id)}

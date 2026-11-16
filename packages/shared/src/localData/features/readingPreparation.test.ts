@@ -8,6 +8,7 @@ import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import type { LocalRecord, PreparationRecipe } from "../contracts";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
 import { projectedRecord } from "../records";
+import { localInputDigest } from "../identity";
 import { LocalDataRuntime } from "../runtime";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import type { LocalImageOwner } from "./images";
@@ -89,23 +90,39 @@ function directory(
 const imageUri = (index: number) =>
   `/api/content/delivery/image/42/images/${String(index + 1).padStart(64, "0")}?revision=${revision}`;
 const snapshot = (
-  domain: "reading" | "study",
+  domain: "reading-target" | "study",
   target: string,
   sourceId: string,
 ): LearningSnapshot => ({
-  protocol_version: 1,
+  protocol_version: domain === "reading-target" ? 2 : 1,
   domain,
   target,
   content_revision: revision,
   basis,
-  data: {
-    eligible: true,
-    item: { id: 7, unit_source_id: sourceId },
-    sentence_total: 1,
-    signals: [],
-    highlight_sentence_indexes: [],
-    session_id: null,
-  },
+  data:
+    domain === "reading-target"
+      ? {
+          eligible: true,
+          cycle: 0,
+          attempt: null,
+          target: {
+            id: target,
+            source_id: sourceId,
+            source_type: "epub",
+            sentence_index: 0,
+            sentence_text: "One.",
+            kind: "sentence",
+            text: "One.",
+          },
+        }
+      : {
+          eligible: true,
+          item: { id: 7, unit_source_id: sourceId },
+          sentence_total: 1,
+          signals: [],
+          highlight_sentence_indexes: [],
+          session_id: null,
+        },
 });
 
 for (const adapter of ["sqlite", "indexeddb"] as const)
@@ -229,7 +246,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               recipe.id ===
               (kind === "reading"
                 ? "reading:neighbors"
-                : "learning:reading-material"),
+                : "learning:reading-target-material"),
           )!,
         };
       }
@@ -700,37 +717,41 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       },
     );
 
-    it("uses the block representation and shared partial-image checkpoint for Reading Review preparation", async () => {
+    it("uses sentence material and the shared partial-image checkpoint for Reading target preparation", async () => {
       const f = await fixture(),
         run = await f.start("learning"),
         sourceId = "epub:review-book:0";
       f.imageCounts.set(sourceId, 5);
-      vi.mocked(apiGet).mockResolvedValue(snapshot("reading", "7", sourceId));
-      await learningSubjectResource("reading", "7").synchronize(run.context);
-      await f.seed(run.context, [
-        projectedRecord("resource-snapshots", "learning:queue:reading:due", {
-          items: [{ id: 7 }],
-        }),
-      ]);
+      const targetId = "00000000-0000-4000-8000-000000000007";
+      vi.mocked(apiGet).mockResolvedValue(
+        snapshot("reading-target", targetId, sourceId),
+      );
+      await learningSubjectResource("reading-target", targetId).synchronize(
+        run.context,
+      );
       expect(await run.recipe.run(run.context)).toBe(true);
-      expect(f.coreRequests()).toEqual([{ sourceId, sentences: false }]);
+      expect(f.coreRequests()).toEqual([{ sourceId, sentences: true }]);
       expect(
         f.prepareImage.mock.calls.filter((call) => !call[4]?.localOnly),
       ).toHaveLength(2);
       expect(
-        await run.context.checkpoint(
-          readingMaterialCheckpoint(sourceId, false),
-        ),
+        await run.context.checkpoint(readingMaterialCheckpoint(sourceId, true)),
       ).toMatchObject({
         coverage: "partial",
         cursor: { textReady: true, assetsReady: false, images: 2 },
       });
       expect(
-        await run.context.checkpoint(readingMaterialCheckpoint(sourceId, true)),
+        await run.context.checkpoint(
+          readingMaterialCheckpoint(sourceId, false),
+        ),
       ).toBeNull();
       expect(
-        await run.context.checkpoint("learning:reading-material"),
-      ).toMatchObject({ cursor: { after: "7" } });
+        await run.context.checkpoint("learning:reading-target-material"),
+      ).toMatchObject({
+        cursor: {
+          after: { id: `reading-target:${localInputDigest(targetId)}` },
+        },
+      });
     });
 
     it("prepares recent Study neighbors even when their prepared record lies beyond the latest twenty, and restores evidence rotation", async () => {

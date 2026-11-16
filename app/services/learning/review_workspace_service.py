@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 from pypinyin import lazy_pinyin
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -25,8 +25,10 @@ from app.models.content.content_orm import ContentSource, SourceItem, SourceItem
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.learning.podcast_review_orm import PodcastReviewClip, PodcastReviewItem
 from app.services.learning.podcast_review_projection import clip_response
-from app.models.learning.reading_review_orm import ReadingReviewItem
-from app.models.learning.review_orm import SentenceReviewItem
+from app.models.learning.reading_target_review_orm import (
+    ReadingReviewTarget,
+    ReadingReviewTargetOrigin,
+)
 from app.models.learning.review_scheduling_orm import ReviewSchedule, ReviewTransition
 from app.models.learning.review_workspace_schemas import (
     ReviewCategory,
@@ -38,8 +40,8 @@ from app.models.learning.review_workspace_schemas import (
     ReviewWorkspaceUnit,
 )
 from app.services.content.core.cover_resource_service import build_list_cover_url
+from app.services.content.core.library_entries import accessible_indexed_item_clause
 from app.services.learning.lexical_mastery_service import get_mastered_lexical_item_keys
-from app.services.learning.review_projection_service import project_review_item
 from app.services.learning.source_admission import (
     learning_source_revision,
     prepared_learning_source_clauses,
@@ -145,44 +147,173 @@ def _finish(projection: WorkspaceProjection) -> WorkspaceProjection:
     return projection
 
 
+def _book_source(row) -> ReviewWorkspaceSource:
+    initial, sort_key = source_index(row["title"], row["index_override"])
+    return ReviewWorkspaceSource(
+        id=f"book:{row['id']}",
+        title=row["title"],
+        cover_url=build_list_cover_url(SimpleNamespace(**row)),
+        index_initial=initial,
+        sort_key=sort_key,
+        unit_count=0,
+        entry_count=0,
+        eligible_task_count=0,
+    )
+
+
+async def _append_unresolved_evidence(db, user_id, projection, rows) -> None:
+    """Project account-owned snapshots without interpreting historical locators."""
+    if not rows:
+        return
+    target_ids = sorted(target.id for target, _, _ in rows)
+    lineage: dict[str, set[int | None]] = {}
+    for start in range(0, len(target_ids), 400):
+        origins = await db.execute(
+            select(
+                ReadingReviewTargetOrigin.target_id,
+                ReadingReviewTargetOrigin.resolution,
+            ).where(
+                ReadingReviewTargetOrigin.user_id == user_id,
+                ReadingReviewTargetOrigin.target_id.in_(
+                    target_ids[start : start + 400]
+                ),
+            )
+        )
+        for target_id, resolution in origins:
+            item_id = (
+                resolution.get("source_item_id")
+                if isinstance(resolution, dict)
+                else None
+            )
+            lineage.setdefault(target_id, set()).add(
+                item_id if type(item_id) is int and item_id > 0 else None
+            )
+    # Every origin must agree on an integer association. A missing, malformed or
+    # contradictory origin cannot grant source access or imply book membership.
+    target_books = {
+        target_id: next(iter(item_ids))
+        for target_id, item_ids in lineage.items()
+        if len(item_ids) == 1 and None not in item_ids
+    }
+    metadata = {}
+    item_ids = sorted(set(target_books.values()))
+    statement = (
+        select(
+            SourceItem.id,
+            SourceItem.item_id,
+            SourceItem.title,
+            SourceItem.item_type,
+            SourceItem.cover_url,
+            SourceItem.checksum,
+            SourceItem.active_epub_artifact_key,
+            SourceItem.catalog_metadata_json.label("detail_json"),
+            SourceItem.detail_json["review_index_initial"]
+            .as_string()
+            .label("index_override"),
+        )
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            SourceItem.status == "active",
+            ContentSource.status == "active",
+            accessible_indexed_item_clause(user_id),
+        )
+    )
+    for start in range(0, len(item_ids), 400):
+        books = (
+            await db.execute(
+                statement.where(SourceItem.id.in_(item_ids[start : start + 400]))
+            )
+        ).mappings()
+        metadata.update((book["id"], book) for book in books)
+    for target, schedule, cycle in rows:
+        book = metadata.get(target_books.get(target.id))
+        if book is not None:
+            source = _book_source(book)
+            unit_id = f"historical:reading:{source.id}"
+        else:
+            initial, sort_key = source_index("Historical evidence")
+            source = ReviewWorkspaceSource(
+                id="historical:reading",
+                title="Historical evidence",
+                material_status="unresolved",
+                index_initial=initial,
+                sort_key=sort_key,
+                unit_count=0,
+                entry_count=0,
+                eligible_task_count=0,
+            )
+            unit_id = "historical:reading:unresolved"
+        projection.sources.setdefault(source.id, source)
+        projection.units.setdefault(
+            unit_id,
+            ReviewWorkspaceUnit(
+                id=unit_id,
+                source_id=source.id,
+                source_title=source.title,
+                title="Historical evidence",
+                cover_url=source.cover_url,
+                source_type="historical_evidence",
+                material_status="unresolved",
+                unit_index=-1,
+                revision=None,
+                entry_count=0,
+                eligible_task_count=0,
+                preview="",
+            ),
+        )
+        task = ReviewWorkspaceTask(
+            key=f"reading_target:{target.id}",
+            kind="reading_target",
+            item_id=target.id,
+            source_id=source.id,
+            unit_id=unit_id,
+            due_at=schedule.due_at,
+            eligible=False,
+            cycle=cycle,
+        )
+        projection.entries.append(
+            ReviewWorkspaceEntry(
+                id=task.key,
+                task=task,
+                kind=target.kind,
+                text=target.text,
+                context=target.sentence_text,
+                material_status="unresolved",
+                sentence_index=None,
+                revision=None,
+            )
+        )
+
+
 async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjection:
     now = utc_now()
-    sentences = list(
+    targets = list(
         (
             await db.execute(
-                select(SentenceReviewItem, ReviewSchedule, _cycle())
+                select(ReadingReviewTarget, ReviewSchedule, _cycle())
                 .join(
-                    ReviewSchedule, ReviewSchedule.id == SentenceReviewItem.schedule_id
+                    ReviewSchedule, ReviewSchedule.id == ReadingReviewTarget.schedule_id
                 )
                 .where(
-                    SentenceReviewItem.user_id == user_id,
-                    ReviewSchedule.status == "active",
+                    ReadingReviewTarget.user_id == user_id,
+                    or_(
+                        ReadingReviewTarget.material_status == "unresolved",
+                        and_(
+                            ReadingReviewTarget.material_status == "canonical",
+                            ReviewSchedule.status == "active",
+                        ),
+                    ),
                 )
             )
         ).all()
     )
-    articles = list(
-        (
-            await db.execute(
-                select(ReadingReviewItem, ReviewSchedule, _cycle())
-                .join(
-                    ReviewSchedule, ReviewSchedule.id == ReadingReviewItem.schedule_id
-                )
-                .where(
-                    ReadingReviewItem.user_id == user_id,
-                    ReviewSchedule.status == "active",
-                )
-                .options(
-                    selectinload(ReadingReviewItem.evidence),
-                )
-            )
-        ).all()
-    )
-    source_ids = {item.source_id for item, _, _ in sentences} | {
-        item.unit_source_id for item, _, _ in articles
+    source_ids = {
+        target.source_id
+        for target, _, _ in targets
+        if target.material_status == "canonical"
     }
     projection = WorkspaceProjection({}, {}, [])
-    if not source_ids:
+    if not targets:
         return projection
     # Use scalar catalog metadata instead of loading the diagnostics/alias graph.
     statement = (
@@ -228,25 +359,14 @@ async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
         ).mappings()
         for row in rows:
             metadata[row["source_id"]] = row
-            source_id = f"book:{row['id']}"
-            cover = build_list_cover_url(SimpleNamespace(**row))
-            initial, sort_key = source_index(row["title"], row["index_override"])
-            projection.sources[source_id] = ReviewWorkspaceSource(
-                id=source_id,
-                title=row["title"],
-                cover_url=cover,
-                index_initial=initial,
-                sort_key=sort_key,
-                unit_count=0,
-                entry_count=0,
-                eligible_task_count=0,
-            )
+            source = _book_source(row)
+            projection.sources[source.id] = source
             projection.units[row["source_id"]] = ReviewWorkspaceUnit(
                 id=row["source_id"],
-                source_id=source_id,
+                source_id=source.id,
                 source_title=row["title"],
                 title=row["unit_title"],
-                cover_url=cover,
+                cover_url=source.cover_url,
                 source_type=row["source_type"],
                 unit_index=row["unit_index"],
                 revision=row["revision"],
@@ -255,77 +375,44 @@ async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
                 preview="",
             )
     mastered = await get_mastered_lexical_item_keys(db, user_id)
-    for item, schedule, cycle in sentences:
-        meta = metadata.get(item.source_id)
-        if meta is None:
+    for target, schedule, cycle in targets:
+        if target.material_status != "canonical":
             continue
-        visible = project_review_item(item, mastered)
-        if not visible.queue_eligible:
-            continue
-        task = ReviewWorkspaceTask(
-            key=f"sentence:{item.id}",
-            kind="sentence",
-            item_id=item.id,
-            source_id=f"book:{meta['id']}",
-            unit_id=item.source_id,
-            due_at=schedule.due_at,
-            eligible=_due(schedule, now),
-            cycle=cycle,
-        )
-        targets = [
-            ("phrase" if " " in word else "word", word)
-            for word in visible.highlighted_items
-        ]
-        if not targets or {"sentence_unclear", "explicit_sentence"}.intersection(
-            item.enrollment_reasons or []
+        meta = metadata.get(target.source_id)
+        if (
+            meta is None
+            or target.source_type != meta["source_type"]
+            or target.sentence_index >= meta["progress_total"]
+            or (target.kind, target.lexical_key) in mastered
         ):
-            targets.append(("sentence", item.sentence_text))
-        for kind, value in targets:
-            # Text-derived identity remains stable when another target is mastered.
-            target_key = hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()[:16]
-            projection.entries.append(
-                ReviewWorkspaceEntry(
-                    id=f"{task.key}:{target_key}",
-                    task=task,
-                    kind=kind,
-                    text=value,
-                    context=item.sentence_text,
-                    sentence_index=item.sentence_index,
-                    revision=meta["revision"],
-                )
-            )
-    for item, schedule, cycle in articles:
-        meta = metadata.get(item.unit_source_id)
-        if meta is None:
             continue
         task = ReviewWorkspaceTask(
-            key=f"reading:{item.id}",
-            kind="reading",
-            item_id=item.id,
+            key=f"reading_target:{target.id}",
+            kind="reading_target",
+            item_id=target.id,
             source_id=f"book:{meta['id']}",
-            unit_id=item.unit_source_id,
+            unit_id=target.source_id,
             due_at=schedule.due_at,
             eligible=_due(schedule, now),
             cycle=cycle,
         )
-        seen = set()
-        for evidence in item.evidence:
-            identity = (evidence.query_type, evidence.normalized_query)
-            location = (*identity, evidence.sentence_index)
-            if identity in mastered or location in seen:
-                continue
-            seen.add(location)
-            projection.entries.append(
-                ReviewWorkspaceEntry(
-                    id=f"{task.key}:history:{evidence.id}",
-                    task=task,
-                    kind="history",
-                    text=evidence.normalized_query,
-                    context=evidence.sentence_text,
-                    sentence_index=evidence.sentence_index,
-                    revision=meta["revision"],
-                )
+        projection.entries.append(
+            ReviewWorkspaceEntry(
+                id=task.key,
+                task=task,
+                kind=target.kind,
+                text=target.text,
+                context=target.sentence_text,
+                sentence_index=target.sentence_index,
+                revision=meta["revision"],
             )
+        )
+    await _append_unresolved_evidence(
+        db,
+        user_id,
+        projection,
+        [row for row in targets if row[0].material_status == "unresolved"],
+    )
     return _finish(projection)
 
 

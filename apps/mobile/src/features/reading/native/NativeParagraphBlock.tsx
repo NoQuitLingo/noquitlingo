@@ -4,6 +4,7 @@ import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import {
   NativeSentence,
   type NativeInteractiveLookupScope,
+  type NativeReviewTargetGeometry,
 } from "./NativeSentence";
 import type {
   NativeParagraphNode,
@@ -69,6 +70,7 @@ const styles = createThemedStyles(({ colors }) => ({
 }));
 
 interface NativeParagraphBlockProps {
+  reviewGeometry?: NativeReviewTargetGeometry;
   node: NativeParagraphNode;
   selectedHelpSentenceIndex?: number | null;
   onReviewSelect?: (sentence: string, index: number, reveal?: boolean) => void;
@@ -144,6 +146,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   onSentencePress,
   selectedHelpSentenceIndex,
   onReviewSelect,
+  reviewGeometry,
 }: NativeParagraphBlockProps) {
   const themedStyles = useThemedStyles(styles);
   const listLevelStyles = [
@@ -288,6 +291,11 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         text={sentence}
         sentenceIndex={sentenceIndex}
         reviewSelected={selectedHelpSentenceIndex === sentenceIndex}
+        reviewGeometry={
+          reviewGeometry?.sentenceIndex === sentenceIndex
+            ? reviewGeometry
+            : undefined
+        }
         onReviewSelect={onReviewSelect}
         compactSpacing={Boolean(node.listKind)}
         firstLineIndentEm={offset === 0 ? node.firstLineIndentEm : undefined}
@@ -296,7 +304,9 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         interactiveLookupScope={interactiveLookupScope}
         emphasizedStudyWordSet={emphasizedStudyWordSet}
         emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
-        lightweight={lightweight}
+        lightweight={
+          reviewGeometry?.sentenceIndex === sentenceIndex ? false : lightweight
+        }
         highlightSet={highlightSet}
         studyWordSet={decorationsFrozen ? undefined : studyWordSet}
         studyPhraseSet={decorationsFrozen ? undefined : studyPhraseSet}

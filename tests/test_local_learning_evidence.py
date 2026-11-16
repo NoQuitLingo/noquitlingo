@@ -1,6 +1,6 @@
 """Offline evidence contracts. Execution is deferred by the implementation handoff."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -12,19 +12,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import utc_now
 from app.models.core.local_command_orm import LocalCommandReceipt
 from app.models.learning.local_learning_schemas import LocalLearningCommand
+from app.models.learning.reading_target_review_orm import (
+    ReadingReviewTarget,
+    ReadingReviewTargetAttempt,
+    ReadingReviewTargetHelp,
+)
 from app.models.orm import (
     ContentSource,
     SourceItem,
     SourceItemUnit,
     SentenceLearningRecord,
+    SentenceReviewItem,
     ReviewSchedule,
     ReviewTransition,
     ReadingReviewEvidence,
+    ReadingReviewItem,
     ReadingReviewSession,
     ReadingReviewSessionSignal,
+    VocabLearningLog,
+)
+from app.services.learning.lexical_mastery_service import (
+    is_lexical_item_mastered,
+    set_lexical_mastery,
 )
 from app.services.learning import local_learning_service as learning
 from app.services.learning import reading_review_service as reading
+from app.services.learning import reading_target_review_service as reading_target
 from app.services.learning import review_command_service as sentence
 from app.services.learning.review_scheduling_service import SCHEDULER_VERSION
 
@@ -82,7 +95,7 @@ async def source(db):
 
 def command(snapshot, value, *, after=None, operation_id=None):
     return LocalLearningCommand(
-        protocol_version=1,
+        protocol_version=snapshot.protocol_version,
         operation_id=operation_id or uuid4(),
         domain=snapshot.domain,
         target=snapshot.target,
@@ -284,53 +297,114 @@ async def test_identity_payload_and_account_cannot_be_rebound(db):
 @pytest.mark.asyncio
 async def test_sentence_answer_chain_and_cross_device_schedule_conflict(db):
     await source(db)
-    item = await sentence.enroll_sentence_review_item(
+    enrolled = await sentence.enroll_sentence_review_item(
         db=db,
         user_id="a",
         source_id="plain_text:text:0",
         sentence_index=1,
         sentence_text="A difficult sentence.",
-        highlighted_items=["difficult"],
-        difficulty_type="vocabulary",
-        enrollment_reasons=["lookup"],
+        highlighted_items=[],
+        difficulty_type="comprehension",
+        enrollment_reasons=["explicit_sentence"],
         enrolled_at=utc_now() - timedelta(days=3),
     )
-    item_id, schedule_id = item.id, item.schedule_id
-    first_due = item.enrolled_at + timedelta(hours=24)
+    (target,) = enrolled.targets
+    target_id, schedule_id = target.id, target.schedule_id
+    first_due = target.enrolled_at + timedelta(hours=24)
     await db.commit()
     snapshot = await learning.prepare_learning(
-        db, user_id="a", domain="sentence", target=str(item_id)
+        db, user_id="a", domain="reading-target", target=target_id
     )
+    assert snapshot.protocol_version == 2
     assert snapshot.data["eligible"]
-    assert snapshot.data["item"]["is_first_review"]
-    assert snapshot.data["item"]["due_at"] == first_due.isoformat()
+    assert snapshot.data["target"]["kind"] == "sentence"
+    assert snapshot.data["cycle"] == 0
+    assert snapshot.data["attempt"] is None
+    schedule = await db.get(ReviewSchedule, schedule_id)
+    assert schedule.last_review_at is None
+    assert schedule.due_at == first_due
     assert (
         await learning.prepare_learning(
-            db, user_id="a", domain="sentence", target=str(item_id)
+            db, user_id="a", domain="reading-target", target=target_id
         )
         == snapshot
     )
     assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
-    answer = command(snapshot, {"type": "sentence.answer", "action": "easy"})
-    first = await replay(db, answer)
-    assert first.result["rating"] == "Easy"
-    assert await replay(db, answer) == first
-    transition = await db.get(ReviewTransition, first.result["transition_id"])
-    assert transition.scheduler_version == SCHEDULER_VERSION
-    assert transition.rating_mapper_version == sentence.SENTENCE_RATING_MAPPER_VERSION
-    correction = command(
-        snapshot,
-        {
-            "type": "sentence.correct",
-            "action": "remembered",
-            "answer": str(answer.operation_id),
-        },
-        after=answer.operation_id,
+    attempt_id = str(uuid4())
+    start = command(snapshot, {"type": "target.start", "attempt_id": attempt_id})
+    started = await replay(db, start)
+    assert started.result == {
+        "attempt_id": attempt_id,
+        "evidence_count": 0,
+        "strongest_help": "none",
+    }
+    assert await replay(db, start) == started
+    assert (
+        await db.scalar(
+            select(ReviewSchedule.due_at).where(ReviewSchedule.id == schedule_id)
+        )
+        == first_due
     )
-    second = await replay(db, correction)
-    assert second.result["transition_id"] == first.result["transition_id"]
-    assert await replay(db, answer) == first
+    assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
+    complete = command(
+        snapshot,
+        {"type": "target.complete", "attempt_id": attempt_id, "evidence_count": 0},
+        after=start.operation_id,
+    )
+    first = await replay(db, complete)
+    assert first.result["rating"] == "Good"
+    assert await replay(db, complete) == first
+    transition_id = first.result["transition_id"]
+    transition = await db.get(ReviewTransition, transition_id)
+    assert transition.scheduler_version == SCHEDULER_VERSION
+    assert transition.rating_mapper_version == reading_target.RATING_MAPPER_VERSION
+    # A new receipt may repeat completion, but cannot correct the accepted answer.
+    repeat = command(
+        snapshot, complete.command.model_dump(), after=complete.operation_id
+    )
+    second = await replay(db, repeat)
+    assert second.result == first.result
+    assert await replay(db, complete) == first
+    with pytest.raises(HTTPException) as failure:
+        await replay(
+            db,
+            command(
+                snapshot,
+                {
+                    "type": "target.help",
+                    "attempt_id": attempt_id,
+                    "event_id": str(uuid4()),
+                    "kind": "full_meaning",
+                },
+                after=repeat.operation_id,
+            ),
+        )
+    assert failure.value.status_code == 409
     assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 1
+    assert (await db.get(ReviewTransition, transition_id)).rating == "Good"
+    assert await db.scalar(
+        select(ReviewSchedule.due_at).where(ReviewSchedule.id == schedule_id)
+    ) == datetime.fromisoformat(first.result["next_due_at"])
+
+    # Conflict must concern an OPEN attempt, not the immutable-completion guard.
+    await db.execute(
+        update(ReviewSchedule)
+        .where(ReviewSchedule.id == schedule_id)
+        .values(due_at=utc_now() - timedelta(seconds=1))
+    )
+    await db.commit()
+    next_snapshot = await learning.prepare_learning(
+        db, user_id="a", domain="reading-target", target=target_id
+    )
+    assert next_snapshot.data["eligible"]
+    assert next_snapshot.data["cycle"] == transition_id
+    assert next_snapshot.data["attempt"] is None
+    next_attempt_id = str(uuid4())
+    next_start = command(
+        next_snapshot, {"type": "target.start", "attempt_id": next_attempt_id}
+    )
+    await replay(db, next_start)
+    assert (await db.get(ReadingReviewTargetAttempt, next_attempt_id)).status == "open"
     # An unrelated device/mastery mutation invalidates even an exact predecessor chain.
     await db.execute(
         update(ReviewSchedule)
@@ -342,23 +416,33 @@ async def test_sentence_answer_chain_and_cross_device_schedule_conflict(db):
         await replay(
             db,
             command(
-                snapshot,
+                next_snapshot,
                 {
-                    "type": "sentence.correct",
-                    "action": "forgot",
-                    "answer": str(answer.operation_id),
+                    "type": "target.complete",
+                    "attempt_id": next_attempt_id,
+                    "evidence_count": 0,
                 },
-                after=correction.operation_id,
+                after=next_start.operation_id,
             ),
         )
     assert failure.value.status_code == 409
+    assert (await db.get(ReadingReviewTargetAttempt, next_attempt_id)).status == "open"
     assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 1
+    assert (
+        await db.scalar(select(func.count()).select_from(ReadingReviewTargetAttempt))
+        == 2
+    )
+    assert (
+        await db.scalar(select(func.count()).select_from(ReadingReviewTargetHelp)) == 0
+    )
+    assert await db.scalar(select(func.count()).select_from(SentenceReviewItem)) == 0
+    assert await db.scalar(select(func.count()).select_from(LocalCommandReceipt)) == 4
 
 
 @pytest.mark.asyncio
-async def test_reading_start_signal_complete_replay_uses_one_session(db):
+async def test_reading_start_help_complete_replay_uses_one_attempt(db, monkeypatch):
     await source(db)
-    enrolled = await reading.record_ordinary_reading_query(
+    target = await reading.record_ordinary_reading_query(
         db=db,
         user_id="a",
         source_type="plain_text",
@@ -369,42 +453,48 @@ async def test_reading_start_signal_complete_replay_uses_one_session(db):
         observed_at=utc_now() - timedelta(days=3),
         commit=False,
     )
-    item_id, schedule_id = enrolled.item.id, enrolled.schedule.id
-    first_due = enrolled.item.enrolled_at + timedelta(hours=24)
+    target_id, schedule_id = target.id, target.schedule_id
+    first_due = target.enrolled_at + timedelta(hours=24)
     await db.commit()
     snapshot = await learning.prepare_learning(
-        db, user_id="a", domain="reading", target=str(item_id)
+        db, user_id="a", domain="reading-target", target=target_id
     )
+    assert snapshot.protocol_version == 2
     assert snapshot.data["eligible"]
-    assert snapshot.data["session_id"] is None
-    assert snapshot.data["item"]["last_review_at"] is None
-    assert snapshot.data["item"]["due_at"] == first_due.isoformat()
+    assert snapshot.data["target"]["kind"] == "word"
+    assert snapshot.data["cycle"] == 0
+    assert snapshot.data["attempt"] is None
+    schedule = await db.get(ReviewSchedule, schedule_id)
+    assert schedule.last_review_at is None
+    assert schedule.due_at == first_due
     assert (
         await learning.prepare_learning(
-            db, user_id="a", domain="reading", target=str(item_id)
+            db, user_id="a", domain="reading-target", target=target_id
         )
         == snapshot
     )
     assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
-    start = command(snapshot, {"type": "reading.start"})
+    attempt_id = str(uuid4())
+    start = command(snapshot, {"type": "target.start", "attempt_id": attempt_id})
     started = await replay(db, start)
     assert await replay(db, start) == started
-    signal = command(
+    help_command = command(
         snapshot,
         {
-            "type": "reading.signal",
-            "session": str(start.operation_id),
-            "value": {
-                "unit_source_id": "plain_text:text:0",
-                "sentence_index": 1,
-                "sentence_text": "A difficult sentence.",
-                "query": "difficult",
-            },
+            "type": "target.help",
+            "attempt_id": attempt_id,
+            "event_id": str(uuid4()),
+            "kind": "full_meaning",
         },
         after=start.operation_id,
     )
-    signaled = await replay(db, signal)
-    assert await replay(db, signal) == signaled
+    helped = await replay(db, help_command)
+    assert helped.result == {
+        "attempt_id": attempt_id,
+        "evidence_count": 1,
+        "strongest_help": "full_meaning",
+    }
+    assert await replay(db, help_command) == helped
     assert (
         await db.scalar(
             select(ReviewSchedule.due_at).where(ReviewSchedule.id == schedule_id)
@@ -412,20 +502,45 @@ async def test_reading_start_signal_complete_replay_uses_one_session(db):
         == first_due
     )
     assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
+    with pytest.raises(HTTPException) as failure:
+        await replay(
+            db,
+            command(
+                snapshot,
+                {
+                    "type": "target.complete",
+                    "attempt_id": attempt_id,
+                    "evidence_count": 0,
+                },
+                after=help_command.operation_id,
+            ),
+        )
+    assert failure.value.status_code == 409
+    assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
     complete = command(
         snapshot,
-        {"type": "reading.complete", "session": str(start.operation_id)},
-        after=signal.operation_id,
+        {"type": "target.complete", "attempt_id": attempt_id, "evidence_count": 1},
+        after=help_command.operation_id,
     )
     completed = await replay(db, complete)
-    assert completed.result["rating"] == "Hard"
+    assert completed.result["rating"] == "Again"
     assert await replay(db, complete) == completed
-    assert await db.scalar(select(func.count()).select_from(ReadingReviewSession)) == 1
-    assert await db.scalar(select(func.count()).select_from(ReadingReviewEvidence)) == 1
+    assert await db.scalar(select(func.count()).select_from(ReadingReviewTarget)) == 1
     assert (
-        await db.scalar(select(func.count()).select_from(ReadingReviewSessionSignal))
+        await db.scalar(select(func.count()).select_from(ReadingReviewTargetAttempt))
         == 1
     )
+    assert (
+        await db.scalar(select(func.count()).select_from(ReadingReviewTargetHelp)) == 1
+    )
+    for legacy_model in (
+        SentenceReviewItem,
+        ReadingReviewItem,
+        ReadingReviewEvidence,
+        ReadingReviewSession,
+        ReadingReviewSessionSignal,
+    ):
+        assert await db.scalar(select(func.count()).select_from(legacy_model)) == 0
     assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 1
     assert await db.scalar(select(func.count()).select_from(LocalCommandReceipt)) == 3
     stored = await db.get(LocalCommandReceipt, ("a", str(complete.operation_id)))
@@ -433,10 +548,197 @@ async def test_reading_start_signal_complete_replay_uses_one_session(db):
     transition = await db.get(ReviewTransition, completed.result["transition_id"])
     schedule = await db.get(ReviewSchedule, schedule_id)
     assert transition.scheduler_version == SCHEDULER_VERSION
-    assert transition.rating_mapper_version == reading.READING_RATING_MAPPER_VERSION
+    assert transition.rating_mapper_version == reading_target.RATING_MAPPER_VERSION
     assert schedule.last_review_at == transition.answered_at
-    assert schedule.due_at.isoformat() == completed.result["next_due_at"]
+    assert schedule.due_at == datetime.fromisoformat(completed.result["next_due_at"])
     assert schedule.due_at > transition.answered_at
+
+    # A status change while source locks are acquired must be caught by the
+    # locked target read, not just the initial metadata probe.
+    original_source = reading_target._source
+
+    async def change_material_during_prepare(*args):
+        result = await original_source(*args)
+        await db.execute(
+            update(ReadingReviewTarget)
+            .where(ReadingReviewTarget.id == target_id)
+            .values(material_status="unresolved")
+        )
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reading_target, "_source", change_material_during_prepare)
+        with pytest.raises(HTTPException) as failure:
+            await reading_target.prepare_target(db, user_id="a", target_id=target_id)
+        assert failure.value.status_code == 409
+    await db.rollback()
+    await db.execute(
+        update(ReadingReviewTarget)
+        .where(ReadingReviewTarget.id == target_id)
+        .values(material_status="unresolved")
+    )
+    await db.commit()
+    retained_target = dict(
+        (
+            await db.execute(
+                select(ReadingReviewTarget.__table__).where(
+                    ReadingReviewTarget.id == target_id
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
+    retained_schedule = dict(
+        (
+            await db.execute(
+                select(ReviewSchedule.__table__).where(ReviewSchedule.id == schedule_id)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    identity = await set_lexical_mastery(
+        db=db, user_id="a", text="difficult", mastered=True, invalidate=False
+    )
+    assert await is_lexical_item_mastered(db, "a", identity)
+
+    async def reject_source_lookup(*args):
+        raise AssertionError("Historical target coordinates must not resolve a source")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reading_target, "_source", reject_source_lookup)
+        with pytest.raises(HTTPException) as failure:
+            await reading_target.prepare_target(db, user_id="a", target_id=target_id)
+        assert failure.value.status_code == 409
+        assert await replay(db, complete) == completed  # Stored receipt, no new write.
+        for value in (
+            {"type": "target.start", "attempt_id": str(uuid4())},
+            {
+                "type": "target.help",
+                "attempt_id": attempt_id,
+                "event_id": str(uuid4()),
+                "kind": "hint",
+            },
+            complete.command.model_dump(),
+        ):
+            request = command(snapshot, value, after=complete.operation_id)
+            with pytest.raises(HTTPException) as failure:
+                await replay(db, request)
+            assert failure.value.status_code == 409
+            # The domain write owner also refuses a stale/malicious snapshot.
+            with pytest.raises(HTTPException) as failure:
+                await reading_target.apply_target(
+                    db, user_id="a", request=request, snapshot=snapshot
+                )
+            assert failure.value.status_code == 409
+        assert (
+            await db.scalar(select(func.count()).select_from(LocalCommandReceipt)) == 3
+        )
+
+        # An ordinary query still records its current context, without resolving,
+        # replacing or pausing the historical target at the same identity.
+        study_snapshot = await learning.prepare_learning(
+            db, user_id="a", domain="study", target="plain_text:text:0"
+        )
+        lookup = command(
+            study_snapshot,
+            {
+                "type": "reading.lookup",
+                "value": {
+                    "word": "difficult",
+                    "source_type": "plain_text",
+                    "source_id": "plain_text:text:0",
+                    "sentence_index": 1,
+                    "context_sentence": "A different difficult sentence.",
+                },
+            },
+        )
+        await replay(db, lookup)
+    assert await db.scalar(select(func.count()).select_from(VocabLearningLog)) == 1
+    assert (
+        dict(
+            (
+                await db.execute(
+                    select(ReadingReviewTarget.__table__).where(
+                        ReadingReviewTarget.id == target_id
+                    )
+                )
+            )
+            .mappings()
+            .one()
+        )
+        == retained_target
+    )
+    assert (
+        dict(
+            (
+                await db.execute(
+                    select(ReviewSchedule.__table__).where(
+                        ReviewSchedule.id == schedule_id
+                    )
+                )
+            )
+            .mappings()
+            .one()
+        )
+        == retained_schedule
+    )
+    assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 1
+    assert (
+        await db.scalar(select(func.count()).select_from(ReadingReviewTargetAttempt))
+        == 1
+    )
+    assert (
+        await db.scalar(select(func.count()).select_from(ReadingReviewTargetHelp)) == 1
+    )
+
+    # The other approved schedule state is equally immutable: an effective query
+    # cannot reactivate an unresolved paused target after Keep Learning.
+    await db.execute(
+        update(ReviewSchedule)
+        .where(ReviewSchedule.id == schedule_id)
+        .values(status="paused")
+    )
+    await set_lexical_mastery(
+        db=db, user_id="a", text="difficult", mastered=False, invalidate=False
+    )
+    paused_schedule = dict(
+        (
+            await db.execute(
+                select(ReviewSchedule.__table__).where(ReviewSchedule.id == schedule_id)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    unchanged = await reading.record_ordinary_reading_query(
+        db=db,
+        user_id="a",
+        source_type="plain_text",
+        unit_source_id="plain_text:text:0",
+        sentence_index=1,
+        sentence_text="New difficult context.",
+        query="difficult",
+    )
+    assert unchanged.id == target_id
+    assert unchanged.sentence_text == "A difficult sentence."
+    assert unchanged.material_status == "unresolved"
+    assert (
+        dict(
+            (
+                await db.execute(
+                    select(ReviewSchedule.__table__).where(
+                        ReviewSchedule.id == schedule_id
+                    )
+                )
+            )
+            .mappings()
+            .one()
+        )
+        == paused_schedule
+    )
+    assert await db.scalar(select(func.count()).select_from(ReadingReviewTarget)) == 1
 
 
 @pytest.mark.asyncio

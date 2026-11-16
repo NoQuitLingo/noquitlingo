@@ -60,7 +60,6 @@ const MobilePdfReaderView = lazy(
 const PracticeView = lazy(() => import("./views/practice/PracticeView"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewHub = lazy(() => import("./views/ReviewHub"));
-const ReviewQueue = lazy(() => import("./views/ReviewQueue"));
 const DebugIndexView = lazy(() => import("./views/debug/DebugIndexView"));
 const AnalyticsTrackerDebugView = lazy(
   () => import("./views/debug/AnalyticsTrackerDebugView"),
@@ -312,18 +311,6 @@ function AppRoutes() {
               <ReviewHub />
             </ProtectedRoute>
           }
-        />
-        <Route
-          path="/review/sentences"
-          element={
-            <ProtectedRoute>
-              <ReviewQueue />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/review-queue"
-          element={<Navigate to="/review/sentences" replace />}
         />
         <Route
           path="/debug"

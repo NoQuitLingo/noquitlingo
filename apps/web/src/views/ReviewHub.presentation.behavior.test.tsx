@@ -70,6 +70,7 @@ describe("Review workspace controls", () => {
         source={{
           id: "book:1",
           title: "A long source title",
+          material_status: "canonical",
           cover_url: null,
           index_initial: "A",
           sort_key: "a",

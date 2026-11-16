@@ -1,11 +1,10 @@
 import {
   createFixtureActivityScenario,
   navigateFixture,
-  waitForFact,
 } from "./journey-helpers.mjs";
 
 export default createFixtureActivityScenario({
-  name: "home-review-sentence",
+  name: "home-review-hub",
   startPath: "/nav",
 
   async run(journey) {
@@ -208,47 +207,13 @@ export default createFixtureActivityScenario({
       async waitUntil({ page, waitForPrimary }) {
         await page.waitForURL((url) => url.pathname === "/review");
         await page
-          .getByRole("link", {
-            name: "Continue sentence review",
+          .getByRole("tab", {
+            name: "Reading",
             exact: true,
+            selected: true,
           })
           .waitFor();
-        await waitForPrimary({
-          sourceId: "web:review-hub",
-          domain: "review",
-          activity: "choosing_review",
-        });
-      },
-    });
-
-    await journey.step({
-      id: "select-article-review",
-      label: "Select Article Review mode",
-      intent:
-        "Verify Review Hub mode selection updates ongoing activity without creating a confirmed action.",
-      control: { role: "link", href: "/review?tab=reading" },
-      expect: {
-        capture: "required",
-        primary: {
-          sourceId: "web:review-hub",
-          domain: "review",
-          activity: "choosing_review",
-        },
-        excludedCompanionSourceIds: ["web:product-journey"],
-        coverageGapActive: false,
-      },
-      async action({ page }) {
-        await page.locator('a[href="/review?tab=reading"]').click();
-      },
-      async waitUntil({ page, waitForPrimary }) {
-        await page.waitForURL(
-          (url) =>
-            url.pathname === "/review" &&
-            url.searchParams.get("tab") === "reading",
-        );
-        await page
-          .getByRole("link", { name: "Continue article review", exact: true })
-          .waitFor();
+        await page.getByText("No matching items", { exact: true }).waitFor();
         await waitForPrimary({
           sourceId: "web:review-hub",
           domain: "review",
@@ -259,10 +224,10 @@ export default createFixtureActivityScenario({
 
     await journey.step({
       id: "select-podcast-review",
-      label: "Select Podcast Review mode",
+      label: "Select Podcast Review category",
       intent:
         "Verify Podcast Review mode selection updates ongoing Review context.",
-      control: { role: "link", href: "/review?tab=podcast" },
+      control: { role: "tab", name: "Podcasts" },
       expect: {
         capture: "required",
         primary: {
@@ -274,17 +239,18 @@ export default createFixtureActivityScenario({
         coverageGapActive: false,
       },
       async action({ page }) {
-        await page.locator('a[href="/review?tab=podcast"]').click();
+        await page.getByRole("tab", { name: "Podcasts", exact: true }).click();
       },
       async waitUntil({ page, waitForPrimary }) {
         await page.waitForURL(
           (url) =>
             url.pathname === "/review" &&
-            url.searchParams.get("tab") === "podcast",
+            url.searchParams.get("category") === "podcast",
         );
         await page
-          .getByRole("link", { name: "Continue podcast review", exact: true })
+          .getByRole("tab", { name: "Podcasts", exact: true, selected: true })
           .waitFor();
+        await page.getByText("No matching items", { exact: true }).waitFor();
         await waitForPrimary({
           sourceId: "web:review-hub",
           domain: "review",
@@ -294,11 +260,11 @@ export default createFixtureActivityScenario({
     });
 
     await journey.step({
-      id: "select-sentence-review",
-      label: "Return to Sentence Review mode",
+      id: "select-reading-review",
+      label: "Select Reading Review category",
       intent:
-        "Restore the Sentence Review Hub state before entering the queue.",
-      control: { role: "link", href: "/review?tab=sentence" },
+        "Verify Review Hub mode selection updates ongoing activity without creating a confirmed action.",
+      control: { role: "tab", name: "Reading" },
       expect: {
         capture: "required",
         primary: {
@@ -310,63 +276,23 @@ export default createFixtureActivityScenario({
         coverageGapActive: false,
       },
       async action({ page }) {
-        await page.locator('a[href="/review?tab=sentence"]').click();
+        await page.getByRole("tab", { name: "Reading", exact: true }).click();
       },
       async waitUntil({ page, waitForPrimary }) {
         await page.waitForURL(
           (url) =>
             url.pathname === "/review" &&
-            url.searchParams.get("tab") === "sentence",
+            url.searchParams.get("category") === "reading",
         );
         await page
-          .getByRole("link", { name: "Continue sentence review", exact: true })
+          .getByRole("tab", { name: "Reading", exact: true, selected: true })
           .waitFor();
+        await page.getByText("No matching items", { exact: true }).waitFor();
         await waitForPrimary({
           sourceId: "web:review-hub",
           domain: "review",
           activity: "choosing_review",
         });
-      },
-    });
-
-    await journey.step({
-      id: "continue-sentence-review",
-      label: "Continue into Sentence Review",
-      intent:
-        "Verify a functional Review CTA publishes ongoing and confirmed activity.",
-      control: { role: "link", name: "Continue sentence review" },
-      expect: {
-        capture: "required",
-        primary: {
-          sourceId: "web:sentence-review",
-          domain: "review",
-          activity: "reviewing",
-        },
-        factTypes: ["review.session_started.v1"],
-        recentItemTypes: ["review.session_started.v1"],
-        maxFactTypeCounts: { "review.session_started.v1": 1 },
-        excludedCompanionSourceIds: ["web:product-journey"],
-        coverageGapActive: false,
-      },
-      async action({ page }) {
-        await page
-          .getByRole("link", {
-            name: "Continue sentence review",
-            exact: true,
-          })
-          .click();
-      },
-      async waitUntil({ page, waitForPrimary, readActivity }) {
-        await page.waitForURL((url) => url.pathname === "/review/sentences");
-        await page
-          .getByRole("button", { name: "Forgot", exact: true })
-          .waitFor();
-        await waitForPrimary({
-          sourceId: "web:sentence-review",
-          domain: "review",
-          activity: "reviewing",
-        });
-        await waitForFact(readActivity, "review.session_started.v1");
       },
     });
   },

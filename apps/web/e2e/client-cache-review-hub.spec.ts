@@ -9,115 +9,197 @@ import {
 } from "./helpers/apiMock";
 import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
 
-test("review hub silently restores previews before held reads, retains transient failures, withdraws denied data and launches from a fresh queue", async ({
+test("review workspace silently restores previews before held reads, retains transient failures, withdraws denied data and launches a fresh target", async ({
   page,
 }) => {
   await page.clock.install();
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    return ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+      ["data:", "blob:"].includes(url.protocol)
+      ? route.fallback()
+      : route.abort("blockedbyclient");
+  });
   await installAuthenticatedSession(page);
   let phase = "cold";
   const calls: Array<{ phase: string; path: string; validator?: string }> = [];
+  const preparedTargets: string[] = [];
+  const evidenceCommands: string[] = [];
+  let attemptId: string | null = null;
+  let completedHeldReads = 0;
   let release!: () => void;
   const barrier = new Promise<void>((resolve) => {
     release = resolve;
   });
   const launchSource = "epub:new-book:0";
-  const launchItem = {
-    id: 99,
-    unit_source_id: launchSource,
-    source_type: "epub",
-    title: "Updated review chapter",
-    due_at: "2026-09-08T00:00:00Z",
-    enrolled_at: "2026-09-08T00:00:00Z",
-    metadata: {},
+  const targetId = "00000000-0000-4000-8000-000000000099";
+  const sentence = "Prepared review material remains revision-bound.";
+  const revision = "a".repeat(64);
+  const basis = () => `sha256:${(attemptId ? "c" : "b").repeat(64)}`;
+  const currentTask = (requestedPhase: string) => {
+    const launch = requestedPhase === "launch";
+    const id = launch ? targetId : "00000000-0000-4000-8000-000000000012";
+    return {
+      key: `reading_target:${id}`,
+      kind: "reading_target",
+      item_id: id,
+      source_id: launch ? "book:2" : "book:1",
+      unit_id: launch ? launchSource : "epub:book:0",
+      eligible: true,
+      cycle: 0,
+      due_at: "2026-09-08T00:00:00Z",
+      queue_kind: null,
+    };
   };
   await installStrictApiMock(
     page,
-    "review preview cache",
+    "review workspace cache",
     async (route, url) => {
-      if (
-        [
-          "/api/review/queue",
-          "/api/reading-review/queue",
-          "/api/podcast-review/inventory",
-        ].includes(url.pathname)
-      ) {
+      if (url.pathname.startsWith("/api/review-workspace/")) {
         const requestedPhase = phase;
         calls.push({
-          phase,
+          phase: requestedPhase,
           path: url.pathname,
           validator: route.request().headers()["if-none-match"],
         });
+        expect(route.request().method()).toBe("GET");
+        expect(url.searchParams.get("category")).toBe("reading");
         if (requestedPhase === "held") await barrier;
-        if (
-          requestedPhase === "held" ||
-          requestedPhase === "failed" ||
-          requestedPhase === "denied"
-        ) {
+        if (["held", "denied"].includes(requestedPhase)) {
           await route.fulfill({
             status: requestedPhase === "denied" ? 403 : 503,
             json: { detail: "private review backend diagnostic" },
           });
+          if (requestedPhase === "held") completedHeldReads += 1;
           return true;
         }
-        expect(route.request().method()).toBe("GET");
-        const title = ["cold", "warm"].includes(requestedPhase)
-          ? "Saved review chapter"
-          : "Updated review chapter";
-        const body =
-          url.pathname === "/api/review/queue"
-            ? {
-                count: 1,
-                items: [{ id: 1, sentence_text: "Saved sentence preview" }],
-              }
-            : url.pathname === "/api/reading-review/queue"
-              ? {
-                  due_count: 1,
-                  total_count: 2,
-                  items: [
-                    {
-                      id: requestedPhase === "launch" ? 99 : 12,
-                      unit_source_id:
-                        requestedPhase === "launch"
-                          ? "epub:new-book:0"
-                          : "epub:book:0",
-                      title,
-                      due_at: "2026-09-08T00:00:00Z",
-                      metadata: {},
-                    },
-                  ],
-                }
-              : {
-                  due_count: 0,
-                  new_count: 0,
-                  pending_sync_count: 0,
-                  upload_failed_count: 0,
-                  first_due_clip: null,
-                  first_new_clip: null,
-                };
-        await route.fulfill({ json: body, headers: { ETag: '"review-v1"' } });
-        return true;
-      }
-      if (url.pathname === "/api/learning/local/prepare/reading/99") {
-        expect(route.request().method()).toBe("GET");
+        const saved = ["cold", "warm"].includes(requestedPhase);
+        const title = saved ? "Saved review chapter" : "Updated review chapter";
+        const task = currentTask(requestedPhase);
+        const sourceTitle = saved
+          ? "Saved review source"
+          : "Updated review source";
+        let items: unknown[];
+        switch (url.pathname) {
+          case "/api/review-workspace/sources":
+            items = [
+              {
+                id: task.source_id,
+                title: sourceTitle,
+                material_status: "canonical",
+                cover_url: null,
+                index_initial: saved ? "S" : "U",
+                sort_key: sourceTitle.toLowerCase(),
+                unit_count: 1,
+                entry_count: 1,
+                eligible_task_count: 1,
+              },
+            ];
+            break;
+          case "/api/review-workspace/units":
+            items = [
+              {
+                id: task.unit_id,
+                source_id: task.source_id,
+                source_title: sourceTitle,
+                source_type: "epub",
+                title,
+                material_status: "canonical",
+                cover_url: null,
+                unit_index: 0,
+                revision,
+                preview: "Saved sentence preview",
+                entry_count: 1,
+                eligible_task_count: 1,
+                episode_id: null,
+              },
+            ];
+            break;
+          case "/api/review-workspace/tasks":
+            items = [task];
+            break;
+          case "/api/review-workspace/entries":
+            items = [
+              {
+                id: `reading_target:${targetId}`,
+                task,
+                kind: "sentence",
+                material_status: "canonical",
+                text: sentence,
+                context: sentence,
+                sentence_index: 0,
+                revision,
+              },
+            ];
+            break;
+          default:
+            throw new Error(`Unexpected workspace path: ${url.pathname}`);
+        }
         await route.fulfill({
           json: {
-            protocol_version: 1,
-            domain: "reading",
-            target: "99",
-            content_revision: "a".repeat(64),
-            basis: `sha256:${"b".repeat(64)}`,
+            items,
+            total_count: 1,
+            entry_count: 1,
+            eligible_task_count: 1,
+            next_cursor: null,
+            version: saved
+              ? "review-v1"
+              : requestedPhase === "launch"
+                ? "review-v3"
+                : "review-v2",
+            complete: true,
+            contributions: [{ key: task.key, counted: true, task }],
+          },
+        });
+        return true;
+      }
+      if (
+        url.pathname ===
+        `/api/learning/local/prepare/reading-target/${targetId}`
+      ) {
+        expect(route.request().method()).toBe("GET");
+        preparedTargets.push(targetId);
+        await route.fulfill({
+          json: {
+            protocol_version: 2,
+            domain: "reading-target",
+            target: targetId,
+            content_revision: revision,
+            basis: basis(),
             data: {
-              item: launchItem,
+              target: {
+                id: targetId,
+                source_id: launchSource,
+                source_type: "epub",
+                sentence_index: 0,
+                sentence_text: sentence,
+                kind: "sentence",
+                text: sentence,
+              },
               eligible: true,
-              sentence_total: 1,
-              session_id: null,
-              progress: null,
-              signals: [],
-              review_targets: [],
-              highlight_sentence_indexes: [],
+              cycle: 0,
+              attempt: attemptId
+                ? { id: attemptId, evidence_count: 0, strongest_help: "none" }
+                : null,
             },
           },
         });
+        return true;
+      }
+      if (url.pathname === "/api/sentence-study/detect-collocations-batch") {
+        expect(route.request().method()).toBe("POST");
+        expect(route.request().postDataJSON().sentences).toEqual([sentence]);
+        await route.fulfill({ json: { results: { [sentence]: [] } } });
+        return true;
+      }
+      if (url.pathname === "/api/vocabulary/logs") {
+        expect(route.request().method()).toBe("GET");
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          limit: "200",
+          offset: "0",
+          source_id: launchSource,
+        });
+        await route.fulfill({ json: [] });
         return true;
       }
       if (
@@ -130,18 +212,14 @@ test("review hub silently restores previews before held reads, retains transient
           id: launchSource,
           source_type: "epub",
           title: "Updated review chapter",
-          full_text: "Prepared review material remains revision-bound.",
+          full_text: sentence,
           sentence_count: 1,
-          sentences: ["Prepared review material remains revision-bound."],
+          sentences: [sentence],
           blocks: [
-            {
-              type: "paragraph",
-              text: "Prepared review material remains revision-bound.",
-              sentences: ["Prepared review material remains revision-bound."],
-            },
+            { type: "paragraph", text: sentence, sentences: [sentence] },
           ],
           metadata: {
-            artifact_key: "a".repeat(64),
+            artifact_key: revision,
             filename: "new-book.epub",
             content_profile: "prose",
             progress_unit: "sentence",
@@ -153,30 +231,28 @@ test("review hub silently restores previews before held reads, retains transient
         expect(route.request().method()).toBe("POST");
         const body = route.request().postDataJSON();
         expect(body).toMatchObject({
-          domain: "reading",
-          target: "99",
-          content_revision: "a".repeat(64),
+          protocol_version: 2,
+          domain: "reading-target",
+          target: targetId,
+          content_revision: revision,
+          command: { type: "target.start" },
         });
-        expect(["reading.start", "reading.progress"]).toContain(
-          body.command.type,
-        );
+        evidenceCommands.push(body.command.type);
+        if (attemptId) expect(body.command.attempt_id).toBe(attemptId);
+        attemptId = body.command.attempt_id;
         await route.fulfill({
           json: {
-            protocol_version: 1,
+            protocol_version: 2,
             operation_id: body.operation_id,
-            domain: "reading",
-            target: "99",
-            content_revision: "a".repeat(64),
+            domain: "reading-target",
+            target: targetId,
+            content_revision: revision,
             command_type: body.command.type,
-            basis: `sha256:${"b".repeat(64)}`,
+            basis: basis(),
             result: {
-              session_id: 99,
-              item: launchItem,
-              resumed: false,
-              progress: null,
-              signals: [],
-              review_targets: [],
-              highlight_sentence_indexes: [],
+              attempt_id: attemptId,
+              evidence_count: 0,
+              strongest_help: "none",
             },
           },
         });
@@ -186,13 +262,25 @@ test("review hub silently restores previews before held reads, retains transient
       return fulfillNavBootstrapRoute(route, url);
     },
   );
-  await page.goto("/review?tab=reading");
-  await expect(
-    page.getByRole("heading", { name: "Saved review chapter", exact: true }),
-  ).toBeVisible();
-  await expect.poll(() => calls.length).toBe(4);
-  // Establish all three actual committed snapshots/checkpoints before restart,
-  // not three rows in the now-unrelated disposable preview cache.
+  const chapters = page.getByRole("main", { name: "Chapters", exact: true });
+  const savedTitle = chapters.getByRole("button", {
+    name: "Saved review chapter",
+    exact: true,
+  });
+  const updatedTitle = chapters.getByRole("button", {
+    name: "Updated review chapter",
+    exact: true,
+  });
+  const review = page.getByRole("button", {
+    name: "Review this selection",
+    exact: true,
+  });
+  await page.goto("/review?category=reading");
+  await expect(savedTitle).toBeVisible();
+  await expect
+    .poll(() => calls.map((call) => call.path).sort())
+    .toEqual(["/api/review-workspace/sources", "/api/review-workspace/units"]);
+  // Both actual committed directory/chapter snapshots must exist before restart.
   await expect
     .poll(async () => {
       const local = await readCommittedLocalData(page);
@@ -200,63 +288,49 @@ test("review hub silently restores previews before held reads, retains transient
         .filter(
           (row) =>
             row.collection === "resource-snapshots" &&
-            row.parent === "learning",
+            row.parent === "learning:workspace:reading",
         )
         .map((row) => {
           const checkpoint = local.checkpoints.find(
             (checkpoint) => checkpoint.id === row.id,
           );
           return {
-            representation: JSON.parse(row.id.slice("learning:".length))[1],
+            titles: local.records
+              .filter((child) => child.parent === row.id)
+              .map((child) => child.value.title),
             coverage: checkpoint?.coverage,
             snapshot: checkpoint?.snapshot,
           };
         })
-        .sort((a, b) => a.representation.localeCompare(b.representation));
+        .sort((a, b) => a.titles[0].localeCompare(b.titles[0]));
     })
     .toEqual([
       {
-        representation: "review-hub-podcast-v1",
+        titles: ["Saved review chapter"],
         coverage: "complete",
-        snapshot: '"review-v1"',
+        snapshot: "review-v1",
       },
       {
-        representation: "review-hub-reading-v1",
+        titles: ["Saved review source"],
         coverage: "complete",
-        snapshot: '"review-v1"',
-      },
-      {
-        representation: "review-hub-sentence-v1",
-        coverage: "complete",
-        snapshot: '"review-v1"',
+        snapshot: "review-v1",
       },
     ]);
-  // Committed local snapshots stay silent while their independent reads settle.
   phase = "warm";
   await reloadWithControlledCacheRestoration(
     page,
     async () => ({
-      saved: await page
-        .getByRole("heading", { name: "Saved review chapter", exact: true })
-        .isVisible(),
+      saved: await savedTitle.isVisible(),
       reads: calls.filter((call) => call.phase === "warm").length,
     }),
-    { saved: true, reads: 4 },
+    { saved: true, reads: 2 },
   );
-  await expect(
-    page.getByRole("heading", { name: "Updated review chapter", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Saved review chapter", exact: true }),
-  ).toBeVisible();
-  const retainedTitleY = (
-    await page
-      .getByRole("heading", { name: "Saved review chapter", exact: true })
-      .boundingBox()
-  )?.y;
+  await expect(updatedTitle).toHaveCount(0);
+  await expect(savedTitle).toBeVisible();
+  const retainedTitleY = (await savedTitle.boundingBox())?.y;
   await expect
     .poll(() => calls.filter((call) => call.phase === "warm").length)
-    .toBe(4);
+    .toBe(2);
   await expect(
     page.getByText(/saved preview|reviewHub.cachedPreview/i),
   ).toHaveCount(0);
@@ -269,78 +343,92 @@ test("review hub silently restores previews before held reads, retains transient
     await reloadWithControlledCacheRestoration(
       page,
       () => calls.filter((call) => call.phase === "held").length,
-      4,
+      2,
     );
     await expect
       .poll(() => calls.filter((call) => call.phase === "held").length)
-      .toBe(4);
+      .toBe(2);
     expect(
       calls.filter((call) => call.phase === "held" && call.validator),
     ).toHaveLength(0);
-    await expect(
-      page.getByRole("heading", { name: "Saved review chapter", exact: true }),
-    ).toBeVisible();
+    await expect(savedTitle).toBeVisible();
     await expect(
       page.getByText(/saved preview|reviewHub.cachedPreview/i),
     ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Try again", exact: true }),
     ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Continue article review" }),
-    ).toBeVisible();
+    await expect(review).toBeEnabled();
   } finally {
     release();
   }
-  // Background failure cannot insert recovery chrome into a usable preview.
+  await expect.poll(() => completedHeldReads).toBe(2);
+  await page.clock.runFor(100);
+  // A transient background failure must not insert recovery chrome or move admitted rows.
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),
   ).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Saved review chapter", exact: true }),
-  ).toBeVisible();
-  expect(
-    (
-      await page
-        .getByRole("heading", { name: "Saved review chapter", exact: true })
-        .boundingBox()
-    )?.y,
-  ).toBe(retainedTitleY);
+  await expect(savedTitle).toBeVisible();
+  expect((await savedTitle.boundingBox())?.y).toBe(retainedTitleY);
   await expect(page.getByText("private review backend diagnostic")).toHaveCount(
     0,
   );
   phase = "denied";
-  // Revalidate through a real restart, not an obsolete partial-error Retry.
   await reloadWithControlledCacheRestoration(
     page,
     () => calls.filter((call) => call.phase === "denied").length,
-    4,
+    2,
   );
+  const retryChapters = chapters.getByRole("button", {
+    name: "Try again",
+    exact: true,
+  });
+  await expect(retryChapters).toBeVisible();
+  await expect(savedTitle).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Try again", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Saved review chapter", exact: true }),
+    chapters.getByText("No matching items", { exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByText("All caught up", { exact: true })).toHaveCount(0);
   const deniedCalls = calls.length;
   await page.clock.fastForward(10_000);
   expect(calls).toHaveLength(deniedCalls);
   phase = "recovered";
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await retryChapters.click();
+  await expect(updatedTitle).toBeVisible();
+  // Directory and chapter admission are independent; retry each denied owner.
+  await page
+    .getByRole("complementary", { name: "Choose a source" })
+    .getByRole("button", { name: "Try again", exact: true })
+    .click();
   await expect(
-    page.getByRole("heading", { name: "Updated review chapter", exact: true }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toHaveCount(0);
   phase = "launch";
-  await page.getByRole("button", { name: "Continue article review" }).click();
+  await review.click();
   await expect(page).toHaveURL(
-    /\/reading\?source_id=epub%3Anew-book%3A0&review_item_id=99&review_mode=content_review/,
+    (url) =>
+      url.pathname === "/reading" &&
+      url.searchParams.get("source_id") === launchSource &&
+      url.searchParams.get("review_workspace") === "1" &&
+      url.searchParams.get("review_task") === `reading_target:${targetId}`,
   );
+  const renderedSentence = page.locator('[data-review-sentence-idx="0"]');
+  await expect(renderedSentence).toBeVisible();
+  await expect(renderedSentence).toHaveAttribute(
+    "data-sentence-text",
+    sentence,
+  );
+  await expect(renderedSentence).toContainText(sentence);
+  await expect(
+    page.locator('[data-testid="review-target-continue"]:visible'),
+  ).toBeEnabled();
   expect(
     calls.filter(
       (call) =>
-        call.phase === "launch" && call.path === "/api/reading-review/queue",
+        call.phase === "launch" && call.path === "/api/review-workspace/tasks",
     ),
   ).toHaveLength(1);
+  expect(preparedTargets.length).toBeGreaterThan(0);
+  expect(new Set(preparedTargets)).toEqual(new Set([targetId]));
+  expect(evidenceCommands).toEqual(["target.start"]);
 });

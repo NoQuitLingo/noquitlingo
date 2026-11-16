@@ -81,11 +81,16 @@ inputs. Persist the generated role credentials with the installation; ordinary
 configuration rendering reuses them. Three non-superuser login roles serve
 separate purposes:
 
-| Identity          | Authority                                                                                                                                                      | Durable database-local time budgets               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `lumora_runtime`  | CONNECT, schema USAGE, application table DML and sequence USAGE/SELECT; no ownership, CREATE, TEMP, TRUNCATE, administrative role membership or Alembic writes | statement 30 s, lock 2 s, idle transaction 30 s   |
-| `lumora_migrator` | Owns inventoried application objects in `public`; creates schema objects and runs exact Alembic targets through a one-shot service                             | statement 15 min, lock 5 s, idle transaction 60 s |
-| `lumora_backup`   | Complete application table/sequence reads; BYPASSRLS only when the application schema actually has RLS tables                                                  | statement 30 min, lock 5 s, idle transaction 60 s |
+| Identity          | Authority                                                                                                                                                                           | Durable database-local time budgets               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `lumora_runtime`  | CONNECT, schema USAGE, application table DML and sequence USAGE/SELECT; no ownership, CREATE, TEMP, TRUNCATE, administrative role membership or Alembic writes                      | statement 30 s, lock 2 s, idle transaction 30 s   |
+| `lumora_migrator` | Owns inventoried application objects in `public`; creates schema objects, has database TEMP for migration scratch tables, and runs exact Alembic targets through a one-shot service | statement 15 min, lock 5 s, idle transaction 60 s |
+| `lumora_backup`   | Complete application table/sequence reads; BYPASSRLS only when the application schema actually has RLS tables                                                                       | statement 30 min, lock 5 s, idle transaction 60 s |
+
+Runtime 2.4.2 grants database TEMP only to the migrator: historical migrations
+use temporary aggregation tables even during a fresh install. Runtime and backup
+roles retain no TEMP privilege; do not run migrations as the bootstrap
+administrator to work around a missing grant.
 
 The administrator provisions roles and transfers inventoried non-extension
 objects individually. It must not blindly `REASSIGN OWNED` from a superuser.
@@ -253,25 +258,40 @@ first `current` Release. An existing installation must use `update`.
 
 ### Hold Ingress For An Offline Content Cutover
 
-With Runtime 2.1.9 or newer, explicitly hold maintenance across an update:
+With Runtime 2.4.4 or newer, hold both maintenance and stopped writers after
+Release selection and any required schema migration:
 
 ```bash
 sudo lumora update ./release-manifest.json \
   --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
-  --keep-maintenance
-sudo lumora compose stop app dictionary-service backup-cron
-# Perform the authorized offline migration and independent data gates.
+  --keep-maintenance --defer-start
+# Perform the authorized offline work and independent data gates with writers stopped.
 sudo lumora resume
 ```
 
-`--keep-maintenance` enables maintenance before switching Releases, including
-same-revision updates. The normal schema-change backup/upgrade rules still apply.
-It starts the target application services and checks internal health, but keeps
-`shared/maintenance/enabled` continuously present and reports ingress verification
-and resume as pending. It does not stop writers for the subsequent content
-migration: the operator must explicitly stop App writers (including any additional
-operator-managed writers) before migrating content. Maintenance closes public
-ingress; it does not itself quiesce background writes or validate migrated data.
+`--keep-maintenance` alone (Runtime 2.1.9+) enables maintenance before switching
+Releases, including same-revision updates. It still starts the target application
+services, checks internal health, and performs normal Release/image cleanup while
+keeping `shared/maintenance/enabled` present. It holds ingress, not background
+writers; stopping App after that update cannot prevent its startup/background work.
+
+`--defer-start` requires `--keep-maintenance`. It stops and verifies managed writers
+before selecting the target even for same-revision updates, which still create no
+deployment backup or schema migration. Different-revision updates retain the normal
+verified safety backup and exact-target migration through the migrator role.
+Successful deferred update returns after selection/migrations, before application
+startup, all health gates, and Release/image cleanup. Maintenance stays enabled;
+managed writers stay stopped. This is a staged handoff, not a healthy or completed
+deployment. It neither performs the operator's offline work nor validates its data.
+Stop any operator-managed/external writers before the update and keep them stopped
+through the independent data gates. No new persistent startup-blocking marker is
+created; do not start services prematurely.
+
+Older Release descriptors and App/Gateway tags are retained, including those no
+longer named by `current` or `previous`. Resume does not prune them either. This is
+not a permanent retention policy: a later ordinary update or `lumora cleanup` still
+removes Releases outside `current`/`previous` and their tags. Do not run those commands
+while the retained artifacts are required.
 
 Only after the offline migration and independent data gates pass, run `lumora
 resume` with no arguments. It holds the lifecycle lock, enables maintenance before
@@ -316,9 +336,28 @@ existing local books and S3 objects in place. It avoids downloading S3 books mer
 to update the application. This backup depends on the original content storage;
 it is not an independent offline recovery set. The default remains `true`.
 The newest verified complete backup is retained even when newer SQL/Clip-only
-backups exist. Restoring SQL/Clip-only material still requires `--database-only`
-and leaves App blocked for operator verification; it never silently claims that
-content has been restored.
+backups exist. By default, SQL/Clip-only restore requires `--database-only` and
+leaves App blocked; it never silently claims that content has been restored.
+
+Runtime 2.4.3 adds explicit `lumora restore <v2-backup.sql.gz> --retain-content`
+for same-host recovery. The option, including with `--yes`, attests that original
+local content, S3 objects and storage configuration/credentials remain available
+and unchanged. It depends on that external storage and access, does not verify
+retained bytes or copy S3 files, and is not independent/offline recovery. It is
+v2-only, mutually exclusive with `--database-only`, and refuses an existing
+`shared/local-recovery` marker before destructive operations. It retains normal
+SQL/Clip validation, Release/revision, PostgreSQL-major, mount and role checks,
+and the maintenance/stopped-writer/safety-backup sequence. Safety backup scope
+still follows `BACKUP_INCLUDE_CONTENT`; keep `false` for SQL/Clip-only capture.
+
+Retained-content restore leaves managed bindings and S3 configuration intact.
+It sets only `shared/recovery-incomplete`, clears that gate after SQL revision,
+Clip restoration, role provisioning, mount and quiescence checks, then starts
+App/dictionary and checks health while holding maintenance. Verify authenticated
+learning/content/audio flows before normal `lumora resume`. An incomplete retry
+without a local-recovery marker uses the normal forensic backup path; retry the
+original v2 input with `--retain-content`, not manual marker removal. See
+[Retained-content recovery](self-host-recovery.md#retained-content-recovery).
 
 With content included, Runtime 2.3.0 and newer backups include a PostgreSQL
 plain-SQL gzip, SQL manifest, clip archive and adjacent `.sql.gz.content/` directory. The version 3 manifest binds
@@ -328,8 +367,8 @@ Only a verified complete capture receives the completion marker. Source-path,
 capacity, unsettled-publication and unsupported PostgreSQL large-object checks
 run before the dump. Keep `BACKUP_ROOT` outside all application/cache/resource mounts.
 
-Restore verifies all required bytes before replacing SQL, requires the same
-PostgreSQL major, creates a pre-restore safety backup, imports with stop-on-error
+Complete restore verifies all required bytes before replacing SQL, requires the
+same PostgreSQL major, creates a pre-restore safety backup, imports with stop-on-error
 semantics, and selects the exact recorded Release. It stages content without a
 long-running database transaction, then checks the imported inventory, rebinds
 all managed rows to local storage and activates the directory inside the final
@@ -341,13 +380,14 @@ force local storage and clear original S3 settings. Source `.env` is preserved.
 Complete restore starts App/dictionary for acceptance and keeps maintenance
 enabled. Verify ordinary authenticated login, retained learning state, content
 reads and audio Range access before `lumora resume`. Version 1/2 SQL/clip inputs
-require `--database-only`; App remains stopped and the incomplete marker stays
+require `--database-only` unless using the explicit v2 retained-content mode above.
+Database-only restore leaves App stopped and both incomplete/local-recovery markers
 present. A retry from incomplete recovery preserves raw forensic SQL without a
 recovery manifest, including when the interrupted database has no Alembic table.
 If the database itself is absent, the CLI reports that no forensic SQL is available
-and continues recreating it from the verified complete input.
-Resume recovery from the verified complete input. Restore does not upgrade to
-the newest Release.
+and continues recreating it from the verified restore input.
+Retry the verified input with its original restore mode. Restore does not upgrade
+to the newest Release.
 
 Runtime 2.4.0 adds opt-in [online PostgreSQL backup and physical recovery
 exports](postgres-online-backup.md). Enabling it changes the scheduled command to
@@ -389,8 +429,9 @@ Complete backup includes these files plus `downloads`, `cache`, `staging`, `revi
 and `book-archive`, including pending upload files. It exports required managed
 local/S3 objects and retains all source rows in the private inventory. It refuses
 private-key paths, symlinks and unknown content roots before archive reads.
-Non-required retired/deleted rows also lose source S3 bindings during restore so
-startup collection cannot reach the original store.
+Non-required retired/deleted rows also lose source S3 bindings during complete
+restore so startup collection cannot reach the original store. Retained-content
+restore intentionally keeps those bindings and depends on the original store.
 
 After restore, verify upload status, Reading reads, authenticated audiobook
 catalog/player reads, signed media access and an audio Range request before
@@ -415,11 +456,14 @@ with `Retry-After`. A failed database operation deliberately leaves it enabled.
 Default same-revision update and rollback do not proactively enter maintenance
 because they do not mutate the database. If their final ingress or Web-root check
 fails, the health gate enables maintenance as a fail-closed response. Updates with
-`--keep-maintenance` deliberately stop after internal health; ingress and Web-root
-verification are deferred to explicit `lumora resume` after operator-owned data
-gates. Complete restore verifies App and dictionary readiness while maintenance
-stays enabled; business acceptance and the full health/ingress gate run before
-`lumora resume` reopens traffic. An incomplete content recovery blocks resume.
+`--keep-maintenance` alone deliberately stop after internal health; ingress and
+Web-root verification are deferred to explicit `lumora resume` after operator-owned
+data gates. Adding `--defer-start` skips application startup and all health gates;
+only normal resume performs them after the stopped-writer data gates pass.
+Complete and retained-content restore verify App and dictionary readiness
+while maintenance stays enabled; business acceptance and the full health/ingress
+gate run before `lumora resume` reopens traffic. An incomplete content recovery
+blocks resume.
 
 Mutating lifecycle commands and `lumora compose` hold one exclusive host lock.
 A concurrent invocation cannot change lifecycle state; `lumora status` and

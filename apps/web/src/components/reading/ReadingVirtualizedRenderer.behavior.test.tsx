@@ -206,7 +206,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
 
     fireEvent.click(screen.getByText("ChatGPT"));
 
-    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined);
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined, 0);
   });
 
   it("queries only visible highlights in highlighted lookup scope", () => {
@@ -241,8 +241,14 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     fireEvent.click(screen.getByText("opaque"));
     fireEvent.click(screen.getByText("big deal"));
 
-    expect(onWordClick).toHaveBeenNthCalledWith(1, "opaque", text, undefined);
-    expect(onWordClick).toHaveBeenNthCalledWith(2, "big deal", text, "deal");
+    expect(onWordClick).toHaveBeenNthCalledWith(
+      1,
+      "opaque",
+      text,
+      undefined,
+      0,
+    );
+    expect(onWordClick).toHaveBeenNthCalledWith(2, "big deal", text, "deal", 0);
   });
 
   it("queries only the Latin word inside a studied mixed-script phrase", () => {
@@ -269,7 +275,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     expect(onWordClick).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText("ChatGPT"));
-    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined);
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined, 0);
   });
 
   it("keeps a mixed-script collocation highlight while only Latin is clickable", () => {
@@ -303,7 +309,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     expect(onWordClick).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText("ChatGPT"));
-    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, "ChatGPT");
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, "ChatGPT", 0);
   });
 
   it("keeps punctuation inside a pure-Latin collocation lookup", () => {
@@ -331,7 +337,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
 
     fireEvent.click(container.querySelector("[data-collocation='true']")!);
 
-    expect(onWordClick).toHaveBeenCalledWith("rock & roll", text, "roll");
+    expect(onWordClick).toHaveBeenCalledWith("rock & roll", text, "roll", 0);
   });
 
   it("resolves a mixed-script Latin target through rich inline markup", () => {
@@ -366,7 +372,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     expect(formattedTarget.tagName).toBe("STRONG");
     fireEvent.click(formattedTarget);
 
-    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined);
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined, 0);
     expect(onSentenceClick).not.toHaveBeenCalled();
   });
 

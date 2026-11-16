@@ -22,7 +22,14 @@ export type ReadingClickAction =
       word: string;
       sentence: string;
       keyWord?: string;
+      sentenceIndex?: number;
     };
+
+function parseSentenceIndex(value: string | undefined): number | undefined {
+  if (value === undefined || !/^\d+$/.test(value.trim())) return undefined;
+  const index = Number(value);
+  return Number.isSafeInteger(index) && index >= 0 ? index : undefined;
+}
 
 export function resolveReadingClickAction(
   target: ReadingClickElementLike | null,
@@ -36,25 +43,32 @@ export function resolveReadingClickAction(
   let wordElement: ReadingClickElementLike | null = null;
   let unclearElement: ReadingClickElementLike | null = null;
   let reviewElement: ReadingClickElementLike | null = null;
+  let sentenceElement: ReadingClickElementLike | null = null;
   let help = false;
   while (el && el !== currentTarget) {
     if (!wordElement && el.dataset?.word) {
       wordElement = el;
     }
     if (el.dataset?.sentenceHelp === "true") help = true;
-    if (el.dataset?.reviewSelectable === "true") reviewElement = el;
-    if (el.dataset?.unclearSentence === "true") {
+    if (!reviewElement && el.dataset?.reviewSelectable === "true")
+      reviewElement = el;
+    if (
+      wordElement &&
+      !sentenceElement &&
+      (el.dataset?.sentenceIdx !== undefined ||
+        el.dataset?.reviewSentenceIdx !== undefined)
+    )
+      sentenceElement = el;
+    if (!unclearElement && el.dataset?.unclearSentence === "true")
       unclearElement = el;
-      break;
-    }
     el = el.parentElement ?? null;
   }
 
   const word = wordElement?.dataset?.word;
   if (reviewElement && (help || !word || !isReadingLookupEligible(word))) {
-    const index = Number(reviewElement.dataset?.reviewSentenceIdx);
+    const index = parseSentenceIndex(reviewElement.dataset?.reviewSentenceIdx);
     const sentence = reviewElement.dataset?.sentenceText;
-    if (!sentence || !Number.isSafeInteger(index) || index < 0) return null;
+    if (!sentence || index === undefined) return null;
     return {
       type: "sentence",
       sentence,
@@ -80,10 +94,19 @@ export function resolveReadingClickAction(
     return null;
   }
 
+  const sentence = wordDataset.sentence || "";
+  const sentenceIndex =
+    sentence && sentenceElement?.dataset?.sentenceText === sentence
+      ? parseSentenceIndex(
+          sentenceElement.dataset.reviewSentenceIdx ??
+            sentenceElement.dataset.sentenceIdx,
+        )
+      : undefined;
   return {
     type: "word",
     word: normalizeReadingLookupText(word),
-    sentence: wordDataset.sentence || "",
+    sentence,
     keyWord: wordDataset.keyWord || undefined,
+    ...(sentenceIndex === undefined ? {} : { sentenceIndex }),
   };
 }

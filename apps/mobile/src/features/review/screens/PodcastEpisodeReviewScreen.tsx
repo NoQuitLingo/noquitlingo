@@ -16,6 +16,7 @@ import {
   type ReviewWorkspaceScope,
 } from "@lumoralingo/api";
 import {
+  getPodcastReviewClipId,
   reviewPodcastParams,
   usePodcastEpisodeReview,
 } from "@lumoralingo/shared";
@@ -464,12 +465,13 @@ export function PodcastEpisodeReviewScreen({
                 t("common:actions.continue"),
                 () =>
                   void actions.continueScope().then((task) => {
-                    if (task)
+                    const clipId = getPodcastReviewClipId(task);
+                    if (task && clipId !== null)
                       router.replace(
                         mobileRoutes.podcastEpisodeReview(
                           Number(task.unit_id.slice(8)),
                           reviewPodcastParams(Number(task.unit_id.slice(8)), {
-                            clipId: task.item_id,
+                            clipId,
                             query,
                             scope,
                             returnTo,

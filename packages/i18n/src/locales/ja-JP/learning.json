@@ -422,6 +422,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "過去の学習記録",
+    "unresolvedMessage": "この過去の学習記録は保持されていますが、元の文脈を正規のソース内で特定できないため、復習できません。",
     "complete": "完了",
     "reading": "リーディング",
     "podcast": "ポッドキャスト",

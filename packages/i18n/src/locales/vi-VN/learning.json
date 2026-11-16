@@ -419,6 +419,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "Bằng chứng học tập trước đây",
+    "unresolvedMessage": "Bằng chứng học tập này vẫn được lưu giữ, nhưng không thể tìm thấy ngữ cảnh gốc trong nguồn chuẩn nên không thể ôn tập.",
     "complete": "Hoàn thành",
     "reading": "Đọc",
     "podcast": "Podcast",

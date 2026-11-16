@@ -141,7 +141,13 @@ export function PodcastEpisodeReviewWorkspace({
               <p className="mb-1 text-xs text-text-muted" dir="ltr">
                 {formatter.formatDuration(entry.start_seconds ?? 0)} –{" "}
                 {formatter.formatDuration(entry.end_seconds ?? 0)}
-                {data.answeredIds.has(entry.task.item_id) ? " ✓" : ""}
+                {entry.task.kind === "podcast_clip" &&
+                typeof entry.task.item_id === "number" &&
+                Number.isSafeInteger(entry.task.item_id) &&
+                entry.task.item_id > 0 &&
+                data.answeredIds.has(entry.task.item_id)
+                  ? " ✓"
+                  : ""}
               </p>
               <p
                 className="line-clamp-3 font-serif text-sm leading-6"
@@ -277,7 +283,12 @@ export function PodcastEpisodeReviewWorkspace({
                   disabled={data.continuing}
                   onClick={() =>
                     void actions.continueScope().then((task) => {
-                      if (task)
+                      if (
+                        task?.kind === "podcast_clip" &&
+                        typeof task.item_id === "number" &&
+                        Number.isSafeInteger(task.item_id) &&
+                        task.item_id > 0
+                      )
                         navigate(
                           `/review/podcast-clips?${new URLSearchParams(
                             reviewPodcastParams(Number(task.unit_id.slice(8)), {

@@ -79,7 +79,10 @@ function changeForMutation({ method, path }: Mutation): Change | null {
         path,
       )) ||
     (method === "POST" &&
-      /^\/api\/content-review\/podcast\/[^/]+\/enqueue$/.test(path))
+      /^\/api\/content-review\/podcast\/[^/]+\/enqueue$/.test(path)) ||
+    // Disclosure/start commands suppress notifications at the evidence owner.
+    // Completion affects review/statistics, never the canonical reading core.
+    (method === "POST" && path === "/api/learning/local/evidence")
   )
     return method === "DELETE" ? invalidate(learning) : refresh(learning);
   if (

@@ -28,20 +28,12 @@ from app.models.learning.content_review_schemas import (
     ContentReviewItemResponse,
     ContentReviewSignalResponse,
 )
-from app.models.learning.reading_review_schemas import (
-    ReadingReviewSignalResponse,
-    ReadingReviewTargetResponse,
-)
 from app.models.orm import (
     ContentSource,
     SourceItem,
     SourceItemUnit,
-    SentenceReviewItem,
-    ReadingReviewItem,
-    ReadingReviewSession,
     ContentReviewItem,
     ContentReviewSession,
-    ReviewTransition,
 )
 from app.services.content.core.source_unit_reads import (
     source_unit_summary_columns,
@@ -57,18 +49,9 @@ from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
 from app.services.learning import reading_review_service as reading
+from app.services.learning import reading_target_review_service as reading_target
 from app.services.learning import content_review_service as podcast
-from app.services.learning import review_command_service as sentence
 from app.services.learning import sentence_study_recording_service as study
-from app.services.learning.review_projection_service import (
-    project_review_items_for_user,
-)
-from app.services.learning.review_scheduling_service import (
-    SCHEDULER_VERSION,
-    accept_due_rating,
-    correct_latest_rating,
-    lock_schedule,
-)
 from app.services.learning import sentence_study_diagnosis
 from app.services.learning.source_admission import (
     accessible_learning_source_clauses,
@@ -119,8 +102,9 @@ async def _source(db, user_id, source_id, *, lock=False):
         )
     )
     if lock:
+        item_id = await reading_target.lock_source_publication(db, user_id, source_id)
         statement = with_for_update_if_supported(
-            statement, db, of=(SourceItem, SourceItemUnit)
+            statement.where(SourceItem.id == item_id), db, of=SourceItemUnit
         )
     row = (
         (await db.execute(statement.execution_options(populate_existing=True)))
@@ -140,22 +124,6 @@ async def _source(db, user_id, source_id, *, lock=False):
     )
 
 
-def _schedule_state(schedule):
-    return {
-        key: getattr(schedule, key)
-        for key in (
-            "id",
-            "status",
-            "due_at",
-            "last_review_at",
-            "fsrs_state",
-            "fsrs_step",
-            "fsrs_stability",
-            "fsrs_difficulty",
-        )
-    }
-
-
 def _session_state(session):
     if session is None:
         return None
@@ -170,6 +138,10 @@ def _session_state(session):
 async def prepare_learning(db: AsyncSession, *, user_id: str, domain: str, target: str):
     # Snapshot and replay use the same source -> item -> schedule -> session order.
     # Locks end with the request transaction; no provider or filesystem work runs here.
+    if domain == "reading-target":
+        return await reading_target.prepare_target(
+            db, user_id=user_id, target_id=target
+        )
     if domain == "study":
         unit, revision, state = await _source(db, user_id, target, lock=True)
         progress, indexes, highlights, responses = await study_projection(
@@ -183,132 +155,6 @@ async def prepare_learning(db: AsyncSession, *, user_id: str, domain: str, targe
             "source_type": unit.source_type,
             "sentence_total": unit.progress_total,
         }
-    elif domain in {"sentence", "reading"}:
-        if not target.isdigit() or int(target) < 1:
-            raise HTTPException(status_code=422, detail="learning_item_invalid")
-        model = SentenceReviewItem if domain == "sentence" else ReadingReviewItem
-        item = await db.scalar(
-            select(model).where(model.id == int(target), model.user_id == user_id)
-        )
-        if item is None:
-            raise HTTPException(status_code=404, detail="learning_item_unavailable")
-        source_id = item.source_id if domain == "sentence" else item.unit_source_id
-        unit, revision, source_state = await _source(db, user_id, source_id, lock=True)
-        # Serialize mutations without blocking FK KEY SHARE from an online
-        # session's new Evidence. That writer can already hold the Session we
-        # lock below; FOR UPDATE here would invert the Item/Session lock order.
-        item = await db.scalar(
-            with_for_update_if_supported(
-                select(model).where(model.id == int(target), model.user_id == user_id),
-                db,
-                key_share=True,
-                of=model,
-            ).execution_options(populate_existing=True)
-        )
-        if item is None or source_id != (
-            item.source_id if domain == "sentence" else item.unit_source_id
-        ):
-            raise _conflict()
-        schedule = await lock_schedule(db, item.schedule_id)
-        transitions = (
-            await db.execute(
-                select(
-                    ReviewTransition.id,
-                    ReviewTransition.rating,
-                    ReviewTransition.corrected_at,
-                )
-                .where(ReviewTransition.schedule_id == schedule.id)
-                .order_by(ReviewTransition.id.desc())
-                .limit(1)
-            )
-        ).all()
-        state = [
-            source_state,
-            SCHEDULER_VERSION,
-            sentence.SENTENCE_RATING_MAPPER_VERSION
-            if domain == "sentence"
-            else reading.READING_RATING_MAPPER_VERSION,
-            _schedule_state(schedule),
-            [tuple(row) for row in transitions],
-        ]
-        if domain == "sentence":
-            projected = await project_review_items_for_user(db, user_id, [item])
-            projection = projected[0][1]
-            state += [
-                item.sentence_text,
-                item.sentence_index,
-                projection.highlighted_items,
-                projection.queue_eligible,
-            ]
-            data = {
-                "item": {
-                    "id": item.id,
-                    "source_id": source_id,
-                    "sentence_index": item.sentence_index,
-                    "sentence_text": item.sentence_text,
-                    "highlighted_items": projection.highlighted_items,
-                    "difficulty_type": item.difficulty_type,
-                    "due_at": schedule.due_at,
-                    "enrolled_at": item.enrolled_at,
-                    "is_first_review": schedule.last_review_at is None,
-                },
-                "sentence_total": unit.progress_total,
-                "eligible": projection.queue_eligible
-                and schedule.status == "active"
-                and ensure_utc_datetime(schedule.due_at) <= utc_now(),
-            }
-        else:
-            session_statement = (
-                select(ReadingReviewSession)
-                .where(ReadingReviewSession.review_item_id == item.id)
-                .order_by(ReadingReviewSession.id.desc())
-                .limit(1)
-            )
-            session_statement = with_for_update_if_supported(session_statement, db)
-            session = await db.scalar(
-                session_statement.execution_options(populate_existing=True)
-            )
-            targets = [
-                ReadingReviewTargetResponse.model_validate(row).model_dump(mode="json")
-                for row in await reading._review_targets(
-                    db, user_id=user_id, item_id=item.id
-                )
-            ]
-            signals = (
-                [
-                    ReadingReviewSignalResponse.model_validate(row).model_dump(
-                        mode="json"
-                    )
-                    for row in await reading._session_signals(db, session_id=session.id)
-                ]
-                if session
-                else []
-            )
-            state += [_session_state(session), targets, signals]
-            active = session is not None and session.status == "unfinished"
-            data = {
-                "item": {
-                    "id": item.id,
-                    "unit_source_id": source_id,
-                    "source_type": item.source_type,
-                    "title": item.title,
-                    "subtitle": item.subtitle,
-                    "due_at": schedule.due_at,
-                    "last_review_at": schedule.last_review_at,
-                    "enrolled_at": item.enrolled_at,
-                    "metadata": dict(item.metadata_json or {}),
-                },
-                "session_id": session.id if active else None,
-                "progress": session.progress_state if active else None,
-                "sentence_total": unit.progress_total,
-                "signals": signals if active else [],
-                "review_targets": targets,
-                "highlight_sentence_indexes": sorted(
-                    {row["sentence_index"] for row in targets}
-                ),
-                "eligible": schedule.status == "active"
-                and ensure_utc_datetime(schedule.due_at) <= utc_now(),
-            }
     elif domain == "podcast":
         if not target.isdigit() or int(target) < 1:
             raise HTTPException(status_code=422, detail="learning_item_invalid")
@@ -438,9 +284,7 @@ async def _reference(db, user_id, reference, request, field):
     if not isinstance(reference, UUID):
         raise _conflict()
     prior = await _prior(db, user_id, reference, request)
-    expected = (
-        "sentence.answer" if field == "transition_id" else f"{request.domain}.start"
-    )
+    expected = f"{request.domain}.start"
     if prior.get("command_type") != expected:
         raise _conflict()
     value = prior.get("result", {}).get(field)
@@ -452,6 +296,10 @@ async def _reference(db, user_id, reference, request, field):
 async def _apply(db, user_id, request, snapshot):
     command, domain, target = request.command, request.domain, request.target
     kind = command.type
+    if domain == "reading-target":
+        return await reading_target.apply_target(
+            db, user_id=user_id, request=request, snapshot=snapshot
+        )
     if domain == "study":
         value = command.value
         if value.source_id != target:
@@ -522,55 +370,9 @@ async def _apply(db, user_id, request, snapshot):
             "studied_responses": responses,
             "highlights": highlights,
         }
-    if domain == "sentence":
-        item = await sentence._sentence_item_for_user(
-            db, user_id=user_id, item_id=int(target)
-        )
-        if kind == "sentence.answer":
-            if not snapshot.data["eligible"]:
-                raise _conflict()
-            accepted = await accept_due_rating(
-                db=db,
-                schedule_id=item.schedule_id,
-                rating=sentence.map_sentence_action_to_rating(command.action),
-                rating_mapper_version=sentence.SENTENCE_RATING_MAPPER_VERSION,
-                answered_at=utc_now(),
-            )
-        elif kind == "sentence.correct":
-            transition_id = await _reference(
-                db, user_id, command.answer, request, "transition_id"
-            )
-            accepted = await correct_latest_rating(
-                db=db,
-                schedule_id=item.schedule_id,
-                transition_id=transition_id,
-                rating=sentence.map_sentence_action_to_rating(command.action),
-                rating_mapper_version=sentence.SENTENCE_RATING_MAPPER_VERSION,
-                enrolled_at=item.enrolled_at,
-                corrected_at=utc_now(),
-                validate_change=sentence._validate_sentence_rating_change,
-            )
-        else:
-            raise HTTPException(status_code=422, detail="learning_command_invalid")
-        return _plain(
-            {
-                "item_id": item.id,
-                "transition_id": accepted.transition.id,
-                "action": command.action,
-                "rating": accepted.transition.rating,
-                "answered_at": accepted.transition.answered_at,
-                "next_due_at": accepted.schedule.due_at,
-                "corrected_at": accepted.transition.corrected_at,
-            }
-        )
     if kind == f"{domain}.start":
         if not snapshot.data["eligible"]:
             raise _conflict()
-        if domain == "reading":
-            started = await reading.start_reading_review_session(
-                db=db, user_id=user_id, item_id=int(target), commit=False
-            )
-            return {"session_id": started.session.id}
         _, session, _ = await podcast.start_content_review_session(
             db=db, user_id=user_id, item_id=int(target), commit=False
         )
@@ -578,53 +380,7 @@ async def _apply(db, user_id, request, snapshot):
     session_id = await _reference(db, user_id, command.session, request, "session_id")
     if snapshot.data.get("session_id") != session_id:
         raise _conflict()
-    if domain == "reading":
-        index = (
-            command.value.sentence_index
-            if kind == "reading.signal"
-            else command.sentence_index
-            if kind == "reading.progress"
-            else None
-        )
-        if index is not None and (
-            index < 0 or index >= snapshot.data["sentence_total"]
-        ):
-            raise HTTPException(status_code=422, detail="learning_sentence_invalid")
-        if kind == "reading.signal":
-            await reading.record_reading_session_signal(
-                db=db,
-                user_id=user_id,
-                session_id=session_id,
-                **command.value.model_dump(),
-                commit=False,
-            )
-        elif kind == "reading.progress":
-            await reading.update_reading_review_progress(
-                db=db,
-                user_id=user_id,
-                session_id=session_id,
-                sentence_index=command.sentence_index,
-                expected_unit_source_id=snapshot.data["item"]["unit_source_id"],
-                commit=False,
-            )
-        elif kind == "reading.complete":
-            result = await reading.complete_reading_review_session(
-                db=db, user_id=user_id, session_id=session_id, commit=False
-            )
-            return _plain(
-                {
-                    "item_id": int(target),
-                    "session_id": session_id,
-                    "transition_id": result.transition_id,
-                    "rating": result.rating,
-                    "signal_count": result.signal_count,
-                    "answered_at": result.answered_at,
-                    "next_due_at": result.next_due_at,
-                }
-            )
-        else:
-            raise HTTPException(status_code=422, detail="learning_command_invalid")
-    elif kind == "podcast.progress":
+    if kind == "podcast.progress":
         keys = {row["signal_key"] for row in snapshot.data["signals"]}
         progress = command.value
         requested = {
@@ -696,13 +452,7 @@ async def replay_learning(
         raise HTTPException(status_code=413, detail="learning_evidence_too_large")
     allowed = {
         "study": {"study.record", "study.enroll", "reading.lookup"},
-        "sentence": {"sentence.answer", "sentence.correct"},
-        "reading": {
-            "reading.start",
-            "reading.signal",
-            "reading.progress",
-            "reading.complete",
-        },
+        "reading-target": {"target.start", "target.help", "target.complete"},
         "podcast": {
             "podcast.start",
             "podcast.progress",
@@ -741,6 +491,7 @@ async def replay_learning(
             db, user_id=user_id, domain=request.domain, target=request.target
         )
         response = LocalLearningReceipt(
+            protocol_version=request.protocol_version,
             operation_id=str(request.operation_id),
             domain=request.domain,
             target=request.target,

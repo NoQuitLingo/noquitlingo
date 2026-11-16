@@ -220,6 +220,8 @@ export interface ExplainWordPayload {
 }
 
 export interface WordExplanationStreamHandlers {
+  /** The generation owner assigns this once; never infer it from chunks/style. */
+  responseId?: string;
   onChunk: (text: string) => void;
   onImagePrompt: (prompt: string) => void;
   onDone: () => void;
@@ -482,6 +484,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   // Streaming explanation state
   const [contextExplanation, setContextExplanation] = useState("");
+  const [explanationResponseId, setExplanationResponseId] = useState<
+    string | null
+  >(null);
   const [isExplaining, setIsExplaining] = useState(false);
   const [explainStyle, setExplainStyle] = useState<ExplanationStyle>("default");
   const [generatedImage, setGeneratedImage] = useState<{
@@ -698,6 +703,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   }, [lookupRequest, lookupSource, logLookups, automaticNetworkAllowed]);
 
   const cancelActiveExplanation = useCallback(() => {
+    // Even a terminal stream may already have cleared its cleanup callback.
+    // Retire its handlers before another lookup/close can reuse the surface.
+    explainRequestIdRef.current++;
     explanationCleanupRef.current?.();
     explanationCleanupRef.current = null;
     activeExplanationKeyRef.current = null;
@@ -738,11 +746,23 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       const requestKey = getExplanationRequestKey(payload);
       const currentRequestId = ++explainRequestIdRef.current;
+      const responseId = JSON.stringify([
+        lookupObservationContextRef.current?.inspectorSessionId ??
+          createDefaultLookupSessionId(),
+        currentRequestId,
+      ]);
       let cancelled = false;
       let cleanupStream: WordExplanationCleanup | undefined;
       const runtimeCurrent = authService.captureRuntimeGuard();
 
       activeExplanationKeyRef.current = requestKey;
+      setContextExplanation("");
+      setExplanationResponseId(responseId);
+      imageAttemptRef.current?.abort();
+      imageAttemptRef.current = null;
+      setIsGeneratingImage(false);
+      setGeneratedImage(null);
+      setImagePrompt(null);
       setIsExplaining(true);
 
       const cleanup = () => {
@@ -779,16 +799,18 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             kind: "word-explanation",
             ...payload,
           }).catch(() => null);
-          const restored = await saved?.read().catch(() => null);
+          const restored = await saved?.readResponse().catch(() => null);
           if (!isCurrent()) return;
           if (restored) {
-            setContextExplanation(restored);
+            setExplanationResponseId(restored.responseId);
+            setContextExplanation(restored.text);
             setIsExplaining(false);
             clearCurrentCleanup();
             return;
           }
           let completedText = "";
           const maybeCleanup = await streamExplanation(payload, {
+            responseId,
             isCurrent,
             onChunk: (text) => {
               if (isCurrent()) {
@@ -803,7 +825,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               if (isCurrent()) {
                 setIsExplaining(false);
                 if (!hasReportedStreamFailure && completedText)
-                  void saved?.save(completedText).catch(() => undefined);
+                  void saved
+                    ?.save(completedText, responseId)
+                    .catch(() => undefined);
               }
               clearCurrentCleanup();
             },
@@ -912,6 +936,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       }
 
       retireGeneratedImage();
+      cancelActiveExplanation();
       resetConversation();
       let frozenSession: ContextualLookupSession | null = null;
       try {
@@ -982,6 +1007,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setLookupRequest(null);
       setCurrentSentenceContext(sentence);
       setContextExplanation("");
+      setExplanationResponseId(null);
+      setIsExplaining(false);
       setGeneratedImage(null);
       setIsGeneratingImage(false);
       setImagePrompt(null);
@@ -1026,6 +1053,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       });
     },
     [
+      cancelActiveExplanation,
       clearPendingDictionaryLookup,
       createLookupSessionId,
       dictionaryReadPort,
@@ -1092,6 +1120,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setInspectorData(null);
     setIsInspecting(false);
     setContextExplanation("");
+    setExplanationResponseId(null);
     setIsExplaining(false);
     setGeneratedImage(null);
     setIsGeneratingImage(false);
@@ -1301,6 +1330,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     retryDictionary,
     currentSentenceContext,
     contextExplanation,
+    explanationResponseId,
     isExplaining,
     explainStyle,
     generatedImage: generatedImage?.isCurrent() ? generatedImage.path : null,

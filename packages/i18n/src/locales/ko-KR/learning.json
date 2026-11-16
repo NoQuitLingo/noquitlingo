@@ -422,6 +422,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "이전 학습 기록",
+    "unresolvedMessage": "이 학습 기록은 보존되어 있지만, 정식 원문에서 원래 문맥의 위치를 확인할 수 없어 복습할 수 없습니다.",
     "complete": "완료",
     "reading": "읽기",
     "podcast": "팟캐스트",

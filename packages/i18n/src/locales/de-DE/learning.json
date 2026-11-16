@@ -422,6 +422,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "Historischer Lernnachweis",
+    "unresolvedMessage": "Dieser frühere Lernnachweis bleibt erhalten. Sein ursprünglicher Kontext lässt sich jedoch nicht in der kanonischen Quelle zuordnen, sodass er nicht wiederholt werden kann.",
     "complete": "Abschließen",
     "reading": "Lesen",
     "podcast": "Podcasts",

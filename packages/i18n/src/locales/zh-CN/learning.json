@@ -422,6 +422,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "历史学习记录",
+    "unresolvedMessage": "这条历史学习记录已保留，但无法在正式来源中定位其原始上下文，因此无法复习。",
     "complete": "完成",
     "reading": "阅读",
     "podcast": "播客",

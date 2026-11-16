@@ -12,9 +12,6 @@ from app.services.desktop_local_mutation_service import (
 )
 from app.services.learning.lexical_item import LexicalItemValidationError
 from app.services.learning.lexical_mastery_service import set_lexical_mastery
-from app.services.learning.reading_review_service import (
-    reconcile_reading_review_mastery,
-)
 from app.services.core.cache_invalidation import invalidate_vocab_review_content
 from app.services.core.local_command_receipts import claim_local_command
 
@@ -47,13 +44,6 @@ async def update_lexical_mastery(
             commit=False,
             invalidate=False,
         )
-        if payload.mastered:
-            await reconcile_reading_review_mastery(
-                db=db,
-                user_id=user_id,
-                query_type=identity.item_type,
-                normalized_query=identity.canonical_text,
-            )
         response = LexicalMasteryResponse(
             canonical_text=identity.canonical_text,
             item_type=identity.item_type,

@@ -29,7 +29,12 @@ export type StudyLearningInput = Omit<
 export interface StudyLearningRecorded {
   status: string;
   progress?: components["schemas"]["StudyProgressResponse"];
+  /** First deterministic enrolled target when this record enrolls several. */
+  review_item_id?: string | null;
 }
+
+export type SentenceReviewEvidenceResponse =
+  components["schemas"]["SentenceReviewEvidenceResponse"];
 
 export interface SentenceReviewEvidenceInput {
   source_id: string;
@@ -113,7 +118,9 @@ export const sentenceStudyApi = {
     );
   },
 
-  async recordReviewEvidence(data: SentenceReviewEvidenceInput) {
+  async recordReviewEvidence(
+    data: SentenceReviewEvidenceInput,
+  ): Promise<SentenceReviewEvidenceResponse | LocalLearningSaved> {
     const { content_revision, ...value } = data;
     return (
       getLocalLearningAccess()?.save(
@@ -127,7 +134,11 @@ export const sentenceStudyApi = {
           },
         },
         { content_revision: content_revision ?? "" },
-      ) ?? apiPost("/api/sentence-study/review-evidence", value)
+      ) ??
+      apiPost<SentenceReviewEvidenceResponse>(
+        "/api/sentence-study/review-evidence",
+        value,
+      )
     );
   },
 

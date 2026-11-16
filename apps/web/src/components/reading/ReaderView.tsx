@@ -1,4 +1,11 @@
-import { useRef, useEffect, useCallback, useState, useMemo } from "react";
+import {
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useState,
+  useMemo,
+} from "react";
 import type {
   Dispatch,
   MouseEvent,
@@ -26,6 +33,9 @@ import { BackArrowIcon } from "../ui/DirectionalIcons";
 import MemoizedImage from "./MemoizedImage";
 import ReadingVirtualizedRenderer, {
   getTopSentenceIndexFromContainer,
+  isReadingSentenceVisible,
+  scrollReadingReviewTarget,
+  type ReadingReviewPosition,
   type ReadingVirtualizedRendererHandle,
 } from "./ReadingVirtualizedRenderer";
 import PageReadingRenderer, {
@@ -114,12 +124,22 @@ interface ReaderViewProps {
   setShowWordlistHighlights: (show: boolean) => void;
   wordbookSize: number;
   selectedWord: string | null;
-  onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+  onWordClick: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    sentenceIndex?: number,
+  ) => void;
   markerModeEnabled: boolean;
   setMarkerModeEnabled: (enabled: boolean) => void;
   wordWiseEnabled?: boolean;
   onToggleWordWise?: () => void;
-  onQuickHighlight?: (word: string, sentence: string, keyWord?: string) => void;
+  onQuickHighlight?: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    sentenceIndex?: number,
+  ) => void;
   onMarkKnown?: (word: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   selectedHelpSentenceIndex?: number | null;
@@ -137,6 +157,7 @@ interface ReaderViewProps {
   ) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
+  reviewPosition?: ReadingReviewPosition | null;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
   customWordbookBanner?: MessageDescriptor | null;
   onDismissCustomWordbookBanner?: () => void;
@@ -189,6 +210,7 @@ const ReaderView = ({
   onNavigateToSource,
   onImageClick,
   onVisibleSentenceRangeChange,
+  reviewPosition,
   trackerRef,
   customWordbookBanner,
   onDismissCustomWordbookBanner,
@@ -219,6 +241,77 @@ const ReaderView = ({
   const { t, formatMessage, formatter } = useI18n();
   const toast = useOptionalToast();
   const mainRef = useRef<HTMLElement | null>(null);
+  // This acknowledgment is independent of material preparation and Virtuoso's
+  // rendered range. Recheck on native browser scroll/layout, and synchronously
+  // in Continue's handler through the installed getter.
+  useLayoutEffect(() => {
+    if (!reviewPosition) return;
+    let active = true;
+    let frame: number | null = null;
+    let lastVisible: boolean | undefined;
+    let needsPosition = reviewPosition.target.kind !== "sentence";
+    const cancelPosition = () => {
+      needsPosition = false;
+    };
+    reviewPosition.isVisible = () =>
+      active &&
+      isReadingSentenceVisible(
+        mainRef.current,
+        reviewPosition.sentenceIndex,
+        reviewPosition.target,
+      );
+    const publish = () => {
+      frame = null;
+      if (!active) return;
+      let visible = reviewPosition.isVisible();
+      if (visible) needsPosition = false;
+      else if (
+        needsPosition &&
+        scrollReadingReviewTarget(mainRef.current, reviewPosition)
+      )
+        visible = reviewPosition.isVisible();
+      if (visible) needsPosition = false;
+      if (lastVisible !== visible) {
+        lastVisible = visible;
+        reviewPosition.onVisibilityChange(visible);
+      }
+    };
+    const schedule = () => {
+      if (frame === null) frame = window.requestAnimationFrame(publish);
+    };
+    const observer = new MutationObserver(schedule);
+    // Panels and fixed chrome live outside main; their changes can obscure it.
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+    });
+    const resize =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(schedule);
+    if (mainRef.current) resize?.observe(mainRef.current);
+    document.addEventListener("scroll", schedule, true);
+    document.addEventListener("visibilitychange", publish);
+    window.addEventListener("resize", schedule);
+    const main = mainRef.current;
+    for (const event of ["wheel", "touchstart", "pointerdown", "keydown"])
+      main?.addEventListener(event, cancelPosition);
+    schedule();
+    return () => {
+      active = false;
+      reviewPosition.isVisible = () => false;
+      reviewPosition.onVisibilityChange(false);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      resize?.disconnect();
+      document.removeEventListener("scroll", schedule, true);
+      document.removeEventListener("visibilitychange", publish);
+      window.removeEventListener("resize", schedule);
+      for (const event of ["wheel", "touchstart", "pointerdown", "keydown"])
+        main?.removeEventListener(event, cancelPosition);
+    };
+  }, [reviewPosition]);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resumedArticleIdRef = useRef<string | null>(null);
   const [showFallbackBackToTop, setShowFallbackBackToTop] = useState(false);
@@ -957,9 +1050,19 @@ const ReaderView = ({
       event.stopPropagation();
       const single = () => {
         if (modified && onQuickHighlight) {
-          onQuickHighlight(action.word, action.sentence, action.keyWord);
+          onQuickHighlight(
+            action.word,
+            action.sentence,
+            action.keyWord,
+            action.sentenceIndex,
+          );
         } else {
-          onWordClick(action.word, action.sentence, action.keyWord);
+          onWordClick(
+            action.word,
+            action.sentence,
+            action.keyWord,
+            action.sentenceIndex,
+          );
           if (!markerModeEnabled) trackerRef?.current?.onWordClick();
         }
       };
@@ -1021,7 +1124,12 @@ const ReaderView = ({
 
       if (action.word.length < 2) return;
 
-      onWordClick(action.word, action.sentence, action.keyWord);
+      onWordClick(
+        action.word,
+        action.sentence,
+        action.keyWord,
+        action.sentenceIndex,
+      );
 
       // Track word click for reading quality (skip in marker mode to avoid
       // per-click write amplification while rapid marking).
@@ -1467,6 +1575,7 @@ const ReaderView = ({
                 onSentenceSelect={onSentenceSelect}
                 onImageClick={onImageClick}
                 reserveReviewChromeSpace={reserveReviewChromeSpace}
+                reviewPosition={reviewPosition}
               />
             ) : (
               <article className="max-w-3xl mx-auto pb-32">

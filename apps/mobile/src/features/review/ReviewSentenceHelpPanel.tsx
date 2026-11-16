@@ -34,10 +34,18 @@ const explanationClient = createMobileFollowUpStreamClient<
 export function MobileReviewSentenceHelpPanel({
   target,
   beforeReveal,
+  onHelpExposure,
+  reviewTargetKind,
   onClose,
 }: {
   target: ReviewSentenceHelpTarget;
   beforeReveal: () => Promise<boolean>;
+  onHelpExposure?: Parameters<
+    typeof useReviewSentenceHelp
+  >[0]["onHelpExposure"];
+  reviewTargetKind?: Parameters<
+    typeof useReviewSentenceHelp
+  >[0]["reviewTargetKind"];
   onClose: () => void;
 }) {
   const { colors } = useMobileTheme();
@@ -47,6 +55,8 @@ export function MobileReviewSentenceHelpPanel({
   const help = useReviewSentenceHelp({
     target,
     beforeReveal,
+    onHelpExposure,
+    reviewTargetKind,
     explanationClient,
     followUpClient,
     learningLanguage,
@@ -153,7 +163,13 @@ export function MobileReviewSentenceHelpPanel({
             </StreamingSimpleMarkdown>
             {help.loading || help.gating ? <ActivityIndicator /> : null}
             {help.error ? (
-              <Pressable onPress={() => void help.requestStage(help.stage)}>
+              <Pressable
+                onPress={() =>
+                  void (help.unclearError
+                    ? help.reportStillUnclear()
+                    : help.requestStage(help.stage))
+                }
+              >
                 <Text style={{ color: colors.status.errorFg }}>
                   {t("learning:sentenceAssistance.errors.message")} ·{" "}
                   {t("common:actions.retry")}
@@ -161,6 +177,43 @@ export function MobileReviewSentenceHelpPanel({
               </Pressable>
             ) : null}
           </View>
+          {reviewTargetKind ? (
+            <Pressable
+              testID="review-target-still-unclear"
+              accessibilityRole="button"
+              accessibilityState={{
+                selected: help.reportedUnclear,
+                disabled:
+                  help.reportedUnclear || !help.conversation.data.canSubmit,
+              }}
+              disabled={
+                help.reportedUnclear || !help.conversation.data.canSubmit
+              }
+              onPress={() => void help.reportStillUnclear()}
+              style={{
+                minHeight: 44,
+                marginHorizontal: 16,
+                marginBottom: 12,
+                paddingHorizontal: 12,
+                justifyContent: "center",
+                alignItems: "center",
+                borderRadius: 10,
+                backgroundColor: help.reportedUnclear
+                  ? colors.action.primaryBg
+                  : colors.surface.raised,
+              }}
+            >
+              <Text
+                style={{
+                  color: help.reportedUnclear
+                    ? colors.text.inverse
+                    : colors.text.secondary,
+                }}
+              >
+                {t("learning:sentenceReview.stillUnclear")}
+              </Text>
+            </Pressable>
+          ) : null}
           <DictionaryConversationSection conversation={help.conversation} />
         </ScrollView>
         <DictionaryConversationComposer

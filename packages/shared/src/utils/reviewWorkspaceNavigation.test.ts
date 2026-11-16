@@ -34,11 +34,11 @@ it("keeps direct episode entry bounded and explicitly round-trips a broader sele
   expect(parsed.scope).toEqual(scope);
   expect(parsed.returnTo).toBe("/review?category=podcast&source=feed%3A1");
 });
-it("keeps a live Article agenda on its original targets while retaining other tasks", () => {
+it("keeps all targets in the current chapter and excludes other chapters", () => {
   const task = {
-    key: "reading:1",
-    kind: "reading" as const,
-    item_id: 1,
+    key: "reading_target:00000000-0000-4000-8000-000000000001",
+    kind: "reading_target" as const,
+    item_id: "00000000-0000-4000-8000-000000000001",
     source_id: "book:1",
     unit_id: "unit:1",
     eligible: true,
@@ -49,7 +49,8 @@ it("keeps a live Article agenda on its original targets while retaining other ta
   const entries = [
     {
       id: "original",
-      kind: "history" as const,
+      kind: "word" as const,
+      material_status: "canonical" as const,
       task,
       text: "original",
       context: "Original sentence.",
@@ -57,8 +58,13 @@ it("keeps a live Article agenda on its original targets while retaining other ta
     },
     {
       id: "new-signal",
-      kind: "history" as const,
-      task,
+      kind: "phrase" as const,
+      material_status: "canonical" as const,
+      task: {
+        ...task,
+        key: "reading_target:00000000-0000-4000-8000-000000000002",
+        item_id: "00000000-0000-4000-8000-000000000002",
+      },
       text: "new",
       context: "Another sentence.",
       sentence_index: 3,
@@ -66,22 +72,21 @@ it("keeps a live Article agenda on its original targets while retaining other ta
     {
       id: "sentence",
       kind: "sentence" as const,
-      task: { ...task, key: "sentence:2", kind: "sentence" as const },
+      material_status: "canonical" as const,
+      task: {
+        ...task,
+        key: "reading_target:00000000-0000-4000-8000-000000000003",
+        item_id: "00000000-0000-4000-8000-000000000003",
+        unit_id: "unit:2",
+      },
       text: "Sentence.",
       context: "Sentence.",
       sentence_index: 4,
     },
   ];
   expect(
-    filterReviewChapterEntries(entries, task, [
-      {
-        query_type: "word",
-        normalized_query: "original",
-        sentence_index: 2,
-        sentence_text: "Original sentence.",
-      },
-    ]).map((entry) => entry.id),
-  ).toEqual(["original", "sentence"]);
+    filterReviewChapterEntries(entries, task).map((entry) => entry.id),
+  ).toEqual(["original", "new-signal"]);
 });
 
 it("rejects malformed explicit selection without turning it into a legacy start", () => {

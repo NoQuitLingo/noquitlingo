@@ -16,7 +16,7 @@ from app.api.routers.core.auth import router
 from app.app_factory import register_exception_handlers
 from app.core.db import Base, get_async_session_factory, get_db
 from app.core.datetime_utils import utc_now
-from app.db.extension_auth_v1 import ACCOUNT_TABLES, install_account_write_fences
+from app.db.reading_target_review_v1 import ACCOUNT_TABLES, install_account_write_fences
 from app.models.orm import User, UserPreference, LibraryEntry, ContentSource, SourceItem
 from app.models.auth.extension_auth_orm import (
     ExtensionAuthorizationCode,

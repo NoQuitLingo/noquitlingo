@@ -16,9 +16,7 @@ import {
   apiPost,
   ApiError,
   authService,
-  getLocalLearningAccess,
   getLocalPodcastClipAccess,
-  type LearningSnapshot,
   type PodcastClipPreparation,
 } from "@lumoralingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
@@ -40,11 +38,8 @@ import {
   type PreparationRecipe,
 } from "../contracts";
 import { projectedRecord } from "../records";
-import {
-  learningQueueResource,
-  learningSubjectResource,
-  registerLearning,
-} from "./learning";
+import { localInputDigest } from "../identity";
+import { learningQueueResource, registerLearning } from "./learning";
 import {
   createPodcastClipAudioOwner,
   type PodcastClipAudioStorage,
@@ -77,7 +72,6 @@ const scopeA = createCacheScope("https://hub.test", "a"),
   scopeB = createCacheScope("https://hub.test", "b");
 const basis = `sha256:${"a".repeat(64)}`,
   revision = "material-1";
-const version = { basis, content_revision: revision };
 const sentence = (id = 1) => ({
   id,
   sentence_text: `Sentence ${id}`,
@@ -93,8 +87,13 @@ const article = (id = 142200) => ({
 function prepared(
   domain: "sentence" | "reading",
   id: number,
-): LearningSnapshot {
-  return {
+  evidence: {
+    action?: "easy";
+    completed?: boolean;
+    failure?: "restricted";
+  } = {},
+) {
+  const retained = {
     protocol_version: 1,
     domain,
     target: String(id),
@@ -110,6 +109,18 @@ function prepared(
       highlight_sentence_indexes: [1],
     },
   };
+  return projectedRecord(
+    "review-items",
+    `${domain}:${localInputDigest(String(id))}`,
+    {
+      snapshot: retained,
+      data: retained.data,
+      head: null,
+      preparedAt: 1,
+      ...evidence,
+    },
+    { parent: domain, revision },
+  );
 }
 const bytes = new Uint8Array(32).fill(7),
   hash = createHash("sha256").update(bytes).digest("hex");
@@ -280,14 +291,6 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       }
       await bind();
       vi.mocked(apiGet).mockImplementation(async (path) => {
-        if (path === "/api/review/queue?limit=100")
-          return { count: 1, items: [sentence()] } as never;
-        if (path === "/api/reading-review/queue?limit=100")
-          return { due_count: 1, total_count: 1, items: [article()] } as never;
-        if (path.includes("/prepare/sentence/"))
-          return prepared("sentence", Number(path.split("/").at(-1))) as never;
-        if (path.includes("/prepare/reading/"))
-          return prepared("reading", Number(path.split("/").at(-1))) as never;
         if (path === "/api/podcast-review/local/prepare/new")
           return clipPreparation as never;
         if (path === "/api/podcast-review/local/prepare/due")
@@ -304,10 +307,25 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         }
       }
       async function prepareQueues() {
-        await sync(learningQueueResource("sentence"));
-        await sync(learningSubjectResource("sentence", "1"));
-        await sync(learningQueueResource("reading"));
-        await sync(learningSubjectResource("reading", "142200"));
+        await (
+          await runtime.context()
+        ).commit({
+          origin: "remote",
+          upserts: [
+            projectedRecord(
+              "resource-snapshots",
+              "learning:queue:sentence:due",
+              { count: 1, items: [sentence()] },
+            ),
+            projectedRecord(
+              "resource-snapshots",
+              "learning:queue:reading:due",
+              { due_count: 1, total_count: 1, items: [article()] },
+            ),
+            prepared("sentence", 1),
+            prepared("reading", 142200),
+          ],
+        });
         runtime.setAvailable(true);
         try {
           await recipes.get("clip:prepared:new")!.run(await runtime.context());
@@ -354,7 +372,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       };
     }
 
-    it("warms only saved projections, observes local answers and retires accounts before the first visit", async () => {
+    it("warms only saved projections, observes retained history and retires accounts before the first visit", async () => {
       const f = await fixture();
       await f.prepareQueues();
       await f.reopen();
@@ -389,12 +407,12 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(f.audioRequest).not.toHaveBeenCalled();
       expect(apiGet).not.toHaveBeenCalled();
       await act(async () => {
-        await getLocalLearningAccess()!.save(
-          "sentence",
-          "1",
-          { type: "sentence.answer", action: "easy" },
-          version,
-        );
+        await (
+          await f.runtime.context()
+        ).commit({
+          origin: "local",
+          upserts: [prepared("sentence", 1, { action: "easy" })],
+        });
       });
       await waitFor(() =>
         expect(
@@ -453,18 +471,14 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         "/api/podcast-review/inventory",
       ]);
       await act(async () => {
-        await getLocalLearningAccess()!.save(
-          "sentence",
-          "1",
-          { type: "sentence.answer", action: "easy" },
-          version,
-        );
-        const session = await getLocalLearningAccess()!.start<{
-          session_id: string;
-        }>("reading", 142200);
-        await getLocalLearningAccess()!.session("reading", session.session_id, {
-          type: "reading.complete",
-          session: session.session_id.slice(6),
+        await (
+          await f.runtime.context()
+        ).commit({
+          origin: "local",
+          upserts: [
+            prepared("sentence", 1, { action: "easy" }),
+            prepared("reading", 142200, { completed: true }),
+          ],
         });
         const clips = getLocalPodcastClipAccess()!,
           active = await clips.start("new", 20);
@@ -487,7 +501,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(
         (await f.resources.podcast.read(await f.runtime.context())).data,
       ).toMatchObject({ newCount: 0, items: [] });
-      expect((await f.storage.operations(scopeA, 100)).length).toBe(5);
+      expect((await f.storage.operations(scopeA, 100)).length).toBe(2);
     });
 
     it("persists only strict display allowlists, retains as-of missing windows, and never launches them unprepared", async () => {
@@ -539,10 +553,13 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           ),
         ],
       });
-      for (const item of sentences)
-        await f.sync(learningSubjectResource("sentence", String(item.id)));
-      for (const item of articles)
-        await f.sync(learningSubjectResource("reading", String(item.id)));
+      await context.commit({
+        origin: "remote",
+        upserts: [
+          ...sentences.map((item) => prepared("sentence", item.id)),
+          ...articles.map((item) => prepared("reading", item.id)),
+        ],
+      });
       expect((await f.resources.sentence.read(context)).data).toMatchObject({
         dueCount: 5,
         items: sentences.slice(0, 4).map(({ id }) => ({ id })),
@@ -569,10 +586,12 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const f = await fixture();
       await f.prepareQueues();
       await f.saveDisplays();
-      vi.mocked(apiGet).mockRejectedValue(new ApiError(403, "restricted"));
-      await expect(
-        f.sync(learningSubjectResource("reading", "142200"), true),
-      ).rejects.toBeInstanceOf(ApiError);
+      await (
+        await f.runtime.context()
+      ).commit({
+        origin: "remote",
+        upserts: [prepared("reading", 142200, { failure: "restricted" })],
+      });
       const result = await f.resources.reading.read(await f.runtime.context());
       expect(result.data?.items).toEqual([]);
       expect(result.complete).toBe(false);

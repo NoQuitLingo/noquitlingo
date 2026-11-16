@@ -6,7 +6,7 @@ import {
   useDictionaryPresentation,
   type DictionaryViewerCommand,
 } from "@lumoralingo/shared/local-dictionaries/presentation-view-model";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import { useHelpDisclosure, type LookupOrigin } from "@lumoralingo/shared";
 import { useWebTheme } from "../../theme/webThemeContext";
 import { resolveDictionaryWebTheme } from "../../theme/dictionaryWebTheme";
 import type { ResolvedDictionaryTheme } from "@lumoralingo/shared/local-dictionaries/presentation";
@@ -20,6 +20,8 @@ interface DeviceDictionaryBodyProps {
   onLookupTerm?: (word: string, origin?: LookupOrigin) => void;
   onClose: () => void;
   scrollOffsets: Map<string, number>;
+  onBeforeExpose?: (eventId: string) => Promise<boolean>;
+  disclosureIdentity?: string;
 }
 export function DeviceDictionaryBody(props: DeviceDictionaryBodyProps) {
   const { t } = useI18n();
@@ -62,6 +64,8 @@ function StaticDeviceDictionaryBody({
   onClose,
   scrollOffsets,
   theme,
+  onBeforeExpose,
+  disclosureIdentity,
 }: DeviceDictionaryBodyProps & { theme: ResolvedDictionaryTheme }) {
   const { t, formatter } = useI18n();
   const port = window.lumoraDesktop?.localDictionaries;
@@ -95,6 +99,17 @@ function StaticDeviceDictionaryBody({
       scrollOffsets.set(key, offset);
     },
     sendCommand: (command) => commands.current?.(command),
+  });
+  const disclosure = useHelpDisclosure({
+    identity: JSON.stringify([
+      disclosureIdentity,
+      "dictionary",
+      installationId,
+      revision,
+      entries.data.document?.documentId,
+    ]),
+    available: Boolean(model.data.url && model.data.session),
+    onExpose: onBeforeExpose,
   });
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-device-dictionary-body>
@@ -196,7 +211,7 @@ function StaticDeviceDictionaryBody({
         </div>
       )}
       <div className="relative min-h-0 flex-1" aria-busy={model.data.pending}>
-        {model.data.url && model.data.session && (
+        {disclosure.allowed && model.data.url && model.data.session && (
           <DictionaryHtmlView
             key={model.data.session.presentationId}
             url={model.data.url}
@@ -206,12 +221,21 @@ function StaticDeviceDictionaryBody({
             commandRef={commands}
           />
         )}
-        {model.data.pending && (
+        {(model.data.pending || (model.data.url && !disclosure.allowed)) && (
           <div
             role="status"
             className="absolute inset-0 flex items-center justify-center bg-surface-canvas p-4 text-sm text-text-muted"
           >
-            {t("dictionary:status.preparing")}
+            {disclosure.failed ? (
+              <div>
+                <p>{t("dictionary:cache.readFailed")}</p>
+                <button type="button" onClick={() => void disclosure.admit()}>
+                  {t("common:actions.retry")}
+                </button>
+              </div>
+            ) : (
+              t("dictionary:status.preparing")
+            )}
           </div>
         )}
       </div>

@@ -19,6 +19,7 @@ import { isUsageErrorCode } from "@lumoralingo/api";
 import { useRealtimeDictation } from "../../contextualLookup/useRealtimeDictation";
 import { useToast } from "../ui/Toast";
 import { StreamingMarkdown } from "./StreamingMarkdown";
+import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const MAX_QUESTION_CHARS = 1000;
@@ -55,8 +56,14 @@ export interface ContextualLookupConversationHandle {
 
 export const ContextualLookupConversation = forwardRef<
   ContextualLookupConversationHandle,
-  ConversationProps
->(function ContextualLookupConversation({ conversation }, ref) {
+  ConversationProps & {
+    onBeforeResponse?: (eventId: string) => Promise<boolean>;
+    disclosureIdentity?: string;
+  }
+>(function ContextualLookupConversation(
+  { conversation, onBeforeResponse, disclosureIdentity },
+  ref,
+) {
   const { t, formatMessage } = useI18n();
   const { messages, status, error, maxTurns } = conversation.data;
   const { addToast } = useToast();
@@ -144,13 +151,23 @@ export const ContextualLookupConversation = forwardRef<
             >
               {message.role === "assistant" ? (
                 message.content ? (
-                  <StreamingMarkdown
-                    components={messageMarkdownComponents}
-                    isStreaming={message.status === "streaming"}
-                    revealKey={message.id}
+                  <ReviewHelpDisclosure
+                    identity={JSON.stringify([
+                      disclosureIdentity,
+                      "follow_up",
+                      message.id,
+                    ])}
+                    available={Boolean(message.content.trim())}
+                    onExpose={onBeforeResponse}
                   >
-                    {message.content}
-                  </StreamingMarkdown>
+                    <StreamingMarkdown
+                      components={messageMarkdownComponents}
+                      isStreaming={message.status === "streaming"}
+                      revealKey={message.id}
+                    >
+                      {message.content}
+                    </StreamingMarkdown>
+                  </ReviewHelpDisclosure>
                 ) : message.status === "streaming" ? (
                   <span className="inline-flex items-center gap-2 text-text-muted">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}

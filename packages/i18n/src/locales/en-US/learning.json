@@ -422,6 +422,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "Historical evidence",
+    "unresolvedMessage": "This historical evidence is retained, but its original context cannot be located in the canonical source, so it cannot be reviewed.",
     "complete": "Complete",
     "reading": "Reading",
     "podcast": "Podcasts",

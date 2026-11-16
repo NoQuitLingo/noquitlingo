@@ -425,6 +425,8 @@
     }
   },
   "reviewWorkspace": {
+    "unresolvedTitle": "Evidencia histórica",
+    "unresolvedMessage": "Esta evidencia histórica se conserva, pero no se puede localizar su contexto original en la fuente canónica, por lo que no se puede repasar.",
     "complete": "Completar",
     "reading": "Lectura",
     "podcast": "Podcasts",

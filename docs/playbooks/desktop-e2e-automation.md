@@ -73,7 +73,7 @@ Set `LUMORALINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the
 
 Use the Activity Journey Runner for exploratory audits where an agent opens real feature pages, chooses semantically meaningful controls, performs the interactions in a real Electron window, and checks whether Current Activity captured the expected domain result.
 
-The runner is `apps/desktop/scripts/activity-journey-runner.mjs`; reusable lifecycle and evidence capture live in `activity-journey-runner-lib.mjs`. Scenarios live under `apps/desktop/scripts/activity-journeys/`. The baseline scenario is `home-review-sentence.mjs`.
+The runner is `apps/desktop/scripts/activity-journey-runner.mjs`; reusable lifecycle and evidence capture live in `activity-journey-runner-lib.mjs`. Scenarios live under `apps/desktop/scripts/activity-journeys/`. The baseline scenario is `home-review-hub.mjs`; it covers account and main navigation plus Reading/Podcast category selection, not target grading.
 
 Start the local Web app first. The default scenario and Catalog use deterministic authenticated fixtures and do not require a backend or credentials:
 
@@ -161,7 +161,7 @@ pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --all
 
 # Run one domain or one scenario.
 pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --domain review
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --scenario review.home-to-sentence
+pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --scenario review.home-to-hub
 
 # Resume the latest failed/interrupted run, or name its directory.
 pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume

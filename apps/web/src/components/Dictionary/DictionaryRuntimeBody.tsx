@@ -9,7 +9,7 @@ import type {
   LocalDictionaryPort,
 } from "@lumoralingo/shared/local-dictionaries";
 import type { ResolvedDictionaryTheme } from "@lumoralingo/shared/local-dictionaries/presentation";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import { useHelpDisclosure, type LookupOrigin } from "@lumoralingo/shared";
 
 /** Trusted controls stay outside the native content rectangle. The publisher
  * WebContents has no access to this renderer or its preload. */
@@ -22,6 +22,8 @@ export function DictionaryRuntimeBody({
   query,
   theme,
   onLookupTerm,
+  onBeforeExpose,
+  disclosureIdentity,
 }: {
   port: LocalDictionaryPort;
   runtime: DictionaryRuntimePort;
@@ -31,6 +33,8 @@ export function DictionaryRuntimeBody({
   query: string;
   theme: ResolvedDictionaryTheme;
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
+  onBeforeExpose?: (eventId: string) => Promise<boolean>;
+  disclosureIdentity?: string;
 }) {
   const { t, formatter } = useI18n();
   const entries = useDeviceDictionaryEntries({
@@ -123,6 +127,8 @@ export function DictionaryRuntimeBody({
           documentId={entries.data.document.documentId}
           theme={theme}
           onEntry={setSuggestion}
+          onBeforeExpose={onBeforeExpose}
+          disclosureIdentity={disclosureIdentity}
         />
       )}
     </div>
@@ -135,6 +141,8 @@ function RuntimeViewport({
   documentId,
   theme,
   onEntry,
+  onBeforeExpose,
+  disclosureIdentity,
 }: {
   runtime: DictionaryRuntimePort;
   installationId: string;
@@ -142,8 +150,21 @@ function RuntimeViewport({
   documentId: string;
   theme: ResolvedDictionaryTheme;
   onEntry: (term: string | undefined) => void;
+  onBeforeExpose?: (eventId: string) => Promise<boolean>;
+  disclosureIdentity?: string;
 }) {
   const { t } = useI18n();
+  const gated = Boolean(onBeforeExpose);
+  const { admit, isCurrent } = useHelpDisclosure({
+    identity: JSON.stringify([
+      disclosureIdentity,
+      "dictionary",
+      installationId,
+      revision,
+      documentId,
+    ]),
+    onExpose: onBeforeExpose,
+  });
   const element = useRef<HTMLDivElement>(null);
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<
@@ -157,15 +178,20 @@ function RuntimeViewport({
     if (!node) return;
     const viewId = dictionaryRequestId();
     let live = true,
-      retired = false;
+      retired = false,
+      disclosed = !gated;
     setState("loading");
     const bounds = () => {
       const rect = node.getBoundingClientRect();
       return {
         x: Math.max(0, rect.x),
         y: Math.max(0, rect.y),
-        width: Math.max(0, rect.width),
-        height: Math.max(0, rect.height),
+        // The native host keeps zero-sized WebContents hidden. CSS in this
+        // renderer cannot hide a separate native content view.
+        width:
+          disclosed && (!gated || isCurrent()) ? Math.max(0, rect.width) : 0,
+        height:
+          disclosed && (!gated || isCurrent()) ? Math.max(0, rect.height) : 0,
       };
     };
     const dispose = runtime.subscribe((event) => {
@@ -187,9 +213,33 @@ function RuntimeViewport({
         bounds: bounds(),
       })
       .then(
-        (result) => {
-          if (live && !retired)
-            setState(result.status === "ok" ? "ready" : result.code);
+        async (result) => {
+          if (!live || retired) return;
+          if (result.status !== "ok") {
+            setState(result.code);
+            return;
+          }
+          try {
+            if (!(await admit())) {
+              if (live && !retired) setState("read-failed");
+              return;
+            }
+            if (!live || retired || (gated && !isCurrent())) return;
+            disclosed = true;
+            if (gated) {
+              const laidOut = await runtime.request({
+                operation: "layout",
+                viewId,
+                bounds: bounds(),
+              });
+              if (live && !retired)
+                setState(laidOut.status === "ok" ? "ready" : laidOut.code);
+            } else {
+              setState("ready");
+            }
+          } catch {
+            if (live && !retired) setState("read-failed");
+          }
         },
         () => {
           if (live) setState("read-failed");
@@ -214,7 +264,18 @@ function RuntimeViewport({
       window.removeEventListener("scroll", resize, true);
       void runtime.request({ operation: "close", viewId }).catch(() => {});
     };
-  }, [runtime, installationId, revision, documentId, theme, retry, onEntry]);
+  }, [
+    runtime,
+    installationId,
+    revision,
+    documentId,
+    theme,
+    retry,
+    onEntry,
+    gated,
+    admit,
+    isCurrent,
+  ]);
   return (
     <div
       ref={element}

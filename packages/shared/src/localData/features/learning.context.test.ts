@@ -27,12 +27,10 @@ import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
 import { createSqliteLocalDataStorage } from "../sqliteStorage";
 import { LocalDataRuntime } from "../runtime";
 import type { LocalDataStorage, PreparationRecipe } from "../contracts";
-import {
-  learningQueueResource,
-  learningSubjectResource,
-  registerLearning,
-} from "./learning";
+import { learningSubjectResource, registerLearning } from "./learning";
 import { readingMaterialCheckpoint } from "./readingMaterial";
+import { localInputDigest } from "../identity";
+import { projectedRecord } from "../records";
 
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
@@ -89,7 +87,8 @@ async function fixture(adapter: "sqlite" | "indexeddb") {
     request.addEventListener("success", () => connections.push(request.result));
     return request;
   });
-  const snapshot: LearningSnapshot = {
+  // Historical numeric context is restored from disk, never newly admitted.
+  const snapshot = {
     protocol_version: 1,
     domain: "sentence",
     target: "501",
@@ -152,14 +151,7 @@ async function fixture(adapter: "sqlite" | "indexeddb") {
       },
     });
   });
-  vi.mocked(apiGet).mockImplementation(async (path) => {
-    if (offline) throw new ApiError(503, "unavailable");
-    if (path === "/api/learning/local/prepare/sentence/501")
-      return structuredClone(snapshot) as never;
-    if (path === "/api/review/queue?limit=100")
-      return { items: [{ id: 501 }], count: 1 } as never;
-    throw new Error(`Unexpected learning HTTP: ${path}`);
-  });
+  vi.mocked(apiGet).mockRejectedValue(new ApiError(503, "unavailable"));
   let runtime: LocalDataRuntime,
     cache: ClientReadCache,
     business: LocalDataStorage,
@@ -267,10 +259,27 @@ async function fixture(adapter: "sqlite" | "indexeddb") {
       { type: "sentence.context", itemId: 501 },
       signal,
     );
-  const acquire = async () => {
-    await learningSubjectResource("sentence", "501").synchronize(
-      await runtime.context(),
-    );
+  const acquire = async (failure?: "restricted") => {
+    const retained = structuredClone(snapshot);
+    await (
+      await runtime.context()
+    ).commit({
+      origin: "remote",
+      upserts: [
+        projectedRecord(
+          "review-items",
+          `sentence:${localInputDigest("501")}`,
+          {
+            snapshot: retained,
+            data: retained.data,
+            head: null,
+            preparedAt: 1,
+            ...(failure ? { failure } : {}),
+          },
+          { parent: "sentence", revision },
+        ),
+      ],
+    });
   };
   return {
     snapshot,
@@ -354,14 +363,36 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(apiGet).not.toHaveBeenCalled();
       expect(await f.business.operations(scopeA, 100)).toEqual([]);
     });
-    it("prepares Sentence material through the bounded normal asset recipe before a closed-store offline restart", async () => {
+    it("prepares Reading target material through the bounded asset recipe before a closed-store offline restart", async () => {
       const f = await fixture(adapter);
       await f.acquire();
-      await learningQueueResource("sentence").synchronize(
+      const targetId = "00000000-0000-4000-8000-000000000501";
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        protocol_version: 2,
+        domain: "reading-target",
+        target: targetId,
+        basis: `sha256:${"b".repeat(64)}`,
+        content_revision: revision,
+        data: {
+          cycle: 0,
+          eligible: true,
+          attempt: null,
+          target: {
+            id: targetId,
+            source_id: sourceId,
+            source_type: "epub",
+            sentence_index: 1,
+            sentence_text: target,
+            kind: "sentence",
+            text: target,
+          },
+        },
+      } satisfies LearningSnapshot);
+      await learningSubjectResource("reading-target", targetId).synchronize(
         await f.runtime.context(),
       );
       const recipe = f.recipes.find(
-        (entry) => entry.id === "learning:sentence-material",
+        (entry) => entry.id === "learning:reading-target-material",
       )!;
       await expect(recipe.run(await f.runtime.context())).resolves.toBe(true);
       await expect(recipe.run(await f.runtime.context())).resolves.toBe(false);
@@ -534,13 +565,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       f.offline();
       await expect(f.context()).rejects.toMatchObject({ code: "unavailable" });
     });
-    it("honors prepared-subject denial without reading unrelated cached chapter text", async () => {
+    it("honors a restricted historical subject without reading unrelated cached chapter text", async () => {
       const f = await fixture(adapter);
       await f.acquire();
-      vi.mocked(apiGet).mockRejectedValue(
-        new ApiError(403, "learning_restricted"),
-      );
-      await expect(f.acquire()).rejects.toMatchObject({ status: 403 });
+      await f.acquire("restricted");
       await expect(f.context()).rejects.toMatchObject({ code: "restricted" });
       expect(f.request).not.toHaveBeenCalled();
     });

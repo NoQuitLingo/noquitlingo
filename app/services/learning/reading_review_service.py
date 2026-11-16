@@ -33,14 +33,13 @@ from app.services.content.core.source_item_reads import (
     source_item_summary_from_row,
 )
 from app.services.learning.lexical_item import canonicalize_lexical_item
-from app.services.learning.lexical_mastery_service import is_lexical_item_mastered
+from app.services.learning.reading_target_review_service import enroll_target
+from app.models.learning.reading_target_review_orm import ReadingReviewTarget
 from app.services.learning.source_admission import prepared_learning_source_clauses
 from app.services.learning.review_scheduling_service import (
     accept_rating_on_locked_schedule,
-    create_schedule,
     lock_schedule,
     pause_schedule,
-    reactivate_schedule,
     require_due_schedule,
 )
 
@@ -384,8 +383,8 @@ async def record_ordinary_reading_query(
     metadata: Mapping[str, Any] | None = None,
     increment_occurrence: bool = True,
     commit: bool = True,
-) -> ReadingQueryResult | None:
-    """Persist ordinary Reading evidence and enroll its Unit exactly once."""
+) -> ReadingReviewTarget | None:
+    """Enroll the contextual lexical target, never an additional legacy schedule."""
     observed_at = _aware_utc(observed_at or utc_now())
     unit_source_id = unit_source_id.strip()
     unit_row = await _reading_unit(
@@ -396,92 +395,20 @@ async def record_ordinary_reading_query(
     )
     if unit_row is None:
         return None
-    unit, source_item = unit_row
     identity = canonicalize_lexical_item(query)
-    sentence_index = max(0, int(sentence_index))
-    evidence_key = build_reading_evidence_key(
-        unit_source_id=unit_source_id,
-        sentence_index=sentence_index,
-        query=identity.canonical_text,
-        query_type=identity.item_type,
-    )
-
-    item = await _item_by_unit(
-        db,
-        user_id=user_id,
-        unit_source_id=unit_source_id,
-    )
-    created = False
-    if item is None:
-        try:
-            async with db.begin_nested():
-                schedule = await create_schedule(db=db, enrolled_at=observed_at)
-                item = ReadingReviewItem(
-                    schedule_id=schedule.id,
-                    user_id=user_id,
-                    source_type=source_type,
-                    unit_source_id=unit_source_id,
-                    title=(title or unit.title or source_item.title).strip(),
-                    subtitle=(subtitle or source_item.title or "").strip() or None,
-                    enrolled_at=observed_at,
-                    metadata_json={
-                        **_cover_metadata(
-                            source_item,
-                            sentence_total=int(unit.progress_total or 0),
-                        ),
-                        **dict(metadata or {}),
-                    },
-                )
-                db.add(item)
-                await db.flush()
-            created = True
-        except IntegrityError:
-            item = await _item_by_unit(
-                db,
-                user_id=user_id,
-                unit_source_id=unit_source_id,
-            )
-            if item is None:
-                raise
-            schedule = await lock_schedule(db, item.schedule_id)
-    else:
-        schedule = await lock_schedule(db, item.schedule_id)
-
-    evidence, _evidence_created = await _upsert_evidence(
+    target = await enroll_target(
         db=db,
-        item=item,
-        evidence_key=evidence_key,
-        query_type=identity.item_type,
-        normalized_query=identity.canonical_text,
+        user_id=user_id,
+        source_id=unit_source_id,
+        source_type=source_type,
         sentence_index=sentence_index,
-        sentence_text=sentence_text.strip() or identity.canonical_text,
-        observed_at=observed_at,
-        metadata=metadata,
-        increment_occurrence=increment_occurrence,
+        sentence_text=sentence_text,
+        kind=identity.item_type,
+        text=identity.canonical_text,
+        enrolled_at=observed_at,
     )
-    mastered = await is_lexical_item_mastered(db, user_id, identity)
-    if created and mastered:
-        pause_schedule(schedule)
-    elif not mastered and schedule.status == "paused":
-        reactivate_schedule(schedule, observed_at=observed_at)
-
     await _finalize_write(db, commit=commit)
-    logger.info(
-        "Reading Review ordinary query: user=%s item=%s evidence=%s "
-        "created=%s schedule_status=%s due_at=%s",
-        user_id,
-        item.id,
-        evidence.id,
-        created,
-        schedule.status,
-        schedule.due_at,
-    )
-    return ReadingQueryResult(
-        item=item,
-        evidence=evidence,
-        schedule=schedule,
-        created=created,
-    )
+    return target
 
 
 async def _unfinished_session(

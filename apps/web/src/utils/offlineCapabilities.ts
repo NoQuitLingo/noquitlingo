@@ -161,11 +161,6 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     capability: localAvailable(),
   },
   {
-    featureId: "sentence_review",
-    match: isExact("/review/sentences"),
-    capability: localAvailable(),
-  },
-  {
     featureId: "vocabulary",
     match: isExact("/weak-points"),
     capability: localAvailable(),
@@ -214,7 +209,8 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
   },
   {
     featureId: "content_review",
-    match: isExact("/review"),
+    match: (pathname) =>
+      pathname === "/review" || pathname === "/review/chapter",
     capability: localAvailable({
       descriptionDescriptor: describeMessage("desktop:offline.routes.reviews"),
     }),

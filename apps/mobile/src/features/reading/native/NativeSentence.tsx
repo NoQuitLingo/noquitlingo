@@ -16,6 +16,7 @@ import {
   type Collocation,
   type ContentInlineSpan,
   type ReadingWordWiseController,
+  type ReadingReviewTarget,
   type SourceTextAlign,
 } from "@lumoralingo/shared";
 import type { ThemeId } from "@lumoralingo/shared/theme";
@@ -52,7 +53,23 @@ type NativeReadingTapBenchmarkEvent = Extract<
 
 export type NativeInteractiveLookupScope = "all" | "highlighted";
 
+export interface NativeReviewTargetGeometry {
+  sentenceIndex: number;
+  target: ReadingReviewTarget;
+  container: () => View | null;
+  onMeasured: (
+    rects: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }> | null,
+  ) => void;
+  measure?: () => void;
+}
+
 interface NativeSentenceProps {
+  reviewGeometry?: NativeReviewTargetGeometry;
   text: string;
   sentenceIndex: number;
   compactSpacing?: boolean;
@@ -619,6 +636,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   onSentencePress,
   reviewSelected = false,
   onReviewSelect,
+  reviewGeometry,
 }: NativeSentenceProps) {
   const { themeId, colors } = useMobileTheme();
   const { t } = useI18n();
@@ -779,23 +797,34 @@ export const NativeSentence = React.memo(function NativeSentence({
     text,
   ]);
 
+  // The measured source span may include inert punctuation. Lookup/help must
+  // still carry the admitted target's logical query, not a new surface key.
+  const activeReviewText = reviewGeometry?.target.range
+    ? normalizeReadingLookupText(reviewGeometry.target.text)
+    : null;
+  const activeReviewWord =
+    reviewGeometry?.target.kind === "word" ? activeReviewText : null;
+  const activeReviewPhrase =
+    reviewGeometry?.target.kind === "phrase" ? activeReviewText : null;
   const effectiveStudyWordSet = React.useMemo(() => {
-    if (localStudyWordSet.size === 0) {
+    if (localStudyWordSet.size === 0 && !activeReviewWord) {
       return studyWordSet;
     }
     const next = new Set(studyWordSet || []);
     localStudyWordSet.forEach((word) => next.add(word));
+    if (activeReviewWord) next.add(activeReviewWord);
     return next;
-  }, [localStudyWordSet, studyWordSet]);
+  }, [localStudyWordSet, studyWordSet, activeReviewWord]);
 
   const effectiveStudyPhraseSet = React.useMemo(() => {
-    if (localStudyPhraseSet.size === 0) {
+    if (localStudyPhraseSet.size === 0 && !activeReviewPhrase) {
       return studyPhraseSet;
     }
     const next = new Set(studyPhraseSet || []);
     localStudyPhraseSet.forEach((phrase) => next.add(phrase));
+    if (activeReviewPhrase) next.add(activeReviewPhrase);
     return next;
-  }, [localStudyPhraseSet, studyPhraseSet]);
+  }, [localStudyPhraseSet, studyPhraseSet, activeReviewPhrase]);
 
   const emitTapBenchmarkEvent = React.useCallback(
     (
@@ -1275,7 +1304,9 @@ export const NativeSentence = React.memo(function NativeSentence({
   // First-line layout requires a real leading attachment in the token row;
   // do not substitute spaces or indent every wrapped line/sentence.
   const requiresFirstLineLayout = (firstLineIndentEm ?? 0) > 0;
+  const requiresReviewTextHosts = Boolean(reviewGeometry?.target.range);
   const shouldBuildTokenSpans =
+    requiresReviewTextHosts ||
     !lightweight ||
     hadHydratedReviewTokenTree ||
     requiresScriptTextHosts ||
@@ -1335,10 +1366,12 @@ export const NativeSentence = React.memo(function NativeSentence({
   const useLookupScopedPlainText =
     interactiveLookupScope === "highlighted" &&
     !preserveHydratedReviewTokenTree &&
+    !requiresReviewTextHosts &&
     !requiresScriptTextHosts &&
     !requiresFirstLineLayout;
   const useLightweightPlainText =
     lightweight &&
+    !requiresReviewTextHosts &&
     !preserveHydratedReviewTokenTree &&
     !requiresScriptTextHosts &&
     !requiresFirstLineLayout;
@@ -1348,6 +1381,90 @@ export const NativeSentence = React.memo(function NativeSentence({
       useLookupScopedPlainText ? [] : buildNativeCjkFlexLayoutUnits(spans),
     [spans, useLookupScopedPlainText],
   );
+
+  const reviewTokens = React.useRef(new Map<string, Text>());
+  const reviewMeasurementOwner = React.useRef(reviewGeometry);
+  reviewMeasurementOwner.current = reviewGeometry;
+  const reviewMeasurementSequence = React.useRef(0);
+  const reviewSpans = React.useMemo(() => {
+    const range = reviewGeometry?.target.range;
+    if (!range || reviewGeometry?.target.sentenceText !== text) return [];
+    const selected = spans.filter(
+      (span) =>
+        span.charStart != null &&
+        span.charEnd != null &&
+        span.charStart < range.end &&
+        span.charEnd > range.start,
+    );
+    if (
+      selected[0]?.charStart !== range.start ||
+      selected.at(-1)?.charEnd !== range.end
+    )
+      return [];
+    return selected.filter((span) => !span.hardBreak && /\S/.test(span.text));
+  }, [reviewGeometry, spans, text]);
+  const reviewSpanKeys = React.useMemo(
+    () => new Set(reviewSpans.map((span) => span.key)),
+    [reviewSpans],
+  );
+  const measureReviewTarget = React.useCallback(() => {
+    if (!reviewGeometry || reviewMeasurementOwner.current !== reviewGeometry)
+      return;
+    const sequence = ++reviewMeasurementSequence.current;
+    reviewGeometry.onMeasured(null);
+    const container = reviewGeometry.container();
+    if (
+      !container ||
+      !reviewSpans.length ||
+      reviewSpans.some((span) => !reviewTokens.current.has(span.key))
+    )
+      return;
+    const rects: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }> = [];
+    for (const span of reviewSpans) {
+      // Relative to the actual native cell: includes CJK group, row, sentence,
+      // paragraph/list padding. No estimated word widths or sentence fractions.
+      reviewTokens.current.get(span.key)!.measureLayout(
+        container,
+        (x, y, width, height) => {
+          if (
+            reviewMeasurementOwner.current !== reviewGeometry ||
+            sequence !== reviewMeasurementSequence.current
+          )
+            return;
+          if (
+            ![x, y, width, height].every(Number.isFinite) ||
+            width <= 0 ||
+            height <= 0
+          ) {
+            reviewMeasurementSequence.current++;
+            return;
+          }
+          rects.push({ x, y, width, height });
+          if (rects.length === reviewSpans.length)
+            reviewGeometry.onMeasured(rects);
+        },
+        () => {
+          if (sequence === reviewMeasurementSequence.current)
+            reviewMeasurementSequence.current++;
+        },
+      );
+    }
+  }, [reviewGeometry, reviewSpans]);
+  React.useLayoutEffect(() => {
+    if (!reviewGeometry) return;
+    reviewGeometry.measure = measureReviewTarget;
+    measureReviewTarget();
+    return () => {
+      reviewMeasurementSequence.current++;
+      reviewGeometry.measure = undefined;
+      reviewGeometry.onMeasured(null);
+    };
+  }, [reviewGeometry, measureReviewTarget]);
 
   const renderSpan = (span: NativeSentenceTokenSpan) => {
     if (span.hardBreak) {
@@ -1391,12 +1508,21 @@ export const NativeSentence = React.memo(function NativeSentence({
         {...disableCssInteropProps}
         key={span.key}
         ref={
-          wordWise
+          wordWise || reviewSpanKeys.has(span.key)
             ? (node) => {
-                if (node) wordWiseGeometry.tokens.set(span.key, node);
-                else wordWiseGeometry.tokens.delete(span.key);
+                if (wordWise) {
+                  if (node) wordWiseGeometry.tokens.set(span.key, node);
+                  else wordWiseGeometry.tokens.delete(span.key);
+                }
+                if (reviewSpanKeys.has(span.key)) {
+                  if (node) reviewTokens.current.set(span.key, node);
+                  else reviewTokens.current.delete(span.key);
+                }
               }
             : undefined
+        }
+        onLayout={
+          reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined
         }
         testID={
           canPress && span.lookupText
@@ -1532,10 +1658,13 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         onLayout={
-          wordWise
+          wordWise || reviewGeometry
             ? (event) => {
-                wordWiseGeometry.width = event.nativeEvent.layout.width;
-                wordWiseGeometry.changed();
+                if (wordWise) {
+                  wordWiseGeometry.width = event.nativeEvent.layout.width;
+                  wordWiseGeometry.changed();
+                }
+                measureReviewTarget();
               }
             : undefined
         }
@@ -1583,12 +1712,14 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   const handleContainerLayout = (event: {
     nativeEvent: { layout: { y: number; height: number } };
-  }) =>
+  }) => {
     onSentenceLayout?.(
       sentenceIndex,
       event.nativeEvent.layout.y,
       event.nativeEvent.layout.height,
     );
+    measureReviewTarget();
+  };
 
   if (onSentencePress || onReviewSelect) {
     return (

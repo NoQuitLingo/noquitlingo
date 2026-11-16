@@ -15,6 +15,20 @@ import { useCacheAdmission } from "./useCacheAdmission";
 import { getLocalDataRuntime, readLocalResource } from "../localData/runtime";
 import { LocalDataError } from "../localData/contracts";
 
+/** Podcast IDs stay numeric. A Reading target UUID must never be coerced into
+ * a clip selection, including at shared cross-category navigation boundaries. */
+export function getPodcastReviewClipId(
+  task: ReviewWorkspaceTask | null | undefined,
+): number | null {
+  const id = task?.item_id;
+  return task?.kind === "podcast_clip" &&
+    typeof id === "number" &&
+    Number.isSafeInteger(id) &&
+    id > 0
+    ? id
+    : null;
+}
+
 /** Resolve against all matching tasks, independently of the visible browse page. */
 export async function resolveReviewWorkspaceTask(
   cache: ClientReadCache,
@@ -55,11 +69,17 @@ export async function resolveReviewWorkspaceTask(
     const eligible = page.items.filter(
       (item) =>
         item.eligible &&
+        (scope.category === "podcast"
+          ? getPodcastReviewClipId(item) !== null
+          : item.kind === "reading_target") &&
         !options.excludeUnits?.has(item.unit_id) &&
         !options.excludeTasks?.has(item.key),
     );
     first ??= eligible[0];
-    const retained = eligible.find((item) => pending.has(item.item_id));
+    const retained = eligible.find((item) => {
+      const id = getPodcastReviewClipId(item);
+      return id !== null && pending.has(id);
+    });
     if (retained) return retained;
     if (first && !pending.size) return first;
     if (!page.hasMore) return first ?? null;
@@ -176,6 +196,10 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
       eligibleCountReady: page?.eligibleCountReady !== false,
       initials: page?.initials ?? {},
       hasMore: page?.hasMore ?? false,
+      paginationError:
+        page?.hasMore && page.items.length < windowSize
+          ? model.data.error
+          : undefined,
       version: page?.version,
     },
     actions: { ...model.actions, loadMore, reset },

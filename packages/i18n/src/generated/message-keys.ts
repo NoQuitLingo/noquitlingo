@@ -1870,6 +1870,8 @@ export const MESSAGE_KEYS = [
   "learning:reviewWorkspace.stage2",
   "learning:reviewWorkspace.stage3",
   "learning:reviewWorkspace.stage4",
+  "learning:reviewWorkspace.unresolvedMessage",
+  "learning:reviewWorkspace.unresolvedTitle",
   "learning:sentenceAssistance.analysis",
   "learning:sentenceAssistance.errors.message",
   "learning:sentenceAssistance.errors.title",

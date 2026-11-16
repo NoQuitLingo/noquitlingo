@@ -14,6 +14,9 @@ import { useReviewBrowseReadModel } from "./useReviewBrowseReadModel";
 import { localInputDigest } from "../localData/identity";
 import { projectedRecord, readRecord } from "../localData/records";
 
+const taskCycleKey = (task: ReviewWorkspaceEntry["task"]) =>
+  `${task.key}@${task.cycle ?? 0}`;
+
 /** Coordinates locations and domain owners; never computes or saves a rating. */
 export function useReviewChapterSession({
   cache,
@@ -43,6 +46,10 @@ export function useReviewChapterSession({
   }>({ identity, keys: new Set() });
   const [endIdentity, setEndIdentity] = useState<string | null>(null);
   const [advancing, setAdvancing] = useState(false);
+  const [advanceFailure, setAdvanceFailure] = useState<{
+    identity: string;
+    error: unknown;
+  } | null>(null);
   const [restored, setRestored] = useState<{
     identity: string;
     entryId?: string;
@@ -82,7 +89,7 @@ export function useReviewChapterSession({
     scope,
     view: "entries",
   });
-  const completedKeys = useMemo(
+  const completedCycles = useMemo(
     () => (finished.identity === identity ? finished.keys : new Set<string>()),
     [finished, identity],
   );
@@ -126,7 +133,8 @@ export function useReviewChapterSession({
           ? undefined
           : (entries.data.items.find(
               (entry) =>
-                entry.task.eligible && !completedKeys.has(entry.task.key),
+                entry.task.eligible &&
+                !completedCycles.has(taskCycleKey(entry.task)),
             ) ?? entries.data.items[0]))));
   useEffect(() => {
     // Once admitted, selection belongs to the coordinator. Queue eligibility can
@@ -181,17 +189,33 @@ export function useReviewChapterSession({
     ],
     [agenda.data.items],
   );
+  const completedKeys = useMemo(
+    () =>
+      new Set(
+        [...entries.data.items, ...taskEntries, ...(current ? [current] : [])]
+          .filter((entry) => completedCycles.has(taskCycleKey(entry.task)))
+          .map((entry) => entry.task.key),
+      ),
+    [entries.data.items, taskEntries, current, completedCycles],
+  );
   const taskIndex = taskEntries.findIndex(
     (entry) => entry.task.key === current?.task.key,
   );
-  const selectionRef = useRef({ identity, id: current?.id, generation: 0 });
+  const selectionRef = useRef({
+    identity,
+    id: current?.id,
+    cycle: current?.task.cycle,
+    generation: 0,
+  });
   if (
     selectionRef.current.identity !== identity ||
-    selectionRef.current.id !== current?.id
+    selectionRef.current.id !== current?.id ||
+    selectionRef.current.cycle !== current?.task.cycle
   ) {
     selectionRef.current = {
       identity,
       id: current?.id,
+      cycle: current?.task.cycle,
       generation: selectionRef.current.generation + 1,
     };
   }
@@ -214,6 +238,7 @@ export function useReviewChapterSession({
       selectionRef.current.generation++;
       setSelection({ identity, entry, explicit: true });
       setEndIdentity(null);
+      setAdvanceFailure(null);
     },
     [identity],
   );
@@ -233,12 +258,26 @@ export function useReviewChapterSession({
     const isCurrent = () =>
       sameAdmission() &&
       selectionRef.current.generation === selectionGeneration;
-    const excluded = new Set(completedKeys).add(current.task.key);
+    const excluded = new Set(completedCycles).add(taskCycleKey(current.task));
     // Acceptance belongs to the caller's domain action. A failed next read keeps
     // this evidence so retry advances without answering the previous task again.
     setFinished({ identity, keys: excluded });
+    setAdvanceFailure(null);
     setAdvancing(true);
     try {
+      // Selection is not write authority. Reuse the loaded chapter agenda for
+      // immediate same-reader navigation; the target owner still validates the
+      // next attempt before accepting help or completion. Do not refetch both
+      // directory pages and full chapter state after every Continue.
+      const nearby = taskEntries.find(
+        (entry) =>
+          entry.task.eligible && !excluded.has(taskCycleKey(entry.task)),
+      );
+      if (nearby && isCurrent()) {
+        setSelection({ identity, entry: nearby, explicit: false });
+        setEndIdentity(null);
+        return;
+      }
       if (!runtime.canSynchronize()) {
         // Browsing retains entries in 40-item pages. Reuse that exact identity:
         // a direct chapter visit need not have prepared a separate tasks resource.
@@ -250,7 +289,8 @@ export function useReviewChapterSession({
           );
           if (!isCurrent()) throw new LocalDataError("retired");
           const entry = page.items.find(
-            (item) => item.task.eligible && !excluded.has(item.task.key),
+            (item) =>
+              item.task.eligible && !excluded.has(taskCycleKey(item.task)),
           );
           if (entry) {
             setSelection({ identity, entry, explicit: false });
@@ -279,7 +319,7 @@ export function useReviewChapterSession({
         });
         if (!isCurrent()) throw new LocalDataError("retired");
         const next = tasks.items.find(
-          (task) => task.eligible && !excluded.has(task.key),
+          (task) => task.eligible && !excluded.has(taskCycleKey(task)),
         );
         if (!next && tasks.hasMore) {
           if (tasks.items.length < size) throw new LocalDataError("missing");
@@ -316,16 +356,24 @@ export function useReviewChapterSession({
             throw new LocalDataError("missing");
         }
       }
+    } catch (error) {
+      if (isCurrent()) setAdvanceFailure({ identity, error });
+      throw error;
     } finally {
       if (sameAdmission()) setAdvancing(false);
     }
-  }, [cache, request, scope, current, completedKeys, identity]);
+  }, [cache, request, scope, current, completedCycles, taskEntries, identity]);
   return {
     data: {
       ...entries.data,
       current,
       completedKeys,
+      currentCompleted: Boolean(
+        current && completedCycles.has(taskCycleKey(current.task)),
+      ),
       advancing,
+      advanceError:
+        advanceFailure?.identity === identity ? advanceFailure.error : null,
       invalidSelection,
       items: current ? agenda.data.items : entries.data.items,
       hasMore: current ? agenda.data.hasMore : entries.data.hasMore,

@@ -15,7 +15,8 @@ import {
 } from "./useReviewBrowseReadModel";
 import { usePodcastReview } from "./usePodcastReview";
 
-vi.mock("./useReviewBrowseReadModel", () => ({
+vi.mock("./useReviewBrowseReadModel", async (original) => ({
+  ...(await original<typeof import("./useReviewBrowseReadModel")>()),
   useReviewBrowseReadModel: vi.fn(),
   resolveReviewWorkspaceTask: vi.fn(),
 }));

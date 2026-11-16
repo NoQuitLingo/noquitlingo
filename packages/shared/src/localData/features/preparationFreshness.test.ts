@@ -82,17 +82,17 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       return { clock, cache, start };
     }
 
-    it.each(["sentence", "study"] as const)(
+    it.each(["podcast", "study"] as const)(
       "retains %s success after restart, but refreshes changed inputs and due state",
       async (domain) => {
         const f = await fixture();
         let current = await f.start(registerLearning);
-        const target = domain === "sentence" ? "2" : "epub:book:0";
+        const target = domain === "podcast" ? "2" : "epub:book:0";
         const row = (changed: boolean) =>
-          domain === "sentence"
+          domain === "podcast"
             ? projectedRecord(
                 "resource-snapshots",
-                "learning:queue:sentence:due",
+                "learning:queue:podcast:due",
                 {
                   items: [
                     {
@@ -129,8 +129,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
             }) satisfies LearningSnapshot as never,
         );
         const recipe =
-          domain === "sentence"
-            ? "learning:prepare:sentence"
+          domain === "podcast"
+            ? "learning:prepare:podcast"
             : "learning:study-material";
         await current.run(recipe);
         expect(apiGet).toHaveBeenCalledTimes(1);

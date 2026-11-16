@@ -7,8 +7,6 @@ import {
   authService,
   getLocalLearningAccess,
   getLocalPodcastClipAccess,
-  readingReviewApi,
-  type LearningSnapshot,
   type PodcastClipPreparation,
   type ReadingReviewItem,
 } from "@lumoralingo/api";
@@ -24,10 +22,8 @@ import {
 import { projectedRecord } from "../localData/records";
 import { LocalDataRuntime } from "../localData/runtime";
 import { createLocalSqliteFixture } from "../localData/testing/sqliteFixture";
-import {
-  learningSubjectResource,
-  registerLearning,
-} from "../localData/features/learning";
+import { registerLearning } from "../localData/features/learning";
+import { localInputDigest } from "../localData/identity";
 import {
   createPodcastClipAudioOwner,
   type PodcastClipAudioStorage,
@@ -72,10 +68,7 @@ const readingQueue = (items = [readingItem()]) => ({
   due_count: items.length,
   total_count: items.length,
 });
-const snapshot = (
-  item: ReadingReviewItem,
-  eligible = true,
-): LearningSnapshot => ({
+const snapshot = (item: ReadingReviewItem, eligible = true) => ({
   protocol_version: 1,
   domain: "reading",
   target: String(item.id),
@@ -161,11 +154,30 @@ async function readingFixture(items = [readingItem()], prepare = true) {
       ),
     ],
   });
-  async function prepareEvidence(item: ReadingReviewItem, eligible = true) {
-    vi.mocked(apiGet).mockResolvedValueOnce(snapshot(item, eligible));
-    await learningSubjectResource("reading", String(item.id)).synchronize(
-      value.context,
-    );
+  async function prepareEvidence(
+    item: ReadingReviewItem,
+    eligible = true,
+    failure?: "restricted",
+  ) {
+    // Historical numeric material is restored from disk, not newly admitted.
+    const retained = snapshot(item, eligible);
+    await value.context.commit({
+      origin: "remote",
+      upserts: [
+        projectedRecord(
+          "review-items",
+          `reading:${localInputDigest(String(item.id))}`,
+          {
+            snapshot: retained,
+            data: retained.data,
+            head: null,
+            preparedAt: 1,
+            ...(failure ? { failure } : {}),
+          },
+          { parent: "reading", revision },
+        ),
+      ],
+    });
   }
   if (prepare) for (const item of items) await prepareEvidence(item);
   vi.mocked(apiGet).mockClear();
@@ -351,11 +363,6 @@ describe("prepared ReviewHub launch through SQLite-backed Learning owners", () =
       { cacheOnly: true },
     );
     expect(core.retained).toBe(true);
-    const session = await readingReviewApi.startSession(142);
-    expect(session.item.id).toBe(142);
-    expect(session.session_id).toMatch(/^local:/);
-    expect(session).not.toHaveProperty("rating");
-    expect(session).not.toHaveProperty("next_due_at");
     expect(value.request).not.toHaveBeenCalled();
     expect(apiGet).not.toHaveBeenCalled();
     expect(apiPost).not.toHaveBeenCalled();
@@ -380,81 +387,27 @@ describe("prepared ReviewHub launch through SQLite-backed Learning owners", () =
     expect(value.request).not.toHaveBeenCalled();
     expect(apiGet).not.toHaveBeenCalled();
   });
-  it.each([403, 404, 410])(
-    "rejects retained Reading evidence after preparation denial %s",
-    async (status) => {
-      const value = await readingFixture();
-      vi.mocked(apiGet).mockRejectedValueOnce(
-        new ApiError(status, "unavailable"),
-      );
-      await expect(
-        learningSubjectResource("reading", "142").synchronize(value.context),
-      ).rejects.toBeInstanceOf(ApiError);
-      await expect(value.launch("reading")).rejects.toMatchObject({
-        code: "conflict",
-      });
-      expect(
-        (
-          await value.storage.query(scope, {
-            collection: "review-items",
-            parent: "reading",
-            limit: 20,
-          })
-        ).records,
-      ).toHaveLength(1);
-      expect(value.request).not.toHaveBeenCalled();
-    },
-  );
+  it("rejects restricted retained Reading evidence without discarding historical material", async () => {
+    const value = await readingFixture();
+    await value.prepareEvidence(readingItem(), true, "restricted");
+    await expect(value.launch("reading")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect(
+      (
+        await value.storage.query(scope, {
+          collection: "review-items",
+          parent: "reading",
+          limit: 20,
+        })
+      ).records,
+    ).toHaveLength(1);
+    expect(value.request).not.toHaveBeenCalled();
+  });
   it("excludes an ineligible frozen Reading item", async () => {
     const value = await readingFixture(undefined, false);
     await value.prepareEvidence(readingItem(), false);
     expect(await value.launch("reading")).toEqual({ kind: "empty" });
-    expect(value.request).not.toHaveBeenCalled();
-  });
-  it("excludes a pending completed Reading answer and launches the next prepared item", async () => {
-    const value = await readingFixture([readingItem(), readingItem(143)]);
-    await saveReadingPreview(value.cache);
-    const session = await readingReviewApi.startSession(142);
-    await readingReviewApi.completeSession(session.session_id);
-    expect(await value.launch("reading")).toEqual({
-      kind: "reading",
-      itemId: 143,
-      unitSourceId: readingItem(143).unit_source_id,
-    });
-    const operations = await value.storage.operations(scope, 20);
-    expect(operations).toHaveLength(2);
-    expect(operations[1].payload).toMatchObject({
-      command: { type: "reading.complete" },
-    });
-    expect(operations[1].payload).not.toHaveProperty("rating");
-    expect(operations[1].payload).not.toHaveProperty("next_due_at");
-    expect(value.request).not.toHaveBeenCalled();
-    expect(apiGet).not.toHaveBeenCalled();
-    expect(apiPost).not.toHaveBeenCalled();
-  });
-  it("rejects conflicted Reading evidence without discarding its pending operation", async () => {
-    const value = await readingFixture();
-    await readingReviewApi.startSession(142);
-    const [operation] = await value.storage.operations(scope, 20);
-    const quarantine = vi.spyOn(value.storage, "quarantine");
-    vi.mocked(apiPost).mockRejectedValue(new ApiError(409, "conflict"));
-    value.runtime.setAvailable(true);
-    await value.runtime.flush();
-    value.runtime.setAvailable(false);
-    await expect(value.launch("reading")).rejects.toMatchObject({
-      code: "conflict",
-    });
-    expect(quarantine).toHaveBeenCalledWith(scope, operation.id, "conflict");
-    // The replay selector omits quarantined operations, not their evidence.
-    expect(await value.storage.operations(scope, 20)).toEqual([]);
-    const saved = await learningSubjectResource("reading", "142").read(
-      value.context,
-    );
-    expect(saved.data).toMatchObject({
-      failure: "conflict",
-      head: operation.id,
-      snapshot: { basis },
-    });
     expect(value.request).not.toHaveBeenCalled();
   });
 });

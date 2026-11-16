@@ -44,7 +44,7 @@ async def record_review_evidence_command(
             user_id=user_id,
             mutation_class="append_only_event",
             domain="learning",
-            entity_type="sentence_review_item",
+            entity_type="reading_review_target",
             entity_id=str(item.id),
             operation="enroll_evidence",
             payload={

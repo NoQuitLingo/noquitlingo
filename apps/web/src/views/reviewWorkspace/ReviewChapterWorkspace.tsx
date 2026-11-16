@@ -1,41 +1,30 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import {
-  reviewApi,
-  type ReviewContextResponse,
-  type ReadingReviewTarget,
-} from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate } from "react-router-dom";
 import {
   useReviewChapterSession,
-  useReviewQueue,
+  useReadingTargetReview,
   parseReviewChapterLocation,
-  filterReviewChapterEntries,
-  buildReviewObservationAnalyticsEvent,
-  type ReviewQueueObservation,
 } from "@lumoralingo/shared";
-import { recordReviewObservationActivity } from "@lumoralingo/shared/current-activity";
 import { getWebClientCache } from "../../lib/webClientCache";
-import { useGlobalState } from "../../context/GlobalContext";
-import { trackEvent } from "../../utils/analyticsTracker";
 import { browseButton, BrowseMore } from "./ReviewBrowseParts";
 
 type Route = NonNullable<ReturnType<typeof parseReviewChapterLocation>>;
 type Session = ReturnType<typeof useReviewChapterSession>;
-type Sentence = ReturnType<typeof useReviewQueue>;
+type TargetReview = ReturnType<typeof useReadingTargetReview>;
 interface ChapterContextValue {
   route: Route;
   session: Session;
-  sentence: Sentence | null;
-  locator: ReviewContextResponse | null;
+  targetReview: TargetReview;
 }
 const ChapterContext = createContext<ChapterContextValue | null>(null);
 export const useReviewChapterWorkspace = () => useContext(ChapterContext);
@@ -57,81 +46,28 @@ export function ReviewChapterWorkspace({
     initialUnitId: route.unitId,
   });
   const current = route.invalid ? undefined : session.data.current;
-  const {
-    state: { settings },
-  } = useGlobalState();
-  const itemId =
-    current?.task.kind === "sentence" ? current.task.item_id : undefined;
-  const onObservation = useCallback((event: ReviewQueueObservation) => {
-    recordReviewObservationActivity(event, "web:sentence-review");
-    const analytics = buildReviewObservationAnalyticsEvent(event, "web");
-    if (analytics) trackEvent(analytics);
-  }, []);
-  const sentence = useReviewQueue({
-    enabled: itemId != null,
-    itemId,
-    onAdvance: session.actions.advance,
-    onObservation,
-    learningLanguage: settings.learningLanguage,
-    explanationLocale: settings.explanationLocale,
+  const unresolved = current?.material_status === "unresolved";
+  const targetReview = useReadingTargetReview({
+    targetId:
+      !unresolved && current?.task.kind === "reading_target"
+        ? String(current.task.item_id)
+        : null,
+    enabled: !unresolved && Boolean(current?.task.eligible),
   });
-  const [context, setContext] = useState<{
-    itemId: number;
-    value: ReviewContextResponse;
-  } | null>(null);
-  const locator = context?.itemId === itemId ? (context?.value ?? null) : null;
-  const [contextAttempt, setContextAttempt] = useState(0);
-  useEffect(() => {
-    if (itemId == null) return;
-    const controller = new AbortController();
-    void reviewApi
-      .getContext(itemId, { signal: controller.signal })
-      .then((value) => {
-        if (!controller.signal.aborted) setContext({ itemId, value });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setContext({
-            itemId,
-            value: {
-              target_sentence: current?.context ?? "",
-              locator_status: "unavailable",
-            },
-          });
-      });
-    return () => controller.abort();
-  }, [itemId, contextAttempt, current?.context]);
-  if (current && locator?.locator_status === "unavailable")
-    return (
-      <main className="flex h-safe-viewport flex-col items-center justify-center gap-5 bg-surface-canvas p-6 text-text-primary">
-        <blockquote className="max-w-2xl font-serif text-xl leading-relaxed">
-          {locator.target_sentence || current.context}
-        </blockquote>
-        <p role="alert">{t("learning:reviewWorkspace.locatorUnavailable")}</p>
-        <button
-          className={browseButton}
-          onClick={() => setContextAttempt((value) => value + 1)}
-        >
-          {t("common:actions.retry")}
-        </button>
-        <button
-          className={browseButton}
-          onClick={() => navigate(route.returnTo)}
-        >
-          {t("learning:reviewWorkspace.back")}
-        </button>
-      </main>
-    );
-  if (!current)
+  if (!current || unresolved)
     return (
       <div className="flex h-safe-viewport flex-col items-center justify-center gap-4 bg-surface-canvas text-text-primary">
-        <p>
+        <p className="max-w-prose px-4 text-center">
           {t(
-            route.invalid || session.data.invalidSelection
-              ? "learning:reviewWorkspace.selectionUnavailable"
-              : session.data.isLoading || session.data.hasMore
-                ? "common:status.loading"
-                : "learning:reviewWorkspace.empty",
+            unresolved
+              ? "learning:reviewWorkspace.unresolvedMessage"
+              : route.invalid || session.data.invalidSelection
+                ? "learning:reviewWorkspace.selectionUnavailable"
+                : session.data.isLoading || session.data.hasMore
+                  ? "common:status.loading"
+                  : session.data.completed
+                    ? "learning:reviewWorkspace.finished"
+                    : "learning:reviewWorkspace.empty",
           )}
         </p>
         <button
@@ -148,14 +84,7 @@ export function ReviewChapterWorkspace({
       </div>
     );
   return (
-    <ChapterContext.Provider
-      value={{
-        route,
-        session,
-        sentence: itemId != null ? sentence : null,
-        locator,
-      }}
-    >
+    <ChapterContext.Provider value={{ route, session, targetReview }}>
       {children}
     </ChapterContext.Provider>
   );
@@ -163,155 +92,121 @@ export function ReviewChapterWorkspace({
 
 export function ReviewChapterAgenda({
   title,
-  articleBusy,
-  articleReady,
-  articleTargets,
-  sentenceReady,
-  savedLookupCount,
-  previous,
-  next,
-  onJump,
-  onComplete,
-  onHelp,
+  materialReady,
+  positionReady,
+  isPositionReady,
+  onRetryMaterial,
 }: {
   title: string;
-  articleBusy: boolean;
-  articleReady: boolean;
-  articleTargets?: readonly ReadingReviewTarget[];
-  sentenceReady: boolean;
-  savedLookupCount: number;
-  previous?: number | null;
-  next?: number | null;
-  onJump: (index: number) => void;
-  onComplete: () => void;
-  onHelp: () => void;
+  materialReady: boolean;
+  positionReady: boolean;
+  isPositionReady: () => boolean;
+  onRetryMaterial: () => void;
 }) {
-  const context = useReviewChapterWorkspace()!;
+  const { route, session, targetReview } = useReviewChapterWorkspace()!;
+  const { t } = useI18n();
   const navigate = useNavigate();
-  const { session, sentence } = context;
-  const { t, formatter } = useI18n();
   const [open, setOpen] = useState(false);
+  const [actionFailed, setActionFailed] = useState(false);
+  const submitting = useRef(false);
   const current = session.data.current!;
-  const pending =
-    articleBusy || sentence?.isSubmitting || session.data.advancing;
-  const unavailable = sentence && !sentenceReady;
-  const answered = Boolean(sentence?.selectedAction);
-  const accepted = session.data.completedKeys.has(current.task.key);
-  const readOnly = !current.task.eligible && !answered && !accepted;
-  const visible = useMemo(
-    () =>
-      filterReviewChapterEntries(
-        session.data.items,
-        current.task,
-        articleTargets,
-      ),
-    [session.data.items, current.task, articleTargets],
+  const selection = useMemo(() => ({}), [current.task.key, current.task.cycle]);
+  const selectionRef = useRef(selection);
+  useLayoutEffect(() => {
+    selectionRef.current = selection;
+  }, [selection]);
+  const accepted = session.data.currentCompleted || targetReview.data.accepted;
+  const busy = targetReview.data.busy || session.data.advancing;
+  const readOnly = !current.task.eligible && !accepted;
+  const unavailable = targetReview.data.ready && !materialReady && !accepted;
+  const canRetryPreparation = Boolean(targetReview.data.error || unavailable);
+  const disabled =
+    busy ||
+    (!accepted && !canRetryPreparation && (!materialReady || !positionReady));
+  const failed = Boolean(
+    actionFailed || targetReview.data.error || session.data.advanceError,
   );
+  useEffect(() => {
+    setActionFailed(false);
+  }, [current.task.key, current.task.cycle]);
+  const continueReview = async () => {
+    if (
+      submitting.current ||
+      busy ||
+      readOnly ||
+      session.data.completed ||
+      selectionRef.current !== selection
+    )
+      return;
+    submitting.current = true;
+    setActionFailed(false);
+    try {
+      if (accepted) {
+        await session.actions.advance();
+      } else if (canRetryPreparation) {
+        if (unavailable) onRetryMaterial();
+        await targetReview.actions.retry();
+      } else if (
+        materialReady &&
+        positionReady &&
+        isPositionReady() &&
+        (await targetReview.actions.complete()) &&
+        selectionRef.current === selection
+      ) {
+        await session.actions.advance();
+      }
+    } catch {
+      if (selectionRef.current === selection) setActionFailed(true);
+    } finally {
+      submitting.current = false;
+    }
+  };
   const actions = (
     <>
-      {session.data.completed ? (
-        <p className="text-sm text-status-success-fg">
-          {t("learning:reviewWorkspace.finished")}
+      {session.data.completed || readOnly ? (
+        <p role="status" className="mb-2 text-sm text-text-muted">
+          {t(
+            session.data.completed
+              ? "learning:reviewWorkspace.finished"
+              : "learning:reviewWorkspace.readOnly",
+          )}
         </p>
       ) : null}
       {session.data.completed ? (
         <button
-          className={browseButton}
-          onClick={() => navigate(context.route.returnTo)}
+          className={`${browseButton} w-full bg-action-primary-bg text-text-inverse`}
+          onClick={() => navigate(route.returnTo)}
         >
           {t("learning:reviewWorkspace.back")}
         </button>
-      ) : accepted ? (
+      ) : !readOnly ? (
         <button
-          disabled={pending}
-          className={browseButton}
-          onClick={() => (sentence ? void sentence.handleNext() : onComplete())}
+          data-testid="review-target-continue"
+          className={`${browseButton} w-full bg-action-primary-bg text-text-inverse`}
+          disabled={disabled}
+          onClick={() => void continueReview()}
         >
-          {t("common:actions.continue")}
-        </button>
-      ) : readOnly ? (
-        <p className="text-xs text-text-muted">
-          {t("learning:reviewWorkspace.readOnly")}
-        </p>
-      ) : sentence ? (
-        <div className="flex flex-wrap gap-2">
-          {answered ? (
-            <button
-              disabled={pending || Boolean(unavailable)}
-              className={`${browseButton} bg-action-primary-bg text-text-inverse`}
-              onClick={() => void sentence.handleNext()}
-            >
-              {t(
-                sentence.advanceError
-                  ? "common:actions.retry"
-                  : "common:actions.continue",
-              )}
-            </button>
-          ) : (
-            <>
-              <button
-                disabled={pending || Boolean(unavailable)}
-                className={`${browseButton} border border-border-default`}
-                onClick={() => {
-                  void sentence.handleAction("forgot").then((accepted) => {
-                    if (accepted) onHelp();
-                  });
-                }}
-              >
-                {t("learning:sentenceReview.forgot")}
-              </button>
-              <button
-                disabled={pending || Boolean(unavailable)}
-                className={`${browseButton} bg-action-primary-bg text-text-inverse`}
-                onClick={() => void sentence.handleAnswer("remembered")}
-              >
-                {t("learning:sentenceReview.remembered")}
-              </button>
-              <button
-                disabled={pending || Boolean(unavailable)}
-                className={`${browseButton} border border-border-default`}
-                onClick={() => void sentence.handleAnswer("easy")}
-              >
-                {t("learning:sentenceReview.easy")}
-              </button>
-            </>
+          {t(
+            failed || unavailable
+              ? "common:actions.retry"
+              : "common:actions.continue",
           )}
-          {sentence.submissionError || sentence.advanceError ? (
-            <p role="alert" className="text-xs text-status-error-fg">
-              {t("learning:reviewHub.unavailableMessage")}
-            </p>
-          ) : null}
-        </div>
-      ) : (
-        <div className="flex items-center gap-2">
-          <button
-            className={`${browseButton} px-2`}
-            disabled={previous == null || pending}
-            onClick={() => previous != null && onJump(previous)}
-          >
-            {t("reading:review.previous")}
-          </button>
-          <button
-            className={`${browseButton} px-2`}
-            disabled={next == null || pending}
-            onClick={() => next != null && onJump(next)}
-          >
-            {t("reading:review.next")}
-          </button>
-          <button
-            className={`${browseButton} bg-action-primary-bg text-text-inverse`}
-            disabled={!articleReady || pending}
-            onClick={onComplete}
-          >
-            {t("learning:reviewWorkspace.complete")}
-          </button>
-        </div>
-      )}
-      {sentence && !session.data.completed ? (
+        </button>
+      ) : null}
+      {failed || unavailable ? (
+        <p role="alert" className="mt-2 text-xs text-status-error-fg">
+          {t(
+            unavailable
+              ? "learning:reviewWorkspace.locatorUnavailable"
+              : "learning:reviewHub.unavailableMessage",
+          )}
+        </p>
+      ) : null}
+      {!session.data.completed ? (
         <div className="mt-3 flex justify-between gap-2">
           <button
             className={browseButton}
-            disabled={!session.data.previousTask || pending}
+            disabled={!session.data.previousTask || busy}
             onClick={() =>
               session.data.previousTask &&
               session.actions.select(session.data.previousTask)
@@ -321,7 +216,7 @@ export function ReviewChapterAgenda({
           </button>
           <button
             className={browseButton}
-            disabled={!session.data.nextTask || pending}
+            disabled={!session.data.nextTask || busy}
             onClick={() =>
               session.data.nextTask &&
               session.actions.select(session.data.nextTask)
@@ -340,11 +235,7 @@ export function ReviewChapterAgenda({
           onClick={() => setOpen(true)}
           className="mb-2 max-w-full truncate text-xs text-text-muted"
         >
-          {title} ·{" "}
-          {t("reading:review.lookupSaved", {
-            count: savedLookupCount,
-            formattedCount: formatter.formatNumber(savedLookupCount),
-          })}
+          {title}
         </button>
         {actions}
       </div>
@@ -353,14 +244,7 @@ export function ReviewChapterAgenda({
         className={`fixed inset-x-2 bottom-24 top-24 z-30 flex flex-col overflow-hidden rounded-xl border border-border-default bg-surface-card shadow-lg ${open ? "" : "hidden"} lg:inset-x-auto lg:start-4 lg:bottom-4 lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:flex lg:w-72`}
       >
         <div className="border-b border-border-default p-4">
-          <p className="text-xs text-text-muted">
-            {t(
-              sentence
-                ? "learning:reviewWorkspace.sentenceTask"
-                : "learning:reviewWorkspace.articleTask",
-            )}
-          </p>
-          <h2 className="mt-1 text-lg font-semibold">{title}</h2>
+          <h2 className="text-lg font-semibold">{title}</h2>
           <button
             onClick={() => setOpen(false)}
             className="mt-2 text-xs lg:hidden"
@@ -369,7 +253,7 @@ export function ReviewChapterAgenda({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {visible.map((entry) => (
+          {session.data.items.map((entry) => (
             <button
               key={entry.id}
               onClick={() => {
@@ -399,14 +283,6 @@ export function ReviewChapterAgenda({
           />
         </div>
         <div className="hidden border-t border-border-default p-4 lg:block">
-          {!sentence ? (
-            <p className="mb-3 text-xs text-text-muted">
-              {t("reading:review.lookupSaved", {
-                count: savedLookupCount,
-                formattedCount: formatter.formatNumber(savedLookupCount),
-              })}
-            </p>
-          ) : null}
           {actions}
         </div>
       </aside>

@@ -24,7 +24,7 @@ import {
 const catalog = loadActivityJourneyCatalog();
 assert.equal(catalog.domains.length, 9);
 assert.equal(catalog.routes.length, 29);
-assert.equal(catalog.scenarios.length, 20);
+assert.equal(catalog.scenarios.length, 15);
 assert.equal(
   catalog.scenarios.filter((scenario) => scenario.status === "implemented")
     .length,
@@ -34,7 +34,7 @@ assert.deepEqual(
   new Set(catalog.scenarios.map((scenario) => scenario.domain)),
   new Set(catalog.domains),
 );
-assert.match(formatActivityJourneyCatalog(catalog), /review\.home-to-sentence/);
+assert.match(formatActivityJourneyCatalog(catalog), /review\.home-to-hub/);
 assert.throws(
   () =>
     validateActivityJourneyCatalog({
@@ -52,13 +52,13 @@ const parsed = parseActivityJourneyOrchestratorArgs([
   "--domain",
   "review,media",
   "--scenario",
-  "review.home-to-sentence",
+  "review.home-to-hub",
   "--include-mutations",
   "--output",
   "out",
 ]);
 assert.deepEqual(parsed.domains, ["review", "media"]);
-assert.deepEqual(parsed.scenarioIds, ["review.home-to-sentence"]);
+assert.deepEqual(parsed.scenarioIds, ["review.home-to-hub"]);
 assert.equal(parsed.includeMutations, true);
 assert.equal(parsed.outputDir, "out");
 assert.equal(parseActivityJourneyOrchestratorArgs([]).all, true);
@@ -71,7 +71,7 @@ assert.deepEqual(
 const plannedCatalog = validateActivityJourneyCatalog({
   ...catalog,
   scenarios: catalog.scenarios.map((scenario) =>
-    scenario.id === "review.sentence-answer-easy"
+    scenario.id === "review.home-to-hub"
       ? { ...scenario, status: "planned", module: undefined }
       : scenario,
   ),
@@ -79,7 +79,7 @@ const plannedCatalog = validateActivityJourneyCatalog({
 assert.throws(
   () =>
     selectActivityJourneyScenarios(plannedCatalog, {
-      scenarioIds: ["review.sentence-answer-easy"],
+      scenarioIds: ["review.home-to-hub"],
     }),
   /not implemented/,
 );
@@ -108,7 +108,7 @@ try {
     }
     const report = {
       findings:
-        scenario.name === "review.home-to-sentence"
+        scenario.name === "review.home-to-hub"
           ? [{ scope: "step", code: "synthetic_finding" }]
           : [],
     };
@@ -129,7 +129,7 @@ try {
   });
   assert.equal(first.ledger.successful, false);
   assert.equal(
-    first.ledger.scenarios["review.home-to-sentence"].status,
+    first.ledger.scenarios["review.home-to-hub"].status,
     "completed_with_findings",
   );
   assert.equal(first.ledger.scenarios["review.second-pilot"].status, "failed");
@@ -143,7 +143,7 @@ try {
   });
   assert.equal(resumed.ledger.successful, true);
   assert.equal(
-    resumed.ledger.scenarios["review.home-to-sentence"].attempts,
+    resumed.ledger.scenarios["review.home-to-hub"].attempts,
     1,
     "successful scenarios must be skipped on resume",
   );

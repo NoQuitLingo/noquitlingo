@@ -10,6 +10,7 @@ from sqlalchemy import Select, Table, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import Base
+from app.db.reading_target_review_v1 import SCHEDULE_OWNERS
 from app.services.desktop_local_mutation_service import (
     build_desktop_local_mutation_merge_preview,
     count_desktop_local_mutations,
@@ -62,20 +63,44 @@ PODCAST_METADATA_TABLES = {
     "podcast_episodes",
 }
 
+_SCHEDULE_OWNER_QUERY = (
+    " UNION ".join(
+        f"SELECT schedule_id FROM {name} WHERE user_id = :user_id"
+        for name in SCHEDULE_OWNERS
+    )
+    + """ UNION SELECT legacy_schedule_id FROM reading_review_target_origins
+    WHERE user_id = :user_id AND legacy_schedule_id IS NOT NULL"""
+)
+
+# Targets/origins/attempts/help all have user_id and are exported by the generic
+# account inventory below. Retained aggregate children do not; include every
+# original evidence/signal/completion snapshot without merging repeated origins.
 CHILD_TABLE_QUERIES = {
-    "review_schedules": """
-        SELECT rs.*
-        FROM review_schedules rs
-        JOIN sentence_review_items sri ON sri.schedule_id = rs.id
-        WHERE sri.user_id = :user_id
+    "review_schedules": f"""
+        SELECT rs.* FROM review_schedules rs
+        WHERE rs.id IN ({_SCHEDULE_OWNER_QUERY})
         ORDER BY rs.id
     """,
-    "review_transitions": """
-        SELECT rt.*
-        FROM review_transitions rt
-        JOIN sentence_review_items sri ON sri.schedule_id = rt.schedule_id
-        WHERE sri.user_id = :user_id
+    "review_transitions": f"""
+        SELECT rt.* FROM review_transitions rt
+        WHERE rt.schedule_id IN ({_SCHEDULE_OWNER_QUERY})
         ORDER BY rt.schedule_id, rt.answered_at, rt.id
+    """,
+    "reading_review_evidence": """
+        SELECT e.* FROM reading_review_evidence e
+        JOIN reading_review_items i ON i.id = e.review_item_id
+        WHERE i.user_id = :user_id ORDER BY e.id
+    """,
+    "reading_review_sessions": """
+        SELECT s.* FROM reading_review_sessions s
+        JOIN reading_review_items i ON i.id = s.review_item_id
+        WHERE i.user_id = :user_id ORDER BY s.id
+    """,
+    "reading_review_session_signals": """
+        SELECT s.* FROM reading_review_session_signals s
+        JOIN reading_review_sessions r ON r.id = s.session_id
+        JOIN reading_review_items i ON i.id = r.review_item_id
+        WHERE i.user_id = :user_id ORDER BY s.id
     """,
     "podcast_playlist_items": """
         SELECT ppi.*

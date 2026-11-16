@@ -373,9 +373,22 @@ function ScopedReviewHub({
     setChooser(false);
   };
   const open = (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
+    if (
+      unit.material_status === "unresolved" ||
+      entry?.material_status === "unresolved"
+    )
+      return;
     focus.current = entry?.id ?? unit.id;
     save();
     if (value.category === "podcast") {
+      if (
+        entry &&
+        (entry.task.kind !== "podcast_clip" ||
+          typeof entry.task.item_id !== "number" ||
+          !Number.isSafeInteger(entry.task.item_id) ||
+          entry.task.item_id <= 0)
+      )
+        return;
       const params = new URLSearchParams({
         episode: String(unit.episode_id),
         returnTo: reviewBrowseHref(value),
@@ -400,11 +413,17 @@ function ScopedReviewHub({
         return;
       }
       save();
-      if (task.kind === "podcast_clip")
+      if (task.kind === "podcast_clip") {
+        if (
+          typeof task.item_id !== "number" ||
+          !Number.isSafeInteger(task.item_id) ||
+          task.item_id <= 0
+        )
+          throw new Error("Invalid podcast clip review ID");
         navigate(
           `/review/podcast-clips?${new URLSearchParams(reviewPodcastParams(Number(task.unit_id.replace("episode:", "")), { clipId: task.item_id, query: value.query, scope, returnTo: reviewBrowseHref(value) }))}`,
         );
-      else
+      } else
         navigate(
           `/reading?${new URLSearchParams(reviewChapterParams(scope, task.unit_id, task, undefined, reviewBrowseHref(value)))}`,
         );
@@ -539,13 +558,16 @@ function ScopedReviewHub({
                   </div>
                   <BrowseMore
                     root={sidebar}
-                    hasMore={sources.data.hasMore}
+                    hasMore={
+                      sources.data.hasMore && !sources.data.paginationError
+                    }
                     loading={
                       sources.data.isLoading || sources.data.isRefreshing
                     }
                     onMore={sources.actions.loadMore}
                   />
-                  {sources.data.error ? (
+                  {sources.data.paginationError ||
+                  (sources.data.error && !sources.data.items.length) ? (
                     <button
                       className={browseButton}
                       onClick={() => void sources.actions.refresh()}
@@ -590,7 +612,7 @@ function ScopedReviewHub({
             )}
           >
             {value.category === "podcast" ? <PodcastUploadStatus /> : null}
-            {units.data.error ? (
+            {units.data.error && !units.data.items.length ? (
               <div
                 role="alert"
                 className="mb-4 flex items-center gap-3 rounded-lg border border-border-default p-3 text-sm"
@@ -624,6 +646,16 @@ function ScopedReviewHub({
                 <ReviewUnitCard
                   key={unit.id}
                   unit={unit}
+                  sourceMaterialStatus={
+                    (
+                      directory.data.items.find(
+                        (source) => source.id === unit.source_id,
+                      ) ??
+                      sources.data.items.find(
+                        (source) => source.id === unit.source_id,
+                      )
+                    )?.material_status
+                  }
                   scope={scope}
                   density={value.density}
                   expanded={expanded.includes(unit.id)}
@@ -641,12 +673,21 @@ function ScopedReviewHub({
                 />
               ))}
             </div>
-            <BrowseMore
-              root={main}
-              hasMore={units.data.hasMore}
-              loading={units.data.isLoading || units.data.isRefreshing}
-              onMore={units.actions.loadMore}
-            />
+            {units.data.paginationError ? (
+              <button
+                className={`${browseButton} my-4 w-full`}
+                onClick={() => void units.actions.refresh()}
+              >
+                {t("common:actions.retry")}
+              </button>
+            ) : (
+              <BrowseMore
+                root={main}
+                hasMore={units.data.hasMore}
+                loading={units.data.isLoading || units.data.isRefreshing}
+                onMore={units.actions.loadMore}
+              />
+            )}
           </main>
         </div>
       </div>
