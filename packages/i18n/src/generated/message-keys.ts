@@ -527,6 +527,7 @@ export const MESSAGE_KEYS = [
   "auth:session.checkUnavailableMessage",
   "auth:session.checkUnavailableTitle",
   "auth:session.expired",
+  "auth:session.expiredNotice",
   "auth:session.localAccessKept",
   "auth:session.reconnectHint",
   "auth:session.signInAgain",

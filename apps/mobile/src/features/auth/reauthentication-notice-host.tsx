@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter } from "expo-router";
 import { authService } from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
@@ -18,6 +18,10 @@ export function ReauthenticationNoticeHost({
   const [dismissedEpisode, setDismissedEpisode] = useState<number | null>(null);
   const pathname = usePathname();
   const router = useRouter();
+  const dismissEpisode = useCallback(
+    () => setDismissedEpisode(episode),
+    [episode],
+  );
   const notice = useMemo<NativeNoticeRequest | null>(() => {
     if (
       episode === null ||
@@ -31,11 +35,12 @@ export function ReauthenticationNoticeHost({
       id: -episode,
       tone: "info",
       placement: "top",
-      durationMs: 0,
-      message: message("auth:session.signInAgain"),
+      durationMs: 8000,
+      message: message("auth:session.expiredNotice"),
       showIcon: false,
+      showCloseButton: false,
       action: {
-        label: message("auth:session.signInAgain"),
+        label: message("auth:session.expiredNotice"),
         onPress: () => {
           if (authService.getReauthenticationEpisode() !== episode) return;
           router.push(mobileRoutes.authReauthenticate() as never);
@@ -48,7 +53,7 @@ export function ReauthenticationNoticeHost({
     <NativeNoticeHost
       bottomOffset={bottomOffset}
       fallbackNotice={notice}
-      onDismissFallback={() => setDismissedEpisode(episode)}
+      onDismissFallback={dismissEpisode}
     />
   );
 }

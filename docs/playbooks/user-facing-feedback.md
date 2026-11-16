@@ -53,9 +53,11 @@ Client code uses `getActionFailureDiagnostics` through its platform reporter. Ba
 Shared notices use a compact, opaque capsule with a neutral border, soft shadow,
 status icon, and primary-color text. Short messages size to their content; longer
 messages wrap without truncation. Ordinary notices have no visible action or close
-button; selecting the capsule dismisses it. Existing recovery notices retain their
-action on the capsule body and a separate close control, without a second text
-button. Preserve existing queueing, timeout, screen-reader, and recovery behavior.
+button; selecting the capsule dismisses it. Recovery notices can use the capsule
+body as an action without a second text button. An indefinite notice keeps a
+separate close control; a timed recovery notice can omit it when a durable recovery
+entry remains available after it disappears. Preserve queueing and screen-reader
+behavior.
 Native Mobile and narrow Web place notices below the top safe area/header;
 desktop Web defaults to the bottom end, above the player. Explicit top/bottom
 placement remains available on desktop Web and native hosts for specialized callers.
@@ -103,11 +105,14 @@ Credential recovery comes from the auth-owned reauthentication episode, not from
 cover failures, offline guesses, timeouts, or individual failed requests. A normal
 access-token refresh that succeeds stays silent.
 
-Mobile keeps the current screen and retained local access. Home uses the existing
-top notice: its body opens **Sign in again**, and a separate close control dismisses
-only that episode. Actionable notices are opaque themed surfaces, do not expire on
-a timer, and yield to ordinary queued feedback. Settings → Account keeps the same
-sign-in action available after dismissal. Reauthentication renews the current owner
+Mobile keeps the current screen and retained local access. Home shows a compact,
+opaque themed capsule: **Session expired. Tap to sign in.** Its body opens
+**Sign in again**; it has no status icon or close control and fades out after eight
+seconds. Automatic dismissal hides only that episode and does not restore the
+session. Screen-reader users retain the notice until they act, and Android's
+recommended reading timeout can extend its duration. Recovery feedback yields to
+ordinary queued notices. Settings → Account keeps the sign-in action available
+after the capsule disappears. Reauthentication renews the current owner
 without account switching or local teardown; failure keeps local access, and success
 or cancellation returns to Home or the originating Account screen.
 
@@ -143,7 +148,7 @@ Example:
 - Web dialogs use the shared `Dialog` unless a documented platform constraint requires otherwise.
 - Every dialog has an accessible name, focus containment, Escape/back handling, focus restoration, and labeled close control.
 - Errors that appear after an action use an appropriate live region; do not rely on color alone.
-- Auto-dismissed feedback must be concise. Persistent or actionable information must not disappear on a timer.
+- Auto-dismissed feedback must be concise. Indefinite notices do not expire on a timer. Timed recovery actions require a durable entry after dismissal; keep screen-reader feedback available until acted on.
 - Mobile bottom sheets set `accessibilityViewIsModal`; icon-only controls require accessibility labels.
 
 ## Shared Error Mapping

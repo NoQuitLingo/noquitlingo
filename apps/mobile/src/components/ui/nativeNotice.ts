@@ -7,11 +7,12 @@ export interface NativeNoticeOptions {
   message: NativeNoticeText;
   title?: NativeNoticeText;
   showIcon?: boolean;
+  showCloseButton?: boolean;
   tone?: NativeNoticeTone;
   durationMs?: number;
   dedupeKey?: string;
   placement?: "top" | "bottom";
-  /** Actionable feedback stays available until acted on or dismissed. */
+  /** Actionable feedback defaults to indefinite; a positive durationMs opts into a timeout. */
   action?: { label: NativeNoticeText; onPress: () => void };
 }
 
@@ -42,7 +43,7 @@ export function showNativeNotice(options: NativeNoticeOptions) {
     ...options,
     id: nextNoticeId,
     tone: options.tone ?? "info",
-    durationMs: options.durationMs ?? 4500,
+    durationMs: options.durationMs ?? (options.action ? 0 : 4500),
   });
   nextNoticeId += 1;
   if (shouldNotify) emitChange();

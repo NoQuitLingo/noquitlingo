@@ -16,9 +16,11 @@ jest.mock("react-native-reanimated", () => ({
   }),
 }));
 
+const mockPush = jest.fn();
+const mockRouter = { push: mockPush };
 jest.mock("expo-router", () => ({
   usePathname: () => "/nav",
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => mockRouter,
 }));
 
 jest.mock("@lumoralingo/shared", () => ({
@@ -31,6 +33,8 @@ jest.mock("@lumoralingo/store", () => ({
 }));
 
 import { withTiming } from "react-native-reanimated";
+import { authService } from "@lumoralingo/api";
+import { mobileRoutes } from "../../navigation/routes";
 import { NativeNoticeHost } from "./NativeNoticeHost";
 import { ReauthenticationNoticeHost } from "../../features/auth/reauthentication-notice-host";
 import {
@@ -51,6 +55,8 @@ describe("NativeNoticeHost", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     resetNativeNoticesForTests();
+    mockPush.mockClear();
+    jest.spyOn(authService, "getReauthenticationEpisode").mockReturnValue(1);
     jest
       .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
       .mockImplementation(() => new Promise(() => {}));
@@ -194,7 +200,7 @@ describe("NativeNoticeHost", () => {
         </MobileThemeContext.Provider>,
       );
 
-      expect(screen.getByText("Sign in again")).toBeTruthy();
+      expect(screen.getByText("Session expired. Tap to sign in.")).toBeTruthy();
       expect(screen.queryByText("Tap to reconnect your account.")).toBeNull();
       expect(screen.queryByTestId("native-notice-indicator")).toBeNull();
       const noticeStyle = StyleSheet.flatten(
@@ -205,10 +211,37 @@ describe("NativeNoticeHost", () => {
         colorTokensByTheme[themeId].surface.inverse,
       );
       expect(
-        screen.getByRole("button", { name: "Dismiss notification" }),
-      ).toBeTruthy();
+        screen.queryByRole("button", { name: "Dismiss notification" }),
+      ).toBeNull();
     },
   );
+
+  it("automatically hides the current reauthentication episode after eight seconds", () => {
+    render(<ReauthenticationNoticeHost bottomOffset={16} />);
+
+    act(() => jest.advanceTimersByTime(7999));
+    expect(screen.getByText("Session expired. Tap to sign in.")).toBeTruthy();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    act(() => showNativeNotice({ message: "Saved", durationMs: 1200 }));
+    act(() => jest.advanceTimersByTime(1200));
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+  });
+
+  it("opens reauthentication when the timed capsule is tapped", () => {
+    render(<ReauthenticationNoticeHost bottomOffset={16} />);
+
+    fireEvent.press(
+      screen.getByRole("button", { name: "Session expired. Tap to sign in." }),
+    );
+
+    expect(mockPush).toHaveBeenCalledWith(mobileRoutes.authReauthenticate());
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+    act(() => jest.advanceTimersByTime(8000));
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
 
   it("places one dismissible refresh notice below the header without moving the page", () => {
     render(<NativeNoticeHost bottomOffset={160} />);
@@ -228,18 +261,28 @@ describe("NativeNoticeHost", () => {
     expect(screen.queryByTestId("native-notice")).toBeNull();
   });
 
-  it("keeps screen-reader feedback available until dismissal", async () => {
-    jest
-      .mocked(AccessibilityInfo.isScreenReaderEnabled)
-      .mockResolvedValue(true);
-    render(<NativeNoticeHost />);
-    await act(async () => {});
-    act(() => showRefreshNotice("Couldn't refresh the library."));
-    act(() => jest.advanceTimersByTime(30_000));
-    expect(screen.getByText("Couldn't refresh the library.")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button"));
-    expect(screen.queryByTestId("native-notice")).toBeNull();
-  });
+  it.each(["refresh", "reauthentication"] as const)(
+    "keeps screen-reader %s feedback available until acted on",
+    async (kind) => {
+      jest
+        .mocked(AccessibilityInfo.isScreenReaderEnabled)
+        .mockResolvedValue(true);
+      render(
+        kind === "refresh" ? (
+          <NativeNoticeHost />
+        ) : (
+          <ReauthenticationNoticeHost bottomOffset={16} />
+        ),
+      );
+      await act(async () => {});
+      if (kind === "refresh")
+        act(() => showRefreshNotice("Couldn't refresh the library."));
+      act(() => jest.advanceTimersByTime(30_000));
+      expect(screen.getByTestId("native-notice")).toBeTruthy();
+      fireEvent.press(screen.getByRole("button"));
+      expect(screen.queryByTestId("native-notice")).toBeNull();
+    },
+  );
 
   it("uses an opaque capsule that does not force short notices to full width", () => {
     render(<NativeNoticeHost />);

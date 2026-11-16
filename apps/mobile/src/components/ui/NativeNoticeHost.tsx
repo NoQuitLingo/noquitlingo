@@ -93,7 +93,13 @@ export function NativeNoticeCard({
     return (
       <View
         accessibilityLiveRegion="polite"
-        style={[themedStyles.notice, themedStyles.actionableNotice]}
+        style={[
+          themedStyles.notice,
+          themedStyles.actionableNotice,
+          notice.showCloseButton === false
+            ? themedStyles.withoutCloseButton
+            : null,
+        ]}
         testID="native-notice"
       >
         <StyledPressable
@@ -112,17 +118,19 @@ export function NativeNoticeCard({
         >
           {content}
         </StyledPressable>
-        <StyledPressable
-          accessibilityRole="button"
-          accessibilityLabel={t("common:a11y.dismissNotification")}
-          onPress={onDismiss}
-          style={({ pressed }) => [
-            themedStyles.dismissButton,
-            pressed ? themedStyles.pressed : null,
-          ]}
-        >
-          <X size={16} color={themedStyles.dismissIcon.color} />
-        </StyledPressable>
+        {notice.showCloseButton !== false ? (
+          <StyledPressable
+            accessibilityRole="button"
+            accessibilityLabel={t("common:a11y.dismissNotification")}
+            onPress={onDismiss}
+            style={({ pressed }) => [
+              themedStyles.dismissButton,
+              pressed ? themedStyles.pressed : null,
+            ]}
+          >
+            <X size={16} color={themedStyles.dismissIcon.color} />
+          </StyledPressable>
+        ) : null}
       </View>
     );
   }
@@ -159,8 +167,15 @@ export function NativeNoticeHost({
     getActiveNativeNotice,
     getActiveNativeNotice,
   );
-  // A persistent recovery action must not block ordinary queued feedback.
+  // Recovery feedback must not block ordinary queued feedback.
   const notice = queuedNotice ?? fallbackNotice;
+  const dismissNotice = useCallback(
+    (id: number) => {
+      if (id === fallbackNotice?.id) onDismissFallback?.();
+      else dismissNativeNotice(id);
+    },
+    [fallbackNotice?.id, onDismissFallback],
+  );
   const [appState, setAppState] = useState<AppStateStatus>(() => {
     const currentState = AppState.currentState;
     return currentState && currentState !== "unknown" ? currentState : "active";
@@ -192,7 +207,7 @@ export function NativeNoticeHost({
   useEffect(() => {
     if (
       !notice ||
-      notice.action ||
+      notice.durationMs <= 0 ||
       appState !== "active" ||
       screenReaderEnabled
     )
@@ -202,7 +217,7 @@ export function NativeNoticeHost({
     const schedule = (duration: number) => {
       if (!cancelled)
         timeout = setTimeout(
-          () => dismissNativeNotice(notice.id),
+          () => dismissNotice(notice.id),
           Math.max(notice.durationMs, duration),
         );
     };
@@ -215,7 +230,7 @@ export function NativeNoticeHost({
       cancelled = true;
       clearTimeout(timeout);
     };
-  }, [appState, notice, screenReaderEnabled]);
+  }, [appState, dismissNotice, notice, screenReaderEnabled]);
 
   // Retain the complete card through the fade instead of tearing down its
   // children while a native layout exit is still running.
@@ -252,10 +267,7 @@ export function NativeNoticeHost({
   }));
 
   if (!presentedNotice || appState !== "active") return null;
-  const dismiss = () => {
-    if (presentedNotice.id === fallbackNotice?.id) onDismissFallback?.();
-    else dismissNativeNotice(presentedNotice.id);
-  };
+  const dismiss = () => dismissNotice(presentedNotice.id);
 
   return (
     <Animated.View
@@ -315,6 +327,9 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     paddingEnd: 4,
     paddingStart: 16,
     paddingVertical: 0,
+  },
+  withoutCloseButton: {
+    paddingEnd: 16,
   },
   actionContent: {
     alignItems: "center",
