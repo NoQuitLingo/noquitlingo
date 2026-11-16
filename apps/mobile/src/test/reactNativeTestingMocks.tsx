@@ -269,6 +269,7 @@ export function createReactNativeMock(ReactModule: ReactModule) {
         panHandlers: {
           onStartShouldSetResponder: config.onStartShouldSetPanResponder,
           onMoveShouldSetResponder: config.onMoveShouldSetPanResponder,
+          onResponderGrant: config.onPanResponderGrant,
           onResponderMove: config.onPanResponderMove,
           onResponderRelease: config.onPanResponderRelease,
           onResponderTerminate: config.onPanResponderTerminate,

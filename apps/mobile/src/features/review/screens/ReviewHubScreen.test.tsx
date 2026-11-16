@@ -10,6 +10,7 @@ import {
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 import { authService } from "@lumoralingo/api";
 import {
+  act,
   cleanupAsync,
   fireEvent,
   screen,
@@ -190,15 +191,95 @@ describe("native Review workspace", () => {
     });
   });
 
-  it("resolves the toolbar selection from the task owner instead of a visible preview", async () => {
+  it("keeps Review steady through source previews and resolves only the committed task scope", async () => {
     mocks.params = { density: "context" };
+    let finishPreview!: () => void;
+    const previewResponse = new Promise<void>((resolve) => {
+      finishPreview = resolve;
+    });
+    const isPreviewRequest = (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      return (
+        url.pathname.endsWith("/units") &&
+        url.searchParams.get("source_id") === "book:1"
+      );
+    };
+    mocks.request.mockImplementation(async (path: string) => {
+      const response = reviewWorkspaceReply(path);
+      if (!isPreviewRequest(path)) return response;
+      await previewResponse;
+      const body = await response.json();
+      return Response.json(
+        {
+          ...body,
+          eligible_task_count: 0,
+          items: body.items.map((item: Record<string, unknown>) => ({
+            ...item,
+            eligible_task_count: 0,
+          })),
+        },
+        { headers: response.headers },
+      );
+    });
     mount();
     await screen.findByText("Chapter one");
     expect(
       screen.getByLabelText("Context").props.accessibilityState.selected,
     ).toBe(true);
     expect(screen.getByText("A curious fox jumped.")).toBeTruthy();
-    fireEvent.press(screen.getByText("Review"));
+    const reviewButton = () => screen.getByRole("button", { name: "Review" });
+    expect(reviewButton().props.disabled).toBe(false);
+    expect(reviewButton().props.style.opacity).toBe(1);
+    const letter = screen.getByText("B");
+    try {
+      fireEvent(
+        letter,
+        "responderGrant",
+        { nativeEvent: { pageX: 12, pageY: 0 } },
+        { dx: 0, dy: 0 },
+      );
+      await waitFor(() =>
+        expect(
+          mocks.request.mock.calls.some(([path]) =>
+            isPreviewRequest(String(path)),
+          ),
+        ).toBe(true),
+      );
+      expect(reviewButton().props.style.opacity).toBe(1);
+      expect(reviewButton().props.accessibilityState).toMatchObject({
+        disabled: true,
+        busy: false,
+      });
+      fireEvent.press(reviewButton());
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(
+        mocks.request.mock.calls.some(([path]) =>
+          String(path).includes("/tasks?"),
+        ),
+      ).toBe(false);
+      fireEvent(letter, "responderRelease");
+      expect(reviewButton().props.style.opacity).toBe(1);
+      expect(reviewButton().props.accessibilityState).toMatchObject({
+        disabled: true,
+        busy: true,
+      });
+    } finally {
+      await act(async () => finishPreview());
+    }
+    await waitFor(() =>
+      expect(reviewButton().props.accessibilityState).toMatchObject({
+        disabled: true,
+        busy: false,
+      }),
+    );
+    expect(reviewButton().props.style.opacity).toBe(0.4);
+    fireEvent.press(reviewButton());
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
+    fireEvent.press(screen.getByText("All sources"));
+    await waitFor(() => expect(reviewButton().props.disabled).toBe(false));
+    expect(reviewButton().props.style.opacity).toBe(1);
+    fireEvent.press(reviewButton());
     await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
     expect(
       mocks.request.mock.calls.some(([path]) =>

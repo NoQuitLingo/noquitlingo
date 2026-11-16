@@ -571,6 +571,19 @@ function ScopedReviewHubScreen() {
     enabled: prepareUnits,
     active: focused && prepareUnits,
   });
+  const reviewCountPending =
+    units.data.eligibleTaskCount === undefined &&
+    !units.data.error &&
+    units.data.availability !== "restricted";
+  // Preview queries may temporarily have no count. Retain the last confirmed
+  // appearance, but never use this visual snapshot to authorize a Review action.
+  const reviewAvailable = useRef(true);
+  if (!preview && !reviewCountPending) {
+    reviewAvailable.current = Boolean(units.data.eligibleTaskCount);
+  }
+  const reviewDisabled =
+    busy || preview || query !== value.query || !units.data.eligibleTaskCount;
+  const reviewLoading = busy || (!preview && reviewCountPending);
   if (units.data.value !== undefined) hasPresentedUnits.current = true;
   if (!unitScope.source_id && units.data.value !== undefined) {
     // A bounded, already-admitted category head can seed its own book filter.
@@ -736,7 +749,7 @@ function ScopedReviewHubScreen() {
     [router, saveBrowse, dismissSearch],
   );
   const review = async () => {
-    if (busy) return;
+    if (reviewDisabled) return;
     dismissSearch();
     setBusy(true);
     const current = authService.captureLocalAdmissionGuard();
@@ -844,36 +857,6 @@ function ScopedReviewHubScreen() {
             </Text>
           </Pressable>
         ))}
-        {!singleSource ? (
-          <Pressable
-            accessible
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
-            accessibilityState={{
-              expanded: chooser,
-              selected: Boolean(value.source),
-            }}
-            onPress={() => {
-              dismissSearch();
-              setChooser(true);
-            }}
-            style={{
-              marginLeft: "auto",
-              width: 32,
-              height: 32,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Library
-              size={18}
-              color={
-                value.source ? colors.action.primaryBg : colors.text.secondary
-              }
-            />
-          </Pressable>
-        ) : null}
       </View>
       <View
         style={{
@@ -970,10 +953,12 @@ function ScopedReviewHubScreen() {
           </View>
         ) : null}
         <Pressable
+          accessible
           hitSlop={6}
-          disabled={
-            busy || query !== value.query || !units.data.eligibleTaskCount
-          }
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:reviewWorkspace.review")}
+          accessibilityState={{ disabled: reviewDisabled, busy: reviewLoading }}
+          disabled={reviewDisabled}
           onPress={() => void review()}
           style={{
             height: 32,
@@ -982,24 +967,60 @@ function ScopedReviewHubScreen() {
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: colors.action.primaryBg,
-            opacity: units.data.eligibleTaskCount ? 1 : 0.4,
+            opacity: reviewAvailable.current ? 1 : 0.4,
           }}
         >
-          {busy ? (
-            <ActivityIndicator color={colors.text.inverse} size="small" />
-          ) : (
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: colors.text.inverse,
-              }}
-            >
-              {t("learning:reviewWorkspace.review")}
-            </Text>
-          )}
+          <Text
+            style={{
+              fontSize: 12,
+              fontWeight: "600",
+              color: colors.text.inverse,
+              opacity: reviewLoading ? 0 : 1,
+            }}
+          >
+            {t("learning:reviewWorkspace.review")}
+          </Text>
+          {reviewLoading ? (
+            <ActivityIndicator
+              color={colors.text.inverse}
+              size="small"
+              style={{ position: "absolute" }}
+            />
+          ) : null}
         </Pressable>
       </View>
+      {!singleSource ? (
+        <Pressable
+          accessible
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
+          accessibilityState={{
+            expanded: chooser,
+            selected: Boolean(value.source),
+          }}
+          onPress={() => {
+            dismissSearch();
+            setChooser(true);
+          }}
+          style={{
+            alignSelf: "flex-start",
+            marginLeft: 8,
+            marginBottom: 10,
+            width: 32,
+            height: 32,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Library
+            size={16}
+            color={
+              value.source ? colors.action.primaryBg : colors.text.secondary
+            }
+          />
+        </Pressable>
+      ) : null}
       <View style={{ flex: 1 }} onTouchStart={dismissSearch}>
         <Animated.View
           ref={viewport}
@@ -1017,6 +1038,7 @@ function ScopedReviewHubScreen() {
         >
           <FlatList
             ref={list}
+            showsVerticalScrollIndicator={false}
             data={visibleUnits}
             onContentSizeChange={scheduleDensityAlignment}
             onScrollToIndexFailed={({ index, averageItemLength }) => {
