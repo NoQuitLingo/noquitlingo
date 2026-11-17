@@ -69,6 +69,8 @@ const settingsMocks = vi.hoisted(() => ({
   uploadAvatar: vi.fn(),
   changePassword: vi.fn(),
   deleteAccount: vi.fn(),
+  back: vi.fn(),
+  canGoBack: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
   readMobileAccountRegistry: vi.fn(),
@@ -250,7 +252,8 @@ vi.mock("expo-router", () => ({
     focusEffects.callbacks.push(callback);
   },
   useRouter: () => ({
-    back: vi.fn(),
+    back: settingsMocks.back,
+    canGoBack: settingsMocks.canGoBack,
     push: settingsMocks.push,
     replace: settingsMocks.replace,
   }),
@@ -1193,6 +1196,7 @@ describe("SettingsScreen saved accounts", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    settingsMocks.canGoBack.mockReturnValue(true);
     settingsMocks.dictionarySectionProps = null;
     settingsMocks.expoFileUris = [];
     settingsMocks.cache = new ClientReadCache(createMemoryCacheStorage());
@@ -1728,6 +1732,25 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
   });
 
+  it("returns from standalone settings to the previous screen", async () => {
+    renderWithProviders(<SettingsScreen backToPrevious />);
+
+    fireEvent.press(await screen.findByLabelText("Back"));
+
+    expect(settingsMocks.back).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("returns to Home when settings has no navigation history", async () => {
+    settingsMocks.canGoBack.mockReturnValue(false);
+    renderWithProviders(<SettingsScreen />);
+
+    fireEvent.press(await screen.findByLabelText("Back"));
+
+    expect(settingsMocks.replace).toHaveBeenCalledWith("/(tabs)/nav");
+    expect(settingsMocks.back).not.toHaveBeenCalled();
+  });
+
   it("shows only settings categories on the first layer", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1751,6 +1774,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByText("Preferences")).toBeTruthy();
     expect(screen.getByText("Learning & Intensive Player")).toBeTruthy();
     expect(screen.getByText("Shared Wordbooks")).toBeTruthy();
+    expect(screen.queryByText("Settings")).toBeNull();
     expect(screen.queryByText("Categories")).toBeNull();
     expect(screen.queryByText("Auto-Pronounce")).toBeNull();
     expect(screen.queryByText("Speech Speed")).toBeNull();

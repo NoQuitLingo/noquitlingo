@@ -150,10 +150,8 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
-import {
-  BackChevronIcon,
-  ForwardChevronIcon,
-} from "../../components/ui/DirectionalIcons";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 
 const styles = createThemedStyles(({ colors }) => ({
   sectionShell: {
@@ -1506,24 +1504,17 @@ function SettingsScreen({
     }
   };
 
-  const renderHeader = (
-    title: string | null,
-    showBack = backToPrevious || screen !== "index",
-  ) => (
+  const renderHeader = (title: string | null) => (
     <View className={title ? "mb-8" : "mb-2"}>
-      {showBack ? (
-        <TouchableOpacity
-          accessibilityLabel={t("common:actions.back")}
-          accessibilityRole="button"
-          className="self-start mb-4 p-2 -ms-2"
-          onPress={() => {
-            if (router.canGoBack()) router.back();
-            else router.replace(mobileRoutes.tabHome() as never);
-          }}
-        >
-          <BackChevronIcon color={colors.text.primary} size={24} />
-        </TouchableOpacity>
-      ) : null}
+      <HeaderBackButton
+        accessibilityLabel={t("common:actions.back")}
+        className="self-start mb-4 -ms-2"
+        onPress={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace(mobileRoutes.tabHome() as never);
+        }}
+        testID="settings-back"
+      />
       {title && (
         <Text className="text-text-primary text-3xl font-serif font-bold">
           {title}
@@ -1641,7 +1632,7 @@ function SettingsScreen({
 
   const renderIndex = () => (
     <>
-      {renderHeader(t("settings:screen.title"), false)}
+      {renderHeader(null)}
       {renderAccountSummary()}
       <View className="mb-8">
         <CategoryGroup title={t("settings:screen.groups.appUi")}>
