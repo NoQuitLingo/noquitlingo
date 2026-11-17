@@ -598,6 +598,7 @@ export function LocalShelfDetail({
   onBack,
   onOpen,
   onRemove,
+  onCoverRevisionChanged,
 }: {
   activeSourceId?: string;
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
@@ -605,6 +606,7 @@ export function LocalShelfDetail({
   onBack: () => void;
   onOpen: (item: SourceShelfItem, mode: string) => Promise<void>;
   onRemove?: () => void;
+  onCoverRevisionChanged?: (itemDbId: number) => void;
 }) {
   const { formatter, t } = useI18n();
   const localization = { formatter, t };
@@ -636,6 +638,9 @@ export function LocalShelfDetail({
           <CoverCard
             item={sourceCard}
             imagePriority={sourceCard.coverImage ? "high" : undefined}
+            onCoverRevisionChanged={() =>
+              onCoverRevisionChanged?.(item.item_db_id)
+            }
           />
         </div>
         <div className="min-w-0">
@@ -726,10 +731,12 @@ export function LocalShelfGrid({
   activeSourceType,
   items,
   onSelectItem,
+  onCoverRevisionChanged,
 }: {
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
   items: SourceShelfItem[];
   onSelectItem: (item: SourceShelfItem) => void;
+  onCoverRevisionChanged?: (itemDbId: number) => void;
 }) {
   const { formatter, t } = useI18n();
   const localization = { formatter, t };
@@ -773,6 +780,9 @@ export function LocalShelfGrid({
                   decoding="async"
                   fetchPriority={index === 0 ? "high" : "auto"}
                   data-shelf-cover="true"
+                  onRevisionChanged={() =>
+                    onCoverRevisionChanged?.(item.item_db_id)
+                  }
                   className="source-shelf-cover-image h-full w-full object-cover"
                 />
               ) : (
@@ -1475,6 +1485,7 @@ export default function SourceLibraryView() {
             activeSourceId={activeSource.source_id}
             activeSourceType={activeSource.source_type}
             item={selectedItem}
+            onCoverRevisionChanged={shelf.actions.recoverCover}
             onBack={() => setSelectedItemId(null)}
             onOpen={handleOpen}
             onRemove={() => {
@@ -1662,6 +1673,7 @@ export default function SourceLibraryView() {
                       <LocalShelfGrid
                         activeSourceType={activeSource.source_type}
                         items={filteredItems}
+                        onCoverRevisionChanged={shelf.actions.recoverCover}
                         onSelectItem={handleSelectItem}
                       />
                     ) : null}

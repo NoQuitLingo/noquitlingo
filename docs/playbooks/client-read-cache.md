@@ -454,6 +454,15 @@ keeps managed covers out of the native image cache and does not signal a parent'
 alternate provider fallback on terminal failure. These client tests do not qualify
 cloud cache collapse, native networking or Electron runtime behavior.
 
+Web/Desktop Books can recover a confirmed cover revision conflict by refreshing
+only the affected bounded shelf metadata page. Coalesce failed covers on that
+page, update only saved cover fields, and let changed URLs start new image reads.
+Spend at most one recovery attempt for both the old URLs and their replacements;
+unchanged URLs, failed metadata refreshes and a second conflict stay terminal until
+explicit retry. Keep account/selection fences, pagination checkpoints and library
+membership intact. Never turn arbitrary 409s into catalog refreshes, strip revision
+pins, clear the whole library, or retry the old image transport automatically.
+
 Explicit audio downloads, full documents, playback caches, and local source files
 are separate stores. Cache settings and cleanup must preserve them.
 

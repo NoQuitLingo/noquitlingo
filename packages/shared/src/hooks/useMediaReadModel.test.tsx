@@ -479,6 +479,7 @@ it("withdraws a previously displayed page on revision conflict without an automa
   expect(model.data).toEqual({ uri: null, status: "unavailable" });
   expect(old.file!.release).toHaveBeenCalledOnce();
   expect(read).toHaveBeenCalledOnce();
+  expect(model.revisionChanged).toBe(true);
 });
 
 it("shows a local URI before network completion and releases leases on replacement", async () => {

@@ -142,6 +142,21 @@ it("classifies only canonical same-backend prepared covers, tolerating only plat
     expect(isManagedCoverDeliveryUrl(value, backend), value).toBe(false);
 });
 
+it.each([
+  ["content.revision.changed", "revision-changed"],
+  ["content.delivery.unsupported", "delivery-terminal"],
+])(
+  "classifies backend conflict %s without retrying its image",
+  async (code, expected) => {
+    const h = harness();
+    h.request.mockResolvedValue(json({ error: code }, 409, "application/json"));
+    await expect(h.read()).rejects.toMatchObject({ code: expected });
+    expect(h.request).toHaveBeenCalledOnce();
+    expect(h.sessionRequest).not.toHaveBeenCalled();
+    expect(h.edgeRequest).not.toHaveBeenCalled();
+  },
+);
+
 it("uses one negotiated GET when disabled, without a probe or second request", async () => {
   const h = harness();
   h.request.mockResolvedValue(image(200, { "Content-Length": "12" }));

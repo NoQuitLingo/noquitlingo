@@ -84,6 +84,7 @@ export const CoverArtwork = ({
   queued = false,
   onReady,
   onUnavailable,
+  onRevisionChanged,
 }: {
   src: string;
   alt?: string;
@@ -93,6 +94,7 @@ export const CoverArtwork = ({
   queued?: boolean;
   onReady?: () => void;
   onUnavailable?: () => void;
+  onRevisionChanged?: () => void;
 }) => {
   const imageProps = {
     src: sanitizeCoverUrl(src),
@@ -121,7 +123,7 @@ export const CoverArtwork = ({
   return queued ? (
     <PodcastArtworkImage {...imageProps} />
   ) : (
-    <CachedImage {...imageProps} />
+    <CachedImage {...imageProps} onRevisionChanged={onRevisionChanged} />
   );
 };
 
@@ -130,6 +132,7 @@ export const CoverCard = ({
   forceAspectClass,
   imagePriority,
   onCoverReady,
+  onCoverRevisionChanged,
   showLoadingSkeleton = false,
   revealOnLoad = false,
 }: {
@@ -137,6 +140,7 @@ export const CoverCard = ({
   forceAspectClass?: string;
   imagePriority?: "high";
   onCoverReady?: () => void;
+  onCoverRevisionChanged?: () => void;
   showLoadingSkeleton?: boolean;
   revealOnLoad?: boolean;
 }) => {
@@ -210,6 +214,7 @@ export const CoverCard = ({
             onCoverReady?.();
           }}
           onUnavailable={() => setUnavailableCover(coverIdentity)}
+          onRevisionChanged={onCoverRevisionChanged}
         />
       ) : null}
       {useAudiobookMockCover ? (

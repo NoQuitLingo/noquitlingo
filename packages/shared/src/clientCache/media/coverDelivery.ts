@@ -430,9 +430,31 @@ function networkRejection(error: unknown): boolean {
     (error instanceof Error && error.name === "NetworkError")
   );
 }
-async function backendFailure(response: Response): Promise<never> {
+async function backendFailure(
+  response: Response,
+  signal: AbortSignal,
+): Promise<never> {
+  if (response.status === 409) {
+    // A conflict alone is not proof that refreshing catalog metadata can help.
+    // Unsupported delivery and unknown conflicts must remain terminal too.
+    if (
+      mediaType(response) === "application/json" &&
+      privateNoStore(response)
+    ) {
+      const value = await boundedJson(response, signal);
+      if (
+        value !== null &&
+        typeof value === "object" &&
+        "error" in value &&
+        value.error === "content.revision.changed"
+      )
+        throw new CacheReadError("revision-changed");
+    }
+    await cancel(response);
+    throw terminal();
+  }
   await cancel(response);
-  if ([401, 403, 404, 409, 410].includes(response.status))
+  if ([401, 403, 404, 410].includes(response.status))
     throw cacheReadErrorForStatus(response.status);
   if (
     response.status === 408 ||
@@ -530,7 +552,7 @@ export class ImageReadSession {
       check(init.signal);
       await rejectRedirect(response);
       if (response.status !== 200 && response.status !== 304)
-        await backendFailure(response);
+        await backendFailure(response, init.signal);
       return response;
     };
     if (!state.resolution) {

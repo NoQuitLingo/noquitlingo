@@ -6,6 +6,7 @@ import { readingBookLocalResource } from "./readingBook";
 import {
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
+  refreshLibraryCoverMetadata,
   synchronizeLibraryPage,
 } from "./library";
 
@@ -66,6 +67,74 @@ function transport(sizes: number[], total: number) {
 }
 
 describe("committed library continuation", () => {
+  it.each([false, true])(
+    "repairs only existing cover fields and respects a concurrent removal (%s)",
+    async (removed) => {
+      const run = await (await fixture()).start();
+      await synchronizeLibraryPage(run.context, transport([1], 1), {
+        sourceId,
+        locale: "en-US",
+      });
+      const before = await run.context.checkpoint(checkpointId);
+      const response = await transport([2], 2)("?items_offset=0", {});
+      const body = await response.json();
+      body.sources[0].items.forEach((book: Record<string, unknown>) => {
+        book.title = "Do not replace unrelated metadata";
+        book.cover = {
+          thumbnail_url: `/api/content/delivery/cover/${book.item_db_id}/cover-thumb?v=new`,
+          image_url: null,
+          version: "new",
+        };
+      });
+      const context = {
+        ...run.context,
+        commit: async (change: Parameters<typeof run.context.commit>[0]) => {
+          if (removed)
+            await run.context.commit({
+              origin: "remote",
+              checkpoint: {
+                id: "library:removals",
+                recipe: 1,
+                cursor: null,
+                coverage: "complete",
+                snapshot: "withdrawn",
+                synchronizedAt: Date.now(),
+              },
+            });
+          return run.context.commit(change);
+        },
+      };
+      const refresh = refreshLibraryCoverMetadata(
+        context,
+        async () => Response.json(body),
+        { sourceId, locale: "en-US", offset: 0 },
+      );
+      if (removed)
+        await expect(refresh).rejects.toMatchObject({ code: "conflict" });
+      else await refresh;
+      const saved = await libraryPageLocalResource(transport([], 0), {
+        sourceId,
+        locale: "en-US",
+        limit: 2,
+      }).read(run.context);
+      expect(saved.data?.source?.items).toHaveLength(1);
+      expect(saved.data?.source?.items[0].title).toBe("Book 0");
+      expect(saved.data?.source?.items[0].cover?.version).toBe(
+        removed ? undefined : "new",
+      );
+      expect(await run.context.checkpoint(checkpointId)).toEqual(before);
+      expect(
+        (
+          await run.context.query({
+            collection: "library-items",
+            ids: ["2"],
+            limit: 1,
+          })
+        ).records,
+      ).toEqual([]);
+    },
+  );
+
   it("acquires a full EPUB collection with canonical and filename pointers within atomic write limits", async () => {
     const run = await (await fixture()).start();
     const collectionKey = "intent:series:1";

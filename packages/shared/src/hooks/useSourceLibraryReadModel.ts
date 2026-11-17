@@ -17,11 +17,16 @@ import { getLocalDataRuntime } from "../localData/runtime";
 import {
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
+  LIBRARY_SYNC_PAGE_SIZE,
+  refreshLibraryCoverMetadata,
   synchronizeLibraryPage,
 } from "../localData/features/library";
 import { useLocalDataResource } from "./useLocalDataResource";
 import type { LocalResource } from "../localData/contracts";
 import { useClientReadQuery } from "./useClientReadQuery";
+
+const coverIdentity = (item: LocalSourceLibrarySource["items"][number]) =>
+  JSON.stringify([item.item_db_id, item.cover ?? null, item.cover_url ?? null]);
 
 export function useSourceLibraryReadModel({
   cache,
@@ -201,6 +206,81 @@ export function useSourceLibraryReadModel({
       ]),
     [directory.refresh, state.refetch, selectedId, page.refresh],
   );
+  const coverRecoveries = useMemo(
+    () => new Map<number, { attempted: Set<string>; flight?: Promise<void> }>(),
+    [identity],
+  );
+  const recoverCover = useCallback(
+    (itemDbId: number): Promise<void> => {
+      if (!enabled || denied || !selectedId || !currentRequest())
+        return Promise.resolve();
+      const items = page.data?.source?.items ?? [];
+      const index = items.findIndex((item) => item.item_db_id === itemDbId);
+      if (index < 0) return Promise.resolve();
+      const offset =
+        Math.floor(index / LIBRARY_SYNC_PAGE_SIZE) * LIBRARY_SYNC_PAGE_SIZE;
+      let recovery = coverRecoveries.get(offset);
+      if (!recovery) {
+        recovery = { attempted: new Set() };
+        coverRecoveries.set(offset, recovery);
+      }
+      if (recovery.attempted.has(coverIdentity(items[index])))
+        return recovery.flight ?? Promise.resolve();
+      // All failures from this metadata snapshot share its one page repair,
+      // including old image responses arriving after the repair has settled.
+      items
+        .slice(offset, offset + LIBRARY_SYNC_PAGE_SIZE)
+        .forEach((item) => recovery.attempted.add(coverIdentity(item)));
+      if (recovery.flight) return recovery.flight;
+      const attempt = recovery;
+      attempt.flight = (async () => {
+        await runtime.synchronize(
+          {
+            ...resource,
+            id: `${resource.id}:cover-metadata:${offset}`,
+            synchronize: async (context) => {
+              const updated = await refreshLibraryCoverMetadata(
+                context,
+                request,
+                {
+                  sourceId: selectedId,
+                  collectionKey,
+                  locale,
+                  offset,
+                },
+              );
+              // A replacement URL gets one image read, not another automatic
+              // metadata repair if that read also reports a conflict.
+              updated.forEach((item) =>
+                attempt.attempted.add(coverIdentity(item)),
+              );
+            },
+          },
+          true,
+        );
+        if (currentRequest()) await page.reread();
+      })()
+        .catch(() => undefined)
+        .finally(() => {
+          attempt.flight = undefined;
+        });
+      return attempt.flight;
+    },
+    [
+      enabled,
+      denied,
+      selectedId,
+      currentRequest,
+      page.data,
+      page.reread,
+      coverRecoveries,
+      runtime,
+      resource,
+      request,
+      collectionKey,
+      locale,
+    ],
+  );
   const loadMore = useCallback(async () => {
     if (!enabled || !selectedId || loadingMore || page.isPlaceholderData)
       return;
@@ -346,6 +426,7 @@ export function useSourceLibraryReadModel({
     actions: {
       refresh,
       refreshShelf: page.refresh,
+      recoverCover,
       loadMore,
       retry,
       retryPages,

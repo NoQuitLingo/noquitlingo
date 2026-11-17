@@ -11,12 +11,14 @@ export default function UncachedImageViewMock({
   onLoad,
   onError,
   version: _version,
+  onRevisionChanged: _onRevisionChanged,
   requestAdmission,
   src,
   ...props
 }: ImgHTMLAttributes<HTMLImageElement> & {
   onSettled?: () => void;
   version?: string | number;
+  onRevisionChanged?: () => void;
   requestAdmission?: ImageRequestAdmission;
 }) {
   const request = useImageRequestAdmission(src ?? null, requestAdmission);

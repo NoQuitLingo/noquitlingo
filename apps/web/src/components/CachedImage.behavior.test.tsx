@@ -97,6 +97,72 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it.each([
+  ["content.revision.changed", true, true],
+  ["content.delivery.unsupported", true, false],
+  ["content.revision.changed", false, false],
+])(
+  "reports only managed cover revision conflicts (%s, managed=%s)",
+  async (code, managed, recovers) => {
+    const onRevisionChanged = vi.fn();
+    const src = managed
+      ? "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=old"
+      : uri;
+    vi.spyOn(authService, "authFetch").mockImplementation(async () =>
+      Response.json(
+        { error: code },
+        { status: 409, headers: { "Cache-Control": "private, no-store" } },
+      ),
+    );
+    fixture.read.mockImplementation(async (resource) => {
+      await resource.fetch({
+        signal: new AbortController().signal,
+        validators: {},
+      });
+      return cached();
+    });
+    const view = render(
+      <CachedImage
+        src={src}
+        alt="Cover"
+        loading="eager"
+        onRevisionChanged={onRevisionChanged}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByAltText("Cover")).toHaveAttribute(
+        "data-client-media-state",
+        "unavailable",
+      ),
+    );
+    expect(onRevisionChanged).toHaveBeenCalledTimes(recovers ? 1 : 0);
+    expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
+    fireEvent(window, new Event("online"));
+    expect(fixture.read).toHaveBeenCalledOnce();
+    if (recovers) {
+      fixture.read.mockResolvedValue(cached());
+      view.rerender(
+        <CachedImage
+          src={src.replace("v=old", "v=new")}
+          alt="Cover"
+          loading="eager"
+          onRevisionChanged={onRevisionChanged}
+        />,
+      );
+      await waitFor(() =>
+        expect(screen.getByAltText("Cover")).toHaveAttribute(
+          "src",
+          "blob:local-cover",
+        ),
+      );
+      loadCover();
+      expect(screen.getByAltText("Cover")).toBeVisible();
+      expect(fixture.read).toHaveBeenCalledTimes(2);
+      expect(onRevisionChanged).toHaveBeenCalledOnce();
+    }
+  },
+);
+
 it("fetches audiobook covers through fresh auth instead of a tokenized image fallback", async () => {
   const authFetch = vi
     .spyOn(authService, "authFetch")

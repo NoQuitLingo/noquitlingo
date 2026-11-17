@@ -33,7 +33,11 @@ import {
 
 // Each EPUB can add two identity pointers, an item and a membership. Reserve
 // one more record for the source so the page and checkpoint still save atomically.
-const PAGE = Math.min(50, Math.floor((LOCAL_DATA_LIMITS.batchRecords - 1) / 4));
+export const LIBRARY_SYNC_PAGE_SIZE = Math.min(
+  50,
+  Math.floor((LOCAL_DATA_LIMITS.batchRecords - 1) / 4),
+);
+const PAGE = LIBRARY_SYNC_PAGE_SIZE;
 const itemSearch = (item: LocalSourceLibrarySource["items"][number]) =>
   [
     item.title,
@@ -188,6 +192,59 @@ export function libraryDirectoryLocalResource(
     },
   };
 }
+/** Repair cover pointers on one acquired page without changing membership,
+ * pagination, open targets or personal records. Missing items are not revived. */
+export async function refreshLibraryCoverMetadata(
+  context: LocalReadContext,
+  request: NavigationRequest,
+  options: {
+    sourceId: string;
+    collectionKey?: string | null;
+    locale: string;
+    offset: number;
+  },
+): Promise<LocalSourceLibrarySource["items"]> {
+  const removalFence = (await context.checkpoint("library:removals"))?.snapshot;
+  const response = await sourceLibraryPageResource(request, {
+    ...options,
+    collectionKey: options.collectionKey ?? undefined,
+    pageSize: PAGE,
+    index: Math.floor(options.offset / PAGE),
+  }).fetch({ signal: context.signal, validators: {} });
+  if (response.status !== "modified") throw new LocalDataError("invalid-data");
+  if ((await context.checkpoint("library:removals"))?.snapshot !== removalFence)
+    throw new LocalDataError("retired");
+  const items = response.data.source?.items ?? [];
+  const existing = new Map(
+    (
+      await readRecords(
+        context,
+        "library-items",
+        items.map((item) => String(item.item_db_id)),
+      )
+    ).map((row) => [row.id, row]),
+  );
+  const upserts = items.flatMap((item) => {
+    const row = existing.get(String(item.item_db_id));
+    if (!row || row.parent !== options.sourceId) return [];
+    const value = { ...recordObject(row) };
+    delete value.cover;
+    delete value.cover_url;
+    if (item.cover != null) value.cover = item.cover;
+    if (item.cover_url != null) value.cover_url = item.cover_url;
+    return [projectedRecord("library-items", row.id, value, row)];
+  });
+  if (upserts.length) {
+    const result = await context.commit({
+      origin: "remote",
+      ifCheckpoint: { id: "library:removals", snapshot: removalFence ?? null },
+      upserts,
+    });
+    if (result.status === "obsolete") throw new LocalDataError("retired");
+  }
+  return items;
+}
+
 export async function synchronizeLibraryPage(
   context: LocalReadContext,
   request: NavigationRequest,

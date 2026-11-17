@@ -18,6 +18,7 @@ type State = {
   identity: string;
   uri: string | null;
   transient?: true;
+  revisionChanged?: true;
   status: "idle" | "loading" | "ready" | "denied" | "unavailable";
 };
 
@@ -244,7 +245,14 @@ export function useMediaReadModel(options: {
             denied.current = identity;
             if (resourceKey.current) cache.warm?.clear(resourceKey.current);
             release();
-            setState({ identity, uri: null, status: "unavailable" });
+            setState({
+              identity,
+              uri: null,
+              status: "unavailable",
+              ...(error.code === "revision-changed"
+                ? { revisionChanged: true }
+                : {}),
+            });
             return;
           }
           if (
@@ -312,6 +320,9 @@ export function useMediaReadModel(options: {
           identity,
           uri: null,
           status: change.kind === "denied" ? "denied" : "unavailable",
+          ...(change.kind === "revision-changed"
+            ? { revisionChanged: true }
+            : {}),
         });
       } else if (denied.current !== identity) {
         release();
@@ -357,6 +368,11 @@ export function useMediaReadModel(options: {
     return false;
   }, [cache, fallbackUri, identity, release, warmKey]);
   return {
+    revisionChanged:
+      state.identity === identity &&
+      Boolean(scope) &&
+      enabled &&
+      state.revisionChanged === true,
     data:
       state.identity === identity &&
       scope &&

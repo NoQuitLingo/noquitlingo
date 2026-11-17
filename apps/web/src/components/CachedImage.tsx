@@ -16,6 +16,8 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
   version?: string | number;
   onSettled?: () => void;
   onUnavailable?: () => void;
+  /** Refresh owning metadata, never retry this obsolete image URL. */
+  onRevisionChanged?: () => void;
   requestAdmission?: ImageRequestAdmission;
   /** Opt into readback for the desktop's admitted local cover capability. */
   canvasReadable?: boolean;
@@ -31,6 +33,7 @@ export default function CachedImage({
   onError,
   onSettled,
   onUnavailable,
+  onRevisionChanged,
   requestAdmission,
   canvasReadable = false,
   style,
@@ -72,10 +75,16 @@ export default function CachedImage({
   }, [imageUri]);
   const settled = useRef(onSettled);
   const unavailable = useRef(onUnavailable);
+  const revisionChanged = useRef(onRevisionChanged);
   useEffect(() => {
     settled.current = onSettled;
     unavailable.current = onUnavailable;
-  }, [onSettled, onUnavailable]);
+    revisionChanged.current = onRevisionChanged;
+  }, [onSettled, onUnavailable, onRevisionChanged]);
+  useEffect(() => {
+    if (model.managedCover && model.revisionChanged)
+      revisionChanged.current?.();
+  }, [src, model.managedCover, model.revisionChanged]);
   useEffect(() => {
     if (model.data.status === "denied" || model.data.status === "unavailable") {
       settled.current?.();

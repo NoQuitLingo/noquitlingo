@@ -15,6 +15,8 @@ import { projectedRecord } from "../localData/records";
 import {
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
+  LIBRARY_SYNC_PAGE_SIZE,
+  synchronizeLibraryPage,
 } from "../localData/features/library";
 let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 
@@ -70,13 +72,14 @@ let request: ReturnType<
 let renderer: ReactTestRenderer | undefined;
 let model: ReturnType<typeof useSourceLibraryReadModel>;
 let collectionKey: string | null;
+let visiblePageSize: number;
 function View() {
   model = useSourceLibraryReadModel({
     cache,
     request,
     locale: "en-US",
     sourceId: selectedSourceId,
-    pageSize: 2,
+    pageSize: visiblePageSize,
     collectionKey,
     queryClient: runtime.client,
   });
@@ -110,6 +113,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   collectionKey = null;
+  visiblePageSize = 2;
   selectedSourceId = sourceId;
   const log = console.error;
   vi.spyOn(console, "error").mockImplementation((...args) => {
@@ -142,6 +146,166 @@ afterEach(async () => {
 });
 
 describe("source library content and short-lived state model", () => {
+  const coveredLibrary = (revision: string) => ({
+    sources: library().sources.map((source) => ({
+      ...source,
+      item_count: 2,
+      items: [1, 2].map((id) => ({
+        ...source.items[0],
+        item_db_id: id,
+        item_id: `book-${id}`,
+        cover: {
+          thumbnail_url: `/api/content/delivery/cover/${id}/cover-thumb?v=${revision}`,
+          image_url: null,
+          version: revision,
+        },
+      })),
+    })),
+  });
+
+  it.each(["changed", "unchanged", "failed"])(
+    "shares one cover metadata recovery and stops after a %s refresh",
+    async (outcome) => {
+      request.mockImplementation(async () =>
+        Response.json(coveredLibrary("old")),
+      );
+      await warm();
+      await mount();
+      const context = await local.runtime.context();
+      const before = await context.checkpoint(
+        JSON.stringify(["library", sourceId, null]),
+      );
+      let finish!: (response: Response) => void;
+      request.mockClear().mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      let recovering!: Promise<void>;
+      await act(async () => {
+        recovering = Promise.all([
+          model.actions.recoverCover(1),
+          model.actions.recoverCover(2),
+        ]).then(() => undefined);
+      });
+      await flush();
+      expect(request).toHaveBeenCalledOnce();
+      const params = new URL(request.mock.calls[0][0], "https://backend.test")
+        .searchParams;
+      expect(params.get("source_id")).toBe(sourceId);
+      expect(params.get("items_offset")).toBe("0");
+      expect(params.get("include_collections")).toBe("false");
+      await act(async () => {
+        finish(
+          outcome === "failed"
+            ? Response.json({}, { status: 503 })
+            : Response.json(
+                coveredLibrary(outcome === "changed" ? "new" : "old"),
+              ),
+        );
+        await recovering;
+      });
+      await flush();
+      expect(model.data.sources[0].items[0].cover?.version).toBe(
+        outcome === "changed" ? "new" : "old",
+      );
+      expect(
+        await context.checkpoint(JSON.stringify(["library", sourceId, null])),
+      ).toEqual(before);
+      await act(async () => {
+        await model.actions.recoverCover(1);
+        await model.actions.recoverCover(2);
+      });
+      await flush();
+      expect(request).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("repairs only the affected later metadata page without rewinding pagination", async () => {
+    const total = LIBRARY_SYNC_PAGE_SIZE + 1;
+    visiblePageSize = total;
+    let revision = "old";
+    request.mockImplementation(async (path) => {
+      const offset = Number(
+        new URL(path, "https://backend.test").searchParams.get(
+          "items_offset",
+        ) ?? 0,
+      );
+      const source = coveredLibrary(revision).sources[0];
+      return Response.json({
+        sources: [
+          {
+            ...source,
+            item_count: total,
+            items_offset: offset,
+            has_more_items: offset + LIBRARY_SYNC_PAGE_SIZE < total,
+            items: Array.from(
+              { length: Math.min(LIBRARY_SYNC_PAGE_SIZE, total - offset) },
+              (_, i) => {
+                const id = offset + i + 1;
+                return {
+                  ...source.items[0],
+                  item_db_id: id,
+                  item_id: `book-${id}`,
+                  cover: {
+                    ...source.items[0].cover,
+                    thumbnail_url: `/api/content/delivery/cover/${id}/cover-thumb?v=${revision}`,
+                  },
+                };
+              },
+            ),
+          },
+        ],
+      });
+    });
+    await warm();
+    const context = await local.runtime.context();
+    await synchronizeLibraryPage(context, request, {
+      sourceId,
+      locale: "en-US",
+    });
+    await mount();
+    const checkpointId = JSON.stringify(["library", sourceId, null]);
+    const before = await context.checkpoint(checkpointId);
+    expect(model.data.sources[0].items).toHaveLength(total);
+    request.mockClear();
+    revision = "new";
+    await act(async () => {
+      await model.actions.recoverCover(total);
+    });
+    await flush();
+    expect(request).toHaveBeenCalledOnce();
+    expect(
+      new URL(
+        request.mock.calls[0][0],
+        "https://backend.test",
+      ).searchParams.get("items_offset"),
+    ).toBe(String(LIBRARY_SYNC_PAGE_SIZE));
+    expect(model.data.sources[0].items[0].cover?.version).toBe("old");
+    expect(model.data.sources[0].items.at(-1)?.cover?.version).toBe("new");
+    expect(await context.checkpoint(checkpointId)).toEqual(before);
+  });
+
+  it("does not let a retained cover recovery acquire a new account admission", async () => {
+    request.mockImplementation(async () =>
+      Response.json(coveredLibrary("old")),
+    );
+    await warm();
+    await mount();
+    const recover = model.actions.recoverCover;
+    await act(async () => {
+      cache.setScope(accountB);
+      cache.setScope(accountA);
+    });
+    await flush();
+    request.mockClear();
+    await act(async () => {
+      await recover(1);
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("restores the exact entry queries locally and retires warmed data with admission", async () => {
     await warm();
     request.mockClear();
