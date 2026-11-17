@@ -137,7 +137,8 @@ const BookHeader = memo(function BookHeader({
         paddingVertical: 8,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: colors.border.subtle,
-        backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.4),
+        // Chapters scroll behind the native sticky header.
+        backgroundColor: colors.surface.canvas,
       }}
     >
       <View
@@ -749,6 +750,10 @@ function ScopedReviewHubScreen() {
     [visibleUnits, value.category, expanded],
   );
   rowIds.current = rows.map((item) => item.id);
+  const stickyBookHeaders = useMemo(
+    () => rows.flatMap((row, index) => (row.kind === "book" ? [index] : [])),
+    [rows],
+  );
   useEffect(() => {
     if (!checkpoint.loaded || restored.current === checkpoint.identity) return;
     const saved = checkpoint.value;
@@ -857,6 +862,20 @@ function ScopedReviewHubScreen() {
       ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id],
     );
   }, []);
+  const onBookExpand = useCallback(
+    (id: string) => {
+      const collapsing = browseState.current.expanded.includes(id);
+      onExpand(id);
+      if (!collapsing) return;
+      const index = rowIds.current.indexOf(id);
+      if (index < 0) return;
+      // Resolve the header's measured offset before removing its chapters.
+      // Otherwise a deep scroll offset can land in a completely different book.
+      anchor.current = id;
+      list.current?.scrollToIndex({ index, viewPosition: 0, animated: false });
+    },
+    [onExpand],
+  );
   const onSource = useCallback(
     (source: string) =>
       setValue((previous) => ({ ...previous, source, view: "book" })),
@@ -1163,6 +1182,10 @@ function ScopedReviewHubScreen() {
             ref={list}
             showsVerticalScrollIndicator={false}
             data={rows}
+            stickyHeaderIndices={stickyBookHeaders}
+            // Keep clipping off even while a source switch temporarily has no
+            // headers; toggling it can invalidate Fabric's child indices.
+            removeClippedSubviews={false}
             onContentSizeChange={scheduleDensityAlignment}
             onScrollToIndexFailed={({ index, averageItemLength }) => {
               const pending = retainedDensityAnchor.current;
@@ -1185,7 +1208,11 @@ function ScopedReviewHubScreen() {
             }}
             scrollEventThrottle={100}
             onMomentumScrollEnd={saveBrowse}
-            keyExtractor={(item) => item.id}
+            // A folded section must not retain Fabric's translated sticky
+            // wrapper after its scroll range shrinks. Row/checkpoint IDs stay stable.
+            keyExtractor={(item) =>
+              item.kind === "book" ? `${item.id}:${item.expanded}` : item.id
+            }
             renderItem={({ item }) => (
               <View
                 collapsable={false}
@@ -1207,7 +1234,7 @@ function ScopedReviewHubScreen() {
                         : undefined)
                     }
                     expanded={item.expanded}
-                    onExpand={onExpand}
+                    onExpand={onBookExpand}
                   />
                 ) : (
                   <UnitRow

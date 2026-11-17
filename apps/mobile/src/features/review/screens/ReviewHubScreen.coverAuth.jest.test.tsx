@@ -1,4 +1,5 @@
 import React from "react";
+import { FlatList } from "react-native";
 import {
   act,
   cleanupAsync,
@@ -180,11 +181,77 @@ it("collapses chapters under one cover and keeps counts on each chapter disclosu
   fireEvent.press(agenda);
   await screen.findByText("curious");
 
-  fireEvent.press(book);
+  fireEvent.press(screen.getByRole("button", { name: "Book one" }));
   expect(screen.queryByText("Chapter one")).toBeNull();
   expect(screen.queryByText("curious")).toBeNull();
-  fireEvent.press(book);
+  fireEvent.press(screen.getByRole("button", { name: "Book one" }));
   await screen.findByText("curious");
+});
+
+it("pins only book headers and brings a folded book back into view without closing its neighbors", async () => {
+  mockHub.request.mockImplementation(async (path: string) => {
+    const body = reviewWorkspaceFixture(path);
+    const url = new URL(path, mockHub.host);
+    if (
+      url.pathname.endsWith("/units") &&
+      url.searchParams.get("category") === "reading"
+    ) {
+      const first = body.items[0] as object;
+      body.items = [
+        first,
+        ...Array.from({ length: 3 }, (_, index) => ({
+          ...first,
+          id: `epub:second:${index}`,
+          source_id: "book:2",
+          source_title: "Book two",
+          title: `Second book chapter ${index + 1}`,
+          unit_index: index,
+        })),
+        {
+          ...first,
+          id: "epub:third:0",
+          source_id: "book:3",
+          source_title: "Book three",
+          title: "Third book chapter",
+        },
+      ];
+      body.total_count = 5;
+    }
+    return Response.json(body);
+  });
+  const scroll = jest
+    .spyOn(FlatList.prototype, "scrollToIndex")
+    .mockImplementation(() => {});
+  render(tree());
+  const list = () => screen.UNSAFE_getByType(FlatList);
+  expect(list().props.removeClippedSubviews).toBe(false);
+  const first = await screen.findByRole("button", { name: "Book one" });
+  const second = screen.getByRole("button", { name: "Book two" });
+  expect(list().props.stickyHeaderIndices).toEqual([0, 1, 2]);
+
+  fireEvent.press(first);
+  fireEvent.press(second);
+  await screen.findByText("Second book chapter 3");
+  expect(list().props.stickyHeaderIndices).toEqual([0, 2, 6]);
+  expect(scroll).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByRole("button", { name: "Book two" }));
+  expect(scroll).toHaveBeenLastCalledWith({
+    index: 2,
+    viewPosition: 0,
+    animated: false,
+  });
+  expect(screen.queryByText("Second book chapter 1")).toBeNull();
+  expect(screen.getByText("Chapter one")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Book two" }).props.accessibilityState
+      .expanded,
+  ).toBe(false);
+  expect(list().props.stickyHeaderIndices).toEqual([0, 2, 3]);
+
+  fireEvent.press(screen.getByText("Podcasts"));
+  await screen.findByText("Episode one");
+  expect(list().props.stickyHeaderIndices).toEqual([]);
 });
 
 it("retires an old account's pending catalog before showing the next account cover", async () => {
