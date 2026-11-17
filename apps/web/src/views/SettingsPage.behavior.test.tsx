@@ -1023,7 +1023,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     await user.click(await screen.findByRole("button", { name: "Open Logs" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "Local logs opened. Nothing was uploaded.",
     );
     expect(screen.queryByText(/C:\/private/)).not.toBeInTheDocument();
@@ -1048,7 +1048,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     await user.click(await screen.findByRole("button", { name: "Open Logs" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "The log folder couldn't be opened. Export diagnostics instead.",
     );
     expect(screen.queryByText(/C:\/private/)).not.toBeInTheDocument();

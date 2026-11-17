@@ -119,6 +119,15 @@ inputs (config plugin/package patch), not only edits to ignored native projects.
   last-WAV sharing. It is not the old fixed-input Pico/Mini comparison and has
   no device-speech button.
 
+Public Nano artifacts use their pinned Hugging Face URLs first. A failed download
+or integrity check retries once through `https://hf-mirror.com`, keeping the same
+repository path, revision, byte count, SHA-256 and canonical cache identity. This
+source retry stays inside preparation: no prompt, notification or intermediate
+failed state, and the existing recovery UI appears only if both sources fail.
+Clean native partial files between attempts. Do not mirror cancelled requests,
+bundled frontend/WASM URLs or cache-write failures. This is public-file download
+redundancy, not a fallback between speech providers.
+
 Preparation failure and Retry stay inline in the Learning Settings download
 item. The saved-ready checkmark must not represent browser session-only bytes;
 give those a distinct temporary-state icon and status. Keep already

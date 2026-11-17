@@ -223,6 +223,7 @@ describe("isolated linked dictionary acceptance identity", () => {
       "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",
       "./plugins/with-ios-dictation",
+      "./plugins/with-nano-speech",
       "react-native-bottom-tabs",
     ]);
   });

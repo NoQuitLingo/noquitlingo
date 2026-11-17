@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { CircleCheck, Clock3, Download, RotateCw } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -9,6 +9,7 @@ import {
 import { useNanoPreparation } from "@lumoralingo/shared/speech/nano/use-preparation";
 import { nativeNanoPreparation } from "../../services/NanoSpeechService";
 import { TransferProgressBar } from "../../components/ui/TransferProgressBar";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -77,7 +78,7 @@ export function NanoPreparationRow({
         )}
       </View>
       {actionable ? (
-        <Pressable
+        <StyledPressable
           accessibilityRole="button"
           accessibilityLabel={t(
             state.status === "error"
@@ -93,7 +94,7 @@ export function NanoPreparationRow({
           ]}
         >
           <Icon size={16} color={colors.text.muted} />
-        </Pressable>
+        </StyledPressable>
       ) : (
         <View style={themedStyles.indicator}>
           {busy ? (

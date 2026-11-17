@@ -123,6 +123,18 @@ vi.mock("./ClientCacheSettingsPanel", () => ({
   ClientCacheSettingsPanel: () => null,
 }));
 
+// Retain the real preparation controller/row without native speech I/O in
+// these Settings composition checks. Download/integrity behavior has shared tests.
+vi.mock("../../services/NanoSpeechService", async () => {
+  const { NanoPreparationController } =
+    await import("@lumoralingo/shared/speech/nano/preparation");
+  return {
+    nativeNanoPreparation: new NanoPreparationController(0, async () => ({
+      persistent: true,
+    })),
+  };
+});
+
 // Avatars use real admission epochs without opening a native SQLite database.
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => settingsMocks.cache,
@@ -272,8 +284,11 @@ vi.mock("lucide-react-native", () => ({
   ChevronLeft: () => null,
   ChevronRight: () => null,
   Clock: () => null,
+  Clock3: () => null,
+  CircleCheck: () => null,
   Cloud: () => null,
   Database: () => null,
+  Download: () => null,
   Gauge: () => null,
   Key: () => null,
   ListChecks: () => null,
@@ -283,6 +298,7 @@ vi.mock("lucide-react-native", () => ({
   Plus: () => null,
   Palette: () => null,
   RefreshCw: () => null,
+  RotateCw: () => null,
   Trash2: () => null,
   Upload: () => null,
   User: () => null,

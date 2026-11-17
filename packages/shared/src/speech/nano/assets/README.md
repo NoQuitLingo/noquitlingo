@@ -3,7 +3,11 @@
 The local pronunciation engine uses Kitten TTS **2 Nano English**, not the older
 0.8 Kitten SDK. Downloaded graphs and the ten-voice pack are pinned by revision,
 byte size, and SHA-256 in `../catalog.ts`. Platform adapters verify cached and
-fresh downloads before inference. No key or authenticated speech service is used.
+fresh downloads before inference. If a Hugging Face transfer or its integrity
+check fails, preparation silently retries the same pinned path once through
+`https://hf-mirror.com`, without changing cache identity or publishing an
+intermediate error. Both sources must pass the same byte/hash checks. No key or
+authenticated speech service is used.
 
 ## Bundled frontend
 

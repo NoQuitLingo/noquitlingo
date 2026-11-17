@@ -3,6 +3,7 @@ import frontendUrl from "../../../../packages/shared/src/speech/nano/assets/engl
 import { verifyNanoArtifact } from "@lumoralingo/shared/speech/nano/integrity";
 import {
   createNanoProgressTracker,
+  withNanoDownloadFallback,
   type NanoPreparationProgress,
 } from "@lumoralingo/shared/speech/nano/preparation";
 import {
@@ -118,12 +119,15 @@ async function prepareAssets(
       progress(asset.id, asset.bytes, "checking");
       continue;
     }
-    progress(asset.id, 0, "downloading");
-    const data = await downloadAsset(asset, (bytes) =>
-      progress(asset.id, bytes, "downloading"),
-    );
-    progress(asset.id, asset.bytes, "verifying");
-    verifyNanoArtifact(asset, data);
+    const data = await withNanoDownloadFallback(asset.url, async (url) => {
+      progress(asset.id, 0, "downloading");
+      const bytes = await downloadAsset({ ...asset, url }, (completed) =>
+        progress(asset.id, completed, "downloading"),
+      );
+      progress(asset.id, asset.bytes, "verifying");
+      verifyNanoArtifact(asset, bytes);
+      return bytes;
+    });
     const cache = await openCache();
     let stored = false;
     try {

@@ -12,6 +12,7 @@ import { verifyNanoArtifactAsync } from "@lumoralingo/shared/speech/nano/integri
 import {
   NanoPreparationController,
   createNanoProgressTracker,
+  withNanoDownloadFallback,
   type NanoPreparationPhase,
 } from "@lumoralingo/shared/speech/nano/preparation";
 import type {
@@ -82,17 +83,25 @@ async function prepareArtifact(
       removeFile(legacy);
     }
   }
-  const partial = new File(
-    directory,
-    `${meta.filename}.${Date.now()}-${temporaryId++}.partial`,
-  );
+  const partial = await withNanoDownloadFallback(meta.url, async (url) => {
+    const file = new File(
+      directory,
+      `${meta.filename}.${Date.now()}-${temporaryId++}.partial`,
+    );
+    try {
+      progress(0, "downloading");
+      await File.downloadFileAsync(url, file, {
+        onProgress: ({ bytesWritten }) => progress(bytesWritten, "downloading"),
+      });
+      progress(meta.bytes, "verifying");
+      await verifyNanoArtifactAsync(id, await file.bytes());
+      return file;
+    } catch (error) {
+      removeFile(file);
+      throw error;
+    }
+  });
   try {
-    progress(0, "downloading");
-    await File.downloadFileAsync(meta.url, partial, {
-      onProgress: ({ bytesWritten }) => progress(bytesWritten, "downloading"),
-    });
-    progress(meta.bytes, "verifying");
-    await verifyNanoArtifactAsync(id, await partial.bytes());
     partial.move(target);
     progress(meta.bytes, "verifying");
   } catch (error) {

@@ -1,5 +1,25 @@
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 
+const HUGGING_FACE_PREFIX = "https://huggingface.co/";
+const HF_MIRROR_ENDPOINT = "https://hf-mirror.com/";
+
+/** The attempt includes integrity checks; only verified public bytes may succeed. */
+export async function withNanoDownloadFallback<T>(
+  url: string,
+  download: (sourceUrl: string) => Promise<T>,
+): Promise<T> {
+  try {
+    return await download(url);
+  } catch (error) {
+    if (
+      !url.startsWith(HUGGING_FACE_PREFIX) ||
+      (error instanceof Error && error.name === "AbortError")
+    )
+      throw error;
+    return download(HF_MIRROR_ENDPOINT + url.slice(HUGGING_FACE_PREFIX.length));
+  }
+}
+
 export type NanoPreparationPhase = "checking" | "downloading" | "verifying";
 export type NanoPreparationStatus =
   "idle" | NanoPreparationPhase | "ready" | "error";
