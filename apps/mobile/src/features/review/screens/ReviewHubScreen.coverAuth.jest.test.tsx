@@ -226,6 +226,25 @@ it("passes the current deployment thumbnail to the scoped image owner without em
   expect(source.headers).toBeUndefined();
 });
 
+it("limits long book titles to four lines while keeping the full accessible name", async () => {
+  const title =
+    "Magic Tree House Fact Tracker: Dinosaurs — A Nonfiction Companion to Dinosaurs Before Dark by Mary Pope Osborne and Will Osborne";
+  mockHub.request.mockImplementation(async (path: string) => {
+    const body = reviewWorkspaceFixture(path);
+    if (new URL(path, mockHub.host).pathname.endsWith("/books")) {
+      const first = (body.items[0] as ReviewWorkspaceBook).units[0];
+      body.items = [reviewBookFixture([{ ...first, source_title: title }])];
+    }
+    return Response.json(body);
+  });
+  render(tree());
+  await screen.findByRole("button", { name: title });
+  expect(screen.getByText(title).props).toMatchObject({
+    numberOfLines: 4,
+    ellipsizeMode: "tail",
+  });
+});
+
 it("retains the chapter and its cover during blur and a failed refresh", async () => {
   const view = render(tree());
   fireEvent.press(await screen.findByRole("button", { name: "Book one" }));

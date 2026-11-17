@@ -132,7 +132,7 @@ const BookHeader = memo(function BookHeader({
         flexDirection: "row",
         alignItems: "center",
         minHeight: 96,
-        gap: 10,
+        gap: 8,
         paddingHorizontal: 6,
         paddingVertical: 8,
         borderBottomWidth: StyleSheet.hairlineWidth,
@@ -170,9 +170,10 @@ const BookHeader = memo(function BookHeader({
         )}
       </View>
       <Text
+        numberOfLines={4}
+        ellipsizeMode="tail"
         style={{
           flex: 1,
-          paddingVertical: 4,
           color: colors.text.primary,
           fontSize: 14,
           lineHeight: 20,
@@ -181,13 +182,11 @@ const BookHeader = memo(function BookHeader({
       >
         {title}
       </Text>
-      <View style={{ paddingHorizontal: 8 }}>
-        {expanded ? (
-          <ChevronDown size={18} color={colors.text.secondary} />
-        ) : (
-          <ChevronRight size={18} color={colors.text.secondary} />
-        )}
-      </View>
+      {expanded ? (
+        <ChevronDown size={18} color={colors.text.secondary} />
+      ) : (
+        <ChevronRight size={18} color={colors.text.secondary} />
+      )}
     </Pressable>
   );
 });
