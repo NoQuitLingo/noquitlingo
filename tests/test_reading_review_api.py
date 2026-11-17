@@ -86,6 +86,18 @@ async def test_reading_review_http_flow_is_resumable_and_idempotent(
     assert task["item_id"] == target_id
     assert task["unit_id"] == source_id
 
+    books = await client.get("/api/review-workspace/books?category=reading&limit=1")
+    assert books.status_code == 200
+    book_page = books.json()
+    assert book_page["total_count"] == 1
+    assert book_page["next_cursor"] is None
+    book = book_page["items"][0]
+    assert book["id"] == task["source_id"]
+    assert book["title"] == "Review API Book"
+    assert book["unit_count"] == 1
+    assert book["eligible_task_count"] == 1
+    assert [unit["id"] for unit in book["units"]] == [source_id]
+
     prepared = await client.get(
         f"/api/learning/local/prepare/reading-target/{target_id}"
     )
@@ -269,6 +281,10 @@ async def test_openapi_exposes_target_evidence_not_legacy_reading_grading(client
     paths = schema["paths"]
     assert "get" in paths["/api/reading-review/queue"]  # Historical read projection.
     assert "get" in paths["/api/review-workspace/tasks"]
+    assert "get" in paths["/api/review-workspace/books"]
+    book = schema["components"]["schemas"]["ReviewWorkspaceBook"]
+    assert "units" in book["required"]
+    assert book["properties"]["units"]["items"]["$ref"].endswith("/ReviewWorkspaceUnit")
     prepare = paths["/api/learning/local/prepare/{domain}/{target}"]["get"]
     domain = next(
         parameter

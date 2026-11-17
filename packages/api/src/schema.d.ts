@@ -4416,6 +4416,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review-workspace/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Books */
+        get: operations["books_api_review_workspace_books_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review-workspace/units": {
         parameters: {
             query?: never;
@@ -12857,6 +12874,33 @@ export interface components {
              */
             type: "podcast.start";
         };
+        /** ReviewWorkspaceBook */
+        ReviewWorkspaceBook: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Material Status
+             * @default canonical
+             * @enum {string}
+             */
+            material_status: "canonical" | "unresolved";
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Index Initial */
+            index_initial: string;
+            /** Sort Key */
+            sort_key: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+            /** Units */
+            units: components["schemas"]["ReviewWorkspaceUnit"][];
+        };
         /** ReviewWorkspaceContribution */
         ReviewWorkspaceContribution: {
             /** Key */
@@ -12894,6 +12938,32 @@ export interface components {
             /** End Seconds */
             end_seconds?: number | null;
             clip?: components["schemas"]["PodcastReviewClipResponse"] | null;
+        };
+        /** ReviewWorkspacePage[ReviewWorkspaceBook] */
+        ReviewWorkspacePage_ReviewWorkspaceBook_: {
+            /** Items */
+            items: components["schemas"]["ReviewWorkspaceBook"][];
+            /** Total Count */
+            total_count: number;
+            /** Entry Count */
+            entry_count: number;
+            /** Eligible Task Count */
+            eligible_task_count: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Version */
+            version: string;
+            /**
+             * Complete
+             * @default true
+             */
+            complete: boolean;
+            /** Initials */
+            initials?: {
+                [key: string]: number;
+            };
+            /** Contributions */
+            contributions?: components["schemas"]["ReviewWorkspaceContribution"][];
         };
         /** ReviewWorkspacePage[ReviewWorkspaceEntry] */
         ReviewWorkspacePage_ReviewWorkspaceEntry_: {
@@ -24015,6 +24085,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewWorkspacePage_ReviewWorkspaceSource_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    books_api_review_workspace_books_get: {
+        parameters: {
+            query?: {
+                category?: "reading" | "podcast";
+                source_id?: string | null;
+                unit_id?: string | null;
+                query?: string;
+                source_query?: string;
+                initial?: string | null;
+                cursor?: string | null;
+                limit?: number;
+                probe_task_keys?: string[];
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWorkspacePage_ReviewWorkspaceBook_"];
                 };
             };
             /** @description Validation Error */

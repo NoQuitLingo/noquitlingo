@@ -32,6 +32,7 @@ from app.models.learning.reading_target_review_orm import (
 from app.models.learning.review_scheduling_orm import ReviewSchedule, ReviewTransition
 from app.models.learning.review_workspace_schemas import (
     ReviewCategory,
+    ReviewWorkspaceBook,
     ReviewWorkspaceContribution,
     ReviewWorkspaceEntry,
     ReviewWorkspacePage,
@@ -561,7 +562,7 @@ def browse_page(
             ),
             key=lambda source: (source.sort_key, source.id),
         )
-    elif view == "units":
+    elif view in ("units", "books"):
         grouped: dict[str, list[ReviewWorkspaceEntry]] = {}
         for entry in entries:
             grouped.setdefault(entry.task.unit_id, []).append(entry)
@@ -571,6 +572,25 @@ def browse_page(
             unit.entry_count, unit.eligible_task_count = _counts(group)
             unit.preview = group[0].context or group[0].text
             items.append(unit)
+        if view == "books":
+            # Page whole books, never split their lightweight chapter lists.
+            # Use the matched entries above, unlike the search-independent directory.
+            by_source: dict[str, list[ReviewWorkspaceUnit]] = {}
+            for unit in items:
+                by_source.setdefault(unit.source_id, []).append(unit)
+            items = [
+                ReviewWorkspaceBook(
+                    **projection.sources[key].model_dump(
+                        exclude={"unit_count", "entry_count", "eligible_task_count"}
+                    ),
+                    unit_count=len(units),
+                    entry_count=sum(unit.entry_count for unit in units),
+                    eligible_task_count=sum(unit.eligible_task_count for unit in units),
+                    units=sorted(units, key=lambda unit: (unit.unit_index, unit.id)),
+                )
+                for key, units in by_source.items()
+            ]
+            items.sort(key=lambda book: (book.sort_key, book.id))
     elif view == "tasks":
         tasks = {entry.task.key: entry.task for entry in entries if entry.task.eligible}
         items = list(tasks.values())

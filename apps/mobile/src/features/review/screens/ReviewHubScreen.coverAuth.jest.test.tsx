@@ -16,10 +16,15 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import {
+  authService,
+  type ReviewWorkspaceBook,
+  type ReviewWorkspaceUnit,
+} from "@lumoralingo/api";
 import ReviewHubScreen from "./ReviewHubScreen";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
 import {
+  reviewBookFixture,
   reviewWorkspaceFixture,
   reviewWorkspaceReply,
 } from "../../../test/reviewWorkspaceFixture";
@@ -114,6 +119,101 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
+it.each(["button", "automatic"])(
+  "pages whole books via %s, expands locally and removes the terminal footer",
+  async (trigger) => {
+    const chapter = reviewWorkspaceFixture("/api/review-workspace/units")
+      .items[0] as ReviewWorkspaceUnit;
+    const books = Array.from({ length: 7 }, (_, bookIndex) =>
+      reviewBookFixture(
+        Array.from({ length: bookIndex === 0 ? 8 : 1 }, (_, unitIndex) => ({
+          ...chapter,
+          id: `unit:${bookIndex + 1}:${unitIndex}`,
+          source_id: `book:${bookIndex + 1}`,
+          source_title: `Book ${bookIndex + 1}`,
+          title: `Chapter ${bookIndex + 1}.${unitIndex + 1}`,
+          unit_index: unitIndex,
+        })),
+      ),
+    );
+    mockHub.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, mockHub.host);
+      const body = reviewWorkspaceFixture(path);
+      if (url.pathname.endsWith("/sources")) {
+        return Response.json({
+          ...body,
+          items: books,
+          total_count: 7,
+          initials: { B: 7 },
+        });
+      }
+      if (!url.pathname.endsWith("/books"))
+        throw new Error("Unexpected chapter fetch");
+      const next = url.searchParams.has("cursor");
+      return Response.json({
+        ...body,
+        items: next ? books.slice(6) : books.slice(0, 6),
+        total_count: 7,
+        entry_count: 28,
+        eligible_task_count: 14,
+        next_cursor: next ? null : "next-books",
+      });
+    });
+    render(tree());
+    const list = () => screen.UNSAFE_getByType(FlatList);
+    const first = await screen.findByRole("button", { name: "Book 1" });
+    await screen.findByRole("button", { name: "Load more" });
+    expect(list().props.data).toHaveLength(6);
+    expect(screen.queryByText("Chapter 1.1")).toBeNull();
+    const requestsBeforeExpansion = mockHub.request.mock.calls.length;
+    fireEvent.press(first);
+    await screen.findByText("Chapter 1.1");
+    expect(
+      list().props.data.filter((row: { kind: string }) => row.kind === "unit"),
+    ).toHaveLength(8);
+    fireEvent.press(screen.getByRole("button", { name: "Book 1" }));
+    fireEvent.press(screen.getByRole("button", { name: "Book 1" }));
+    await screen.findByText("Chapter 1.1");
+    expect(mockHub.request).toHaveBeenCalledTimes(requestsBeforeExpansion);
+    fireEvent.press(screen.getByRole("button", { name: "Book 1" }));
+
+    if (trigger === "button") {
+      fireEvent.press(screen.getByRole("button", { name: "Load more" }));
+    } else {
+      fireEvent(list(), "scrollBeginDrag");
+      fireEvent(list(), "endReached", { distanceFromEnd: 0 });
+    }
+    await waitFor(() => expect(list().props.data).toHaveLength(7));
+    expect(
+      list().props.data.map(
+        (row: { unit: ReviewWorkspaceUnit }) => row.unit.source_id,
+      ),
+    ).toEqual([
+      "book:1",
+      "book:2",
+      "book:3",
+      "book:4",
+      "book:5",
+      "book:6",
+      "book:7",
+    ]);
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    fireEvent(list(), "endReached", { distanceFromEnd: 0 });
+    const bookRequests = mockHub.request.mock.calls
+      .map(([path]) => new URL(path, mockHub.host))
+      .filter((url) => url.pathname.endsWith("/books"));
+    expect(
+      bookRequests.map((url) => [
+        url.searchParams.get("limit"),
+        url.searchParams.get("cursor"),
+      ]),
+    ).toEqual([
+      ["6", null],
+      ["6", "next-books"],
+    ]);
+  },
+);
+
 it("passes the current deployment thumbnail to the scoped image owner without embedding a token", async () => {
   render(tree());
   await screen.findByRole("button", { name: "Book one" });
@@ -147,23 +247,32 @@ it("retains the chapter and its cover during blur and a failed refresh", async (
 it("collapses chapters under one cover and keeps counts on each chapter disclosure", async () => {
   mockHub.request.mockImplementation(async (path: string) => {
     const body = reviewWorkspaceFixture(path);
-    if (new URL(path, mockHub.host).pathname.endsWith("/units")) {
+    if (new URL(path, mockHub.host).pathname.endsWith("/books")) {
+      const first = (body.items[0] as ReviewWorkspaceBook).units[0];
       body.items = [
-        body.items[0],
-        {
-          ...(body.items[0] as object),
-          id: "epub:book:1",
-          title: "Chapter two",
-          unit_index: 1,
-          entry_count: 13,
-        },
+        reviewBookFixture([
+          first,
+          {
+            ...first,
+            id: "epub:book:1",
+            title: "Chapter two",
+            unit_index: 1,
+            entry_count: 13,
+          },
+        ]),
       ];
-      body.total_count = 2;
     }
     return Response.json(body);
   });
+  const scroll = jest
+    .spyOn(FlatList.prototype, "scrollToIndex")
+    .mockImplementation(() => {});
   render(tree());
+  const list = () => screen.UNSAFE_getByType(FlatList);
   const book = await screen.findByRole("button", { name: "Book one" });
+  act(() =>
+    list().props.onScroll({ nativeEvent: { contentOffset: { y: 40 } } }),
+  );
   expect(book.props.accessibilityState.expanded).toBe(false);
   expect(screen.queryByText("Chapter one")).toBeNull();
   expect(images()).toHaveLength(1);
@@ -174,6 +283,13 @@ it("collapses chapters under one cover and keeps counts on each chapter disclosu
   expect(screen.getAllByText("Book one")).toHaveLength(1);
   expect(images()).toHaveLength(1);
   expect(images()[0] === cover).toBe(true);
+  // A partly clipped header can fall below the viewability threshold even
+  // though the user has not moved since expanding it.
+  act(() =>
+    list().props.onViewableItemsChanged({
+      viewableItems: [{ item: list().props.data[1] }],
+    }),
+  );
   expect(screen.getByText("13")).toBeTruthy();
   expect(screen.queryByText("13 items")).toBeNull();
   const agenda = screen.getByRole("button", {
@@ -190,6 +306,10 @@ it("collapses chapters under one cover and keeps counts on each chapter disclosu
   fireEvent.press(screen.getByRole("button", { name: "Book one" }));
   await screen.findByText("curious");
   expect(images()[0] === cover).toBe(true);
+  fireEvent.press(screen.getByRole("button", { name: "Book one" }));
+  expect(screen.queryByText("Chapter one")).toBeNull();
+  expect(images()[0] === cover).toBe(true);
+  expect(scroll).not.toHaveBeenCalled();
 });
 
 it("pins only book headers and brings a folded book back into view without closing its neighbors", async () => {
@@ -197,29 +317,33 @@ it("pins only book headers and brings a folded book back into view without closi
     const body = reviewWorkspaceFixture(path);
     const url = new URL(path, mockHub.host);
     if (
-      url.pathname.endsWith("/units") &&
+      url.pathname.endsWith("/books") &&
       url.searchParams.get("category") === "reading"
     ) {
-      const first = body.items[0] as object;
+      const first = (body.items[0] as ReviewWorkspaceBook).units[0];
       body.items = [
-        first,
-        ...Array.from({ length: 3 }, (_, index) => ({
-          ...first,
-          id: `epub:second:${index}`,
-          source_id: "book:2",
-          source_title: "Book two",
-          title: `Second book chapter ${index + 1}`,
-          unit_index: index,
-        })),
-        {
-          ...first,
-          id: "epub:third:0",
-          source_id: "book:3",
-          source_title: "Book three",
-          title: "Third book chapter",
-        },
+        reviewBookFixture([first]),
+        reviewBookFixture(
+          Array.from({ length: 3 }, (_, index) => ({
+            ...first,
+            id: `epub:second:${index}`,
+            source_id: "book:2",
+            source_title: "Book two",
+            title: `Second book chapter ${index + 1}`,
+            unit_index: index,
+          })),
+        ),
+        reviewBookFixture([
+          {
+            ...first,
+            id: "epub:third:0",
+            source_id: "book:3",
+            source_title: "Book three",
+            title: "Third book chapter",
+          },
+        ]),
       ];
-      body.total_count = 5;
+      body.total_count = 3;
     }
     return Response.json(body);
   });
@@ -239,15 +363,23 @@ it("pins only book headers and brings a folded book back into view without closi
   expect(list().props.stickyHeaderIndices).toEqual([0, 2, 6]);
   expect(scroll).not.toHaveBeenCalled();
   const neighborCover = images()[0];
-  act(() =>
+  const headerKey = list().props.keyExtractor(list().props.data[2]);
+  const scrolledKeys: string[] = [];
+  scroll.mockImplementation(({ index }) => {
+    // FlatList resolves its measured cell by key synchronously inside this call.
+    scrolledKeys.push(list().props.keyExtractor(list().props.data[index]));
+  });
+  act(() => {
+    list().props.onScroll({ nativeEvent: { contentOffset: { y: 400 } } });
     list().props.onViewableItemsChanged({
       viewableItems: [
         { item: list().props.data.find((row) => row.id === "epub:second:1") },
       ],
-    }),
-  );
+    });
+  });
 
   fireEvent.press(screen.getByRole("button", { name: "Book two" }));
+  expect(scrolledKeys).toEqual([headerKey]);
   expect(scroll).toHaveBeenLastCalledWith({
     index: 2,
     viewPosition: 0,
@@ -276,7 +408,7 @@ it("retires an old account's pending catalog before showing the next account cov
   mockHub.request.mockImplementation(
     (path: string) =>
       new Promise<Response>((resolve) => {
-        if (path.includes("/units?"))
+        if (path.includes("/books?"))
           finishOld = () =>
             resolve(reviewWorkspaceReply(path, "Old account book"));
         else resolve(reviewWorkspaceReply(path));

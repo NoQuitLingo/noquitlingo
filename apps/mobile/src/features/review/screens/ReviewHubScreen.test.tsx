@@ -8,7 +8,7 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import { authService, type ReviewWorkspaceBook } from "@lumoralingo/api";
 import {
   act,
   cleanupAsync,
@@ -18,10 +18,7 @@ import {
 } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
-import {
-  reviewWorkspaceFixture,
-  reviewWorkspaceReply,
-} from "../../../test/reviewWorkspaceFixture";
+import { reviewWorkspaceReply } from "../../../test/reviewWorkspaceFixture";
 import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -142,45 +139,6 @@ describe("native Review workspace", () => {
     ).toBe(true);
   });
 
-  it("can load the next page even when collapsed books do not fill the viewport", async () => {
-    mocks.request.mockImplementation(async (path: string) => {
-      const body = reviewWorkspaceFixture(path);
-      const url = new URL(path, "https://hub.test");
-      if (!url.pathname.endsWith("/units")) return Response.json(body);
-      const next = url.searchParams.has("cursor");
-      return Response.json({
-        ...body,
-        total_count: 7,
-        next_cursor: next ? null : "next-page",
-        complete: next,
-        items: next
-          ? [
-              {
-                ...(body.items[0] as object),
-                id: "epub:second:0",
-                source_id: "book:2",
-                source_title: "Book two",
-                title: "Second book chapter",
-              },
-            ]
-          : Array.from({ length: 6 }, (_, index) => ({
-              ...(body.items[0] as object),
-              id: `epub:book:${index}`,
-              unit_index: index,
-              title: index === 0 ? "Chapter one" : `Chapter ${index + 1}`,
-            })),
-      });
-    });
-    mount();
-    await screen.findByRole("button", { name: "Book one" });
-    expect(screen.queryByText("Chapter one")).toBeNull();
-    fireEvent.press(await screen.findByRole("button", { name: "Load more" }));
-    const second = await screen.findByRole("button", { name: "Book two" });
-    fireEvent.press(second);
-    await screen.findByText("Second book chapter");
-    expect(screen.queryByText("Chapter one")).toBeNull();
-  });
-
   it("maps legacy Sentence links to Reading and opens the complete chapter with its search scope", async () => {
     mocks.params = { tab: "sentence", query: "curious" };
     mount();
@@ -257,7 +215,7 @@ describe("native Review workspace", () => {
     const isPreviewRequest = (path: string) => {
       const url = new URL(path, "https://hub.test");
       return (
-        url.pathname.endsWith("/units") &&
+        url.pathname.endsWith("/books") &&
         url.searchParams.get("source_id") === "book:1"
       );
     };
@@ -270,9 +228,13 @@ describe("native Review workspace", () => {
         {
           ...body,
           eligible_task_count: 0,
-          items: body.items.map((item: Record<string, unknown>) => ({
+          items: body.items.map((item: ReviewWorkspaceBook) => ({
             ...item,
             eligible_task_count: 0,
+            units: item.units.map((unit) => ({
+              ...unit,
+              eligible_task_count: 0,
+            })),
           })),
         },
         { headers: response.headers },

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.learning.review_workspace_schemas import (
+    ReviewWorkspaceBook,
     ReviewWorkspaceEntry,
     ReviewWorkspacePage,
     ReviewWorkspaceQuery,
@@ -38,6 +39,11 @@ async def _page(view: str, query: ReviewWorkspaceQuery, user_id: str, db: AsyncS
 @router.get("/sources", response_model=ReviewWorkspacePage[ReviewWorkspaceSource])
 async def sources(query: WorkspaceQuery, user_id: User, db: Database):
     return await _page("sources", query, user_id, db)
+
+
+@router.get("/books", response_model=ReviewWorkspacePage[ReviewWorkspaceBook])
+async def books(query: WorkspaceQuery, user_id: User, db: Database):
+    return await _page("books", query, user_id, db)
 
 
 @router.get("/units", response_model=ReviewWorkspacePage[ReviewWorkspaceUnit])

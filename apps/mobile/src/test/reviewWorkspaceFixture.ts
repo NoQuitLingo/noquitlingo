@@ -1,4 +1,30 @@
-import type { ReviewWorkspaceTask } from "@lumoralingo/api";
+import type {
+  ReviewWorkspaceBook,
+  ReviewWorkspaceTask,
+  ReviewWorkspaceUnit,
+} from "@lumoralingo/api";
+
+export function reviewBookFixture(
+  units: ReviewWorkspaceUnit[],
+): ReviewWorkspaceBook {
+  const first = units[0];
+  if (!first) throw new Error("A fixture book needs a chapter");
+  return {
+    id: first.source_id,
+    material_status: "canonical",
+    title: first.source_title,
+    cover_url: first.cover_url,
+    index_initial: "B",
+    sort_key: first.source_title,
+    unit_count: units.length,
+    entry_count: units.reduce((sum, unit) => sum + unit.entry_count, 0),
+    eligible_task_count: units.reduce(
+      (sum, unit) => sum + unit.eligible_task_count,
+      0,
+    ),
+    units,
+  };
+}
 
 export const reviewWorkspaceTask: ReviewWorkspaceTask = {
   key: "reading_target:00000000-0000-4000-8000-000000000012",
@@ -42,10 +68,14 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
     items = podcast
       ? [source("feed:1", "Book podcast")]
       : [source("book:1", title), source("book:2", "Book two")];
-  } else if (url.pathname.endsWith("/units")) {
-    items = [
+  } else if (
+    url.pathname.endsWith("/units") ||
+    url.pathname.endsWith("/books")
+  ) {
+    const units: ReviewWorkspaceUnit[] = [
       {
         id: podcast ? "episode:81" : "epub:book:0",
+        material_status: "canonical",
         source_id: podcast ? "feed:1" : "book:1",
         source_title: podcast ? "Book podcast" : title,
         title: podcast ? "Episode one" : "Chapter one",
@@ -60,6 +90,9 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
         preview: "A curious fox jumped.",
       },
     ];
+    items = url.pathname.endsWith("/books")
+      ? [reviewBookFixture(units)]
+      : units;
   } else if (url.pathname.endsWith("/entries")) {
     items = [
       {

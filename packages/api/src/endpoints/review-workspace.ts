@@ -9,6 +9,7 @@ export type ReviewWorkspaceContribution =
 export type ReviewWorkspaceSource =
   components["schemas"]["ReviewWorkspaceSource"];
 export type ReviewWorkspaceUnit = components["schemas"]["ReviewWorkspaceUnit"];
+export type ReviewWorkspaceBook = components["schemas"]["ReviewWorkspaceBook"];
 export type ReviewCategory = "reading" | "podcast";
 export interface ReviewWorkspaceScope {
   category: ReviewCategory;
@@ -20,6 +21,7 @@ export interface ReviewWorkspaceScope {
 }
 export interface ReviewWorkspaceRows {
   sources: ReviewWorkspaceSource;
+  books: ReviewWorkspaceBook;
   units: ReviewWorkspaceUnit;
   entries: ReviewWorkspaceEntry;
   tasks: ReviewWorkspaceTask;

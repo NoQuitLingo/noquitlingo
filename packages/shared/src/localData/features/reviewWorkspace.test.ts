@@ -3,7 +3,10 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { createCacheScope } from "../../clientCache/identity";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
 import { LocalDataRuntime } from "../runtime";
-import { reviewWorkspaceResource } from "./reviewWorkspace";
+import {
+  projectReviewWorkspacePage,
+  reviewWorkspaceResource,
+} from "./reviewWorkspace";
 import { projectedRecord } from "../records";
 import { localInputDigest } from "../identity";
 import { readLearningTaskStates } from "./learning";
@@ -25,6 +28,25 @@ const source = (id: string) => ({
   unit_count: 1,
   entry_count: 2,
   eligible_task_count: 1,
+});
+const book = (id: string, size = 1) => ({
+  ...source(id),
+  unit_count: size,
+  entry_count: size * 2,
+  eligible_task_count: size,
+  units: Array.from({ length: size }, (_, index) => ({
+    id: `${id}:chapter:${index}`,
+    source_id: id,
+    source_title: id,
+    title: `Chapter ${index}`,
+    source_type: "epub",
+    unit_index: index,
+    cover_url: null,
+    revision: "v1",
+    entry_count: 2,
+    eligible_task_count: 1,
+    preview: "Saved context.",
+  })),
 });
 const page = (ids: string[], cursor: string | null, version = "first") => ({
   items: ids.map(source),
@@ -58,6 +80,129 @@ async function fixture() {
     );
   return { runtime, context, request, resource };
 }
+
+it("pages complete books and reconciles nested and off-page chapter counts", async () => {
+  const f = await fixture();
+  const books = [book("book:1", 105), book("book:2")];
+  const tasks = [
+    { source_id: "book:1", unit_id: "book:1:chapter:104" },
+    { source_id: "book:2", unit_id: "book:2:chapter:0" },
+  ].map((owner, index) => ({
+    ...owner,
+    key: `reading_target:${targetId(index + 12)}`,
+    kind: "reading_target",
+    item_id: targetId(index + 12),
+    eligible: true,
+    cycle: 0,
+  }));
+  await f.context.commit({
+    origin: "local",
+    upserts: tasks.map((task) =>
+      projectedRecord(
+        "review-items",
+        `reading-target:${localInputDigest(task.item_id)}`,
+        {
+          snapshot: { domain: "reading-target", target: task.item_id },
+          completed: true,
+          head: "pending",
+          data: { cycle: 0 },
+        },
+      ),
+    ),
+  });
+  const request = vi.fn(async (path: string) => {
+    const params = new URL(path, "https://review.test").searchParams;
+    const next = params.has("cursor");
+    const current = books[next ? 1 : 0];
+    return Response.json({
+      ...page([], next ? null : "next-book"),
+      items: [
+        {
+          ...current,
+          units: current.units.map((unit) => ({
+            ...unit,
+            private_token: "not-retainable",
+          })),
+        },
+      ],
+      total_count: 2,
+      entry_count: 212,
+      eligible_task_count: 106,
+      contributions: tasks.map((task) => ({
+        key: task.key,
+        counted: true,
+        task,
+      })),
+    });
+  });
+  const resource = (size: number) =>
+    reviewWorkspaceResource(
+      request,
+      "books",
+      { category: "reading", query: "needle" },
+      size,
+      1,
+    );
+  await resource(1).synchronize(f.context);
+  const first = (await resource(1).read(f.context)).data!;
+  expect(first).toMatchObject({
+    hasMore: true,
+    total_count: 2,
+    entry_count: 212,
+    eligible_task_count: 104,
+    eligibleCountReady: true,
+    retained: true,
+  });
+  expect(first.items).toHaveLength(1);
+  expect(first.items[0].units).toHaveLength(105);
+  expect(first.items[0].eligible_task_count).toBe(104);
+  expect(first.items[0].units[103].eligible_task_count).toBe(1);
+  expect(first.items[0].units[104].eligible_task_count).toBe(0);
+  expect(first.items[0].units[0]).not.toHaveProperty("private_token");
+
+  await resource(2).synchronize(f.context);
+  const restored = (await resource(2).read(f.context)).data!;
+  expect(restored.items.map((row) => row.id)).toEqual(["book:1", "book:2"]);
+  expect(restored.items[0].units).toHaveLength(105);
+  expect(restored.items[1].units[0].eligible_task_count).toBe(0);
+  expect(restored.items[1].eligible_task_count).toBe(0);
+  expect(restored.eligible_task_count).toBe(104);
+  expect(restored.hasMore).toBe(false);
+  expect(
+    request.mock.calls.map(([path]) => {
+      const url = new URL(path, "https://review.test");
+      return [
+        url.pathname,
+        url.searchParams.get("query"),
+        url.searchParams.get("limit"),
+        url.searchParams.get("cursor"),
+      ];
+    }),
+  ).toEqual([
+    ["/api/review-workspace/books", "needle", "1", null],
+    ["/api/review-workspace/books", "needle", "1", "next-book"],
+  ]);
+});
+
+it.each(["incomplete", "foreign", "duplicate"])(
+  "rejects a %s bundled chapter list",
+  (failure) => {
+    const current = book("book:1");
+    if (failure === "incomplete") current.units = [];
+    if (failure === "foreign") current.units[0].source_id = "another-book";
+    if (failure === "duplicate") {
+      current.units.push(current.units[0]);
+      current.unit_count = 2;
+    }
+    expect(() =>
+      projectReviewWorkspacePage("books", {
+        ...page([], null),
+        total_count: 1,
+        items: [current],
+      }),
+    ).toThrow("invalid-data");
+  },
+);
 
 it("extends saved windows, retains full counts and restarts changed membership", async () => {
   const f = await fixture();

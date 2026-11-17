@@ -585,7 +585,12 @@ function ScopedReviewHubScreen() {
     scope: string;
   } | null>(null);
   const rowIds = useRef<string[]>([]);
-  const stickyHeaderResets = useRef(new Map<string, number>());
+  const expandedBookPositions = useRef(
+    new Map<string, { offset: number; scope: string }>(),
+  );
+  const [stickyHeaderResets, setStickyHeaderResets] = useState(
+    () => new Map<string, number>(),
+  );
   // A compact list may clamp at its end. Keep the requested content anchor
   // across toggles until an actual drag establishes a new reading position.
   const retainedDensityAnchor = useRef<typeof densityAnchor.current>(null);
@@ -703,13 +708,21 @@ function ScopedReviewHubScreen() {
   );
   const prepareUnits =
     !preview || (previewSource !== null && preparedSource === previewSource);
-  const units = useReviewBrowseReadModel({
+  const browse = useReviewBrowseReadModel({
     cache,
-    view: "units",
+    view: value.category === "reading" ? "books" : "units",
     scope: unitScope,
     enabled: prepareUnits,
     active: focused && prepareUnits,
   });
+  // Reading acquisition/window sizes count whole books. Flatten only for the
+  // existing virtualized chapter cells, anchors and local book disclosure.
+  const unitItems = useMemo(
+    () =>
+      browse.data.items.flatMap((row) => ("units" in row ? row.units : [row])),
+    [browse.data.items],
+  );
+  const units = { ...browse, data: { ...browse.data, items: unitItems } };
   const reviewCountPending =
     units.data.eligibleTaskCount === undefined &&
     !units.data.error &&
@@ -729,7 +742,10 @@ function ScopedReviewHubScreen() {
     unfilteredUnits.current = {
       category: unitScope.category,
       query: unitScope.query,
-      items: units.data.items.slice(0, 24),
+      // Bound parent rows before flattening so a seeded book keeps its whole list.
+      items: browse.data.items
+        .slice(0, 24)
+        .flatMap((row) => ("units" in row ? row.units : [row])),
     };
   }
   const seed = unfilteredUnits.current;
@@ -866,24 +882,47 @@ function ScopedReviewHubScreen() {
   const onBookExpand = useCallback(
     (id: string) => {
       const collapsing = browseState.current.expanded.includes(id);
+      if (!collapsing) {
+        expandedBookPositions.current.set(id, {
+          offset: offset.current,
+          scope: checkpoint.identity,
+        });
+        onExpand(id);
+        return;
+      }
+      const openedAt = expandedBookPositions.current.get(id);
+      expandedBookPositions.current.delete(id);
+      // Viewability can omit a partly clipped header. A local roundtrip must
+      // still leave its offset and mounted cover alone if the user hasn't moved.
+      const unchangedPosition =
+        openedAt?.scope === checkpoint.identity &&
+        Math.abs(offset.current - openedAt.offset) < 1;
       const index = rowIds.current.indexOf(id);
       const firstVisible = rowIds.current.indexOf(anchor.current ?? "");
-      if (collapsing && index >= 0 && firstVisible > index) {
-        // Only a scrolled sticky wrapper needs its native translation reset.
-        // Ordinary toggles retain the mounted cover instead of flashing it.
-        stickyHeaderResets.current.set(
-          id,
-          (stickyHeaderResets.current.get(id) ?? 0) + 1,
-        );
+      if (
+        !unchangedPosition &&
+        offset.current > 0 &&
+        index >= 0 &&
+        firstVisible > index
+      ) {
+        // Resolve the measured offset with the CURRENT cell key. Mutating a
+        // ref-backed key first makes FlatList fall back to estimated geometry.
+        anchor.current = id;
+        list.current?.scrollToIndex({
+          index,
+          viewPosition: 0,
+          animated: false,
+        });
+        // Reset only the scrolled Fabric sticky wrapper after positioning it.
+        setStickyHeaderResets((previous) => {
+          const next = new Map(previous);
+          next.set(id, (previous.get(id) ?? 0) + 1);
+          return next;
+        });
       }
       onExpand(id);
-      if (!collapsing || index < 0) return;
-      // Resolve the header's measured offset before removing its chapters.
-      // Otherwise a deep scroll offset can land in a completely different book.
-      anchor.current = id;
-      list.current?.scrollToIndex({ index, viewPosition: 0, animated: false });
     },
-    [onExpand],
+    [checkpoint.identity, onExpand],
   );
   const onSource = useCallback(
     (source: string) =>
@@ -1219,7 +1258,7 @@ function ScopedReviewHubScreen() {
             onMomentumScrollEnd={saveBrowse}
             keyExtractor={(item) =>
               item.kind === "book"
-                ? `${item.id}:${stickyHeaderResets.current.get(item.id) ?? 0}`
+                ? `${item.id}:${stickyHeaderResets.get(item.id) ?? 0}`
                 : item.id
             }
             renderItem={({ item }) => (

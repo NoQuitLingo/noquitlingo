@@ -97,6 +97,11 @@ class ReviewWorkspaceUnit(BaseModel):
     episode_id: int | None = None
 
 
+class ReviewWorkspaceBook(ReviewWorkspaceSource):
+    # Complete matching chapter-list rows, not reader bodies or task agendas.
+    units: list[ReviewWorkspaceUnit]
+
+
 class ReviewWorkspaceContribution(BaseModel):
     key: str
     counted: bool

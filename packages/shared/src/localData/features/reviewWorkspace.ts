@@ -110,6 +110,32 @@ function task(value: unknown): ReviewWorkspaceTask {
         : oneOf(row.queue_kind, ["new", "due"] as const),
   };
 }
+function unit(value: unknown): ReviewWorkspaceRows["units"] {
+  const row = object(value);
+  if (
+    typeof row.unit_index !== "number" ||
+    !Number.isSafeInteger(row.unit_index)
+  )
+    return invalid();
+  return {
+    id: text(row.id),
+    material_status: oneOf(
+      row.material_status === undefined ? "canonical" : row.material_status,
+      ["canonical", "unresolved"],
+    ),
+    title: text(row.title),
+    cover_url: cacheSafeResourceUrl(row.cover_url),
+    entry_count: count(row.entry_count),
+    eligible_task_count: count(row.eligible_task_count),
+    source_id: text(row.source_id),
+    source_title: text(row.source_title),
+    source_type: text(row.source_type),
+    unit_index: row.unit_index,
+    revision: optionalText(row.revision),
+    preview: text(row.preview),
+    episode_id: row.episode_id == null ? null : count(row.episode_id),
+  };
+}
 export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
   view: V,
   input: unknown,
@@ -119,6 +145,7 @@ export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
   const items = (page.items as unknown[]).map((value) => {
     const row = object(value);
     if (view === "tasks") return task(row);
+    if (view === "units") return unit(row);
     const base = {
       id: text(row.id),
       material_status: oneOf(
@@ -148,31 +175,30 @@ export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
       entry_count: count(row.entry_count),
       eligible_task_count: count(row.eligible_task_count),
     };
-    if (view === "sources")
-      return {
-        ...summary,
-        index_initial: oneOf(row.index_initial, [
-          ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-          "#",
-        ]),
-        sort_key: text(row.sort_key),
-        unit_count: count(row.unit_count),
-      };
+    const source = {
+      ...summary,
+      index_initial: oneOf(row.index_initial, [
+        ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "#",
+      ]),
+      sort_key: text(row.sort_key),
+      unit_count: count(row.unit_count),
+    };
+    if (view === "sources") return source;
     if (
-      typeof row.unit_index !== "number" ||
-      !Number.isSafeInteger(row.unit_index)
+      !Array.isArray(row.units) ||
+      row.units.length === 0 ||
+      row.units.length !== source.unit_count
     )
       invalid();
-    return {
-      ...summary,
-      source_id: text(row.source_id),
-      source_title: text(row.source_title),
-      source_type: text(row.source_type),
-      unit_index: row.unit_index,
-      revision: optionalText(row.revision),
-      preview: text(row.preview),
-      episode_id: row.episode_id == null ? null : count(row.episode_id),
-    };
+    // The page limit counts books. A complete bundled book can have >100 units.
+    const units = (row.units as unknown[]).map(unit);
+    if (
+      units.some((item) => item.source_id !== source.id) ||
+      new Set(units.map((item) => item.id)).size !== units.length
+    )
+      invalid();
+    return { ...source, units };
   }) as ReviewWorkspaceRows[V][];
   if (
     page.contributions !== undefined &&
@@ -226,7 +252,11 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
   view: V,
   scope: ReviewWorkspaceScope,
   windowSize: number,
-  pageSize = view === "sources" ? 8 : view === "units" ? 6 : 40,
+  pageSize = view === "sources"
+    ? 8
+    : view === "units" || view === "books"
+      ? 6
+      : 40,
 ): LocalResource<ReviewWorkspaceWindow<ReviewWorkspaceRows[V]>> {
   const identity = reviewWorkspacePath(view, scope, null, pageSize);
   const id = `learning:workspace:v3:${localInputDigest(identity)}`;
@@ -359,6 +389,18 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
         )),
       ]);
       const blocked = tasks.filter((task) => local.has(task.key));
+      const blockedSources = new Map<string, number>();
+      const blockedUnits = new Map<string, number>();
+      for (const task of blocked) {
+        blockedSources.set(
+          task.source_id,
+          (blockedSources.get(task.source_id) ?? 0) + 1,
+        );
+        blockedUnits.set(
+          task.unit_id,
+          (blockedUnits.get(task.unit_id) ?? 0) + 1,
+        );
+      }
       const candidates = await reviewCountCandidates(context, scope.category);
       const eligibleCountReady = candidates.every((key) => proofs.has(key));
       items = items.map((row, index) => {
@@ -372,16 +414,31 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
         }
         const summary = row as
           ReviewWorkspaceRows["sources"] | ReviewWorkspaceRows["units"];
-        const suppressed = blocked.filter(
-          (task) =>
-            (view === "sources" ? task.source_id : task.unit_id) === summary.id,
-        ).length;
+        const suppressed =
+          (view === "sources" || view === "books"
+            ? blockedSources
+            : blockedUnits
+          ).get(summary.id) ?? 0;
         return {
           ...summary,
           eligible_task_count: Math.max(
             0,
             summary.eligible_task_count - suppressed,
           ),
+          ...(view === "books"
+            ? {
+                units: (row as ReviewWorkspaceRows["books"]).units.map(
+                  (unit) => ({
+                    ...unit,
+                    eligible_task_count: Math.max(
+                      0,
+                      unit.eligible_task_count -
+                        (blockedUnits.get(unit.id) ?? 0),
+                    ),
+                  }),
+                ),
+              }
+            : {}),
         } as ReviewWorkspaceRows[V];
       });
       const hasMore =
