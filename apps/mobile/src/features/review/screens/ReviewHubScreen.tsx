@@ -101,6 +101,7 @@ export function ReviewHubFeedbackNotice({
 const BookHeader = memo(function BookHeader({
   unit,
   source,
+  entryCount,
   expanded,
   onExpand,
 }: {
@@ -108,10 +109,11 @@ const BookHeader = memo(function BookHeader({
   source?: Partial<
     Pick<ReviewWorkspaceSource, "material_status" | "cover_url">
   >;
+  entryCount: number;
   expanded: boolean;
   onExpand: (id: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const unresolved =
     source?.material_status === "unresolved" ||
@@ -127,6 +129,9 @@ const BookHeader = memo(function BookHeader({
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ expanded }}
+      accessibilityValue={{
+        text: t("learning:reviewWorkspace.entries", { count: entryCount }),
+      }}
       onPress={() => onExpand(reviewBookRowId(unit.source_id))}
       style={{
         flexDirection: "row",
@@ -168,6 +173,38 @@ const BookHeader = memo(function BookHeader({
         ) : (
           <BookOpen size={22} color={colors.text.muted} />
         )}
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            bottom: 2,
+            end: 2,
+            minWidth: 18,
+            minHeight: 18,
+            maxWidth: 52,
+            paddingHorizontal: 4,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 5,
+            backgroundColor: colors.action.primaryBg,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              color: colors.action.primaryFg,
+              fontSize: 11,
+              lineHeight: 14,
+              fontWeight: "600",
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {formatter.formatNumber(entryCount, {
+              notation: "compact",
+              maximumFractionDigits: 1,
+            })}
+          </Text>
+        </View>
       </View>
       <Text
         numberOfLines={4}
@@ -534,7 +571,6 @@ function ScopedReviewHubScreen() {
     const timer = setTimeout(() => setPreparedSource(previewSource), 120);
     return () => clearTimeout(timer);
   }, [preview, previewSource]);
-  const [refreshingScope, setRefreshingScope] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
   useEffect(() => {
@@ -1015,8 +1051,6 @@ function ScopedReviewHubScreen() {
       if (current()) setBusy(false);
     }
   };
-  const pullRefreshing = refreshingScope === checkpoint.identity;
-  const showBackgroundLoading = !preview && !pullRefreshing;
   return (
     <MobileTabScreen testID="review-workspace">
       <View
@@ -1272,6 +1306,7 @@ function ScopedReviewHubScreen() {
                 {item.kind === "book" ? (
                   <BookHeader
                     unit={item.unit}
+                    entryCount={item.entryCount}
                     source={
                       sources.data.items.find(
                         (source) => source.id === item.unit.source_id,
@@ -1332,22 +1367,8 @@ function ScopedReviewHubScreen() {
                 <ReviewPodcastUploadStatus />
               ) : null
             }
-            refreshing={!preview && pullRefreshing}
-            onRefresh={() => {
-              if (preview || refreshingScope === checkpoint.identity) return;
-              const identity = checkpoint.identity;
-              setRefreshingScope(identity);
-              void units.actions
-                .refresh()
-                .catch(() => undefined)
-                .finally(() => {
-                  setRefreshingScope((current) =>
-                    current === identity ? null : current,
-                  );
-                });
-            }}
             ListEmptyComponent={
-              !showBackgroundLoading ||
+              preview ||
               (units.data.isLoading && hasPresentedUnits.current) ? null : units
                   .data.isLoading ? (
                 <ReviewHubLoadingState />
@@ -1368,8 +1389,7 @@ function ScopedReviewHubScreen() {
               )
             }
             ListFooterComponent={
-              !showBackgroundLoading ||
-              units.data.isLoading ? null : paginationScope ===
+              preview || units.data.isLoading ? null : paginationScope ===
                   checkpoint.identity &&
                 units.data.isRefreshing &&
                 visibleUnits.length > 0 ? (

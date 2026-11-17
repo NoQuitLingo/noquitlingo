@@ -3,7 +3,13 @@ import type { ReviewWorkspaceUnit } from "@lumoralingo/api";
 export const reviewBookRowId = (sourceId: string) => `book:${sourceId}`;
 
 export type ReviewBrowseRow =
-  | { kind: "book"; id: string; unit: ReviewWorkspaceUnit; expanded: boolean }
+  | {
+      kind: "book";
+      id: string;
+      unit: ReviewWorkspaceUnit;
+      entryCount: number;
+      expanded: boolean;
+    }
   | {
       kind: "unit";
       id: string;
@@ -37,7 +43,13 @@ export function reviewBrowseRows(
   const rows: ReviewBrowseRow[] = [];
   for (const [sourceId, chapters] of books) {
     const id = reviewBookRowId(sourceId);
-    rows.push({ kind: "book", id, unit: chapters[0], expanded: open.has(id) });
+    rows.push({
+      kind: "book",
+      id,
+      unit: chapters[0],
+      entryCount: chapters.reduce((sum, unit) => sum + unit.entry_count, 0),
+      expanded: open.has(id),
+    });
     if (!open.has(id)) continue;
     chapters.forEach((unit, index) => {
       rows.push({

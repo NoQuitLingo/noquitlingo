@@ -25,12 +25,14 @@ describe("Review book rows", () => {
       chapter("source-a", index),
     );
     const units = [...chapters, chapter("source-b", 0)];
-    expect(reviewBrowseRows(units, "reading", []).map((row) => row.id)).toEqual(
-      ["book:source-a", "book:source-b"],
-    );
+    expect(reviewBrowseRows(units, "reading", [])).toMatchObject([
+      { id: "book:source-a", entryCount: 260 },
+      { id: "book:source-b", entryCount: 13 },
+    ]);
 
     const open = reviewBrowseRows(units, "reading", ["book:source-a"]);
     expect(open).toHaveLength(22);
+    expect(open[0]).toMatchObject({ id: "book:source-a", entryCount: 260 });
     expect(open[1]).toMatchObject({ kind: "unit", id: "source-a:0" });
     expect(open[20]).toMatchObject({
       kind: "unit",
@@ -39,13 +41,14 @@ describe("Review book rows", () => {
     });
     expect(open[21]).toMatchObject({ kind: "book", id: "book:source-b" });
 
-    // Another page can continue the same book without a second book header.
+    // Additional matching chapters update the existing book total.
     const next = reviewBrowseRows(
       [...units, chapter("source-a", 20)],
       "reading",
       ["book:source-a"],
     );
     expect(next.filter((row) => row.kind === "book")).toHaveLength(2);
+    expect(next[0]).toMatchObject({ id: "book:source-a", entryCount: 273 });
     expect(next[20]).toMatchObject({ id: "source-a:19", lastInBook: false });
     expect(next[21]).toMatchObject({ id: "source-a:20", lastInBook: true });
   });

@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
 import {
   authService,
   type ReviewWorkspaceBook,
@@ -226,26 +228,32 @@ it("passes the current deployment thumbnail to the scoped image owner without em
   expect(source.headers).toBeUndefined();
 });
 
-it("limits long book titles to four lines while keeping the full accessible name", async () => {
+it("keeps long titles and large item counts compact with full accessible details", async () => {
   const title =
     "Magic Tree House Fact Tracker: Dinosaurs — A Nonfiction Companion to Dinosaurs Before Dark by Mary Pope Osborne and Will Osborne";
   mockHub.request.mockImplementation(async (path: string) => {
     const body = reviewWorkspaceFixture(path);
     if (new URL(path, mockHub.host).pathname.endsWith("/books")) {
       const first = (body.items[0] as ReviewWorkspaceBook).units[0];
-      body.items = [reviewBookFixture([{ ...first, source_title: title }])];
+      body.items = [
+        reviewBookFixture([
+          { ...first, source_title: title, entry_count: 1234 },
+        ]),
+      ];
     }
     return Response.json(body);
   });
   render(tree());
-  await screen.findByRole("button", { name: title });
+  const book = await screen.findByRole("button", { name: title });
+  expect(within(book).getByText("1.2K")).toBeTruthy();
+  expect(book.props.accessibilityValue.text).toBe("1234 items");
   expect(screen.getByText(title).props).toMatchObject({
     numberOfLines: 4,
     ellipsizeMode: "tail",
   });
 });
 
-it("retains the chapter and its cover during blur and a failed refresh", async () => {
+it("retains the chapter and cover through blur, background refresh failure and retry", async () => {
   const view = render(tree());
   fireEvent.press(await screen.findByRole("button", { name: "Book one" }));
   await screen.findByText("Chapter one");
@@ -256,14 +264,33 @@ it("retains the chapter and its cover during blur and a failed refresh", async (
   view.rerender(tree());
   expect(images()[0]).toBe(cover);
   mockHub.request.mockRejectedValue(new Error("private network error"));
-  fireEvent(screen.getByText("Chapter one"), "refresh");
+  await act(async () => {
+    await local.runtime
+      .synchronize(
+        reviewWorkspaceResource(
+          undefined,
+          "books",
+          { category: "reading" },
+          6,
+          6,
+        ),
+        true,
+      )
+      .catch(() => undefined);
+  });
   await screen.findByText("Try again");
   expect(images()[0]).toBe(cover);
   expect(screen.getByText("Chapter one")).toBeTruthy();
   expect(screen.queryByText("private network error")).toBeNull();
+  mockHub.request.mockImplementation(async (path: string) =>
+    reviewWorkspaceReply(path),
+  );
+  fireEvent.press(screen.getByText("Try again"));
+  await waitFor(() => expect(screen.queryByText("Try again")).toBeNull());
+  expect(images()[0]).toBe(cover);
 });
 
-it("collapses chapters under one cover and keeps counts on each chapter disclosure", async () => {
+it("totals matching chapter items on the cover and keeps chapter disclosure counts", async () => {
   mockHub.request.mockImplementation(async (path: string) => {
     const body = reviewWorkspaceFixture(path);
     if (new URL(path, mockHub.host).pathname.endsWith("/books")) {
@@ -293,12 +320,15 @@ it("collapses chapters under one cover and keeps counts on each chapter disclosu
     list().props.onScroll({ nativeEvent: { contentOffset: { y: 40 } } }),
   );
   expect(book.props.accessibilityState.expanded).toBe(false);
+  expect(book.props.accessibilityValue.text).toBe("15 items");
+  expect(within(book).getByText("15")).toBeTruthy();
   expect(screen.queryByText("Chapter one")).toBeNull();
   expect(images()).toHaveLength(1);
   const cover = images()[0];
 
   fireEvent.press(book);
   await screen.findByText("Chapter two");
+  expect(within(book).getByText("15")).toBeTruthy();
   expect(screen.getAllByText("Book one")).toHaveLength(1);
   expect(images()).toHaveLength(1);
   expect(images()[0] === cover).toBe(true);
@@ -372,6 +402,8 @@ it("pins only book headers and brings a folded book back into view without closi
   render(tree());
   const list = () => screen.UNSAFE_getByType(FlatList);
   expect(list().props.removeClippedSubviews).toBe(false);
+  expect(list().props.onRefresh).toBeUndefined();
+  expect(list().props.refreshControl).toBeUndefined();
   const first = await screen.findByRole("button", { name: "Book one" });
   const second = screen.getByRole("button", { name: "Book two" });
   expect(list().props.stickyHeaderIndices).toEqual([0, 1, 2]);
@@ -420,6 +452,8 @@ it("pins only book headers and brings a folded book back into view without closi
   fireEvent.press(screen.getByText("Podcasts"));
   await screen.findByText("Episode one");
   expect(list().props.stickyHeaderIndices).toEqual([]);
+  expect(list().props.onRefresh).toBeUndefined();
+  expect(list().props.refreshControl).toBeUndefined();
 });
 
 it("retires an old account's pending catalog before showing the next account cover", async () => {
