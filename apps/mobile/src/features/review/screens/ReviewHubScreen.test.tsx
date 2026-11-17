@@ -261,18 +261,23 @@ describe("native Review workspace", () => {
       expect(reviewButton().props.style.opacity).toBe(1);
       expect(reviewButton().props.accessibilityState).toMatchObject({
         disabled: true,
-        busy: true,
+        busy: false,
       });
+      expect(screen.getByText("Review").props.style.opacity).toBe(1);
+      fireEvent.press(reviewButton());
+      expect(
+        mocks.request.mock.calls.some(([path]) =>
+          String(path).includes("/tasks?"),
+        ),
+      ).toBe(false);
     } finally {
       await act(async () => finishPreview());
     }
-    await waitFor(() =>
-      expect(reviewButton().props.accessibilityState).toMatchObject({
-        disabled: true,
-        busy: false,
-      }),
-    );
-    expect(reviewButton().props.style.opacity).toBe(0.4);
+    await waitFor(() => expect(reviewButton().props.style.opacity).toBe(0.4));
+    expect(reviewButton().props.accessibilityState).toMatchObject({
+      disabled: true,
+      busy: false,
+    });
     fireEvent.press(reviewButton());
     expect(mocks.push).not.toHaveBeenCalled();
     fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
@@ -280,6 +285,7 @@ describe("native Review workspace", () => {
     await waitFor(() => expect(reviewButton().props.disabled).toBe(false));
     expect(reviewButton().props.style.opacity).toBe(1);
     fireEvent.press(reviewButton());
+    expect(reviewButton().props.accessibilityState.busy).toBe(true);
     await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
     expect(
       mocks.request.mock.calls.some(([path]) =>

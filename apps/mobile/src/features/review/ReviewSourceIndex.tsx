@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { focusManager } from "@tanstack/react-query";
-import { X } from "lucide-react-native";
+import { Library, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { type ReviewWorkspaceSource } from "@lumoralingo/api";
 import { useReviewBrowseReadModel } from "@lumoralingo/shared";
@@ -36,6 +36,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   directory,
   selected,
   chooser,
+  onOpenChooser,
   onCloseChooser,
   onChoose,
   onPreview,
@@ -46,6 +47,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   directory: ReviewWorkspaceSource[];
   selected?: string;
   chooser: boolean;
+  onOpenChooser: () => void;
   onCloseChooser: () => void;
   onChoose: (
     id?: string,
@@ -519,12 +521,6 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   return (
     <>
       <View
-        ref={rail}
-        collapsable={false}
-        onLayout={() => {
-          if (!chooser) measureRail(rail.current);
-        }}
-        {...pan.panHandlers}
         style={{
           position: "absolute",
           left: 0,
@@ -532,27 +528,62 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           bottom: getFloatingTabBarInset(insets.bottom) + 12,
           width: 36,
           zIndex: 20,
-          justifyContent: "space-around",
-          alignItems: "center",
-          paddingVertical: 2,
+          gap: 6,
         }}
-        accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
       >
-        {alphabet.map((letter) => (
-          <Text
-            key={letter}
-            style={{
-              fontSize: 10,
-              fontWeight: preview === letter ? "800" : "500",
-              color: initials[letter]
-                ? colors.text.secondary
-                : colors.text.muted,
-              opacity: initials[letter] ? 1 : 0.3,
-            }}
-          >
-            {letter}
-          </Text>
-        ))}
+        <Pressable
+          accessible
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
+          accessibilityState={{
+            expanded: chooser,
+            selected: Boolean(selected),
+          }}
+          onPress={onOpenChooser}
+          style={{
+            height: 32,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Library
+            size={16}
+            color={selected ? colors.action.primaryBg : colors.text.secondary}
+          />
+        </Pressable>
+        {/* Keep the icon outside the letter scrub responder and its bounds. */}
+        <View
+          ref={rail}
+          collapsable={false}
+          onLayout={() => {
+            if (!chooser) measureRail(rail.current);
+          }}
+          {...pan.panHandlers}
+          style={{
+            flex: 1,
+            justifyContent: "space-around",
+            alignItems: "center",
+            paddingVertical: 2,
+          }}
+          accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
+        >
+          {alphabet.map((letter) => (
+            <Text
+              key={letter}
+              style={{
+                fontSize: 10,
+                fontWeight: preview === letter ? "800" : "500",
+                color: initials[letter]
+                  ? colors.text.secondary
+                  : colors.text.muted,
+                opacity: initials[letter] ? 1 : 0.3,
+              }}
+            >
+              {letter}
+            </Text>
+          ))}
+        </View>
       </View>
       {preview && !chooser ? (
         <View

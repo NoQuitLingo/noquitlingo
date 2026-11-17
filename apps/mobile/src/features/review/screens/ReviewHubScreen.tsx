@@ -43,7 +43,6 @@ import {
   BookOpen,
   Headphones,
   Search,
-  Library,
   LayoutList,
   List,
   ChevronDown,
@@ -411,6 +410,10 @@ function ScopedReviewHubScreen() {
   const [expanded, setExpanded] = useState<string[]>([]);
   const browseState = useRef({ value, expanded });
   browseState.current = { value, expanded };
+  const openChooser = useCallback(() => {
+    dismissSearch();
+    setChooser(true);
+  }, [dismissSearch]);
   const closeChooser = useCallback(() => setChooser(false), []);
   const list = useRef<FlatList<ReviewWorkspaceUnit>>(null);
   const viewport = useRef<View>(null);
@@ -575,15 +578,14 @@ function ScopedReviewHubScreen() {
     units.data.eligibleTaskCount === undefined &&
     !units.data.error &&
     units.data.availability !== "restricted";
-  // Preview queries may temporarily have no count. Retain the last confirmed
-  // appearance, but never use this visual snapshot to authorize a Review action.
+  // Keep the last confirmed appearance through previews and pending counts.
+  // This visual snapshot never authorizes a Review action or starts its spinner.
   const reviewAvailable = useRef(true);
   if (!preview && !reviewCountPending) {
     reviewAvailable.current = Boolean(units.data.eligibleTaskCount);
   }
   const reviewDisabled =
     busy || preview || query !== value.query || !units.data.eligibleTaskCount;
-  const reviewLoading = busy || (!preview && reviewCountPending);
   if (units.data.value !== undefined) hasPresentedUnits.current = true;
   if (!unitScope.source_id && units.data.value !== undefined) {
     // A bounded, already-admitted category head can seed its own book filter.
@@ -957,7 +959,7 @@ function ScopedReviewHubScreen() {
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={t("learning:reviewWorkspace.review")}
-          accessibilityState={{ disabled: reviewDisabled, busy: reviewLoading }}
+          accessibilityState={{ disabled: reviewDisabled, busy }}
           disabled={reviewDisabled}
           onPress={() => void review()}
           style={{
@@ -975,12 +977,12 @@ function ScopedReviewHubScreen() {
               fontSize: 12,
               fontWeight: "600",
               color: colors.text.inverse,
-              opacity: reviewLoading ? 0 : 1,
+              opacity: busy ? 0 : 1,
             }}
           >
             {t("learning:reviewWorkspace.review")}
           </Text>
-          {reviewLoading ? (
+          {busy ? (
             <ActivityIndicator
               color={colors.text.inverse}
               size="small"
@@ -989,38 +991,6 @@ function ScopedReviewHubScreen() {
           ) : null}
         </Pressable>
       </View>
-      {!singleSource ? (
-        <Pressable
-          accessible
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
-          accessibilityState={{
-            expanded: chooser,
-            selected: Boolean(value.source),
-          }}
-          onPress={() => {
-            dismissSearch();
-            setChooser(true);
-          }}
-          style={{
-            alignSelf: "flex-start",
-            marginLeft: 8,
-            marginBottom: 10,
-            width: 32,
-            height: 32,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Library
-            size={16}
-            color={
-              value.source ? colors.action.primaryBg : colors.text.secondary
-            }
-          />
-        </Pressable>
-      ) : null}
       <View style={{ flex: 1 }} onTouchStart={dismissSearch}>
         <Animated.View
           ref={viewport}
@@ -1182,6 +1152,7 @@ function ScopedReviewHubScreen() {
             directory={sources.data.items}
             selected={value.source}
             chooser={chooser}
+            onOpenChooser={openChooser}
             onCloseChooser={closeChooser}
             onChoose={choose}
             onPreview={setSourcePreview}
