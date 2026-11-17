@@ -27,6 +27,8 @@ import {
 } from "react-native";
 import {
   Volume2,
+  Download,
+  RefreshCw,
   Bookmark,
   FileText,
   Image as ImageIcon,
@@ -81,6 +83,11 @@ import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
 import { useLookupPronunciation } from "../hooks/useLookupPronunciation";
+import {
+  isNanoPreparing,
+  nanoPreparationMessage,
+  type NanoPreparationStatus,
+} from "@lumoralingo/shared/speech/nano/preparation";
 
 type ActiveTab = string;
 
@@ -448,6 +455,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   onPronunciationRequested,
   allowPronunciation = true,
   pronunciationText = selectedWord,
+  preparationStatus,
 }: {
   selectedWord: string | null;
   isPlaying: boolean;
@@ -455,8 +463,22 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   onPronunciationRequested?: () => void;
   allowPronunciation?: boolean;
   pronunciationText?: string | null;
+  preparationStatus?: NanoPreparationStatus;
 }) {
-  const { t } = useI18n();
+  const { t, formatMessage } = useI18n();
+  const preparing = preparationStatus
+    ? isNanoPreparing(preparationStatus)
+    : false;
+  const needsPreparation = Boolean(
+    preparationStatus && preparationStatus !== "ready",
+  );
+  const preparationLabel = preparing
+    ? formatMessage(nanoPreparationMessage(preparationStatus!))
+    : t(
+        preparationStatus === "error"
+          ? "settings:lookupPronunciation.preparationRetry"
+          : "settings:lookupPronunciation.preparationStart",
+      );
   const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
@@ -484,12 +506,20 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
         {selectedWord && allowPronunciation && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel={t("dictionary:actions.playPronunciationFor", {
-              term: pronunciationText || selectedWord,
-            })}
-            accessibilityState={{ busy: isPlaying }}
+            accessibilityLabel={
+              needsPreparation
+                ? preparationLabel
+                : t("dictionary:actions.playPronunciationFor", {
+                    term: pronunciationText || selectedWord,
+                  })
+            }
+            accessibilityState={{
+              busy: isPlaying || preparing,
+              disabled: preparing,
+            }}
+            disabled={preparing}
             onPress={() => {
-              onPronunciationRequested?.();
+              if (!needsPreparation) onPronunciationRequested?.();
               onPlayAudio(selectedWord);
             }}
             className="p-2 bg-surface-card rounded-full border border-border"
@@ -498,10 +528,18 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
               dictionaryHeaderStyles.fixedAction,
             ]}
           >
-            <Volume2
-              size={18}
-              color={isPlaying ? colors.text.primary : colors.text.muted}
-            />
+            {preparing ? (
+              <ActivityIndicator size="small" color={colors.text.muted} />
+            ) : preparationStatus === "error" ? (
+              <RefreshCw size={18} color={colors.text.muted} />
+            ) : needsPreparation ? (
+              <Download size={18} color={colors.text.muted} />
+            ) : (
+              <Volume2
+                size={18}
+                color={isPlaying ? colors.text.primary : colors.text.muted}
+              />
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -1811,6 +1849,7 @@ function DictionaryModalContent({
               pronunciationText={selectedWord}
               allowPronunciation={!localOnly}
               isPlaying={pronunciation.isPlaying}
+              preparationStatus={pronunciation.preparationStatus}
               onPlayAudio={() => pronunciation.play()}
               onPronunciationRequested={() =>
                 onLookupInteraction?.({ type: "pronunciation_requested" })

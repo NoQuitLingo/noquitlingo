@@ -9,6 +9,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
+import { NanoPreparationHost } from "./services/NanoPreparationHost";
 import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
 import { FeatureRoute } from "./components/FeatureRoute";
 import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
@@ -635,6 +636,7 @@ function RuntimeScopedApp() {
   );
   const routeContent = (
     <>
+      <NanoPreparationHost />
       <RouteActivityBridge />
       <ProductActivityJourneyBridge />
       <AppRoutes />

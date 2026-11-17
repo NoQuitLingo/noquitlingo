@@ -22,7 +22,6 @@ import {
   within,
 } from "@testing-library/react-native";
 import { vocabularyApi, speechSynthesisApi } from "@lumoralingo/api";
-import * as Speech from "expo-speech";
 
 import {
   DictionaryModal,
@@ -100,9 +99,24 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 
-jest.mock("expo-speech", () => ({
-  speak: jest.fn(),
-  stop: jest.fn().mockResolvedValue(undefined),
+const mockNanoSpeech = {
+  play: jest.fn().mockResolvedValue(undefined),
+  stop: jest.fn(),
+};
+jest.mock("../services/NanoSpeechService", () => ({
+  nativeNanoPreparation: {
+    getStatus: () => "ready",
+    subscribe: () => () => undefined,
+    retry: jest.fn().mockResolvedValue(true),
+  },
+  NanoPlaybackSession: class {
+    play(...args: unknown[]) {
+      return mockNanoSpeech.play(...args);
+    }
+    stop() {
+      return mockNanoSpeech.stop();
+    }
+  },
 }));
 
 jest.mock("@lumoralingo/api", () => ({
@@ -392,7 +406,7 @@ describe("DictionaryModal semantic interactions", () => {
       writable: true,
       value: "active",
     });
-    jest.mocked(Speech.speak).mockClear();
+    mockNanoSpeech.play.mockClear();
     const view = render(
       <DictionaryModal
         {...contextualModalProps}
@@ -404,9 +418,10 @@ describe("DictionaryModal semantic interactions", () => {
       view.getByRole("button", { name: "Play pronunciation for take care" }),
     );
     await waitFor(() =>
-      expect(Speech.speak).toHaveBeenCalledWith(
+      expect(mockNanoSpeech.play).toHaveBeenCalledWith(
         "take care",
-        expect.objectContaining({ language: "en-US" }),
+        "eleanor",
+        expect.any(Function),
       ),
     );
     expect(speechSynthesisApi.synthesize).not.toHaveBeenCalled();

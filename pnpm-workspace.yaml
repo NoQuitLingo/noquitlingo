@@ -44,3 +44,4 @@ patchedDependencies:
   react-native-css-interop@0.2.7: patches/react-native-css-interop@0.2.7.patch
   react-native-reanimated@4.5.1: patches/react-native-reanimated@4.5.1.patch
   react-native-screens@4.26.2: patches/react-native-screens@4.26.2.patch
+  onnxruntime-react-native@1.24.3: patches/onnxruntime-react-native@1.24.3.patch

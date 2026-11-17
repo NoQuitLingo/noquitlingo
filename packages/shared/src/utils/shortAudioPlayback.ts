@@ -1,6 +1,17 @@
 type ShortAudioOwner = { stop: () => void | Promise<void> };
 let active: ShortAudioOwner | null = null;
 
+/** Retire speech/previews before microphone capture or another non-audio action. */
+export async function stopShortAudio(): Promise<void> {
+  const previous = active;
+  active = null;
+  try {
+    await previous?.stop();
+  } catch {
+    /* Cleanup failure must not block microphone capture. */
+  }
+}
+
 /** Short previews and dictionary speech share a slot, independent of long-form playback. */
 export function claimShortAudio(stop: ShortAudioOwner["stop"]) {
   const previous = active;
@@ -8,7 +19,7 @@ export function claimShortAudio(stop: ShortAudioOwner["stop"]) {
   active = owner;
   let stopped: void | Promise<void>;
   try {
-    // Invoke synchronously so browser speech keeps the click's user activation.
+    // Retire the previous owner synchronously before admitting the next preview.
     stopped = previous?.stop();
   } catch {
     stopped = undefined;

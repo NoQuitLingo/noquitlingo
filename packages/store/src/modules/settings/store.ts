@@ -19,6 +19,10 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
 import type { SettingsState } from "./types";
+import {
+  DEFAULT_NANO_VOICE,
+  isNanoVoice,
+} from "@lumoralingo/shared/speech/nano/catalog";
 
 const SETTINGS_PERSIST_VERSION = 1;
 const DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10;
@@ -71,6 +75,7 @@ export const useSettingsStore = create<SettingsState>()(
       autoPronounce: true,
       lookupPronunciationSource: "client",
       lookupPronunciationServerProvider: "default",
+      lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
       markerModePrefetchExplanation: true,
       readingWordWiseEnabled: false,
       readingWordWiseIncludeUnhighlightedCollocations: false,
@@ -119,6 +124,10 @@ export const useSettingsStore = create<SettingsState>()(
       setLookupPronunciationServerProvider: (
         lookupPronunciationServerProvider,
       ) => set({ lookupPronunciationServerProvider }),
+      setLookupPronunciationClientVoice: (lookupPronunciationClientVoice) => {
+        if (isNanoVoice(lookupPronunciationClientVoice))
+          set({ lookupPronunciationClientVoice });
+      },
       setMarkerModePrefetchExplanation: (markerModePrefetchExplanation) =>
         set({ markerModePrefetchExplanation }),
       setReadingWordWiseEnabled: (readingWordWiseEnabled) =>
@@ -189,6 +198,11 @@ export const useSettingsStore = create<SettingsState>()(
             )
               ? supportedPersisted.lookupPronunciationServerProvider
               : "default",
+          lookupPronunciationClientVoice: isNanoVoice(
+            supportedPersisted.lookupPronunciationClientVoice,
+          )
+            ? supportedPersisted.lookupPronunciationClientVoice
+            : DEFAULT_NANO_VOICE,
           theme: normalizeThemePreference(supportedPersisted.theme),
           uiLocalePreference: normalizeUiLocalePreference(
             supportedPersisted.uiLocalePreference,

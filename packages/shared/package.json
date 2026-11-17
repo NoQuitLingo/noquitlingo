@@ -6,6 +6,26 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./speech/nano/use-preparation": {
+      "types": "./src/speech/nano/usePreparation.ts",
+      "default": "./src/speech/nano/usePreparation.ts"
+    },
+    "./speech/nano/preparation": {
+      "types": "./src/speech/nano/preparation.ts",
+      "default": "./src/speech/nano/preparation.ts"
+    },
+    "./speech/nano/integrity": {
+      "types": "./src/speech/nano/integrity.ts",
+      "default": "./src/speech/nano/integrity.ts"
+    },
+    "./speech/nano": {
+      "types": "./src/speech/nano/index.ts",
+      "default": "./src/speech/nano/index.ts"
+    },
+    "./speech/nano/catalog": {
+      "types": "./src/speech/nano/catalog.ts",
+      "default": "./src/speech/nano/catalog.ts"
+    },
     "./telemetry/activity": {
       "types": "./src/telemetry/activity.ts",
       "default": "./src/telemetry/activity.ts"
@@ -118,7 +138,9 @@
     "@posthog/core": "1.64.0",
     "@tanstack/react-query": "^5.105.0",
     "axios": "^1.21.0",
+    "compromise": "14.18.0",
     "css-tree": "3.2.1",
+    "fflate": "0.8.2",
     "parse5": "7.3.0",
     "zustand": "^5.0.16"
   },

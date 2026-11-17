@@ -3,52 +3,46 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLookupPronunciation } from "./useLookupPronunciation";
 
 const server = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }));
+const client = vi.hoisted(() => ({
+  play: vi.fn(),
+  stop: vi.fn(),
+  unlock: vi.fn(),
+}));
 vi.mock("../utils/ttsAudio", () => ({
   TtsPlaybackSession: class {
     play = server.play;
     stop = server.stop;
   },
 }));
+vi.mock("../services/NanoSpeechService", () => ({
+  webNanoPreparation: {
+    getStatus: () => "ready",
+    subscribe: () => () => undefined,
+    retry: vi.fn().mockResolvedValue(true),
+  },
+  NanoPlaybackSession: class {
+    play = client.play;
+    stop = client.stop;
+    unlock = client.unlock;
+  },
+}));
 vi.mock("../utils/actionFailureReporting", () => ({
   reportWebActionFailure: vi.fn(),
 }));
-
-class Utterance {
-  constructor(public text: string) {}
-  lang = "";
-  voice: SpeechSynthesisVoice | null = null;
-  onstart: (() => void) | null = null;
-  onend: (() => void) | null = null;
-  onerror: ((event: { error: string }) => void) | null = null;
-}
-const deviceVoice = {
-  lang: "en-US",
-  localService: true,
-} as SpeechSynthesisVoice;
-const synthesis = {
-  speak: vi.fn(),
-  cancel: vi.fn(),
-  getVoices: vi.fn(() => [
-    { lang: "en-US", localService: false } as SpeechSynthesisVoice,
-    deviceVoice,
-  ]),
-};
 const options = { text: " take care ", enabled: true, scopeKey: "scene-a" };
-
 beforeEach(() => {
   vi.clearAllMocks();
   server.play.mockResolvedValue({ audio: { onended: null, onerror: null } });
-  vi.stubGlobal("speechSynthesis", synthesis);
-  vi.stubGlobal("SpeechSynthesisUtterance", Utterance);
+  client.play.mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-describe("lookup platform pronunciation", () => {
+describe("lookup pronunciation", () => {
   it.each(["default", "edge", "deepgram", "worker"] as const)(
-    "requests the selected server provider %s without platform speech",
+    "requests server provider %s without Nano",
     async (serverProvider) => {
       const onStarted = vi.fn();
       const { result } = renderHook(() =>
@@ -65,14 +59,13 @@ describe("lookup platform pronunciation", () => {
         undefined,
         serverProvider === "default" ? {} : { provider: serverProvider },
       );
-      expect(synthesis.speak).not.toHaveBeenCalled();
+      expect(client.play).not.toHaveBeenCalled();
       expect(onStarted).toHaveBeenCalledWith("take care", "explicit");
       const handle = await server.play.mock.results[0].value;
       act(() => handle.audio.onended(new Event("ended")));
       expect(result.current.isPlaying).toBe(false);
     },
   );
-
   it("retires a pending server request when the synced source changes and ignores its late result", async () => {
     let release!: (value: unknown) => void;
     server.play.mockImplementationOnce(
@@ -92,20 +85,18 @@ describe("lookup platform pronunciation", () => {
     await act(async () => release({ audio: { onended: null, onerror: null } }));
     expect(onStarted).not.toHaveBeenCalled();
     expect(result.current.isPlaying).toBe(false);
-    act(() => result.current.play());
-    expect(synthesis.speak).toHaveBeenCalledTimes(1);
+    await act(async () => result.current.play());
+    expect(client.play).toHaveBeenCalledTimes(1);
   });
-
-  it("keeps a failed server choice explicit rather than falling back to client speech", async () => {
+  it("keeps a failed server choice explicit rather than falling back to Nano", async () => {
     server.play.mockRejectedValueOnce(new Error("unavailable"));
     const { result } = renderHook(() =>
       useLookupPronunciation({ ...options, source: "server" }),
     );
     await act(async () => result.current.play());
     expect(result.current.failed).toBe(true);
-    expect(synthesis.speak).not.toHaveBeenCalled();
+    expect(client.play).not.toHaveBeenCalled();
   });
-
   it("keeps automatic quota denial quiet, explains explicit denial and allows a new attempt", async () => {
     const denied = Object.assign(new Error("AI unavailable"), {
       code: "usage.quota_exhausted",
@@ -129,88 +120,75 @@ describe("lookup platform pronunciation", () => {
     expect(result.current.isPlaying).toBe(true);
     expect(result.current.failureDescriptor).toBeNull();
   });
-
-  it("speaks the whole phrase with an English device voice and observes actual start", () => {
+  it("speaks the whole phrase with Nano and observes start and completion", async () => {
     const onStarted = vi.fn();
     const { result } = renderHook(() =>
       useLookupPronunciation({ ...options, onStarted }),
     );
-    act(() => result.current.play());
-    const utterance = synthesis.speak.mock.calls[0][0] as Utterance;
-    expect(utterance).toMatchObject({
-      text: "take care",
-      lang: "en-US",
-      voice: deviceVoice,
-    });
+    await act(async () => result.current.play());
+    expect(client.play).toHaveBeenCalledWith(
+      "take care",
+      "eleanor",
+      expect.any(Function),
+    );
     expect(result.current.isPlaying).toBe(true);
-    expect(onStarted).not.toHaveBeenCalled();
-    act(() => utterance.onstart?.());
     expect(onStarted).toHaveBeenCalledWith("take care", "explicit");
-    act(() => utterance.onend?.());
+    act(() => client.play.mock.calls[0][2]());
     expect(result.current.isPlaying).toBe(false);
   });
-
-  it("cancels replay and scene replacement without accepting obsolete callbacks", () => {
+  it("cancels replay and scene replacement without accepting obsolete callbacks", async () => {
     const { result, rerender, unmount } = renderHook(
       (props) => useLookupPronunciation(props),
       { initialProps: options },
     );
-    act(() => result.current.play());
-    const staleError = (synthesis.speak.mock.calls[0][0] as Utterance).onerror!;
-    act(() => result.current.play());
-    act(() => staleError({ error: "network" }));
+    await act(async () => result.current.play());
+    const staleEnd = client.play.mock.calls[0][2];
+    await act(async () => result.current.play());
+    act(() => staleEnd());
     expect(result.current.failed).toBe(false);
     expect(result.current.isPlaying).toBe(true);
-    expect(synthesis.cancel).toHaveBeenCalledTimes(1);
+    expect(client.stop).toHaveBeenCalledTimes(1);
     rerender({ ...options, scopeKey: "scene-b" });
     expect(result.current.isPlaying).toBe(false);
-    expect(synthesis.cancel).toHaveBeenCalledTimes(2);
-    act(() => result.current.play());
+    expect(client.stop).toHaveBeenCalledTimes(2);
+    await act(async () => result.current.play());
     unmount();
-    expect(synthesis.cancel).toHaveBeenCalledTimes(3);
+    expect(client.stop).toHaveBeenCalledTimes(3);
   });
-
-  it("does not let an obsolete inspector cancel a newer inspector", () => {
+  it("does not let an obsolete inspector cancel a newer inspector", async () => {
     const first = renderHook(() => useLookupPronunciation(options));
-    act(() => first.result.current.play());
+    await act(async () => first.result.current.play());
     const second = renderHook(() =>
       useLookupPronunciation({ ...options, text: "hello" }),
     );
-    act(() => second.result.current.play());
-    expect(synthesis.cancel).toHaveBeenCalledTimes(1);
+    await act(async () => second.result.current.play());
+    expect(client.stop).toHaveBeenCalledTimes(1);
     first.unmount();
-    expect(synthesis.cancel).toHaveBeenCalledTimes(1);
+    expect(client.stop).toHaveBeenCalledTimes(1);
     second.unmount();
-    expect(synthesis.cancel).toHaveBeenCalledTimes(2);
+    expect(client.stop).toHaveBeenCalledTimes(2);
   });
-
-  it("reports unsupported speech without attempting a backend fallback", () => {
-    vi.stubGlobal("speechSynthesis", undefined);
-    const fetch = vi.spyOn(globalThis, "fetch");
+  it("reports local speech failure without attempting a server fallback", async () => {
+    client.play.mockRejectedValueOnce(new Error("unavailable"));
     const { result } = renderHook(() => useLookupPronunciation(options));
-    act(() => result.current.play());
+    await act(async () => result.current.play());
     expect(result.current.failed).toBe(true);
     expect(result.current.isPlaying).toBe(false);
-    expect(fetch).not.toHaveBeenCalled();
-    fetch.mockRestore();
+    expect(server.play).not.toHaveBeenCalled();
   });
-
-  it("respects automatic pronunciation admission and distinguishes its trigger", () => {
+  it("respects automatic pronunciation admission and distinguishes its trigger", async () => {
     const onStarted = vi.fn();
     const { result, rerender } = renderHook(
       (props) =>
         useLookupPronunciation({ ...props, autoPronounce: true, onStarted }),
       { initialProps: { ...options, enabled: false } },
     );
-    expect(synthesis.speak).not.toHaveBeenCalled();
+    expect(client.play).not.toHaveBeenCalled();
     rerender(options);
-    act(() => (synthesis.speak.mock.calls[0][0] as Utterance).onstart?.());
+    await act(async () => undefined);
     expect(onStarted).toHaveBeenCalledWith("take care", "auto");
-    act(() =>
-      (synthesis.speak.mock.calls[0][0] as Utterance).onerror?.({
-        error: "network",
-      }),
-    );
+    client.play.mockRejectedValueOnce(new Error("unavailable"));
+    await act(async () => result.current.play("auto"));
     expect(result.current.failed).toBe(false);
   });
 });

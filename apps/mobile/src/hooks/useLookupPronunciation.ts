@@ -6,8 +6,6 @@ import {
   useState,
 } from "react";
 import { AppState } from "react-native";
-import * as Speech from "expo-speech";
-
 import { isUsageErrorCode } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { claimShortAudio, getActionFailureFeedback } from "@lumoralingo/shared";
@@ -15,6 +13,16 @@ import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
 } from "@lumoralingo/shared";
+import {
+  DEFAULT_NANO_VOICE,
+  type NanoVoiceId,
+} from "@lumoralingo/shared/speech/nano/catalog";
+import { useSettingsStore } from "@lumoralingo/store";
+import {
+  NanoPlaybackSession,
+  nativeNanoPreparation,
+} from "../services/NanoSpeechService";
+import { useNanoPreparationStatus } from "@lumoralingo/shared/speech/nano/use-preparation";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
@@ -26,19 +34,14 @@ interface LookupPronunciationOptions {
   autoPronounce?: boolean;
   source?: LookupPronunciationSource;
   serverProvider?: LookupPronunciationServerProvider;
+  clientVoice?: NanoVoiceId;
   onStarted?: (text: string, trigger: PronunciationTrigger) => void;
   automaticOwner?: { denied: boolean };
 }
-
 let stopActivePronunciation: (() => void) | null = null;
-// Native stop is asynchronous. Serialize stop/start admission so a late stop
-// from an older lookup cannot silence the new utterance.
-let speechWork: Promise<void> = Promise.resolve();
-function enqueueSpeech(work: () => Promise<void> | void): Promise<void> {
-  const pending = speechWork.then(work, work);
-  speechWork = pending.catch(() => undefined);
-  return pending;
-}
+const PREPARATION_FAILURE: MessageDescriptor = {
+  id: "settings:lookupPronunciation.preparationFailed",
+};
 
 export function useLookupPronunciation({
   text,
@@ -47,10 +50,20 @@ export function useLookupPronunciation({
   autoPronounce = false,
   source = "client",
   serverProvider = "default",
+  clientVoice,
   onStarted,
   automaticOwner,
 }: LookupPronunciationOptions) {
+  const savedVoice = useSettingsStore(
+    (state) => state.lookupPronunciationClientVoice,
+  );
+  const activeClientVoice =
+    source === "client"
+      ? (clientVoice ?? savedVoice ?? DEFAULT_NANO_VOICE)
+      : DEFAULT_NANO_VOICE;
   const activeServerProvider = source === "server" ? serverProvider : "default";
+  const preparationStatus = useNanoPreparationStatus(nativeNanoPreparation);
+  const [preparationRequested, setPreparationRequested] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const [failureDescriptor, setFailureDescriptor] =
@@ -70,13 +83,27 @@ export function useLookupPronunciation({
       if (trigger === "auto" && source === "server" && automatic.denied) return;
       const term = text?.trim();
       if (!enabled || !term || AppState.currentState !== "active") return;
-
+      // Read readiness imperatively: completion must not replay a previously selected word.
+      if (
+        source === "client" &&
+        nativeNanoPreparation.getStatus() !== "ready"
+      ) {
+        if (trigger === "explicit") {
+          setPreparationRequested(true);
+          setFailed(false);
+          setFailureDescriptor(null);
+          void nativeNanoPreparation.retry();
+        }
+        return;
+      }
       stopOwned.current();
       setFailed(false);
       setFailureDescriptor(null);
       const epoch = ++generation.current;
       const serverSession =
         source === "server" ? new TtsPlaybackSession() : null;
+      const clientSession =
+        source === "client" ? new NanoPlaybackSession() : null;
       const stop = () => {
         if (generation.current !== epoch) return;
         generation.current += 1;
@@ -85,8 +112,8 @@ export function useLookupPronunciation({
           stopActivePronunciation = null;
           const stopped = serverSession
             ? serverSession.stop()
-            : enqueueSpeech(() => Speech.stop());
-          const settled = stopped.catch((error) => {
+            : clientSession?.stop();
+          const settled = Promise.resolve(stopped).catch((error) => {
             reportMobileActionFailure(error, {
               operation: "lookup.pronunciation.stop",
               severity: "warning",
@@ -104,6 +131,13 @@ export function useLookupPronunciation({
         if (stopActivePronunciation === stop) stopActivePronunciation = null;
         setIsPlaying(false);
         if (error) {
+          if (
+            source === "client" &&
+            nativeNanoPreparation.getStatus() !== "ready"
+          ) {
+            setPreparationRequested(trigger === "explicit");
+            return;
+          }
           if (isUsageErrorCode((error as { code?: unknown })?.code))
             automatic.denied = true;
           setFailed(trigger === "explicit");
@@ -125,16 +159,14 @@ export function useLookupPronunciation({
       releaseShortAudio.current = lease.release;
       stopActivePronunciation = stop;
       setIsPlaying(true);
-
-      if (serverSession) {
-        void lease.ready
-          .then(() => speechWork)
-          .then(async () => {
-            if (
-              generation.current !== epoch ||
-              AppState.currentState !== "active"
-            )
-              return;
+      void lease.ready
+        .then(async () => {
+          if (
+            generation.current !== epoch ||
+            AppState.currentState !== "active"
+          )
+            return;
+          if (serverSession) {
             await serverSession.play(
               term,
               activeServerProvider === "default"
@@ -142,57 +174,48 @@ export function useLookupPronunciation({
                 : { provider: activeServerProvider },
               () => finish(),
             );
-            if (generation.current !== epoch) return;
-            onStartedRef.current?.(term, trigger);
-          })
-          .catch((error) => {
-            if (error instanceof Error && error.name === "AbortError") finish();
-            else finish(error);
-          });
-        return;
-      }
-
-      void enqueueSpeech(async () => {
-        await lease.ready;
-        await Speech.stop();
-        if (
-          generation.current !== epoch ||
-          AppState.currentState !== "active"
-        ) {
-          finish();
-          return;
-        }
-        Speech.speak(term, {
-          language: "en-US",
-          // Let iOS own interruption/ducking instead of changing the podcast or
-          // audiobook player's application audio session.
-          useApplicationAudioSession: false,
-          onStart: () => {
-            if (generation.current === epoch)
-              onStartedRef.current?.(term, trigger);
-          },
-          onDone: () => finish(),
-          onStopped: () => finish(),
-          onError: () => finish(new Error("Platform pronunciation failed")),
+          } else {
+            await clientSession!.play(term, activeClientVoice, (error) =>
+              finish(error),
+            );
+          }
+          if (generation.current !== epoch) return;
+          onStartedRef.current?.(term, trigger);
+        })
+        .catch((error) => {
+          if (error instanceof Error && error.name === "AbortError") finish();
+          else finish(error);
         });
-      }).catch((error) => finish(error));
     },
-    [enabled, text, source, activeServerProvider, automatic],
+    [enabled, text, source, activeServerProvider, activeClientVoice, automatic],
   );
 
   useEffect(() => {
     setFailed(false);
     setFailureDescriptor(null);
+    setPreparationRequested(false);
     if (autoPronounce) play("auto");
     return () => stopOwned.current();
   }, [autoPronounce, enabled, play, scopeKey]);
-
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") stopOwned.current();
     });
     return () => subscription.remove();
   }, []);
-
-  return { play, isPlaying, failed, failureDescriptor };
+  const stop = useCallback(() => stopOwned.current(), []);
+  const preparationFailed =
+    source === "client" &&
+    preparationRequested &&
+    preparationStatus === "error";
+  return {
+    play,
+    stop,
+    isPlaying,
+    failed: failed || preparationFailed,
+    failureDescriptor: preparationFailed
+      ? PREPARATION_FAILURE
+      : failureDescriptor,
+    preparationStatus: source === "client" ? preparationStatus : undefined,
+  };
 }

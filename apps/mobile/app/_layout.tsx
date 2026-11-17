@@ -59,6 +59,7 @@ import { NativeDialogHost } from "../src/components/ui";
 import { ReauthenticationNoticeHost } from "../src/features/auth/reauthentication-notice-host";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
+import { NanoPreparationHost } from "../src/services/NanoPreparationHost";
 import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
 import { useAudiobookPlayback } from "../src/features/audiobook/useAudiobookPlayback";
 import { downloadService } from "../src/services/DownloadService";
@@ -598,6 +599,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
               </Stack>
               {!requiresVerification ? (
                 <>
+                  <NanoPreparationHost />
                   <PodcastPlayerSurfaceHost />
                   <MobileRouteActivityBridge />
                   <MobilePodcastActivityBridge />

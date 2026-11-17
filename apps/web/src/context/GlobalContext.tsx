@@ -50,6 +50,11 @@ import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import { WEB_SETTINGS_STORAGE_KEY, WebThemeProvider } from "../theme";
 import {
+  DEFAULT_NANO_VOICE,
+  isNanoVoice,
+  type NanoVoiceId,
+} from "@lumoralingo/shared/speech/nano/catalog";
+import {
   readWebPreferredLanguages,
   resolveWebUiLocale,
   synchronizeWebUiLocale,
@@ -62,6 +67,7 @@ export interface GlobalSettings {
   autoPronounce: boolean;
   lookupPronunciationSource: LookupPronunciationSource;
   lookupPronunciationServerProvider: LookupPronunciationServerProvider;
+  lookupPronunciationClientVoice: NanoVoiceId;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
   readingWordWiseIncludeUnhighlightedCollocations: boolean;
@@ -92,6 +98,7 @@ export interface GlobalSettings {
 interface GlobalContextValue {
   state: {
     settings: GlobalSettings;
+    preferencesHydrated?: boolean;
   };
   actions: {
     updateSetting: <K extends keyof GlobalSettings>(
@@ -110,6 +117,7 @@ export const DEFAULT_SETTINGS = {
   autoPronounce: true,
   lookupPronunciationSource: "client" as const,
   lookupPronunciationServerProvider: "default" as const,
+  lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
   markerModePrefetchExplanation: true,
   readingWordWiseEnabled: false,
   readingWordWiseIncludeUnhighlightedCollocations: false,
@@ -297,6 +305,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
               )
                 ? parsed.lookupPronunciationServerProvider
                 : "default",
+            lookupPronunciationClientVoice: isNanoVoice(
+              parsed.lookupPronunciationClientVoice,
+            )
+              ? parsed.lookupPronunciationClientVoice
+              : DEFAULT_NANO_VOICE,
             theme: normalizeThemePreference(parsed.theme),
             uiLocalePreference: normalizeUiLocalePreference(
               parsed.uiLocalePreference,
@@ -661,10 +674,23 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
   const value = useMemo(
     () => ({
-      state: { settings },
+      state: {
+        settings,
+        preferencesHydrated:
+          syncedPreferences.data.hydrated &&
+          (syncedPreferences.data.preferences.lookupPronunciationSource ===
+            undefined ||
+            syncedPreferences.data.preferences.lookupPronunciationSource ===
+              settings.lookupPronunciationSource),
+      },
       actions: { updateSetting },
     }),
-    [settings, updateSetting],
+    [
+      settings,
+      updateSetting,
+      syncedPreferences.data.hydrated,
+      syncedPreferences.data.preferences.lookupPronunciationSource,
+    ],
   );
 
   return (

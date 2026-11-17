@@ -3,6 +3,8 @@ import type { ReactElement, ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Volume2,
+  Download,
+  RefreshCw,
   X,
   Bookmark,
   FileText,
@@ -45,6 +47,10 @@ import { useModalFocus } from "../../hooks/useModalFocus";
 import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
+import {
+  isNanoPreparing,
+  nanoPreparationMessage,
+} from "@lumoralingo/shared/speech/nano/preparation";
 import { useOptionalGlobalState } from "../../context/GlobalContext";
 
 type ActiveTab = string;
@@ -412,7 +418,22 @@ const WordInspector = ({
     onStarted: onPronunciationStarted,
     source: globalSettings?.lookupPronunciationSource,
     serverProvider: globalSettings?.lookupPronunciationServerProvider,
+    clientVoice: globalSettings?.lookupPronunciationClientVoice,
   });
+  const preparingNano = pronunciation.preparationStatus
+    ? isNanoPreparing(pronunciation.preparationStatus)
+    : false;
+  const needsNanoPreparation = Boolean(
+    pronunciation.preparationStatus &&
+    pronunciation.preparationStatus !== "ready",
+  );
+  const preparationLabel = preparingNano
+    ? formatMessage(nanoPreparationMessage(pronunciation.preparationStatus!))
+    : t(
+        pronunciation.preparationStatus === "error"
+          ? "settings:lookupPronunciation.preparationRetry"
+          : "settings:lookupPronunciation.preparationStart",
+      );
 
   const scrollContentToTop = useCallback(() => {
     const scroller = contentScrollRef.current;
@@ -718,17 +739,35 @@ const WordInspector = ({
             {!localOnly && (
               <button
                 onClick={() => {
-                  onLookupInteraction?.({ type: "pronunciation_requested" });
+                  if (!needsNanoPreparation)
+                    onLookupInteraction?.({ type: "pronunciation_requested" });
                   pronunciation.play();
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
-                aria-busy={pronunciation.isPlaying}
-                aria-label={t("dictionary:actions.playPronunciationFor", {
-                  term: selectedWord,
-                })}
-                title={t("dictionary:actions.playPronunciation")}
+                aria-busy={pronunciation.isPlaying || preparingNano}
+                disabled={preparingNano}
+                aria-label={
+                  needsNanoPreparation
+                    ? preparationLabel
+                    : t("dictionary:actions.playPronunciationFor", {
+                        term: selectedWord,
+                      })
+                }
+                title={
+                  needsNanoPreparation
+                    ? preparationLabel
+                    : t("dictionary:actions.playPronunciation")
+                }
               >
-                <Volume2 className="w-4 h-4 fill-current" />
+                {preparingNano ? (
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : pronunciation.preparationStatus === "error" ? (
+                  <RefreshCw className="h-4 w-4" />
+                ) : needsNanoPreparation ? (
+                  <Download className="h-4 w-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4 fill-current" />
+                )}
               </button>
             )}
           </div>

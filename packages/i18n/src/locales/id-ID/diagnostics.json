@@ -1,4 +1,10 @@
 {
+  "nanoSpeech": {
+    "input": "Teks bahasa Inggris",
+    "speak": "Bacakan",
+    "stop": "Hentikan",
+    "share": "Bagikan WAV terakhir"
+  },
   "index": {
     "backHome": "Kembali ke beranda",
     "eyebrow": "Alat pengembangan",

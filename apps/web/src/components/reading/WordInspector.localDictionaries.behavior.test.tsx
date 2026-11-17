@@ -21,6 +21,23 @@ vi.mock("../../api/client", () => ({
   getWordContexts: vi.fn().mockResolvedValue([]),
   getWordUsages: vi.fn().mockResolvedValue([]),
 }));
+const nano = vi.hoisted(() => ({
+  play: vi.fn().mockResolvedValue(undefined),
+  stop: vi.fn(),
+  unlock: vi.fn(),
+}));
+vi.mock("../../services/NanoSpeechService", () => ({
+  webNanoPreparation: {
+    getStatus: () => "ready",
+    subscribe: () => () => undefined,
+    retry: vi.fn().mockResolvedValue(true),
+  },
+  NanoPlaybackSession: class {
+    play = nano.play;
+    stop = nano.stop;
+    unlock = nano.unlock;
+  },
+}));
 const base = {
   selectedWord: "us",
   isInspecting: false,
@@ -111,17 +128,6 @@ beforeEach(() => {
       .background,
   ).not.toBe("");
   vi.clearAllMocks();
-  vi.stubGlobal("speechSynthesis", {
-    getVoices: () => [],
-    speak: vi.fn(),
-    cancel: vi.fn(),
-  });
-  vi.stubGlobal(
-    "SpeechSynthesisUtterance",
-    class {
-      constructor(public text: string) {}
-    },
-  );
   window.lumoraDesktop = {
     localDictionaries: {
       available: true,
@@ -268,7 +274,7 @@ describe("linked dictionary in existing Web inspector", () => {
     );
     expect(getWordContexts).not.toHaveBeenCalled();
     expect(getWordUsages).not.toHaveBeenCalled();
-    expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
+    expect(nano.play).not.toHaveBeenCalled();
     unmount();
   });
   it("keeps app pronunciation available for an active device dictionary tab", async () => {
@@ -285,8 +291,12 @@ describe("linked dictionary in existing Web inspector", () => {
     );
     await screen.findByTitle("Dictionary content");
     fireEvent.click(screen.getByLabelText("Play pronunciation for us"));
-    expect(window.speechSynthesis.speak).toHaveBeenCalledWith(
-      expect.objectContaining({ text: "us" }),
+    await waitFor(() =>
+      expect(nano.play).toHaveBeenCalledWith(
+        "us",
+        "eleanor",
+        expect.any(Function),
+      ),
     );
   });
   it("keeps the local pending tab ahead of a ready remote tab and offers source recovery", () => {

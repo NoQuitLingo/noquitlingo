@@ -45,7 +45,10 @@ jest.mock("expo-speech-recognition", () => ({
     return mockRecognizer;
   },
 }));
-jest.mock("expo-speech", () => ({ stop: () => mockStopSpeech() }));
+jest.mock("@lumoralingo/shared", () => ({
+  ...jest.requireActual("@lumoralingo/shared"),
+  stopShortAudio: () => mockStopSpeech(),
+}));
 jest.mock("../../services/MobileAudioOwnership", () => ({
   mobileAudioOwnership: {
     pauseActive: () => mockPause(),

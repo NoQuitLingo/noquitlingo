@@ -15,6 +15,19 @@ import WordInspector from "./WordInspector";
 
 const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
 
+vi.mock("../../services/NanoSpeechService", () => ({
+  webNanoPreparation: {
+    getStatus: () => "ready",
+    subscribe: () => () => undefined,
+    retry: vi.fn().mockResolvedValue(true),
+  },
+  NanoPlaybackSession: class {
+    play = vi.fn().mockResolvedValue(undefined);
+    stop = vi.fn();
+    unlock = vi.fn();
+  },
+}));
+
 vi.mock("../../api/client", () => ({
   getWordContexts: vi.fn().mockResolvedValue([]),
   getWordUsages: vi.fn().mockResolvedValue([]),

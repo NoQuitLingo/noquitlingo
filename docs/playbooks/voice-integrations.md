@@ -29,28 +29,113 @@ LumoraLingo boundaries. They never choose an upstream endpoint, submit a provide
 key, or consume provider-private events. Backend provider selection is explicit
 and never silently falls back.
 
-Word/collocation lookup pronunciation has two account-synced preferences:
-`lookupPronunciationSource=client|server` (default `client`) and
+Word/collocation lookup pronunciation has three account-synced preferences:
+`lookupPronunciationSource=client|server` (default `client`),
 `lookupPronunciationServerProvider=default|edge|deepgram|worker` (default
-`default`). They affect lookup pronunciation, including auto-pronounce, only.
-Client mode uses browser platform speech on Web/Desktop and `expo-speech` on
-Mobile. Server mode uses the authenticated synthesis API with an optional safe
-provider ID; the legacy/unset `default` omits the override. Settings load the
+`default`), and `lookupPronunciationClientVoice` (default `eleanor`, one of the
+10 Kitten TTS 2 Nano English voice IDs). They affect lookup pronunciation,
+including auto-pronounce, only. Client mode uses local Nano ONNX inference on
+Mobile, Web and Desktop, with the shared English frontend and matching voice
+pack. Mobile uses native ORT; Web/Desktop use WASM. Speech assets are pinned,
+integrity-checked and prepared automatically after the admitted app shell and
+local preferences are ready, on any connection while the app is open. Preparation
+is app/device-wide, survives route changes, reuses verified files, and exposes
+one compact, indented download subrow below the voice row in Learning Settings.
+Use the existing neutral secondary text/icon styling, not colored status accents
+or the height/weight of a normal Settings item. The complete Nano asset set is
+one item, not four file rows. Icon-only Download/Retry actions (with accessible labels) and aggregate
+progress stay inline in that item; do not add visible action text. Downloaded
+status is passive information,
+not a button. Do not attach a status accessory to the voice picker or open a
+preparation dialog, bottom sheet or completion pop-up. It never gates
+startup or loads inference sessions just to download files. A failed attempt
+stays recoverable rather than restarting on every word lookup; foregrounding or
+reconnecting can retry once, and reopening checks actual files again. There is no guarantee of transfer continuation while the OS
+suspends or terminates the app. Client pronunciation observes readiness: automatic
+pronunciation skips incomplete setup, and explicit preparation/retry never queues
+an utterance to play later. Only initialize the speech engine when playback is
+requested; load the tiny G2P sessions only when a dictionary miss needs them.
+Input text/audio never goes to a speech provider. There is no platform/device-
+speech fallback. Keep the heavy engine lazy; Settings uses only light catalog
+and preparation imports. Server mode uses
+the authenticated synthesis API with an optional safe provider ID; the
+legacy/unset `default` omits the override. Settings load the
 connection-local `GET /api/speech-synthesis/providers` metadata, show only enabled
 and locally configured providers, and display the actual backend default instead
 of a separate default option. Resolving that display does not write backend
 metadata into synced preferences. Preserve explicit unavailable selections and
 ask the user to choose a valid provider; never silently replace them.
-Changing the active pronunciation settings retires the current
-utterance/download. Neither mode falls back to the other. Prefer an available
-English device voice; voice quality and offline availability depend on the
-platform, and browser voices may be remote services. Preserve the local-only
-lookup policy rather than silently using a potentially remote platform voice.
+Changing the active source/provider/client voice retires the current
+utterance/generation. Neither mode falls back to the other. Nano's phonemizer,
+voice styles and vocabulary must match TTS 2 Nano; the old Kitten SDK's 0.8
+model names are not interchangeable. Cache the complete English path before
+claiming arbitrary unseen words work offline. Preserve local-only lookup
+policy rather than silently invoking a system or remote platform voice.
 Replay, lookup replacement, close, unmount, and Mobile backgrounding retire the
 owned utterance and ignore stale callbacks. Do not switch sentence/paragraph
 playback, dictionary recordings, or Voice Lab to client speech as part of this
-lookup-only path. Adding `expo-speech` requires rebuilding the native client;
-physical iOS devices must not be in silent mode.
+lookup-only path. `expo-speech-recognition` is ASR, not the removed device TTS
+dependency. Native ORT registration and compatibility patches must be maintained
+inputs (config plugin/package patch), not only edits to ignored native projects.
+
+### Nano implementation and native setup
+
+- Shared frontend/synthesis: `packages/shared/src/speech/nano/`. Asset provenance,
+  licenses, pinned sources and regeneration commands are in its
+  [asset README](../../packages/shared/src/speech/nano/assets/README.md).
+- The light shared `speech/nano/preparation` controller owns one observable,
+  device-local preparation job; `speech/nano/integrity` verifies public data
+  without importing NLP/ORT. Startup, Settings and manual retries share the
+  same in-flight preparation promise.
+  Completion means files are available, not that neural sessions are loaded.
+- Mobile: `src/services/NanoPreparationHost.tsx` starts optional work after the
+  admitted ready shell/local settings, only in active client mode. It never
+  holds the splash, route or player. `src/services/NanoSpeechService.ts` lazily
+  loads native ORT and owns verified private model files. The pronunciation hook
+  owns the short-audio lease; native dictation retires that lease before microphone capture.
+- Web/Desktop: `src/services/NanoPreparationHost.tsx` observes hydrated settings,
+  admitted auth, visibility and reconnect. `src/services/nanoSpeech.worker.ts`
+  separates preparation RPC/progress from inference and owns public model/WASM
+  caches off the UI thread. Normal app-shell JS remains PWA-precache owned.
+  If browser cache storage fails, verified bytes may serve only the live worker;
+  show session-only readiness instead of promising a saved/offline package.
+  The client playback session resumes Web Audio in the initiating gesture, before
+  asynchronous inference. Stop cancels
+  the request and only its own source; it must not close the shared context.
+  Do not relax Electron sandbox, CSP or Node integration for pronunciation.
+- `apps/mobile/plugins/with-nano-speech.js` adds a guarded ORT Android package
+  registration on clean Expo prebuilds. `patches/onnxruntime-react-native@1.24.3.patch`
+  preserves Gradle 9 compatibility, pins the matching Android core version,
+  adds 16 KiB JSI link alignment, and retains the existing iOS debug-reload
+  workaround. That debug-only workaround intentionally retains old JSI Env
+  objects: restart the development app after repeated full JS reloads rather
+  than treating it as a production memory-management strategy. Release Env
+  cleanup is unchanged. Link flags are not proof of packaged-device alignment.
+- Dependency/plugin/patch changes need a native prebuild/rebuild; an OTA JS
+  update alone does not apply them. Keep `expo-speech-recognition`; only the
+  device TTS package `expo-speech` is removed.
+- The dev-only `/debug/kitten-tts` screen now accepts arbitrary English with the
+  production Nano engine, the same inline preparation row, ten voices and
+  last-WAV sharing. It is not the old fixed-input Pico/Mini comparison and has
+  no device-speech button.
+
+Preparation failure and Retry stay inline in the Learning Settings download
+item. The saved-ready checkmark must not represent browser session-only bytes;
+give those a distinct temporary-state icon and status. Keep already
+verified files and replace only missing/corrupt files; interrupted partial files
+can restart, so do not promise byte-range resume. An automatic lookup must not
+restart a failed download or report the failure on every selected word. Explicit
+preparation/retry actions never queue a term for later speech; readiness changes
+must not restart an auto-pronounce effect. Cached-file loss invalidates readiness
+and returns to the same recovery surface. Download state is not account-synced.
+The app may finish an in-flight transfer best-effort while inactive, but does not
+install an OS background scheduler or promise completion after termination.
+
+The additive client-voice key uses the existing opaque JSON preference schema;
+there is no new generated API shape or SQL migration. Deploy the backend key
+allowlist alongside clients when enabling account sync. Runtime listening,
+first-use/offline behavior, cancellation, audio coexistence and release builds
+still need owner qualification; static checks alone do not prove those paths.
 
 ## Product Speech Synthesis
 

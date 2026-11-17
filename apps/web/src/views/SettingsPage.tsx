@@ -51,6 +51,12 @@ import type {
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import {
+  NANO_VOICES,
+  DEFAULT_NANO_VOICE,
+  isNanoVoice,
+  type NanoVoiceId,
+} from "@lumoralingo/shared/speech/nano/catalog";
 import { getWebClientCache } from "../lib/webClientCache";
 import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
 import {
@@ -118,6 +124,7 @@ import { useDictionarySourceSelection } from "./settings/useDictionarySourceSele
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
+import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import { FeedbackPanel } from "./settings/FeedbackPanel";
 import {
@@ -305,6 +312,7 @@ interface WebSettings {
   autoPronounce: boolean;
   lookupPronunciationSource?: LookupPronunciationSource;
   lookupPronunciationServerProvider?: LookupPronunciationServerProvider;
+  lookupPronunciationClientVoice?: NanoVoiceId;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
   readingWordWiseIncludeUnhighlightedCollocations: boolean;
@@ -2372,6 +2380,37 @@ const SettingsPage = () => {
                         }}
                       />
                     </SettingsRow>
+                    {(settings.lookupPronunciationSource ?? "client") ===
+                      "client" && (
+                      <>
+                        <SettingsRow
+                          title={t(
+                            "settings:lookupPronunciation.clientVoiceTitle",
+                          )}
+                        >
+                          <Select
+                            mode="dropdown"
+                            options={NANO_VOICES.map((voice) => voice.id)}
+                            value={
+                              settings.lookupPronunciationClientVoice ??
+                              DEFAULT_NANO_VOICE
+                            }
+                            getOptionLabel={(value) =>
+                              NANO_VOICES.find((voice) => voice.id === value)
+                                ?.name ?? String(value)
+                            }
+                            onChange={(value) => {
+                              if (isNanoVoice(value))
+                                updateSetting(
+                                  "lookupPronunciationClientVoice",
+                                  value,
+                                );
+                            }}
+                          />
+                        </SettingsRow>
+                        <NanoPreparationRow />
+                      </>
+                    )}
                     {settings.lookupPronunciationSource === "server" && (
                       <SettingsRow
                         title={t("settings:lookupPronunciation.providerTitle")}

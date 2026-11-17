@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
 } from "react";
-
 import { isUsageErrorCode } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { claimShortAudio, getActionFailureFeedback } from "@lumoralingo/shared";
@@ -13,7 +12,16 @@ import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
 } from "@lumoralingo/shared";
+import {
+  DEFAULT_NANO_VOICE,
+  type NanoVoiceId,
+} from "@lumoralingo/shared/speech/nano/catalog";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
+import {
+  NanoPlaybackSession,
+  webNanoPreparation,
+} from "../services/NanoSpeechService";
+import { useNanoPreparationStatus } from "@lumoralingo/shared/speech/nano/use-preparation";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 type PronunciationTrigger = "explicit" | "auto";
@@ -24,13 +32,14 @@ interface LookupPronunciationOptions {
   autoPronounce?: boolean;
   source?: LookupPronunciationSource;
   serverProvider?: LookupPronunciationServerProvider;
+  clientVoice?: NanoVoiceId;
   onStarted?: (text: string, trigger: PronunciationTrigger) => void;
   automaticOwner?: { denied: boolean };
 }
-
-// Browser speech has one global queue. An obsolete inspector must never cancel
-// the utterance owned by a newer inspector.
 let stopActivePronunciation: (() => void) | null = null;
+const PREPARATION_FAILURE: MessageDescriptor = {
+  id: "settings:lookupPronunciation.preparationFailed",
+};
 
 export function useLookupPronunciation({
   text,
@@ -39,10 +48,15 @@ export function useLookupPronunciation({
   autoPronounce = false,
   source = "client",
   serverProvider = "default",
+  clientVoice = DEFAULT_NANO_VOICE,
   onStarted,
   automaticOwner,
 }: LookupPronunciationOptions) {
   const activeServerProvider = source === "server" ? serverProvider : "default";
+  const activeClientVoice =
+    source === "client" ? clientVoice : DEFAULT_NANO_VOICE;
+  const preparationStatus = useNanoPreparationStatus(webNanoPreparation);
+  const [preparationRequested, setPreparationRequested] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const [failureDescriptor, setFailureDescriptor] =
@@ -62,28 +76,32 @@ export function useLookupPronunciation({
       if (trigger === "auto" && source === "server" && automatic.denied) return;
       const term = text?.trim();
       if (!enabled || !term || document.hidden) return;
-
+      // Read readiness imperatively: completion must not replay a previously selected word.
+      if (source === "client" && webNanoPreparation.getStatus() !== "ready") {
+        if (trigger === "explicit") {
+          setPreparationRequested(true);
+          setFailed(false);
+          setFailureDescriptor(null);
+          void webNanoPreparation.retry();
+        }
+        return;
+      }
       stopOwned.current();
       setFailed(false);
       setFailureDescriptor(null);
       const epoch = ++generation.current;
-      const synthesis = window.speechSynthesis;
       const serverSession =
         source === "server" ? new TtsPlaybackSession() : null;
-      let utterance: SpeechSynthesisUtterance | null = null;
+      const clientSession =
+        source === "client" ? new NanoPlaybackSession() : null;
       const stop = () => {
         if (generation.current !== epoch) return;
         generation.current += 1;
         releaseShortAudio.current();
-        if (utterance) {
-          utterance.onstart = null;
-          utterance.onend = null;
-          utterance.onerror = null;
-        }
         if (stopActivePronunciation === stop) {
           stopActivePronunciation = null;
           if (serverSession) serverSession.stop();
-          else synthesis?.cancel();
+          else clientSession?.stop();
         }
         setIsPlaying(false);
       };
@@ -91,6 +109,13 @@ export function useLookupPronunciation({
         if (generation.current !== epoch) return;
         stop();
         if (error) {
+          if (
+            source === "client" &&
+            webNanoPreparation.getStatus() !== "ready"
+          ) {
+            setPreparationRequested(trigger === "explicit");
+            return;
+          }
           if (isUsageErrorCode((error as { code?: unknown })?.code))
             automatic.denied = true;
           setFailed(trigger === "explicit");
@@ -108,20 +133,23 @@ export function useLookupPronunciation({
         }
       };
       stopOwned.current = stop;
-      releaseShortAudio.current = claimShortAudio(stop).release;
-
-      if (serverSession) {
-        stopActivePronunciation = stop;
-        setIsPlaying(true);
-        void serverSession
-          .play(
-            term,
-            undefined,
-            activeServerProvider === "default"
-              ? {}
-              : { provider: activeServerProvider },
-          )
-          .then((handle) => {
+      const lease = claimShortAudio(stop);
+      releaseShortAudio.current = lease.release;
+      stopActivePronunciation = stop;
+      setIsPlaying(true);
+      // Preserve the gesture before inference; do not await resume.
+      clientSession?.unlock();
+      void lease.ready
+        .then(async () => {
+          if (generation.current !== epoch || document.hidden) return;
+          if (serverSession) {
+            const handle = await serverSession.play(
+              term,
+              undefined,
+              activeServerProvider === "default"
+                ? {}
+                : { provider: activeServerProvider },
+            );
             if (generation.current !== epoch) return;
             const ended = handle.audio.onended;
             const errored = handle.audio.onerror;
@@ -134,83 +162,52 @@ export function useLookupPronunciation({
                 errored.call(handle.audio, event);
               finish(new Error("Server pronunciation failed"));
             };
-            onStartedRef.current?.(term, trigger);
-          })
-          .catch((error) => {
-            if (error instanceof Error && error.name === "AbortError") finish();
-            else finish(error);
-          });
-        return;
-      }
-
-      try {
-        if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") {
-          throw new Error("Platform speech is unavailable");
-        }
-        utterance = new SpeechSynthesisUtterance(term);
-        utterance.lang = "en-US";
-        const voices = synthesis.getVoices();
-        const english = voices.filter((voice) =>
-          /^en(?:-|_)/i.test(voice.lang),
-        );
-        if (voices.length && !english.length) {
-          throw new Error("An English speech voice is unavailable");
-        }
-        const voice =
-          english.find((item) => item.localService && item.lang === "en-US") ||
-          english.find((item) => item.localService) ||
-          english.find((item) => item.lang === "en-US") ||
-          english.find((item) => item.default) ||
-          english[0];
-        if (voice) {
-          utterance.voice = voice;
-          utterance.lang = voice.lang;
-        }
-        utterance.onstart = () => {
+          } else {
+            await clientSession!.play(term, activeClientVoice, () => finish());
+          }
           if (generation.current === epoch)
             onStartedRef.current?.(term, trigger);
-        };
-        utterance.onend = () => finish();
-        utterance.onerror = (event) => {
-          if (event.error === "canceled" || event.error === "interrupted") {
-            finish();
-          } else {
-            finish(new Error("Platform pronunciation failed"));
-          }
-        };
-        stopActivePronunciation = stop;
-        setIsPlaying(true);
-        // Keep speak synchronous with an explicit click; awaiting voice discovery
-        // here can lose the browser's user activation.
-        synthesis.speak(utterance);
-      } catch (error) {
-        finish(error);
-      }
+        })
+        .catch((error) => {
+          if (error instanceof Error && error.name === "AbortError") finish();
+          else finish(error);
+        });
     },
-    [enabled, text, source, activeServerProvider, automatic],
+    [enabled, text, source, activeServerProvider, activeClientVoice, automatic],
   );
 
   useEffect(() => {
     setFailed(false);
     setFailureDescriptor(null);
-    // Prime lazy browser voice discovery without delaying an explicit click.
-    if (enabled && source === "client") window.speechSynthesis?.getVoices();
+    setPreparationRequested(false);
     if (autoPronounce) play("auto");
     return () => stopOwned.current();
-  }, [autoPronounce, enabled, play, scopeKey, source]);
-
+  }, [autoPronounce, enabled, play, scopeKey]);
   useEffect(() => {
-    const stopWhenHidden = () => {
+    const hidden = () => {
       if (document.hidden) stopOwned.current();
     };
     const stop = () => stopOwned.current();
-    document.addEventListener("visibilitychange", stopWhenHidden);
+    document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", stop);
     return () => {
-      document.removeEventListener("visibilitychange", stopWhenHidden);
+      document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", stop);
     };
   }, []);
-
-  return { play, isPlaying, failed, failureDescriptor };
+  const stop = useCallback(() => stopOwned.current(), []);
+  const preparationFailed =
+    source === "client" &&
+    preparationRequested &&
+    preparationStatus === "error";
+  return {
+    play,
+    stop,
+    isPlaying,
+    failed: failed || preparationFailed,
+    failureDescriptor: preparationFailed
+      ? PREPARATION_FAILURE
+      : failureDescriptor,
+    preparationStatus: source === "client" ? preparationStatus : undefined,
+  };
 }

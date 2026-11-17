@@ -1,4 +1,10 @@
 {
+  "nanoSpeech": {
+    "input": "Văn bản tiếng Anh",
+    "speak": "Đọc thành tiếng",
+    "stop": "Dừng",
+    "share": "Chia sẻ WAV gần nhất"
+  },
   "index": {
     "backHome": "Về trang chủ",
     "eyebrow": "Công cụ phát triển",

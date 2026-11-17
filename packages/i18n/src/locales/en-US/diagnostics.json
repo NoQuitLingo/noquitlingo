@@ -1,4 +1,10 @@
 {
+  "nanoSpeech": {
+    "input": "English text",
+    "speak": "Speak",
+    "stop": "Stop",
+    "share": "Share last WAV"
+  },
   "index": {
     "backHome": "Back to home",
     "eyebrow": "Development tools",

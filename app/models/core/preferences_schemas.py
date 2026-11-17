@@ -20,6 +20,21 @@ SUPPORTED_EXPLANATION_LOCALES = SUPPORTED_LOCALE_SET
 CONTEXTUAL_LOOKUP_MIN_TURNS = 1
 CONTEXTUAL_LOOKUP_MAX_TURNS = 10
 DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10
+DEFAULT_LOOKUP_PRONUNCIATION_CLIENT_VOICE = "eleanor"
+LOOKUP_PRONUNCIATION_CLIENT_VOICES = frozenset(
+    {
+        "eleanor",
+        "martha",
+        "serena",
+        "iris",
+        "grace",
+        "edith",
+        "otis",
+        "vincent",
+        "max",
+        "danny",
+    }
+)
 
 
 def normalize_learning_language(value: Any) -> str:
@@ -65,6 +80,7 @@ PreferenceKey = Literal[
     "autoPronounce",
     "lookupPronunciationSource",
     "lookupPronunciationServerProvider",
+    "lookupPronunciationClientVoice",
     "markerModePrefetchExplanation",
     "readingWordWiseEnabled",
     "readingWordWiseIncludeUnhighlightedCollocations",
@@ -92,6 +108,7 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "autoPronounce": True,
     "lookupPronunciationSource": "client",
     "lookupPronunciationServerProvider": "default",
+    "lookupPronunciationClientVoice": DEFAULT_LOOKUP_PRONUNCIATION_CLIENT_VOICE,
     "markerModePrefetchExplanation": True,
     "readingWordWiseEnabled": False,
     "readingWordWiseIncludeUnhighlightedCollocations": False,
@@ -194,6 +211,13 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
                 else {"default", "edge", "deepgram", "worker"}
             )
             if not isinstance(value, str) or value not in allowed:
+                raise ValueError(f"Invalid value for {key}")
+            normalized[key] = value
+        elif key == "lookupPronunciationClientVoice":
+            if (
+                not isinstance(value, str)
+                or value not in LOOKUP_PRONUNCIATION_CLIENT_VOICES
+            ):
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "theme":

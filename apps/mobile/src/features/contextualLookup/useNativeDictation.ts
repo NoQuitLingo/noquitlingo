@@ -1,9 +1,9 @@
 import {
   composeDictationDraft,
+  stopShortAudio,
   type RealtimeDictationPhase,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
-import * as Speech from "expo-speech";
 import {
   ExpoSpeechRecognitionModule,
   type SetCategoryOptions,
@@ -209,7 +209,7 @@ export function useNativeDictation({
       }
       await permissionGate.prepare();
       if (!current()) return;
-      await Speech.stop();
+      await stopShortAudio();
       if (!current()) return;
       await mobileAudioOwnership.pauseActive();
       if (!current()) return;

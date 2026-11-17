@@ -42,6 +42,7 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
+import { NanoPreparationRow } from "./NanoPreparationRow";
 import {
   Bell,
   FlaskConical,
@@ -101,6 +102,11 @@ import {
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import {
+  NANO_VOICES,
+  DEFAULT_NANO_VOICE,
+  isNanoVoice,
+} from "@lumoralingo/shared/speech/nano/catalog";
 import {
   activateMobileAccountById,
   readMobileAccountRegistry,
@@ -663,8 +669,10 @@ function SettingsScreen({
     autoPronounce,
     lookupPronunciationSource = "client",
     lookupPronunciationServerProvider = "default",
+    lookupPronunciationClientVoice = DEFAULT_NANO_VOICE,
     setLookupPronunciationSource,
     setLookupPronunciationServerProvider,
+    setLookupPronunciationClientVoice,
     markerModePrefetchExplanation,
     readingWordWiseEnabled,
     readingWordWiseIncludeUnhighlightedCollocations,
@@ -1905,6 +1913,26 @@ function SettingsScreen({
           }))}
           onPickerChange={setLookupPronunciationSource}
         />
+        {lookupPronunciationSource === "client" && (
+          <>
+            <Item
+              icon={Volume2}
+              label={t("settings:lookupPronunciation.clientVoiceTitle")}
+              pickerValue={lookupPronunciationClientVoice}
+              pickerOptions={NANO_VOICES.map((voice) => ({
+                value: voice.id,
+                label: voice.name,
+              }))}
+              onPickerChange={(value: unknown) => {
+                if (isNanoVoice(value))
+                  setLookupPronunciationClientVoice(value);
+              }}
+              testID="settings-client-pronunciation-voice-row"
+              controlTestID="settings-client-pronunciation-voice-picker"
+            />
+            <NanoPreparationRow />
+          </>
+        )}
         {lookupPronunciationSource === "server" && (
           <>
             {speechProviders.status === "ready" &&

@@ -12,6 +12,7 @@ import {
   type ExplanationLocale,
 } from "../language/explanationLanguage";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference } from "../theme";
+import { DEFAULT_NANO_VOICE, isNanoVoice } from "../speech/nano/catalog";
 
 export const LOOKUP_PRONUNCIATION_SOURCES = ["client", "server"] as const;
 export type LookupPronunciationSource =
@@ -54,6 +55,7 @@ export type SyncedPreferenceKey =
   | "autoPronounce"
   | "lookupPronunciationSource"
   | "lookupPronunciationServerProvider"
+  | "lookupPronunciationClientVoice"
   | "markerModePrefetchExplanation"
   | "readingWordWiseEnabled"
   | "readingWordWiseIncludeUnhighlightedCollocations"
@@ -85,6 +87,7 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     autoPronounce: true,
     lookupPronunciationSource: "client",
     lookupPronunciationServerProvider: "default",
+    lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
     markerModePrefetchExplanation: true,
     readingWordWiseEnabled: false,
     readingWordWiseIncludeUnhighlightedCollocations: false,
@@ -175,6 +178,10 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
     } else if (key === "lookupPronunciationServerProvider") {
       if (!isLookupPronunciationServerProvider(value))
         throw new Error("Invalid lookupPronunciationServerProvider");
+      result[key] = value;
+    } else if (key === "lookupPronunciationClientVoice") {
+      if (!isNanoVoice(value))
+        throw new Error("Invalid lookupPronunciationClientVoice");
       result[key] = value;
     } else if (key === "enabledDictionarySourceIds") {
       result[key] = normalizeStringList(value);

@@ -23,25 +23,6 @@ async function mockVoicePracticeApis(page: Page) {
 
   await installAuthenticatedSession(page);
   await installDeterministicAudio(page);
-  await page.addInitScript(() => {
-    const speechSynthesis = {
-      cancel() {},
-      getVoices() {
-        return [];
-      },
-      onvoiceschanged: null,
-      speak(utterance: SpeechSynthesisUtterance) {
-        utterance.onstart?.(new Event("start") as SpeechSynthesisEvent);
-        utterance.onend?.(new Event("end") as SpeechSynthesisEvent);
-      },
-    };
-
-    Object.defineProperty(window, "speechSynthesis", {
-      configurable: true,
-      value: speechSynthesis,
-    });
-  });
-
   await installStrictApiMock(
     page,
     "critical voice practice",

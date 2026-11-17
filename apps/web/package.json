@@ -43,6 +43,7 @@
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.45.0",
     "mediabunny": "1.55.2",
+    "onnxruntime-web": "1.24.3",
     "pdfjs-dist": "^6.2.108",
     "react": "19.2.3",
     "react-activity-calendar": "^3.2.1",

@@ -226,6 +226,9 @@ if (!isStorybook) {
         clientsClaim: true,
         // The offline-first app bundles every authored locale catalog.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Nano owns verified, first-use caching of its large WASM binary.
+        // Keep it out of the ordinary app precache rather than raising its budget.
+        globIgnores: ["**/ort-wasm-simd-threaded-*.wasm"],
 
         // Allow offline navigation (SPA fallback)
         navigateFallback: "/index.html",

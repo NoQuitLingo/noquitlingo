@@ -118,7 +118,7 @@ clearing are separate operations.
   export. It never uses the current user's local database. This does not replace
   Electron LocalProfile/full recovery archive or real renderer acceptance tests.
 - Standard packaged desktop sidecar does not bundle PaddleOCR-VL. Local Content OCR should default to disabled in packaged sidecar unless an OCR-capable runtime is explicitly shipped or configured; use Official API or an external/managed backend for OCR.
-- Backend-generated speech in the standard packaged Desktop sidecar uses the same zero-key Edge default as the backend. Lookup pronunciation defaults to client platform speech and can explicitly use a synced server/provider selection; see [Voice Integrations](voice-integrations.md). The sidecar does not bundle GPU model frameworks or weights; selecting a better backend provider remains an explicit backend/Worker configuration.
+- Backend-generated speech in the standard packaged Desktop sidecar uses the same zero-key Edge default as the backend. Lookup pronunciation defaults to local Nano WASM in the shared Web worker (Eleanor, with ten synced voice choices) and can explicitly use a synced server/provider selection; see [Voice Integrations](voice-integrations.md). The sidecar does not bundle GPU model frameworks or weights; selecting a better backend provider remains an explicit backend/Worker configuration.
 
 ## CI / Release / Verification
 

@@ -9,6 +9,7 @@ import {
   normalizeSyncedPreferencePatch,
 } from "./syncedPreferences";
 import { newReadingProgressWriteId } from "../utils/readingProgressOutbox";
+import { DEFAULT_NANO_VOICE } from "../speech/nano/catalog";
 
 export interface PreferencesApiLike {
   getPreferences(options?: RequestInit): Promise<SyncedPreferencesSnapshot>;
@@ -150,6 +151,7 @@ export class PreferenceJournal {
         betaFeaturesEnabled: false,
         lookupPronunciationSource: "client",
         lookupPronunciationServerProvider: "default",
+        lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
         ...this.snapshot.preferences,
         ...Object.fromEntries(
           Object.entries(this.pending.changes).map(([key, row]) => [

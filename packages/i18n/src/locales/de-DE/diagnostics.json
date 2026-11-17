@@ -1,4 +1,10 @@
 {
+  "nanoSpeech": {
+    "input": "Englischer Text",
+    "speak": "Vorlesen",
+    "stop": "Stoppen",
+    "share": "Letzte WAV teilen"
+  },
   "index": {
     "backHome": "Zurück zur Startseite",
     "eyebrow": "Entwicklungswerkzeuge",
