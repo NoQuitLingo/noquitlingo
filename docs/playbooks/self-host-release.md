@@ -76,6 +76,45 @@ over a newer one.
 - Before making a repository public, check all branch/tag history and PR refs.
   Force pushes and closing PRs do not purge GitHub's old refs or cached objects.
 
+## Deployment targets
+
+The tracked helper `scripts/deploy_prod.py` requires an operator-owned JSON file
+via `--config`. Copy [the example](../../deploy/deployment-targets.example.json)
+to an external or Git-ignored file. The local deployment Skill supplies its
+adjacent ignored `deployment.local.json`; an explicit `--config` overrides it.
+
+To add a target:
+
+1. Configure its OpenSSH alias, key, port and host-key trust. The helper uses
+   `BatchMode=yes`, so SSH key authentication must work without a password prompt.
+2. Add a named entry under `targets` with `host` (SSH alias, hostname or
+   `user@hostname`), `remote_dir` (absolute upload staging path writable by the SSH
+   user), and optional boolean `use_sudo` (default `false`). These are the only
+   accepted fields. Put custom ports and keys in OpenSSH configuration. Staging
+   paths allow letters, digits, `_`, `.`, `/` and `-`, without `.` or `..` path
+   components; staging does not change the Runtime root `/opt/lumoralingo`.
+3. Optionally set `default_target` or add `aliases` mapping directly to existing
+   target names; aliases cannot shadow target names. `--target` overrides the
+   default. No Python changes are required.
+4. Initialize a fresh server using
+   [Runtime installation and first install](../../deploy/self-host/README.md#install-runtime)
+   before using this update helper. It reads an existing current Release and
+   manifest, requires PostgreSQL 17, and currently builds for `linux/amd64` only.
+   The general Runtime also supports ARM64.
+5. After an explicit request to verify that host, check the selected target:
+
+   ```bash
+   uv run python scripts/deploy_prod.py --config /private/deployment.json --target staging --health --non-interactive
+   ```
+
+Target selection applies to normal deployment, `--blue-green`, `--drain`,
+`--health`, `--build-only` and `--manifest`; each invocation operates on one host.
+Even `--build-only` reads that host's current version and manifest. Sudo passwords
+use the existing hidden terminal prompt; `--non-interactive` fails before
+build/upload if sudo authorization is unavailable. Keep passwords out of JSON.
+The helper discovers the website from the selected host's ingress settings;
+`--origin https://deployment.example` is an explicit override.
+
 ## Backend blue/green updates
 
 Runtime 2.5.0 adds `lumora update --blue-green` and
@@ -83,26 +122,21 @@ Runtime 2.5.0 adds `lumora update --blue-green` and
 protocol 1, identical Gateway image IDs, unchanged Alembic revision, and
 operator-verified compatible persisted content formats. The first protocol-aware
 Release must be installed through the existing maintenance path. Subsequent
-backend-only Releases use the tracked local helper. Copy
-`deploy/deployment-targets.example.json` to a private file outside Git and fill
-in SSH targets, staging directories and an optional default/aliases. Target JSON
-contains connection metadata; keep SSH keys in OpenSSH and sudo passwords in the
-existing hidden prompt. The helper requires explicit configuration:
+backend-only Releases use the tracked local helper with
+[operator-owned target configuration](#deployment-targets):
 
 ```bash
-uv run python scripts/deploy_prod.py --config /private/deployment.json --blue-green
-# Drain timed out (new App remains selected):
-uv run python scripts/deploy_prod.py --config /private/deployment.json --drain --drain-timeout 900
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
+# Drain timed out (new App remains selected); continue on the same target:
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
 ```
 
 `--blue-green` builds the App and retains the exact previous Gateway/Web image
 reference. The image archive carries only the new App; the verified Gateway
 image already exists on the host. The shared builder exposes this as
 `-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
-part of such a Release. The local deployment Skill entrypoint supplies its
-Git-ignored target JSON to this tracked helper. `--target` selects a configured
-target or alias; otherwise the JSON's `default_target` is used. Ordinary `lumora update` automatically selects blue/green when
-its source supports protocol 1 and its schema/Gateway IDs are unchanged;
+part of such a Release. Ordinary `lumora update` automatically selects
+blue/green when its source supports protocol 1 and its schema/Gateway IDs are unchanged;
 `--blue-green` requires that strategy and never falls back to maintenance.
 
 The Gateway stays running. It reloads a single selected upstream, verifies the
@@ -110,8 +144,11 @@ new instance's identity, and waits for its previous Nginx workers to retire.
 Only then is old-instance ingress sealed. Admitted HTTP requests, streams,
 WebSockets, detached work and physical storage work must all finish before the
 old container is stopped. A drain timeout keeps both containers running with
-new traffic on the new instance. Run `lumora drain` again to continue. A long
-WebSocket can keep drainage pending indefinitely.
+new traffic on the new instance. The default observation timeout is 300 seconds;
+there is no background watcher or automatic retry after the command exits. Run
+the helper's `--drain` on the same target (or `lumora drain` on that host) to
+continue checking and stop the old App once safe. A long WebSocket can keep
+drainage pending indefinitely.
 
 State lives in `shared/deployment/` (routing, slot images and deployment phase)
 and the shared App directory `.deployment/` (instance identities and OS locks).
@@ -343,11 +380,12 @@ When exact images already exist or manifest refs are pullable, omit
 `--image-archive`. `lumora` verifies image ID and platform, pulling a missing ref
 when possible.
 
-Updates accept only greater SemVer. By default, when Alembic revision is unchanged,
-update switches the descriptor and recreates dictionary-service, App, and
-Gateway, retiring the old container scheduler and refreshing host cron. It does
-not enter maintenance, create a deployment
-backup, or touch PostgreSQL.
+Updates accept only greater SemVer. Compatible unchanged-schema/Gateway updates
+use the [blue/green path](#backend-bluegreen-updates). Other updates enter
+maintenance. With unchanged Alembic revision, update switches the descriptor and
+recreates dictionary-service, App and Gateway, retires the old container
+scheduler, and refreshes host cron. It does not create a deployment backup or
+restart PostgreSQL; Gateway replacement can interrupt connections.
 
 When Alembic revision changes, update enters maintenance, stops writers, creates
 a verified safety backup, upgrades to the exact target revision, starts the

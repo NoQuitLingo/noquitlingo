@@ -100,18 +100,26 @@ Copy `deploy/deployment-targets.example.json` to a private file outside Git,
 then configure your SSH target and staging directory. SSH keys remain in
 OpenSSH; target JSON does not store passwords. The local deployment Skill
 supplies its own Git-ignored configuration when used as the entrypoint.
+`--target` selects a configured target or alias; otherwise `default_target` is
+used. See [adding deployment targets](../../docs/playbooks/self-host-release.md#deployment-targets)
+for fields, SSH/sudo setup and validation. This helper updates an existing
+PostgreSQL 17 installation and currently supports `linux/amd64`; initialize a
+fresh host with [First Install](#first-install) before using it.
 
 ```bash
 # In the source checkout; builds backend and reuses the current Gateway/Web:
-uv run python scripts/deploy_prod.py --config /private/deployment.json --blue-green
-# If old connections or jobs outlive the observation timeout:
-uv run python scripts/deploy_prod.py --config /private/deployment.json --drain --drain-timeout 900
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
+# If old connections or jobs outlive the observation timeout, use the same target:
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
 ```
 
 On the host use `lumora update ... --blue-green [--drain-timeout 300]` and
 `lumora drain [--timeout 900]`. A timeout retains both Apps with new traffic
 on the new instance; it does not force-stop old work. `lumora status --json`
-includes the unfinished deployment. Schema/Gateway changes use maintenance.
+includes the unfinished deployment. The default observation timeout is 300
+seconds. There is no background watcher or automatic retry after the command
+exits; run `--drain` on the same target to continue checking and stop the old App
+once safe. Schema/Gateway changes use maintenance.
 The default additional-memory admission budget is 1024 MiB available; tune
 `BLUE_GREEN_MIN_AVAILABLE_MB` from actual startup measurements. Blue/green
 requires both Apps to share the same local persistent mounts. See
@@ -134,12 +142,13 @@ sudo lumora update ./release-manifest.json
 Use `--yes` for non-interactive automation. Update accepts only a greater
 SemVer.
 
-By default, when Alembic revision is unchanged, `lumora` updates only App,
-dictionary-service and Gateway. It stops the legacy container backup scheduler
-and refreshes the host schedule. It does not create a deployment
-backup or restart PostgreSQL. When revision changes, it enters maintenance,
-stops writers, creates a verified backup, upgrades the database, and exits
-maintenance only after health passes.
+Compatible unchanged-schema/Gateway updates use blue/green. Other updates enter
+maintenance. With unchanged Alembic revision, `lumora` updates App,
+dictionary-service and Gateway, stops the legacy container backup scheduler,
+and refreshes the host schedule. It does not create a deployment backup or
+restart PostgreSQL; Gateway replacement can interrupt connections. When revision
+changes, it stops writers, creates a verified backup, upgrades the database,
+and exits maintenance only after health passes.
 
 ### Keep Maintenance Until An Offline Migration Is Complete
 
