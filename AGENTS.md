@@ -115,6 +115,7 @@ not in this bootstrap file. Check scope/status before using historical examples.
 | EPUB parse quality                        | `docs/playbooks/epub-parse-quality.md`                       |
 | Environment configuration                 | `docs/playbooks/environment-configuration.md`                |
 | Frontend/mobile testing                   | `docs/playbooks/frontend-mobile-testing.md`                  |
+| Hosted feedback admission and lifecycle   | `docs/playbooks/hosted-feedback.md`                          |
 | Internationalization                      | `docs/playbooks/internationalization.md`                     |
 | Local data and offline preparation        | `docs/playbooks/local-data.md`                               |
 | Local deployment                          | `docs/playbooks/local-deployment.md`                         |

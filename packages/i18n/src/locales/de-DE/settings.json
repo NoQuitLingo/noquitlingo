@@ -1,4 +1,21 @@
 {
+  "feedback": {
+    "entry": "Hilfe und Feedback",
+    "title": "Feedback senden",
+    "message": "Dein Feedback",
+    "placeholder": "Was ist passiert oder was können wir verbessern?",
+    "attach": "Screenshots hinzufügen",
+    "remove": "Screenshot {{number}} entfernen",
+    "send": "Feedback senden",
+    "sending": "Wird gesendet…",
+    "success": "Danke! Dein Feedback wurde empfangen.",
+    "error": "Senden fehlgeschlagen. Dein Entwurf bleibt erhalten. Versuche es erneut.",
+    "unavailable": "Feedback ist auf diesem Server derzeit nicht verfügbar.",
+    "imageError": "Wähle bis zu 3 PNG-, JPEG- oder WebP-Bilder mit jeweils höchstens 5 MB.",
+    "privacy": "Deine Kontokennung, App- und Betriebssysteminformationen, Nachricht und ausgewählten Screenshots werden an LumoraLingo gesendet und 30 Tage vertraulich gespeichert. Entferne vor dem Senden sensible Informationen aus den Screenshots.",
+    "permission": "Kein Zugriff auf Fotos. Prüfe die Fotoberechtigungen in den Systemeinstellungen und versuche es erneut.",
+    "limits": "Bis zu 5.000 Zeichen und 3 optionale Screenshots mit jeweils 5 MB."
+  },
   "usageAnalytics": {
     "title": "Nutzungsanalyse",
     "label": "Nutzungsdaten teilen",

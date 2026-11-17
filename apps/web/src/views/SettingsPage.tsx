@@ -119,6 +119,7 @@ import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
+import { FeedbackPanel } from "./settings/FeedbackPanel";
 import {
   Select,
   SettingsRow,
@@ -2246,6 +2247,9 @@ const SettingsPage = () => {
             {isMobileSettingsViewport && mobileSettingsGroup
               ? renderMobileBackHeader()
               : null}
+            {!isMobileSettingsViewport || !mobileSettingsGroup ? (
+              <FeedbackPanel />
+            ) : null}
 
             {showSettingsGroup("account") ? (
               <SettingsSection

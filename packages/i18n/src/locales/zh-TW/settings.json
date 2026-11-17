@@ -1,4 +1,21 @@
 {
+  "feedback": {
+    "entry": "說明與意見回饋",
+    "title": "傳送意見回饋",
+    "message": "意見內容",
+    "placeholder": "發生了什麼，或有哪些地方可以改善？",
+    "attach": "新增截圖",
+    "remove": "移除第 {{number}} 張截圖",
+    "send": "傳送意見回饋",
+    "sending": "正在傳送…",
+    "success": "謝謝！我們已收到你的意見。",
+    "error": "傳送失敗。草稿仍在，請重試。",
+    "unavailable": "此伺服器目前無法接收意見回饋。",
+    "imageError": "請選擇最多 3 張 PNG、JPEG 或 WebP 圖片，每張不超過 5 MB。",
+    "privacy": "你的帳號識別碼、應用程式與系統資訊、意見內容及所選截圖將傳送至 LumoraLingo，並以私人方式保存 30 天。傳送前請移除截圖中的敏感資訊。",
+    "permission": "無法存取照片。請檢查系統設定中的照片權限後重試。",
+    "limits": "最多 5,000 個字元，可選最多 3 張截圖，每張不超過 5 MB。"
+  },
   "usageAnalytics": {
     "title": "使用情況分析",
     "label": "分享使用情況分析資料",

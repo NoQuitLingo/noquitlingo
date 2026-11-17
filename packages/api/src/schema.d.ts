@@ -557,6 +557,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/feedback/capability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capability */
+        get: operations["capability_api_feedback_capability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/performance/candidates": {
         parameters: {
             query?: never;
@@ -9102,6 +9136,44 @@ export interface components {
             category?: string | null;
             artwork?: components["schemas"]["PodcastArtworkResource"] | null;
         };
+        /** FeedbackCapability */
+        FeedbackCapability: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Max Message Chars
+             * @default 5000
+             */
+            max_message_chars: number;
+            /**
+             * Max Screenshots
+             * @default 3
+             */
+            max_screenshots: number;
+            /**
+             * Max Screenshot Bytes
+             * @default 5242880
+             */
+            max_screenshot_bytes: number;
+            /**
+             * Retention Days
+             * @default 30
+             */
+            retention_days: number;
+        };
+        /** FeedbackReceipt */
+        FeedbackReceipt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Received
+             * @constant
+             */
+            received: true;
+        };
         /** GenerateImageRequest */
         GenerateImageRequest: {
             /** Word */
@@ -15838,6 +15910,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewDiagnosticStored"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capability_api_feedback_capability_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackCapability"];
+                };
+            };
+        };
+    };
+    submit_api_feedback_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    message: string;
+                    /** @description Allowlisted app metadata JSON; no logs or credentials. */
+                    context?: string;
+                    screenshots?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackReceipt"];
                 };
             };
             /** @description Validation Error */

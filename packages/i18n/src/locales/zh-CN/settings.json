@@ -1,4 +1,21 @@
 {
+  "feedback": {
+    "entry": "帮助与反馈",
+    "title": "发送反馈",
+    "message": "反馈内容",
+    "placeholder": "发生了什么，或有哪些地方可以改进？",
+    "attach": "添加截图",
+    "remove": "移除第 {{number}} 张截图",
+    "send": "发送反馈",
+    "sending": "正在发送…",
+    "success": "谢谢！我们已收到你的反馈。",
+    "error": "反馈发送失败。草稿仍在，请重试。",
+    "unavailable": "此服务器目前无法接收反馈。",
+    "imageError": "请选择最多 3 张 PNG、JPEG 或 WebP 图片，每张不超过 5 MB。",
+    "privacy": "你的账号标识、应用及系统信息、反馈内容和所选截图将发送至 LumoraLingo，并私密保存 30 天。发送前请移除截图中的敏感信息。",
+    "permission": "无法访问照片。请检查系统设置中的照片权限后重试。",
+    "limits": "最多 5,000 个字符，可选最多 3 张截图，每张不超过 5 MB。"
+  },
   "usageAnalytics": {
     "title": "使用情况分析",
     "label": "分享使用情况分析数据",

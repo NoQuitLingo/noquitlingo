@@ -1,4 +1,21 @@
 {
+  "feedback": {
+    "entry": "Aide et commentaires",
+    "title": "Envoyer un commentaire",
+    "message": "Votre commentaire",
+    "placeholder": "Que s’est-il passé ou que pourrions-nous améliorer ?",
+    "attach": "Ajouter des captures",
+    "remove": "Retirer la capture {{number}}",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "success": "Merci ! Votre commentaire a été reçu.",
+    "error": "L’envoi a échoué. Votre brouillon est conservé. Réessayez.",
+    "unavailable": "Les commentaires ne sont pas disponibles sur ce serveur pour le moment.",
+    "imageError": "Choisissez jusqu’à 3 images PNG, JPEG ou WebP de 5 Mo maximum chacune.",
+    "privacy": "Votre identifiant de compte, les informations sur l’application et le système, votre message et les captures sélectionnées sont envoyés à LumoraLingo et conservés de façon privée pendant 30 jours. Retirez les informations sensibles des captures avant l’envoi.",
+    "permission": "L’accès aux photos est indisponible. Vérifiez les autorisations dans les réglages du système puis réessayez.",
+    "limits": "Jusqu’à 5 000 caractères et 3 captures facultatives de 5 Mo chacune."
+  },
   "usageAnalytics": {
     "title": "Analyse d’utilisation",
     "label": "Partager les données d’utilisation",

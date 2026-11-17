@@ -32,6 +32,7 @@
 - [Backend testing](playbooks/backend-testing.md)
 - [API client](playbooks/api-client.md)
 - [Hosted usage limits and isolated acceptance](playbooks/hosted-usage.md)
+- [Hosted in-app feedback](playbooks/hosted-feedback.md)
 - [Dictionary entry.v2 builds and language packages](playbooks/dictionary-entry-v2-builds.md)
 - [Frontend and mobile testing](playbooks/frontend-mobile-testing.md)
 - [Internationalization](playbooks/internationalization.md)

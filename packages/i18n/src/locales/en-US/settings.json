@@ -1,4 +1,21 @@
 {
+  "feedback": {
+    "entry": "Help & feedback",
+    "title": "Send feedback",
+    "message": "Your feedback",
+    "placeholder": "What happened, or what could we improve?",
+    "attach": "Add screenshots",
+    "remove": "Remove screenshot {{number}}",
+    "send": "Send feedback",
+    "sending": "Sending…",
+    "success": "Thanks! Your feedback was received.",
+    "error": "Couldn't send your feedback. Your draft is still here. Please try again.",
+    "unavailable": "Feedback isn't available on this server right now.",
+    "imageError": "Choose up to 3 PNG, JPEG, or WebP images, no larger than 5 MB each.",
+    "privacy": "Your account reference, app and OS details, message, and selected screenshots are sent to LumoraLingo and kept privately for 30 days. Remove sensitive details from screenshots before sending.",
+    "permission": "Photo access wasn't available. Check photo permissions in system settings, then try again.",
+    "limits": "Up to 5,000 characters and 3 optional screenshots, 5 MB each."
+  },
   "usageAnalytics": {
     "title": "Usage analytics",
     "label": "Share usage analytics",

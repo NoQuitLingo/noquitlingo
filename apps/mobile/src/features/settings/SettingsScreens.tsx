@@ -124,6 +124,7 @@ import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { getIosDictationLanguages } from "../contextualLookup/iosDictationLanguages";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
+import { FeedbackSettingsEntry } from "./FeedbackScreen";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
 import { EmailVerificationStatus } from "./EmailVerificationCard";
 import {
@@ -1634,6 +1635,7 @@ function SettingsScreen({
     <>
       {renderHeader(null)}
       {renderAccountSummary()}
+      <FeedbackSettingsEntry />
       <View className="mb-8">
         <CategoryGroup title={t("settings:screen.groups.appUi")}>
           <CategoryRow

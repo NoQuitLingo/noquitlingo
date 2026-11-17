@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # Hosted allowance enforcement is an operator choice, never a client flag.
     # Existing personal/self-host and Desktop Local-Only runtimes keep their mode.
     USAGE_ENFORCEMENT: Literal["on", "self_hosted"] = "self_hosted"
+    # Feedback is operator-enabled only on our hosted service. Never ship relay
+    # credentials in self-host templates, clients, or public capability responses.
+    FEEDBACK_ENABLED: bool = False
+    FEEDBACK_RELAY_URL: str = ""
+    FEEDBACK_RELAY_SECRET: SecretStr = SecretStr("")
     USAGE_POLICY: Literal["free_v1"] = "free_v1"
     USAGE_MONETIZATION_ENABLED: bool = False
     USAGE_PAID_PROVIDER_CALLS_ENABLED: bool = False
