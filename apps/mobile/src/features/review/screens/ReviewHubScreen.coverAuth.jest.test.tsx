@@ -18,7 +18,10 @@ import { createClientReadQueryClient } from "@lumoralingo/shared";
 import { authService } from "@lumoralingo/api";
 import ReviewHubScreen from "./ReviewHubScreen";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
-import { reviewWorkspaceReply } from "../../../test/reviewWorkspaceFixture";
+import {
+  reviewWorkspaceFixture,
+  reviewWorkspaceReply,
+} from "../../../test/reviewWorkspaceFixture";
 
 const mockHub = {
   request: jest.fn(),
@@ -112,7 +115,7 @@ afterEach(async () => {
 
 it("passes the current deployment thumbnail to the scoped image owner without embedding a token", async () => {
   render(tree());
-  await screen.findByText("Chapter one");
+  await screen.findByRole("button", { name: "Book one" });
   expect(images()).toHaveLength(1);
   const source = images()[0].props.source;
   const url = new URL(source.uri);
@@ -124,6 +127,7 @@ it("passes the current deployment thumbnail to the scoped image owner without em
 
 it("retains the chapter and its cover during blur and a failed refresh", async () => {
   const view = render(tree());
+  fireEvent.press(await screen.findByRole("button", { name: "Book one" }));
   await screen.findByText("Chapter one");
   const cover = images()[0];
   mockHub.focused = false;
@@ -137,6 +141,50 @@ it("retains the chapter and its cover during blur and a failed refresh", async (
   expect(images()[0]).toBe(cover);
   expect(screen.getByText("Chapter one")).toBeTruthy();
   expect(screen.queryByText("private network error")).toBeNull();
+});
+
+it("collapses chapters under one cover and keeps counts on each chapter disclosure", async () => {
+  mockHub.request.mockImplementation(async (path: string) => {
+    const body = reviewWorkspaceFixture(path);
+    if (new URL(path, mockHub.host).pathname.endsWith("/units")) {
+      body.items = [
+        body.items[0],
+        {
+          ...(body.items[0] as object),
+          id: "epub:book:1",
+          title: "Chapter two",
+          unit_index: 1,
+          entry_count: 13,
+        },
+      ];
+      body.total_count = 2;
+    }
+    return Response.json(body);
+  });
+  render(tree());
+  const book = await screen.findByRole("button", { name: "Book one" });
+  expect(book.props.accessibilityState.expanded).toBe(false);
+  expect(screen.queryByText("Chapter one")).toBeNull();
+  expect(images()).toHaveLength(1);
+
+  fireEvent.press(book);
+  await screen.findByText("Chapter two");
+  expect(screen.getAllByText("Book one")).toHaveLength(1);
+  expect(images()).toHaveLength(1);
+  expect(screen.getByText("13")).toBeTruthy();
+  expect(screen.queryByText("13 items")).toBeNull();
+  const agenda = screen.getByRole("button", {
+    name: "Chapter agenda · Chapter one",
+  });
+  expect(agenda.props.accessibilityValue.text).toBe("2 items");
+  fireEvent.press(agenda);
+  await screen.findByText("curious");
+
+  fireEvent.press(book);
+  expect(screen.queryByText("Chapter one")).toBeNull();
+  expect(screen.queryByText("curious")).toBeNull();
+  fireEvent.press(book);
+  await screen.findByText("curious");
 });
 
 it("retires an old account's pending catalog before showing the next account cover", async () => {

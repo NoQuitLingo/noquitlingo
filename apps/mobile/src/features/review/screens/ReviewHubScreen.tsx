@@ -4,6 +4,7 @@ import {
   FlatList,
   Keyboard,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -59,6 +60,11 @@ import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
 import { ReviewSourceIndex } from "../ReviewSourceIndex";
+import {
+  reviewBookRowId,
+  reviewBrowseRows,
+  type ReviewBrowseRow,
+} from "../reviewBrowseRows";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { rgbaToken } from "../../../styles/tokens";
@@ -92,12 +98,107 @@ export function ReviewHubFeedbackNotice({
     </View>
   );
 }
-const UnitCard = memo(function UnitCard({
+const BookHeader = memo(function BookHeader({
+  unit,
+  source,
+  expanded,
+  onExpand,
+}: {
+  unit: ReviewWorkspaceUnit;
+  source?: Partial<
+    Pick<ReviewWorkspaceSource, "material_status" | "cover_url">
+  >;
+  expanded: boolean;
+  onExpand: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const unresolved =
+    source?.material_status === "unresolved" ||
+    (source?.material_status === undefined &&
+      unit.source_id === "historical:reading");
+  const title = unresolved
+    ? t("learning:reviewWorkspace.unresolvedTitle")
+    : unit.source_title;
+  const coverUrl = source?.cover_url ?? unit.cover_url;
+  return (
+    <Pressable
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ expanded }}
+      onPress={() => onExpand(reviewBookRowId(unit.source_id))}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        minHeight: 96,
+        gap: 10,
+        paddingHorizontal: 6,
+        paddingVertical: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.border.subtle,
+        backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.4),
+      }}
+    >
+      <View
+        style={{
+          width: 56,
+          height: 80,
+          borderRadius: 8,
+          borderCurve: "continuous",
+          backgroundColor: colors.surface.raised,
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+        }}
+      >
+        {coverUrl ? (
+          <CachedCoverImage
+            source={{ uri: resolveSourceCoverUrl(coverUrl) }}
+            contentFit="cover"
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              start: 0,
+              end: 0,
+            }}
+          />
+        ) : (
+          <BookOpen size={22} color={colors.text.muted} />
+        )}
+      </View>
+      <Text
+        style={{
+          flex: 1,
+          paddingVertical: 4,
+          color: colors.text.primary,
+          fontSize: 14,
+          lineHeight: 20,
+          fontWeight: "600",
+        }}
+      >
+        {title}
+      </Text>
+      <View style={{ paddingHorizontal: 8 }}>
+        {expanded ? (
+          <ChevronDown size={18} color={colors.text.secondary} />
+        ) : (
+          <ChevronRight size={18} color={colors.text.secondary} />
+        )}
+      </View>
+    </Pressable>
+  );
+});
+
+const UnitRow = memo(function UnitRow({
   unit,
   sourceMaterialStatus,
   scope,
   density,
   expanded,
+  grouped,
+  lastInBook,
   onExpand,
   onOpen,
   onSource,
@@ -107,11 +208,13 @@ const UnitCard = memo(function UnitCard({
   scope: ReviewWorkspaceScope;
   density: string;
   expanded: boolean;
+  grouped: boolean;
+  lastInBook: boolean;
   onExpand: (id: string) => void;
   onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
   onSource: (id: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const unresolved = unit.material_status === "unresolved";
   // The paginated directory may not have loaded the neutral Source yet.
@@ -125,67 +228,71 @@ const UnitCard = memo(function UnitCard({
   return (
     <View
       style={{
-        borderWidth: 1,
-        borderColor: colors.border.default,
-        backgroundColor: colors.surface.card,
-        borderRadius: 12,
-        marginBottom: 12,
-        overflow: "hidden",
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.border.subtle,
+        backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.4),
+        marginBottom: grouped && lastInBook ? 12 : 0,
       }}
     >
       <View
         style={{
           flexDirection: "row",
-          alignItems: "flex-start",
-          padding: 12,
+          alignItems: "center",
+          paddingStart: grouped ? 16 : 6,
+          paddingEnd: 4,
+          paddingVertical: grouped ? 0 : 8,
           gap: 10,
         }}
       >
-        {unit.cover_url ? (
+        {!grouped && unit.cover_url ? (
           <CachedCoverImage
             source={{ uri: resolveSourceCoverUrl(unit.cover_url) }}
             contentFit="cover"
             style={{
-              width: 36,
-              height: scope.category === "reading" ? 50 : 36,
-              borderRadius: 4,
+              width: 56,
+              height: 56,
+              borderRadius: 8,
             }}
           />
         ) : null}
         <View style={{ flex: 1 }}>
-          <Pressable onPress={() => onSource(unit.source_id)} hitSlop={6}>
-            <Text
-              style={{ color: colors.text.muted, fontSize: 11 }}
-              numberOfLines={1}
-            >
-              {unresolvedSource
-                ? t("learning:reviewWorkspace.unresolvedTitle")
-                : unit.source_title}
-            </Text>
-          </Pressable>
           <Pressable
             onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
+            accessibilityRole="button"
             accessibilityState={unresolved ? { expanded } : undefined}
-            style={{ paddingTop: 5 }}
+            style={{
+              minHeight: grouped ? 52 : 32,
+              justifyContent: "center",
+              paddingVertical: grouped ? 14 : 4,
+            }}
           >
             <Text
               style={{
                 color: colors.text.primary,
-                fontSize: 15,
-                fontWeight: "600",
+                fontSize: 14,
+                fontWeight: "400",
                 lineHeight: 21,
               }}
             >
               {title}
             </Text>
-            <Text
-              style={{ color: colors.text.muted, fontSize: 11, marginTop: 5 }}
-            >
-              {t("learning:reviewWorkspace.entries", {
-                count: unit.entry_count,
-              })}
-            </Text>
           </Pressable>
+          {!grouped ? (
+            <Pressable onPress={() => onSource(unit.source_id)} hitSlop={6}>
+              <Text
+                style={{
+                  color: colors.text.muted,
+                  fontSize: 12,
+                  lineHeight: 16,
+                }}
+                numberOfLines={1}
+              >
+                {unresolvedSource
+                  ? t("learning:reviewWorkspace.unresolvedTitle")
+                  : unit.source_title}
+              </Text>
+            </Pressable>
+          ) : null}
           {unresolved ? (
             <Text
               style={{
@@ -200,15 +307,37 @@ const UnitCard = memo(function UnitCard({
           ) : null}
         </View>
         <Pressable
-          hitSlop={8}
+          accessible
           accessibilityRole="button"
           accessibilityLabel={t("learning:reviewWorkspace.agendaForChapter", {
             title,
           })}
           accessibilityState={{ expanded }}
+          accessibilityValue={{
+            text: t("learning:reviewWorkspace.entries", {
+              count: unit.entry_count,
+            }),
+          }}
           onPress={() => onExpand(unit.id)}
-          style={{ padding: 4 }}
+          style={{
+            minWidth: 52,
+            minHeight: 48,
+            paddingHorizontal: 8,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: 6,
+          }}
         >
+          <Text
+            style={{
+              color: colors.text.muted,
+              fontSize: 12,
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {formatter.formatNumber(unit.entry_count)}
+          </Text>
           {expanded ? (
             <ChevronDown size={16} color={colors.text.secondary} />
           ) : (
@@ -408,6 +537,11 @@ function ScopedReviewHubScreen() {
   const [refreshingScope, setRefreshingScope] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
+  useEffect(() => {
+    if (value.category !== "reading" || !value.source) return;
+    const id = reviewBookRowId(value.source);
+    setExpanded((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  }, [value.category, value.source]);
   const browseState = useRef({ value, expanded });
   browseState.current = { value, expanded };
   const openChooser = useCallback(() => {
@@ -415,7 +549,7 @@ function ScopedReviewHubScreen() {
     setChooser(true);
   }, [dismissSearch]);
   const closeChooser = useCallback(() => setChooser(false), []);
-  const list = useRef<FlatList<ReviewWorkspaceUnit>>(null);
+  const list = useRef<FlatList<ReviewBrowseRow>>(null);
   const viewport = useRef<View>(null);
   const checkpoint = useReviewBrowseCheckpoint(cache, value);
   // Only an explicit chapter/session return restores a saved list position.
@@ -449,7 +583,7 @@ function ScopedReviewHubScreen() {
     y: number;
     scope: string;
   } | null>(null);
-  const unitIds = useRef<string[]>([]);
+  const rowIds = useRef<string[]>([]);
   // A compact list may clamp at its end. Keep the requested content anchor
   // across toggles until an actual drag establishes a new reading position.
   const retainedDensityAnchor = useRef<typeof densityAnchor.current>(null);
@@ -458,7 +592,7 @@ function ScopedReviewHubScreen() {
     if (!pending || pending.scope !== checkpoint.identity) return;
     viewport.current?.measureInWindow((_x, top) => {
       if (densityAnchor.current !== pending) return;
-      const index = unitIds.current.indexOf(pending.id);
+      const index = rowIds.current.indexOf(pending.id);
       if (index < 0) return;
       densityAnchor.current = null;
       list.current?.scrollToIndex({
@@ -506,7 +640,7 @@ function ScopedReviewHubScreen() {
       if (!current()) return;
       densityAnchor.current = {
         id,
-        index: unitIds.current.indexOf(id),
+        index: rowIds.current.indexOf(id),
         y,
         scope: checkpoint.identity,
       };
@@ -516,7 +650,7 @@ function ScopedReviewHubScreen() {
   };
   const viewability = useRef({ viewAreaCoveragePercentThreshold: 10 });
   const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: { item: ReviewWorkspaceUnit }[] }) => {
+    ({ viewableItems }: { viewableItems: { item: ReviewBrowseRow }[] }) => {
       anchor.current = viewableItems[0]?.item.id;
     },
   ).current;
@@ -610,7 +744,11 @@ function ScopedReviewHubScreen() {
   // Release promotes the same highlighted query instead of starting a new one.
   const visibleUnits = preview ? previewRows.current : nextUnits;
   renderedRows.current = visibleUnits;
-  unitIds.current = visibleUnits.map((item) => item.id);
+  const rows = useMemo(
+    () => reviewBrowseRows(visibleUnits, value.category, expanded),
+    [visibleUnits, value.category, expanded],
+  );
+  rowIds.current = rows.map((item) => item.id);
   useEffect(() => {
     if (!checkpoint.loaded || restored.current === checkpoint.identity) return;
     const saved = checkpoint.value;
@@ -621,14 +759,28 @@ function ScopedReviewHubScreen() {
     }
     if (
       saved.anchor &&
-      !units.data.items.some((item) => item.id === saved.anchor) &&
+      !units.data.items.some(
+        (item) =>
+          item.id === saved.anchor ||
+          reviewBookRowId(item.source_id) === saved.anchor,
+      ) &&
       units.data.hasMore
     ) {
       units.actions.loadMore();
       return;
     }
     if (units.data.isLoading || units.data.isRefreshing) return;
-    setExpanded(saved.expanded);
+    // A chapter anchor must remain visible inside its book. Do not reopen
+    // other collapsed books just because they retain an expanded agenda.
+    const restoredExpanded = new Set(saved.expanded);
+    if (value.category === "reading") {
+      const anchoredUnit = units.data.items.find(
+        (unit) => unit.id === saved.anchor,
+      );
+      if (anchoredUnit)
+        restoredExpanded.add(reviewBookRowId(anchoredUnit.source_id));
+    }
+    setExpanded([...restoredExpanded]);
     offset.current = saved.scroll;
     const frame = requestAnimationFrame(() => {
       // A user drag takes precedence over a pending asynchronous restoration.
@@ -647,6 +799,7 @@ function ScopedReviewHubScreen() {
     units.data.isLoading,
     units.data.isRefreshing,
     units.actions.loadMore,
+    value.category,
   ]);
   const singleSource =
     sources.data.totalCount === 1 && Boolean(sources.data.version);
@@ -697,13 +850,13 @@ function ScopedReviewHubScreen() {
     },
     [],
   );
-  const onExpand = useCallback(
-    (id: string) =>
-      setExpanded((ids) =>
-        ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id],
-      ),
-    [],
-  );
+  const onExpand = useCallback((id: string) => {
+    retainedDensityAnchor.current = null;
+    densityAnchor.current = null;
+    setExpanded((ids) =>
+      ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id],
+    );
+  }, []);
   const onSource = useCallback(
     (source: string) =>
       setValue((previous) => ({ ...previous, source, view: "book" })),
@@ -1009,7 +1162,7 @@ function ScopedReviewHubScreen() {
           <FlatList
             ref={list}
             showsVerticalScrollIndicator={false}
-            data={visibleUnits}
+            data={rows}
             onContentSizeChange={scheduleDensityAlignment}
             onScrollToIndexFailed={({ index, averageItemLength }) => {
               const pending = retainedDensityAnchor.current;
@@ -1042,25 +1195,43 @@ function ScopedReviewHubScreen() {
                 }}
                 onLayout={scheduleDensityAlignment}
               >
-                <UnitCard
-                  unit={item}
-                  sourceMaterialStatus={
-                    (
+                {item.kind === "book" ? (
+                  <BookHeader
+                    unit={item.unit}
+                    source={
                       sources.data.items.find(
-                        (source) => source.id === item.source_id,
+                        (source) => source.id === item.unit.source_id,
                       ) ??
-                      (chosenSource?.id === item.source_id
+                      (chosenSource?.id === item.unit.source_id
                         ? chosenSource
                         : undefined)
-                    )?.material_status
-                  }
-                  scope={scope}
-                  density={value.density}
-                  expanded={expanded.includes(item.id)}
-                  onExpand={onExpand}
-                  onOpen={open}
-                  onSource={onSource}
-                />
+                    }
+                    expanded={item.expanded}
+                    onExpand={onExpand}
+                  />
+                ) : (
+                  <UnitRow
+                    unit={item.unit}
+                    sourceMaterialStatus={
+                      (
+                        sources.data.items.find(
+                          (source) => source.id === item.unit.source_id,
+                        ) ??
+                        (chosenSource?.id === item.unit.source_id
+                          ? chosenSource
+                          : undefined)
+                      )?.material_status
+                    }
+                    scope={scope}
+                    density={value.density}
+                    expanded={expanded.includes(item.id)}
+                    grouped={item.grouped}
+                    lastInBook={item.lastInBook}
+                    onExpand={onExpand}
+                    onOpen={open}
+                    onSource={onSource}
+                  />
+                )}
               </View>
             )}
             initialNumToRender={6}
@@ -1139,6 +1310,21 @@ function ScopedReviewHubScreen() {
                 >
                   <Text style={{ color: colors.action.primaryBg }}>
                     {t("common:actions.retry")}
+                  </Text>
+                </Pressable>
+              ) : units.data.hasMore ? (
+                <Pressable
+                  accessible
+                  accessibilityRole="button"
+                  disabled={units.data.isRefreshing}
+                  onPress={() => {
+                    setPaginationScope(checkpoint.identity);
+                    void units.actions.loadMore();
+                  }}
+                  style={{ padding: 16, alignItems: "center" }}
+                >
+                  <Text style={{ color: colors.text.secondary }}>
+                    {t("learning:reviewWorkspace.loadMore")}
                   </Text>
                 </Pressable>
               ) : null

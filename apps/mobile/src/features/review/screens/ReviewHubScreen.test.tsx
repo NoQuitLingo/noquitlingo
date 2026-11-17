@@ -18,7 +18,10 @@ import {
 } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
-import { reviewWorkspaceReply } from "../../../test/reviewWorkspaceFixture";
+import {
+  reviewWorkspaceFixture,
+  reviewWorkspaceReply,
+} from "../../../test/reviewWorkspaceFixture";
 import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -110,6 +113,11 @@ function mount() {
     </QueryClientProvider>,
   );
 }
+async function expandBook() {
+  const book = await screen.findByRole("button", { name: "Book one" });
+  if (!book.props.accessibilityState.expanded) fireEvent.press(book);
+  await screen.findByText("Chapter one");
+}
 function tabs() {
   return screen
     .UNSAFE_getAllByType(Pressable)
@@ -124,10 +132,59 @@ function lastRoute() {
 }
 
 describe("native Review workspace", () => {
+  it("opens a directly selected book without an extra disclosure", async () => {
+    mocks.params = { source: "book:1" };
+    mount();
+    await screen.findByText("Chapter one");
+    expect(
+      screen.getByRole("button", { name: "Book one" }).props.accessibilityState
+        .expanded,
+    ).toBe(true);
+  });
+
+  it("can load the next page even when collapsed books do not fill the viewport", async () => {
+    mocks.request.mockImplementation(async (path: string) => {
+      const body = reviewWorkspaceFixture(path);
+      const url = new URL(path, "https://hub.test");
+      if (!url.pathname.endsWith("/units")) return Response.json(body);
+      const next = url.searchParams.has("cursor");
+      return Response.json({
+        ...body,
+        total_count: 7,
+        next_cursor: next ? null : "next-page",
+        complete: next,
+        items: next
+          ? [
+              {
+                ...(body.items[0] as object),
+                id: "epub:second:0",
+                source_id: "book:2",
+                source_title: "Book two",
+                title: "Second book chapter",
+              },
+            ]
+          : Array.from({ length: 6 }, (_, index) => ({
+              ...(body.items[0] as object),
+              id: `epub:book:${index}`,
+              unit_index: index,
+              title: index === 0 ? "Chapter one" : `Chapter ${index + 1}`,
+            })),
+      });
+    });
+    mount();
+    await screen.findByRole("button", { name: "Book one" });
+    expect(screen.queryByText("Chapter one")).toBeNull();
+    fireEvent.press(await screen.findByRole("button", { name: "Load more" }));
+    const second = await screen.findByRole("button", { name: "Book two" });
+    fireEvent.press(second);
+    await screen.findByText("Second book chapter");
+    expect(screen.queryByText("Chapter one")).toBeNull();
+  });
+
   it("maps legacy Sentence links to Reading and opens the complete chapter with its search scope", async () => {
     mocks.params = { tab: "sentence", query: "curious" };
     mount();
-    await screen.findByText("Chapter one");
+    await expandBook();
     expect(
       screen.getByLabelText("Compact").props.accessibilityState.selected,
     ).toBe(true);
@@ -157,7 +214,7 @@ describe("native Review workspace", () => {
   it("keeps the directory independent of search and disclosure selects no task", async () => {
     mocks.params = { query: "curious" };
     mount();
-    await screen.findByText("Chapter one");
+    await expandBook();
     fireEvent.press(screen.getByLabelText("Search review items"));
     expect(screen.getByPlaceholderText("Search review items").props.value).toBe(
       "curious",
@@ -222,7 +279,7 @@ describe("native Review workspace", () => {
       );
     });
     mount();
-    await screen.findByText("Chapter one");
+    await expandBook();
     expect(
       screen.getByLabelText("Context").props.accessibilityState.selected,
     ).toBe(true);
@@ -315,7 +372,7 @@ describe("native Review workspace", () => {
       params: { episode: "81" },
     });
     fireEvent.press(screen.getByText("Reading"));
-    await screen.findByText("Chapter one");
+    await expandBook();
     expect(tabs()[0].props.accessibilityState.selected).toBe(true);
   });
 
@@ -326,12 +383,12 @@ describe("native Review workspace", () => {
       return reviewWorkspaceReply(path);
     });
     mount();
-    await screen.findByText("Chapter one");
+    await expandBook();
     fireEvent.press(screen.getByText("Podcasts"));
     await screen.findByText("We couldn't load your reviews. Try again.");
     expect(screen.queryByText("private provider error")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
-    await screen.findByText("Chapter one");
+    await expandBook();
   });
 
   it("retries a failed catalog and reports explicit launch failures without navigating", async () => {
@@ -343,7 +400,7 @@ describe("native Review workspace", () => {
       return reviewWorkspaceReply(path);
     });
     fireEvent.press(screen.getByText("Try again"));
-    await screen.findByText("Chapter one");
+    await expandBook();
     fireEvent.press(screen.getByText("Review"));
     await waitFor(() => expect(getActiveNativeNotice()?.tone).toBe("warning"));
     expect(mocks.push).not.toHaveBeenCalled();
