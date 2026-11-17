@@ -65,6 +65,17 @@ reports the differing file. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
+## Deployment information privacy
+
+- Treat tracked code, tests, plans and reports as public: use example hosts and
+  relative paths instead of real SSH targets, usernames or personal directories.
+- Keep real deployment targets in Git-ignored operator configuration; track only
+  generic scripts and placeholder examples. Keep credentials outside tracked files.
+- Before committing, inspect `git diff --cached` and verify private files with
+  `git check-ignore -v`. Adding an ignore rule does not untrack existing files.
+- Before making a repository public, check all branch/tag history and PR refs.
+  Force pushes and closing PRs do not purge GitHub's old refs or cached objects.
+
 ## Backend blue/green updates
 
 Runtime 2.5.0 adds `lumora update --blue-green` and
