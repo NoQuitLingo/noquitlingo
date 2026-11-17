@@ -167,11 +167,13 @@ it("collapses chapters under one cover and keeps counts on each chapter disclosu
   expect(book.props.accessibilityState.expanded).toBe(false);
   expect(screen.queryByText("Chapter one")).toBeNull();
   expect(images()).toHaveLength(1);
+  const cover = images()[0];
 
   fireEvent.press(book);
   await screen.findByText("Chapter two");
   expect(screen.getAllByText("Book one")).toHaveLength(1);
   expect(images()).toHaveLength(1);
+  expect(images()[0] === cover).toBe(true);
   expect(screen.getByText("13")).toBeTruthy();
   expect(screen.queryByText("13 items")).toBeNull();
   const agenda = screen.getByRole("button", {
@@ -184,8 +186,10 @@ it("collapses chapters under one cover and keeps counts on each chapter disclosu
   fireEvent.press(screen.getByRole("button", { name: "Book one" }));
   expect(screen.queryByText("Chapter one")).toBeNull();
   expect(screen.queryByText("curious")).toBeNull();
+  expect(images()[0] === cover).toBe(true);
   fireEvent.press(screen.getByRole("button", { name: "Book one" }));
   await screen.findByText("curious");
+  expect(images()[0] === cover).toBe(true);
 });
 
 it("pins only book headers and brings a folded book back into view without closing its neighbors", async () => {
@@ -234,6 +238,14 @@ it("pins only book headers and brings a folded book back into view without closi
   await screen.findByText("Second book chapter 3");
   expect(list().props.stickyHeaderIndices).toEqual([0, 2, 6]);
   expect(scroll).not.toHaveBeenCalled();
+  const neighborCover = images()[0];
+  act(() =>
+    list().props.onViewableItemsChanged({
+      viewableItems: [
+        { item: list().props.data.find((row) => row.id === "epub:second:1") },
+      ],
+    }),
+  );
 
   fireEvent.press(screen.getByRole("button", { name: "Book two" }));
   expect(scroll).toHaveBeenLastCalledWith({
@@ -248,6 +260,11 @@ it("pins only book headers and brings a folded book back into view without closi
       .expanded,
   ).toBe(false);
   expect(list().props.stickyHeaderIndices).toEqual([0, 2, 3]);
+  expect(images()[0]).toBe(neighborCover);
+  const foldedCover = images()[1];
+  fireEvent.press(screen.getByRole("button", { name: "Book two" }));
+  await screen.findByText("Second book chapter 3");
+  expect(images()[1] === foldedCover).toBe(true);
 
   fireEvent.press(screen.getByText("Podcasts"));
   await screen.findByText("Episode one");

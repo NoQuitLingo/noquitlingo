@@ -585,6 +585,7 @@ function ScopedReviewHubScreen() {
     scope: string;
   } | null>(null);
   const rowIds = useRef<string[]>([]);
+  const stickyHeaderResets = useRef(new Map<string, number>());
   // A compact list may clamp at its end. Keep the requested content anchor
   // across toggles until an actual drag establishes a new reading position.
   const retainedDensityAnchor = useRef<typeof densityAnchor.current>(null);
@@ -865,10 +866,18 @@ function ScopedReviewHubScreen() {
   const onBookExpand = useCallback(
     (id: string) => {
       const collapsing = browseState.current.expanded.includes(id);
-      onExpand(id);
-      if (!collapsing) return;
       const index = rowIds.current.indexOf(id);
-      if (index < 0) return;
+      const firstVisible = rowIds.current.indexOf(anchor.current ?? "");
+      if (collapsing && index >= 0 && firstVisible > index) {
+        // Only a scrolled sticky wrapper needs its native translation reset.
+        // Ordinary toggles retain the mounted cover instead of flashing it.
+        stickyHeaderResets.current.set(
+          id,
+          (stickyHeaderResets.current.get(id) ?? 0) + 1,
+        );
+      }
+      onExpand(id);
+      if (!collapsing || index < 0) return;
       // Resolve the header's measured offset before removing its chapters.
       // Otherwise a deep scroll offset can land in a completely different book.
       anchor.current = id;
@@ -1208,10 +1217,10 @@ function ScopedReviewHubScreen() {
             }}
             scrollEventThrottle={100}
             onMomentumScrollEnd={saveBrowse}
-            // A folded section must not retain Fabric's translated sticky
-            // wrapper after its scroll range shrinks. Row/checkpoint IDs stay stable.
             keyExtractor={(item) =>
-              item.kind === "book" ? `${item.id}:${item.expanded}` : item.id
+              item.kind === "book"
+                ? `${item.id}:${stickyHeaderResets.current.get(item.id) ?? 0}`
+                : item.id
             }
             renderItem={({ item }) => (
               <View
