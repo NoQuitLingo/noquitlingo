@@ -93,7 +93,7 @@ Commands:
   resume
   rollback [--dry-run] [--yes]
   backup [--scheduled]
-  pgbackrest configure|enable|backup|status|check|restore|cleanup-begin|cleanup-end [options]
+  pgbackrest configure|enable|backup|status|check|info|restore|cleanup-begin|cleanup-end [options]
   restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]
   status [--json]
   cleanup
@@ -1819,7 +1819,7 @@ main() {
     esac
   fi
   case "$subcommand:${1:-}" in
-    status:*|version:*|pgbackrest:status|pgbackrest:cleanup-end) ;;
+    status:*|version:*|pgbackrest:status|pgbackrest:info|pgbackrest:cleanup-end) ;;
     *)
       if [[ -f "$SHARED_ROOT/pgbackrest/cleanup-incomplete" && \
             "$subcommand" == pgbackrest && ${1:-} == backup && ${2:-} == --scheduled ]]; then

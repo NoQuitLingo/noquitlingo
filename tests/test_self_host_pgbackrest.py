@@ -11,6 +11,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 pytest.importorskip("pwd", reason="Physical backup tools run in the Linux PG image")
 SOURCE = Path("deploy/self-host/scripts/pgbackrest.py").resolve()
@@ -236,6 +237,18 @@ def test_expiration_refuses_unsafe_context(
     "changes,path",
     [
         ({}, "/application/uploads"),
+        ({}, "/backups/postgres/fixture-12345678/../application"),
+        (
+            {"AWS_ENDPOINT_URL": "https://s3.us-west-004.backblazeb2.com"},
+            "/backups/postgres/fixture-12345678",
+        ),
+        (
+            {
+                "AWS_ENDPOINT_URL": "https://s3.us-west-004.backblazeb2.com",
+                "AWS_REGION": "us-east-1",
+            },
+            "/backups/postgres/fixture-12345678",
+        ),
         (
             {"AWS_ENDPOINT_URL": "http://unsafe.invalid"},
             "/lumoralingo/postgres-backups/fixture-12345678",
@@ -254,6 +267,103 @@ def test_render_rejects_unsafe_input_before_writing(tmp_path, changes, path):
     with pytest.raises(backup.BackupError):
         backup.render(configuration(**changes), tmp_path / "private", path, 14)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_postgres_uses_init_to_reap_cancelled_backup_workers():
+    overlay = yaml.safe_load((RUNTIME / "compose.pgbackrest.yml").read_text())
+    assert overlay["services"]["postgres"]["init"] is True
+
+
+def test_b2_render_uses_backup_scoped_path_and_explicit_time_retention(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        backup.pwd,
+        "getpwnam",
+        lambda _: SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()),
+    )
+    root = tmp_path / "private"
+    result = backup.render(
+        configuration(
+            AWS_ENDPOINT_URL="https://s3.us-west-004.backblazeb2.com",
+            AWS_REGION="us-west-004",
+        ),
+        root,
+        "/backups/postgres/fixture-12345678",
+        30,
+        auto_expire=True,
+    )
+    rendered = (root / "config/pgbackrest.conf").read_text()
+    assert "repo1-path=/backups/postgres/fixture-12345678\n" in rendered
+    assert "repo1-s3-region=us-west-004\n" in rendered
+    assert "repo1-retention-full-type=time\nrepo1-retention-full=30\n" in rendered
+    assert "expire-auto=y\n" in rendered
+    assert result["retention_days"] == 30
+
+
+@pytest.mark.parametrize("low_directory", ["data", "wal"])
+def test_health_fails_for_low_database_or_separate_wal_disk(monkeypatch, low_directory):
+    monkeypatch.setattr(backup, "information", repository)
+    monkeypatch.setattr(backup, "database_state", state)
+
+    def disk_usage(path):
+        directory = "wal" if path.name == "pg_wal" else "data"
+        return SimpleNamespace(
+            free=512 if directory == low_directory else 4096, total=8192
+        )
+
+    monkeypatch.setattr(backup.shutil, "disk_usage", disk_usage)
+    result = backup.status(require_healthy=True, min_free_bytes=1024)
+    assert result["error_code"] == "backup.check_failed"
+    assert (
+        result["wal_free_bytes" if low_directory == "wal" else "database_free_bytes"]
+        == 512
+    )
+    assert result["minimum_free_bytes"] == 1024
+
+
+def test_historical_info_and_restore_share_view_without_live_database(
+    tmp_path, monkeypatch
+):
+    stanza, sets = repository()
+    payload = json.dumps(
+        [{**stanza, "name": "lumoralingo", "status": {"code": 0}, "backup": sets}]
+    )
+    calls = []
+
+    def native(*args):
+        calls.append(args)
+        return payload if args[0] == "info" else ""
+
+    monkeypatch.setattr(backup, "native", native)
+    monkeypatch.setattr(backup, "RESTORE_ROOT", tmp_path)
+    monkeypatch.setattr(
+        backup,
+        "database_state",
+        lambda: pytest.fail("recovery inspection contacted live PostgreSQL"),
+    )
+    view = "2026-11-11T15:00:00.987654+01:00"
+    info = backup.repository_info(view)
+    restored = backup.restore(SET, "2026-11-11T12:30:00Z", tmp_path, view)
+    for call in calls:
+        assert "--repo=1" in call
+        assert "--repo-target-time=2026-11-11 14:00:00+00:00" in call
+    assert info["backups"][0]["backup"] == SET
+    assert info["status"] == "repository_only"
+    assert "--target=2026-11-11 12:30:00+00:00" in calls[-1]
+    assert restored["repository_target_time"] == "2026-11-11T14:00:00+00:00"
+    assert restored["application_start_permitted"] is False
+
+
+@pytest.mark.parametrize(
+    "target", ["2026-11-11T12:30:00", "not-a-time", "1969-12-31T23:59:59Z"]
+)
+def test_invalid_repository_time_is_rejected_before_storage_access(monkeypatch, target):
+    monkeypatch.setattr(
+        backup, "native", lambda *args: pytest.fail("invalid view reached storage")
+    )
+    with pytest.raises(backup.BackupError):
+        backup.repository_info(target)
 
 
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])
@@ -288,6 +398,11 @@ def test_health_reports_backup_age_and_wal_failures(monkeypatch, age, changes, h
     sets[0]["timestamp"]["stop"] -= age
     monkeypatch.setattr(backup, "information", lambda: (stanza, sets))
     monkeypatch.setattr(backup, "database_state", lambda: state(**changes))
+    monkeypatch.setattr(
+        backup.shutil,
+        "disk_usage",
+        lambda _: SimpleNamespace(free=2 * 1024**3, total=8 * 1024**3),
+    )
     result = backup.status(require_healthy=True)
     assert (result["status"] == "healthy") == healthy
     assert ("error_code" not in result) == healthy
@@ -318,18 +433,31 @@ def test_restore_exports_time_target_with_archiving_disabled(tmp_path, monkeypat
     result = backup.restore(SET, "2026-11-11T13:00:00+01:00", tmp_path)
     assert "--archive-mode=off" in calls[0]
     assert "--target-action=pause" in calls[0]
-    assert "--target=2026-11-11T12:00:00+00:00" in calls[0]
+    assert "--target=2026-11-11 12:00:00+00:00" in calls[0]
     assert result["base_revision"] == "d48ec560b89a"
     assert result["application_start_permitted"] is False
 
 
-@pytest.mark.parametrize("failure", ["nonempty", "missing_metadata", "naive_target"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "nonempty",
+        "missing_metadata",
+        "invalid_release",
+        "null_revision",
+        "naive_target",
+    ],
+)
 def test_restore_rejects_incomplete_or_unsafe_export(tmp_path, monkeypatch, failure):
     stanza, sets = repository()
     if failure == "nonempty":
         (tmp_path / "existing").touch()
     if failure == "missing_metadata":
         sets[0]["annotation"] = {}
+    if failure == "invalid_release":
+        sets[0]["annotation"]["lumora-release"] = "private-untrusted-value"
+    if failure == "null_revision":
+        sets[0]["annotation"]["lumora-revision"] = None
     monkeypatch.setattr(backup, "RESTORE_ROOT", tmp_path)
     monkeypatch.setattr(backup, "information", lambda: (stanza, sets))
     monkeypatch.setattr(
@@ -407,11 +535,13 @@ pgbackrest_image() { echo tools:fixture; }
 verify_backup_destination() { :; }
 env_value() { printf '%s/backups\n' "$LUMORA_ROOT"; }
 docker() {
+  printf '%s\n' "$@" >> "$LUMORA_ROOT/docker-arguments"
   if [[ "$*" == *'--entrypoint python3'* ]]; then
     printf '{"status":"exported"}\n'
   fi
 }
 cmd_pgbackrest_restore --set 20261111-120000F \
+  --repo-target-time 2026-11-11T14:00:00Z \
   --destination "$LUMORA_ROOT/backups/physical-exports/restore"
 """,
     )
@@ -420,6 +550,25 @@ cmd_pgbackrest_restore --set 20261111-120000F \
     assert destination.stat().st_mode & 0o777 == 0o700
     assert (destination / "pgdata").stat().st_mode & 0o777 == 0o700
     assert (destination / "database-export.json").stat().st_mode & 0o777 == 0o600
+    args = (tmp_path / "root/docker-arguments").read_text().splitlines()
+    assert args[args.index("--repo-target-time") + 1] == "2026-11-11T14:00:00Z"
+
+
+def test_repository_info_is_offline_and_forwards_historical_view(tmp_path):
+    result = shell(
+        tmp_path,
+        r"""
+pgbackrest_image() { echo tools:fixture; }
+compose_for() { exit 99; }
+docker() { printf '%s\n' "$@"; }
+cmd_pgbackrest info --repo-target-time 2026-11-11T14:00:00Z
+""",
+    )
+    assert result.returncode == 0, result.stderr
+    args = result.stdout.splitlines()
+    assert args[args.index("--repo-target-time") + 1] == "2026-11-11T14:00:00Z"
+    assert "--read-only" in args
+    assert not any("/data/postgres" in arg or "docker.sock" in arg for arg in args)
 
 
 def test_runtime_image_update_preserves_backup_selection(tmp_path):

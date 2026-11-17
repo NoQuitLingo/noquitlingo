@@ -17,6 +17,7 @@ from pathlib import Path
 import pwd
 import re
 import secrets
+import shutil
 import signal
 import subprocess
 import sys
@@ -139,7 +140,8 @@ def render(
     auto_expire: bool = False,
 ) -> dict:
     if not re.fullmatch(
-        r"/lumoralingo/postgres-backups/[A-Za-z0-9][A-Za-z0-9/_-]{7,180}", repo_path
+        r"/(?:lumoralingo/postgres-backups|backups/postgres)/[A-Za-z0-9][A-Za-z0-9/_-]{7,180}",
+        repo_path,
     ) or ".." in repo_path.split("/"):
         raise BackupError("backup.invalid_repository_path")
     if not 1 <= retention <= 365:
@@ -170,6 +172,9 @@ def render(
         endpoint_value if "://" in endpoint_value else "https://" + endpoint_value
     )
     region = values.get("AWS_REGION", "")
+    b2 = re.fullmatch(r"s3\.([a-z0-9-]+)\.backblazeb2\.com", endpoint.hostname or "")
+    if b2 and (not region or region != b2[1]):
+        raise BackupError("backup.b2_region_mismatch")
     if not region:
         match = re.fullmatch(
             r"cos\.([a-z0-9-]+)\.myqcloud\.com", endpoint.hostname or ""
@@ -323,8 +328,48 @@ def expire_repository(
     }
 
 
-def information() -> tuple[dict, list[dict]]:
-    rows = json.loads(native("info", "--output=json"))
+def normalized_time(value: str, *, repository: bool = False) -> str:
+    try:
+        instant = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise BackupError(
+            "backup.invalid_repository_target_time"
+            if repository
+            else "backup.invalid_target_time"
+        ) from None
+    if instant.tzinfo is None:
+        raise BackupError(
+            "backup.repository_target_requires_timezone"
+            if repository
+            else "backup.target_requires_timezone"
+        )
+    instant = instant.astimezone(timezone.utc)
+    if repository:
+        if instant.year < 1970:
+            raise BackupError("backup.invalid_repository_target_time")
+        # pgBackRest 2.58's repository view has whole-second precision.
+        instant = instant.replace(microsecond=0)
+    return instant.isoformat()
+
+
+def repository_arguments(target: str | None) -> list[str]:
+    # Repository history is NOT the database's transaction replay target.
+    return (
+        [
+            "--repo=1",
+            # The pinned native parser requires a space, not ISO's T separator.
+            "--repo-target-time="
+            + normalized_time(target, repository=True).replace("T", " "),
+        ]
+        if target is not None
+        else []
+    )
+
+
+def information(repo_target_time: str | None = None) -> tuple[dict, list[dict]]:
+    rows = json.loads(
+        native("info", "--output=json", *repository_arguments(repo_target_time))
+    )
     if (
         len(rows) != 1
         or rows[0].get("name") != STANZA
@@ -338,6 +383,45 @@ def information() -> tuple[dict, list[dict]]:
         if not b.get("error") and LABEL.fullmatch(b.get("label", ""))
     ]
     return row, backups
+
+
+def recovery_metadata(stanza: dict, selected: dict) -> dict:
+    metadata = selected.get("annotation", {})
+    revision = metadata.get("lumora-revision")
+    release = metadata.get("lumora-release")
+    if (
+        backup_database(stanza, selected).get("version") != "17"
+        or metadata.get("lumora-scope") != "database_only"
+        or not isinstance(revision, str)
+        or not re.fullmatch(r"[A-Za-z0-9_]+", revision)
+        or not isinstance(release, str)
+        or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", release)
+    ):
+        raise BackupError("backup.invalid_backup_metadata")
+    return metadata
+
+
+def repository_info(repo_target_time: str | None = None) -> dict:
+    """Inspect recoverable sets without a running PostgreSQL or live health claim."""
+    stanza, backups = information(repo_target_time)
+    sets = []
+    for item in backups:
+        metadata = recovery_metadata(stanza, item)
+        sets.append(
+            {
+                "backup": item["label"],
+                "base_revision": metadata["lumora-revision"],
+                "base_release": metadata["lumora-release"],
+            }
+        )
+    return {
+        "status": "repository_only",
+        "repository_target_time": normalized_time(repo_target_time, repository=True)
+        if repo_target_time is not None
+        else None,
+        "backups": sets,
+        "application_start_permitted": False,
+    }
 
 
 def database_state() -> dict:
@@ -364,9 +448,14 @@ def backup_database(stanza: dict, selected: dict) -> dict:
     )
 
 
-def status(*, require_healthy: bool = False) -> dict:
+def status(*, require_healthy: bool = False, min_free_bytes: int = 1024**3) -> dict:
+    if min_free_bytes < 0:
+        raise BackupError("backup.invalid_free_space_threshold")
     stanza, backups = information()
     state = database_state()
+    pgdata = Path(os.environ.get("PGDATA", "/var/lib/postgresql/data"))
+    disk = shutil.disk_usage(pgdata)
+    wal_disk = shutil.disk_usage(pgdata / "pg_wal")
     matching = [
         item
         for item in backups
@@ -391,6 +480,7 @@ def status(*, require_healthy: bool = False) -> dict:
         and not state["in_recovery"]
         and state["oldest_pending_seconds"] <= 900
         and not state["last_archive_failed"]
+        and min(disk.free, wal_disk.free) >= min_free_bytes
     )
     result = {
         "status": "healthy" if healthy else "unhealthy",
@@ -401,6 +491,11 @@ def status(*, require_healthy: bool = False) -> dict:
         "pending_wal": state["pending_wal"],
         "oldest_pending_seconds": state["oldest_pending_seconds"],
         "last_archive_failed": state["last_archive_failed"],
+        "database_free_bytes": disk.free,
+        "database_total_bytes": disk.total,
+        "wal_free_bytes": wal_disk.free,
+        "wal_total_bytes": wal_disk.total,
+        "minimum_free_bytes": min_free_bytes,
         "repository_backup_count": len(backups),
         "matching_backup_count": len(matching),
     }
@@ -490,7 +585,12 @@ def run(action: str, release: str | None = None, wal_path: str | None = None) ->
         raise
 
 
-def restore(label: str, target: str | None, destination: Path) -> dict:
+def restore(
+    label: str,
+    target: str | None,
+    destination: Path,
+    repo_target_time: str | None = None,
+) -> dict:
     if not LABEL.fullmatch(label):
         raise BackupError("backup.invalid_backup_set")
     if (
@@ -500,28 +600,27 @@ def restore(label: str, target: str | None, destination: Path) -> dict:
         or any(destination.iterdir())
     ):
         raise BackupError("backup.restore_requires_empty_export")
-    stanza, backups = information()
+    replay_target = normalized_time(target) if target is not None else None
+    repo_arguments = repository_arguments(repo_target_time)
+    # Read the same historical metadata that the native restore will use.
+    stanza, backups = (
+        information(repo_target_time) if repo_target_time is not None else information()
+    )
     selected = next((backup for backup in backups if backup["label"] == label), None)
     if selected is None:
         raise BackupError("backup.backup_set_not_found")
-    metadata = selected.get("annotation", {})
-    database = backup_database(stanza, selected)
-    if (
-        database.get("version") != "17"
-        or metadata.get("lumora-scope") != "database_only"
-        or not metadata.get("lumora-revision")
-        or not metadata.get("lumora-release")
-    ):
-        raise BackupError("backup.invalid_backup_metadata")
-    arguments = [f"--pg1-path={destination}", f"--set={label}", "--archive-mode=off"]
-    if target:
-        instant = datetime.fromisoformat(target.replace("Z", "+00:00"))
-        if instant.tzinfo is None:
-            raise BackupError("backup.target_requires_timezone")
+    metadata = recovery_metadata(stanza, selected)
+    arguments = [
+        f"--pg1-path={destination}",
+        f"--set={label}",
+        "--archive-mode=off",
+        *repo_arguments,
+    ]
+    if replay_target is not None:
         arguments.extend(
             [
                 "--type=time",
-                "--target=" + instant.astimezone(timezone.utc).isoformat(),
+                "--target=" + replay_target.replace("T", " "),
                 "--target-action=pause",
             ]
         )
@@ -533,7 +632,10 @@ def restore(label: str, target: str | None, destination: Path) -> dict:
         "postgres_major": 17,
         "base_revision": metadata["lumora-revision"],
         "base_release": metadata["lumora-release"],
-        "target_time": target,
+        "target_time": replay_target,
+        "repository_target_time": normalized_time(repo_target_time, repository=True)
+        if repo_target_time is not None
+        else None,
         "archive_disabled_on_restore": True,
         "application_start_permitted": False,
         "requires_isolated_replay_and_content_acceptance": True,
@@ -563,9 +665,13 @@ def main() -> int:
     action.add_argument("--wal-path")
     state = sub.add_parser("status")
     state.add_argument("--check", action="store_true")
+    state.add_argument("--min-free-bytes", type=int, default=1024**3)
+    inspect = sub.add_parser("info")
+    inspect.add_argument("--repo-target-time")
     export = sub.add_parser("restore")
     export.add_argument("--set", required=True)
     export.add_argument("--target")
+    export.add_argument("--repo-target-time")
     args = parser.parse_args()
     try:
         if args.command == "render":
@@ -585,9 +691,13 @@ def main() -> int:
         elif args.command == "run":
             result = run(args.action, args.release, args.wal_path)
         elif args.command == "status":
-            result = status(require_healthy=args.check)
+            result = status(
+                require_healthy=args.check, min_free_bytes=args.min_free_bytes
+            )
+        elif args.command == "info":
+            result = repository_info(args.repo_target_time)
         else:
-            result = restore(args.set, args.target, RESTORE_ROOT)
+            result = restore(args.set, args.target, RESTORE_ROOT, args.repo_target_time)
         print(json.dumps(result))
         return 1 if result.get("error_code") else 0
     except BackupError as exc:

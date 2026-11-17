@@ -2,6 +2,8 @@
 # serve product requests. The selected image must preserve PG17's UID and PGDATA.
 services:
   postgres:
+    # Reap interrupted pgBackRest workers in an init process, not postmaster.
+    init: true
     command:
       - postgres
       - -c

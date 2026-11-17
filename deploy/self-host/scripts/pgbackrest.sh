@@ -158,12 +158,33 @@ cmd_pgbackrest_backup() {
   pgbackrest_exec "$release" run backup --release "$(bootstrap_value "$release" RELEASE_VERSION)"
 }
 
+cmd_pgbackrest_info() {
+  local repository_target='' image
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --repo-target-time) repository_target=${2:?}; shift ;;
+      *) fail "Unknown repository information option." ;;
+    esac
+    shift
+  done
+  image=$(pgbackrest_image)
+  local -a arguments=(info)
+  [[ -z "$repository_target" ]] || arguments+=(--repo-target-time "$repository_target")
+  # Recovery inspection does not connect to PostgreSQL or require live PGDATA.
+  docker run --rm --read-only --user postgres \
+    -v "$SHARED_ROOT/pgbackrest/config:/etc/lumora-pgbackrest:ro" \
+    -v "$SHARED_ROOT/pgbackrest/state:/var/lib/lumora-pgbackrest" \
+    -v "$RUNTIME_ROOT/scripts/pgbackrest.py:/runtime/pgbackrest.py:ro" \
+    --entrypoint python3 "$image" /runtime/pgbackrest.py "${arguments[@]}"
+}
+
 cmd_pgbackrest_restore() {
-  local selected='' target='' destination='' backup_root image
+  local selected='' target='' repository_target='' destination='' backup_root image
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --set) selected=${2:?}; shift ;;
       --target) target=${2:?}; shift ;;
+      --repo-target-time) repository_target=${2:?}; shift ;;
       --destination) destination=${2:?}; shift ;;
       *) fail "Unknown physical restore option." ;;
     esac
@@ -182,6 +203,7 @@ cmd_pgbackrest_restore() {
     --entrypoint sh "$image" -c 'chown postgres:postgres /restore && chmod 0700 /restore'
   local -a arguments=(restore --set "$selected")
   [[ -z "$target" ]] || arguments+=(--target "$target")
+  [[ -z "$repository_target" ]] || arguments+=(--repo-target-time "$repository_target")
   # Export only: running PostgreSQL/App and their PGDATA are not mounted.
   # Restored PostgreSQL must replay in isolation with archiving disabled.
   if ! docker run --rm --user postgres \
@@ -246,15 +268,22 @@ cmd_pgbackrest() {
     enable) cmd_pgbackrest_enable "$@" ;;
     backup) cmd_pgbackrest_backup "$@" ;;
     restore) cmd_pgbackrest_restore "$@" ;;
+    info) cmd_pgbackrest_info "$@" ;;
     cleanup-begin) cmd_pgbackrest_cleanup_begin "$@" ;;
     cleanup-end) cmd_pgbackrest_cleanup_end "$@" ;;
     check|status)
-      local release quiet=false check=false
+      local release quiet=false check=false minimum=1073741824
       if [[ "$action" == status ]]; then
         while [[ $# -gt 0 ]]; do
-          case "$1" in --check) check=true ;; --quiet) quiet=true ;; *) fail "Unknown physical backup status option." ;; esac
+          case "$1" in
+            --check) check=true ;;
+            --quiet) quiet=true ;;
+            --min-free-bytes) minimum=${2:?}; shift ;;
+            *) fail "Unknown physical backup status option." ;;
+          esac
           shift
         done
+        [[ "$minimum" =~ ^[0-9]+$ ]] || fail "Minimum free space must be a nonnegative byte count."
       else
         [[ $# -eq 0 ]] || fail "check accepts no options."
       fi
@@ -267,13 +296,13 @@ cmd_pgbackrest() {
           return 1
         fi
         local result code=0
-        result=$(pgbackrest_exec "$release" status --check) || code=$?
+        result=$(pgbackrest_exec "$release" status --check --min-free-bytes "$minimum") || code=$?
         [[ "$quiet" == true && "$code" == 0 ]] || printf '%s\n' "$result"
         return "$code"
       else
-        pgbackrest_exec "$release" status
+        pgbackrest_exec "$release" status --min-free-bytes "$minimum"
       fi
       ;;
-    *) fail "Usage: lumora pgbackrest configure|enable|backup|status|check|restore|cleanup-begin|cleanup-end [options]" ;;
+    *) fail "Usage: lumora pgbackrest configure|enable|backup|status|check|info|restore|cleanup-begin|cleanup-end [options]" ;;
   esac
 }

@@ -96,6 +96,46 @@ repository cannot recover its own passphrase. Configure refuses to overwrite
 an existing configuration. Do not print these files, expanded Compose output or
 raw storage errors into shared logs or reports.
 
+## Protected B2 repositories (Runtime 2.5.2+)
+
+B2 backup keys scoped to `backups/` use a separate, installation-unique path:
+
+```bash
+sudo lumora pgbackrest configure \
+  --s3-env-file /private/.env.backups \
+  --repo-path /backups/postgres/your-installation-unique-id \
+  --image lumoralingo/pgbackrest:17.11-2.58.0 \
+  --image-id "$(sudo docker image inspect --format '{{.Id}}' lumoralingo/pgbackrest:17.11-2.58.0)" \
+  --retention-days 30 --auto-expire
+```
+
+This is an example configuration, not permission to activate production. First
+qualify the actual restricted key with an owned test repository, including
+interruption/resume, expiration and historical recovery. Explicit `AWS_REGION`
+must match the `s3.<region>.backblazeb2.com` endpoint; missing/mismatched regions
+are rejected. Existing `/lumoralingo/postgres-backups/` repositories remain valid.
+Do not reconfigure an existing repository or regenerate its passphrase.
+
+`--auto-expire` is an explicit choice here, not a change to the safe global
+default. On B2 a name-only delete can hide an object without permanently deleting
+its versions. Do not grant permanent-version-delete or administrator permissions
+to production to make a backup tool work. Verify the actual provider/tool paths;
+disabling automatic expiration alone does not qualify interruption/resume.
+
+Use pgBackRest's time-based expiration to keep the 30-day recovery window and
+required WAL. Independently protect older/hidden B2 versions for at least the
+planned 35-day history. **Do not apply an upload-age rule that hides current
+objects in this repository**: old metadata and data can still be required.
+Configuration does not create or change provider lifecycle rules. See
+[S3 storage protection](s3-storage-foundation.md). Backing up PostgreSQL to B2
+does not migrate existing media or change its stored references.
+
+The enabled PostgreSQL service uses Docker `init` to reap interrupted backup
+workers without making postmaster reap unrelated orphan processes. Preserve
+`init: true` in the pgBackRest overlay and use `--init` for isolated PostgreSQL
+replay containers too. Daily full backups and WAL uploads remain online; no
+incremental schedule or second media archive is introduced by this configuration.
+
 ## Optional off-host expiration (Runtime 2.4.6+)
 
 ```mermaid
@@ -220,8 +260,14 @@ Only backups matching the live cluster system identifier and PostgreSQL major
 count toward health. `status --check` returns nonzero when no matching backup
 exists or its latest backup is older than 26 hours,
 archiving is disabled, recovery is active, pending WAL is older than 15 minutes,
-or the latest archive failure is newer than its success. `--quiet` suppresses
-healthy output. An additional five-minute cron observation is installed.
+or the latest archive failure is newer than its success. Runtime 2.5.2 also
+reports free/total bytes for PGDATA and `pg_wal` (including a separate WAL
+filesystem), and fails health below 1 GiB free on either. A manual observation
+can override that threshold with `status --check --min-free-bytes <bytes>`;
+the installed observation uses the default. Choose additional capacity/lag
+alerts for the actual write volume rather than treating 1 GiB as guaranteed
+outage tolerance. `--quiet` suppresses healthy output. An additional five-minute
+cron observation is installed.
 `check` explicitly runs pgBackRest's archive round-trip check, which may switch
 WAL. Safe JSON includes stable error codes and optional numeric native error
 codes; raw tool errors are suppressed.
@@ -241,8 +287,19 @@ revision with each backup and expire with that backup.
 
 ## Export a full backup or a time target
 
-Choose the full backup label from `status`. A restore destination must be a new
-path below `BACKUP_ROOT/physical-exports`; it is separate from live PGDATA:
+Choose the full backup label from `status`, or use the repository-only command
+when PostgreSQL is unavailable:
+
+```bash
+sudo lumora pgbackrest info
+# Inspect the repository as it existed before damaged/hidden latest metadata:
+sudo lumora pgbackrest info --repo-target-time 2026-11-11T11:00:00Z
+```
+
+`info` uses an offline tool container and does not connect to PostgreSQL, change
+PGDATA or claim live backup health. The selected tool image and escrowed private
+configuration are still required. A restore destination must be a new path below
+`BACKUP_ROOT/physical-exports`; it is separate from live PGDATA:
 
 ```bash
 sudo lumora pgbackrest restore \
@@ -251,8 +308,19 @@ sudo lumora pgbackrest restore \
   --destination /your-backup-root/physical-exports/incident-001
 ```
 
-Omit `--target` to export recovery through the end of available WAL. Timestamp
-targets require a timezone. The tool validates the selected backup's PostgreSQL
+Omit `--target` to export recovery through the end of available WAL. To use the
+same historical repository view as inspection, also pass
+`--repo-target-time 2026-11-11T11:00:00Z` to `restore`. This selects older object
+versions; it is **not** the database transaction replay target in `--target`.
+Choose a clean repository view after the required WAL arrived and before
+corruption, and use the identical view for inspection and export. Native restore
+also preserves that view for WAL retrieval during isolated replay.
+
+Both timestamp inputs require a timezone and are normalized to UTC. Repository
+views have whole-second precision; fractional seconds are truncated. Choose a
+safe complete second before damage, not an assumed millisecond boundary. The
+adapter renders dates in the format required by the pinned pgBackRest parser.
+The tool validates the selected backup's PostgreSQL
 major and database-only annotations, downloads into `pgdata/`, and stores a
 private `database-export.json` beside it. Existing/nonempty destinations are
 refused. Failure preserves the new export for diagnosis. Export works while
@@ -261,7 +329,8 @@ requiring the live container.
 
 Export is not replay completion. pgBackRest writes recovery settings with
 archiving disabled; time-target replay pauses at the selected timestamp. On a
-separate recovery host, start that directory with the same image, private
+separate recovery host, start that directory with the same image and Docker
+`--init`, private
 configuration mounted at `/etc/lumora-pgbackrest:ro`, and an owned writable state
 directory at `/var/lib/lumora-pgbackrest`. Use `postgres -D /restore -c
 archive_mode=off -c listen_addresses=''`, mount only the export at `/restore`,
@@ -280,3 +349,38 @@ This command exports only. It does not replace current PGDATA, promote recovery,
 change the selected App Release, clear incomplete recovery, or permit App
 startup. Bringing recovered data back into service requires a reviewed
 revision/content acceptance and the existing host recovery gates.
+
+## Fresh-host application acceptance prerequisites
+
+A successful database export/replay is not a complete App recovery. Before
+production enablement, rehearse recovery with actual application schema/data and
+require all of the following:
+
+- Off-host escrow of the repository passphrase/private configuration and required
+  host settings; the encrypted repository cannot recover its own passphrase.
+- Compatible immutable App/Gateway Release descriptors and images, the pinned
+  PostgreSQL/tool image and Runtime assets. Keep every Release that can be needed
+  within the recovery window, including intermediate WAL-era schema/content
+  changes. Base-backup annotations and only `current`/`previous` are insufficient.
+  Store these once per Release outside normal local transport cleanup, or in an
+  independently retained artifact store; do not assume local deployment cleanup
+  preserves them. This is not a daily media archive.
+- Completed media already in protected primary storage, with the exact referenced
+  versions still readable. PostgreSQL backups do not turn local or unprotected
+  media into protected content. Verify real authenticated content/audio reads.
+- Ordinary login and retained progress checks against independently recorded
+  expected results. Skip unfinished upload parts only under the agreed re-upload
+  policy; verify they become interrupted/failed rather than falsely completed.
+- A reviewed adoption/promotion procedure that keeps archive writing disabled
+  during replay, checks the resulting revision/roles/content against the chosen
+  Release, and preserves incomplete-recovery/maintenance gates until accepted.
+  Do not substitute same-host v2 `--retain-content` for fresh-host acceptance or
+  weaken complete-v3 recovery checks.
+- An actual notification receiver/external monitor for failed or missing backups,
+  WAL delay/failures and low disk space. Cron observations alone do not deliver
+  alerts. Decide and test that receiver before activating production.
+
+No cloud lifecycle changes, real-media migration or production activation are
+implied by local qualification. The first enable still needs a separately
+approved window for its SQL/content safety backup, PostgreSQL restart and first
+full backup; later daily backups remain online.
