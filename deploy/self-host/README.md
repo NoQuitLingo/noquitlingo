@@ -95,13 +95,17 @@ versions in place.
 ## Update
 
 After adopting a deployment-protocol-1 App/Gateway baseline, compatible
-backend-only updates keep the Gateway running and reload its destination:
+backend-only updates keep the Gateway running and reload its destination.
+Copy `deploy/deployment-targets.example.json` to a private file outside Git,
+then configure your SSH target and staging directory. SSH keys remain in
+OpenSSH; target JSON does not store passwords. The local deployment Skill
+supplies its own Git-ignored configuration when used as the entrypoint.
 
 ```bash
 # In the source checkout; builds backend and reuses the current Gateway/Web:
-uv run python scripts/deploy_prod.py --blue-green
+uv run python scripts/deploy_prod.py --config /private/deployment.json --blue-green
 # If old connections or jobs outlive the observation timeout:
-uv run python scripts/deploy_prod.py --drain --drain-timeout 900
+uv run python scripts/deploy_prod.py --config /private/deployment.json --drain --drain-timeout 900
 ```
 
 On the host use `lumora update ... --blue-green [--drain-timeout 300]` and

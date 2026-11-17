@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from importlib.util import module_from_spec, spec_from_file_location
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +16,35 @@ assert _SPEC is not None and _SPEC.loader is not None
 _MODULE = module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = _MODULE
 _SPEC.loader.exec_module(_MODULE)
+TARGET = _MODULE.DeploymentTarget(
+    "production", "operator@production.example", "/home/operator/lumora-releases"
+)
+
+
+@pytest.fixture
+def deployment_config(tmp_path):
+    config = tmp_path / "targets.json"
+    config.write_text(
+        json.dumps(
+            {
+                "default_target": "production",
+                "targets": {
+                    "production": {
+                        "host": "operator@production.example",
+                        "remote_dir": "/home/operator/lumora-releases",
+                    },
+                    "staging": {
+                        "host": "operator@staging.example",
+                        "remote_dir": "/srv/lumora-staging/",
+                        "use_sudo": True,
+                    },
+                },
+                "aliases": {"main": "production"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return config
 
 
 @pytest.fixture(autouse=True)
@@ -25,6 +55,118 @@ def forbid_unmocked_commands(monkeypatch):
         )
 
     monkeypatch.setattr(_MODULE.CommandRunner, "run", fail)
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [
+        (None, TARGET),
+        ("main", TARGET),
+        (
+            "staging",
+            _MODULE.DeploymentTarget(
+                "staging",
+                "operator@staging.example",
+                "/srv/lumora-staging",
+                use_sudo=True,
+            ),
+        ),
+    ],
+)
+def test_configuration_selects_default_alias_or_explicit_target(
+    deployment_config, selected, expected
+):
+    assert _MODULE.load_deployment_target(deployment_config, selected) == expected
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"host": "-oProxyCommand=unexpected"},
+        {"remote_dir": "relative/staging"},
+        {"remote_dir": "/srv/../staging"},
+        {"use_sudo": "false"},
+        {"sudo_password": "must-not-be-stored"},
+    ],
+)
+def test_configuration_rejects_unsafe_or_unsupported_target_fields(
+    deployment_config, changes
+):
+    config = json.loads(deployment_config.read_text())
+    config["targets"]["production"].update(changes)
+    deployment_config.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(_MODULE.DeployError):
+        _MODULE.load_deployment_target(deployment_config)
+
+
+def test_configuration_rejects_alias_shadowing(deployment_config):
+    config = json.loads(deployment_config.read_text())
+    config["aliases"] = {"production": "staging"}
+    deployment_config.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(_MODULE.DeployError, match="alias"):
+        _MODULE.load_deployment_target(deployment_config)
+
+
+def test_generic_cli_requires_configuration_before_commands():
+    with pytest.raises(SystemExit) as exc:
+        _MODULE.main(["--health"])
+    assert exc.value.code == 2
+
+
+def test_unknown_target_fails_before_commands(deployment_config, capsys):
+    assert (
+        _MODULE.main(
+            ["--config", str(deployment_config), "--target", "unknown", "--health"]
+        )
+        == 1
+    )
+    assert "Unknown deployment target" in capsys.readouterr().err
+
+
+def test_malformed_configuration_error_does_not_disclose_contents(tmp_path, capsys):
+    config = tmp_path / "invalid.json"
+    config.write_text('{"sudo_password": "must-not-be-logged",', encoding="utf-8")
+    assert _MODULE.main(["--config", str(config), "--health"]) == 1
+    error = capsys.readouterr().err
+    assert "Cannot read deployment configuration" in error
+    assert "must-not-be-logged" not in error
+
+
+def test_health_routes_explicit_target_and_overrides_skill_configuration(
+    deployment_config, monkeypatch
+):
+    selected = []
+    origins = []
+    monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
+    monkeypatch.setattr(
+        _MODULE, "_discover_origin", lambda *args: "https://staging.example"
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_remote_status",
+        lambda runner, *, target, **kw: selected.append(target),
+    )
+    monkeypatch.setattr(_MODULE, "verify_public_ingress", origins.append)
+    assert (
+        _MODULE.main(
+            ["--config", str(deployment_config), "--target", "staging", "--health"],
+            default_config=Path("missing-skill-configuration.json"),
+        )
+        == 0
+    )
+    assert selected == [
+        _MODULE.DeploymentTarget(
+            "staging", "operator@staging.example", "/srv/lumora-staging", use_sudo=True
+        )
+    ]
+    assert origins == ["https://staging.example"]
+
+
+def test_shareable_example_is_valid():
+    config = SCRIPT.parents[1] / "deploy/deployment-targets.example.json"
+    target = _MODULE.load_deployment_target(config)
+    assert target.host == "operator@production.example"
+    assert target.use_sudo is True
 
 
 @pytest.mark.parametrize(
@@ -56,6 +198,7 @@ def test_invalid_release_version_explains_expected_shape() -> None:
             None,
             "v0.3.0.1",
             {"current_release": "v0.3.0"},
+            target=TARGET,
         )
 
 
@@ -65,6 +208,7 @@ def test_lower_prerelease_error_explains_semver_ordering() -> None:
             None,
             "v0.3.0-dev.1",
             {"current_release": "v0.3.0"},
+            target=TARGET,
         )
 
 
@@ -96,6 +240,7 @@ def test_incomplete_release_output_is_rebuilt(
         RecordingRunner(),
         "v0.4.0",
         {"current_release": "v0.3.0"},
+        target=TARGET,
     )
 
     assert "-Force" in commands[-1]
@@ -135,11 +280,15 @@ def test_runtime_install_failure_explains_unchanged_production(
 
     with pytest.raises(_MODULE.DeployError, match="Production remains on v0.3.0"):
         _MODULE.deploy_release(
-            SimpleNamespace(), descriptor, status, origin="https://test.invalid"
+            SimpleNamespace(),
+            descriptor,
+            status,
+            target=TARGET,
+            origin="https://test.invalid",
         )
 
 
-def test_main_auto_selects_next_version(monkeypatch, capsys) -> None:
+def test_main_auto_selects_next_version(monkeypatch, capsys, deployment_config) -> None:
     selected_versions: list[str] = []
     cleaned: list[str] = []
 
@@ -177,7 +326,7 @@ def test_main_auto_selects_next_version(monkeypatch, capsys) -> None:
         lambda runner, *, deployed_version: cleaned.append(deployed_version),
     )
 
-    assert _MODULE.main() == 0
+    assert _MODULE.main(default_config=deployment_config) == 0
     assert selected_versions == ["v0.3.1"]
     assert cleaned == ["v0.3.1"]
     assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
@@ -242,6 +391,7 @@ def test_bluegreen_forwards_strategy_and_retains_staging_on_drain_timeout(monkey
             None,
             descriptor,
             status,
+            target=TARGET,
             origin="https://test.invalid",
             blue_green=True,
             drain_timeout=10,
@@ -253,7 +403,9 @@ def test_bluegreen_forwards_strategy_and_retains_staging_on_drain_timeout(monkey
     assert all("rm -rf" not in command for command in commands)
 
 
-def test_drain_cleans_retained_artifacts_only_after_health_verification(monkeypatch):
+def test_drain_cleans_retained_artifacts_only_after_health_verification(
+    monkeypatch, deployment_config
+):
     events = []
     statuses = iter(
         [
@@ -278,7 +430,7 @@ def test_drain_cleans_retained_artifacts_only_after_health_verification(monkeypa
         "cleanup_local_deploy_artifacts",
         lambda runner, **kw: events.append("local cleanup"),
     )
-    assert _MODULE.main() == 0
+    assert _MODULE.main(default_config=deployment_config) == 0
     assert "drain" in events[0]
     assert events[1] == "verified"
     assert "rm -rf" in events[2] and "v0.3.1" in events[2]

@@ -72,20 +72,25 @@ Runtime 2.5.0 adds `lumora update --blue-green` and
 protocol 1, identical Gateway image IDs, unchanged Alembic revision, and
 operator-verified compatible persisted content formats. The first protocol-aware
 Release must be installed through the existing maintenance path. Subsequent
-backend-only Releases use the tracked local helper:
+backend-only Releases use the tracked local helper. Copy
+`deploy/deployment-targets.example.json` to a private file outside Git and fill
+in SSH targets, staging directories and an optional default/aliases. Target JSON
+contains connection metadata; keep SSH keys in OpenSSH and sudo passwords in the
+existing hidden prompt. The helper requires explicit configuration:
 
 ```bash
-uv run python scripts/deploy_prod.py --blue-green
+uv run python scripts/deploy_prod.py --config /private/deployment.json --blue-green
 # Drain timed out (new App remains selected):
-uv run python scripts/deploy_prod.py --drain --drain-timeout 900
+uv run python scripts/deploy_prod.py --config /private/deployment.json --drain --drain-timeout 900
 ```
 
 `--blue-green` builds the App and retains the exact previous Gateway/Web image
 reference. The image archive carries only the new App; the verified Gateway
 image already exists on the host. The shared builder exposes this as
 `-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
-part of such a Release. The historical skill entrypoint delegates to this
-tracked helper. Ordinary `lumora update` automatically selects blue/green when
+part of such a Release. The local deployment Skill entrypoint supplies its
+Git-ignored target JSON to this tracked helper. `--target` selects a configured
+target or alias; otherwise the JSON's `default_target` is used. Ordinary `lumora update` automatically selects blue/green when
 its source supports protocol 1 and its schema/Gateway IDs are unchanged;
 `--blue-green` requires that strategy and never falls back to maintenance.
 

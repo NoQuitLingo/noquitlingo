@@ -22,8 +22,6 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_REMOTE_HOST = "operator@production.example"
-DEFAULT_REMOTE_DIR = "/root/lumora-releases"
 LUMORA_BIN = "/usr/local/bin/lumora"
 PRODUCTION_PLATFORM = "linux/amd64"
 REMOTE_CURRENT_MANIFEST = "/opt/lumoralingo/current/release-manifest.json"
@@ -79,14 +77,88 @@ class DeploymentTarget:
         return f"{self.remote_dir}/{version}"
 
 
-PRD_TARGET = DeploymentTarget("prd", DEFAULT_REMOTE_HOST, DEFAULT_REMOTE_DIR)
-TARGETS = {
-    "prd": PRD_TARGET,
-    "main": PRD_TARGET,
-    "jp": DeploymentTarget(
-        "jp", "operator@staging.example", "/home/operator/lumora-releases", use_sudo=True
-    ),
-}
+def load_deployment_target(
+    config_path: Path,
+    target_name: str | None = None,
+) -> DeploymentTarget:
+    """Load operator-owned targets without embedding an environment in this module."""
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise DeployError(
+            "Cannot read deployment configuration; use --config with a valid UTF-8 JSON file."
+        ) from exc
+    if not isinstance(config, dict) or set(config) - {
+        "default_target",
+        "targets",
+        "aliases",
+    }:
+        raise DeployError("Deployment configuration has unsupported fields or shape.")
+    definitions = config.get("targets")
+    aliases = config.get("aliases", {})
+    if (
+        not isinstance(definitions, dict)
+        or not definitions
+        or not isinstance(aliases, dict)
+    ):
+        raise DeployError(
+            "Deployment configuration requires targets and an optional aliases object."
+        )
+    targets = {}
+    for name, definition in definitions.items():
+        if (
+            not name
+            or not isinstance(definition, dict)
+            or set(definition) - {"host", "remote_dir", "use_sudo"}
+        ):
+            raise DeployError(
+                "Target definitions accept only host, remote_dir and use_sudo."
+            )
+        host = definition.get("host")
+        remote_dir = definition.get("remote_dir")
+        use_sudo = definition.get("use_sudo", False)
+        if (
+            not isinstance(host, str)
+            or re.fullmatch(
+                r"(?:[A-Za-z_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*", host
+            )
+            is None
+        ):
+            raise DeployError(
+                "Target host must be an SSH alias or hostname, optionally with a login user."
+            )
+        if (
+            not isinstance(remote_dir, str)
+            or re.fullmatch(r"/[A-Za-z0-9_./-]+", remote_dir) is None
+            or remote_dir.rstrip("/") == ""
+            or any(part in {".", ".."} for part in remote_dir.split("/"))
+            or not isinstance(use_sudo, bool)
+        ):
+            raise DeployError(
+                "Target requires an absolute staging directory and a boolean use_sudo."
+            )
+        targets[name] = DeploymentTarget(name, host, remote_dir.rstrip("/"), use_sudo)
+    for alias, destination in aliases.items():
+        if (
+            not alias
+            or alias in targets
+            or not isinstance(destination, str)
+            or destination not in targets
+        ):
+            raise DeployError(
+                "Each alias must name one configured target without shadowing another target."
+            )
+    selected = target_name if target_name is not None else config.get("default_target")
+    if not isinstance(selected, str):
+        raise DeployError(
+            "Select --target or set default_target in the deployment configuration."
+        )
+    selected = aliases.get(selected, selected)
+    if selected not in targets:
+        raise DeployError(
+            "Unknown deployment target; check --target and the configuration."
+        )
+    return targets[selected]
 
 
 @dataclass(frozen=True)
@@ -295,7 +367,7 @@ def _ssh(
     *,
     timeout: int,
     capture_output: bool = False,
-    target: DeploymentTarget = PRD_TARGET,
+    target: DeploymentTarget,
     privileged: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     input_options: dict[str, Any] = {}
@@ -480,7 +552,7 @@ def _remote_status(
     *,
     expected_version: str | None,
     require_healthy: bool = True,
-    target: DeploymentTarget = PRD_TARGET,
+    target: DeploymentTarget,
 ) -> dict[str, Any]:
     result = _ssh(
         runner,
@@ -521,7 +593,7 @@ def _remote_current_manifest(
     runner: CommandRunner,
     status: dict[str, Any],
     *,
-    target: DeploymentTarget = PRD_TARGET,
+    target: DeploymentTarget,
 ) -> dict[str, Any]:
     result = _ssh(
         runner,
@@ -723,7 +795,7 @@ def build_release_descriptor(
     version: str,
     status: dict[str, Any],
     *,
-    target: DeploymentTarget = PRD_TARGET,
+    target: DeploymentTarget,
     reuse_gateway: bool = False,
 ) -> ReleaseDescriptor:
     version_match = SEMVER_RE.fullmatch(version)
@@ -855,7 +927,7 @@ def _stage_release(
     runner: CommandRunner,
     descriptor: ReleaseDescriptor,
     *,
-    target: DeploymentTarget = PRD_TARGET,
+    target: DeploymentTarget,
 ) -> tuple[str, str | None, str]:
     remote_stage = target.stage_path(descriptor.version)
     _ssh(
@@ -940,7 +1012,7 @@ def deploy_release(
     descriptor: ReleaseDescriptor,
     initial_status: dict[str, Any],
     *,
-    target: DeploymentTarget = PRD_TARGET,
+    target: DeploymentTarget,
     origin: str,
     blue_green: bool = False,
     drain_timeout: int = 300,
@@ -1052,15 +1124,20 @@ def cleanup_local_deploy_artifacts(
         )
 
 
-def _build_parser() -> argparse.ArgumentParser:
+def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Build and deploy a manifest-driven single-host Release."
     )
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=default_config,
+        required=default_config is None,
+        help="Operator-owned deployment target JSON; no server is embedded in this helper",
+    )
+    parser.add_argument(
         "--target",
-        choices=tuple(TARGETS),
-        default="prd",
-        help="Server to deploy to (default: prd; main is an alias for prd)",
+        help="Target or alias from the configuration (default: its default_target)",
     )
     parser.add_argument(
         "--origin",
@@ -1129,9 +1206,13 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
-    parser = _build_parser()
-    args = parser.parse_args()
+def main(
+    argv: list[str] | None = None,
+    *,
+    default_config: Path | None = None,
+) -> int:
+    parser = _build_parser(default_config=default_config)
+    args = parser.parse_args(argv)
     if args.drain_timeout < 1:
         parser.error("--drain-timeout must be positive")
     if args.min_available_mb is not None and (
@@ -1165,10 +1246,11 @@ def main() -> int:
         parser.error("--build-only cannot be combined with --manifest")
 
     try:
+        configured_target = load_deployment_target(args.config, args.target)
         runner = CommandRunner()
         target = _prepare_target(
             runner,
-            TARGETS[args.target],
+            configured_target,
             allow_prompt=not args.non_interactive,
         )
         origin = _discover_origin(runner, target, args.origin)

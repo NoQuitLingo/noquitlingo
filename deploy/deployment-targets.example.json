@@ -1,0 +1,18 @@
+{
+  "default_target": "production",
+  "targets": {
+    "production": {
+      "host": "operator@production.example",
+      "remote_dir": "/home/operator/lumora-releases",
+      "use_sudo": true
+    },
+    "staging": {
+      "host": "lumora-staging",
+      "remote_dir": "/home/operator/lumora-releases",
+      "use_sudo": true
+    }
+  },
+  "aliases": {
+    "main": "production"
+  }
+}
