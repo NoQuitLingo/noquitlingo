@@ -84,6 +84,7 @@ docs/research/
 
 # Local reports
 /docs/reports/
+apps/web/candidate_ui/
 
 .claude
 .codex
