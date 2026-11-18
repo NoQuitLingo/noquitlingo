@@ -96,19 +96,24 @@ export function useLocalDataResource<T>({
     useCallback((listener) => runtime.subscribe(listener), [runtime]),
     useCallback(() => {
       const current = runtime.getAdmission();
-      return current
-        ? JSON.stringify([
-            current.scope,
-            current.epoch,
-            runtime.refreshState(resource.id),
-          ])
-        : "unbound";
+      if (!current) return "unbound";
+      const refresh = runtime.refreshState(resource.id);
+      return JSON.stringify([
+        current.scope,
+        current.epoch,
+        refresh,
+        refresh === "deferred" && runtime.canSynchronize(),
+      ]);
     }, [runtime, resource.id]),
     () => "unbound",
   );
   const admission = runtime.getAdmission();
   const scope = admission?.scope ?? null,
     epoch = admission?.epoch ?? 0;
+  const resumeDeferred =
+    synchronize &&
+    runtime.canSynchronize() &&
+    runtime.refreshState(resource.id) === "deferred";
   const client = useQueryClient(queryClient);
   const [synchronizing, setSynchronizing] = useState(false);
   const queryKey = useMemo(
@@ -218,6 +223,12 @@ export function useLocalDataResource<T>({
       current = false;
     };
   }, [runtime, resource, enabled, scope, epoch, synchronize]);
+  useEffect(() => {
+    // A mounted read deferred at login or offline should resume as soon as its
+    // source is reachable, without waiting for focus or background preparation.
+    if (enabled && resumeDeferred && isCurrent())
+      void runtime.synchronize(resource).catch(() => undefined);
+  }, [runtime, resource, enabled, resumeDeferred, isCurrent]);
   const refresh = useCallback(async () => {
     // A retained callback must not acquire the next account's data before its
     // post-sync reread discovers that the original admission has retired.
@@ -284,26 +295,30 @@ export function useLocalDataResource<T>({
       runtimeSnapshot,
     ],
   );
-  // Query can successfully read an envelope without a business value. A commit
-  // starts another local read, but remote synchronization may finish before that
-  // read publishes. Keep unknown data pending through that publication gap;
-  // usable partial/empty/retained values never wait for background work.
-  const isLoading =
+  // Keep missing data pending until acquisition and the resulting local reread
+  // settle. A queue admission error can recover through that same reread.
+  const pending =
+    query.isPending ||
+    query.isFetching ||
+    synchronizing ||
+    state.refresh === "running" ||
+    resumeDeferred;
+  const readError =
     enabled &&
-    (!scope ||
-      (state.data === undefined &&
-        !query.error &&
-        (query.isPending ||
-          query.isFetching ||
-          synchronizing ||
-          state.refresh === "running")));
+    state.data === undefined &&
+    pending &&
+    query.error instanceof CacheStorageNotStartedError
+      ? null
+      : query.error;
+  const isLoading =
+    enabled && (!scope || (state.data === undefined && !readError && pending));
   const failure = useMemo(
     () =>
-      query.error ??
+      readError ??
       (enabled && scope && state.data === undefined && !isLoading
         ? new CacheReadError("unavailable")
         : null),
-    [query.error, enabled, scope, state.data, isLoading],
+    [readError, enabled, scope, state.data, isLoading],
   );
   return {
     ...state,

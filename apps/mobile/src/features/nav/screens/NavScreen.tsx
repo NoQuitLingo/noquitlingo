@@ -26,7 +26,7 @@ import { useHomeLookupPull } from "../useHomeLookupPull";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
-import { onlineManager } from "@tanstack/react-query";
+import { focusManager, onlineManager } from "@tanstack/react-query";
 import { authFetch, authService } from "@lumoralingo/api";
 import {
   assertReadRefreshSucceeded,
@@ -676,18 +676,33 @@ const NavDashboard = memo(function NavDashboard({
     () => onlineManager.isOnline(),
     () => true,
   );
+  const isAppFocused = useSyncExternalStore(
+    (listener) => focusManager.subscribe(listener),
+    () => focusManager.isFocused(),
+    () => true,
+  );
+  const waitingForForeground = !isAppFocused && isOnline;
   const continueLoading =
     !continueQuery.value &&
-    (continueQuery.isLoading || continueQuery.isRefreshing);
+    (continueQuery.isLoading ||
+      continueQuery.isRefreshing ||
+      (waitingForForeground && continueQuery.isDeferred));
   const continueError =
     !continueQuery.value && !continueLoading ? continueQuery.error : null;
+  const homeSourcesLoading =
+    !sourceSummary &&
+    (sourceSummaryQuery.isLoading ||
+      sourceSummaryQuery.isRefreshing ||
+      (waitingForForeground && sourceSummaryQuery.isDeferred));
+  const homeSourcesError =
+    !sourceSummary && !homeSourcesLoading ? sourceSummaryQuery.error : null;
   // A settled Continue miss cannot fail the dashboard while its saved source
   // summary is still restoring. Either admitted section can end global loading.
   const loading =
     !continueQuery.value &&
     !sourceSummary &&
-    !sourceSummaryQuery.error &&
-    (continueLoading || sourceSummaryQuery.isLoading);
+    !homeSourcesError &&
+    (continueLoading || homeSourcesLoading);
   const error = !sourceSummary && !loading ? continueError : null;
   const hasReadingMetadata =
     collectionCounts.reading > 0 && homePreviewSources.reading.length > 0;
@@ -698,8 +713,6 @@ const NavDashboard = memo(function NavDashboard({
     if (isNavScreenFocused && hasReadingMetadata && !loading && !error)
       markStartupPhase("home-metadata-commit", false);
   }, [isNavScreenFocused, hasReadingMetadata, loading, error]);
-  const homeSourcesLoading = sourceSummaryQuery.isLoading && !sourceSummary;
-  const homeSourcesError = !sourceSummary ? sourceSummaryQuery.error : null;
   const formatSourcesFailureMessage = useCallback(
     (failure: unknown) =>
       formatMessage(

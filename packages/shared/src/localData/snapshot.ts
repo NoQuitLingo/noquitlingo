@@ -1,5 +1,6 @@
 import { createCacheKey } from "../clientCache/identity";
 import { CacheReadError } from "../clientCache/errors";
+import { CacheStorageNotStartedError } from "../clientCache/storageDeadline";
 import type { CacheResource } from "../clientCache/types";
 import {
   LocalDataError,
@@ -8,6 +9,26 @@ import {
   type LocalResource,
 } from "./contracts";
 import { projectedRecord, readRecord } from "./records";
+
+async function retryStorageAdmission<T>(
+  signal: AbortSignal,
+  work: () => Promise<T>,
+): Promise<T> {
+  // Retry only operations that expired before starting on the native queue.
+  // Keep the same admission and the same HTTP acquisition throughout.
+  for (let attempt = 0; ; attempt++) {
+    if (signal.aborted) throw new LocalDataError("retired");
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt >= 2 || !(error instanceof CacheStorageNotStartedError))
+        throw error;
+    }
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, 250 * (attempt + 1)),
+    );
+  }
+}
 
 /** Small, domain-declared snapshots reuse an existing strict allowlist projection.
  * This helper does not intercept requests or persist arbitrary query results.
@@ -58,9 +79,13 @@ export function snapshotLocalResource<T>(
       return { data: row.value, complete: true };
     },
     async synchronize(context) {
+      const commit = (batch: Parameters<typeof context.commit>[0]) =>
+        retryStorageAdmission(context.signal, () => context.commit(batch));
       if (
         !context.refreshRequested &&
-        (await readRecord(context, collection, admissionId))
+        (await retryStorageAdmission(context.signal, () =>
+          readRecord(context, collection, admissionId),
+        ))
       )
         throw new LocalDataError("restricted");
       let response: Awaited<ReturnType<typeof resource.fetch>>;
@@ -77,7 +102,7 @@ export function snapshotLocalResource<T>(
           error instanceof CacheReadError &&
           ["forbidden", "not-found"].includes(error.code)
         ) {
-          await context.commit({
+          await commit({
             origin: "remote",
             upserts: [
               projectedRecord(
@@ -95,7 +120,7 @@ export function snapshotLocalResource<T>(
         throw new LocalDataError("invalid-data");
       if (resource.validateStored && !resource.validateStored(response.data))
         return;
-      await context.commit({
+      await commit({
         origin: "remote",
         upserts: [
           projectedRecord(collection, id, response.data, { parent: feature }),

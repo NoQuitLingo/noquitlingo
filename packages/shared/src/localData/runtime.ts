@@ -543,9 +543,11 @@ export class LocalDataRuntime {
   /** Reachability belongs to the selected source. Loopback remains enabled when
    * only internet connectivity disappears. Foreground owner supplies this flag. */
   setAvailable(available: boolean, localPreparation = available) {
+    const changed = this.enabled !== available;
     this.enabled = available;
     this.localPreparationEnabled = localPreparation;
     if (available || localPreparation) this.wakeSoon();
+    if (changed) this.emit();
   }
   private canPrepare(recipe: PreparationRecipe) {
     return this.enabled || (this.localPreparationEnabled && recipe.localOnly);

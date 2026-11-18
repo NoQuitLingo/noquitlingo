@@ -104,6 +104,7 @@ export function useLocalResourceModel<T>(
       error,
       isLoading: local.isLoading,
       isRefreshing: enabled && local.refreshStatus === "running",
+      isDeferred: enabled && local.refreshStatus === "deferred",
       availability: local.availability,
       coverage: local.coverage,
     },

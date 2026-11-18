@@ -518,6 +518,11 @@ and network work remain outside SQL transactions. Optional caller cancellation i
 not serialized across Electron/PDF IPC; those transports retain their own admission
 and durable-generation fences.
 
+Local snapshot synchronization retries a queue admission timeout on the restriction
+read or commit, with at most two retries in the same account scope. A busy commit
+reuses the received snapshot. Mounted resources whose automatic synchronization
+was deferred resume when the runtime becomes available again.
+
 Mobile reusable content uses private `documentDirectory/client-content/` with the
 existing three directory names, filenames and application IDs. The old OS-cache
 rows remain disposable and are not synthetically revalidated. Convert only this
