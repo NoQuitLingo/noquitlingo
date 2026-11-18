@@ -711,9 +711,10 @@ def verify(directory, state, cf):
         checks.append(
             "normalized private R2 screenshot, protected detail and CSRF-safe review"
         )
+        # Anchor expiry to the receiver, not a potentially faster host clock.
         cf.query(
             "UPDATE feedback SET expires_at=? WHERE id=?",
-            [int(time.time() * 1000) - 1000, image_id],
+            [int(detail.json()["created_at"]) - 1000, image_id],
         )
         for params in ({"id": image_id}, {"id": image_id, "image": "0"}):
             check(
