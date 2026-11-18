@@ -3637,6 +3637,7 @@ export const MESSAGE_KEYS = [
   "settings:lookupPronunciation.clientVoiceTitle",
   "settings:lookupPronunciation.noProviders",
   "settings:lookupPronunciation.preparationChecking",
+  "settings:lookupPronunciation.preparationDownloadSize",
   "settings:lookupPronunciation.preparationDownloading",
   "settings:lookupPronunciation.preparationFailed",
   "settings:lookupPronunciation.preparationIdle",

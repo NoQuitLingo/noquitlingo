@@ -41,7 +41,9 @@ export function NanoPreparationRow({
         total: formatter.formatFileSize(state.totalBytes),
       })
     : state.status === "idle"
-      ? formatter.formatFileSize(state.totalBytes)
+      ? t("settings:lookupPronunciation.preparationDownloadSize", {
+          size: formatter.formatFileSize(state.totalBytes),
+        })
       : label;
   const Icon =
     state.status === "ready"

@@ -1862,7 +1862,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: /off/i }));
+    await user.click(await screen.findByRole("button", { name: "Off" }));
 
     const option = await screen.findByRole("button", {
       name: /1 total play/i,
