@@ -1,4 +1,5 @@
 import {
+  ApiError,
   apiErrorFromResponse,
   authFetch,
   authService,
@@ -15,6 +16,42 @@ export const FEEDBACK_LIMITS = {
   screenshots: 3,
   imageBytes: 5 * 1024 * 1024,
 } as const;
+
+const imageTypes = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+} as const;
+const imageMimeTypes = [...new Set<string>(Object.values(imageTypes))];
+
+export const FEEDBACK_IMAGE_ACCEPT = [
+  ...imageMimeTypes,
+  ...Object.keys(imageTypes).map((extension) => `.${extension}`),
+].join(",");
+
+// Selection metadata is only a hint. The backend must still validate the bytes.
+export function feedbackImageMimeType(
+  mimeType?: string | null,
+  filename?: string | null,
+): string | undefined {
+  const type = mimeType?.trim().toLowerCase();
+  if (type && type !== "application/octet-stream") {
+    return imageMimeTypes.includes(type) ? type : undefined;
+  }
+  const extension = filename?.match(
+    /\.(png|jpe?g|webp|heic|heif)(?:[?#]|$)/i,
+  )?.[1];
+  return extension
+    ? imageTypes[extension.toLowerCase() as keyof typeof imageTypes]
+    : undefined;
+}
+
+export function isFeedbackImageError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "feedback.image.invalid";
+}
 
 async function capability(signal?: AbortSignal): Promise<FeedbackCapability> {
   const current = authService.captureRuntimeGuard();

@@ -11,7 +11,7 @@
     "success": "¡Gracias! Recibimos tus comentarios.",
     "error": "No se pudieron enviar. Tu borrador sigue aquí. Inténtalo de nuevo.",
     "unavailable": "Los comentarios no están disponibles en este servidor por ahora.",
-    "imageError": "Elige hasta 3 imágenes PNG, JPEG o WebP, de 5 MB como máximo cada una.",
+    "imageError": "Elige hasta 3 imágenes PNG, JPEG, WebP o HEIC/HEIF, de 5 MB como máximo cada una.",
     "privacy": "Tu identificador de cuenta, datos de la app y del sistema, mensaje y capturas seleccionadas se envían a LumoraLingo y se guardan de forma privada durante 30 días. Quita la información sensible de las capturas antes de enviarlas.",
     "permission": "No se pudo acceder a las fotos. Revisa los permisos en los ajustes del sistema e inténtalo de nuevo.",
     "limits": "Hasta 5,000 caracteres y 3 capturas opcionales de 5 MB cada una."

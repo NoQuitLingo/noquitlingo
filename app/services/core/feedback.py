@@ -10,19 +10,34 @@ from uuid import UUID
 
 import httpx
 from fastapi.concurrency import run_in_threadpool
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 from starlette.datastructures import UploadFile
 from starlette.requests import Request
 
 from app.config import settings
 from app.models.core.feedback_schemas import FeedbackContext, FeedbackReceipt
 from app.services.core.observability import ApplicationError
+from app.services.core.process_isolation import run_in_fresh_process
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+MAX_HEIC_SECONDS = 12
+MAX_HEIC_RSS_BYTES = 320 * 1024 * 1024
 MAX_REQUEST_BYTES = 16 * 1024 * 1024
 MAX_RELAY_SECONDS = 75
 _slots = asyncio.Semaphore(2)
 logger = logging.getLogger(__name__)
+
+_RASTER_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
+_UNSPECIFIED_TYPES = {"", "application/octet-stream"}
+_UPLOAD_IMAGE_TYPES = (
+    _RASTER_FORMATS.keys()
+    | _UNSPECIFIED_TYPES
+    | {
+        "image/heic",
+        "image/heif",
+    }
+)
 
 
 def error(code: str = "feedback.invalid", status: int = 422) -> ApplicationError:
@@ -56,36 +71,111 @@ def available() -> bool:
     )
 
 
+def _is_heic_candidate(data: bytes) -> bool:
+    # An ISO-BMFF file-type box, not a filename or a declared MIME type.
+    # mif1 is generic HEIF; the worker requires an actual HEVC decoder match.
+    return (
+        len(data) >= 16
+        and data[4:8] == b"ftyp"
+        and 16 <= int.from_bytes(data[:4], "big") <= len(data)
+        and data[8:12] in {b"heic", b"heix", b"mif1"}
+    )
+
+
+def _check_dimensions(width: int, height: int) -> None:
+    if width <= 0 or height <= 0 or width * height > MAX_IMAGE_PIXELS:
+        raise ValueError("Image dimensions are outside the feedback limit")
+
+
+def _webp(source: Image.Image) -> bytes:
+    _check_dimensions(*source.size)
+    with source.convert("RGB") as rgb:
+        output = io.BytesIO()
+        # Never crop screenshots or carry embedded metadata to the relay.
+        rgb.save(output, format="WEBP", quality=88, method=2)
+    if not 0 < output.tell() <= MAX_IMAGE_BYTES:
+        raise ValueError("Normalized image size is outside the feedback limit")
+    return output.getvalue()
+
+
 def normalize_image(data: bytes, content_type: str) -> bytes:
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise error("feedback.image_invalid")
-    formats = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
-    if content_type not in formats:
+    declared_format = _RASTER_FORMATS.get(content_type)
+    if declared_format is None and content_type not in _UNSPECIFIED_TYPES:
         raise error("feedback.image_invalid")
     try:
-        with Image.open(io.BytesIO(data)) as source:
+        with Image.open(
+            io.BytesIO(data), formats=tuple(_RASTER_FORMATS.values())
+        ) as source:
+            _check_dimensions(*source.size)
             if (
-                source.format != formats[content_type]
-                or source.width * source.height > 20_000_000
-                or getattr(source, "n_frames", 1) != 1
-            ):
+                declared_format is not None and source.format != declared_format
+            ) or getattr(source, "n_frames", 1) != 1:
                 raise error("feedback.image_invalid")
             with ImageOps.exif_transpose(source) as oriented:
-                with oriented.convert("RGB") as normalized:
-                    output = io.BytesIO()
-                    # Re-encoding removes embedded metadata; never crop a screenshot.
-                    normalized.save(output, format="WEBP", quality=88, method=2)
-                    result = output.getvalue()
-    except (
-        UnidentifiedImageError,
-        OSError,
-        ValueError,
-        Image.DecompressionBombError,
-    ) as exc:
-        raise error("feedback.image_invalid") from exc
-    if len(result) > MAX_IMAGE_BYTES:
+                return _webp(oriented)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise error("feedback.image_invalid") from None
+
+
+def _normalize_heic(data: bytes) -> bytes:
+    # Only the hosted build/dev group needs this decoder. Do not install a
+    # Pillow plugin globally or import the native codec into the API process.
+    import pylibheif as heif
+
+    try:
+        with heif.HeifContext() as container:
+            container.set_max_decoding_threads(0)
+            container.read_from_memory(data)
+            if (
+                container.has_sequence()
+                or len(container.get_list_of_top_level_image_IDs()) != 1
+            ):
+                raise ValueError("Feedback requires one still image")
+            handle = container.get_primary_image_handle()
+            _check_dimensions(handle.width, handle.height)
+            options = heif.HeifDecodingOptions()
+            options.decoder_id = "libde265"
+            options.num_codec_threads = 1
+            options.strict_decoding = True
+            options.convert_hdr_to_8bit = True
+            # libheif applies container rotation/mirroring. Copy only the raster,
+            # without EXIF, XMP, ICC data, or auxiliary images.
+            decoded = handle.decode(
+                heif.HeifColorspace.RGB, heif.HeifChroma.InterleavedRGB, options
+            )
+            _check_dimensions(decoded.width, decoded.height)
+            with Image.fromarray(
+                decoded.get_plane(heif.HeifChannel.Interleaved)
+            ) as source:
+                return _webp(source)
+    except heif.HeifError:
+        # Send a simple exception through the worker pipe, without native detail.
+        raise ValueError("Invalid HEIC image") from None
+
+
+async def _normalize_upload(data: bytes, content_type: str) -> bytes:
+    if (
+        not data
+        or len(data) > MAX_IMAGE_BYTES
+        or content_type not in _UPLOAD_IMAGE_TYPES
+    ):
         raise error("feedback.image_invalid")
-    return result
+    if not _is_heic_candidate(data):
+        return await run_in_threadpool(normalize_image, data, content_type)
+    try:
+        return await run_in_fresh_process(
+            _normalize_heic,
+            data,
+            timeout_seconds=MAX_HEIC_SECONDS,
+            max_rss_bytes=MAX_HEIC_RSS_BYTES,
+        )
+    except ImportError:
+        logger.warning("Feedback HEIC decoder is not installed")
+        raise error("feedback.unavailable", 503) from None
+    except (OSError, RuntimeError, ValueError):
+        raise error("feedback.image_invalid") from None
 
 
 async def read_body(request: Request) -> bytes:
@@ -177,8 +267,8 @@ async def _relay(
                 if not isinstance(upload, UploadFile):
                     raise error("feedback.image_invalid")
                 data = await upload.read(MAX_IMAGE_BYTES + 1)
-                normalized = await run_in_threadpool(
-                    normalize_image, data, upload.content_type or ""
+                normalized = await _normalize_upload(
+                    data, (upload.content_type or "").strip().lower()
                 )
                 files.append(
                     (

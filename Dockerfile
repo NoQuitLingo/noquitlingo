@@ -133,7 +133,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     export UV_LINK_MODE=copy; \
     if [ -n "$UV_INDEX_URL" ]; then export UV_INDEX_URL="$UV_INDEX_URL"; fi; \
     if [ -n "$UV_EXTRA_INDEX_URL" ]; then export UV_EXTRA_INDEX_URL="$UV_EXTRA_INDEX_URL"; fi; \
-    sync_args="--frozen --no-dev --no-install-project"; \
+    sync_args="--frozen --no-dev --no-install-project --group hosted-feedback"; \
     if [ "$INSTALL_CONTENT_OCR_LOCAL_CPU" = "true" ]; then sync_args="$sync_args --extra content-ocr-local-cpu"; fi; \
     attempt=1; \
     while [ "$attempt" -le "$UV_SYNC_RETRIES" ]; do \

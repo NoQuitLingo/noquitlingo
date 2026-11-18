@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -52,18 +53,42 @@ def screenshot():
     return output.getvalue()
 
 
+def heic_fixture(name: str) -> bytes:
+    pytest.importorskip(
+        "pylibheif",
+        reason="HEIC is packaged for the hosted Linux/amd64 and Windows x64 development builds",
+    )
+    return (Path(__file__).parent / "fixtures" / "feedback" / name).read_bytes()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "usage_mode,with_image", [("on", False), ("self_hosted", True)]
+    "usage_mode,filename,content_type,is_heic",
+    [
+        pytest.param("on", None, None, False, id="text-only"),
+        pytest.param("self_hosted", "private-name.png", "image/png", False, id="png"),
+        pytest.param("self_hosted", "private-name.heic", "image/heic", True, id="heic"),
+        pytest.param(
+            "self_hosted", "private-name.png", "image/png", True, id="mislabeled-heic"
+        ),
+        pytest.param(
+            "self_hosted",
+            "private-name.heif",
+            "application/octet-stream",
+            True,
+            id="heif-without-type",
+        ),
+    ],
 )
 async def test_feedback_relay_injects_verified_identity_and_strips_image_metadata(
-    configured, monkeypatch, usage_mode, with_image
+    configured, monkeypatch, usage_mode, filename, content_type, is_heic
 ):
     from starlette.requests import Request
 
     monkeypatch.setattr(feedback.settings, "USAGE_ENFORCEMENT", usage_mode)
     receipt = str(uuid4())
     calls = []
+    attachment = heic_fixture("single.heic") if is_heic else screenshot()
 
     async def upstream(request):
         assert request.headers["Authorization"] == (
@@ -88,13 +113,23 @@ async def test_feedback_relay_injects_verified_identity_and_strips_image_metadat
             assert form["message"] == "The controls overlap"
             assert json.loads(form["context"])["platform"] == "web"
             uploads = form.getlist("screenshots")
-            assert len(uploads) == int(with_image)
+            assert len(uploads) == int(filename is not None)
             if uploads:
                 image_bytes = await uploads[0].read()
+                assert uploads[0].filename == "screenshot-0.webp"
                 assert uploads[0].content_type == "image/webp"
                 assert b"do-not-forward-metadata" not in image_bytes
                 with Image.open(io.BytesIO(image_bytes)) as image:
-                    assert image.size == (18, 12)
+                    image.load()
+                    assert image.format == "WEBP"
+                    assert image.size == ((96, 64) if is_heic else (18, 12))
+                    assert not {"exif", "icc_profile", "xmp"} & image.info.keys()
+                    if is_heic:
+                        # The two colors span different grid tiles; neither was dropped.
+                        red, _, blue = image.getpixel((16, 32))
+                        assert red > 200 and blue < 40
+                        red, _, blue = image.getpixel((80, 32))
+                        assert blue > 200 and red < 40
         calls.append(request)
         return Response(201, json={"id": receipt, "received": True})
 
@@ -117,10 +152,8 @@ async def test_feedback_relay_injects_verified_identity_and_strips_image_metadat
             ("message", (None, "  The controls overlap  ")),
             ("context", (None, '{"platform":"web"}')),
         ]
-        if with_image:
-            files.append(
-                ("screenshots", ("private-name.png", screenshot(), "image/png"))
-            )
+        if filename is not None:
+            files.append(("screenshots", (filename, attachment, content_type)))
         response = await client.post(
             "/api/feedback", headers={"Idempotency-Key": str(uuid4())}, files=files
         )
@@ -290,8 +323,38 @@ async def test_feedback_slow_upload_deadline_releases_capacity(configured, monke
     assert response.json() == receipt
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fixture,truncate", [("multiple.heic", False), ("single.heic", True)]
+)
+async def test_feedback_invalid_heic_never_reaches_relay(
+    configured, monkeypatch, fixture, truncate
+):
+    def unexpected(**_kwargs):
+        pytest.fail("Invalid HEIC must not reach Cloudflare")
+
+    data = heic_fixture(fixture)
+    if truncate:
+        data = data[:32]  # Keep the HEIC brand but omit the image.
+    monkeypatch.setattr(feedback.httpx, "AsyncClient", unexpected)
+    async with AsyncClient(
+        transport=ASGITransport(app=configured), base_url="http://local"
+    ) as client:
+        response = await client.post(
+            "/api/feedback",
+            headers={"Idempotency-Key": str(uuid4())},
+            files={
+                "message": (None, "hello"),
+                "screenshots": ("photo.png", data, "image/png"),
+            },
+        )
+    assert response.status_code == 422
+    assert response.json() == {"code": "feedback.image.invalid"}
+
+
 def test_feedback_normalization_rejects_oversized_and_unsupported_inputs():
     with pytest.raises(ApplicationError):
         feedback.normalize_image(b"x" * (feedback.MAX_IMAGE_BYTES + 1), "image/png")
-    with pytest.raises(ApplicationError):
-        feedback.normalize_image(screenshot(), "image/svg+xml")
+    for content_type in ("image/svg+xml", "image/jpeg"):
+        with pytest.raises(ApplicationError):
+            feedback.normalize_image(screenshot(), content_type)

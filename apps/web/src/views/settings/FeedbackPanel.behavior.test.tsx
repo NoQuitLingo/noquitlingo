@@ -1,17 +1,14 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@lumoralingo/api";
 const state = vi.hoisted(() => ({
   submit: vi.fn(),
   epoch: 1,
   enabled: true,
   current: true,
 }));
-vi.mock("@lumoralingo/api", () => ({
-  FEEDBACK_LIMITS: {
-    message: 5000,
-    screenshots: 3,
-    imageBytes: 5 * 1024 * 1024,
-  },
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   authService: {
     getSessionScope: () => "a",
     captureRuntimeGuard: () => () => state.current,
@@ -68,6 +65,56 @@ it("keeps the draft and submission identity after a failed send, then clears onl
   );
   expect(screen.queryByLabelText("Your feedback")).not.toBeInTheDocument();
 });
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+it("keeps the original HEIC attached when preview fails and lets the user remove it", async () => {
+  const create = vi.fn(() => "blob:feedback-preview");
+  const revoke = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = create;
+      static revokeObjectURL = revoke;
+    },
+  );
+  state.submit
+    .mockRejectedValueOnce(
+      new ApiError(422, "Invalid image", undefined, {
+        code: "feedback.image.invalid",
+        retryable: false,
+        params: {},
+      }),
+    )
+    .mockResolvedValueOnce({ received: true });
+
+  render(<FeedbackPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  const input = screen.getByLabelText("Add screenshots");
+  expect(input.getAttribute("accept")?.split(",")).toEqual(
+    expect.arrayContaining(["image/heic", "image/heif", ".heic", ".heif"]),
+  );
+  const file = new File(["raw bytes"], "camera.HEIC"); // Browser-provided type is empty.
+  fireEvent.change(input, { target: { files: [file] } });
+  fireEvent.error(await screen.findByRole("img", { name: file.name }));
+  expect(screen.getByText(file.name)).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Your feedback"), {
+    target: { value: "A report" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("HEIC/HEIF");
+  expect(state.submit.mock.calls[0][0].get("screenshots")).toEqual(file);
+  fireEvent.click(screen.getByRole("button", { name: "Remove screenshot 1" }));
+  expect(screen.queryByText(file.name)).not.toBeInTheDocument();
+  expect(revoke).toHaveBeenCalledWith("blob:feedback-preview");
+
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  await screen.findByRole("status");
+  expect(state.submit.mock.calls[1][0].has("screenshots")).toBe(false);
+});
+
 it("removes the previous account draft and hides disabled servers", async () => {
   const view = render(<FeedbackPanel />);
   fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));

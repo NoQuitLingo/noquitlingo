@@ -2,7 +2,7 @@
 
 ## Scope and authority
 
-The limited-beta Settings form supports mobile and web accounts on the operator's hosted service. It is not a user inbox, reply channel, public ticket history, email-app handoff or About screen.
+The limited-beta Settings form supports accounts on the operator's hosted service from Mobile, Web, and Desktop's shared Web renderer. It is not a user inbox, reply channel, public ticket history, email-app handoff or About screen.
 
 The hosted backend authenticates the active account, normalizes the selected images and relays to the dedicated feedback Worker in the sibling `../LumoraLingo-UptimeFlare` checkout. That Worker owns separate D1/private R2 storage. Cloudflare provisioning, private administrator review, production binding preservation and lifecycle activation are maintained in that repo's `docs/feedback.md`; monitor history is not feedback storage.
 
@@ -14,7 +14,9 @@ Use `require_account`, not `get_current_user_id`: the latter can admit Local-Onl
 
 ## Runtime contract
 
-- One required message, up to 5,000 UTF-16 code units; at most three selected PNG/JPEG/WebP screenshots, each up to 5 MiB. The backend bounds the actual request stream, not just Content-Length, and decodes/re-encodes images without avatar cropping. It preserves image geometry and strips embedded metadata.
+- One required message, up to 5,000 UTF-16 code units; at most three PNG, JPEG, WebP, or HEIC/HEIF screenshots, each up to 5 MiB and 20 million pixels. The backend bounds the actual request stream, not just Content-Length, and sends only single-frame WebP (up to 5 MiB each), without cropping or carrying embedded metadata.
+- HEIC/HEIF intake is for a single HEVC-coded still, including a tiled still. Detect the container from bytes, not the name or upload header: a camera image labeled `image/png` can still be HEIC. Reject sequences, multiple top-level images, and other HEIF codecs. PNG/JPEG/WebP still have to match a specific declared MIME type; an unspecified type can be checked from the bytes.
+- The `hosted-feedback` uv group pins the libheif binding used by the official Linux/amd64 backend image and Windows x64 development. The HEIC path uses a fresh process with time and RSS limits; it does not use the system FFmpeg or register a global Pillow plugin. Other backend builds retain ordinary screenshot handling. Desktop Local-Only does not use the hosted decoder.
 - Context is allowlisted platform/version/build/OS/locale data. Do not add raw logs, tokens, page URLs, learning content, device identifiers or automatic screenshots.
 - Success requires a validated receipt after remote image storage and ready-state persistence. Keep the submission UUID and its automatic metadata together for retries of unchanged contents; generate a new UUID after edits. A locale change must not turn an unchanged retry into a receiver conflict. Receiver deduplication, not a header alone, makes retries safe.
 - The complete backend relay has a finite deadline, including slow incoming bodies, and bounded concurrency. Only connection establishment is automatically retried. Upstream relay-credential failures become service errors, never a client logout. Operational logs contain a status or exception class, not payloads, headers or provider text.
@@ -22,7 +24,7 @@ Use `require_account`, not `get_current_user_id`: the latter can admit Local-Onl
 
 ## Client seams
 
-`packages/api/src/endpoints/feedback.ts` uses shared account/runtime-guarded auth transport, capability and submission deadlines, explicit idempotency and strict receipt checks. Multipart Content-Type belongs to the transport. Native uploads use `nativeMultipartFetch` with selected file URIs, not base64 or whole-file JS hydration.
+`packages/api/src/endpoints/feedback.ts` uses shared account/runtime-guarded auth transport, capability and submission deadlines, explicit idempotency and strict receipt checks. Multipart Content-Type belongs to the transport. Native uploads use `nativeMultipartFetch` with selected file URIs, not base64 or whole-file JS hydration. File extensions and MIME types are picker hints only. Web/Desktop show the filename if the browser cannot preview the original; an unavailable preview does not remove the attachment.
 
 `useFeedbackCapability` fails closed on old or disabled servers. Retirement discards stale data but leaves retry possible. Both forms key drafts by cache-admission epoch, retain drafts after failed sends and fence late results after account/backend changes. Blob previews and request controllers are released on unmount. Feedback text belongs only to transient form state, not analytics or general caches.
 

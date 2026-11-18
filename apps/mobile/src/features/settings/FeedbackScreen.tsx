@@ -15,7 +15,13 @@ import Constants from "expo-constants";
 import { File } from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "@lumoralingo/store";
-import { authService, feedbackApi, FEEDBACK_LIMITS } from "@lumoralingo/api";
+import {
+  authService,
+  feedbackApi,
+  feedbackImageMimeType,
+  FEEDBACK_LIMITS,
+  isFeedbackImageError,
+} from "@lumoralingo/api";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
@@ -55,7 +61,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
   const router = useRouter();
   const capability = useFeedbackCapability(scope);
   const [message, setMessage] = useState("");
-  const [images, setImages] = useState<ImagePicker.ImagePickerAsset[]>([]);
+  const [images, setImages] = useState<{ uri: string; mimeType: string }[]>([]);
   const [pending, setPending] = useState(false);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<"send" | "image" | "permission" | null>(
@@ -94,36 +100,22 @@ function FeedbackForm({ scope }: { scope: string | null }) {
         !result.assets.length
       )
         return;
-      const picked = result.assets.map((asset) => {
-        // Some photo providers omit MIME metadata. Infer only an allowlisted
-        // extension; the backend still decodes and verifies the actual bytes.
-        const extension = (asset.fileName || asset.uri)
-          .match(/\.(png|jpe?g|webp)(?:[?#]|$)/i)?.[1]
-          ?.toLowerCase();
-        const inferred = extension
-          ? `image/${extension === "jpg" ? "jpeg" : extension}`
-          : "";
-        return {
-          ...asset,
-          mimeType: asset.mimeType?.toLowerCase() || inferred,
-        };
-      });
-      const valid = picked.every((asset) => {
-        const size = asset.fileSize ?? new File(asset.uri).size;
-        return (
-          size > 0 &&
-          size <= FEEDBACK_LIMITS.imageBytes &&
-          ["image/png", "image/jpeg", "image/webp"].includes(
-            asset.mimeType || "",
-          )
-        );
-      });
-      if (
-        !valid ||
-        images.length + picked.length > FEEDBACK_LIMITS.screenshots
-      ) {
+      if (images.length + result.assets.length > FEEDBACK_LIMITS.screenshots) {
         setError("image");
         return;
+      }
+      const picked = [];
+      for (const asset of result.assets) {
+        const mimeType = feedbackImageMimeType(
+          asset.mimeType,
+          asset.fileName || asset.uri,
+        );
+        const size = asset.fileSize ?? new File(asset.uri).size;
+        if (!mimeType || !(size > 0 && size <= FEEDBACK_LIMITS.imageBytes)) {
+          setError("image");
+          return;
+        }
+        picked.push({ uri: asset.uri, mimeType });
       }
       edited();
       setImages((previous) => [...previous, ...picked]);
@@ -174,9 +166,9 @@ function FeedbackForm({ scope }: { scope: string | null }) {
       setImages([]);
       submission.current = null;
       setSent(true);
-    } catch {
+    } catch (cause) {
       if (mounted.current && current() && !controller.signal.aborted)
-        setError("send");
+        setError(isFeedbackImageError(cause) ? "image" : "send");
     } finally {
       if (mounted.current) setPending(false);
     }

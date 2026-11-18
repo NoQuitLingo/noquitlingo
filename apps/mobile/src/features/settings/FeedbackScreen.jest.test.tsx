@@ -8,11 +8,7 @@ jest.mock("expo-image-picker", () => ({
 }));
 let mockEpoch = 1;
 jest.mock("@lumoralingo/api", () => ({
-  FEEDBACK_LIMITS: {
-    message: 5000,
-    screenshots: 3,
-    imageBytes: 5 * 1024 * 1024,
-  },
+  ...jest.requireActual("@lumoralingo/api"),
   authService: { captureRuntimeGuard: () => () => true },
   feedbackApi: { submit: (...args: unknown[]) => mockSubmit(...args) },
 }));
@@ -63,6 +59,11 @@ jest.mock("./ExpoSettingsControls", () => ({
 }));
 import FeedbackScreen from "./FeedbackScreen";
 
+beforeEach(() => {
+  mockSubmit.mockReset();
+  mockPick.mockReset();
+});
+
 it("preserves text after failure, reuses its identity on retry and reports success only after receipt", async () => {
   mockSubmit
     .mockRejectedValueOnce(new Error("failed"))
@@ -106,6 +107,57 @@ it("accepts an allowlisted screenshot extension when the system picker omits MIM
     await screen.findByRole("button", { name: "Remove screenshot 1" }),
   ).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+it("uploads HEIC and PNG-labeled selections by URI without client conversion", async () => {
+  mockPick.mockResolvedValueOnce({
+    canceled: false,
+    assets: [
+      {
+        uri: "file:///capture.HEIC",
+        fileName: "capture.HEIC",
+        mimeType: "application/octet-stream",
+        fileSize: 1024,
+      },
+      {
+        uri: "file:///misnamed.png",
+        fileName: "misnamed.png",
+        mimeType: "image/png",
+        fileSize: 1024,
+      },
+    ],
+  });
+  mockSubmit.mockResolvedValueOnce({ received: true });
+  const append = jest.spyOn(FormData.prototype, "append");
+  try {
+    renderWithProviders(<FeedbackScreen />);
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Add screenshots" }),
+    );
+    await screen.findByRole("button", { name: "Remove screenshot 2" });
+    fireEvent.changeText(screen.getByLabelText("Your feedback"), "A report");
+    fireEvent.press(screen.getByRole("button", { name: "Send feedback" }));
+    await screen.findByText("Thanks! Your feedback was received.");
+    expect(append.mock.calls.filter(([key]) => key === "screenshots")).toEqual([
+      [
+        "screenshots",
+        {
+          uri: "file:///capture.HEIC",
+          name: "screenshot-0",
+          type: "image/heic",
+        },
+      ],
+      [
+        "screenshots",
+        {
+          uri: "file:///misnamed.png",
+          name: "screenshot-1",
+          type: "image/png",
+        },
+      ],
+    ]);
+  } finally {
+    append.mockRestore();
+  }
 });
 it("clears drafts on account-admission changes", async () => {
   const view = renderWithProviders(<FeedbackScreen />);
