@@ -49,6 +49,13 @@ type Options = {
   /** Keep playback and the panel idle until a full click-time window is available. */
   waitForCapture?: boolean;
 };
+type CaptureTrigger = {
+  /** Checked until capture is allowed to pause the player. */
+  canStart?: () => boolean;
+  onAccepted?: () => void;
+  onNotReady?: () => void;
+};
+
 type FrozenCapture = {
   captureId: string;
   window: PodcastAlignmentWindow;
@@ -117,140 +124,149 @@ export function usePodcastRecentTranscription(options: Options) {
       clear();
   });
 
-  const transcribe = useCallback(async () => {
-    if (active.current) return;
-    const captured = latest.current;
-    if (
-      !capability.available &&
-      !(captured.waitForCapture && captured.identity)
-    ) {
-      setState({ status: "unavailable" });
-      return;
-    }
-    if (!captured.episodeId || !captured.identity) return;
-    const controller = new AbortController();
-    const runtimeCurrent = authService.captureRuntimeGuard();
-    active.current = controller;
-    const current = () =>
-      active.current === controller &&
-      !controller.signal.aborted &&
-      runtimeCurrent() &&
-      latest.current.episodeId === captured.episodeId &&
-      latest.current.identity === captured.identity;
-    const start = async () => {
-      setState({ status: "loading" });
-      await captured.pause?.();
-    };
-    try {
-      let capture = frozen.current;
+  const transcribe = useCallback(
+    async (trigger?: CaptureTrigger) => {
+      if (active.current || trigger?.canStart?.() === false) return;
+      const captured = latest.current;
       if (
-        capture &&
-        (!capture.runtimeCurrent() ||
-          !(capture.window.isSameSource?.() ?? capture.window.isCurrent()))
-      ) {
-        clear();
-        return;
-      }
-      if (!capture) {
-        const [window] = await Promise.all([
-          captured.snapshot(15),
-          captured.waitForCapture ? undefined : start(),
-        ]);
-        if (!current()) return;
-        if (!window || !window.isCurrent()) {
-          setState({ status: "notReady" });
-          return;
-        }
-        if (captured.waitForCapture) {
-          if (!capability.available) {
-            setState({ status: "unavailable" });
-            return;
-          }
-          await start();
-          if (!current() || !window.isCurrent()) return;
-        }
-        capture = { captureId: newLocalEvidenceId(), window, runtimeCurrent };
-        frozen.current = capture;
-      } else {
-        setState({ status: "loading" });
-      }
-      const { window, captureId } = capture;
-      if (
-        captured.prepareAudio &&
-        (!window.captureStage ||
-          !window.playbackRate ||
-          (window.captureStage === "post_speed" &&
-            Math.abs(window.playbackRate - 1) > 0.001 &&
-            !capability.tempo))
+        !capability.available &&
+        !(captured.waitForCapture && captured.identity)
       ) {
         setState({ status: "unavailable" });
         return;
       }
-      const result = await runWithRequestDeadline(
-        (signal) =>
-          podcastApi.transcribeRecent(
-            captured.episodeId!,
-            {
-              pcm_base64: window.pcmBase64,
-              media_start_seconds: window.mediaStartSeconds,
-              media_end_seconds: window.mediaEndSeconds,
-              ...(captured.prepareAudio
-                ? {
-                    prepare_audio: true,
-                    capture_stage: window.captureStage,
-                    capture_playback_rate: window.playbackRate,
-                  }
-                : {}),
-            },
-            { signal },
-          ),
-        75_000,
-        controller.signal,
-      );
-      if (!current() || !(window.isSameSource?.() ?? window.isCurrent()))
-        return;
-      if (
-        captured.prepareAudio &&
-        (!result.prepared_audio ||
-          result.media_start_seconds !== window.mediaStartSeconds ||
-          result.media_end_seconds !== window.mediaEndSeconds)
-      )
-        throw new Error("Invalid prepared segment");
-      const segment =
-        captured.prepareAudio && result.prepared_audio && result.text.trim()
-          ? Object.freeze({
-              captureId,
-              episodeId: captured.episodeId,
-              startSeconds: window.mediaStartSeconds,
-              endSeconds: window.mediaEndSeconds,
-              transcript: result.text.trim(),
-              audio: result.prepared_audio,
-            })
-          : undefined;
-      setState({
-        status: result.text.trim() ? "ready" : "empty",
-        result,
-        ...(segment ? { segment } : {}),
-      });
-    } catch (error) {
-      if (current())
-        setState(
-          error instanceof Error && error.message === "capture_unavailable"
-            ? { status: "unavailable" }
-            : {
-                status: "error",
-                message: getActionFailureFeedback(error).messageDescriptor,
+      if (!captured.episodeId || !captured.identity) return;
+      const controller = new AbortController();
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      active.current = controller;
+      let started = false;
+      const current = () =>
+        active.current === controller &&
+        !controller.signal.aborted &&
+        runtimeCurrent() &&
+        latest.current.episodeId === captured.episodeId &&
+        latest.current.identity === captured.identity &&
+        (started || trigger?.canStart?.() !== false);
+      const start = async () => {
+        started = true;
+        setState({ status: "loading" });
+        await captured.pause?.();
+      };
+      try {
+        trigger?.onAccepted?.();
+        let capture = frozen.current;
+        if (
+          capture &&
+          (!capture.runtimeCurrent() ||
+            !(capture.window.isSameSource?.() ?? capture.window.isCurrent()))
+        ) {
+          clear();
+          return;
+        }
+        if (!capture) {
+          const [window] = await Promise.all([
+            captured.snapshot(15),
+            captured.waitForCapture ? undefined : start(),
+          ]);
+          if (!current()) return;
+          if (!window || !window.isCurrent()) {
+            if (trigger?.onNotReady) trigger.onNotReady();
+            else setState({ status: "notReady" });
+            return;
+          }
+          if (captured.waitForCapture) {
+            if (!capability.available) {
+              setState({ status: "unavailable" });
+              return;
+            }
+            await start();
+            if (!current() || !window.isCurrent()) return;
+          }
+          capture = { captureId: newLocalEvidenceId(), window, runtimeCurrent };
+          frozen.current = capture;
+        } else {
+          started = true;
+          setState({ status: "loading" });
+        }
+        const { window, captureId } = capture;
+        if (
+          captured.prepareAudio &&
+          (!window.captureStage ||
+            !window.playbackRate ||
+            (window.captureStage === "post_speed" &&
+              Math.abs(window.playbackRate - 1) > 0.001 &&
+              !capability.tempo))
+        ) {
+          setState({ status: "unavailable" });
+          return;
+        }
+        const result = await runWithRequestDeadline(
+          (signal) =>
+            podcastApi.transcribeRecent(
+              captured.episodeId!,
+              {
+                pcm_base64: window.pcmBase64,
+                media_start_seconds: window.mediaStartSeconds,
+                media_end_seconds: window.mediaEndSeconds,
+                ...(captured.prepareAudio
+                  ? {
+                      prepare_audio: true,
+                      capture_stage: window.captureStage,
+                      capture_playback_rate: window.playbackRate,
+                    }
+                  : {}),
               },
+              { signal },
+            ),
+          75_000,
+          controller.signal,
         );
-    } finally {
-      if (active.current === controller) {
-        active.current = null;
-        setState((previous) =>
-          previous.status === "loading" ? { status: "idle" } : previous,
-        );
+        if (!current() || !(window.isSameSource?.() ?? window.isCurrent()))
+          return;
+        if (
+          captured.prepareAudio &&
+          (!result.prepared_audio ||
+            result.media_start_seconds !== window.mediaStartSeconds ||
+            result.media_end_seconds !== window.mediaEndSeconds)
+        )
+          throw new Error("Invalid prepared segment");
+        const segment =
+          captured.prepareAudio && result.prepared_audio && result.text.trim()
+            ? Object.freeze({
+                captureId,
+                episodeId: captured.episodeId,
+                startSeconds: window.mediaStartSeconds,
+                endSeconds: window.mediaEndSeconds,
+                transcript: result.text.trim(),
+                audio: result.prepared_audio,
+              })
+            : undefined;
+        setState({
+          status: result.text.trim() ? "ready" : "empty",
+          result,
+          ...(segment ? { segment } : {}),
+        });
+      } catch (error) {
+        if (current())
+          setState(
+            error instanceof Error && error.message === "capture_unavailable"
+              ? { status: "unavailable" }
+              : {
+                  status: "error",
+                  message: getActionFailureFeedback(error).messageDescriptor,
+                },
+          );
+      } finally {
+        if (active.current === controller) {
+          active.current = null;
+          setState((previous) =>
+            previous.status === "loading" ? { status: "idle" } : previous,
+          );
+        }
       }
-    }
-  }, [capability, clear]);
+    },
+    [capability, clear],
+  );
 
   return {
     available: capability.available,

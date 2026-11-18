@@ -22,6 +22,7 @@ patchedDependencies:
   expo-android-glass-view@1.0.2: 0e78f7f8f3b02c217f6f160df0c0c44992d47889a2ca9e8bec1d0da40095183d
   expo-audio@57.0.5: 28fd14943f6d208305e099e6332420e16680346cbb89a164bb1c9dc4a2f14bd3
   expo-file-system@57.0.7: dfcbae5c1322fd4ca64cc4217ad3f496c448fefbe5bc4f015c29b53e0dec82f8
+  expo-sensors@57.0.3: afc7922d1beda806321543c2bedea31ff74638b855059092bca4b5e9319dd9d9
   mediabunny@1.55.2: eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83
   onnxruntime-react-native@1.24.3: 1121aeecb94466d089043653c312f9e5c905f10fe3c8d4d144a6e526cf3aca32
   pdfjs-dist@6.2.108: f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1
@@ -208,6 +209,9 @@ importers:
       expo-router:
         specifier: ~57.0.29
         version: 57.0.29(6bb0004a12b4896cc63849be0d941029)
+      expo-sensors:
+        specifier: ~57.0.3
+        version: 57.0.3(patch_hash=afc7922d1beda806321543c2bedea31ff74638b855059092bca4b5e9319dd9d9)(expo@57.0.31)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))
       expo-sharing:
         specifier: ~57.0.24
         version: 57.0.24(expo@57.0.31)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
@@ -8637,6 +8641,15 @@ packages:
         optional: true
       react-server-dom-webpack:
         optional: true
+
+  expo-sensors@57.0.3:
+    resolution:
+      {
+        integrity: sha512-3MmJ37S/fbN+Ejk9gCeo5pa50hMkW3BYe7IPZX1tKi0Tw1Wvy/FY9FKnVQowOacrDqyWEpmLGgwi3HmDY7DCnw==,
+      }
+    peerDependencies:
+      expo: "*"
+      react-native: "*"
 
   expo-server@57.0.3:
     resolution:
@@ -21060,6 +21073,12 @@ snapshots:
       - expo-font
       - react-native-worklets
       - supports-color
+
+  expo-sensors@57.0.3(patch_hash=afc7922d1beda806321543c2bedea31ff74638b855059092bca4b5e9319dd9d9)(expo@57.0.31)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3)):
+    dependencies:
+      expo: 57.0.31(@babel/core@7.29.7)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.17)(expo-router@57.0.29)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-webview@13.16.1(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
+      invariant: 2.2.4
+      react-native: 0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3)
 
   expo-server@57.0.3: {}
 

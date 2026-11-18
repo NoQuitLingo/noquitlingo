@@ -575,6 +575,15 @@ pnpm --filter @lumoralingo/mobile typecheck
   missing timeline intervals remain unavailable. Source/tap generations and seeks
   fence the history. Closing Live CC must not disable the normal player's PCM
   history.
+- The Mobile full player listens for a shake only while focused, foregrounded,
+  and actively playing its episode. A deliberate back-and-forth shake requests
+  the same 15-second capture as the Clip button and gives one haptic cue.
+  An incomplete window shows a three-second notice and leaves playback running.
+  Android builds compile `expo-sensors` from source to apply the repository's
+  patch for 50 Hz accelerometer sampling. Check the sensor list and rate with
+  `adb -s <serial> shell dumpsys sensorservice`. When Android reports no default
+  accelerometer, users can still open Clip with the button. In development builds,
+  Expo's launcher settings expose the separate **Shake device** menu gesture.
 - Web/Desktop recent capture and Live CC's media-element fallback share one Web
   Audio source per element. Retiring a captured element closes its graph; changing
   transport uses a fresh element so ordinary cross-origin playback remains audible.

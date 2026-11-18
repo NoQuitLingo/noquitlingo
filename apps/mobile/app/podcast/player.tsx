@@ -18,8 +18,8 @@ import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import {
   useFocusEffect,
+  useIsFocused,
   useLocalSearchParams,
-  useNavigation,
   useRouter,
 } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -360,8 +360,8 @@ function PodcastPlayerScreen() {
   const isInvalidEpisodeId = !Number.isFinite(parsedEpisodeId);
   const id = isInvalidEpisodeId ? 0 : parsedEpisodeId;
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
-  const navigation = useNavigation();
-  const observeEpisode = navigation.isFocused() || currentEpisode?.id === id;
+  const isFocused = useIsFocused();
+  const observeEpisode = isFocused || currentEpisode?.id === id;
   const insets = useSafeAreaInsets();
   const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
   const {
@@ -1685,6 +1685,9 @@ function PodcastPlayerScreen() {
                   episodeId={displayEpisode.id}
                   sourceIdentity={liveCaptionAudioUri}
                   title={displayEpisode.title}
+                  shakeEnabled={
+                    isFocused && !playlistModalOpen && !currentListModalOpen
+                  }
                 />
               ) : null}
 

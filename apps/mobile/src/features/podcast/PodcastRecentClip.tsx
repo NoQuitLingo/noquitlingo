@@ -39,28 +39,36 @@ import {
   DictionaryConversationComposer,
   DictionaryConversationSection,
 } from "../../components/DictionaryConversationSection";
+import { useEventCallback } from "../../hooks/useEventCallback";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { createMobileFollowUpStreamClient } from "../../contextualLookup/mobileContextualLookupStreamClient";
 import { audioService } from "../../services/AudioService";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
-import { showNativeAlert } from "../../components/ui/nativeDialog";
+import {
+  getActiveNativeDialog,
+  showNativeAlert,
+} from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { saveRecentPodcastClip } from "./podcastClipUploadQueue";
 import { formatClockTime } from "./podcastHomeHelpers";
 import { useRecentClipReplay } from "./useRecentClipReplay";
 import { PodcastSheetFrame } from "./PodcastSheetFrame";
+import { usePodcastClipShake } from "./usePodcastClipShake";
+
+const playbackHint = describeMessage("player:recentTranscription.notReady");
 
 function showPlaybackHint(signal?: AbortSignal) {
   void showNativeAlert({
     title: describeMessage("player:actions.clip"),
-    message: describeMessage("player:recentTranscription.notReady"),
+    message: playbackHint,
     dedupeKey: "podcast-recent-clip-not-ready",
     signal,
   });
@@ -70,10 +78,12 @@ export function PodcastRecentClip({
   episodeId,
   sourceIdentity,
   title,
+  shakeEnabled,
 }: {
   episodeId: number;
   sourceIdentity: string | null;
   title: string;
+  shakeEnabled: boolean;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -81,6 +91,9 @@ export function PodcastRecentClip({
   const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
   const scope = useActiveMobilePersistenceScopeKey();
   const currentEpisodeId = usePodcastStore((state) => state.currentEpisode?.id);
+  const isPlaying = usePodcastStore(
+    (state) => state.currentEpisode?.id === episodeId && state.isPlaying,
+  );
   const identity =
     sourceIdentity && currentEpisodeId === episodeId
       ? `${scope}:${episodeId}:${sourceIdentity}`
@@ -117,6 +130,34 @@ export function PodcastRecentClip({
     waitForCapture: true,
   });
   const { clear, state } = controller;
+  const canListen =
+    shakeEnabled &&
+    Boolean(identity) &&
+    isPlaying &&
+    (state.status === "idle" || state.status === "notReady");
+  const canShake = useEventCallback(() => {
+    const playback = usePodcastStore.getState();
+    return (
+      canListen &&
+      playback.currentEpisode?.id === episodeId &&
+      playback.isPlaying &&
+      !getActiveNativeDialog()
+    );
+  });
+  const onShake = useEventCallback((isListening: () => boolean) => {
+    const canStart = () => isListening() && canShake();
+    void controller.transcribe({
+      canStart,
+      onAccepted: () => playMobileHaptic("gesture"),
+      onNotReady: () =>
+        showNativeNotice({
+          message: playbackHint,
+          dedupeKey: "podcast-recent-clip-shake-not-ready",
+          durationMs: 3000,
+        }),
+    });
+  });
+  usePodcastClipShake(canListen, onShake);
   useEffect(() => {
     if (state.status === "idle" || state.status === "notReady") {
       pausedPlayback.current = null;
