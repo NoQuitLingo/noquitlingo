@@ -205,10 +205,12 @@ describe("PodcastPlaylistModal under Jest", () => {
         {...makeProps({ onClose, playlists: [makePlaylist()] })}
       />,
     );
-    const handle = screen.getByTestId("playlist-modal-drag-area");
-    expect(handle).toHaveStyle({ minHeight: 44 });
-    expect(within(handle).getByText("Add to playlist")).toBeTruthy();
-    const gesture = handle.props.gesture;
+    const dragArea = screen.getByTestId("playlist-modal-drag-area");
+    expect(
+      within(dragArea).getByTestId("playlist-modal-drag-handle"),
+    ).toHaveStyle({ minHeight: 44 });
+    expect(within(dragArea).getByText("Add to playlist")).toBeTruthy();
+    const gesture = dragArea.props.gesture;
     act(() => {
       gesture.__handlers.onStart();
       gesture.__handlers.onUpdate({ translationY: 30 });

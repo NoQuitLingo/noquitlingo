@@ -15,6 +15,7 @@ export function filterReviewChapterEntries(
 export interface ReviewBrowseLocation {
   category: ReviewCategory;
   source?: string;
+  initial?: string;
   query: string;
   density: "context" | "compact";
   view: "chapters" | "book";
@@ -28,13 +29,19 @@ const value = (params: Params, key: string): string => {
 export function parseReviewBrowseLocation(
   params: Params,
 ): ReviewBrowseLocation {
+  const category =
+    value(params, "category") === "podcast" ||
+    value(params, "tab") === "podcast"
+      ? "podcast"
+      : "reading";
+  const source = value(params, "source").slice(0, 256) || undefined;
+  const initial = value(params, "initial");
   return {
-    category:
-      value(params, "category") === "podcast" ||
-      value(params, "tab") === "podcast"
-        ? "podcast"
-        : "reading",
-    source: value(params, "source").slice(0, 256) || undefined,
+    category,
+    source,
+    ...(category === "reading" && !source && /^[A-Z#]$/.test(initial)
+      ? { initial }
+      : {}),
     query: value(params, "query").slice(0, 200),
     density: value(params, "density") === "compact" ? "compact" : "context",
     view: value(params, "view") === "book" ? "book" : "chapters",
@@ -43,6 +50,7 @@ export function parseReviewBrowseLocation(
 export function reviewBrowseHref(location: ReviewBrowseLocation) {
   const params = new URLSearchParams({ category: location.category });
   if (location.source) params.set("source", location.source);
+  else if (location.initial) params.set("initial", location.initial);
   if (location.query) params.set("query", location.query);
   if (location.density !== "context") params.set("density", location.density);
   if (location.view !== "chapters") params.set("view", location.view);

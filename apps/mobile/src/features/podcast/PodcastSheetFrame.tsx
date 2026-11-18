@@ -91,7 +91,10 @@ export function PodcastSheetFrame({
                 accessible={false}
                 importantForAccessibility="no"
               >
-                <View style={styles.handleArea}>
+                <View
+                  testID={`${testIDPrefix}-drag-handle`}
+                  style={styles.handleArea}
+                >
                   <View style={styles.handle} />
                 </View>
                 {dragHeader}

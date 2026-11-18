@@ -32,6 +32,7 @@ import {
   useLocalSearchParams,
   useNavigation,
   Stack,
+  useRoute,
   useRouter,
 } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -391,7 +392,14 @@ const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
 
 function ReadingScreen() {
   const params = useLocalSearchParams();
-  const route = parseReviewChapterLocation(params);
+  const { params: routeParams } = useRoute();
+  // The search-params hook decodes nested escapes such as the Review letter %23.
+  const reviewReturn = (routeParams as Record<string, unknown> | undefined)
+    ?.review_return;
+  const route = parseReviewChapterLocation({
+    ...params,
+    review_return: reviewReturn,
+  });
   const userId = useAuthStore((state) => state.user?.id);
   return route ? (
     <MobileReviewChapterWorkspace

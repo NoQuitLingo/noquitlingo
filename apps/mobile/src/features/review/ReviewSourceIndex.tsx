@@ -35,10 +35,12 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   initials,
   directory,
   selected,
+  selectedInitial,
   chooser,
   onOpenChooser,
   onCloseChooser,
   onChoose,
+  onChooseInitial,
   onPreview,
   onHighlight,
 }: {
@@ -46,6 +48,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   initials: Record<string, number>;
   directory: ReviewWorkspaceSource[];
   selected?: string;
+  selectedInitial?: string;
   chooser: boolean;
   onOpenChooser: () => void;
   onCloseChooser: () => void;
@@ -54,8 +57,9 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     title?: string,
     materialStatus?: ReviewWorkspaceSource["material_status"],
   ) => void;
+  onChooseInitial?: (initial: string) => void;
   onPreview: (active: boolean) => void;
-  onHighlight?: (source: string) => void;
+  onHighlight?: (source: string | null) => void;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -64,9 +68,9 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const valid = alphabet.filter((letter) => (initials[letter] ?? 0) > 0);
   const [preview, setPreview] = useState<string | null>(null);
   const feedbackSource = useRef(selected);
-  const [hovered, setHoveredState] = useState(0);
-  const hoverRef = useRef(0);
-  const setHovered = (index: number) => {
+  const [hovered, setHoveredState] = useState<number | null>(null);
+  const hoverRef = useRef<number | null>(null);
+  const setHovered = (index: number | null) => {
     hoverRef.current = index;
     setHoveredState(index);
   };
@@ -129,40 +133,39 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   );
   const latest = useRef({
     valid,
+    initials,
     items: visibleItems,
     onChoose: chooseSource,
+    onChooseInitial,
     selected,
   });
   latest.current = {
     valid,
+    initials,
     items: visibleItems,
     onChoose: chooseSource,
+    onChooseInitial,
     selected,
   };
   useEffect(() => {
     if (!pointer.current.active) feedbackSource.current = selected;
   }, [selected, chooser]);
-  const candidate = visibleItems[hovered];
+  const candidate = hovered === null ? undefined : visibleItems[hovered];
   useEffect(() => {
-    if (
-      !preview ||
-      chooser ||
-      !pointer.current.active ||
-      candidate?.index_initial !== preview
-    )
-      return;
-    const id = candidate.id;
+    if (!preview || chooser || !pointer.current.active) return;
+    const id = candidate?.index_initial === preview ? candidate.id : null;
     onHighlight?.(id);
-    if (id === feedbackSource.current) return;
+    if (!id || id === feedbackSource.current) return;
     feedbackSource.current = id;
     playMobileHaptic(
       "soft-selection",
       () =>
         pointer.current.active &&
         previewRef.current === preview &&
+        hoverRef.current !== null &&
         latest.current.items[hoverRef.current]?.id === id,
     );
-  }, [preview, chooser, candidate?.id, onHighlight]);
+  }, [preview, chooser, candidate?.id, candidate?.index_initial, onHighlight]);
   const coverUris = useMemo(() => {
     const rowsPerInitial = new Map<string, number>();
     const uris = new Set<string>();
@@ -229,20 +232,37 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       };
     }, [coverUris]),
   );
+  const defaultHover = (letter: string | null) =>
+    chooser ||
+    !latest.current.onChooseInitial ||
+    (letter && latest.current.initials[letter] === 1)
+      ? 0
+      : null;
   const moveToLetter = (letter: string | null) => {
     offset.current = 0;
-    setHovered(0);
+    const index = defaultHover(letter);
+    setHovered(index);
     previewRef.current = letter;
     setPreview(letter);
+    if (letter && index === null) {
+      playMobileHaptic(
+        "soft-selection",
+        () =>
+          pointer.current.active &&
+          previewRef.current === letter &&
+          hoverRef.current === null,
+      );
+    }
     if (chooser) setChooserInitial(letter);
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
-  const hoverAt = (pageY: number) => {
+  const indexAt = (pageY: number) => {
     const index = Math.floor(
       (pageY - listBounds.current.y + offset.current) / 82,
     );
-    setHovered(Math.max(0, Math.min(latest.current.items.length - 1, index)));
+    return Math.max(0, Math.min(latest.current.items.length - 1, index));
   };
+  const hoverAt = (pageY: number) => setHovered(indexAt(pageY));
   const cancel = useCallback(() => {
     pointer.current.active = false;
     previewRef.current = null;
@@ -335,34 +355,46 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
             const letter = letterAt(p.y);
             if (letter !== previewRef.current) {
               moveToLetter(letter);
+            } else {
+              const index = defaultHover(letter);
+              if (hoverRef.current !== index) setHovered(index);
             }
           } else {
             hoverAt(p.y);
           }
         },
-        onPanResponderRelease() {
+        onPanResponderRelease(event) {
           const p = pointer.current;
-          const candidate = latest.current.items[hoverRef.current];
+          const x = event?.nativeEvent?.pageX ?? p.x;
+          const y = event?.nativeEvent?.pageY ?? p.y;
           const box = listBounds.current;
           const inPreview =
-            p.x >= box.x &&
-            p.x < box.x + box.width &&
-            p.y >= box.y &&
-            p.y < box.y + box.height;
+            x >= box.x &&
+            x < box.x + box.width &&
+            y >= box.y &&
+            y < box.y + box.height;
           const inRail =
-            p.x >= 0 &&
-            p.x <= 48 &&
-            p.y >= bounds.current.y &&
-            p.y < bounds.current.y + bounds.current.height;
+            x >= 0 &&
+            x <= 48 &&
+            y >= bounds.current.y &&
+            y < bounds.current.y + bounds.current.height;
+          const letter = previewRef.current;
+          const index = inRail ? defaultHover(letter) : indexAt(y);
+          const candidate =
+            index === null ? undefined : latest.current.items[index];
           const chosen =
             p.active &&
             (!chooser || p.dragged) &&
             (inPreview || inRail) &&
-            candidate?.index_initial === previewRef.current
+            candidate?.index_initial === letter
               ? candidate
               : undefined;
+          const chooseInitial = latest.current.onChooseInitial;
+          const onLetter = p.active && !chooser && inRail && letter;
           cancel();
-          if (chosen) {
+          if (onLetter && chooseInitial && !chosen) {
+            chooseInitial(letter);
+          } else if (chosen) {
             latest.current.onChoose(
               chosen.id,
               chosen.title,
@@ -538,7 +570,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
           accessibilityState={{
             expanded: chooser,
-            selected: Boolean(selected),
+            selected: Boolean(selected || selectedInitial),
           }}
           onPress={onOpenChooser}
           style={{
@@ -549,7 +581,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         >
           <Library
             size={16}
-            color={selected ? colors.action.primaryBg : colors.text.secondary}
+            color={
+              selected || selectedInitial
+                ? colors.action.primaryBg
+                : colors.text.secondary
+            }
           />
         </Pressable>
         {/* Keep the icon outside the letter scrub responder and its bounds. */}
@@ -573,10 +609,14 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               key={letter}
               style={{
                 fontSize: 10,
-                fontWeight: preview === letter ? "800" : "500",
-                color: initials[letter]
-                  ? colors.text.secondary
-                  : colors.text.muted,
+                fontWeight:
+                  (preview ?? selectedInitial) === letter ? "800" : "500",
+                color:
+                  (preview ?? selectedInitial) === letter
+                    ? colors.action.primaryBg
+                    : initials[letter]
+                      ? colors.text.secondary
+                      : colors.text.muted,
                 opacity: initials[letter] ? 1 : 0.3,
               }}
             >

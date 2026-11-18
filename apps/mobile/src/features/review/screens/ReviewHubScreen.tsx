@@ -10,12 +10,14 @@ import {
   View,
 } from "react-native";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import {
   authService,
   type ReviewWorkspaceEntry,
@@ -68,6 +70,8 @@ import {
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { rgbaToken } from "../../../styles/tokens";
+
+const BOOK_PAGE_SIZE = 6;
 
 export function ReviewHubLoadingState() {
   const { colors } = useMobileTheme();
@@ -573,11 +577,6 @@ function ScopedReviewHubScreen() {
   }, [preview, previewSource]);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
-  useEffect(() => {
-    if (value.category !== "reading" || !value.source) return;
-    const id = reviewBookRowId(value.source);
-    setExpanded((ids) => (ids.includes(id) ? ids : [...ids, id]));
-  }, [value.category, value.source]);
   const browseState = useRef({ value, expanded });
   browseState.current = { value, expanded };
   const openChooser = useCallback(() => {
@@ -749,27 +748,89 @@ function ScopedReviewHubScreen() {
     scope: unitScope,
     enabled: prepareUnits,
     active: focused && prepareUnits,
+    pageSize: BOOK_PAGE_SIZE,
   });
+  const initial =
+    value.category === "reading" && !value.source ? value.initial : undefined;
+  const matchingRows = useMemo(
+    () =>
+      initial
+        ? browse.data.items.filter(
+            (row) => "index_initial" in row && row.index_initial === initial,
+          )
+        : browse.data.items,
+    [initial, browse.data.items],
+  );
+  const directoryCount =
+    initial && sources.data.version
+      ? (sources.data.initials[initial] ?? 0)
+      : undefined;
+  const hasMore = browse.data.hasMore && matchingRows.length !== directoryCount;
+  const seekingLetterPage = Boolean(
+    initial && hasMore && matchingRows.length < BOOK_PAGE_SIZE,
+  );
+  // The production books API pages the category. Fill the initial visible
+  // window with matching books, stopping once the directory's bucket is covered.
+  const { loadMore } = browse.actions;
+  const { isLoading, isRefreshing, error, availability } = browse.data;
+  useEffect(() => {
+    if (
+      focused &&
+      !preview &&
+      seekingLetterPage &&
+      !isLoading &&
+      !isRefreshing &&
+      !error
+    )
+      loadMore();
+  }, [
+    focused,
+    preview,
+    seekingLetterPage,
+    isLoading,
+    isRefreshing,
+    error,
+    loadMore,
+  ]);
+
+  const onlyBook =
+    value.category === "reading" &&
+    (value.source ??
+      (!preview && initial && !hasMore && !error && matchingRows.length === 1
+        ? matchingRows[0].id
+        : undefined));
+  useEffect(() => {
+    if (!onlyBook) return;
+    const id = reviewBookRowId(onlyBook);
+    setExpanded((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  }, [onlyBook]);
+
   // Reading acquisition/window sizes count whole books. Flatten only for the
   // existing virtualized chapter cells, anchors and local book disclosure.
   const unitItems = useMemo(
-    () =>
-      browse.data.items.flatMap((row) => ("units" in row ? row.units : [row])),
-    [browse.data.items],
+    () => matchingRows.flatMap((row) => ("units" in row ? row.units : [row])),
+    [matchingRows],
   );
-  const units = { ...browse, data: { ...browse.data, items: unitItems } };
+  const units = {
+    ...browse,
+    data: { ...browse.data, items: unitItems, hasMore },
+  };
+  const dueBook =
+    initial && !preview && browse.data.eligibleTaskCount !== undefined
+      ? matchingRows.find((row) => row.eligible_task_count > 0)?.id
+      : undefined;
+  const eligible = initial
+    ? Boolean(dueBook)
+    : Boolean(browse.data.eligibleTaskCount);
   const reviewCountPending =
-    units.data.eligibleTaskCount === undefined &&
-    !units.data.error &&
-    units.data.availability !== "restricted";
+    browse.data.eligibleTaskCount === undefined &&
+    !error &&
+    availability !== "restricted";
   // Keep the last confirmed appearance through previews and pending counts.
   // This visual snapshot never authorizes a Review action or starts its spinner.
   const reviewAvailable = useRef(true);
-  if (!preview && !reviewCountPending) {
-    reviewAvailable.current = Boolean(units.data.eligibleTaskCount);
-  }
-  const reviewDisabled =
-    busy || preview || query !== value.query || !units.data.eligibleTaskCount;
+  if (!preview && !reviewCountPending) reviewAvailable.current = eligible;
+  const reviewDisabled = busy || preview || query !== value.query || !eligible;
   if (units.data.value !== undefined) hasPresentedUnits.current = true;
   if (!unitScope.source_id && units.data.value !== undefined) {
     // A bounded, already-admitted category head can seed its own book filter.
@@ -902,11 +963,68 @@ function ScopedReviewHubScreen() {
           ? { id: source, title, material_status: materialStatus }
           : null,
       );
-      setValue((previous) => ({ ...previous, source, view: "chapters" }));
+      setValue((previous) => ({
+        ...previous,
+        source,
+        initial: undefined,
+        view: "chapters",
+      }));
       list.current?.scrollToOffset({ offset: 0, animated: false });
     },
     [],
   );
+  const chooseInitial = useCallback((initial: string) => {
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    const current = browseState.current.value;
+    if (current.initial === initial && !current.source) return;
+    setChosenSource(null);
+    setExpanded([]);
+    setValue((previous) => ({
+      ...previous,
+      source: undefined,
+      initial,
+      view: "chapters",
+    }));
+  }, []);
+  const changeCategory = useCallback(
+    (category: ReviewBrowseLocation["category"]) => {
+      dismissSearch();
+      setValue((previous) => ({
+        ...previous,
+        category,
+        source: undefined,
+        initial: undefined,
+        query: "",
+        view: "chapters",
+      }));
+      setQuery("");
+      setExpanded([]);
+      setChosenSource(null);
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+    },
+    [dismissSearch],
+  );
+  const categoryGesture = useMemo(() => {
+    const direction = value.category === "reading" ? 1 : -1;
+    const next = value.category === "reading" ? "podcast" : "reading";
+    const swipe = Gesture.Pan()
+      .withTestId("review-category-swipe")
+      .enabled(focused && !preview && !chooser && !busy)
+      .activeOffsetX(direction * 12)
+      .failOffsetY([-12, 12])
+      .maxPointers(1)
+      .onEnd((event, success) => {
+        if (!success) return;
+        const distance = event.translationX * direction;
+        if (
+          distance >= 48 ||
+          (distance >= 12 && event.velocityX * direction >= 400)
+        )
+          scheduleOnRN(changeCategory, next);
+      });
+    // Wait for horizontal intent to fail before the vertical list claims the drag.
+    return Gesture.Exclusive(swipe, Gesture.Native());
+  }, [value.category, focused, preview, chooser, busy, changeCategory]);
   const onExpand = useCallback((id: string) => {
     retainedDensityAnchor.current = null;
     densityAnchor.current = null;
@@ -961,7 +1079,12 @@ function ScopedReviewHubScreen() {
   );
   const onSource = useCallback(
     (source: string) =>
-      setValue((previous) => ({ ...previous, source, view: "book" })),
+      setValue((previous) => ({
+        ...previous,
+        source,
+        initial: undefined,
+        view: "book",
+      })),
     [],
   );
   const open = useCallback(
@@ -1010,9 +1133,20 @@ function ScopedReviewHubScreen() {
     dismissSearch();
     setBusy(true);
     const current = authService.captureLocalAdmissionGuard();
+    // The existing session API can freeze one source. Start a filtered review
+    // in a book from the selected letter and retain the letter for the return.
+    const reviewScope = dueBook ? { ...scope, source_id: dueBook } : scope;
     try {
-      const task = await resolveReviewWorkspaceTask(cache, scope);
+      const task = await resolveReviewWorkspaceTask(cache, reviewScope);
       if (!current() || !task) return;
+      const latest = browseState.current.value;
+      if (
+        latest.category !== value.category ||
+        latest.query !== value.query ||
+        latest.source !== value.source ||
+        latest.initial !== value.initial
+      )
+        return;
       saveBrowse();
       if (task.kind === "podcast_clip") {
         const clipId = getPodcastReviewClipId(task);
@@ -1023,7 +1157,7 @@ function ScopedReviewHubScreen() {
             reviewPodcastParams(Number(task.unit_id.slice(8)), {
               clipId,
               query: value.query,
-              scope,
+              scope: reviewScope,
               returnTo: reviewReturnHref(value),
             }),
           ) as never,
@@ -1033,7 +1167,7 @@ function ScopedReviewHubScreen() {
           mobileRoutes.readingChapter(
             task.unit_id,
             reviewChapterParams(
-              scope,
+              reviewScope,
               task.unit_id,
               task,
               undefined,
@@ -1069,18 +1203,7 @@ function ScopedReviewHubScreen() {
             key={category}
             accessibilityRole="tab"
             accessibilityState={{ selected: value.category === category }}
-            onPress={() => {
-              dismissSearch();
-              setValue((previous) => ({
-                ...previous,
-                category,
-                source: undefined,
-                query: "",
-                view: "chapters",
-              }));
-              setQuery("");
-              setExpanded([]);
-            }}
+            onPress={() => changeCategory(category)}
             style={{
               flexDirection: "row",
               gap: 6,
@@ -1259,182 +1382,192 @@ function ScopedReviewHubScreen() {
             contentStyle,
           ]}
         >
-          <FlatList
-            ref={list}
-            showsVerticalScrollIndicator={false}
-            data={rows}
-            stickyHeaderIndices={stickyBookHeaders}
-            // Keep clipping off even while a source switch temporarily has no
-            // headers; toggling it can invalidate Fabric's child indices.
-            removeClippedSubviews={false}
-            onContentSizeChange={scheduleDensityAlignment}
-            onScrollToIndexFailed={({ index, averageItemLength }) => {
-              const pending = retainedDensityAnchor.current;
-              if (
-                !pending ||
-                pending.scope !== checkpoint.identity ||
-                pending.index !== index
-              )
-                return;
-              densityAnchor.current = pending;
-              list.current?.scrollToOffset({
-                offset: Math.max(0, index * averageItemLength),
-                animated: false,
-              });
-            }}
-            viewabilityConfig={viewability.current}
-            onViewableItemsChanged={onViewableItemsChanged}
-            onScroll={(event) => {
-              offset.current = event.nativeEvent.contentOffset.y;
-            }}
-            scrollEventThrottle={100}
-            onMomentumScrollEnd={saveBrowse}
-            keyExtractor={(item) =>
-              item.kind === "book"
-                ? `${item.id}:${stickyHeaderResets.get(item.id) ?? 0}`
-                : item.id
-            }
-            renderItem={({ item }) => (
-              <View
-                collapsable={false}
-                ref={(node) => {
-                  if (node) visibleCards.current.set(item.id, node);
-                  else visibleCards.current.delete(item.id);
-                }}
-                onLayout={scheduleDensityAlignment}
-              >
-                {item.kind === "book" ? (
-                  <BookHeader
-                    unit={item.unit}
-                    entryCount={item.entryCount}
-                    source={
-                      sources.data.items.find(
-                        (source) => source.id === item.unit.source_id,
-                      ) ??
-                      (chosenSource?.id === item.unit.source_id
-                        ? chosenSource
-                        : undefined)
-                    }
-                    expanded={item.expanded}
-                    onExpand={onBookExpand}
-                  />
-                ) : (
-                  <UnitRow
-                    unit={item.unit}
-                    sourceMaterialStatus={
-                      (
+          <GestureDetector gesture={categoryGesture}>
+            <FlatList
+              ref={list}
+              showsVerticalScrollIndicator={false}
+              data={rows}
+              stickyHeaderIndices={stickyBookHeaders}
+              // Keep clipping off even while a source switch temporarily has no
+              // headers; toggling it can invalidate Fabric's child indices.
+              removeClippedSubviews={false}
+              onContentSizeChange={scheduleDensityAlignment}
+              onScrollToIndexFailed={({ index, averageItemLength }) => {
+                const pending = retainedDensityAnchor.current;
+                if (
+                  !pending ||
+                  pending.scope !== checkpoint.identity ||
+                  pending.index !== index
+                )
+                  return;
+                densityAnchor.current = pending;
+                list.current?.scrollToOffset({
+                  offset: Math.max(0, index * averageItemLength),
+                  animated: false,
+                });
+              }}
+              viewabilityConfig={viewability.current}
+              onViewableItemsChanged={onViewableItemsChanged}
+              onScroll={(event) => {
+                offset.current = event.nativeEvent.contentOffset.y;
+              }}
+              scrollEventThrottle={100}
+              onMomentumScrollEnd={saveBrowse}
+              keyExtractor={(item) =>
+                item.kind === "book"
+                  ? `${item.id}:${stickyHeaderResets.get(item.id) ?? 0}`
+                  : item.id
+              }
+              renderItem={({ item }) => (
+                <View
+                  collapsable={false}
+                  ref={(node) => {
+                    if (node) visibleCards.current.set(item.id, node);
+                    else visibleCards.current.delete(item.id);
+                  }}
+                  onLayout={scheduleDensityAlignment}
+                >
+                  {item.kind === "book" ? (
+                    <BookHeader
+                      unit={item.unit}
+                      entryCount={item.entryCount}
+                      source={
                         sources.data.items.find(
                           (source) => source.id === item.unit.source_id,
                         ) ??
                         (chosenSource?.id === item.unit.source_id
                           ? chosenSource
                           : undefined)
-                      )?.material_status
-                    }
-                    scope={scope}
-                    density={value.density}
-                    expanded={expanded.includes(item.id)}
-                    grouped={item.grouped}
-                    lastInBook={item.lastInBook}
-                    onExpand={onExpand}
-                    onOpen={open}
-                    onSource={onSource}
-                  />
-                )}
-              </View>
-            )}
-            initialNumToRender={6}
-            windowSize={7}
-            maxToRenderPerBatch={6}
-            keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={() => {
-              setPaginationScope(checkpoint.identity);
-              restoreIdentity.current = null;
-              restored.current = checkpoint.identity;
-              retainedDensityAnchor.current = null;
-              densityAnchor.current = null;
-              dismissSearch();
-            }}
-            onEndReached={
-              !preview && paginationScope === checkpoint.identity
-                ? units.actions.loadMore
-                : undefined
-            }
-            onEndReachedThreshold={0.6}
-            contentContainerStyle={{ paddingBottom: 110 }}
-            ListHeaderComponent={
-              value.category === "podcast" ? (
-                <ReviewPodcastUploadStatus />
-              ) : null
-            }
-            ListEmptyComponent={
-              preview ||
-              (units.data.isLoading && hasPresentedUnits.current) ? null : units
-                  .data.isLoading ? (
-                <ReviewHubLoadingState />
-              ) : (
-                <Text
-                  style={{
-                    paddingVertical: 48,
-                    textAlign: "center",
-                    color: colors.text.muted,
-                  }}
-                >
-                  {t(
-                    units.data.error
-                      ? "learning:reviewHub.unavailableMessage"
-                      : "learning:reviewWorkspace.empty",
+                      }
+                      expanded={item.expanded}
+                      onExpand={onBookExpand}
+                    />
+                  ) : (
+                    <UnitRow
+                      unit={item.unit}
+                      sourceMaterialStatus={
+                        (
+                          sources.data.items.find(
+                            (source) => source.id === item.unit.source_id,
+                          ) ??
+                          (chosenSource?.id === item.unit.source_id
+                            ? chosenSource
+                            : undefined)
+                        )?.material_status
+                      }
+                      scope={scope}
+                      density={value.density}
+                      expanded={expanded.includes(item.id)}
+                      grouped={item.grouped}
+                      lastInBook={item.lastInBook}
+                      onExpand={onExpand}
+                      onOpen={open}
+                      onSource={onSource}
+                    />
                   )}
-                </Text>
-              )
-            }
-            ListFooterComponent={
-              preview || units.data.isLoading ? null : paginationScope ===
-                  checkpoint.identity &&
-                units.data.isRefreshing &&
-                visibleUnits.length > 0 ? (
-                <ActivityIndicator
-                  color={colors.text.muted}
-                  style={{ margin: 12 }}
-                />
-              ) : units.data.error ? (
-                <Pressable
-                  onPress={() => void units.actions.refresh()}
-                  style={{ padding: 12 }}
-                >
-                  <Text style={{ color: colors.action.primaryBg }}>
-                    {t("common:actions.retry")}
+                </View>
+              )}
+              initialNumToRender={6}
+              windowSize={7}
+              maxToRenderPerBatch={6}
+              keyboardShouldPersistTaps="handled"
+              onScrollBeginDrag={() => {
+                setPaginationScope(checkpoint.identity);
+                restoreIdentity.current = null;
+                restored.current = checkpoint.identity;
+                retainedDensityAnchor.current = null;
+                densityAnchor.current = null;
+                dismissSearch();
+              }}
+              onEndReached={
+                !preview &&
+                units.data.hasMore &&
+                paginationScope === checkpoint.identity
+                  ? units.actions.loadMore
+                  : undefined
+              }
+              onEndReachedThreshold={0.6}
+              contentContainerStyle={{ paddingBottom: 110 }}
+              ListHeaderComponent={
+                value.category === "podcast" ? (
+                  <ReviewPodcastUploadStatus />
+                ) : null
+              }
+              ListEmptyComponent={
+                preview ||
+                (!initial &&
+                  isLoading &&
+                  hasPresentedUnits.current) ? null : isLoading ||
+                  (seekingLetterPage && isRefreshing) ? (
+                  <ReviewHubLoadingState />
+                ) : (
+                  <Text
+                    style={{
+                      paddingVertical: 48,
+                      textAlign: "center",
+                      color: colors.text.muted,
+                    }}
+                  >
+                    {t(
+                      units.data.error
+                        ? "learning:reviewHub.unavailableMessage"
+                        : "learning:reviewWorkspace.empty",
+                    )}
                   </Text>
-                </Pressable>
-              ) : units.data.hasMore ? (
-                <Pressable
-                  accessible
-                  accessibilityRole="button"
-                  disabled={units.data.isRefreshing}
-                  onPress={() => {
-                    setPaginationScope(checkpoint.identity);
-                    void units.actions.loadMore();
-                  }}
-                  style={{ padding: 16, alignItems: "center" }}
-                >
-                  <Text style={{ color: colors.text.secondary }}>
-                    {t("learning:reviewWorkspace.loadMore")}
-                  </Text>
-                </Pressable>
-              ) : null
-            }
-          />
+                )
+              }
+              ListFooterComponent={
+                preview || units.data.isLoading ? null : paginationScope ===
+                    checkpoint.identity &&
+                  units.data.isRefreshing &&
+                  visibleUnits.length > 0 ? (
+                  <ActivityIndicator
+                    color={colors.text.muted}
+                    style={{ margin: 12 }}
+                  />
+                ) : units.data.error ? (
+                  <Pressable
+                    onPress={() => void units.actions.refresh()}
+                    style={{ padding: 12 }}
+                  >
+                    <Text style={{ color: colors.action.primaryBg }}>
+                      {t("common:actions.retry")}
+                    </Text>
+                  </Pressable>
+                ) : units.data.hasMore ? (
+                  <Pressable
+                    accessible
+                    accessibilityRole="button"
+                    disabled={units.data.isRefreshing}
+                    onPress={() => {
+                      setPaginationScope(checkpoint.identity);
+                      void units.actions.loadMore();
+                    }}
+                    style={{ padding: 16, alignItems: "center" }}
+                  >
+                    <Text style={{ color: colors.text.secondary }}>
+                      {t("learning:reviewWorkspace.loadMore")}
+                    </Text>
+                  </Pressable>
+                ) : null
+              }
+            />
+          </GestureDetector>
         </Animated.View>
-        {!singleSource ? (
+        {!singleSource || initial ? (
           <ReviewSourceIndex
             category={value.category}
             initials={sources.data.initials}
             directory={sources.data.items}
             selected={value.source}
+            selectedInitial={initial}
             chooser={chooser}
             onOpenChooser={openChooser}
             onCloseChooser={closeChooser}
             onChoose={choose}
+            onChooseInitial={
+              value.category === "reading" ? chooseInitial : undefined
+            }
             onPreview={setSourcePreview}
             onHighlight={setPreviewSource}
           />

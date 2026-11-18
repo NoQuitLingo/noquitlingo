@@ -8,7 +8,11 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { authService, type ReviewWorkspaceBook } from "@lumoralingo/api";
+import {
+  authService,
+  type ReviewWorkspaceBook,
+  type ReviewWorkspaceSource,
+} from "@lumoralingo/api";
 import {
   act,
   cleanupAsync,
@@ -221,6 +225,26 @@ describe("native Review workspace", () => {
     };
     mocks.request.mockImplementation(async (path: string) => {
       const response = reviewWorkspaceReply(path);
+      if (path.startsWith("/api/review-workspace/sources?")) {
+        const body = await response.json();
+        return Response.json(
+          {
+            ...body,
+            initials: { B: 1, S: 1 },
+            items: body.items.map((item: ReviewWorkspaceSource) =>
+              item.id === "book:2"
+                ? {
+                    ...item,
+                    title: "Second book",
+                    index_initial: "S",
+                    sort_key: "second book",
+                  }
+                : item,
+            ),
+          },
+          { headers: response.headers },
+        );
+      }
       if (!isPreviewRequest(path)) return response;
       await previewResponse;
       const body = await response.json();
