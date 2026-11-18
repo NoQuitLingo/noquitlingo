@@ -107,9 +107,15 @@ use `S3ObjectStore`; the injected SDK client is an internal testing seam.
   URL-only `presign_read` behavior is unchanged. The external foundation probe
   covers both contracts on a preallocated synthetic object with exact cleanup;
   this does not qualify the Worker or replace live application admission.
-- Delete the exact recorded version when present. For unversioned AWS objects,
-  deletion is by the module-generated immutable key; never overwrite these keys
-  externally. Deletion does not sweep other versions, prefixes or buckets.
+- `delete` still deletes the exact recorded version when present. For
+  unversioned AWS objects, deletion is by the module-generated immutable key;
+  never overwrite these keys externally. No operation sweeps versions, prefixes
+  or buckets.
+- `hide` is a separate B2-only operation for managed cleanup. It requires an
+  exact versioned receipt, validates its configured endpoint/bucket, then hides
+  the immutable name without deleting the recorded version. Other providers and
+  missing/empty/null version IDs fail closed before provider I/O. This does not
+  change the low-level exact-delete contract or create a lifecycle policy.
 - Stable `S3StorageError` codes hide SDK messages, keys, URLs, paths and secrets.
   SDK debug/request logging must remain disabled in deployed applications.
 
@@ -148,10 +154,24 @@ existing product files, assign library access or expose a new public object API.
   so single-worker streaming still works. Resource admission stays bounded (16
   by default), and pool shutdown waits for these owners. Repeated cancellation
   drains acquisition/discard/close before capacity or leases are released.
-- Last-reference retirement lasts 30 days. Reattachment and deletion serialize
-  on the object row; process-owned reader/materialization leases also prevent
-  collection. Deletion claims block new attachments. Failed deletion keeps its
-  exact receipt and can be reconciled; no prefix/bucket sweeps occur.
+- Local and non-B2 last-reference retirement still lasts 30 days. New B2
+  retirements are eligible immediately: `ManagedStorage.cleanup` hides their
+  exact immutable name, leaving the recovery window to B2's lifecycle policy
+  rather than adding another application-held 30 days. Existing recorded
+  deadlines are preserved; this is not a data migration or a bulk reschedule.
+- Cleanup is selected by the recorded receipt, not the current write default.
+  Non-B2 cleanup retains exact deletion. Reattachment and collection serialize
+  on the object row; reader/materialization leases and cross-App reader locks
+  still prevent collection. Collection claims block new attachments. A failure
+  keeps its exact receipt and stable error for retry, without a permanent-delete
+  fallback. No prefix/bucket sweeps occur.
+- A `deleted` managed row means collection completed and the object is no longer
+  admitted or reusable by the application. On B2, its recorded version can still
+  exist for recovery. Provider purge timing is configured separately by an
+  administrator; production credentials must not gain permanent-version-delete
+  or lifecycle-administration permissions. Keep active application files free of
+  upload-age expiration, and qualify retention plus database/version recovery
+  before production cutover. This code does not alter any cloud bucket rules.
 - `StorageReadCache` coalesces exact immutable misses and leases bytes through
   decoding. One byte budget includes retained bytes, borrowed decoder workspace
   and fill/builder overhead. Retention may be disabled; that does not disable

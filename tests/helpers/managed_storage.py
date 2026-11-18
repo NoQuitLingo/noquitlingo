@@ -89,12 +89,28 @@ class MemoryS3:
         self.closed = True
 
 
-def fake_s3(provider=None):
+class RestrictedB2(MemoryS3):
+    """A no-permanent-delete key: hidden names retain exact readable versions."""
+
+    def delete_object(self, **kwargs):
+        if "VersionId" in kwargs:
+            self.calls.append(("delete", kwargs["Key"]))
+            raise ClientError(
+                {"ResponseMetadata": {"HTTPStatusCode": 403}}, "DeleteObject"
+            )
+        self.calls.append(("hide", kwargs["Key"]))
+        if self.before_delete:
+            self.before_delete()
+        self.latest.pop(kwargs["Key"], None)
+        return {"DeleteMarker": True}
+
+
+def fake_s3(provider=None, *, endpoint_url="https://s3.example.invalid"):
     provider = provider or MemoryS3()
     return S3ObjectStore(
         S3StorageConfig(
             bucket="synthetic-bucket",
-            endpoint_url="https://s3.example.invalid",
+            endpoint_url=endpoint_url,
             access_key_id=SecretStr("synthetic"),
             secret_access_key=SecretStr("synthetic"),
         ),

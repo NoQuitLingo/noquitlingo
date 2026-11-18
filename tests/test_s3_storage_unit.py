@@ -314,14 +314,67 @@ def test_delete_uses_only_the_exact_receipt_location(sdk, version):
     store.delete(reference(version_id=version))
 
 
+def test_b2_hide_omits_version_without_changing_exact_delete(sdk):
+    store, stub = sdk
+    stub.add_response(
+        "delete_object",
+        {"DeleteMarker": True, "VersionId": "hide-marker"},
+        {"Bucket": "test-bucket", "Key": reference().key},
+    )
+    store.hide(reference())
+    stub.add_response("delete_object", {}, location())
+    store.delete(reference())
+
+
+@pytest.mark.parametrize("version", [None, "", "null"])
+def test_b2_hide_requires_a_recoverable_version_before_provider_io(sdk, version):
+    store, _ = sdk
+    with pytest.raises(S3StorageError, match="storage.invalid_reference"):
+        store.hide(reference(version_id=version))
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "",
+        "https://cos.ap-chengdu.myqcloud.com",
+        "https://account.r2.cloudflarestorage.com",
+        "https://s3.us-west-004.backblazeb2.com.example.invalid",
+    ],
+)
+def test_hide_never_sends_name_only_delete_to_another_provider(endpoint):
+    client = Mock()
+    with S3ObjectStore(config(endpoint_url=endpoint), client=client) as store:
+        with pytest.raises(S3StorageError, match="storage.invalid_request"):
+            store.hide(reference(endpoint_url=endpoint))
+    client.delete_object.assert_not_called()
+
+
+def test_b2_hide_sanitizes_provider_failure(sdk):
+    store, stub = sdk
+    stub.add_client_error(
+        "delete_object",
+        "SECRET-CODE",
+        "SECRET-message",
+        http_status_code=503,
+        expected_params={"Bucket": "test-bucket", "Key": reference().key},
+    )
+    with pytest.raises(S3StorageError) as error:
+        store.hide(reference())
+    assert error.value.code == "storage.provider_failed"
+    assert error.value.retryable
+    assert "SECRET" not in "".join(traceback.format_exception(error.value))
+
+
 def test_references_cannot_cross_configured_storage_locations(sdk):
     store, _ = sdk
     for receipt in [
         reference(bucket="another-bucket"),
         reference(endpoint_url="https://example.org"),
     ]:
-        with pytest.raises(S3StorageError, match="storage.location_mismatch"):
-            store.delete(receipt)
+        for operation in (store.delete, store.hide):
+            with pytest.raises(S3StorageError, match="storage.location_mismatch"):
+                operation(receipt)
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD"])

@@ -14,7 +14,7 @@ from app.services.core.managed_storage import (
     StorageError,
     fingerprint,
 )
-from tests.helpers.managed_storage import MemoryS3, fake_s3
+from tests.helpers.managed_storage import MemoryS3, RestrictedB2, fake_s3
 
 
 @pytest.fixture(params=["local", "s3"])
@@ -55,6 +55,37 @@ def test_adapter_contract_round_trip_range_download_and_delete(adapter, tmp_path
     store.delete(receipt)
     with pytest.raises(StorageError, match="storage.not_found"):
         store.open_read(receipt)
+
+
+@pytest.mark.parametrize("backend", ["local", "cos", "b2"])
+def test_cleanup_uses_receipt_policy_not_write_default(tmp_path, backend):
+    b2 = backend == "b2"
+    s3, _ = fake_s3(
+        RestrictedB2() if b2 else None,
+        endpoint_url=(
+            "https://s3.us-west-004.backblazeb2.com"
+            if b2
+            else "https://cos.ap-chengdu.myqcloud.com"
+        ),
+    )
+    store = ManagedStorage(
+        FilesystemObjectStore(tmp_path / "managed"),
+        s3=s3,
+        default="local" if backend == "local" else "s3",
+    )
+    try:
+        _, receipt = publish(store, tmp_path / "source", b"retained bytes")
+        store.default = "s3" if receipt.backend == "local" else "local"
+        store.cleanup(receipt)
+        if b2:
+            assert store.read_range(receipt, start=0, end=13) == b"retained bytes"
+            with pytest.raises(StorageError, match="storage.not_found"):
+                store.verify(replace(receipt, version_id=None))
+        else:
+            with pytest.raises(StorageError, match="storage.not_found"):
+                store.verify(receipt)
+    finally:
+        store.close()
 
 
 def test_existing_receipt_does_not_follow_new_default(adapter, tmp_path):

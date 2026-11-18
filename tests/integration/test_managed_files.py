@@ -1,7 +1,9 @@
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
 from threading import Event
 
+from botocore.exceptions import EndpointConnectionError
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select, text
@@ -18,9 +20,10 @@ from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_storage import (
     FilesystemObjectStore,
     ManagedStorage,
+    ObjectReceipt,
     StorageError,
 )
-from tests.helpers.managed_storage import fake_s3
+from tests.helpers.managed_storage import RestrictedB2, fake_s3
 from app.services.core.storage_materialization import (
     DiskBudget,
     StorageMaterializations,
@@ -38,13 +41,18 @@ async def runtime(request, tmp_path):
         for model in [ManagedObject, ManagedObjectPublication, ManagedObjectReference]:
             await conn.run_sync(model.__table__.create)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
-    s3, provider = fake_s3()
+    if request.param == "b2":
+        s3, provider = fake_s3(
+            RestrictedB2(), endpoint_url="https://s3.us-west-004.backblazeb2.com"
+        )
+    else:
+        s3, provider = fake_s3()
     files = ManagedFiles(
         factory,
         ManagedStorage(
             FilesystemObjectStore(tmp_path / "objects"),
             s3=s3,
-            default=request.param,
+            default="s3" if request.param == "b2" else request.param,
         ),
     )
     try:
@@ -312,8 +320,11 @@ async def test_deletion_intent_blocks_reattach_and_survives_provider_failure(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "runtime,grace_days", [("local", 30), ("s3", 30), ("b2", 0)], indirect=["runtime"]
+)
 async def test_failed_upload_cannot_be_reactivated_by_orphan_reconciliation(
-    runtime, tmp_path, monkeypatch
+    runtime, tmp_path, monkeypatch, grace_days
 ):
     files, factory, _, _ = runtime
     source = tmp_path / "source"
@@ -332,14 +343,129 @@ async def test_failed_upload_cannot_be_reactivated_by_orphan_reconciliation(
         object_id = row.id
         assert row.state == "failed"
         assert row.receipt_json is None
+    before = utc_now()
     await files.reconcile(object_id)
     async with factory() as db:
         row = await db.get(ManagedObject, object_id)
         assert row.state == "retired"
         assert row.receipt_json is not None
+        assert before + timedelta(days=grace_days) <= row.retire_after
+        assert row.retire_after <= utc_now() + timedelta(days=grace_days)
+        receipt = ObjectReceipt.from_dict(row.receipt_json)
         assert (await db.get(ManagedObjectPublication, "failed")).state == "failed"
     with pytest.raises(StorageError, match="storage.publication_failed"):
         await files.publish(source, operation_key="failed")
+    assert await files.collect(now=utc_now() + timedelta(days=grace_days)) == 1
+    if grace_days == 0:
+        assert (
+            await files.work.run(files.storage.read_range, receipt, start=0, end=7)
+            == b"retained"
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("runtime", ["b2"], indirect=True)
+async def test_b2_cleanup_waits_for_shared_owners_and_readers_then_hides(
+    runtime, tmp_path
+):
+    files, factory, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"protected B2 bytes")
+    published = await files.publish(source, operation_key="b2-shared")
+    await attach(files, factory, published, "b2-shared", "first")
+    await attach(files, factory, published, "b2-shared", "second")
+    now = utc_now()
+    await detach(files, factory, published.object_id, "first", now=now)
+    assert await files.collect(now=now + timedelta(days=31)) == 0
+    await detach(files, factory, published.object_id, "second", now=now)
+    async with factory() as db:
+        assert (await db.get(ManagedObject, published.object_id)).retire_after == now
+    # Receipt policy remains B2 even when new writes default to local storage.
+    files.storage.default = "local"
+    async with files.stream(published.object_id) as stream:
+        assert await files.collect(now=now) == 0
+        assert await stream.read() == b"protected B2 bytes"
+    assert await files.collect(now=now) == 1
+    async with factory() as db:
+        row = await db.get(ManagedObject, published.object_id)
+        assert row.state == "deleted"
+        assert row.receipt_json == published.receipt.to_dict()
+        assert row.dedupe_key is None
+    with pytest.raises(StorageError, match="storage.not_ready"):
+        await files.read_range(published.object_id, start=0, end=8)
+    with pytest.raises(StorageError, match="storage.not_found"):
+        await files.work.run(
+            files.storage.verify, replace(published.receipt, version_id=None)
+        )
+    # Trusted recovery can still read the exact old receipt, not a new grant.
+    assert (
+        await files.work.run(
+            files.storage.read_range, published.receipt, start=0, end=17
+        )
+        == b"protected B2 bytes"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("runtime", ["b2"], indirect=True)
+async def test_b2_cleanup_retries_an_ambiguous_hide_without_erasing_the_version(
+    runtime, tmp_path
+):
+    files, factory, engine, provider = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"recoverable")
+    published = await files.publish(source, operation_key="b2-hide-retry")
+    now = utc_now()
+    async with factory() as db:
+        await files.release_publication(db, "b2-hide-retry", now=now)
+        await db.commit()
+
+    def lost_response():
+        assert engine.pool.checkedout() == 0
+        provider.latest.pop(published.receipt.key, None)
+        raise EndpointConnectionError(endpoint_url="https://private.invalid")
+
+    provider.before_delete = lost_response
+    assert await files.collect(now=now) == 0
+    async with factory() as db:
+        row = await db.get(ManagedObject, published.object_id)
+        assert row.state == "deleting"
+        assert row.error_code == "storage.unavailable"
+        assert row.receipt_json == published.receipt.to_dict()
+        with pytest.raises(StorageError, match="storage.not_ready"):
+            await files.attach(
+                db,
+                published.object_id,
+                owner_kind="content_publication",
+                owner_id="late",
+                role="source",
+            )
+    provider.before_delete = None
+    assert await files.collect(now=now) == 1
+    assert (
+        await files.work.run(
+            files.storage.read_range, published.receipt, start=0, end=10
+        )
+        == b"recoverable"
+    )
+
+
+@pytest.mark.asyncio
+async def test_bad_receipt_does_not_block_releasing_an_unused_preparation(
+    runtime, tmp_path
+):
+    files, factory, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"preserved")
+    published = await files.publish(source, operation_key="bad-receipt-release")
+    now = utc_now()
+    async with factory() as db:
+        row = await db.get(ManagedObject, published.object_id)
+        row.receipt_json = {"broken": "private-value"}
+        await files.release_publication(db, "bad-receipt-release", now=now)
+        await db.commit()
+        assert row.state == "retired"
+        assert row.retire_after == now + timedelta(days=30)
 
 
 @pytest.mark.asyncio

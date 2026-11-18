@@ -29,6 +29,15 @@ _MAX_PUT_BYTES = 5 * 1024**3
 _MAX_RANGE_BYTES = 8 * 1024**2
 
 
+def is_backblaze_endpoint(endpoint_url: str) -> bool:
+    """Recognize B2's S3 host; config/receipt binding still validates the URL."""
+    try:
+        hostname = urlsplit(endpoint_url).hostname or ""
+    except (TypeError, ValueError):
+        return False
+    return re.fullmatch(r"s3\.[a-z0-9-]+\.backblazeb2\.com", hostname) is not None
+
+
 class S3StorageError(RuntimeError):
     """Stable, log-safe failure. Provider details never cross this interface."""
 
@@ -651,6 +660,24 @@ class S3ObjectStore:
                 HttpMethod=method,
             )
             return S3SignedRead(SecretStr(url), method, tuple(headers))
+        except (BotoCoreError, ClientError) as exc:
+            raise _provider_error(exc) from None
+
+    def hide(self, reference: S3ObjectReference) -> None:
+        """Hide an immutable B2 name while retaining its exact version for recovery.
+
+        Never apply name-only deletion to an unversioned/unknown provider, where
+        the same request could permanently destroy bytes. B2 lifecycle retention
+        and permanent-delete permissions remain external operator policy.
+        """
+        location = self._location(reference)
+        if not is_backblaze_endpoint(self.config.endpoint_url):
+            raise S3StorageError("storage.invalid_request")
+        if reference.version_id in {None, "", "null"}:
+            raise S3StorageError("storage.invalid_reference")
+        location.pop("VersionId")
+        try:
+            self._client.delete_object(**location)
         except (BotoCoreError, ClientError) as exc:
             raise _provider_error(exc) from None
 

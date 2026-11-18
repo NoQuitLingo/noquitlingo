@@ -1,8 +1,9 @@
 """Durable immutable-file lifecycle with short-session database phases.
 
 Domain services own permissions and typed links. This service owns byte identity,
-publication intent/receipt, liveness and exact deletion. One App process owns its
-reader leases; database uniqueness/row locks also serialize competing publishers.
+publication intent/receipt, liveness and provider-aware collection. One App
+process owns its reader leases; database uniqueness/row locks also serialize
+competing publishers.
 """
 
 from __future__ import annotations
@@ -102,10 +103,24 @@ async def _referenced(db: AsyncSession, object_id: str) -> bool:
     )
 
 
+def _retirement_grace(row: Object) -> timedelta:
+    if row.backend == "s3" and row.receipt_json:
+        try:
+            receipt = ObjectReceipt.from_dict(row.receipt_json)
+        except StorageError:
+            # Keep malformed receipts for the collector's row-local validation;
+            # releasing a domain reference must not gain a new failure boundary.
+            pass
+        else:
+            if receipt.retains_versions_on_cleanup:
+                return timedelta(0)
+    return _GRACE
+
+
 async def _retire_if_unused(db: AsyncSession, row: Object, now: datetime) -> None:
     if row.state in {"ready", "retired"} and not await _referenced(db, row.id):
         row.state = "retired"
-        row.retire_after = row.retire_after or now + _GRACE
+        row.retire_after = row.retire_after or now + _retirement_grace(row)
 
 
 class ManagedFiles:
@@ -710,7 +725,7 @@ class ManagedFiles:
                 row = await _locked_object(db, object_id)
                 if row.state == "failed":
                     row.state = "retired"
-                    row.retire_after = utc_now() + _GRACE
+                    row.retire_after = utc_now() + _retirement_grace(row)
                     await db.commit()
 
     async def collect(self, *, now: datetime | None = None, limit: int = 32) -> int:
@@ -807,7 +822,7 @@ class ManagedFiles:
                 row.dedupe_key = None
                 await db.commit()
         try:
-            await self.work.run(self.storage.delete, receipt)
+            await self.work.run(self.storage.cleanup, receipt)
         except StorageError as exc:
             async with open_async_session(self._sessions) as db:
                 row = await _locked_object(db, object_id)

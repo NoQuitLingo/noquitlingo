@@ -21,6 +21,7 @@ from app.services.core.s3_storage import (
     S3ObjectStore,
     S3ObjectStream,
     S3StorageError,
+    is_backblaze_endpoint,
 )
 
 StorageError = S3StorageError
@@ -107,6 +108,11 @@ class ObjectReceipt:
             or (self.backend == "s3" and not self.bucket)
         ):
             raise StorageError("storage.invalid_reference")
+
+    @property
+    def retains_versions_on_cleanup(self) -> bool:
+        """B2 cleanup hides names; its provider policy owns version retention."""
+        return self.backend == "s3" and is_backblaze_endpoint(self.location)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -489,7 +495,15 @@ class ManagedStorage:
                 except OSError:
                     raise StorageError("storage.local_io_failed") from None
 
+    def cleanup(self, receipt: ObjectReceipt) -> None:
+        """Collect an unused object without bypassing B2's recovery window."""
+        if receipt.retains_versions_on_cleanup:
+            self._s3().hide(receipt.as_s3())
+        else:
+            self.delete(receipt)
+
     def delete(self, receipt: ObjectReceipt) -> None:
+        """Explicit exact deletion, distinct from provider-aware collection."""
         if receipt.backend == "local":
             self.local.delete(receipt)
         else:
