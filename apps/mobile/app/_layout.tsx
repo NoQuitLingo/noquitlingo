@@ -13,16 +13,14 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
-import {
-  useFonts,
-  Merriweather_400Regular,
-  Merriweather_700Bold,
-} from "@expo-google-fonts/merriweather";
-import {
-  JetBrainsMono_400Regular,
-  JetBrainsMono_700Bold,
-} from "@expo-google-fonts/jetbrains-mono";
-import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
+// Package-root imports make Metro bundle every weight and style.
+import { Merriweather_400Regular } from "@expo-google-fonts/merriweather/400Regular";
+import { Merriweather_700Bold } from "@expo-google-fonts/merriweather/700Bold";
+import { useFonts } from "@expo-google-fonts/merriweather/useFonts";
+import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono/400Regular";
+import { JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono/700Bold";
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useLocales } from "expo-localization";
