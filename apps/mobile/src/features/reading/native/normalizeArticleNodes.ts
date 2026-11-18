@@ -1,6 +1,7 @@
 import {
   getMathImageCompanion,
   getSourceTextLayout,
+  type ContentBlock,
 } from "@lumoralingo/shared";
 import type {
   NativeReadingArticle,
@@ -23,6 +24,40 @@ const normalizeSentences = (sentences?: string[]): string[] =>
     .filter(Boolean);
 
 const PARAGRAPH_SENTENCES_PER_NODE = 2;
+// Keep a single cell bounded by both token work and per-sentence behavior.
+const MAX_FLOW_PARAGRAPH_LENGTH = 512;
+const MAX_FLOW_PARAGRAPH_SENTENCES = 8;
+
+function getFlowSeparators(block: ContentBlock, sentences: string[]) {
+  const { text } = block;
+  if (
+    !text ||
+    sentences.length < 2 ||
+    sentences.length > MAX_FLOW_PARAGRAPH_SENTENCES ||
+    text.length > MAX_FLOW_PARAGRAPH_LENGTH ||
+    block.list_kind ||
+    block.semantic_role ||
+    block.white_space === "pre" ||
+    block.inline_spans?.some((span) => span.kind === "hard_break") ||
+    /[\r\n\u2028\u2029]/u.test(text)
+  ) {
+    return undefined;
+  }
+
+  // Match the original passage, not a guessed join that can insert spaces or
+  // put non-sentence text in the wrong place. Unusual gaps keep the old layout.
+  const separators: ("" | " ")[] = [];
+  let cursor = 0;
+  for (const [index, sentence] of sentences.entries()) {
+    if (!text.startsWith(sentence, cursor)) return undefined;
+    cursor += sentence.length;
+    const separator =
+      index < sentences.length - 1 && text[cursor] === " " ? " " : "";
+    separators.push(separator);
+    cursor += separator.length;
+  }
+  return cursor === text.length ? separators : undefined;
+}
 
 const normalizeHeadingText = (value: string): string =>
   value.trim().toLowerCase().replace(/\s+/g, " ");
@@ -45,6 +80,7 @@ const isDuplicateTitleHeading = (
 
 export const normalizeArticleNodes = (
   article?: NativeReadingArticle | null,
+  { continuousProse = false }: { continuousProse?: boolean } = {},
 ): NormalizedArticleNodes => {
   if (!article?.blocks?.length) {
     return {
@@ -100,14 +136,19 @@ export const normalizeArticleNodes = (
       }
 
       const sentenceInlineSpans = buildNativeBlockSentenceInlineSpans(block);
-      const chunkCount = Math.ceil(
-        sentences.length / PARAGRAPH_SENTENCES_PER_NODE,
-      );
+      const flowSeparators =
+        continuousProse && !mathImage
+          ? getFlowSeparators(block, sentences)
+          : undefined;
+      const chunkSize = flowSeparators
+        ? sentences.length
+        : PARAGRAPH_SENTENCES_PER_NODE;
+      const chunkCount = Math.ceil(sentences.length / chunkSize);
       for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex += 1) {
-        const chunkStart = chunkIndex * PARAGRAPH_SENTENCES_PER_NODE;
+        const chunkStart = chunkIndex * chunkSize;
         const chunkSentences = sentences.slice(
           chunkStart,
-          chunkStart + PARAGRAPH_SENTENCES_PER_NODE,
+          chunkStart + chunkSize,
         );
         const nodeIndex = nodes.length;
         const sentenceStartIndex = sentenceIndex + chunkStart;
@@ -131,6 +172,7 @@ export const normalizeArticleNodes = (
           sentenceEndIndex,
           paragraphChunkIndex: chunkIndex,
           paragraphChunkCount: chunkCount,
+          ...(flowSeparators ? { flowSeparators } : {}),
           sentenceInlineSpans: chunkSentences.map(
             (_sentence, offset) =>
               sentenceInlineSpans[chunkStart + offset] || [],
