@@ -1005,7 +1005,7 @@ function ScopedReviewHubScreen() {
     [dismissSearch],
   );
   const categoryGesture = useMemo(() => {
-    const direction = value.category === "reading" ? 1 : -1;
+    const direction = value.category === "reading" ? -1 : 1;
     const next = value.category === "reading" ? "podcast" : "reading";
     const swipe = Gesture.Pan()
       .withTestId("review-category-swipe")
