@@ -904,6 +904,8 @@ def _copy_runtime_source(destination: Path) -> None:
         "compose.https.yml",
         "compose.config.yml",
         "compose.rolling.yml",
+        "compose.gateway-blue.yml",
+        "compose.gateway-green.yml",
         "compose.pgbackrest.yml",
         "compose.override.yml.example",
         ".env.example",

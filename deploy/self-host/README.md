@@ -417,6 +417,62 @@ curl --fail --show-error https://<public-ip>/health
 Confirm that the Certbot installation schedules `certbot renew` at least twice
 per day through its systemd timer, Snap timer, or cron integration.
 
+### Migrate legacy stop/start renewal hooks
+
+An existing Certbot lineage can retain `authenticator = standalone` and hooks
+that stop Gateway before renewal and run `lumora compose up ... gateway` after
+it. Updating Lumora does not rewrite operator-owned Certbot configuration.
+These hooks interrupt ingress, and older Runtimes can start the retired `app`
+slot instead of the active blue/green backend. Certificate renewal can succeed
+while the post-hook fails and leaves Gateway stopped; inspect hook errors as
+well as the renewal service's exit status.
+
+On the selected host, inspect `/etc/letsencrypt/renewal/<cert-name>.conf`, the
+`/etc/letsencrypt/renewal-hooks/` directories and any custom scheduler. Back up
+the lineage configuration outside the renewal directory, then remove the
+legacy Gateway stop/start `pre_hook` and `post_hook` entries and equivalent
+hook scripts. Preserve unrelated certificate settings and hooks.
+
+With Gateway running and its HTTP-01 webroot reachable, use Certbot 5.4 or
+newer to test and save the replacement configuration (substitute the actual
+certificate name and configured data root):
+
+```bash
+sudo certbot reconfigure --cert-name lumoralingo-ip \
+  --webroot --webroot-path /opt/lumoralingo/shared/data/acme \
+  --deploy-hook '/usr/local/bin/lumora reload-tls'
+sudo certbot renew --cert-name lumoralingo-ip --dry-run
+sudo lumora reload-tls
+sudo lumora status
+```
+
+Require successful reconfiguration and dry-run, confirm the saved lineage uses
+`webroot` without the old stop/start hooks, and verify authenticated API/media
+requests. `reload-tls` validates Nginx configuration, reloads it gracefully and
+checks ingress. Runtime 2.5.3 also makes Gateway's startup dependency follow the
+active backend; this protects Gateway startup but does not make standalone
+renewal interruption-free. Install that Runtime through the normal installer,
+not by editing an installed immutable version.
+
+If Gateway was already left stopped, first verify the selected backend and
+routing with `lumora status` and inspect all backend containers. After confirming
+the selected backend is healthy, recover Gateway without starting dependencies:
+
+```bash
+sudo lumora compose up -d --no-build --no-deps gateway
+sudo lumora status
+```
+
+Do not stop a second backend merely because it exists: an unfinished deployment
+may still be draining admitted work. A proven accidentally started container
+should be addressed by its exact identity; `lumora compose ... app` resolves to
+the active backend slot and can stop the healthy serving instance.
+
+Cloudflare Origin CA certificates use a separate lifecycle. Do not install
+Certbot stop/start hooks for them. Track the source certificate's actual expiry
+and replace/reload it before that date; Cloudflare's edge-certificate renewal
+does not replace the certificate installed on the origin.
+
 ## Dictionaries
 
 The App image does not include compiled dictionaries or import raw MDX/MDD

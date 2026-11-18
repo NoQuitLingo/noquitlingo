@@ -139,6 +139,13 @@ part of such a Release. Ordinary `lumora update` automatically selects
 blue/green when its source supports protocol 1 and its schema/Gateway IDs are unchanged;
 `--blue-green` requires that strategy and never falls back to maintenance.
 
+Runtime 2.5.3 also selects Gateway's Compose dependency from the active backend
+slot. Starting Gateway after a blue/green cutover waits for that slot's health,
+without starting the retired `app` service. Operator Compose overrides remain
+last and must not restore a dependency on a retired slot. Certificate renewal
+should use webroot validation and `lumora reload-tls`, not stop/start hooks; see
+[HTTPS and legacy renewal migration](../../deploy/self-host/README.md#https).
+
 The Gateway stays running. It reloads a single selected upstream, verifies the
 new instance's identity, and waits for its previous Nginx workers to retire.
 Only then is old-instance ingress sealed. Admitted HTTP requests, streams,

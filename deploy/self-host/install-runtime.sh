@@ -33,6 +33,8 @@ for required in \
   runtime-version \
   lumora \
   compose.rolling.yml \
+  compose.gateway-blue.yml \
+  compose.gateway-green.yml \
   scripts/bluegreen.py \
   compose.yml \
   compose.https.yml \
@@ -87,6 +89,8 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
     runtime-version \
     lumora \
     compose.rolling.yml \
+    compose.gateway-blue.yml \
+    compose.gateway-green.yml \
     compose.yml \
     compose.https.yml \
     compose.config.yml \
@@ -122,6 +126,8 @@ if [[ "$selected_version" == "$version" ]]; then
     runtime-version \
     lumora \
     compose.rolling.yml \
+    compose.gateway-blue.yml \
+    compose.gateway-green.yml \
     scripts/bluegreen.py \
     compose.yml \
     compose.https.yml \
@@ -144,6 +150,8 @@ fi
 for required in \
   lumora \
   compose.rolling.yml \
+  compose.gateway-blue.yml \
+  compose.gateway-green.yml \
   scripts/bluegreen.py \
   compose.yml \
   compose.https.yml \

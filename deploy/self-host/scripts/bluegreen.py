@@ -91,6 +91,12 @@ class BlueGreen:
             files += [self.runtime / "compose.https.yml"]
         if read_env(self.shared / "runtime.env").get("PGBACKREST_ENABLED") == "true":
             files += [self.runtime / "compose.pgbackrest.yml"]
+        active = self.routing / "active"
+        slot = active.read_text().strip() if active.is_file() else "app"
+        if slot not in {"app", "blue", "green"}:
+            raise DeploymentError("Invalid active backend slot.")
+        if slot != "app":
+            files += [self.runtime / f"compose.gateway-{slot}.yml"]
         if (self.shared / "compose.override.yml").is_file():
             files += [self.shared / "compose.override.yml"]
         for path in files:

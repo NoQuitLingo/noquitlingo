@@ -428,9 +428,6 @@ compose_for() {
     [[ -f "$RUNTIME_ROOT/compose.pgbackrest.yml" ]] || fail "Physical backup runtime overlay is missing."
     files+=(-f "$RUNTIME_ROOT/compose.pgbackrest.yml")
   fi
-  if [[ -f "$SHARED_ROOT/compose.override.yml" ]]; then
-    files+=(-f "$SHARED_ROOT/compose.override.yml")
-  fi
   mkdir -p -- "$ROUTING_ROOT"
   chmod 0755 "$ROUTING_ROOT"
   if [[ ! -f "$ROUTING_ROOT/upstream.conf" ]]; then
@@ -440,6 +437,12 @@ compose_for() {
   local slot=app argument app_ref release_version
   [[ ! -f "$ROUTING_ROOT/active" ]] || slot=$(tr -d '[:space:]' < "$ROUTING_ROOT/active")
   [[ "$slot" =~ ^(app|blue|green)$ ]] || fail "Invalid active backend slot."
+  if [[ "$slot" != app ]]; then
+    files+=(-f "$RUNTIME_ROOT/compose.gateway-$slot.yml")
+  fi
+  if [[ -f "$SHARED_ROOT/compose.override.yml" ]]; then
+    files+=(-f "$SHARED_ROOT/compose.override.yml")
+  fi
   local -a arguments=() slot_env=() slot_file=()
   for argument in "$@"; do
     if [[ "$argument" == app ]]; then argument=$slot; fi

@@ -440,7 +440,14 @@ def test_drain_cleans_retained_artifacts_only_after_health_verification(
 def test_runtime_staging_contains_bluegreen_assets(tmp_path):
     destination = tmp_path / "runtime"
     _MODULE._copy_runtime_source(destination)
-    assert (destination / "compose.rolling.yml").is_file()
+    for name in (
+        "compose.rolling.yml",
+        "compose.gateway-blue.yml",
+        "compose.gateway-green.yml",
+    ):
+        assert (destination / name).read_bytes() == (
+            _MODULE.RUNTIME_SOURCE / name
+        ).read_bytes()
     assert (destination / "scripts/bluegreen.py").is_file()
 
 
