@@ -269,6 +269,18 @@ const getEstimatedReadingItemSize = (
     case "non-sentence":
       return Math.max(72, Math.ceil(item.text.length / 60) * 30);
     case "paragraph":
+      if (item.flowSeparators) {
+        // Coarse offscreen estimate only. Several short sentences can now
+        // occupy one line; the cell and token layouts still own restoration.
+        const characters = item.sentences.reduce(
+          (length, sentence, index) =>
+            length +
+            sentence.length +
+            (item.flowSeparators?.[index]?.length ?? 0),
+          0,
+        );
+        return 30 + Math.ceil(characters / 40) * 34;
+      }
       return Math.max(104, item.sentences.length * 82 + 12);
     default:
       return 160;

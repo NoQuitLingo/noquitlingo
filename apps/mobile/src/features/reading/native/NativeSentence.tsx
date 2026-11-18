@@ -6,6 +6,7 @@ import {
   Text,
   View,
   type GestureResponderEvent,
+  type LayoutChangeEvent,
 } from "react-native";
 import {
   createReadingLexicalGesture,
@@ -74,6 +75,8 @@ interface NativeSentenceProps {
   sentenceIndex: number;
   compactSpacing?: boolean;
   paragraphContinues?: boolean;
+  /** Defined when these tokens flow directly in their source paragraph. */
+  flowSeparator?: " " | "";
   firstLineIndentEm?: number;
   textAlign?: SourceTextAlign;
   rich?: boolean;
@@ -136,6 +139,8 @@ const baseInteractiveTokenStyle = {
 };
 
 const richTokenLineHeight = 22;
+const proseLineHeight = 34;
+const richTokenLineGap = proseLineHeight - richTokenLineHeight;
 
 const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
   const studyWordHighlightStyle = {
@@ -155,7 +160,7 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
   const sentenceTextStyle = {
     color: colors.text.primary,
     fontSize: 18,
-    lineHeight: 34,
+    lineHeight: proseLineHeight,
     fontFamily: "Merriweather",
     writingDirection: "ltr" as const,
   };
@@ -181,7 +186,7 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
       borderBottomWidth: 1.5,
       borderStyle: "solid" as const,
       lineHeight: richTokenLineHeight,
-      marginBottom: sentenceTextStyle.lineHeight - richTokenLineHeight,
+      marginBottom: richTokenLineGap,
     },
     vocabularyHighlightBackgroundColor: rgbaToken(
       colors.action.primaryBgRgb,
@@ -191,7 +196,7 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
   };
 });
 
-const sentenceTokenRowStyle = {
+export const nativeReadingTokenRowStyle = {
   alignItems: "baseline" as const,
   direction: "ltr" as const,
   flexDirection: "row" as const,
@@ -206,8 +211,10 @@ const cjkNoBreakUnitStyle = {
   maxWidth: "100%" as const,
 };
 
-const sentenceContainerStyle = { marginBottom: 18 };
+export const NATIVE_PARAGRAPH_GAP = 18;
+const sentenceContainerStyle = { marginBottom: NATIVE_PARAGRAPH_GAP };
 const continuingParagraphSentenceContainerStyle = { marginBottom: 0 };
+const fullLineStyle = { width: "100%" as const };
 const hardBreakStyle = { height: 0, width: "100%" as const };
 // This subtree only uses explicit React Native styles. NativeWind otherwise
 // inserts a CssInterop component around every token-level Text/View, doubling
@@ -616,6 +623,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   sentenceIndex,
   compactSpacing = false,
   paragraphContinues = false,
+  flowSeparator,
   firstLineIndentEm,
   textAlign,
   showHighlights = true,
@@ -1469,7 +1477,49 @@ export const NativeSentence = React.memo(function NativeSentence({
     };
   }, [reviewGeometry, measureReviewTarget]);
 
-  const renderSpan = (span: NativeSentenceTokenSpan) => {
+  // A flowing sentence has no native wrapper to measure. Its first and last
+  // units report coordinates in the paragraph cell, including wrapped lines.
+  const sentenceLayoutReporter = React.useRef(onSentenceLayout);
+  sentenceLayoutReporter.current = onSentenceLayout;
+  const flowLayout = React.useMemo(() => {
+    if (flowSeparator === undefined) return;
+    let start: number | undefined;
+    let end: number | undefined;
+    let publishedStart: number | undefined;
+    let publishedEnd: number | undefined;
+    const report = (
+      event: LayoutChangeEvent,
+      first: boolean,
+      last: boolean,
+    ) => {
+      const { y, height } = event.nativeEvent.layout;
+      if (first) start = y;
+      if (last) end = y + height;
+      if (start === undefined || end === undefined || end < start) return;
+      if (start === publishedStart && end === publishedEnd) return;
+      publishedStart = start;
+      publishedEnd = end;
+      sentenceLayoutReporter.current?.(
+        sentenceIndex,
+        start,
+        end - start + richTokenLineGap,
+      );
+    };
+    return {
+      first: (event: LayoutChangeEvent) => report(event, true, false),
+      last: (event: LayoutChangeEvent) => report(event, false, true),
+      only: (event: LayoutChangeEvent) => report(event, true, true),
+      reset() {
+        start = end = publishedStart = publishedEnd = undefined;
+      },
+    };
+  }, [flowSeparator, sentenceIndex, text]);
+
+  const renderSpan = (
+    span: NativeSentenceTokenSpan,
+    inline = false,
+    onUnitLayout?: (event: LayoutChangeEvent) => void,
+  ) => {
     if (span.hardBreak) {
       return (
         <View
@@ -1505,15 +1555,25 @@ export const NativeSentence = React.memo(function NativeSentence({
           getNativeSentenceTokenJoinStyle(span),
         ]
       : undefined;
+    // Root token Text hosts receive native View touch events. Preserve
+    // movement/cancel tracking when there is no sentence row to bubble to.
+    const inlineTouchProps =
+      inline && canPress
+        ? {
+            onTouchMove: handleTokenTouchMove,
+            onTouchCancel: handleTokenTouchCancel,
+          }
+        : undefined;
 
     return (
       <Text
         {...disableCssInteropProps}
         key={span.key}
+        {...inlineTouchProps}
         ref={
-          wordWise || reviewSpanKeys.has(span.key)
+          (!inline && wordWise) || reviewSpanKeys.has(span.key)
             ? (node) => {
-                if (wordWise) {
+                if (wordWise && !inline) {
                   if (node) wordWiseGeometry.tokens.set(span.key, node);
                   else wordWiseGeometry.tokens.delete(span.key);
                 }
@@ -1525,7 +1585,8 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         onLayout={
-          reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined
+          onUnitLayout ??
+          (reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined)
         }
         testID={
           canPress && span.lookupText
@@ -1534,7 +1595,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         }
         style={[
           themeValues.tokenTextStyle,
-          wordWiseGap > 0 && { marginBottom: wordWiseGap },
+          !inline && wordWiseGap > 0 && { marginBottom: wordWiseGap },
           ...(tokenBoxStyle || []),
           getNativeInlineSemanticStyle(span.inlineSemantics, themeId),
         ]}
@@ -1582,24 +1643,104 @@ export const NativeSentence = React.memo(function NativeSentence({
     );
   };
 
-  const renderedUnits = layoutUnits.map((unit) => {
-    if (unit.spans.length === 1) return renderSpan(unit.spans[0]);
-    return (
-      <View
-        {...disableCssInteropProps}
-        key={unit.key}
-        style={cjkNoBreakUnitStyle}
-      >
-        {unit.spans.map(renderSpan)}
-      </View>
-    );
-  });
+  const renderUnits = (inline: boolean) =>
+    layoutUnits.map((unit, index) => {
+      const first = index === 0;
+      const last = index === layoutUnits.length - 1;
+      const onLayout = inline
+        ? first && last
+          ? flowLayout?.only
+          : first
+            ? flowLayout?.first
+            : last
+              ? flowLayout?.last
+              : undefined
+        : undefined;
+      const spaceAfter = inline && last ? flowSeparator : "";
+      if (unit.spans.length === 1 && !spaceAfter) {
+        return renderSpan(unit.spans[0], inline, onLayout);
+      }
+      return (
+        <View
+          {...disableCssInteropProps}
+          key={unit.key}
+          style={cjkNoBreakUnitStyle}
+          onLayout={onLayout}
+        >
+          {unit.spans.map((span) => renderSpan(span, inline))}
+          {spaceAfter ? (
+            <Text
+              {...disableCssInteropProps}
+              style={themeValues.tokenTextStyle}
+            >
+              {spaceAfter}
+            </Text>
+          ) : null}
+        </View>
+      );
+    });
 
   const requestSentenceHelp = (event: GestureResponderEvent) => {
     event.stopPropagation();
     if (!getScrollTouchState?.().isScrollActive)
       onReviewSelect?.(text, sentenceIndex, true);
   };
+  const hintProps = {
+    sentence: text,
+    sentenceIndex,
+    spans,
+    geometry: wordWiseGeometry,
+    onGapChange: setWordWiseGap,
+  };
+
+  const handleContainerLayout = (event: LayoutChangeEvent) => {
+    flowLayout?.reset();
+    onSentenceLayout?.(
+      sentenceIndex,
+      event.nativeEvent.layout.y,
+      event.nativeEvent.layout.height,
+    );
+    measureReviewTarget();
+  };
+
+  // Keep sentence/token geometry owners in the stacked presentation. Only a
+  // paragraph end or an actual annotation lane adds a prose gap.
+  const containerStyle = compactSpacing
+    ? compactSentenceContainerStyle
+    : paragraphContinues && wordWiseGap === 0
+      ? continuingParagraphSentenceContainerStyle
+      : sentenceContainerStyle;
+
+  if (flowSeparator !== undefined) {
+    const renderInFlow = (hintLayer: React.ReactElement | null) =>
+      hintLayer ? (
+        <View
+          {...disableCssInteropProps}
+          testID={`sentence-${sentenceIndex}`}
+          onLayout={handleContainerLayout}
+          style={[
+            fullLineStyle,
+            paragraphContinues ? containerStyle : undefined,
+          ]}
+        >
+          {renderTokenRow(hintLayer)}
+        </View>
+      ) : (
+        <>
+          <NativeFirstLineIndent
+            em={firstLineIndentEm}
+            testID={`native-first-line-indent-${sentenceIndex}`}
+          />
+          {renderUnits(true)}
+        </>
+      );
+    return wordWise ? (
+      <NativeWordWiseTips {...hintProps} renderInFlow={renderInFlow} />
+    ) : (
+      renderInFlow(null)
+    );
+  }
+
   const sentenceBody =
     useLightweightPlainText || useLookupScopedPlainText ? (
       <Text
@@ -1647,10 +1788,15 @@ export const NativeSentence = React.memo(function NativeSentence({
         ) : null}
       </Text>
     ) : (
+      renderTokenRow(wordWise ? <NativeWordWiseTips {...hintProps} /> : null)
+    );
+
+  function renderTokenRow(hintLayer: React.ReactElement | null) {
+    return (
       <View
         {...disableCssInteropProps}
         testID={`native-token-row-${sentenceIndex}`}
-        style={[sentenceTokenRowStyle, getNativeSourceRowStyle(textAlign)]}
+        style={[nativeReadingTokenRowStyle, getNativeSourceRowStyle(textAlign)]}
         onTouchMove={handleTokenTouchMove}
         onTouchCancel={handleTokenTouchCancel}
         ref={
@@ -1678,7 +1824,7 @@ export const NativeSentence = React.memo(function NativeSentence({
             testID={`native-first-line-indent-${sentenceIndex}`}
           />
         ) : null}
-        {renderedUnits}
+        {renderUnits(false)}
         {reviewSelected ? (
           <Pressable
             accessibilityRole="button"
@@ -1701,37 +1847,10 @@ export const NativeSentence = React.memo(function NativeSentence({
             </Text>
           </Pressable>
         ) : null}
-        {wordWise ? (
-          <NativeWordWiseTips
-            sentence={text}
-            sentenceIndex={sentenceIndex}
-            spans={spans}
-            geometry={wordWiseGeometry}
-            onGapChange={setWordWiseGap}
-          />
-        ) : null}
+        {hintLayer}
       </View>
     );
-
-  const handleContainerLayout = (event: {
-    nativeEvent: { layout: { y: number; height: number } };
-  }) => {
-    onSentenceLayout?.(
-      sentenceIndex,
-      event.nativeEvent.layout.y,
-      event.nativeEvent.layout.height,
-    );
-    measureReviewTarget();
-  };
-
-  // Keep sentence/token geometry owners; only the source paragraph end adds a
-  // prose gap. Actual WordWise hints retain their annotation coordinate space;
-  // the source-owned controller is also present when hints are disabled.
-  const containerStyle = compactSpacing
-    ? compactSentenceContainerStyle
-    : paragraphContinues && wordWiseGap === 0
-      ? continuingParagraphSentenceContainerStyle
-      : sentenceContainerStyle;
+  }
 
   if (onSentencePress || onReviewSelect) {
     return (

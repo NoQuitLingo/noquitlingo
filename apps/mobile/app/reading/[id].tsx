@@ -2190,13 +2190,19 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   ]);
 
   const normalizedArticleNodes = useMemo(
-    () => normalizeArticleNodes(article),
+    () =>
+      normalizeArticleNodes(article, {
+        continuousProse:
+          !isContentReviewMode && !shouldUsePinnedReadingRenderer,
+      }),
     [
       article?.blocks,
       article?.metadata?.filename,
       article?.sentence_count,
       article?.title,
       article?.word_count,
+      isContentReviewMode,
+      shouldUsePinnedReadingRenderer,
     ],
   );
   const richWindowCenterIndex = isRichWindowExpanded

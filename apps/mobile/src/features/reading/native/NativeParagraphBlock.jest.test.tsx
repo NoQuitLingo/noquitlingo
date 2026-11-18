@@ -89,6 +89,83 @@ describe("NativeParagraphBlock", () => {
     expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, 48);
   });
 
+  it("flows sentences in one wrapping row while preserving lookup and measured anchors", () => {
+    const node = {
+      ...paragraphNode,
+      sentences: ["“Good.", "Pay her first.", "I’ll chip in.”"],
+      sentenceEndIndex: 6,
+      flowSeparators: [" ", " ", ""],
+      firstLineIndentEm: 1,
+    } satisfies NativeParagraphNode;
+    const wordWise = createReadingWordWise(jest.fn());
+    const onWordPress = jest.fn();
+    const onSentenceLayout = jest.fn();
+    render(
+      <ReadingWordWiseContext.Provider value={wordWise}>
+        <NativeParagraphBlock
+          node={node}
+          onWordPress={onWordPress}
+          onSentenceLayout={onSentenceLayout}
+        />
+      </ReadingWordWiseContext.Provider>,
+    );
+
+    const paragraph = screen.getByTestId(`${node.nodeId}:paragraph`);
+    expect(flattenStyle(paragraph.props.style)).toMatchObject({
+      flexDirection: "row",
+      flexWrap: "wrap",
+    });
+    expect(screen.queryAllByTestId(/^native-token-row-/)).toHaveLength(0);
+    expect(
+      screen.getAllByTestId(/^native-first-line-indent-/, {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(1);
+
+    const layout = (y: number) => ({
+      nativeEvent: { layout: { y, height: 22 } },
+    });
+    fireEvent(screen.getByTestId("token-4-good"), "layout", layout(6));
+    fireEvent(screen.getByTestId("token-5-pay"), "layout", layout(6));
+    fireEvent(screen.getByTestId("token-5-first"), "layout", layout(40));
+    expect(onSentenceLayout).toHaveBeenCalledWith(4, 6, 34);
+    expect(onSentenceLayout).toHaveBeenCalledWith(5, 6, 68);
+
+    const chip = screen.getByTestId("token-6-chip");
+    const touch = (pageY: number) => ({ nativeEvent: { pageX: 10, pageY } });
+    fireEvent(chip, "pressIn", touch(20));
+    fireEvent(chip, "touchMove", touch(35));
+    fireEvent(chip, "pressOut", touch(20));
+    fireEvent.press(chip);
+    expect(onWordPress).not.toHaveBeenCalled();
+
+    jest.useFakeTimers();
+    try {
+      fireEvent(chip, "pressIn", touch(20));
+      fireEvent(chip, "pressOut", touch(20));
+      fireEvent.press(chip);
+      act(() => jest.advanceTimersByTime(100));
+      expect(onWordPress).toHaveBeenCalledWith(
+        "chip",
+        node.sentences[2],
+        6,
+        undefined,
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+
+    act(() => wordWise.reveal("pay", node.sentences[1]));
+    expect(screen.getByTestId("wordwise-hints-5")).toBeVisible();
+    expect(
+      screen
+        .getAllByTestId(/^native-token-row-/)
+        .map((row) => row.props.testID),
+    ).toEqual(["native-token-row-5"]);
+    act(() => wordWise.dismiss("pay"));
+    expect(screen.queryAllByTestId(/^native-token-row-/)).toHaveLength(0);
+  });
+
   it("adds a prose gap only after the final source paragraph chunk", () => {
     const { rerender } = render(
       <NativeParagraphBlock

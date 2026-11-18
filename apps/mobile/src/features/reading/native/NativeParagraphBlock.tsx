@@ -2,7 +2,9 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import {
+  NATIVE_PARAGRAPH_GAP,
   NativeSentence,
+  nativeReadingTokenRowStyle,
   type NativeInteractiveLookupScope,
   type NativeReviewTargetGeometry,
 } from "./NativeSentence";
@@ -13,6 +15,7 @@ import type {
   ReadingTouchState,
 } from "./types";
 import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
+import { getNativeSourceRowStyle } from "./sourceTextLayout";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import {
@@ -21,6 +24,7 @@ import {
 } from "./lookupNormalization";
 
 const emptyCollocations: Collocation[] = [];
+const paragraphPadding = 6;
 
 const styles = createThemedStyles(({ colors }) => ({
   container: {
@@ -34,10 +38,13 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingStart: 12,
   },
   chunkStart: {
-    paddingTop: 6,
+    paddingTop: paragraphPadding,
   },
   chunkEnd: {
-    paddingBottom: 6,
+    paddingBottom: paragraphPadding,
+  },
+  flowEnd: {
+    paddingBottom: paragraphPadding + NATIVE_PARAGRAPH_GAP,
   },
   listChunkStart: {
     paddingTop: 1,
@@ -274,6 +281,20 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     [collocationStore, getCollocations, normalizedKnownWords],
   );
 
+  // Off-viewport lightweight cells and sentence-level help keep their
+  // existing presentation. Grouping the virtual cell itself never changes.
+  const flowSeparators =
+    !lightweight &&
+    !onReviewSelect &&
+    selectedHelpSentenceIndex == null &&
+    interactiveLookupScope === "all" &&
+    node.flowSeparators &&
+    !node.sentences.some(
+      (_, offset) => unclearSentenceMap?.[node.sentenceStartIndex + offset],
+    )
+      ? node.flowSeparators
+      : undefined;
+
   const sentenceContent = node.sentences.map((sentence, offset) => {
     const sentenceIndex = node.sentenceStartIndex + offset;
 
@@ -298,6 +319,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         }
         onReviewSelect={onReviewSelect}
         compactSpacing={Boolean(node.listKind)}
+        flowSeparator={flowSeparators?.[offset]}
         paragraphContinues={
           !onReviewSelect &&
           !node.listKind &&
@@ -354,8 +376,12 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         chunkIndex === chunkCount - 1
           ? node.listKind
             ? themedStyles.listChunkEnd
-            : themedStyles.chunkEnd
+            : flowSeparators
+              ? themedStyles.flowEnd
+              : themedStyles.chunkEnd
           : undefined,
+        flowSeparators ? nativeReadingTokenRowStyle : undefined,
+        flowSeparators ? getNativeSourceRowStyle(node.textAlign) : undefined,
       ]}
     >
       {node.listKind ? (

@@ -163,16 +163,47 @@ describe("normalizeArticleNodes", () => {
     });
   });
 
-  it("splits long paragraphs into small virtualized list cells", () => {
+  it("keeps a source paragraph together without changing its sentence anchors", () => {
+    const sentences = ["“Good.", "Pay her first.", "I’ll chip in.”"];
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            text: "“Good. Pay her first. I’ll chip in.”",
+            sentences,
+          },
+          { type: "paragraph", text: "He nodded.", sentences: ["He nodded."] },
+        ],
+      }),
+      { continuousProse: true },
+    );
+
+    expect(normalized.nodes.slice(1)).toMatchObject([
+      { kind: "paragraph", sentences, flowSeparators: [" ", " ", ""] },
+      { kind: "paragraph", sentences: ["He nodded."] },
+    ]);
+    expect(normalized.sentenceToNodeIndex).toEqual({ 0: 1, 1: 1, 2: 1, 3: 2 });
+  });
+
+  it("splits long paragraphs into small virtualized list cells even in continuous prose", () => {
     const sentences = Array.from(
       { length: 11 },
       (_, index) => `Long paragraph sentence ${index}.`,
     );
     const normalized = normalizeArticleNodes(
       makeArticle({
-        blocks: [{ type: "paragraph", block_id: "b-long", sentences }],
+        blocks: [
+          {
+            type: "paragraph",
+            block_id: "b-long",
+            text: sentences.join(" "),
+            sentences,
+          },
+        ],
         sentence_count: sentences.length,
       }),
+      { continuousProse: true },
     );
 
     const paragraphNodes = normalized.nodes.filter(

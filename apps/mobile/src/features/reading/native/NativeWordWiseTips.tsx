@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactElement,
 } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -58,12 +59,16 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   spans,
   geometry,
   onGapChange,
+  renderInFlow,
 }: {
   sentence: string;
   sentenceIndex: number;
   spans: readonly NativeSentenceTokenSpan[];
   geometry: NativeWordWiseGeometry;
   onGapChange: (gap: number) => void;
+  // Keep the hint registration mounted while its sentence enters/leaves
+  // paragraph flow. Only actual annotation lanes need a standalone row.
+  renderInFlow?: (layer: ReactElement | null) => ReactElement;
 }) {
   const { t } = useI18n();
   const themed = useThemedStyles(styles);
@@ -246,7 +251,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     };
   }, [measurementKeys]);
 
-  if (!hasHints) return null;
+  if (!hasHints) return renderInFlow?.(null) ?? null;
   const layouts = layoutWordWiseHints(
     anchors
       .filter(
@@ -261,7 +266,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     width,
     expanded ? activeId : null,
   );
-  return (
+  const layer = (
     <View
       {...nativeOnly}
       testID={`wordwise-hints-${sentenceIndex}`}
@@ -376,4 +381,5 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
       })}
     </View>
   );
+  return renderInFlow?.(layer) ?? layer;
 });

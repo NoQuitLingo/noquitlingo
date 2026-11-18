@@ -37,6 +37,8 @@ export interface NativeParagraphNode extends NativeReadingNodeBase {
   sentenceEndIndex: number;
   paragraphChunkIndex?: number;
   paragraphChunkCount?: number;
+  /** Source spaces after each sentence of a whole, bounded prose paragraph. */
+  flowSeparators?: ("" | " ")[];
   sentenceInlineSpans?: ContentInlineSpan[][];
   mathImage?: MathImageCompanion;
   semanticRole?: string;
