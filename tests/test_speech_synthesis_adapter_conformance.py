@@ -18,6 +18,9 @@ from app.services.voice.speech_synthesis.providers.deepgram import (
 from app.services.voice.speech_synthesis.providers.edge import (
     EdgeSpeechSynthesisAdapter,
 )
+from app.services.voice.speech_synthesis.providers.kitten import (
+    KittenSpeechSynthesisAdapter,
+)
 from app.services.voice.speech_synthesis.providers.remote_worker import (
     RemoteWorkerSpeechSynthesisAdapter,
 )
@@ -65,7 +68,7 @@ class _AdapterCase:
     upstream: object
 
 
-@pytest.fixture(params=["edge", "deepgram", "worker"])
+@pytest.fixture(params=["edge", "deepgram", "kitten", "worker"])
 def adapter_case(request, monkeypatch) -> _AdapterCase:
     if request.param == "edge":
         upstream = _TrackingEdgeEvents()
@@ -107,7 +110,9 @@ def adapter_case(request, monkeypatch) -> _AdapterCase:
             200,
             headers={
                 "Content-Type": (
-                    "audio/mpeg" if request.param == "deepgram" else "audio/wav"
+                    "audio/mpeg"
+                    if request.param in {"deepgram", "kitten"}
+                    else "audio/wav"
                 )
             },
             stream=upstream,
@@ -120,6 +125,13 @@ def adapter_case(request, monkeypatch) -> _AdapterCase:
         adapter = DeepgramSpeechSynthesisAdapter(
             api_key="test-key",
             default_voice_id="test-voice",
+            timeout_seconds=10,
+            client_factory=client_factory,
+        )
+    elif request.param == "kitten":
+        adapter = KittenSpeechSynthesisAdapter(
+            api_key="test-key",
+            default_voice_id="eleanor_en",
             timeout_seconds=10,
             client_factory=client_factory,
         )

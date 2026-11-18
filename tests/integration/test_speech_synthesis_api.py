@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
+import json
 
 import httpx
 import pytest
@@ -22,6 +23,9 @@ from app.services.voice.speech_synthesis.base import (
 from app.services.voice.speech_synthesis.errors import CapacityExhaustedError
 from app.services.voice.speech_synthesis.providers.disabled import (
     DisabledSpeechSynthesisAdapter,
+)
+from app.services.voice.speech_synthesis.providers.kitten import (
+    KittenSpeechSynthesisAdapter,
 )
 from app.services.voice.speech_synthesis.registry import SpeechSynthesisRegistry
 from app.services.voice.speech_synthesis.service import SpeechSynthesisService
@@ -552,6 +556,97 @@ async def test_provider_discovery_exposes_only_enabled_configured_ids(
             "default_provider": None if default == "disabled" else default,
             "providers": providers,
         }
+    finally:
+        await service.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("enabled", "key", "expected_status"),
+    [(True, "synthetic", 200), (True, "", 503), (False, "synthetic", 503)],
+)
+async def test_kitten_server_choice_requires_allowlist_and_key(
+    monkeypatch, enabled, key, expected_status
+):
+    upstream_calls = []
+
+    def upstream(request):
+        upstream_calls.append(
+            (
+                str(request.url),
+                request.headers["Authorization"],
+                json.loads(request.content),
+            )
+        )
+        return httpx.Response(
+            200, headers={"Content-Type": "audio/mpeg"}, content=b"kitten-audio"
+        )
+
+    monkeypatch.setattr(
+        KittenSpeechSynthesisAdapter,
+        "_create_client",
+        lambda _self: httpx.AsyncClient(transport=httpx.MockTransport(upstream)),
+    )
+    service = create_speech_synthesis_service(
+        Settings(
+            _env_file=None,
+            SPEECH_SYNTHESIS_PROVIDER="edge",
+            SPEECH_SYNTHESIS_ENABLED_PROVIDERS="edge,deepgram,kitten"
+            if enabled
+            else "edge,deepgram",
+            SPEECH_SYNTHESIS_DEFAULT_VOICE_ID="en-US-AriaNeural",
+            KITTEN_TTS_API_KEY=key,
+            DEEPGRAM_API_KEY="synthetic-deepgram",
+        )
+    )
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(speech_synthesis.router)
+    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
+        service
+    )
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            providers = await client.get("/api/speech-synthesis/providers")
+            response = await client.post(
+                "/api/speech-synthesis", json={"text": "water", "provider": "kitten"}
+            )
+        assert providers.status_code == 200
+        assert providers.json() == {
+            "default_provider": "edge",
+            "providers": (
+                ["edge", "deepgram", "kitten"]
+                if expected_status == 200
+                else ["edge", "deepgram"]
+            ),
+        }
+        assert response.status_code == expected_status
+        if expected_status == 200:
+            assert response.headers["x-lumora-synthesis-provider"] == "kitten"
+            assert response.headers["content-type"] == "audio/mpeg"
+            assert response.content == b"kitten-audio"
+            assert upstream_calls == [
+                (
+                    "https://api.kittenml.com/v1/audio/speech",
+                    "Bearer synthetic",
+                    {
+                        "model": "kitten-tts-2-nano",
+                        "input": "water",
+                        "voice": "eleanor_en",
+                        "response_format": "mp3",
+                        "stream_format": "audio",
+                        "language": "en",
+                    },
+                )
+            ]
+        else:
+            assert (
+                response.json()["error"] == "speech.synthesis.provider.not.configured"
+            )
+            assert upstream_calls == []
     finally:
         await service.aclose()
 

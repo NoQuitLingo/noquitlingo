@@ -30,6 +30,9 @@ from app.services.voice.speech_synthesis.base import (
 from app.services.voice.speech_synthesis.providers.deepgram import (
     DeepgramSpeechSynthesisAdapter,
 )
+from app.services.voice.speech_synthesis.providers.kitten import (
+    KittenSpeechSynthesisAdapter,
+)
 from tests.helpers.usage import text_profile
 from tests.integration.test_usage_ledger import ledger  # noqa: F401
 
@@ -139,14 +142,36 @@ class ByteStream(httpx.AsyncByteStream):
         yield b"fake-mp3"
 
 
-async def test_synthesis_owns_stream_then_replay_cannot_resubmit(ledger, monkeypatch):
+@pytest.mark.parametrize(
+    ("adapter_type", "provider", "endpoint", "model", "voice"),
+    [
+        (
+            DeepgramSpeechSynthesisAdapter,
+            "deepgram",
+            "https://api.deepgram.com/v1/speak",
+            "test-voice",
+            "test-voice",
+        ),
+        (
+            KittenSpeechSynthesisAdapter,
+            "kitten",
+            "https://api.kittenml.com/v1/audio/speech",
+            "kitten-tts-2-nano",
+            "eleanor_en",
+        ),
+    ],
+    ids=["deepgram", "kitten"],
+)
+async def test_synthesis_owns_stream_then_replay_cannot_resubmit(
+    ledger, monkeypatch, adapter_type, provider, endpoint, model, voice
+):
     runtime, sessions = configure(
         ledger,
         monkeypatch,
         "paid_speech",
-        "deepgram",
-        "https://api.deepgram.com/v1/speak",
-        "test-voice",
+        provider,
+        endpoint,
+        model,
         "tts_unicode_v1",
         ["billable_characters"],
         protocol="speech_synthesis",
@@ -156,11 +181,13 @@ async def test_synthesis_owns_stream_then_replay_cannot_resubmit(ledger, monkeyp
 
     async def upstream(request):
         calls.append(request)
-        return httpx.Response(200, stream=ByteStream())
+        return httpx.Response(
+            200, headers={"Content-Type": "audio/mpeg"}, stream=ByteStream()
+        )
 
-    adapter = DeepgramSpeechSynthesisAdapter(
+    adapter = adapter_type(
         api_key="synthetic",
-        default_voice_id="test-voice",
+        default_voice_id=voice,
         timeout_seconds=3,
         client_factory=lambda: httpx.AsyncClient(
             transport=httpx.MockTransport(upstream)

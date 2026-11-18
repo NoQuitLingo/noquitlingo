@@ -141,7 +141,7 @@ async def list_speech_synthesis_providers(
     return SpeechSynthesisProvidersResponse(
         default_provider=(
             service.provider_id
-            if service.provider_id in {"edge", "deepgram", "worker"}
+            if service.provider_id in {"edge", "deepgram", "kitten", "worker"}
             else None
         ),
         providers=list(service.available_provider_ids),

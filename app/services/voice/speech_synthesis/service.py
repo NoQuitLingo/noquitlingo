@@ -54,12 +54,11 @@ class SpeechSynthesisService:
                 }
             except ApplicationError:
                 return ()
+        public_providers = ("edge", "deepgram", "kitten", "worker")
         return tuple(
             provider
-            for provider in dict.fromkeys(
-                (self._provider_id, "edge", "deepgram", "worker")
-            )
-            if provider in allowed and provider in {"edge", "deepgram", "worker"}
+            for provider in dict.fromkeys((self._provider_id, *public_providers))
+            if provider in allowed and provider in public_providers
         )
 
     async def aclose(self) -> None:

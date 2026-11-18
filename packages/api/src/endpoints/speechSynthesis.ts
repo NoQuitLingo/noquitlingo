@@ -25,7 +25,10 @@ export type SpeechSynthesisProviderId =
   SpeechSynthesisProviders["providers"][number];
 
 const isProviderId = (value: unknown): value is SpeechSynthesisProviderId =>
-  value === "edge" || value === "deepgram" || value === "worker";
+  value === "edge" ||
+  value === "deepgram" ||
+  value === "kitten" ||
+  value === "worker";
 
 export type SpeechSynthesisRequestOptions = {
   signal?: AbortSignal;

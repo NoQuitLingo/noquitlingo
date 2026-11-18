@@ -1951,7 +1951,9 @@ function SettingsScreen({
                       ? t("settings:lookupPronunciation.worker")
                       : value === "edge"
                         ? "Edge"
-                        : "Deepgram",
+                        : value === "kitten"
+                          ? "Kitten"
+                          : "Deepgram",
                 }))}
                 onPickerChange={(value: unknown) => {
                   if (speechProviders.isSelectable(value))

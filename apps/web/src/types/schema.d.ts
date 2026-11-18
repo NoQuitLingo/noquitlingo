@@ -13368,16 +13368,16 @@ export interface components {
          */
         SpeechSynthesisProvidersResponse: {
             /** Default Provider */
-            default_provider: ("edge" | "deepgram" | "worker") | null;
+            default_provider: ("edge" | "deepgram" | "kitten" | "worker") | null;
             /** Providers */
-            providers: ("edge" | "deepgram" | "worker")[];
+            providers: ("edge" | "deepgram" | "kitten" | "worker")[];
         };
         /** SpeechSynthesisRequestBody */
         SpeechSynthesisRequestBody: {
             /** Text */
             text: string;
             /** Provider */
-            provider?: ("edge" | "deepgram" | "worker") | null;
+            provider?: ("edge" | "deepgram" | "kitten" | "worker") | null;
             /** Language */
             language?: string | null;
             voice?: components["schemas"]["SpeechSynthesisVoice"];

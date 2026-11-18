@@ -11,7 +11,7 @@ from app.services.voice.speech_synthesis.base import (
 )
 
 
-SpeechSynthesisProviderId = Literal["edge", "deepgram", "worker"]
+SpeechSynthesisProviderId = Literal["edge", "deepgram", "kitten", "worker"]
 
 
 class SpeechSynthesisProvidersResponse(BaseModel):

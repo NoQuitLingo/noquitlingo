@@ -5,6 +5,10 @@ import asyncio
 from app.services.usage.runtime import durable_cleanup, get_usage_runtime
 from app.services.usage.service import usage_error
 from app.services.voice.speech_synthesis.base import SynthesisStream
+from app.services.voice.speech_synthesis.providers.kitten import (
+    KITTEN_MODEL_ID,
+    KITTEN_SYNTHESIS_URL,
+)
 
 
 def synthesis_binding(adapter, request):
@@ -21,6 +25,8 @@ def synthesis_binding(adapter, request):
             "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1",
             request.voice.voice_id or adapter._default_voice_id,
         )
+    if provider == "kitten":
+        return provider, KITTEN_SYNTHESIS_URL, KITTEN_MODEL_ID
     if provider == "worker":
         readiness = adapter._cached_readiness
         if readiness:

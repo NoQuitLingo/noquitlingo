@@ -21,6 +21,7 @@ export const LOOKUP_PRONUNCIATION_SERVER_PROVIDERS = [
   "default",
   "edge",
   "deepgram",
+  "kitten",
   "worker",
 ] as const;
 export type LookupPronunciationServerProvider =

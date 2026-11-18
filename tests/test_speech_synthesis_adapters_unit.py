@@ -9,6 +9,7 @@ from app.services.voice.speech_synthesis.base import (
     VoiceSelection,
 )
 from app.services.voice.speech_synthesis.errors import (
+    CapacityExhaustedError,
     ProviderNotConfiguredError,
     ProviderTimeoutError,
     ProviderUnavailableError,
@@ -23,6 +24,9 @@ from app.services.voice.speech_synthesis.providers.edge import (
 )
 from app.services.voice.speech_synthesis.providers.deepgram import (
     DeepgramSpeechSynthesisAdapter,
+)
+from app.services.voice.speech_synthesis.providers.kitten import (
+    KittenSpeechSynthesisAdapter,
 )
 
 
@@ -68,7 +72,12 @@ async def test_provider_override_uses_its_own_default_voice(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "value", ["edge,deepgram", '["edge","deepgram"]', ["edge", "deepgram"]]
+    "value",
+    [
+        "edge,deepgram,kitten",
+        '["edge","deepgram","kitten"]',
+        ["edge", "deepgram", "kitten"],
+    ],
 )
 def test_enabled_speech_provider_configuration_accepts_safe_ids_only(value):
     from app.config import Settings
@@ -76,7 +85,7 @@ def test_enabled_speech_provider_configuration_accepts_safe_ids_only(value):
 
     assert Settings(
         _env_file=None, SPEECH_SYNTHESIS_ENABLED_PROVIDERS=value
-    ).SPEECH_SYNTHESIS_ENABLED_PROVIDERS == ["edge", "deepgram"]
+    ).SPEECH_SYNTHESIS_ENABLED_PROVIDERS == ["edge", "deepgram", "kitten"]
     with pytest.raises(ValidationError):
         Settings(
             _env_file=None,
@@ -100,6 +109,115 @@ class _CloseTrackingStream(httpx.AsyncByteStream):
 
     async def aclose(self) -> None:
         self.closed = True
+
+
+def _kitten_adapter(handler):
+    return KittenSpeechSynthesisAdapter(
+        api_key="synthetic-key",
+        default_voice_id="eleanor_en",
+        timeout_seconds=5,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_kitten_follows_audio_continuation_without_reposting():
+    requests = []
+    continuation = _CloseTrackingStream()
+
+    def handler(request):
+        requests.append(request)
+        if request.method == "POST":
+            return httpx.Response(
+                303, headers={"Location": "/continue/file"}, stream=continuation
+            )
+        return httpx.Response(
+            200, headers={"Content-Type": "audio/wav"}, content=b"wav"
+        )
+
+    adapter = _kitten_adapter(handler)
+    try:
+        stream = await adapter.synthesize(
+            SynthesisRequest(
+                "water", None, VoiceSelection(), SynthesisControls(), "wav"
+            )
+        )
+        assert stream.info.media_type == "audio/wav"
+        assert b"".join([chunk async for chunk in stream.chunks]) == b"wav"
+        assert [(r.method, str(r.url)) for r in requests] == [
+            ("POST", "https://api.kittenml.com/v1/audio/speech"),
+            ("GET", "https://api.kittenml.com/continue/file"),
+        ]
+        assert json.loads(requests[0].content)["response_format"] == "wav"
+        assert requests[1].content == b""
+        assert requests[1].headers["Authorization"] == "Bearer synthetic-key"
+        assert continuation.closed
+        await stream.aclose()
+    finally:
+        await adapter.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "location"),
+    [
+        (303, "https://untrusted.example/result"),
+        (307, "/would-repeat-post"),
+    ],
+)
+async def test_kitten_refuses_unsafe_continuations(status, location):
+    requests = []
+    upstream = _CloseTrackingStream()
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(status, headers={"Location": location}, stream=upstream)
+
+    adapter = _kitten_adapter(handler)
+    try:
+        with pytest.raises(
+            ProviderUnavailableError, match="unusable speech continuation"
+        ):
+            await adapter.synthesize(
+                SynthesisRequest("water", None, VoiceSelection(), SynthesisControls())
+            )
+        assert [r.method for r in requests] == ["POST"]
+        assert upstream.closed
+    finally:
+        await adapter.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "error_type", "retry_after"),
+    [
+        (402, ProviderNotConfiguredError, None),
+        (429, CapacityExhaustedError, 1),
+        (200, ProviderUnavailableError, None),
+    ],
+)
+async def test_kitten_does_not_stream_private_error_bodies(
+    status, error_type, retry_after
+):
+    upstream = _CloseTrackingStream()
+    adapter = _kitten_adapter(
+        lambda _request: httpx.Response(
+            status,
+            headers={"Content-Type": "application/json", "Retry-After": "1"},
+            stream=upstream,
+        )
+    )
+    try:
+        with pytest.raises(error_type) as error:
+            await adapter.synthesize(
+                SynthesisRequest("water", None, VoiceSelection(), SynthesisControls())
+            )
+        assert error.value.retry_after_seconds == retry_after
+        assert upstream.closed
+    finally:
+        await adapter.aclose()
 
 
 @pytest.mark.asyncio

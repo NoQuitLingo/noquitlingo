@@ -785,8 +785,12 @@ describe("SettingsPage Storybook opener", () => {
     );
   });
 
-  it("selects the actual server default and offers only available providers", async () => {
+  it("selects the actual server default and offers Kitten when available", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
+    settingsMocks.listSpeechProviders.mockResolvedValueOnce({
+      default_provider: "edge",
+      providers: ["edge", "deepgram", "kitten"],
+    });
     const user = userEvent.setup();
     renderSettingsPage();
     await user.click(await screen.findByRole("button", { name: "Edge" }));
@@ -796,10 +800,11 @@ describe("SettingsPage Storybook opener", () => {
       "lookupPronunciationServerProvider",
       expect.anything(),
     );
-    await user.click(screen.getByRole("button", { name: "Deepgram" }));
+    expect(screen.getByRole("button", { name: "Deepgram" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Kitten" }));
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "lookupPronunciationServerProvider",
-      "deepgram",
+      "kitten",
     );
   });
 

@@ -208,7 +208,7 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             allowed = (
                 {"client", "server"}
                 if key == "lookupPronunciationSource"
-                else {"default", "edge", "deepgram", "worker"}
+                else {"default", "edge", "deepgram", "kitten", "worker"}
             )
             if not isinstance(value, str) or value not in allowed:
                 raise ValueError(f"Invalid value for {key}")

@@ -70,7 +70,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
                 "explanationLocale": "th-TH",
                 "podcastSpeed": 1.25,
                 "lookupPronunciationSource": "server",
-                "lookupPronunciationServerProvider": "deepgram",
+                "lookupPronunciationServerProvider": "kitten",
                 "collocationDisplayLevel": "full",
                 "contextualLookupMaxTurns": 7,
                 "learningLanguage": " EN ",
@@ -96,7 +96,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     )
     assert (
         subsequent_client.json()["preferences"]["lookupPronunciationServerProvider"]
-        == "deepgram"
+        == "kitten"
     )
     assert data["field_updated_at"]["lookupPronunciationSource"]
     assert data["field_updated_at"]["lookupPronunciationServerProvider"]

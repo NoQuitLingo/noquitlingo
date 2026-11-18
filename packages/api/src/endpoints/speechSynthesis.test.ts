@@ -30,7 +30,7 @@ describe("speechSynthesisApi", () => {
     const fetchImplementation = vi.fn();
 
     await speechSynthesisApi.synthesize(
-      { text: "hello", voice: { mode: "default" } },
+      { text: "hello", provider: "kitten", voice: { mode: "default" } },
       { signal, fetchImplementation },
     );
 
@@ -44,6 +44,7 @@ describe("speechSynthesisApi", () => {
         },
         body: JSON.stringify({
           text: "hello",
+          provider: "kitten",
           voice: { mode: "default" },
           output_format: "auto",
         }),
@@ -57,7 +58,7 @@ describe("speechSynthesisApi", () => {
     const controller = new AbortController();
     get.mockResolvedValue({
       default_provider: "edge",
-      providers: ["edge", "deepgram"],
+      providers: ["edge", "deepgram", "kitten"],
       private_url: "https://private.worker",
     });
     const result = await speechSynthesisApi.listProviders({
@@ -68,7 +69,7 @@ describe("speechSynthesisApi", () => {
     });
     expect(result).toEqual({
       default_provider: "edge",
-      providers: ["edge", "deepgram"],
+      providers: ["edge", "deepgram", "kitten"],
     });
   });
 

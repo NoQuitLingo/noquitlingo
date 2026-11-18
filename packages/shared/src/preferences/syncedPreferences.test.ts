@@ -29,7 +29,7 @@ describe("synced preference primitives", () => {
       lookupPronunciationSource: "server",
       lookupPronunciationServerProvider: "deepgram",
     });
-    for (const value of ["default", "edge", "deepgram", "worker"]) {
+    for (const value of ["default", "edge", "deepgram", "kitten", "worker"]) {
       expect(
         normalizeSyncedPreferencePatch({
           lookupPronunciationServerProvider: value,

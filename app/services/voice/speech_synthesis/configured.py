@@ -8,6 +8,7 @@ from .base import SpeechSynthesisAdapter
 from .providers.deepgram import DeepgramSpeechSynthesisAdapter
 from .providers.disabled import DisabledSpeechSynthesisAdapter
 from .providers.edge import EdgeSpeechSynthesisAdapter
+from .providers.kitten import DEFAULT_KITTEN_VOICE_ID, KittenSpeechSynthesisAdapter
 from .providers.remote_worker import RemoteWorkerSpeechSynthesisAdapter
 from .errors import ProviderNotConfiguredError
 from .registry import SpeechSynthesisRegistry
@@ -37,6 +38,11 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
         default_voice_id=_default_voice(config, DEFAULT_DEEPGRAM_VOICE_ID, "deepgram"),
         timeout_seconds=config.SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS,
     ),
+    "kitten": lambda config: KittenSpeechSynthesisAdapter(
+        api_key=config.KITTEN_TTS_API_KEY.get_secret_value(),
+        default_voice_id=_default_voice(config, DEFAULT_KITTEN_VOICE_ID, "kitten"),
+        timeout_seconds=config.SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS,
+    ),
     "worker": lambda config: RemoteWorkerSpeechSynthesisAdapter(
         base_url=config.SPEECH_SYNTHESIS_WORKER_URL,
         api_key=config.SPEECH_SYNTHESIS_WORKER_API_KEY,
@@ -57,6 +63,8 @@ def create_speech_synthesis_service(
     configured = {"edge"}
     if config.DEEPGRAM_API_KEY.strip():
         configured.add("deepgram")
+    if config.KITTEN_TTS_API_KEY.get_secret_value().strip():
+        configured.add("kitten")
     worker = adapters["worker"]
     if isinstance(worker, RemoteWorkerSpeechSynthesisAdapter):
         try:

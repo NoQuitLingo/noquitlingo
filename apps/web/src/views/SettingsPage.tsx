@@ -1984,9 +1984,11 @@ const SettingsPage = () => {
       ? "Edge"
       : value === "deepgram"
         ? "Deepgram"
-        : value === "worker"
-          ? t("settings:lookupPronunciation.worker")
-          : t("settings:lookupPronunciation.chooseProvider");
+        : value === "kitten"
+          ? "Kitten"
+          : value === "worker"
+            ? t("settings:lookupPronunciation.worker")
+            : t("settings:lookupPronunciation.chooseProvider");
   const showWordbookRows =
     isDesktopSettingsLayout || mobileSettingsGroup === "wordbooks";
   const showDictionaryRows =

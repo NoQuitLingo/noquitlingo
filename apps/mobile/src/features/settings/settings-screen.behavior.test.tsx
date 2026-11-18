@@ -2158,9 +2158,13 @@ describe("SettingsScreen saved accounts", () => {
     expect(storeMockState.settings.uiLocalePreference).toBe("zh-CN");
   });
 
-  it("resolves the backend default and changes only explicit synced choices", async () => {
+  it("resolves the backend default and saves Kitten only when selected", async () => {
     const originalPlatform = Platform.OS;
     Platform.OS = "ios";
+    settingsMocks.listSpeechProviders.mockResolvedValueOnce({
+      default_provider: "edge",
+      providers: ["edge", "deepgram", "kitten"],
+    });
     try {
       renderWithProviders(<LearningSettingsScreen />);
       expect(screen.queryByText("Server speech provider")).toBeNull();
@@ -2180,10 +2184,10 @@ describe("SettingsScreen saved accounts", () => {
       expect(
         settingsMocks.setLookupPronunciationServerProvider,
       ).not.toHaveBeenCalled();
-      fireEvent.press(screen.getByText("Deepgram"));
+      fireEvent.press(screen.getByText("Kitten"));
       expect(
         settingsMocks.setLookupPronunciationServerProvider,
-      ).toHaveBeenCalledWith("deepgram");
+      ).toHaveBeenCalledWith("kitten");
     } finally {
       Platform.OS = originalPlatform;
     }

@@ -366,7 +366,16 @@ Other choices are opt-in:
 | `disabled` | only `SPEECH_SYNTHESIS_PROVIDER=disabled`                    | Requests return a stable unavailable error.      |
 | `edge`     | nothing (or explicitly set `SPEECH_SYNTHESIS_PROVIDER=edge`) | Default; no key, internet required.              |
 | `deepgram` | provider plus `DEEPGRAM_API_KEY`                             | Hosted paid provider.                            |
+| `kitten`   | provider plus `KITTEN_TTS_API_KEY`                           | Hosted Kitten TTS 2 Nano; Eleanor by default.    |
 | `worker`   | provider, worker URL, worker key, expected engine ID         | Uses an explicitly started local/LAN GPU worker. |
+
+To offer Kitten in Learning Settings without changing the backend default,
+append `kitten` to `SPEECH_SYNTHESIS_ENABLED_PROVIDERS` (for example,
+`edge,deepgram,kitten`) and supply a server-only KittenML key with `tts:generate`
+permission. Update the clients before enabling this provider; older clients
+reject discovery responses with unknown IDs. Reload the backend configuration
+after editing it. See [Voice Integrations](voice-integrations.md#product-speech-synthesis)
+for the additional hosted usage-policy requirement.
 
 To use a prepared protocol-compatible worker, the product needs only its
 connection metadata:

@@ -31,7 +31,7 @@ and never silently falls back.
 
 Word/collocation lookup pronunciation has three account-synced preferences:
 `lookupPronunciationSource=client|server` (default `client`),
-`lookupPronunciationServerProvider=default|edge|deepgram|worker` (default
+`lookupPronunciationServerProvider=default|edge|deepgram|kitten|worker` (default
 `default`), and `lookupPronunciationClientVoice` (default `eleanor`, one of the
 10 Kitten TTS 2 Nano English voice IDs). They affect lookup pronunciation,
 including auto-pronounce, only. Client mode uses local Nano ONNX inference on
@@ -158,24 +158,24 @@ Within `app/services/voice/speech_synthesis/`:
 - `service.py` owns semantic validation, capability checks, and orchestration.
 - `registry.py` registers an explicit adapter allowlist; there is no dynamic
   plugin discovery.
-- `providers/` isolates Edge, Deepgram, remote-worker, and disabled behavior.
+- `providers/` isolates Edge, Deepgram, hosted Kitten, remote-worker, and disabled behavior.
 - `worker_protocol.py` defines LumoraLingo's V1 worker contract.
 - the API router maps HTTP and streams the adapter response without buffering it.
 
 Stable rules:
 
-- `SPEECH_SYNTHESIS_PROVIDER` is `disabled`, `edge`, `deepgram`, or `worker`.
-  When omitted, backend, standard Desktop sidecar, and Self-host use `edge`,
-  which needs network access but no API key.
-- Lookup requests may select only a safe `provider` ID (`edge`, `deepgram`, or
-  `worker`), never an endpoint or credential. The configured default provider is
+- `SPEECH_SYNTHESIS_PROVIDER` is `disabled`, `edge`, `deepgram`, `kitten`, or
+  `worker`. When omitted, backend, standard Desktop sidecar, and Self-host use
+  `edge`, which needs network access but no API key.
+- Lookup requests may select only a safe `provider` ID (`edge`, `deepgram`,
+  `kitten`, or `worker`), never an endpoint or credential. The configured default provider is
   always included in the allowlist. Additional choices require the operator allowlist
   `SPEECH_SYNTHESIS_ENABLED_PROVIDERS` (comma-separated or JSON; empty by default).
   A disabled backend cannot be bypassed by an override. Unavailable/unconfigured
   choices fail explicitly; credentials and worker configuration remain local to
   the server. The authenticated providers endpoint exposes only safe provider IDs
-  and the configured default. It filters missing Deepgram credentials and invalid
-  worker configuration, and returns no choices when globally disabled. This is
+  and the configured default. It filters missing Deepgram or Kitten credentials
+  and invalid worker configuration, and returns no choices when globally disabled. This is
   configuration discovery, not a live upstream availability/readiness probe.
   Provider-specific default-voice overrides apply only to the configured default
   provider, not to another selected engine.
@@ -195,20 +195,30 @@ Stable rules:
 - Each Web/Mobile playback owner holds a `TtsPlaybackSession`. Replay and
   unmount cancel the download, reject obsolete generations, and dispose blob
   URLs, players, and Mobile temporary files.
-- Deepgram and worker adapters share lifecycle-owned `httpx.AsyncClient`
+- Deepgram, Kitten, and worker adapters reuse lifecycle-owned `httpx.AsyncClient`
   instances and close them during FastAPI shutdown.
+- `kitten` sends English text to the [hosted KittenML speech endpoint](https://docs.kittenml.com/tts/generate-speech) with the
+  fixed `kitten-tts-2-nano` model and defaults to `eleanor_en`. It streams MP3
+  (`auto`) or WAV and follows only same-origin GET continuations; it never
+  retries the synthesis POST. Keep `KITTEN_TTS_API_KEY` on the backend.
+- With `USAGE_ENFORCEMENT=on`, Kitten also requires an admitted `paid_speech`
+  profile matching `kitten`, `https://api.kittenml.com/v1/audio/speech`,
+  `speech_synthesis`, `kitten-tts-2-nano`, and the provider account reference.
+  Use the existing `tts_unicode_v1` contract with a `billable_characters` meter.
+  Configure verified pricing and limits before enablement; no rate is built in.
 
 ```env
 # Optional override; the default is edge.
 # SPEECH_SYNTHESIS_PROVIDER=deepgram
 # Optional additional providers users may explicitly choose for lookup speech.
-# SPEECH_SYNTHESIS_ENABLED_PROVIDERS=edge,deepgram,worker
+# SPEECH_SYNTHESIS_ENABLED_PROVIDERS=edge,deepgram,kitten,worker
 SPEECH_SYNTHESIS_MAX_TEXT_CHARS=2000
 SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS=120
 SPEECH_SYNTHESIS_DEFAULT_VOICE_ID=
 
-# provider=deepgram only
+# Required for the corresponding hosted provider, even when not the default.
 DEEPGRAM_API_KEY=
+KITTEN_TTS_API_KEY=
 
 # provider=worker only; all three must match the worker
 SPEECH_SYNTHESIS_WORKER_URL=http://127.0.0.1:8021

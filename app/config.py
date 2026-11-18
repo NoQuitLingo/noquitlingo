@@ -489,8 +489,8 @@ class Settings(BaseSettings):
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""
     DEEPGRAM_API_KEY: str = ""
-    # Edge preserves the zero-key, ready-to-use product behavior. Operators can
-    # explicitly select Deepgram, a protocol-compatible worker, or disabled.
+    KITTEN_TTS_API_KEY: SecretStr = SecretStr("")
+    # Edge preserves the zero-key default. Overrides are explicit.
     SPEECH_SYNTHESIS_PROVIDER: str = "edge"
     SPEECH_SYNTHESIS_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
 
@@ -503,7 +503,9 @@ class Settings(BaseSettings):
     @classmethod
     def validate_speech_synthesis_enabled_providers(cls, providers):
         providers = list(dict.fromkeys(item.strip().lower() for item in providers))
-        if any(item not in {"edge", "deepgram", "worker"} for item in providers):
+        if any(
+            item not in {"edge", "deepgram", "kitten", "worker"} for item in providers
+        ):
             raise ValueError(
                 "SPEECH_SYNTHESIS_ENABLED_PROVIDERS contains unsupported providers"
             )
