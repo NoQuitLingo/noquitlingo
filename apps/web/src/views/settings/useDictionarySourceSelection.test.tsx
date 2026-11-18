@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, renderHook } from "@testing-library/react";
+import { useLayoutEffect, useRef } from "react";
 import type { DictionarySourceSummary } from "@lumoralingo/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -34,6 +35,41 @@ const sources = [
 ] as DictionarySourceSummary[];
 
 describe("useDictionarySourceSelection", () => {
+  it("preserves explicit empty selection and flushes disabling the final source", () => {
+    vi.useFakeTimers();
+    const updateSelection = vi.fn();
+    const { result, rerender, unmount } = renderHook(
+      ({ configured }: { configured: string[] | undefined }) =>
+        useDictionarySourceSelection({
+          sources,
+          configuredSourceIds: configured,
+          updateSelection,
+        }),
+      { initialProps: { configured: [] as string[] | undefined } },
+    );
+    expect(result.current.data.activeSourceIds).toEqual([]);
+    rerender({ configured: ["free"] });
+    expect(result.current.data.activeSourceIds).toEqual(["free"]);
+    act(() => result.current.actions.setSourceEnabled("free", false));
+    expect(result.current.data.activeSourceIds).toEqual([]);
+    unmount();
+    expect(updateSelection).toHaveBeenCalledExactlyOnceWith([]);
+  });
+  it("does not persist temporary unavailable source absence when editing a ready source", () => {
+    vi.useFakeTimers();
+    const updateSelection = vi.fn();
+    const { result } = renderHook(() =>
+      useDictionarySourceSelection({
+        sources: [sources[0], { ...sources[1], status: "missing" }],
+        configuredSourceIds: ["free", "local"],
+        updateSelection,
+      }),
+    );
+    act(() => result.current.actions.setSourceEnabled("free", false));
+    act(() => vi.advanceTimersByTime(800));
+    expect(updateSelection).toHaveBeenCalledExactlyOnceWith(["local"]);
+    expect(result.current.data.activeSourceIds).toEqual([]);
+  });
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -44,7 +80,7 @@ describe("useDictionarySourceSelection", () => {
     const { result } = renderHook(() =>
       useDictionarySourceSelection({
         sources,
-        configuredSourceIds: [],
+        configuredSourceIds: undefined,
         updateSelection,
       }),
     );
@@ -69,6 +105,64 @@ describe("useDictionarySourceSelection", () => {
 
     expect(updateSelection).toHaveBeenCalledTimes(1);
     expect(updateSelection).toHaveBeenCalledWith(["free", "local", "learner"]);
+  });
+  it.each([false, true])(
+    "preserves pre-initialization input with initially loaded sources: %s",
+    (initiallyLoaded) => {
+      vi.useFakeTimers();
+      const updateSelection = vi.fn();
+      const { result, rerender } = renderHook(
+        ({ loaded }) => {
+          const selected = useRef(false);
+          const model = useDictionarySourceSelection({
+            sources: loaded ? sources : [],
+            configuredSourceIds: undefined,
+            updateSelection,
+          });
+          useLayoutEffect(() => {
+            if (loaded && !selected.current) {
+              selected.current = true;
+              model.actions.setSourceEnabled("local", true);
+            }
+          }, [loaded, model.actions]);
+          return model;
+        },
+        { initialProps: { loaded: initiallyLoaded } },
+      );
+      if (!initiallyLoaded) rerender({ loaded: true });
+      expect(result.current.data.activeSourceIds).toEqual(["free", "local"]);
+      act(() => {
+        vi.advanceTimersByTime(800);
+      });
+      expect(updateSelection).toHaveBeenCalledExactlyOnceWith([
+        "free",
+        "local",
+      ]);
+    },
+  );
+
+  it("commits the newly consented source alone and cancels an older debounced selection", () => {
+    vi.useFakeTimers();
+    const updateSelection = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useDictionarySourceSelection({
+        sources,
+        configuredSourceIds: ["free", "local"],
+        updateSelection,
+      }),
+    );
+    act(() => result.current.actions.setSourceEnabled("learner", true));
+    act(() =>
+      result.current.actions.setSourceEnabled("local", true, {
+        replaceSelection: true,
+        saveImmediately: true,
+      }),
+    );
+    expect(result.current.data.activeSourceIds).toEqual(["local"]);
+    expect(updateSelection).toHaveBeenCalledExactlyOnceWith(["local"]);
+    act(() => vi.advanceTimersByTime(800));
+    unmount();
+    expect(updateSelection).toHaveBeenCalledTimes(1);
   });
 
   it("remembers a custom source position across disable and re-enable", () => {

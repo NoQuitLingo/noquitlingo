@@ -1,0 +1,32 @@
+diff --git a/dist/runtime/native/native-interop.js b/dist/runtime/native/native-interop.js
+index 254b7ba65bd7e77982db73d793b157b15272f434..c69fb2f4744ef3c991375fb953986b2d37c165f1 100644
+--- a/dist/runtime/native/native-interop.js
++++ b/dist/runtime/native/native-interop.js
+@@ -145,6 +145,11 @@ function interop(component, configs, originalProps, ref) {
+         };
+     }, states);
+     const variables = (0, react_1.useMemo)(() => {
++        // Inheritance is read-only. Do not copy a whole theme at every styled leaf.
++        // Preserve Map normalization and create a new object for local overrides.
++        if (!memoOutput.variables && !(inheritedVariables instanceof Map)) {
++            return inheritedVariables;
++        }
+         return Object.assign({}, inheritedVariables instanceof Map
+             ? Object.fromEntries(inheritedVariables.entries())
+             : inheritedVariables, memoOutput.variables);
+diff --git a/src/runtime/native/native-interop.ts b/src/runtime/native/native-interop.ts
+index 3dee8a1301d8d1faf6f8513351741ef9ad174795..bbf7cd40354dedb22eb519ba4ef1e3a25c64036a 100644
+--- a/src/runtime/native/native-interop.ts
++++ b/src/runtime/native/native-interop.ts
+@@ -264,6 +264,11 @@ export function interop(
+   }, states);
+ 
+   const variables = useMemo(() => {
++    // Inheritance is read-only. Do not copy a whole theme at every styled leaf.
++    // Preserve Map normalization and create a new object for local overrides.
++    if (!memoOutput.variables && !(inheritedVariables instanceof Map)) {
++      return inheritedVariables;
++    }
+     return Object.assign(
+       {},
+       inheritedVariables instanceof Map

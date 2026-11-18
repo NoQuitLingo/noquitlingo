@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 import { MemoryRouter } from "react-router-dom";
@@ -93,6 +93,210 @@ describe("LibraryCollectionOrganizer", () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    [
+      "visual-reading",
+      "Comics",
+      "Group comics by series and genre, keeping issues of the same series together.",
+    ],
+    [
+      "audiobook",
+      "Audio",
+      "Group audiobooks by author and topic, keeping related titles together.",
+    ],
+  ] as const)(
+    "organizes the %s shelf through the existing workflow",
+    async (sourceType, label, example) => {
+      const user = userEvent.setup();
+      const sourceId = `builtin:${sourceType}:local`;
+      const onApplied = renderOrganizer({
+        ...initialSource(),
+        source_id: sourceId,
+        source_type: sourceType,
+      });
+      libraryCollectionAIMocks.preview.mockResolvedValue({
+        source_id: sourceId,
+        instruction: example,
+        inventory_fingerprint: inventoryFingerprint,
+        collections: [
+          {
+            candidate_key: "candidate:1",
+            title: "Adventure",
+            summary: "Adventure stories",
+            item_ids: [book.item_id],
+            item_count: 1,
+            items: [
+              { ...book, series: "Star Voyagers", narrator: "Sam Rivera" },
+            ],
+          },
+        ],
+        unclassified_items: [],
+      });
+      libraryCollectionAIMocks.apply.mockResolvedValue({
+        ...appliedResponse,
+        source_id: sourceId,
+      });
+      await user.click(
+        screen.getByRole("button", { name: "Organize with AI" }),
+      );
+      expect(
+        screen.getByRole("dialog", { name: `${label}: organize with AI` }),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: example }));
+      await user.click(
+        screen.getByRole("button", { name: "Preview organization" }),
+      );
+      await screen.findByText("Adventure");
+      expect(libraryCollectionAIMocks.preview).toHaveBeenCalledWith(
+        { source_id: sourceId, instruction: example },
+        expect.any(AbortSignal),
+      );
+      await user.click(screen.getByText("Adventure"));
+      expect(screen.getByText(/Star Voyagers.*Sam Rivera/)).toBeVisible();
+      await user.click(
+        screen.getByRole("button", { name: "Apply collections" }),
+      );
+      await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+      expect(libraryCollectionAIMocks.apply).toHaveBeenCalledWith(
+        expect.objectContaining({ source_id: sourceId }),
+        expect.any(AbortSignal),
+      );
+    },
+  );
+
+  it("discards a late preview after switching shelves", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: unknown) => void;
+    libraryCollectionAIMocks.preview.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const onApplied = vi.fn();
+    const view = render(
+      <MemoryRouter>
+        <LibraryCollectionOrganizer
+          source={initialSource()}
+          onApplied={onApplied}
+        />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    await user.type(
+      screen.getByLabelText("How should this shelf be organized?"),
+      "Group by topic",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Preview organization" }),
+    );
+    const signal = libraryCollectionAIMocks.preview.mock
+      .calls[0][1] as AbortSignal;
+    view.rerender(
+      <MemoryRouter>
+        <LibraryCollectionOrganizer
+          source={{
+            ...initialSource(),
+            source_id: "builtin:visual-reading:local",
+            source_type: "visual-reading",
+          }}
+          onApplied={onApplied}
+        />
+      </MemoryRouter>,
+    );
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      finish({ source_id: "builtin:reading:local", collections: [] });
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    expect(
+      screen.getByRole("dialog", { name: "Comics: organize with AI" }),
+    ).toBeVisible();
+    expect(
+      screen.getByLabelText("How should this shelf be organized?"),
+    ).toHaveValue("");
+    expect(libraryCollectionAIMocks.apply).not.toHaveBeenCalled();
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it("refines the last proposal and forgets it when the organizer closes", async () => {
+    const user = userEvent.setup();
+    const revised = "Use English names and cover more topics.";
+    const preview = {
+      source_id: "builtin:reading:local",
+      instruction: "Group by topic",
+      inventory_fingerprint: inventoryFingerprint,
+      collections: [
+        {
+          candidate_key: "candidate:technology",
+          title: "Technology",
+          summary: "Software and systems",
+          item_ids: [book.item_id],
+          item_count: 1,
+          items: [book],
+        },
+      ],
+      unclassified_items: [{ item_id: "other-book", title: "Another book" }],
+    };
+    libraryCollectionAIMocks.preview
+      .mockResolvedValueOnce(preview)
+      .mockResolvedValue({ ...preview, instruction: revised });
+    renderOrganizer(initialSource());
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    await user.type(
+      screen.getByLabelText("How should this shelf be organized?"),
+      "Group by topic",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Preview organization" }),
+    );
+    expect(await screen.findByText("Technology")).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: "Change instruction" }),
+    );
+    const input = screen.getByLabelText("How should this shelf be organized?");
+    await user.clear(input);
+    await user.type(input, revised);
+    await user.click(
+      screen.getByRole("button", { name: "Preview organization" }),
+    );
+    await waitFor(() =>
+      expect(libraryCollectionAIMocks.preview).toHaveBeenNthCalledWith(
+        2,
+        {
+          source_id: "builtin:reading:local",
+          instruction: revised,
+          previous_preview: {
+            instruction: "Group by topic",
+            collections: [
+              {
+                title: "Technology",
+                summary: "Software and systems",
+                item_ids: [book.item_id],
+              },
+            ],
+            unclassified_item_ids: ["other-book"],
+          },
+        },
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(await screen.findByText("Technology")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close dialog" }));
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    await user.click(
+      screen.getByRole("button", { name: "Preview organization" }),
+    );
+    await waitFor(() =>
+      expect(libraryCollectionAIMocks.preview).toHaveBeenNthCalledWith(
+        3,
+        { source_id: "builtin:reading:local", instruction: revised },
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(await screen.findByText("Technology")).toBeVisible();
+  });
+
   it("previews and applies an initial organization only after user actions", async () => {
     const user = userEvent.setup();
     const onApplied = renderOrganizer(initialSource());
@@ -167,7 +371,7 @@ describe("LibraryCollectionOrganizer", () => {
       expect.any(AbortSignal),
     );
     expect(onApplied).toHaveBeenCalledWith(
-      "1 collection applied. 0 books remain in Unclassified.",
+      "1 collection applied. 0 items remain in Unclassified.",
     );
   });
 
@@ -384,7 +588,7 @@ describe("LibraryCollectionOrganizer", () => {
       expect.any(AbortSignal),
     );
     expect(onApplied).toHaveBeenCalledWith(
-      "1 new book reviewed. 0 books remain in Unclassified.",
+      "1 new item reviewed. 0 items remain in Unclassified.",
     );
   });
 });

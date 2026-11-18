@@ -10,11 +10,11 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Request,
     Response,
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,7 +27,17 @@ from app.core.db import (
     open_async_session,
 )
 from app.models.auth.auth_schemas import (
+    AccountDeletionRequest,
+    AccountDeletionResponse,
+    AuthRetryStatus,
+    SecurityRetryReport,
+    EmailVerificationSend,
+    EmailVerificationConfirm,
+    EmailVerificationConfirmed,
+    EmailVerificationSent,
+    EmailVerificationStatus,
     UserRegister,
+    RegistrationStatusResponse,
     UserLogin,
     UserResponse,
     TokenResponse,
@@ -47,19 +57,25 @@ from app.services.core.auth import (
     get_password_hash,
     verify_password,
 )
-from app.services.core.user_avatar import (
-    MAX_AVATAR_BYTES,
-    InvalidAvatarError,
-    avatar_path,
-    delete_avatar,
-    save_avatar,
-)
+from app.api.deps.content_runtime import get_managed_user_avatars
+from app.services.core.managed_byte_response import managed_object_response
+from app.services.core.managed_user_avatar import ManagedUserAvatars, avatar_error
 from app.config import settings
+from app.services.core.email_verification import EmailVerification
+from app.services.core.auth_retry import AuthRetry, retry_error
+from app.services.core.observability import ApplicationError
+from app.services.core.operations_health import bind_login_identity
+from app.services.core.registration_challenge import (
+    registration_status,
+    verify_protected_challenge,
+)
 from app.api.security.auth_deps import (
     AuthenticatedPrincipal,
     get_current_user,
     require_current_user,
+    require_account,
     get_current_user_id,
+    oauth2_scheme,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -96,35 +112,93 @@ def _verify_and_hash_password(
 # --- Registration ---
 
 
-@router.get("/registration-status")
-async def get_registration_status() -> dict:
-    """
-    Check if public registration is allowed.
-    Useful for frontend to show/hide registration link.
-    """
-    return {
-        "registration_allowed": settings.ALLOW_REGISTRATION,
-        "message": "Registration is open"
-        if settings.ALLOW_REGISTRATION
-        else "Registration is closed",
-    }
+def _auth_retry(
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> AuthRetry:
+    return AuthRetry(session_factory)
+
+
+def _email_verification(
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> EmailVerification:
+    return EmailVerification(session_factory)
+
+
+def _peer(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+@router.get("/registration-status", response_model=RegistrationStatusResponse)
+async def get_registration_status(
+    request: Request,
+    response: Response,
+    retries: AuthRetry = Depends(_auth_retry),
+) -> RegistrationStatusResponse:
+    """Public requirements and authoritative waits, never secrets or identity."""
+    response.headers["Cache-Control"] = "private, no-store"
+    result = registration_status()
+    result.retry_after_seconds = max(
+        await retries.wait("signup", _peer(request)),
+        await retries.wait("security", _peer(request))
+        if settings.AUTH_TURNSTILE_REQUIRED
+        else 0,
+    )
+    return result
+
+
+@router.get("/security-retry", response_model=AuthRetryStatus)
+async def security_retry_status(
+    request: Request, response: Response, retries: AuthRetry = Depends(_auth_retry)
+) -> AuthRetryStatus:
+    response.headers["Cache-Control"] = "private, no-store"
+    return AuthRetryStatus(
+        retry_after_seconds=await retries.wait("security", _peer(request))
+        if settings.AUTH_TURNSTILE_REQUIRED
+        else 0
+    )
+
+
+@router.post("/security-retry", response_model=AuthRetryStatus)
+async def security_retry_failure(
+    payload: SecurityRetryReport,
+    request: Request,
+    response: Response,
+    retries: AuthRetry = Depends(_auth_retry),
+) -> AuthRetryStatus:
+    # Reporting a widget error can only add a wait, never grant proof or access.
+    response.headers["Cache-Control"] = "private, no-store"
+    seconds = (
+        await retries.fail("security", _peer(request))
+        if settings.AUTH_TURNSTILE_REQUIRED
+        else 0
+    )
+    return AuthRetryStatus(retry_after_seconds=seconds)
 
 
 @router.post(
     "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
 )
-async def register(user_data: UserRegister, db: AsyncSession = Depends(get_db)) -> User:
+async def register(
+    user_data: UserRegister,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    retries: AuthRetry = Depends(_auth_retry),
+    verification: EmailVerification = Depends(_email_verification),
+) -> User | UserResponse:
     """
     Register a new user account.
     Registration can be disabled via ALLOW_REGISTRATION setting.
     Data migration is handled separately via admin CLI.
     """
     # Check if registration is allowed
-    if not settings.ALLOW_REGISTRATION:
+    if not registration_status().registration_allowed:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Registration is currently closed. Please contact the administrator.",
         )
+
+    await retries.check("signup", _peer(request))
+    await verify_protected_challenge(user_data.turnstile_token, _peer(request), retries)
 
     try:
         user = await create_user(
@@ -133,12 +207,70 @@ async def register(user_data: UserRegister, db: AsyncSession = Depends(get_db)) 
             password=user_data.password,
             username=user_data.username,
         )
+    except ValueError:
+        await db.rollback()
+        seconds = await retries.fail("signup", _peer(request))
+        # Do not reveal whether an email already belongs to an account.
+        raise retry_error("signup", seconds) from None
+    if not settings.AUTH_EMAIL_VERIFICATION_ENABLED:
         return user
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
+    result = UserResponse.model_validate(user)
+    user_id, version = user.id, user.token_version
+    # Finish create_user's refreshed read before independent SQL/mail phases.
+    await db.commit()
+    try:
+        await verification.send_initial(user_id, version, client_ip=_peer(request))
+    except ApplicationError:
+        # Creation committed: do not report failure or automatically replay it.
+        # The verification screen reads retained challenge/deadline state.
+        pass
+    return result
+
+
+# --- Email verification: verification-only sessions remain usable here ---
+
+
+@router.get("/email-verification/status", response_model=EmailVerificationStatus)
+async def email_verification_status(
+    request: Request,
+    response: Response,
+    principal: AuthenticatedPrincipal = Depends(require_account),
+    verification: EmailVerification = Depends(_email_verification),
+) -> EmailVerificationStatus:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await verification.status(
+        principal.user_id, principal.token_version, client_ip=_peer(request)
+    )
+
+
+@router.post("/email-verification/send", response_model=EmailVerificationSent)
+async def send_email_verification(
+    request: Request,
+    response: Response,
+    payload: EmailVerificationSend = EmailVerificationSend(),
+    principal: AuthenticatedPrincipal = Depends(require_account),
+    verification: EmailVerification = Depends(_email_verification),
+) -> EmailVerificationSent:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await verification.send(
+        principal.user_id,
+        principal.token_version,
+        turnstile_token=payload.turnstile_token,
+        client_ip=_peer(request),
+    )
+
+
+@router.post("/email-verification/confirm", response_model=EmailVerificationConfirmed)
+async def confirm_email_verification(
+    payload: EmailVerificationConfirm,
+    response: Response,
+    principal: AuthenticatedPrincipal = Depends(require_account),
+    verification: EmailVerification = Depends(_email_verification),
+) -> EmailVerificationConfirmed:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await verification.confirm(
+        principal.user_id, principal.token_version, payload.code
+    )
 
 
 # --- Login ---
@@ -154,6 +286,7 @@ async def login(
     Login with email and password.
     Returns access token and refresh token.
     """
+    bind_login_identity(user_data.email)
     user = await authenticate_user(
         session_factory,
         user_data.email,
@@ -204,6 +337,7 @@ async def login_for_access_token(
     """
     OAuth2 compatible token endpoint (uses username field for email).
     """
+    bind_login_identity(form_data.username)
     user = await authenticate_user(
         session_factory,
         form_data.username,
@@ -233,6 +367,10 @@ async def login_for_access_token(
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
     )
 
+    if user.locked_until and user.locked_until > __import__("datetime").datetime.now(
+        __import__("datetime").timezone.utc
+    ):
+        raise HTTPException(status_code=403, detail="Account is temporarily locked")
     return tokens
 
 
@@ -270,6 +408,13 @@ async def refresh_token(
             detail="Invalid or expired refresh token",
         )
 
+    if (
+        await db.scalar(select(User.deleted_at).where(User.id == token_data.user_id))
+        is not None
+    ):
+        from app.services.core.account_write_guard import account_deleted_error
+
+        raise account_deleted_error()
     user = await get_active_user_for_token(db, token_data)
     if not user:
         raise HTTPException(
@@ -291,6 +436,81 @@ async def refresh_token(
     return tokens
 
 
+# --- Permanent deletion ---
+
+
+def _deletions(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    owner = getattr(runtime, "account_deletions", None)
+    if owner is None:
+        raise HTTPException(status_code=503, detail="Account deletion is unavailable")
+    return owner
+
+
+@router.post("/account-deletion", response_model=AccountDeletionResponse)
+async def delete_own_account(
+    payload: AccountDeletionRequest,
+    request: Request,
+    response: Response,
+    token: Optional[str] = Depends(oauth2_scheme),
+):
+    # Unlike normal auth this allows an exact accepted-command retry after its
+    # account was fenced. The service requires current authority for a new command.
+    proof = verify_token(token or "", expected_type="access")
+    if proof is None or proof.user_id is None or proof.session_id is not None:
+        raise _not_authenticated()
+    result = await _deletions(request).request(
+        subject=proof.user_id,
+        token_version=proof.token_version,
+        password=payload.current_password,
+        request_id=payload.request_id,
+    )
+    response.delete_cookie("refresh_token")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.status_code = 200 if result["status"] == "complete" else 202
+    return result
+
+
+@router.post("/account-deletion/status", response_model=AccountDeletionResponse)
+async def account_deletion_status(
+    request: Request,
+    response: Response,
+    token: Optional[str] = Depends(oauth2_scheme),
+):
+    # An expired signed credential proves ONLY which deletion marker may be read.
+    # It cannot authorize login, data access, or another deletion command.
+    import jwt
+    from app.models.auth.account_deletion_orm import AccountDeletion
+    from app.services.core.account_deletion import deletion_error
+
+    try:
+        claims = jwt.decode(
+            token or "",
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+            options={"verify_exp": False},
+        )
+        if claims.get("type") not in {"access", "refresh"} or any(
+            key in claims for key in ("sid", "client_id", "client_type", "scope")
+        ):
+            raise ValueError()
+        subject = int(claims["sub"])
+        if subject <= 0 or str(subject) != claims["sub"]:
+            raise ValueError()
+    except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
+        raise _not_authenticated() from None
+    owner = _deletions(request)
+    async with owner.sessions() as db:
+        receipt = await db.scalar(
+            select(AccountDeletion).where(AccountDeletion.subject == subject)
+        )
+        request_id = receipt.request_id if receipt is not None else None
+    if request_id is None:
+        raise deletion_error("not_found", 404, "This deletion request was not found.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return await owner.status(request_id, subject)
+
+
 # --- Logout ---
 
 
@@ -309,7 +529,7 @@ async def logout(response: Response) -> dict:
 
 @router.get("/me", response_model=UserResponse)
 async def get_current_user_profile(
-    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    principal: AuthenticatedPrincipal = Depends(require_account),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> UserResponse:
     """Get the current user's profile."""
@@ -339,53 +559,33 @@ async def update_profile(
 async def update_avatar(
     file: UploadFile = File(...),
     principal: AuthenticatedPrincipal = Depends(require_current_user),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    avatars: ManagedUserAvatars | None = Depends(get_managed_user_avatars),
 ) -> UserResponse:
-    """Replace the current user's avatar with a normalized WebP image."""
-    image_bytes = await file.read(MAX_AVATAR_BYTES + 1)
-    if len(image_bytes) > MAX_AVATAR_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Avatar image must be 5 MB or smaller",
-        )
-
-    try:
-        avatar_key = await asyncio.to_thread(save_avatar, image_bytes)
-    except InvalidAvatarError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-
-    try:
-        async with open_async_session(session_factory) as db:
-            user = await _load_active_user(db, principal.user_id)
-            previous_avatar_key = user.avatar_key
-            user.avatar_key = avatar_key
-            await db.commit()
-            await db.refresh(user)
-            response = UserResponse.model_validate(user)
-    except Exception:
-        await asyncio.to_thread(delete_avatar, avatar_key)
-        raise
-
-    await asyncio.to_thread(delete_avatar, previous_avatar_key)
-    return response
+    """Replace the current user's avatar with managed normalized WebP bytes."""
+    if avatars is None:
+        raise avatar_error("auth.avatar.unavailable", retryable=True)
+    return await avatars.replace(user_id=principal.user_id, source=file.file)
 
 
+@router.head("/avatars/{avatar_key}", include_in_schema=False)
 @router.get("/avatars/{avatar_key}")
-async def get_avatar(avatar_key: str) -> FileResponse:
-    """Serve an immutable avatar by its non-enumerable identifier."""
-    try:
-        path = avatar_path(avatar_key)
-    except InvalidAvatarError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    return FileResponse(
-        path,
-        media_type="image/webp",
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+async def get_avatar(
+    avatar_key: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    avatars: ManagedUserAvatars | None = Depends(get_managed_user_avatars),
+) -> Response:
+    """Read only the current account's current avatar; a key grants no access."""
+    if avatars is None:
+        raise avatar_error("auth.avatar.unavailable", retryable=True)
+    admitted = await avatars.resolve(user_id=principal.user_id, avatar_key=avatar_key)
+    return await managed_object_response(
+        admitted,
+        avatars.files,
+        method=request.method,
+        range_header=request.headers.get("range"),
+        if_none_match=request.headers.get("if-none-match"),
+        if_range=request.headers.get("if-range"),
     )
 
 
@@ -393,7 +593,7 @@ async def get_avatar(avatar_key: str) -> FileResponse:
 async def change_password(
     password_data: PasswordChange,
     response: Response,
-    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    principal: AuthenticatedPrincipal = Depends(require_account),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> dict:
     """Change the current user's password."""

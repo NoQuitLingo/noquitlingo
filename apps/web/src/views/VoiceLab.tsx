@@ -7,6 +7,9 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useCacheAdmission } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import { getWebClientCache } from "../lib/webClientCache";
 
 import { apiGet } from "../api/auth";
 import { navigateBackOr } from "../utils/navigation";
@@ -112,9 +115,16 @@ const SectionHeader = ({ title, icon: Icon }: SectionHeaderProps) => (
 const VoiceLab = () => {
   const { formatMessage, t } = useI18n();
   const navigate = useNavigate();
+
+  const admission = useCacheAdmission(getWebClientCache());
+
   const [activeTab, setActiveTab] = useState<VoiceLabTab>("loop");
   const [deepgramSubTab, setDeepgramSubTab] = useState<DeepgramSubTab>("live");
-  const [config, setConfig] = useState<VoiceLabConfig | null>(null);
+  const [configResult, setConfig] = useState<{
+    owner: typeof admission;
+    value: VoiceLabConfig;
+  } | null>(null);
+  const config = configResult?.owner === admission ? configResult.value : null;
   const [loading, setLoading] = useState(true);
   const [configError, setConfigError] = useState<MessageDescriptor | null>(
     null,
@@ -123,15 +133,20 @@ const VoiceLab = () => {
 
   useEffect(() => {
     let cancelled = false;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const current = () =>
+      !cancelled &&
+      runtimeCurrent() &&
+      getWebClientCache().getAdmission() === admission;
     setLoading(true);
     setConfigError(null);
     apiGet("/api/voice-lab/config")
       .then((data: VoiceLabConfig) => {
-        if (cancelled) return;
-        setConfig(data);
+        if (!current()) return;
+        setConfig({ owner: admission, value: data });
       })
       .catch((error: unknown) => {
-        if (cancelled) return;
+        if (!current()) return;
         setConfigError(
           resolveWebActionFailure(
             error,
@@ -148,12 +163,12 @@ const VoiceLab = () => {
         );
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (current()) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [configReloadVersion]);
+  }, [admission, configReloadVersion]);
 
   return (
     <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas p-6 pb-24 font-sans text-text-primary md:p-8 md:ps-72">
@@ -166,7 +181,7 @@ const VoiceLab = () => {
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)`,
           backgroundSize: "80px 80px",
         }}
       />
@@ -195,7 +210,7 @@ const VoiceLab = () => {
                 type="button"
                 aria-label={t("voice:lab.back")}
                 onClick={() => navigateBackOr(navigate)}
-                className="text-text-muted hover:text-text-primary transition-colors p-2 rounded-full hover:bg-surface-card"
+                className="text-text-muted hover:text-text-primary transition-colors p-2 rounded-full hover:bg-surface-cardHover"
               >
                 <BackChevronIcon className="w-5 h-5" />
               </button>
@@ -254,7 +269,6 @@ const VoiceLab = () => {
             setActiveTab={setActiveTab}
           />
         </div>
-
         {/* Content Area */}
         <div className="min-h-[400px] bg-surface-card/90 backdrop-blur-xl border border-border rounded-2xl p-6 shadow-2xl">
           {loading ? (
@@ -321,7 +335,7 @@ const VoiceLab = () => {
                         className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all duration-300 ${
                           deepgramSubTab === sub
                             ? "bg-action-primary-bg text-text-inverse shadow-lg"
-                            : "text-text-secondary hover:text-text-primary hover:bg-surface-card"
+                            : "text-text-secondary hover:text-text-primary hover:bg-surface-cardHover"
                         }`}
                       >
                         {t(

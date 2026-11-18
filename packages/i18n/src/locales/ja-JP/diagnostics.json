@@ -1,4 +1,10 @@
 {
+  "nanoSpeech": {
+    "input": "英語のテキスト",
+    "speak": "読み上げ",
+    "stop": "停止",
+    "share": "最新の WAV を共有"
+  },
   "index": {
     "backHome": "ホームに戻る",
     "eyebrow": "開発ツール",

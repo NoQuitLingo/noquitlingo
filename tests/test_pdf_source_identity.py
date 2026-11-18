@@ -5,6 +5,7 @@ from threading import Barrier, Lock
 
 import pytest
 
+from app.services.content.core import source_snapshot
 from app.services.content_providers.pdf import source_identity
 
 
@@ -14,9 +15,9 @@ def _revision(data: bytes) -> str:
 
 @pytest.fixture(autouse=True)
 def _clear_pdf_identity_cache():
-    source_identity._clear_snapshot_cache_for_tests()
+    source_snapshot._clear_snapshot_cache_for_tests()
     yield
-    source_identity._clear_snapshot_cache_for_tests()
+    source_snapshot._clear_snapshot_cache_for_tests()
 
 
 def test_pdf_source_identity_rejects_same_size_and_mtime_replacement(tmp_path):
@@ -60,7 +61,7 @@ def test_verified_snapshot_never_exposes_same_fingerprint_replacement(
     pdf_path = tmp_path / "sample.pdf"
     pdf_path.write_bytes(original)
     monkeypatch.setattr(
-        source_identity,
+        source_snapshot,
         "_source_fingerprint",
         lambda _stat: (1, 2, len(original), 3, 4),
     )
@@ -94,7 +95,7 @@ def test_verified_snapshot_rejects_size_limit_before_hashing(tmp_path, monkeypat
     pdf_path.write_bytes(pdf_bytes)
     revision = _revision(pdf_bytes)
     monkeypatch.setattr(
-        source_identity.hashlib,
+        source_snapshot.hashlib,
         "sha256",
         lambda: (_ for _ in ()).throw(AssertionError("must not hash")),
     )
@@ -113,7 +114,7 @@ def test_concurrent_snapshot_leases_share_one_verified_copy(tmp_path, monkeypatc
     pdf_bytes = b"concurrent snapshot bytes"
     pdf_path = tmp_path / "sample.pdf"
     pdf_path.write_bytes(pdf_bytes)
-    original_copy = source_identity._copy_verified_snapshot
+    original_copy = source_snapshot._copy_verified_snapshot
     copy_calls = 0
     copy_calls_lock = Lock()
     start = Barrier(8)
@@ -124,7 +125,7 @@ def test_concurrent_snapshot_leases_share_one_verified_copy(tmp_path, monkeypatc
             copy_calls += 1
         return original_copy(*args, **kwargs)
 
-    monkeypatch.setattr(source_identity, "_copy_verified_snapshot", counted_copy)
+    monkeypatch.setattr(source_snapshot, "_copy_verified_snapshot", counted_copy)
 
     def acquire():
         start.wait(timeout=2)
@@ -183,7 +184,7 @@ def test_invalidated_cached_snapshot_survives_until_active_lease_releases(
 
 
 def test_snapshot_cache_eviction_removes_only_released_entries(tmp_path, monkeypatch):
-    monkeypatch.setattr(source_identity, "_SNAPSHOT_CACHE_MAX_ENTRIES", 1)
+    monkeypatch.setattr(source_snapshot, "_SNAPSHOT_CACHE_MAX_ENTRIES", 1)
     first_bytes = b"first"
     second_bytes = b"second"
     first_source = tmp_path / "first.pdf"

@@ -6,6 +6,8 @@ vi.mock("./backendEndpoint", () => ({
 
 import {
   buildContentAssetUrl,
+  buildContentImageUrl,
+  isOriginalImageDeliverySource,
   rememberDesktopLocalProfileForResourceUrls,
   resolveBackendResourceUrl,
   resolveCoverImageUrl,
@@ -140,6 +142,30 @@ describe("resolveBackendResourceUrl", () => {
     );
   });
 
+  it("appends token fallback to audiobook covers under a deployment path", () => {
+    localStorage.setItem("access_token", "demo-token");
+
+    expect(
+      resolveBackendResourceUrl(
+        "https://api.example.com/lumora/api/content/audiobook/books/rss-book/cover",
+      ),
+    ).toBe(
+      "https://api.example.com/lumora/api/content/audiobook/books/rss-book/cover?token=demo-token",
+    );
+  });
+
+  it("preserves audiobook cover capability tokens without adding a bearer token", () => {
+    localStorage.setItem("access_token", "demo-token");
+
+    expect(
+      resolveBackendResourceUrl(
+        "/api/content/audiobook/managed-book/cover?media_token=cover-capability",
+      ),
+    ).toBe(
+      "https://api.example.com/api/content/audiobook/managed-book/cover?media_token=cover-capability",
+    );
+  });
+
   it("does not append token fallback to non-asset API URLs in auto mode", () => {
     localStorage.setItem("access_token", "demo-token");
     const url = resolveBackendResourceUrl("/api/podcast/session/ingest-v2");
@@ -154,6 +180,78 @@ describe("resolveBackendResourceUrl", () => {
     expect(resolveBackendResourceUrl("blob:https://web.example/id")).toBe(
       "blob:https://web.example/id",
     );
+  });
+});
+
+describe("original image selection", () => {
+  const revision = "a".repeat(64);
+  const uri = `/api/content/delivery/image/42/images/${"b".repeat(64)}?revision=${revision}`;
+  const raw = () =>
+    buildContentAssetUrl("epub:opaque-book@u8:2", "Images/page.png", {
+      documentRevision: revision,
+    });
+  const select = (hints: unknown) =>
+    buildContentImageUrl("epub:opaque-book@u8:2", "Images/page.png", {
+      kind: "epub",
+      documentRevision: revision,
+      imageDeliveryUrls: hints,
+    });
+
+  it("selects only the exact metadata hint without inferring item IDs or adding credentials", () => {
+    localStorage.setItem("access_token", "synthetic-token");
+    rememberDesktopLocalProfileForResourceUrls({
+      localProfileId: "synthetic-profile",
+    });
+    expect(select({ "Images/page.png": uri })).toBe(
+      `https://api.example.com${uri}`,
+    );
+    expect(select(undefined)).toBe(raw());
+    expect(raw()).toContain("token=synthetic-token");
+    expect(raw()).toContain("local_profile_id=synthetic-profile");
+  });
+
+  it.each([
+    null,
+    [],
+    {},
+    { "Images/unused.png": uri },
+    { "Images/page.png": `${uri}&retry=1` },
+    { "Images/page.png": `${uri}&token=secret` },
+    { "Images/page.png": `https://api.example.com${uri}` },
+    { "Images/page.png": `https://foreign.test${uri}` },
+    { "Images/page.png": uri.replace(revision, "c".repeat(64)) },
+    { "Images/page.png": uri.replace("/42/", "/logical-book/") },
+  ])(
+    "keeps invalid or unadvertised hint %j on the unchanged raw route",
+    (hints) => {
+      expect(select(hints)).toBe(raw());
+    },
+  );
+
+  it("requires Comic hints to match both page and exact document revision", () => {
+    const documentRevision = `sha256:${revision}`;
+    const pageUri = `/api/content/delivery/image/73/pages/1?${new URLSearchParams({ revision: documentRevision })}`;
+    const options = {
+      kind: "comic" as const,
+      documentRevision,
+      imageDeliveryUrls: { "pages/1": pageUri, "pages/2": pageUri },
+    };
+    expect(buildContentImageUrl("comic:opaque:0", "pages/1", options)).toBe(
+      `https://api.example.com${pageUri}`,
+    );
+    expect(buildContentImageUrl("comic:opaque:0", "pages/2", options)).toBe(
+      buildContentAssetUrl("comic:opaque:0", "pages/2", { documentRevision }),
+    );
+  });
+
+  it("marks foreign and malformed negotiation routes as non-browser sources", () => {
+    expect(
+      isOriginalImageDeliverySource(`https://foreign.test${uri}&retry=1`),
+    ).toBe(true);
+    expect(
+      isOriginalImageDeliverySource(uri.replace("/image/", "/%69mage/")),
+    ).toBe(true);
+    expect(isOriginalImageDeliverySource(raw())).toBe(false);
   });
 });
 
@@ -180,6 +278,16 @@ describe("buildContentAssetUrl", () => {
 });
 
 describe("resolveCoverImageUrl", () => {
+  it("resolves authenticated audiobook cover paths instead of treating them as base64", () => {
+    localStorage.setItem("access_token", "demo-token");
+
+    expect(
+      resolveCoverImageUrl("/api/content/audiobook/books/rss-book/cover"),
+    ).toBe(
+      "https://api.example.com/api/content/audiobook/books/rss-book/cover?token=demo-token",
+    );
+  });
+
   it("normalizes naked base64 payload into data URL", () => {
     const rawBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAUA";
     const url = resolveCoverImageUrl(rawBase64);

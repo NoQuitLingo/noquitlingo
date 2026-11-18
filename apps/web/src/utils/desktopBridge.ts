@@ -1,6 +1,12 @@
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
+import type {
+  LumoraDesktopApi,
+  DesktopDirectoryEntry,
+  DesktopDirectoryPage,
+  DesktopLocalRecoveryResult,
+} from "../../../desktop/src/shared/ipc";
 
 type DialogFilter = {
   name: string;
@@ -29,7 +35,8 @@ type SaveFileRequest = {
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed" | "cancelled";
+  errorCode?:
+    "invalid_request" | "write_failed" | "cancelled" | "insecure_audio_source";
 };
 
 export type DesktopPathStat = {
@@ -39,13 +46,10 @@ export type DesktopPathStat = {
   mtimeMs: number;
 };
 
-export type DesktopDirectoryEntry = {
-  name: string;
-  path: string;
-  isDirectory: boolean;
-  size: number;
-  mtimeMs: number;
-};
+export type {
+  DesktopDirectoryEntry,
+  DesktopDirectoryPage,
+} from "../../../desktop/src/shared/ipc";
 
 export type DesktopTaskRecord = {
   id: string;
@@ -159,6 +163,10 @@ type NativePathName =
   "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
+  localDictionaries?: LumoraDesktopApi["localDictionaries"];
+  mediaCache?: LumoraDesktopApi["mediaCache"];
+  clientCache?: LumoraDesktopApi["clientCache"];
+  localData?: LumoraDesktopApi["localData"];
   platform?: string;
   retryLoad?: () => void;
   writeRendererLog?: (payload: {
@@ -196,6 +204,8 @@ export type DesktopApi = {
     logPath: string;
   }>;
   profileStoreGetStatus?: () => Promise<DesktopProfileStoreStatus>;
+  createLocalRecoveryArchive?: () => Promise<DesktopLocalRecoveryResult>;
+  restoreLocalRecoveryArchive?: () => Promise<DesktopLocalRecoveryResult>;
   getLocalProfile?: () => Promise<DesktopLocalProfile | null>;
   ensureLocalProfile?: (request?: {
     displayName?: string;
@@ -259,11 +269,21 @@ export type DesktopApi = {
   cancelPodcastEpisodeDownloadToPath?: (request: {
     transferId: string;
   }) => Promise<boolean>;
+  storeAudiobookDownload?: LumoraDesktopApi["storeAudiobookDownload"];
+  cancelAudiobookDownload?: LumoraDesktopApi["cancelAudiobookDownload"];
+  removeAudiobookDownload?: LumoraDesktopApi["removeAudiobookDownload"];
+  hasAudiobookDownload?: LumoraDesktopApi["hasAudiobookDownload"];
+  admitAudiobookDownloadOwner?: LumoraDesktopApi["admitAudiobookDownloadOwner"];
+  revokeAudiobookDownloadOwner?: LumoraDesktopApi["revokeAudiobookDownloadOwner"];
+  purgeAudiobookDownloadOwner?: LumoraDesktopApi["purgeAudiobookDownloadOwner"];
   readTextFile?: (filePath: string) => Promise<string | null>;
   readBinaryFile?: (
     filePath: string,
   ) => Promise<DesktopBinaryFilePayload | null>;
   createLocalMediaUrl?: (filePath: string) => Promise<string | null>;
+  createPodcastMediaUrl?: (url: string) => Promise<string | null>;
+  releasePodcastMediaUrl?: (url: string) => Promise<void>;
+  onPodcastMediaFailure?: LumoraDesktopApi["onPodcastMediaFailure"];
   writeTextFile?: (request: {
     filePath: string;
     content: string;
@@ -272,6 +292,7 @@ export type DesktopApi = {
   pathExists?: (filePath: string) => Promise<boolean>;
   statPath?: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory?: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
+  listDirectoryPage?: LumoraDesktopApi["listDirectoryPage"];
   minimizeWindow?: () => Promise<boolean>;
   toggleMaximizeWindow?: () => Promise<boolean>;
   closeWindow?: () => Promise<boolean>;
@@ -316,6 +337,16 @@ export function isDesktopRuntime(): boolean {
   return Boolean(getDesktopApi());
 }
 
+export function getDesktopClientCache():
+  LumoraDesktopApi["clientCache"] | undefined {
+  return getDesktopApi()?.clientCache;
+}
+
+export function getDesktopMediaCache():
+  LumoraDesktopApi["mediaCache"] | undefined {
+  return getDesktopApi()?.mediaCache;
+}
+
 export async function getDesktopRuntimeInfo() {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.getRuntimeInfo) {
@@ -338,6 +369,20 @@ export async function getDesktopLocalProfile(): Promise<DesktopLocalProfile | nu
     return null;
   }
   return desktopApi.getLocalProfile();
+}
+
+export async function createDesktopLocalRecoveryArchive(): Promise<DesktopLocalRecoveryResult> {
+  const api = getDesktopApi();
+  return api?.createLocalRecoveryArchive
+    ? api.createLocalRecoveryArchive()
+    : { status: "failed", reason: "unavailable" };
+}
+
+export async function restoreDesktopLocalRecoveryArchive(): Promise<DesktopLocalRecoveryResult> {
+  const api = getDesktopApi();
+  return api?.restoreLocalRecoveryArchive
+    ? api.restoreLocalRecoveryArchive()
+    : { status: "failed", reason: "unavailable" };
 }
 
 export async function ensureDesktopLocalProfile(request?: {
@@ -603,6 +648,24 @@ export async function readDesktopBinaryFile(
   return desktopApi.readBinaryFile(filePath);
 }
 
+export async function createDesktopPodcastMediaUrl(
+  url: string,
+): Promise<string | null> {
+  return (await getDesktopApi()?.createPodcastMediaUrl?.(url)) ?? null;
+}
+
+export function onDesktopPodcastMediaFailure(
+  listener: Parameters<LumoraDesktopApi["onPodcastMediaFailure"]>[0],
+): () => void {
+  return getDesktopApi()?.onPodcastMediaFailure?.(listener) ?? (() => {});
+}
+
+export async function releaseDesktopPodcastMediaUrl(
+  url: string,
+): Promise<void> {
+  await getDesktopApi()?.releasePodcastMediaUrl?.(url);
+}
+
 export async function createDesktopLocalMediaUrl(
   filePath: string,
 ): Promise<string | null> {
@@ -658,4 +721,59 @@ export async function listDesktopDirectory(
     return [];
   }
   return desktopApi.listDirectory(directoryPath);
+}
+
+export async function listDesktopDirectoryPage(
+  directoryPath: string,
+  after?: string,
+): Promise<DesktopDirectoryPage> {
+  const unavailable: DesktopDirectoryPage = {
+    status: "unavailable",
+    entries: [],
+    nextCursor: null,
+  };
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.listDirectoryPage) return unavailable;
+  try {
+    const result = await desktopApi.listDirectoryPage(directoryPath, after);
+    if (
+      !result ||
+      typeof result !== "object" ||
+      !Array.isArray(result.entries) ||
+      result.entries.length > 2000 ||
+      !result.entries.every(
+        (entry: DesktopDirectoryEntry) =>
+          entry &&
+          typeof entry.name === "string" &&
+          entry.name.length > 0 &&
+          entry.name.length <= 255 &&
+          entry.name !== "." &&
+          entry.name !== ".." &&
+          !/[\\/\0]/.test(entry.name) &&
+          typeof entry.path === "string" &&
+          entry.path.length > 0 &&
+          typeof entry.isDirectory === "boolean" &&
+          Number.isSafeInteger(entry.size) &&
+          entry.size >= 0 &&
+          Number.isFinite(entry.mtimeMs),
+      ) ||
+      !(
+        (result.status === "complete" && result.nextCursor === null) ||
+        (result.status === "unavailable" &&
+          result.nextCursor === null &&
+          result.entries.length === 0) ||
+        (result.status === "partial" &&
+          typeof result.nextCursor === "string" &&
+          result.nextCursor.length > 0 &&
+          result.nextCursor.length <= 255 &&
+          result.nextCursor !== "." &&
+          result.nextCursor !== ".." &&
+          !/[\\/\0]/.test(result.nextCursor))
+      )
+    )
+      return unavailable;
+    return result as DesktopDirectoryPage;
+  } catch {
+    return unavailable;
+  }
 }

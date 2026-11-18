@@ -12,6 +12,9 @@ const isWin = process.platform === "win32";
 const sidecarDir = join(repoRoot, "apps", "desktop", "resources", "backend");
 const tmpDir = join(repoRoot, "apps", "desktop", ".tmp", "pyinstaller");
 const webDistDir = join(repoRoot, "apps", "web", "dist");
+// Never freeze optional local GPU/OCR engines from a developer's existing .venv.
+// The standard sidecar contains locked runtime dependencies, not development extras.
+const uvRuntimeArgs = ["run", "--isolated", "--no-default-groups", "--locked"];
 
 const buildTargets = [
   {
@@ -24,6 +27,8 @@ const buildTargets = [
       "passlib.handlers.bcrypt",
       "--hidden-import",
       "indexed_gzip.indexed_gzip",
+      "--collect-data",
+      "pypinyin",
       "--add-data",
       `${join(repoRoot, "app", "prompts.yaml")}${isWin ? ";" : ":"}app`,
       "--add-data",
@@ -66,11 +71,19 @@ function main() {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }
   runCommand("uv", ["--version"]);
+  if (isWin) {
+    runCommand("uv", [
+      ...uvRuntimeArgs,
+      "python",
+      "-m",
+      "scripts.prepare_desktop_sqlite_runtime",
+    ]);
+  }
   for (const target of buildTargets) {
     const outputFileName = isWin ? `${target.name}.exe` : target.name;
     const outputPath = join(sidecarDir, outputFileName);
     const args = [
-      "run",
+      ...uvRuntimeArgs,
       "--with",
       "pyinstaller",
       "pyinstaller",
@@ -90,6 +103,14 @@ function main() {
           ? `${webDistDir}${dataSeparator}apps/web/dist`
           : value,
       ),
+      ...(isWin
+        ? [
+            "--add-binary",
+            `${join(repoRoot, "apps", "desktop", ".tmp", "sqlite-runtime", "sqlite3.dll")};sqlite-runtime`,
+            "--runtime-hook",
+            join(repoRoot, "scripts", "desktop_sqlite_runtime_hook.py"),
+          ]
+        : []),
       target.entryScript,
     ];
     runCommand("uv", args);
@@ -100,6 +121,10 @@ function main() {
 
     if (!isWin) {
       chmodSync(outputPath, 0o755);
+    }
+
+    if (target.name === "lumoralingo-backend") {
+      runCommand(outputPath, ["--sqlite-runtime-probe"]);
     }
 
     console.log(`[desktop] Sidecar ready: ${outputPath}`);

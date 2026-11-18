@@ -47,7 +47,9 @@ async def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     artifact_dir = Path(args.artifact_dir)
     registry = DictionarySourceRegistry(artifact_dir=artifact_dir)
     source_list = await registry.list_sources()
-    source_specs = {item.source_id: item.model_dump(mode="json") for item in source_list.items}
+    source_specs = {
+        item.source_id: item.model_dump(mode="json") for item in source_list.items
+    }
     requested_sources = (
         list(source_specs)
         if getattr(args, "source", "all") == "all"
@@ -242,13 +244,33 @@ def _load_source_snapshots(
     words: list[str],
     args: argparse.Namespace,
 ) -> dict[str, Any]:
+    if source_format in {"wordnet-xml", "opengloss-parquet"}:
+        input_path = getattr(
+            args,
+            "wordnet_xml" if source_format == "wordnet-xml" else "opengloss_path",
+            None,
+        )
+        if not input_path:
+            return _skipped("missing original input for " + source_format)
+        return {
+            "adapter": source_format,
+            "snapshots": _load_reference_source_snapshots(
+                Path(input_path), source_format, words
+            ),
+        }
     if source_format == "ecdict-sqlite":
         source_db = getattr(args, "ecdict_source_db", None)
         if not source_db:
             return _skipped("missing --ecdict-source-db")
         return {
             "adapter": "ecdict-sqlite",
-            "snapshots": _load_ecdict_snapshots(Path(source_db), source_id, words),
+            "snapshots": _load_ecdict_snapshots(
+                Path(source_db),
+                source_id,
+                words,
+                include_translations="zh"
+                in source_spec.get("translation_languages", []),
+            ),
         }
 
     if source_format == "wiktextract-jsonl":
@@ -263,9 +285,7 @@ def _load_source_snapshots(
                 words,
                 translation_lang_codes=translation_lang_codes,
                 max_records=getattr(args, "max_jsonl_records", None),
-                grouped_early_exit=not bool(
-                    getattr(args, "jsonl_full_scan", False)
-                ),
+                grouped_early_exit=not bool(getattr(args, "jsonl_full_scan", False)),
             ),
         }
 
@@ -415,7 +435,13 @@ def _select_words_for_source(
     seed: int,
 ) -> list[str]:
     if requested_words:
-        return list(dict.fromkeys(_normalize_word(word) for word in requested_words if _normalize_word(word)))
+        return list(
+            dict.fromkeys(
+                _normalize_word(word)
+                for word in requested_words
+                if _normalize_word(word)
+            )
+        )
 
     db_path = _artifact_db_path(artifact_dir, source_id)
     if not db_path.exists():
@@ -500,10 +526,60 @@ def _select_words_for_source(
         conn.close()
 
 
+def _load_reference_source_snapshots(
+    path: Path, source_format: str, words: list[str]
+) -> dict[str, dict[str, Any]]:
+    snapshots = {}
+    if source_format == "wordnet-xml":
+        from lumoralingo_dictionary.compilers.wordnet import WordNetSource
+
+        original = WordNetSource(path)
+        for word in words:
+            owners = [original.lexical[k] for k in original.words.get(word, [])]
+            senses = [sense for owner in owners for sense in owner["senses"]]
+            concepts = [original.synsets[s["synset"]] for s in senses]
+            snapshots[_normalize_key(word)] = {
+                "source_found": bool(owners),
+                "source_counts": {
+                    "senses": len(senses),
+                    "definitions": sum(len(c["definitions"]) for c in concepts),
+                    "examples": sum(len(c["examples"]) for c in concepts),
+                    "forms": sum(len(o["forms"]) for o in owners),
+                    "pronunciations": sum(len(o["pronunciations"]) for o in owners),
+                },
+                "exclusions": {},
+            }
+    else:
+        import pyarrow.dataset as ds
+
+        shards = sorted(path.rglob("*.parquet")) if path.is_dir() else [path]
+        for shard in shards:
+            scanner = ds.dataset(str(shard), format="parquet").scanner(
+                filter=ds.field("word").isin(words), batch_size=256
+            )
+            for batch in scanner.to_batches():
+                for row in batch.to_pylist():
+                    snapshots[_normalize_key(row["word"])] = {
+                        "source_found": True,
+                        "source_counts": {
+                            "senses": len(row["senses"]),
+                            "definitions": sum(
+                                bool(s["definition"]) for s in row["senses"]
+                            ),
+                            "examples": sum(len(s["examples"]) for s in row["senses"]),
+                            "explicit_edges": len(row["edges"]),
+                        },
+                        "exclusions": {},
+                    }
+    return snapshots
+
+
 def _load_ecdict_snapshots(
     source_db_path: Path,
     source_id: str,
     words: list[str],
+    *,
+    include_translations: bool = True,
 ) -> dict[str, dict[str, Any]]:
     conn = sqlite3.connect(source_db_path)
     conn.row_factory = sqlite3.Row
@@ -518,6 +594,8 @@ def _load_ecdict_snapshots(
                 snapshots[_normalize_key(word)] = {"source_found": False}
                 continue
             record = dict(row)
+            if not include_translations:
+                record["translation"] = None
             snapshots[_normalize_key(word)] = {
                 "source_found": True,
                 "source_counts": _ecdict_source_counts(record),
@@ -656,7 +734,10 @@ def _wiktextract_source_counts(
     *,
     translation_lang_codes: tuple[str, ...],
 ) -> tuple[dict[str, int], dict[str, str], dict[str, Any]]:
+    from lumoralingo_dictionary.compilers.wiktextract import translation_language
+
     selected_langs = set(translation_lang_codes)
+    allowed_languages = {translation_language(code) for code in selected_langs}
     senses = [
         sense
         for record in records
@@ -670,11 +751,20 @@ def _wiktextract_source_counts(
         if values
     }
     selected_translations = {
-        _normalize_text(item.get("word"))
-        for record in records
+        (
+            translation_language(
+                str(item.get("lang_code") or item.get("code") or ""), item
+            ),
+            _normalize_text(item.get("word")),
+        )
+        for record in [*records, *senses]
         for item in _as_list(record.get("translations"))
         if isinstance(item, dict)
         and str(item.get("lang_code") or item.get("code") or "") in selected_langs
+        and translation_language(
+            str(item.get("lang_code") or item.get("code") or ""), item
+        )
+        in allowed_languages
         and _normalize_text(item.get("word"))
     }
     counts = {
@@ -709,7 +799,9 @@ def _wiktextract_source_counts(
         "tags_topics": len(_wiktextract_tags(records, senses)),
         "relation_terms": sum(len(values) for values in relation_terms.values()),
         "raw_glosses": sum(
-            len([item for item in _as_list(sense.get("raw_glosses")) if _stripped(item)])
+            len(
+                [item for item in _as_list(sense.get("raw_glosses")) if _stripped(item)]
+            )
             for sense in senses
         ),
         "sense_ids": sum(
@@ -760,7 +852,10 @@ def _wiktextract_source_counts(
 
 def _entry_counts(entry: DictionaryEntry) -> dict[str, int]:
     html_counts = count_entry_semantic_elements(entry)
-    examples = [*entry.examples, *[example for sense in entry.senses for example in sense.examples]]
+    examples = [
+        *entry.examples,
+        *[example for sense in entry.senses for example in sense.examples],
+    ]
     related_terms = [
         *entry.related_terms,
         *[related for sense in entry.senses for related in sense.related_terms],
@@ -779,7 +874,8 @@ def _entry_counts(entry: DictionaryEntry) -> dict[str, int]:
     audio_refs.update(
         _normalize_text(pron.audio.api_url or pron.audio.original_path)
         for pron in entry.pronunciations
-        if pron.audio and _normalize_text(pron.audio.api_url or pron.audio.original_path)
+        if pron.audio
+        and _normalize_text(pron.audio.api_url or pron.audio.original_path)
     )
     counts = {
         "senses": len(entry.senses),
@@ -798,7 +894,18 @@ def _entry_counts(entry: DictionaryEntry) -> dict[str, int]:
         "pronunciations": len(entry.pronunciations),
         "audio": len(audio_refs),
         "translations": len(
-            [item for item in entry.translations if _normalize_text(item)]
+            {
+                (item.language, item.text)
+                for item in [
+                    *entry.translations,
+                    *(t for s in entry.senses for t in s.translations),
+                ]
+            }
+        ),
+        "explicit_edges": sum(
+            1
+            for term in related_terms
+            if "edge_metadata" in term.metadata.get("upstream", {})
         ),
         "tags_topics": len(
             set(
@@ -820,14 +927,11 @@ def _entry_counts(entry: DictionaryEntry) -> dict[str, int]:
             len(_as_list(sense.metadata.get("raw_glosses"))) for sense in entry.senses
         ),
         "sense_ids": sum(
-            len(_as_list(sense.metadata.get("senseid"))) for sense in entry.senses
+            len(_as_list(sense.metadata.get("upstream", {}).get("sense_ids")))
+            for sense in entry.senses
         ),
         "form_of_links": len(
-            [
-                link
-                for link in entry.links
-                if link.relation == "form_of"
-            ]
+            [link for link in entry.links if link.relation == "form_of"]
         ),
         "alt_of_links": len(
             [link for link in entry.links if link.relation == "alt_of"]
@@ -876,9 +980,13 @@ def _wiktextract_pronunciations(records: list[dict[str, Any]]) -> set[str]:
 
 def _wiktextract_audio_refs(records: list[dict[str, Any]]) -> set[str]:
     return {
-        _normalize_text(sound.get("mp3_url") or sound.get("ogg_url") or sound.get("audio"))
+        _normalize_text(
+            sound.get("mp3_url") or sound.get("ogg_url") or sound.get("audio")
+        )
         for sound in _wiktextract_sounds(records)
-        if _normalize_text(sound.get("mp3_url") or sound.get("ogg_url") or sound.get("audio"))
+        if _normalize_text(
+            sound.get("mp3_url") or sound.get("ogg_url") or sound.get("audio")
+        )
     }
 
 
@@ -891,14 +999,19 @@ def _wiktextract_sounds(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def _wiktextract_tags(records: list[dict[str, Any]], senses: list[dict[str, Any]]) -> set[str]:
+def _wiktextract_tags(
+    records: list[dict[str, Any]], senses: list[dict[str, Any]]
+) -> set[str]:
     return {
         _normalize_text(item)
         for item in [
             *[
                 tag
                 for record in records
-                for tag in [*_as_list(record.get("tags")), *_as_list(record.get("topics"))]
+                for tag in [
+                    *_as_list(record.get("tags")),
+                    *_as_list(record.get("topics")),
+                ]
             ],
             *[
                 tag
@@ -928,7 +1041,9 @@ def _artifact_db_path(artifact_dir: Path, source_id: str) -> Path:
     if not manifest_path.exists():
         return artifact_dir / source_id / "dictionary.db"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    return artifact_dir / source_id / str(manifest.get("artifact_file") or "dictionary.db")
+    return (
+        artifact_dir / source_id / str(manifest.get("artifact_file") or "dictionary.db")
+    )
 
 
 def _translation_lang_codes(
@@ -938,7 +1053,18 @@ def _translation_lang_codes(
     explicit = getattr(args, "translation_lang_code", None)
     if explicit:
         return tuple(dict.fromkeys(code.strip() for code in explicit if code.strip()))
-    metadata = source_spec.get("metadata") if isinstance(source_spec.get("metadata"), dict) else {}
+    languages = source_spec.get("translation_languages")
+    if isinstance(languages, list):
+        return tuple(
+            code
+            for language in languages
+            for code in (("cmn", "zh") if language == "zh" else (language,))
+        )
+    metadata = (
+        source_spec.get("metadata")
+        if isinstance(source_spec.get("metadata"), dict)
+        else {}
+    )
     configured = metadata.get("translation_lang_codes")
     if isinstance(configured, list):
         values = tuple(str(code).strip() for code in configured if str(code).strip())
@@ -998,7 +1124,9 @@ def parse_args() -> argparse.Namespace:
             "source records sampled from the artifact."
         )
     )
-    parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--artifact-dir", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source", default="all")
     parser.add_argument("--word", action="append", default=None)
     parser.add_argument(
@@ -1011,6 +1139,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--ecdict-source-db", type=Path)
     parser.add_argument("--wiktextract-jsonl", type=Path)
+    parser.add_argument("--wordnet-xml", type=Path)
+    parser.add_argument("--opengloss-path", type=Path)
     parser.add_argument("--translation-lang-code", action="append", default=None)
     parser.add_argument("--max-jsonl-records", type=int)
     parser.add_argument(

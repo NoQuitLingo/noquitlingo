@@ -46,9 +46,9 @@ private class TappedAudioSink(
   sink: AudioSink,
   private val tap: Media3PcmTap
 ) : ForwardingAudioSink(sink) {
-  override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-    super.configure(inputFormat, specifiedBufferSize, outputChannels)
-    tap.configure(inputFormat)
+  override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+    super.configure(audioSinkConfig)
+    tap.configure(audioSinkConfig.format)
   }
 
   override fun handleBuffer(

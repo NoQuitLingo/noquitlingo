@@ -9,8 +9,9 @@ const { contentProgressApi } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async () => ({
   contentProgressApi,
+  ...(await import("../../../api/src/requestDeadline")),
 }));
 
 (
@@ -37,11 +38,15 @@ afterAll(() => {
 
 import { setPlatformAdapter } from "../platform/adapter";
 import { useReadingTracker } from "./useReadingTracker";
+import { createReadingProgressBinding } from "../utils/readingProgressBinding";
+import { createCacheScope } from "../clientCache/identity";
+const binding = createReadingProgressBinding(
+  createCacheScope("https://reader.test", "a"),
+  () => true,
+);
 
 const flushPromises = async () => {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
 describe("useReadingTracker progress suppression", () => {
@@ -64,6 +69,7 @@ describe("useReadingTracker progress suppression", () => {
     initialProgressSuppressed?: boolean;
   }) {
     tracker = useReadingTracker({
+      binding,
       articleId: "epub:book:1",
       articleTitle: "Book",
       sentences: ["One.", "Two.", "Three.", "Four.", "Five.", "Six."],
@@ -120,11 +126,14 @@ describe("useReadingTracker progress suppression", () => {
         await flushPromises();
       });
 
-      expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
-        source_type: "epub",
-        source_id: "epub:book:1",
-        anchor: { kind: "sentence", index: 4 },
-      });
+      expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
+        {
+          source_type: "epub",
+          source_id: "epub:book:1",
+          anchor: { kind: "sentence", index: 4 },
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
     } finally {
       act(() => {
         tree?.unmount();
@@ -149,16 +158,22 @@ describe("useReadingTracker progress suppression", () => {
         await flushPromises();
       });
 
-      expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
-        source_type: "epub",
-        source_id: "epub:book:1",
-        anchor: { kind: "sentence", index: 4 },
-      });
-      expect(contentProgressApi.putProgress).not.toHaveBeenCalledWith({
-        source_type: "epub",
-        source_id: "epub:book:1",
-        anchor: { kind: "sentence", index: 0 },
-      });
+      expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
+        {
+          source_type: "epub",
+          source_id: "epub:book:1",
+          anchor: { kind: "sentence", index: 4 },
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(contentProgressApi.putProgress).not.toHaveBeenCalledWith(
+        {
+          source_type: "epub",
+          source_id: "epub:book:1",
+          anchor: { kind: "sentence", index: 0 },
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
     } finally {
       act(() => {
         tree?.unmount();
@@ -186,11 +201,14 @@ describe("useReadingTracker progress suppression", () => {
         await flushPromises();
       });
 
-      expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
-        source_type: "epub",
-        source_id: "epub:book:1",
-        anchor: { kind: "sentence", index: 5 },
-      });
+      expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
+        {
+          source_type: "epub",
+          source_id: "epub:book:1",
+          anchor: { kind: "sentence", index: 5 },
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
     } finally {
       act(() => {
         tree?.unmount();

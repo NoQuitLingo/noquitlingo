@@ -1,11 +1,20 @@
 import { act, render, screen } from "@testing-library/react";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { authService } from "@lumoralingo/api";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { useEffect } from "react";
+import type { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
 
 const mocks = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
   notifyContentProgressChanged: vi.fn(),
   resolvePodcastAudioSource: vi.fn(),
   savePositionLocal: vi.fn(),
@@ -13,7 +22,22 @@ const mocks = vi.hoisted(() => ({
   getLatestPosition: vi.fn(),
   syncPosition: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
-  useOptionalDesktopRuntime: vi.fn<() => any>(() => null),
+  onDesktopPodcastMediaFailure: vi.fn(
+    (
+      _listener: (failure: {
+        mediaUrl: string;
+        errorCode: "insecure_audio_source";
+      }) => void,
+    ) =>
+      () =>
+        undefined,
+  ),
+  useOptionalDesktopRuntime: vi.fn<
+    () => Pick<
+      NonNullable<ReturnType<typeof useOptionalDesktopRuntime>>,
+      "desktopRuntimeMode"
+    > | null
+  >(() => null),
   usePodcastDownloadManager: vi.fn(),
   canUseRealtimeCaptionsForPodcastAudio: vi.fn(() => false),
   getContentPlayerBundle: vi.fn(),
@@ -35,6 +59,34 @@ const mocks = vi.hoisted(() => ({
     podcastProxyPlaybackEnabled: false,
     desktopContentDownloadDir: "",
   },
+}));
+
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+  getWebClientReadQueryClient: () => mocks.queries.client,
+}));
+vi.mock("../api/auth", async (original) => ({
+  ...(await original<typeof import("../api/auth")>()),
+  authFetch: async (path: string, options: RequestInit) =>
+    path === "/api/podcast/transcription-jobs/batch"
+      ? Response.json({
+          jobs: {},
+          transcripts: Object.fromEntries(
+            JSON.parse(String(options.body)).episode_ids.map((id: number) => [
+              id,
+              { revision: "legacy", available: true },
+            ]),
+          ),
+        })
+      : Response.json({
+          ...(await mocks.getContentPlayerBundle(
+            "podcast",
+            new URL(path, "https://backend.test").pathname.split("/").at(-1),
+            undefined,
+            options,
+          )),
+          metadata: { transcript_revision: "legacy" },
+        }),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
@@ -64,6 +116,7 @@ vi.mock("../components/ui", () => ({
 }));
 
 vi.mock("../utils/desktopBridge", () => ({
+  onDesktopPodcastMediaFailure: mocks.onDesktopPodcastMediaFailure,
   isDesktopRuntime: mocks.isDesktopRuntime,
 }));
 
@@ -120,7 +173,7 @@ vi.mock("../utils/pageIcon", () => ({
 }));
 
 vi.mock("./podcast/PodcastSessionTracker", () => ({
-  PodcastSessionTracker: vi.fn().mockImplementation(({ episodeId }) => {
+  PodcastSessionTracker: vi.fn().mockImplementation(function ({ episodeId }) {
     const instance = {
       episodeId,
       start: vi.fn(async () => ({
@@ -142,6 +195,9 @@ import {
   usePodcastPlaybackProgress,
 } from "./PodcastContext";
 import * as podcastApi from "../api/podcast";
+import { AudiobookPlaybackProvider } from "./AudiobookPlaybackContext";
+import { webAudioOwnership } from "../services/WebAudioOwnership";
+import { getPodcastPlaybackAudioGraph } from "./podcast/podcastPlaybackAudioGraph";
 
 type Listener = {
   callback: EventListenerOrEventListenerObject;
@@ -330,6 +386,11 @@ async function startPlaylist() {
 
 describe("PodcastProvider playlist completion", () => {
   beforeEach(() => {
+    mocks.queries?.dispose();
+    mocks.cache?.dispose();
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    mocks.cache.setScope("backend-a/account-a");
+    mocks.queries = createClientReadQueryClient(mocks.cache);
     vi.useFakeTimers();
     vi.clearAllMocks();
     activityProbe.clear();
@@ -374,7 +435,9 @@ describe("PodcastProvider playlist completion", () => {
     audio = new MockAudio();
     vi.stubGlobal(
       "Audio",
-      vi.fn(() => audio),
+      vi.fn(function () {
+        return audio;
+      }),
     );
     latestPodcast = null;
     podcastStateRenderCount = 0;
@@ -382,6 +445,7 @@ describe("PodcastProvider playlist completion", () => {
   });
 
   afterEach(() => {
+    authService.setSessionScope(null);
     activityProbe.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -394,6 +458,209 @@ describe("PodcastProvider playlist completion", () => {
     } else {
       Reflect.deleteProperty(URL, "revokeObjectURL");
     }
+  });
+
+  it("keeps system controls with the active owner across nested providers and Intensive", async () => {
+    const handlers = new Map<
+      MediaSessionAction,
+      MediaSessionActionHandler | null
+    >();
+    const previous = Object.getOwnPropertyDescriptor(navigator, "mediaSession");
+    Object.defineProperty(navigator, "mediaSession", {
+      configurable: true,
+      value: {
+        metadata: null,
+        playbackState: "none",
+        setPositionState: vi.fn(),
+        setActionHandler: (
+          action: MediaSessionAction,
+          handler: MediaSessionActionHandler | null,
+        ) => handlers.set(action, handler),
+      },
+    });
+    vi.stubGlobal(
+      "MediaMetadata",
+      class {
+        constructor(value: object) {
+          Object.assign(this, value);
+        }
+      },
+    );
+    const pause = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => undefined);
+    const load = vi
+      .spyOn(HTMLMediaElement.prototype, "load")
+      .mockImplementation(() => undefined);
+    const view = render(
+      <PodcastProvider>
+        <AudiobookPlaybackProvider>
+          <Harness />
+        </AudiobookPlaybackProvider>
+      </PodcastProvider>,
+    );
+    try {
+      await act(async () => {
+        webAudioOwnership.claim({
+          kind: "audiobook-normal",
+          ownerId: "audiobook-normal",
+          stop: vi.fn(),
+        });
+      });
+      const audiobookPlay = handlers.get("play");
+      expect(audiobookPlay).toBeTypeOf("function");
+      expect(handlers.get("pause")).toBeTypeOf("function");
+      await act(async () => {
+        await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+      });
+      await finishMetadataLoad();
+      expect(handlers.get("play")).toBeTypeOf("function");
+      expect(handlers.get("play")).not.toBe(audiobookPlay);
+      expect(navigator.mediaSession.metadata?.title).toBe(firstEpisode.title);
+      let intensive: ReturnType<typeof webAudioOwnership.claim>;
+      await act(async () => {
+        intensive = webAudioOwnership.claim({
+          kind: "intensive",
+          ownerId: "intensive",
+          stop: vi.fn(),
+        });
+      });
+      expect(handlers.get("play")).toBeNull();
+      expect(navigator.mediaSession.metadata).toBeNull();
+      await act(async () => intensive!.release({ restoreDisplaced: true }));
+      expect(handlers.get("play")).toBeTypeOf("function");
+      expect(navigator.mediaSession.playbackState).toBe("paused");
+    } finally {
+      view.unmount();
+      webAudioOwnership.retireActive();
+      pause.mockRestore();
+      load.mockRestore();
+      if (previous) Object.defineProperty(navigator, "mediaSession", previous);
+      else Reflect.deleteProperty(navigator, "mediaSession");
+    }
+  });
+
+  it("plays owned offline audio without a provider URL in the display metadata", async () => {
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "blob:owned-offline-audio",
+      ownedObjectUrl: "blob:owned-offline-audio",
+      source: "cache",
+    });
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+    await act(async () => {
+      await latestPodcast?.playEpisode(
+        { ...firstEpisode, audio_url: "" },
+        feed,
+        0,
+      );
+    });
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledWith(
+      1,
+      "",
+      expect.any(Object),
+    );
+    expect(audio.src).toBe("blob:owned-offline-audio");
+    await finishMetadataLoad();
+    expect(audio.play).toHaveBeenCalled();
+  });
+
+  it("discards a late audio resolution after the runtime changes A to B to A", async () => {
+    authService.setSessionScope("podcast-a");
+    let resolveAudio!: (value: unknown) => void;
+    mocks.resolvePodcastAudioSource.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAudio = resolve;
+        }),
+    );
+    const revoke = vi.fn();
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: revoke,
+    });
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+    let pending: Promise<void> | undefined;
+    await act(async () => {
+      pending = latestPodcast?.playEpisode(firstEpisode, feed, 0);
+      await flushPromises();
+    });
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledOnce();
+    authService.setSessionScope("podcast-b");
+    authService.setSessionScope("podcast-a");
+    await act(async () => {
+      resolveAudio({
+        audioUrl: "blob:obsolete-audio",
+        ownedObjectUrl: "blob:obsolete-audio",
+        source: "cache",
+      });
+      await pending;
+    });
+    expect(audio.src).toBe("");
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledWith("blob:obsolete-audio");
+    expect(
+      mocks.trackerInstances.every(
+        (tracker) => tracker.start.mock.calls.length === 0,
+      ),
+    ).toBe(true);
+  });
+
+  it("retires captured audio before switching to direct non-CORS playback", async () => {
+    vi.stubGlobal(
+      "Audio",
+      vi.fn(function () {
+        audio = new MockAudio();
+        return audio;
+      }),
+    );
+    mocks.resolvePodcastAudioSource
+      .mockResolvedValueOnce({
+        audioUrl: "blob:downloaded-episode",
+        source: "cache",
+      })
+      .mockResolvedValueOnce({
+        audioUrl: secondEpisode.audio_url,
+        source: "remote",
+      });
+    await startPlaylist();
+    const capturedAudio = audio;
+    const source = { connect: vi.fn(), disconnect: vi.fn() };
+    const close = vi.fn(async () => undefined);
+    class Context {
+      destination = {};
+      createMediaElementSource = () => source;
+      close = close;
+    }
+    getPodcastPlaybackAudioGraph(
+      capturedAudio as unknown as HTMLAudioElement,
+      Context as unknown as typeof AudioContext,
+    );
+    await act(async () => {
+      await latestPodcast?.playEpisode(secondEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+    expect(audio).not.toBe(capturedAudio);
+    expect(capturedAudio.src).toBe("");
+    expect(source.disconnect).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(audio.crossOriginWhenSrcSet).toBeNull();
+    expect(audio.src).toBe(secondEpisode.audio_url);
+    expect(audio.paused).toBe(false);
+    // Events already queued by the retired element cannot complete the new item.
+    await act(async () => {
+      capturedAudio.dispatch("ended");
+      await flushPromises();
+    });
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("2");
+    expect(latestPodcast?.finishedEpisodes.has(2)).toBe(false);
   });
 
   it("loads a newly completed transcript when downloaded episode metadata is stale", async () => {
@@ -820,7 +1087,10 @@ describe("PodcastProvider playlist completion", () => {
       firstEpisode.audio_url,
       { proxyPlaybackEnabled: false },
     );
-    expect(mocks.trackerInstances).toHaveLength(0);
+    // The scoped activity owner now records Local-Only listening too;
+    // resume delivery and remote-next lookup remain explicitly disabled.
+    expect(mocks.trackerInstances).toHaveLength(1);
+    expect(mocks.trackerInstances[0].start).toHaveBeenCalledOnce();
 
     await act(async () => {
       audio.currentTime = 60;
@@ -852,11 +1122,11 @@ describe("PodcastProvider playlist completion", () => {
     );
   });
 
-  it("continues the playlist after near-end fallback when ended is missed", async () => {
+  it("continues the playlist at the five-second completion boundary when ended is missed", async () => {
     await startPlaylist();
 
     await act(async () => {
-      audio.currentTime = 59.7;
+      audio.currentTime = 55;
       audio.dispatch("timeupdate");
       await flushPromises();
     });
@@ -870,6 +1140,35 @@ describe("PodcastProvider playlist completion", () => {
       status: "finished",
       origin: "web",
     });
+  });
+
+  it("does not complete before the five-second boundary", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.currentTime = 54.99;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
+    expect(screen.getByTestId("finished-episodes")).toBeEmptyDOMElement();
+    expect(mocks.trackerInstances[0]?.end).not.toHaveBeenCalledWith(true);
+  });
+
+  it("does not complete paused playback at the five-second boundary", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.pause();
+      audio.currentTime = 55;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
+    expect(screen.getByTestId("finished-episodes")).toBeEmptyDOMElement();
+    expect(mocks.trackerInstances[0]?.end).not.toHaveBeenCalledWith(true);
   });
 
   it("pauses current playback before resolving direct playback audio", async () => {
@@ -1139,7 +1438,7 @@ describe("PodcastProvider playlist completion", () => {
     await finishMetadataLoad();
 
     await act(async () => {
-      audio.currentTime = 59.7;
+      audio.currentTime = 55;
       audio.dispatch("timeupdate");
       await flushPromises();
     });
@@ -1248,6 +1547,35 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:episode-two");
     expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves a desktop policy failure through native errors and rejects stale media events", async () => {
+    const mediaUrl = "lumoralingo-podcast://audio/current";
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: mediaUrl,
+      source: "desktop-remote",
+      release: vi.fn(),
+    });
+    await startPlaylist();
+    const onFailure = mocks.onDesktopPodcastMediaFailure.mock.calls.at(-1)![0];
+    act(() =>
+      onFailure({
+        mediaUrl: "lumoralingo-podcast://audio/retired",
+        errorCode: "insecure_audio_source",
+      }),
+    );
+    expect(latestPodcast?.playbackPhase).toBe("playing");
+    await act(async () => {
+      onFailure({ mediaUrl, errorCode: "insecure_audio_source" });
+      audio.error = { code: 2, message: "network failure" };
+      audio.dispatch("error");
+      audio.dispatch("pause");
+      latestPodcast?.togglePlayPause();
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(latestPodcast?.playbackFailureCode).toBe("insecure_audio_source");
+    expect(latestPodcast?.playbackPhase).toBe("failed");
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(1);
   });
 
   it("automatically reloads once after a network media error", async () => {

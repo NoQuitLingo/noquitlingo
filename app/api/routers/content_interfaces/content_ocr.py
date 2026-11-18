@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +28,17 @@ router = APIRouter()
 content_ocr_service = ContentOcrService()
 content_ocr_job_service = ContentOcrJobService(ocr_service=content_ocr_service)
 
+
+def get_content_ocr_service(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "ocr", None) or content_ocr_service
+
+
+def get_content_ocr_jobs(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "ocr_jobs", None) or content_ocr_job_service
+
+
 _OCR_ERROR_CONTRACTS = {
     "content_ocr_overloaded": (
         "content.ocr.overloaded",
@@ -42,6 +55,10 @@ _OCR_ERROR_CONTRACTS = {
     "pdf_revision_changed": (
         "pdf.revision.changed",
         "The PDF changed and must be reloaded.",
+    ),
+    "comic_revision_changed": (
+        "comic.revision.changed",
+        "The comic changed and must be reloaded.",
     ),
 }
 _OCR_STATUS_CONTRACTS = {
@@ -108,17 +125,74 @@ async def get_content_ocr(
     target_kind: str,
     target_id: str,
     document_revision: str | None = None,
+    retained_result: bool = False,
+    request: Request = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrService, Depends(get_content_ocr_service)] = None,
 ):
     try:
         target = ContentOcrTarget(kind=target_kind, id=target_id)
-        return await content_ocr_service.get_status(
+        result = await (service or content_ocr_service).get_status(
             source_id=source_id,
             target=target,
             user_id=user_id,
             db=db,
             expected_document_revision=document_revision,
+        )
+        if (
+            not retained_result
+            or result.status not in {"ready", "no_text"}
+            or result.result is None
+        ):
+            return result
+        from app.services.content.core.retained_json import (
+            retained_json_key,
+            retained_json_response,
+        )
+
+        payload = result.model_dump(
+            mode="json",
+            include={
+                "status": True,
+                "source_id": True,
+                "target": True,
+                "result": {
+                    "source_type": True,
+                    "source_id": True,
+                    "document_revision": True,
+                    "target": True,
+                    "status": True,
+                    "image_width": True,
+                    "image_height": True,
+                    "schema_version": True,
+                    "engine_signature": True,
+                    "normalization_signature": True,
+                    "generated_at": True,
+                    "coordinate_space": True,
+                    "coordinate_origin": True,
+                    "coordinate_unit": True,
+                    "geometry_backprojected": True,
+                    "regions": {
+                        "__all__": {
+                            "id",
+                            "text",
+                            "reading_order",
+                            "bbox",
+                            "confidence",
+                            "recognition_confidence",
+                            "geometry_quality",
+                            "geometry_source",
+                        }
+                    },
+                },
+            },
+        )
+        return await retained_json_response(
+            payload,
+            key=retained_json_key("page-ocr", f"{source_id}:{target_id}"),
+            revision=result.result.document_revision,
+            if_none_match=request.headers.get("if-none-match") if request else None,
         )
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail="Invalid OCR target") from exc
@@ -131,9 +205,10 @@ async def scan_content_ocr(
     request: ContentOcrScanRequest,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrService, Depends(get_content_ocr_service)] = None,
 ):
     try:
-        response = await content_ocr_service.scan(
+        response = await (service or content_ocr_service).scan(
             source_id=request.source_id,
             target=request.target,
             trigger=request.trigger,
@@ -170,11 +245,12 @@ async def start_content_ocr_job(
     request: ContentOcrJobCreateRequest,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrJobService, Depends(get_content_ocr_jobs)] = None,
 ):
     try:
         if request.scope != "item":
             raise HTTPException(status_code=400, detail="Unsupported OCR job scope")
-        response = await content_ocr_job_service.start_item_job(
+        response = await (service or content_ocr_job_service).start_item_job(
             db,
             user_id=user_id,
             source_id=request.source_id,
@@ -210,11 +286,12 @@ async def get_content_ocr_job(
     scope: str = "item",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrJobService, Depends(get_content_ocr_jobs)] = None,
 ):
     try:
         if scope != "item":
             raise HTTPException(status_code=400, detail="Unsupported OCR job scope")
-        return await content_ocr_job_service.get_latest_item_job(
+        return await (service or content_ocr_job_service).get_latest_item_job(
             db,
             user_id=user_id,
             source_id=source_id,

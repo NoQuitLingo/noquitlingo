@@ -11,6 +11,11 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
+from app.services.content.podcast.episode_reads import (
+    PodcastEpisodeSummary,
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.content.podcast.podcast_progress_service import (
     calculate_progress_percent,
 )
@@ -21,7 +26,19 @@ from app.services.content.podcast.podcast_artwork_prewarm_service import (
 logger = logging.getLogger(__name__)
 
 
-def _build_episode_artwork_dict(
+def build_feed_artwork_dict(
+    feed_id: int, image_url: str | None
+) -> dict[str, str | None] | None:
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
+        "image_url": image_url,
+        "version": None,
+    }
+
+
+def build_episode_artwork_dict(
     episode_id: int,
     image_url: str | None,
 ) -> dict[str, str | None] | None:
@@ -35,7 +52,7 @@ def _build_episode_artwork_dict(
 
 
 def build_episode_progress_fields(
-    episode: PodcastEpisode,
+    episode: PodcastEpisodeSummary,
     progress: Optional[PodcastEpisodeProgress],
 ) -> Dict[str, Any]:
     position = float(progress.position_seconds or 0.0) if progress else 0.0
@@ -134,7 +151,8 @@ class PodcastFeedService:
         total_episodes = count_result.scalar_one()
 
         ep_stmt = (
-            select(PodcastEpisode, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .outerjoin(
                 PodcastEpisodeProgress,
                 user_progress_join,
@@ -145,10 +163,12 @@ class PodcastFeedService:
             .offset(offset)
         )
         ep_result = await db.execute(ep_stmt)
-        rows = ep_result.all()
+        rows = ep_result.mappings()
 
         episodes = []
-        for episode, progress in rows:
+        for row in rows:
+            episode = episode_summary_from_row(row)
+            progress = row["PodcastEpisodeProgress"]
             progress_fields = build_episode_progress_fields(episode, progress)
             episodes.append(
                 {
@@ -161,7 +181,7 @@ class PodcastFeedService:
                     "duration_seconds": episode.duration_seconds,
                     "chapters": episode.chapters,
                     "image_url": episode.image_url,
-                    "artwork": _build_episode_artwork_dict(
+                    "artwork": build_episode_artwork_dict(
                         episode.id,
                         episode.image_url,
                     ),
@@ -266,8 +286,10 @@ class PodcastFeedService:
             RefreshBudget,
         )
 
+        from app.services.core.deployment_runtime import producer_sleep
+
         _ = session_factory
-        sleep_fn = sleep or asyncio.sleep
+        sleep_fn = sleep or producer_sleep
         delay = max(int(initial_delay), 0)
         if delay:
             await sleep_fn(delay)

@@ -50,6 +50,7 @@ _URL_CREDENTIAL_PATTERN = re.compile(r"(://)[^\s/@:]+:[^\s/@]+@")
 _LOG_RECORD_FACTORY_MARKER = "_lumoralingo_request_context_factory"
 _HANDLER_MARKER = "_lumoralingo_structured_handler"
 _RECENT_ERROR_HANDLER_MARKER = "_lumoralingo_recent_error_handler"
+_PRIVATE_HTTP_LOGGERS = ("httpx", "httpcore", "openai")
 _MAX_FIELD_DEPTH = 5
 _MAX_FIELD_ITEMS = 50
 _MAX_FIELD_TEXT = 1_000
@@ -89,6 +90,8 @@ class ApplicationError(HTTPException):
         status_code: int,
         safe_message: str,
         retryable: bool = False,
+        expected: bool = False,
+        infrastructure_failure: bool = False,
         diagnostic_fields: Mapping[str, Any] | None = None,
         safe_params: Mapping[str, Any] | None = None,
         headers: Mapping[str, str] | None = None,
@@ -98,6 +101,9 @@ class ApplicationError(HTTPException):
         self.status_code = int(status_code)
         self.safe_message = str(safe_message)
         self.retryable = bool(retryable)
+        self.expected = bool(expected)
+        # Internal operational classification; never part of the HTTP payload.
+        self.infrastructure_failure = bool(infrastructure_failure)
         self.diagnostic_fields = dict(diagnostic_fields or {})
         self.safe_params = dict(safe_params or {})
         self.headers = {str(key): str(value) for key, value in (headers or {}).items()}
@@ -287,6 +293,18 @@ def _install_log_record_factory() -> None:
 
     def request_context_factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
         record = current_factory(*args, **kwargs)
+        # SDK environment setup can re-enable diagnostics after configuration,
+        # even on SDK-owned handlers. Never let their URLs/bodies bypass the
+        # application's content-log policy through that separate sink.
+        if record.levelno < logging.WARNING and any(
+            record.name == name or record.name.startswith(f"{name}.")
+            for name in _PRIVATE_HTTP_LOGGERS
+        ):
+            record.msg = "transport.diagnostic.suppressed"
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+            record.stack_info = None
         context = get_request_context()
         record.request_id = context.request_id if context is not None else None
         record.request_method = context.method if context is not None else None
@@ -470,7 +488,7 @@ def configure_backend_logging(*, log_format: str, log_level: str) -> None:
     normalized_level = str(log_level or "INFO").strip().upper()
     level = getattr(logging, normalized_level, logging.INFO)
     root_logger.setLevel(level)
-    for logger_name in ("httpx", "httpcore"):
+    for logger_name in _PRIVATE_HTTP_LOGGERS:
         logging.getLogger(logger_name).setLevel(logging.WARNING)
 
     existing = next(
@@ -570,6 +588,13 @@ def report_exception(
             "diagnostic_fields": diagnostic_fields,
         },
     )
+    if level >= logging.ERROR:
+        from app.services.core.backend_sentry import capture_backend_exception
+
+        context = get_request_context()
+        # Deliberately omit the log message, event fields and diagnostics: those
+        # may contain content and are governed by a different local-log policy.
+        capture_backend_exception(exc, scope=context.scope if context else None)
 
 
 _install_log_record_factory()

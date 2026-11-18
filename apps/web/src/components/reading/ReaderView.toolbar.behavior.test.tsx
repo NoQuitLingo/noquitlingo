@@ -62,6 +62,7 @@ const renderReader = ({
         markerModeEnabled={false}
         setMarkerModeEnabled={() => undefined}
         onBackToLibrary={() => undefined}
+        onBookComplete={() => undefined}
         onImageClick={() => undefined}
         reviewWorkspaceHeader={reviewWorkspaceHeader}
       />

@@ -184,7 +184,9 @@ async def test_load_active_epub_items_includes_books_without_units(
         "artifact_key": None,
         "error": "zero index entries",
         "parse_quality_status": None,
-        "parse_report": {},
+        "parse_warning_count": None,
+        "parse_report_id": None,
+        "parse_report_resource": None,
     }
     assert items[0]["persisted_candidate"] == {
         "status": "failed",

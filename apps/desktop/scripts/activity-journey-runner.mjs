@@ -7,7 +7,7 @@ import { runDesktopActivityJourney } from "./activity-journey-runner-lib.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const requestedScenario =
-  process.argv[2] || "activity-journeys/home-review-sentence.mjs";
+  process.argv[2] || "activity-journeys/home-review-hub.mjs";
 const scenarioPathCandidates = [
   resolve(process.cwd(), requestedScenario),
   resolve(scriptDir, requestedScenario),

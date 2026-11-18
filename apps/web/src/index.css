@@ -113,11 +113,13 @@
     will-change: transform;
   }
 
-  [data-player-title-scroll]:hover .podcast-title-marquee {
-    animation-play-state: paused;
+  @media (hover: hover) and (pointer: fine) {
+    [data-player-title-scroll]:hover .podcast-title-marquee {
+      animation-play-state: paused;
+    }
   }
 
-  [data-player-title-scroll]:focus .podcast-title-marquee {
+  [data-player-title-scroll]:focus-visible .podcast-title-marquee {
     animation: none;
     transform: translateX(0);
   }
@@ -252,17 +254,13 @@
 
   /* Reading Mode */
   .reading-word {
-    transition:
-      background-color 0.15s ease-out,
-      color 0.15s ease-out;
-    will-change: background-color, color;
+    transition: color 0.15s ease-out;
+    will-change: color;
     cursor: pointer;
   }
 
   .reading-word:hover:not(.study-highlight) {
     color: rgb(var(--color-action-primary-bg-rgb));
-    background-color: rgb(var(--color-action-primary-bg-rgb) / 0.15);
-    border-radius: 2px;
   }
 
   .lumora-pdf-text-layer {
@@ -284,6 +282,7 @@
     cursor: text;
     transform-origin: 0 0;
     user-select: text;
+    pointer-events: auto;
   }
 
   .lumora-pdf-text-layer span[role="img"] {
@@ -311,17 +310,8 @@
     border-bottom: 1.5px solid var(--color-learning-wordHighlight-border);
   }
 
-  .study-highlight-warm:hover {
-    background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 30%);
-    border-bottom-color: var(--color-learning-wordHighlight-border);
-  }
-
   .review-study-highlights .study-highlight-emphasized {
     background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 28%);
-  }
-
-  .review-study-highlights .study-highlight-emphasized:hover {
-    background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 42%);
   }
 
   /* Gradient Text */

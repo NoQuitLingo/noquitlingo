@@ -10,6 +10,7 @@
     "dev": "turbo dev",
     "test": "node scripts/run-turbo-tests.mjs",
     "test:web-e2e": "pnpm --filter @lumoralingo/web test:e2e",
+    "test:mobile:learning-mutation-e2e": "uv run python scripts/run_mobile_learning_mutation_e2e.py",
     "test:ci:full": "node scripts/run-test-ci.mjs --full",
     "dev:desktop": "pnpm --filter @lumoralingo/desktop dev:full",
     "desktop": "pnpm --filter @lumoralingo/desktop dev",
@@ -21,10 +22,12 @@
     "storybook:mobile": "pnpm --filter @lumoralingo/mobile storybook",
     "storybook:mobile:preflight": "pnpm --filter @lumoralingo/mobile storybook:preflight",
     "storybook:mobile:capture": "pnpm --filter @lumoralingo/mobile storybook:capture",
+    "storybook:mobile:capture:catalog": "pnpm --filter @lumoralingo/mobile storybook:capture:catalog",
     "test:storybook": "pnpm --filter @lumoralingo/web build-storybook && pnpm --filter @lumoralingo/mobile storybook:check-generated",
     "test:ci": "node scripts/run-test-ci.mjs",
     "test:desktop:smoke": "pnpm --filter @lumoralingo/desktop test:smoke",
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
+    "test:desktop:library-live": "pnpm --filter @lumoralingo/desktop test:e2e:library-live",
     "test:desktop:podcast-intensive": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive",
     "test:desktop:podcast-intensive:full": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive:full",
     "test:desktop:podcast-clip": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-clip",
@@ -44,6 +47,10 @@
     "check:api-types": "node scripts/generate-api-types.mjs --check",
     "context:coverage": "node scripts/generate-context-coverage-report.mjs",
     "context:coverage:check": "node scripts/generate-context-coverage-report.mjs --check",
+    "local-data:boundaries": "node scripts/local-data-boundaries.mjs",
+    "local-data:coverage": "node scripts/local-data-boundaries.mjs --coverage",
+    "local-data:coverage:check": "node scripts/local-data-boundaries.mjs --coverage --check",
+    "local-data:check": "pnpm local-data:boundaries && pnpm local-data:coverage:check && node --test scripts/__tests__/local-data-boundaries.test.mjs",
     "format:staged": "node scripts/format-staged.mjs --write",
     "format:staged:check": "node scripts/format-staged.mjs --check",
     "hooks:install": "node scripts/install-git-hooks.mjs"
@@ -51,11 +58,11 @@
   "devDependencies": {
     "cross-env": "^10.1.0",
     "openapi-typescript": "^7.13.0",
-    "prettier": "^3.9.6",
+    "prettier": "^3.9.10",
     "turbo": "2.10.9"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.13.0 || >=24"
   },
   "dependencies": {
     "react": "19.2.3",

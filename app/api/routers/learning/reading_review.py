@@ -83,10 +83,6 @@ async def get_reading_review_queue(
     )
 
 
-@router.post(
-    "/items/{item_id}/sessions",
-    response_model=StartReadingReviewSessionResponse,
-)
 async def start_reading_review_session(
     item_id: int,
     user_id: str = Depends(get_current_user_id),
@@ -138,7 +134,11 @@ async def start_reading_review_session(
     except reading_review_service.ReadingReviewItemNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (ScheduleInactiveError, ScheduleNotDueError) as exc:
+    except (
+        ScheduleInactiveError,
+        ScheduleNotDueError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception:
@@ -147,10 +147,6 @@ async def start_reading_review_session(
     return response
 
 
-@router.post(
-    "/sessions/{session_id}/signals",
-    response_model=ReadingReviewSignalResponse,
-)
 async def record_reading_review_signal(
     session_id: int,
     req: ReadingReviewSignalRequest,
@@ -186,7 +182,10 @@ async def record_reading_review_signal(
     except reading_review_service.ReadingReviewSessionNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except reading_review_service.ReadingReviewSessionCompletedError as exc:
+    except (
+        reading_review_service.ReadingReviewSessionCompletedError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -198,10 +197,6 @@ async def record_reading_review_signal(
     return response
 
 
-@router.put(
-    "/sessions/{session_id}/progress",
-    response_model=ReadingReviewProgressResponse,
-)
 async def update_reading_review_progress(
     session_id: int,
     req: ReadingReviewProgressRequest,
@@ -214,6 +209,7 @@ async def update_reading_review_progress(
             user_id=user_id,
             session_id=session_id,
             sentence_index=req.progress.sentence_index,
+            expected_unit_source_id=req.unit_source_id,
             commit=False,
         )
         assert session.progress_updated_at is not None
@@ -235,7 +231,10 @@ async def update_reading_review_progress(
     except reading_review_service.ReadingReviewSessionNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except reading_review_service.ReadingReviewSessionCompletedError as exc:
+    except (
+        reading_review_service.ReadingReviewSessionCompletedError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception:
@@ -244,10 +243,6 @@ async def update_reading_review_progress(
     return response
 
 
-@router.post(
-    "/sessions/{session_id}/complete",
-    response_model=CompleteReadingReviewSessionResponse,
-)
 async def complete_reading_review_session(
     session_id: int,
     user_id: str = Depends(get_current_user_id),
@@ -273,7 +268,11 @@ async def complete_reading_review_session(
     except reading_review_service.ReadingReviewSessionNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (ScheduleInactiveError, ScheduleNotDueError) as exc:
+    except (
+        ScheduleInactiveError,
+        ScheduleNotDueError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception:

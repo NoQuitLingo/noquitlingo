@@ -19,22 +19,51 @@ Directory structure (supports two patterns):
 
 import re
 import json
+import math
 import struct
 import logging
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import List, Optional, Any, Tuple, Dict
 from fastapi.concurrency import run_in_threadpool
 
 from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
-    BlockType,
     SourceType,
 )
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
+from app.services.content.audiobook.audiobook_identity import (
+    build_local_audiobook_track_id,
+)
+from app.services.content.audiobook.audiobook_subtitles import (
+    AudiobookTranscriptionTarget,
+    SUBTITLE_EXTENSIONS,
+    prepare_transcription_target,
+    subtitle_revision,
+)
+from app.services.content.audiobook.subtitle_codec import (
+    parse_subtitle_text,
+    time_to_seconds,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def build_audiobook_capabilities() -> dict[str, bool]:
+    return {
+        "has_catalog": True,
+        "has_units": True,
+        "has_text": False,
+        "has_segments": True,
+        "has_audio": True,
+        "has_images": False,
+        "has_timeline": True,
+        "has_region_alignment": False,
+        "supports_tts_fallback": False,
+        "supports_highlight": True,
+        "supports_sentence_study": True,
+    }
 
 
 class AudiobookProvider(BaseContentProvider):
@@ -46,8 +75,17 @@ class AudiobookProvider(BaseContentProvider):
 
     AUDIOBOOK_DIR = Path("resources/audiobooks")
     SUPPORTED_AUDIO = {".mp3", ".m4a", ".wav", ".ogg", ".m4b"}
-    SUPPORTED_SUBTITLE = {".srt", ".vtt", ".lrc"}
+    # Generated SRT must take precedence over an older VTT/LRC deterministically.
+    SUPPORTED_SUBTITLE = SUBTITLE_EXTENSIONS
     SUPPORTED_COVER = {".jpg", ".jpeg", ".png", ".webp"}
+    MANAGED_PREFIX = "managed-"
+    MANAGED_ID_RE = re.compile(
+        r"^managed-(?P<asset>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+        r"[0-9a-f]{4}-[0-9a-f]{12})$"
+    )
+    # Includes bounded per-component publication evidence for up to 4096 tracks.
+    MAX_MANAGED_MANIFEST_BYTES = 8 * 1024 * 1024
+    MAX_MANAGED_TRACKS = 4096
 
     @property
     def source_type(self) -> SourceType:
@@ -55,21 +93,167 @@ class AudiobookProvider(BaseContentProvider):
 
     def __init__(self):
         self.AUDIOBOOK_DIR = content_paths.local_audiobooks
+        self.MANAGED_DIR = content_paths.managed_audiobook_uploads
 
     def get_capabilities(self) -> dict[str, bool]:
-        return {
-            "has_catalog": True,
-            "has_units": True,
-            "has_text": False,
-            "has_segments": True,
-            "has_audio": True,
-            "has_images": False,
-            "has_timeline": True,
-            "has_region_alignment": False,
-            "supports_tts_fallback": False,
-            "supports_highlight": True,
-            "supports_sentence_study": True,
-        }
+        return build_audiobook_capabilities()
+
+    def is_managed_book_id(self, book_id: str) -> bool:
+        return bool(self.MANAGED_ID_RE.fullmatch(str(book_id or "")))
+
+    def _managed_root(self) -> Path:
+        return (self.AUDIOBOOK_DIR / "managed-uploads").resolve()
+
+    @staticmethod
+    def _safe_book_id(book_id: str) -> str:
+        value = str(book_id or "")
+        if (
+            not value
+            or value in {".", ".."}
+            or any(char in value for char in "/\\\x00")
+        ):
+            raise FileNotFoundError("Audiobook not found")
+        return value
+
+    def _operator_book_path(self, book_id: str) -> Path:
+        safe_id = self._safe_book_id(book_id)
+        if self.is_managed_book_id(safe_id) or safe_id == "managed-uploads":
+            raise FileNotFoundError("Audiobook not found")
+        root = self.AUDIOBOOK_DIR.resolve()
+        book = (root / safe_id).resolve()
+        if not book.is_dir() or not book.is_relative_to(root):
+            raise FileNotFoundError("Audiobook not found")
+        return book
+
+    @staticmethod
+    def _resolve_managed_relative(
+        book_path: Path,
+        value: object,
+        *,
+        required_prefix: str,
+        extensions: set[str],
+    ) -> Path:
+        if not isinstance(value, str) or not value:
+            raise ValueError("invalid managed audiobook path")
+        relative = PurePosixPath(value)
+        if (
+            relative.is_absolute()
+            or any(part in {"", ".", ".."} for part in relative.parts)
+            or not relative.parts
+            or relative.parts[0] != required_prefix
+            or relative.suffix.lower() not in extensions
+        ):
+            raise ValueError("invalid managed audiobook path")
+        candidate = (book_path / Path(*relative.parts)).resolve()
+        if not candidate.is_file() or not candidate.is_relative_to(book_path):
+            raise ValueError("missing managed audiobook file")
+        return candidate
+
+    def _load_managed_book(
+        self, book_id: str
+    ) -> tuple[Path, Dict[str, Any], List[Dict[str, Any]]]:
+        match = self.MANAGED_ID_RE.fullmatch(str(book_id or ""))
+        if match is None:
+            raise FileNotFoundError("Audiobook not found")
+        asset_id = match.group("asset")
+        managed_root = self._managed_root()
+        book_path = (managed_root / asset_id[:2] / asset_id).resolve()
+        if not book_path.is_dir() or not book_path.is_relative_to(managed_root):
+            raise FileNotFoundError("Audiobook not found")
+        manifest_path = book_path / "manifest.json"
+        try:
+            if manifest_path.stat().st_size > self.MAX_MANAGED_MANIFEST_BYTES:
+                raise ValueError("managed audiobook manifest is too large")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise FileNotFoundError("Audiobook not found") from exc
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("version") != 1
+            or manifest.get("kind") != "managed_audiobook"
+            or manifest.get("asset_id") != asset_id
+            or manifest.get("book_id") != book_id
+            or not isinstance(manifest.get("fingerprint"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", manifest["fingerprint"])
+        ):
+            raise FileNotFoundError("Audiobook not found")
+        raw_tracks = manifest.get("tracks")
+        if (
+            not isinstance(raw_tracks, list)
+            or not raw_tracks
+            or len(raw_tracks) > self.MAX_MANAGED_TRACKS
+        ):
+            raise FileNotFoundError("Audiobook not found")
+
+        tracks: List[Dict[str, Any]] = []
+        for expected_index, raw_track in enumerate(raw_tracks):
+            if (
+                not isinstance(raw_track, dict)
+                or raw_track.get("index") != expected_index
+            ):
+                raise FileNotFoundError("Audiobook not found")
+            try:
+                audio_path = self._resolve_managed_relative(
+                    book_path,
+                    raw_track.get("media_path"),
+                    required_prefix="media",
+                    extensions={".mp3", ".m4a", ".m4b", ".wav"},
+                )
+                title = str(raw_track.get("title") or f"Track {expected_index + 1}")
+                if not title.strip() or len(title) > 200:
+                    raise ValueError("invalid managed audiobook title")
+                start_time = float(raw_track.get("start_time") or 0)
+                end_raw = raw_track.get("end_time")
+                end_time = float(end_raw) if end_raw is not None else None
+                if (
+                    not math.isfinite(start_time)
+                    or start_time < 0
+                    or (
+                        end_time is not None
+                        and (not math.isfinite(end_time) or end_time <= start_time)
+                    )
+                ):
+                    raise ValueError("invalid managed audiobook timing")
+                source_subtitle = None
+                if raw_track.get("subtitle_path") is not None:
+                    source_subtitle = self._resolve_managed_relative(
+                        book_path,
+                        raw_track.get("subtitle_path"),
+                        required_prefix="source-subtitles",
+                        extensions=set(self.SUPPORTED_SUBTITLE),
+                    )
+                derived = (
+                    book_path / "derived" / "transcripts" / f"{audio_path.stem}.srt"
+                )
+                if derived.exists():
+                    derived = derived.resolve()
+                    if not derived.is_file() or not derived.is_relative_to(book_path):
+                        raise ValueError("invalid managed transcript path")
+                    subtitle_path = derived
+                else:
+                    subtitle_path = source_subtitle
+            except (OSError, TypeError, ValueError) as exc:
+                raise FileNotFoundError("Audiobook not found") from exc
+            tracks.append(
+                {
+                    "audio_path": audio_path,
+                    "subtitle_path": subtitle_path,
+                    "source_subtitle_path": source_subtitle,
+                    "derived_subtitle_path": derived,
+                    "title": title.strip(),
+                    "index": expected_index,
+                    "start_time": start_time,
+                    "end_time": end_time,
+                    "is_chapter": start_time > 0 or end_time is not None,
+                    "managed": True,
+                }
+            )
+        return book_path, manifest, tracks
+
+    def _tracks_for_book(self, book_id: str) -> List[Dict[str, Any]]:
+        if self.is_managed_book_id(book_id):
+            return self._load_managed_book(book_id)[2]
+        return self._find_all_tracks(self._operator_book_path(book_id))
 
     def _extract_chapters(self, file_path: Path) -> List[Dict[str, Any]]:
         """Extract chapters from M4B/M4A files using manual atom parsing."""
@@ -211,63 +395,15 @@ class AudiobookProvider(BaseContentProvider):
 
     def _parse_srt(self, srt_path: Path) -> List[ContentBlock]:
         """Parse SRT subtitle file."""
-        blocks = []
-        content = srt_path.read_text(encoding="utf-8")
-
-        # SRT format:
-        # 1
-        # 00:00:01,000 --> 00:00:04,000
-        # Text content
-
-        pattern = r"(\d+)\n(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{2},\d{3})\n(.*?)(?=\n\n|\Z)"
-        matches = re.findall(pattern, content, re.DOTALL)
-
-        for idx, start, end, text in matches:
-            start_sec = self._time_to_seconds(start)
-            end_sec = self._time_to_seconds(end)
-            text = text.strip().replace("\n", " ")
-
-            blocks.append(
-                ContentBlock(
-                    type=BlockType.AUDIO_SEGMENT,
-                    text=text,
-                    sentences=[text],
-                    start_time=start_sec,
-                    end_time=end_sec,
-                )
-            )
-
-        return blocks
+        return parse_subtitle_text(
+            srt_path.read_text(encoding="utf-8"), extension=".srt"
+        )
 
     def _parse_vtt(self, vtt_path: Path) -> List[ContentBlock]:
         """Parse VTT subtitle file."""
-        blocks = []
-        content = vtt_path.read_text(encoding="utf-8")
-
-        # Skip WEBVTT header
-        if content.startswith("WEBVTT"):
-            content = content.split("\n\n", 1)[1] if "\n\n" in content else ""
-
-        # VTT format similar to SRT, but time uses . instead of ,
-        pattern = r"(\d{2}:\d{2}:\d{2}\.\d{3}) --> (\d{2}:\d{2}:\d{2}\.\d{3})\n(.*?)(?=\n\n|\Z)"
-        matches = re.findall(pattern, content, re.DOTALL)
-
-        for start, end, text in matches:
-            start_sec = self._time_to_seconds(start.replace(".", ","))
-            end_sec = self._time_to_seconds(end.replace(".", ","))
-            text = text.strip().replace("\n", " ")
-
-            blocks.append(
-                ContentBlock(
-                    type=BlockType.AUDIO_SEGMENT,
-                    text=text,
-                    sentences=[text],
-                    start_time=start_sec,
-                    end_time=end_sec,
-                )
-            )
-
-        return blocks
+        return parse_subtitle_text(
+            vtt_path.read_text(encoding="utf-8"), extension=".vtt"
+        )
 
     def _parse_lrc(self, lrc_path: Path) -> List[ContentBlock]:
         """Parse LRC lyrics file.
@@ -277,65 +413,9 @@ class AudiobookProvider(BaseContentProvider):
         - [mm:ss] - without centiseconds
         - [mm:ss:xx] - alternative format with colon
         """
-        blocks = []
-        content = lrc_path.read_text(encoding="utf-8")
-
-        # Remove UTF-8 BOM if present
-        if content.startswith("\ufeff"):
-            content = content[1:]
-
-        # Parse timestamps - support multiple formats
-        # Format 1: [mm:ss.xx] or [mm:ss:xx] with centiseconds
-        # Format 2: [mm:ss] without centiseconds
-        timestamps = []
-
-        for line in content.split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-
-            # Try to match timestamp at start of line
-            # Pattern: [mm:ss] or [mm:ss.xx] or [mm:ss:xx]
-            match = re.match(r"\[(\d{1,2}):(\d{2})(?:[.:])(\d{2})?\](.*)", line)
-            if not match:
-                # Fallback: [mm:ss] without centiseconds
-                match = re.match(r"\[(\d{1,2}):(\d{2})\](.*)", line)
-                if match:
-                    mm = int(match.group(1))
-                    ss = int(match.group(2))
-                    text = match.group(3).strip()
-                    start_sec = mm * 60 + ss
-                    timestamps.append((start_sec, text))
-                    continue
-            if match:
-                mm = int(match.group(1))
-                ss = int(match.group(2))
-                cs = int(match.group(3)) if match.group(3) else 0
-                text = match.group(4).strip()
-
-                start_sec = mm * 60 + ss + cs / 100
-                timestamps.append((start_sec, text))
-
-        # Build blocks with end times
-        for i, (start_sec, text) in enumerate(timestamps):
-            # End time = next line's start time
-            if i + 1 < len(timestamps):
-                end_sec = timestamps[i + 1][0]
-            else:
-                end_sec = start_sec + 5  # Default 5 seconds
-
-            if text:
-                blocks.append(
-                    ContentBlock(
-                        type=BlockType.AUDIO_SEGMENT,
-                        text=text,
-                        sentences=[text],
-                        start_time=start_sec,
-                        end_time=end_sec,
-                    )
-                )
-
-        return blocks
+        return parse_subtitle_text(
+            lrc_path.read_text(encoding="utf-8"), extension=".lrc"
+        )
 
     def _parse_subtitle(self, subtitle_path: Path) -> List[ContentBlock]:
         """Parse subtitle file based on extension."""
@@ -353,26 +433,19 @@ class AudiobookProvider(BaseContentProvider):
 
     def _time_to_seconds(self, time_str: str) -> float:
         """Convert time string to seconds."""
-        # Format: HH:MM:SS,mmm or MM:SS,mmm
-        parts = time_str.replace(",", ".").split(":")
-        if len(parts) == 3:
-            h, m, s = parts
-            return int(h) * 3600 + int(m) * 60 + float(s)
-        elif len(parts) == 2:
-            m, s = parts
-            return int(m) * 60 + float(s)
-        return 0
+        return time_to_seconds(time_str)
 
     def get_tracks(self, book_id: str) -> List[Dict[str, Any]]:
         """Get list of tracks for a book."""
-        book_path = self.AUDIOBOOK_DIR / book_id
-        if not book_path.exists():
+        try:
+            tracks = self._tracks_for_book(book_id)
+        except FileNotFoundError:
             return []
-
-        tracks = self._find_all_tracks(book_path)
         return [
             {
                 "index": t["index"],
+                "track_id": build_local_audiobook_track_id(book_id, t["index"]),
+                "display_order": t["index"],
                 "title": t["title"],
                 "has_subtitles": t["subtitle_path"] is not None,
                 "start_time": t.get("start_time", 0),
@@ -395,15 +468,30 @@ class AudiobookProvider(BaseContentProvider):
         if not book_id:
             raise ValueError("book_id is required")
 
-        book_path = self.AUDIOBOOK_DIR / book_id
-
-        if not book_path.exists():
-            raise FileNotFoundError(f"Audiobook not found: {book_id}")
-
-        # Find all tracks
-        tracks = self._find_all_tracks(book_path)
+        managed = self.is_managed_book_id(book_id)
+        if managed:
+            book_path, managed_manifest, tracks = self._load_managed_book(book_id)
+            metadata = {
+                key: managed_manifest.get(key)
+                for key in ("title", "author", "narrator", "description")
+                if managed_manifest.get(key) is not None
+            }
+        else:
+            book_path = self._operator_book_path(book_id)
+            tracks = self._find_all_tracks(book_path)
+            metadata_file = book_path / "metadata.json"
+            metadata = {}
+            if metadata_file.exists():
+                try:
+                    parsed_metadata = json.loads(
+                        metadata_file.read_text(encoding="utf-8")
+                    )
+                    if isinstance(parsed_metadata, dict):
+                        metadata = parsed_metadata
+                except json.JSONDecodeError:
+                    logger.warning("Failed to parse operator audiobook metadata")
         if not tracks:
-            raise FileNotFoundError(f"No audio files found in: {book_id}")
+            raise FileNotFoundError("Audiobook not found")
 
         # Validate track index
         if track_index < 0 or track_index >= len(tracks):
@@ -414,7 +502,10 @@ class AudiobookProvider(BaseContentProvider):
         subtitle_file = track["subtitle_path"]
 
         # Parse subtitle file
+        revision = subtitle_revision(subtitle_file)
         blocks = self._parse_subtitle(subtitle_file) if subtitle_file else []
+        if subtitle_revision(subtitle_file) != revision:
+            raise RuntimeError("Audiobook subtitles changed while reading")
 
         # Build audio URL (served via API route)
         audio_url = f"/api/content/audiobook/{book_id}/audio?track={track_index}"
@@ -428,15 +519,6 @@ class AudiobookProvider(BaseContentProvider):
             if end_time:
                 fragment += f",{end_time}"
             audio_url += fragment
-
-        # Read metadata
-        metadata_file = book_path / "metadata.json"
-        metadata = {}
-        if metadata_file.exists():
-            try:
-                metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                logger.warning(f"Failed to parse metadata.json for {book_id}")
 
         # Title: use track title if multiple tracks, else book title
         book_title = metadata.get("title", book_id)
@@ -458,23 +540,72 @@ class AudiobookProvider(BaseContentProvider):
             metadata={
                 "book_id": book_id,
                 "track_index": track_index,
+                "track_id": build_local_audiobook_track_id(book_id, track_index),
                 "track_count": len(tracks),
                 "audio_file": audio_file.name,
                 "subtitle_file": subtitle_file.name if subtitle_file else None,
-                "tracks": [{"index": t["index"], "title": t["title"]} for t in tracks],
+                "tracks": [
+                    {
+                        "index": t["index"],
+                        "track_id": build_local_audiobook_track_id(book_id, t["index"]),
+                        "display_order": t["index"],
+                        "title": t["title"],
+                        "start_time": t.get("start_time", 0),
+                        "end_time": t.get("end_time"),
+                    }
+                    for t in tracks
+                ],
                 "start_time": start_time,
                 "end_time": end_time,
                 "capabilities": self.get_capabilities(),
                 **metadata,
+                "managed": managed,
+                "subtitle_revision": revision,
             },
+        )
+
+    def get_transcription_target(
+        self, book_id: str, track_index: int = 0
+    ) -> AudiobookTranscriptionTarget:
+        root = self.AUDIOBOOK_DIR.resolve()
+        if self.is_managed_book_id(book_id):
+            _book, _manifest, tracks = self._load_managed_book(book_id)
+        else:
+            tracks = self._find_all_tracks(self._operator_book_path(book_id))
+        if track_index < 0 or track_index >= len(tracks):
+            raise FileNotFoundError("Audiobook track not found")
+        track = tracks[track_index]
+        if track.get("managed"):
+            output_path = track["derived_subtitle_path"]
+            observed = tuple(
+                path
+                for path in (
+                    track.get("source_subtitle_path"),
+                    output_path,
+                )
+                if isinstance(path, Path)
+            )
+        else:
+            output_path = None
+            observed = None
+        return prepare_transcription_target(
+            root=root,
+            book_id=book_id,
+            track_index=track_index,
+            audio_path=track["audio_path"],
+            current_subtitle=track["subtitle_path"],
+            output_path=output_path,
+            observed_subtitles=observed,
         )
 
     def get_audio_file(
         self, book_id: str, track_index: int = 0
     ) -> Optional[Tuple[Path, str]]:
         """Get audio file path and MIME type for a specific track."""
-        book_path = self.AUDIOBOOK_DIR / book_id
-        tracks = self._find_all_tracks(book_path)
+        try:
+            tracks = self._tracks_for_book(book_id)
+        except FileNotFoundError:
+            return None
 
         if not tracks:
             return None
@@ -495,100 +626,168 @@ class AudiobookProvider(BaseContentProvider):
 
         return audio_file, mime_type
 
-    def list_audiobooks(self) -> List[dict]:
-        """List all available audiobooks."""
+    @staticmethod
+    def _transcript_statuses(
+        tracks: List[Dict[str, Any]],
+    ) -> tuple[Dict[int, str], str]:
+        track_statuses: Dict[int, str] = {}
+        for track in tracks:
+            track_index = int(track.get("index", 0))
+            subtitle_path = track.get("subtitle_path")
+            source_subtitle = track.get("source_subtitle_path")
+            if isinstance(subtitle_path, Path) and subtitle_path.exists():
+                if track.get("managed") and subtitle_path != source_subtitle:
+                    track_statuses[track_index] = "completed"
+                elif subtitle_path.suffix.lower() == ".srt":
+                    track_statuses[track_index] = "completed"
+                else:
+                    track_statuses[track_index] = "has_original"
+            else:
+                track_statuses[track_index] = "none"
+        overall = "none"
+        if any(value == "completed" for value in track_statuses.values()):
+            overall = "completed"
+        elif any(value == "has_original" for value in track_statuses.values()):
+            overall = "has_original"
+        return track_statuses, overall
+
+    def list_audiobooks(self, *, include_managed: bool = True) -> List[dict]:
+        """List operator books and, when requested, valid managed manifests."""
         if not self.AUDIOBOOK_DIR.exists():
             return []
 
-        books = []
+        books: List[dict] = []
         for book_path in self.AUDIOBOOK_DIR.iterdir():
-            if book_path.is_dir():
-                tracks = self._find_all_tracks(book_path)
-                if tracks:
-                    # Read metadata
-                    metadata_file = book_path / "metadata.json"
-                    metadata = {}
-                    if metadata_file.exists():
-                        try:
-                            metadata = json.loads(
-                                metadata_file.read_text(encoding="utf-8")
-                            )
-                        except json.JSONDecodeError:
-                            pass
-
-                    # Check transcription status for each track
-                    track_statuses = {}
-                    for t in tracks:
-                        track_idx = t.get("index", 0)
-                        subtitle_path = t.get("subtitle_path")
-                        if subtitle_path and subtitle_path.exists():
-                            # Has subtitle file - check if it's AI-generated (srt)
-                            if subtitle_path.suffix.lower() == ".srt":
-                                track_statuses[track_idx] = "completed"
-                            else:
-                                track_statuses[track_idx] = "has_original"
-                        else:
-                            track_statuses[track_idx] = "none"
-
-                    # Determine overall status
-                    overall_status = "none"
-                    if any(s == "completed" for s in track_statuses.values()):
-                        overall_status = "completed"
-                    elif any(s == "has_original" for s in track_statuses.values()):
-                        overall_status = "has_original"
-
-                    local_cover_path, external_cover_url = self._resolve_cover_path(
-                        book_path, metadata
-                    )
-
-                    canonical_id_raw = metadata.get("canonical_id")
-                    canonical_id = (
-                        canonical_id_raw.strip()
-                        if isinstance(canonical_id_raw, str)
-                        and canonical_id_raw.strip()
+            if not book_path.is_dir() or book_path.name == "managed-uploads":
+                continue
+            tracks = self._find_all_tracks(book_path)
+            if not tracks:
+                continue
+            metadata_file = book_path / "metadata.json"
+            metadata: Dict[str, Any] = {}
+            if metadata_file.exists():
+                try:
+                    payload = json.loads(metadata_file.read_text(encoding="utf-8"))
+                    if isinstance(payload, dict):
+                        metadata = payload
+                except json.JSONDecodeError:
+                    pass
+            track_statuses, overall_status = self._transcript_statuses(tracks)
+            local_cover_path, external_cover_url = self._resolve_cover_path(
+                book_path, metadata
+            )
+            canonical_id_raw = metadata.get("canonical_id")
+            canonical_id = (
+                canonical_id_raw.strip()
+                if isinstance(canonical_id_raw, str) and canonical_id_raw.strip()
+                else None
+            )
+            books.append(
+                {
+                    "id": book_path.name,
+                    "canonical_id": canonical_id,
+                    "title": metadata.get("title", book_path.name),
+                    "author": metadata.get("author"),
+                    "description": metadata.get("description"),
+                    "track_count": len(tracks),
+                    "has_subtitles": any(t["subtitle_path"] for t in tracks),
+                    "transcript_status": overall_status,
+                    "track_statuses": track_statuses,
+                    "cover_image_url": external_cover_url
+                    or (
+                        f"/api/content/audiobook/{book_path.name}/cover"
+                        if local_cover_path
                         else None
-                    )
-                    books.append(
-                        {
-                            "id": book_path.name,
-                            "canonical_id": canonical_id,
-                            "title": metadata.get("title", book_path.name),
-                            "author": metadata.get("author"),
-                            "description": metadata.get("description"),
-                            "track_count": len(tracks),
-                            "has_subtitles": any(t["subtitle_path"] for t in tracks),
-                            "transcript_status": overall_status,
-                            "track_statuses": track_statuses,
-                            "cover_image_url": external_cover_url
-                            or (
-                                f"/api/content/audiobook/{book_path.name}/cover"
-                                if local_cover_path
-                                else None
-                            ),
-                        }
-                    )
+                    ),
+                    "managed": False,
+                }
+            )
 
+        if include_managed:
+            managed_root = self._managed_root()
+            if managed_root.exists():
+                for manifest_path in sorted(managed_root.glob("*/*/manifest.json")):
+                    try:
+                        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+                        book_id = raw.get("book_id") if isinstance(raw, dict) else None
+                        if not isinstance(book_id, str):
+                            continue
+                        _book_path, manifest, tracks = self._load_managed_book(book_id)
+                        track_statuses, overall_status = self._transcript_statuses(
+                            tracks
+                        )
+                        cover_path = manifest.get("cover_path")
+                        books.append(
+                            {
+                                "id": book_id,
+                                "canonical_id": None,
+                                "title": manifest.get("title") or "Untitled audiobook",
+                                "author": manifest.get("author"),
+                                "narrator": manifest.get("narrator"),
+                                "description": manifest.get("description"),
+                                "track_count": len(tracks),
+                                "has_subtitles": any(
+                                    track["subtitle_path"] for track in tracks
+                                ),
+                                "transcript_status": overall_status,
+                                "track_statuses": track_statuses,
+                                "cover_image_url": (
+                                    f"/api/content/audiobook/{book_id}/cover"
+                                    if cover_path
+                                    else None
+                                ),
+                                "managed": True,
+                                "_managed_fingerprint": manifest["fingerprint"],
+                            }
+                        )
+                    except (
+                        OSError,
+                        ValueError,
+                        FileNotFoundError,
+                        json.JSONDecodeError,
+                    ):
+                        logger.warning(
+                            "Skipping malformed managed audiobook manifest",
+                            extra={"event": "audiobook.managed_manifest_invalid"},
+                        )
+                        continue
         return books
 
     def get_cover_file(self, book_id: str) -> Optional[Tuple[Path, str]]:
         """Get local cover file path and MIME type for an audiobook."""
-        book_path = self.AUDIOBOOK_DIR / book_id
-        if not book_path.exists() or not book_path.is_dir():
-            return None
-
-        metadata_file = book_path / "metadata.json"
-        metadata: Dict[str, Any] = {}
-        if metadata_file.exists():
+        if self.is_managed_book_id(book_id):
             try:
-                metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                metadata = {}
-
-        local_cover_path, external_cover_url = self._resolve_cover_path(
-            book_path, metadata
-        )
-        if external_cover_url or not local_cover_path:
-            return None
+                book_path, manifest, _tracks = self._load_managed_book(book_id)
+                cover_value = manifest.get("cover_path")
+                if cover_value is None:
+                    return None
+                local_cover_path = self._resolve_managed_relative(
+                    book_path,
+                    cover_value,
+                    required_prefix="cover",
+                    extensions=set(self.SUPPORTED_COVER),
+                )
+            except (FileNotFoundError, ValueError):
+                return None
+        else:
+            try:
+                book_path = self._operator_book_path(book_id)
+            except FileNotFoundError:
+                return None
+            metadata_file = book_path / "metadata.json"
+            metadata: Dict[str, Any] = {}
+            if metadata_file.exists():
+                try:
+                    payload = json.loads(metadata_file.read_text(encoding="utf-8"))
+                    if isinstance(payload, dict):
+                        metadata = payload
+                except json.JSONDecodeError:
+                    metadata = {}
+            local_cover_path, external_cover_url = self._resolve_cover_path(
+                book_path, metadata
+            )
+            if external_cover_url or not local_cover_path:
+                return None
 
         mime_type = {
             ".jpg": "image/jpeg",

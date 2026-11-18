@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import PodcastChannelRanking from "./PodcastChannelRanking";
+vi.mock(
+  "../../CachedImage",
+  () => import("../../../test/uncachedImageViewMock"),
+);
 
 describe("PodcastChannelRanking", () => {
   it("shows sub-minute positive listening time in seconds", () => {
@@ -58,7 +62,7 @@ describe("PodcastChannelRanking", () => {
       "border-b",
       "border-border-subtle",
       "bg-surface-canvas/40",
-      "hover:bg-surface-raised/60",
+      "hover:bg-surface-raisedHover/60",
     );
     expect(row).not.toHaveClass(
       "border",
@@ -107,6 +111,8 @@ describe("PodcastChannelRanking", () => {
     const rows = screen.getAllByRole("listitem");
     expect(within(rows[0]).getByText("Long Channel")).toBeVisible();
     expect(within(rows[1]).getByText("Short Channel")).toBeVisible();
+    expect(rows[0].style.getPropertyValue("--stats-row-delay")).toBe("0ms");
+    expect(rows[1].style.getPropertyValue("--stats-row-delay")).toBe("80ms");
   });
 
   it("formats 3000 minutes (50 hours) with hours and minutes", () => {

@@ -1,15 +1,64 @@
 import copy
+import multiprocessing
 import os
-
-import uvicorn
-from uvicorn.config import LOGGING_CONFIG
+import sys
 
 
 def main() -> None:
+    # Frozen spawn workers/resource trackers re-enter this executable on every
+    # platform. Dispatch them before importing or starting the HTTP application.
+    multiprocessing.freeze_support()
+
+    # An embedded backend never inherits app-managed external telemetry from
+    # the launching shell or a user .env, including unfrozen sidecar runs.
+    os.environ["LUMORALINGO_EMBEDDED_BACKEND"] = "true"
+
+    if sys.argv[1:] == ["--local-recovery"]:
+        import json
+        from contextlib import redirect_stdout
+        from app.db.local_recovery_archive import RecoveryArchiveError
+        from app.db.local_recovery_coordinator import run_recovery_operation
+
+        try:
+            payload = sys.stdin.buffer.read(1024 * 1024 + 1)
+            if len(payload) > 1024 * 1024:
+                raise RecoveryArchiveError("recovery.invalid_request")
+            request = json.loads(payload)
+            if not isinstance(request, dict):
+                raise RecoveryArchiveError("recovery.invalid_request")
+            with redirect_stdout(sys.stderr):
+                result = run_recovery_operation(request)
+            report = {"ok": True, "result": result}
+        except RecoveryArchiveError as exc:
+            report = {"ok": False, "code": exc.code}
+        except FileExistsError:
+            report = {"ok": False, "code": "recovery.destination_exists"}
+        except FileNotFoundError:
+            report = {"ok": False, "code": "recovery.missing_content"}
+        except (TypeError, ValueError, KeyError):
+            report = {"ok": False, "code": "recovery.invalid_request"}
+        except Exception:
+            # Never put local paths, provider config, SQL or backend exceptions
+            # on the product-facing IPC response. No server has been imported.
+            report = {"ok": False, "code": "recovery.failed"}
+        print(json.dumps(report, ensure_ascii=True, sort_keys=True))
+        raise SystemExit(0 if report["ok"] else 1)
+
+    if sys.argv[1:] == ["--sqlite-runtime-probe"]:
+        import json
+        from app.db.sqlite_runtime_probe import probe_sqlite_runtime
+
+        report = probe_sqlite_runtime()
+        print(json.dumps(report, sort_keys=True))
+        raise SystemExit(0 if report["release_eligible"] else 1)
+
     # Import the ASGI application explicitly so PyInstaller can discover the
     # backend package. Passing "app.main:app" to Uvicorn would defer the import
     # until runtime and can produce a binary that builds successfully but is
     # missing the entire app package.
+    import uvicorn
+    from uvicorn.config import LOGGING_CONFIG
+
     from app.main import app as backend_app
 
     host = os.getenv("LUMORALINGO_DESKTOP_BACKEND_HOST", "127.0.0.1")

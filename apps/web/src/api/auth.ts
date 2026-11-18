@@ -8,11 +8,16 @@ import {
   apiDelete as sharedApiDelete,
   apiPatch as sharedApiPatch,
   ApiError,
+  AuthRuntimeChangedError,
 } from "@lumoralingo/api";
 import {
   createAccountAwareTokenStorage,
   normalizeBackendOrigin,
-} from "@lumoralingo/shared";
+  resolveVerifiedAccountOwner,
+} from "@lumoralingo/shared/accounts";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { getWebClientCache } from "../lib/webClientCache";
+import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 import {
   getActiveAccountBackendOrigin,
   migrateLegacySingleAccount,
@@ -29,12 +34,158 @@ import {
 } from "../utils/desktopBridge";
 import { resolveWsUrl } from "../utils/backendEndpoint";
 import { getWebI18nRuntime } from "../i18n/webI18n";
+import {
+  getDesktopLocalAuthRuntime,
+  setDesktopLocalAuthRuntime,
+} from "../utils/desktopLocalAuthRuntime";
+import { retireActiveWebAudioOwner } from "../services/WebAudioOwnership";
+import { signalAudiobookOwnerRevocation } from "../services/audiobookOwnerFence";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
-export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY =
-  "lumoralingo_mobile_pdf_backend_origin";
 const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const authScopeListeners = new Set<() => void>();
+// Local profiles never read, refresh, overwrite, or clear saved remote credentials.
+const localProfileTokenStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+function bindLocalProfileTokenStorage() {
+  authService.setVerifiedAccountResolver(null);
+  authService.setStorage(localProfileTokenStorage);
+  authService.setTokenRefreshOwner("host");
+}
+const accountTokenAdapters = new WeakMap<
+  StorageLike,
+  ReturnType<typeof createAccountAwareTokenStorage>
+>();
+function bindAccountTokenStorage(storage: StorageLike) {
+  if (getDesktopLocalAuthRuntime() !== undefined) {
+    bindLocalProfileTokenStorage();
+    return;
+  }
+  authService.setTokenRefreshOwner("client");
+  let adapter = accountTokenAdapters.get(storage);
+  if (!adapter) {
+    adapter = createAccountAwareTokenStorage(storage);
+    accountTokenAdapters.set(storage, adapter);
+  }
+  authService.setStorage(adapter);
+  authService.setVerifiedAccountResolver(async ({ user, scope, isCurrent }) => {
+    const resolvedScope = await resolveVerifiedAccountOwner(
+      storage,
+      scope,
+      user,
+      isCurrent,
+    );
+    return {
+      scope: resolvedScope,
+      isSelected: () => {
+        const registry = readAccountRegistry(storage);
+        const account = registry.accounts.find(
+          (item) => item.id === registry.activeAccountId,
+        );
+        return Boolean(
+          account &&
+          createCacheScope(account.backendBaseUrl, account.id) ===
+            resolvedScope,
+        );
+      },
+      onScopeBound: (current) => {
+        if (!current()) throw new AuthRuntimeChangedError();
+        signalAudiobookOwnerRevocation(scope);
+        retireActiveWebAudioOwner();
+        getWebClientCache().setScope(null);
+        authScopeListeners.forEach((listener) => listener());
+      },
+    };
+  });
+}
+
+export const getAuthSessionScope = () => authService.getSessionScope();
+export const captureLocalAdmissionGuard =
+  authService.captureLocalAdmissionGuard.bind(authService);
+export function subscribeAuthSessionScope(listener: () => void) {
+  authScopeListeners.add(listener);
+  return () => {
+    authScopeListeners.delete(listener);
+  };
+}
+
+function bindAuthSessionScope(storage?: StorageLike): void {
+  const localRuntime = getDesktopLocalAuthRuntime();
+  const registry = readAccountRegistry(storage);
+  const account = registry.accounts.find(
+    (item) => item.id === registry.activeAccountId,
+  );
+  const scope =
+    localRuntime !== undefined
+      ? localRuntime
+        ? createCacheScope(
+            "http://desktop.local",
+            `local:${localRuntime.profileId}`,
+          )
+        : null
+      : account
+        ? createCacheScope(
+            authService.getBaseUrl() || getRuntimeOrigin(),
+            account.id,
+          )
+        : null;
+  const previousScope = authService.getSessionScope();
+  if (scope === previousScope) return;
+  signalAudiobookOwnerRevocation(previousScope);
+  retireActiveWebAudioOwner();
+  // AuthProvider enables the new scope only after verified/cached-lease admission.
+  getWebClientCache().setScope(null);
+  authService.setSessionScope(scope);
+  authScopeListeners.forEach((listener) => listener());
+}
+
+/** Bind before publishing a local user. undefined restores account routing;
+ * null retires local work immediately (including A -> B -> A completions). */
+export async function bindDesktopLocalAuthProfile(
+  profileId: string | null | undefined,
+  storage?: StorageLike,
+): Promise<void> {
+  if (profileId === undefined) {
+    if (getDesktopLocalAuthRuntime() === undefined) return;
+    setDesktopLocalAuthRuntime(undefined);
+    initializeAuthBaseUrlFromStorage(storage);
+    return;
+  }
+
+  signalAudiobookOwnerRevocation(authService.getSessionScope());
+  retireActiveWebAudioOwner();
+  authService.invalidateRuntime();
+  setDesktopLocalAuthRuntime(null);
+  bindLocalProfileTokenStorage();
+  authService.setBaseUrl("");
+  getWebClientCache().setScope(null);
+  bindAuthSessionScope(storage);
+  if (!profileId) return;
+
+  const current = authService.captureRuntimeGuard();
+  const info = await getDesktopRuntimeInfo();
+  if (!current()) throw new AuthRuntimeChangedError();
+  const candidate = info?.localContentBaseUrl || info?.backendBaseUrl;
+  if (
+    !candidate ||
+    (info?.backendMode !== "managed" && info?.backendMode !== "sidecar")
+  )
+    throw new Error("desktop_local_auth_unavailable");
+  const origin = normalizeBackendOrigin(candidate);
+  const parsed = new URL(origin);
+  if (
+    !/^(http:|https:)$/.test(parsed.protocol) ||
+    !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)
+  )
+    throw new Error("desktop_local_auth_unavailable");
+  setDesktopLocalAuthRuntime({ profileId, backendBaseUrl: origin });
+  authService.setBaseUrl(origin);
+  bindAuthSessionScope(storage);
+}
 
 export interface BackendOverrideSettingsLike {
   backendOverrideEnabled?: boolean;
@@ -150,6 +301,8 @@ export function getResolvedBackendOriginFromSettings(
   settings?: BackendOverrideSettingsLike | null,
   storage?: StorageLike,
 ): string {
+  const localRuntime = getDesktopLocalAuthRuntime();
+  if (localRuntime !== undefined) return localRuntime?.backendBaseUrl ?? "";
   const activeOrigin = getActiveAccountBackendOriginFromStorage(storage);
   if (activeOrigin) {
     return activeOrigin;
@@ -161,6 +314,8 @@ export function getResolvedBackendOriginFromSettings(
 export function getResolvedBackendOriginFromStorage(
   storage?: StorageLike,
 ): string {
+  const localRuntime = getDesktopLocalAuthRuntime();
+  if (localRuntime !== undefined) return localRuntime?.backendBaseUrl ?? "";
   const resolvedStorage = resolveStorage(storage);
   const activeOrigin = getActiveAccountBackendOriginFromStorage(
     resolvedStorage || undefined,
@@ -182,11 +337,15 @@ export function initializeAuthBaseUrlFromSettings(
   settings?: BackendOverrideSettingsLike | null,
   storage?: StorageLike,
 ): string {
+  if (getDesktopLocalAuthRuntime() !== undefined)
+    bindLocalProfileTokenStorage();
+  else authService.setTokenRefreshOwner("client");
   const targetOrigin = getResolvedBackendOriginFromSettings(settings, storage);
   authService.setBaseUrl(targetOrigin);
-  if (storage) {
+  if (storage && getDesktopLocalAuthRuntime() === undefined) {
     syncLegacyTokenFromActiveAccount(storage);
   }
+  bindAuthSessionScope(storage);
   return targetOrigin;
 }
 
@@ -199,63 +358,15 @@ export function initializeAuthBaseUrlFromStorage(
     return initializeAuthBaseUrlFromSettings(null);
   }
 
-  authService.setStorage(createAccountAwareTokenStorage(resolvedStorage));
-  migrateLegacySingleAccount(resolvedStorage);
-  syncLegacyTokenFromActiveAccount(resolvedStorage);
+  bindAccountTokenStorage(resolvedStorage);
+  if (getDesktopLocalAuthRuntime() === undefined) {
+    migrateLegacySingleAccount(resolvedStorage);
+    syncLegacyTokenFromActiveAccount(resolvedStorage);
+  }
 
   const targetOrigin = getResolvedBackendOriginFromStorage(resolvedStorage);
   authService.setBaseUrl(targetOrigin);
-  return targetOrigin;
-}
-
-export function initializeMobilePdfAuthFromStorage(
-  storage?: StorageLike,
-): string {
-  const resolvedStorage = resolveStorage(storage);
-  if (!resolvedStorage) return "";
-
-  authService.setStorage(resolvedStorage);
-  const rawOrigin = resolvedStorage.getItem(
-    MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY,
-  );
-  if (!rawOrigin) {
-    authService.setBaseUrl("");
-    return "";
-  }
-
-  if (typeof window !== "undefined" && window.location.port === "5173") {
-    authService.setBaseUrl("");
-    return "";
-  }
-
-  try {
-    const origin = normalizeBackendOrigin(rawOrigin);
-    authService.setBaseUrl(origin);
-    return origin;
-  } catch {
-    authService.setBaseUrl("");
-    return "";
-  }
-}
-
-export async function applyMobilePdfAuthToken({
-  accessToken,
-  baseUrl,
-  expiresIn = 60 * 60,
-  storage,
-}: {
-  accessToken: string | null;
-  baseUrl: string;
-  expiresIn?: number;
-  storage?: StorageLike;
-}): Promise<string> {
-  const resolvedStorage = resolveStorage(storage);
-  if (!resolvedStorage) return "";
-
-  resolvedStorage.setItem(MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY, baseUrl);
-  const targetOrigin = initializeMobilePdfAuthFromStorage(resolvedStorage);
-  if (accessToken) await authService.setAccessToken(accessToken, expiresIn);
-  else await authService.clearTokens();
+  bindAuthSessionScope(resolvedStorage);
   return targetOrigin;
 }
 
@@ -268,10 +379,16 @@ export function activateAccountById(
     return "";
   }
 
+  signalAudiobookOwnerRevocation(authService.getSessionScope());
+  retireActiveWebAudioOwner();
+  authService.invalidateRuntime();
+  getWebClientCache().setScope(null);
   setActiveAccount(accountId, resolvedStorage);
+  bindAccountTokenStorage(resolvedStorage);
   syncLegacyTokenFromActiveAccount(resolvedStorage);
   const origin = getResolvedBackendOriginFromStorage(resolvedStorage);
   authService.setBaseUrl(origin);
+  bindAuthSessionScope(resolvedStorage);
   return origin;
 }
 
@@ -288,10 +405,27 @@ export function removeAccountById(
     return readAccountRegistry();
   }
 
+  const account = readAccountRegistry(resolvedStorage).accounts.find(
+    (item) => item.id === accountId,
+  );
+  if (account) {
+    const scope = createCacheScope(account.backendBaseUrl, account.id);
+    // Only rebuildable read data/session metadata; explicit downloads and outboxes survive.
+    void getWebClientCache().invalidateScope(scope);
+    void authService
+      .forgetCachedSession(scope, resolvedStorage)
+      .catch(() => undefined);
+  }
+  if (readAccountRegistry(resolvedStorage).activeAccountId === accountId) {
+    signalAudiobookOwnerRevocation(authService.getSessionScope());
+    retireActiveWebAudioOwner();
+    authService.invalidateRuntime();
+  }
   const registry = removeAccountProfile(accountId, resolvedStorage);
   syncLegacyTokenFromActiveAccount(resolvedStorage);
   const origin = getResolvedBackendOriginFromStorage(resolvedStorage);
   authService.setBaseUrl(origin);
+  bindAuthSessionScope(resolvedStorage);
   return registry;
 }
 
@@ -307,6 +441,12 @@ export const refreshAccessToken =
   authService.refreshAccessToken.bind(authService);
 export const logout = authService.logout.bind(authService);
 export const getCurrentUser = authService.getCurrentUser.bind(authService);
+export const getCurrentUserWithAdmission =
+  authService.getCurrentUserWithAdmission.bind(authService);
+export const getCachedCurrentUser =
+  authService.getCachedCurrentUser.bind(authService);
+export const subscribeAccessToken =
+  authService.subscribeAccessToken.bind(authService);
 export const changePassword = authService.changePassword.bind(authService);
 
 export async function resolveAuthenticatedWebSocketUrl(
@@ -335,6 +475,10 @@ export async function resolveAuthenticatedWebSocketUrl(
 async function getDesktopLocalProfileHeaders(): Promise<
   Record<string, string>
 > {
+  const localRuntime = getDesktopLocalAuthRuntime();
+  if (localRuntime === null) throw new AuthRuntimeChangedError();
+  if (localRuntime)
+    return { [LOCAL_PROFILE_ID_HEADER]: localRuntime.profileId };
   try {
     if (!isDesktopRuntime()) {
       return {};
@@ -372,8 +516,37 @@ async function getWebRequestHeaders(): Promise<Record<string, string>> {
 
 authService.setRequestHeadersProvider(getWebRequestHeaders);
 
-export function uploadAvatar(formData: FormData): Promise<UserProfile> {
-  return authService.uploadAvatar(formData);
+export function uploadAvatar(
+  formData: FormData,
+  options: { signal?: AbortSignal } = {},
+): Promise<UserProfile> {
+  return authService.uploadAvatar(formData, options);
+}
+
+/** Avatar GETs must never accept provider URLs, credentials in URLs, or redirects. */
+export async function fetchProtectedAvatar(
+  path: string,
+  options: { signal: AbortSignal },
+): Promise<Response> {
+  if (
+    path.length !== 54 ||
+    !/^\/api\/auth\/avatars\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(
+      path,
+    )
+  ) {
+    throw new Error("Invalid avatar path");
+  }
+  options.signal.throwIfAborted();
+  // The shared transport captures its runtime BEFORE awaiting the installed Web
+  // headers provider. Do not pre-await desktop headers and borrow a newer account.
+  return sharedAuthFetch(path, {
+    method: "GET",
+    signal: options.signal,
+    headers: { Accept: "image/webp" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  });
 }
 
 async function withDesktopLocalProfileHeader(

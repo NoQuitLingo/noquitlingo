@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -13,9 +14,55 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import PodcastLibraryView from "./PodcastLibraryView";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  createCacheScope,
+} from "@lumoralingo/shared/client-cache";
+import { authFetch } from "../../api/auth";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import {
+  podcastSubscriptionsLocalResource,
+  registerPodcastPreparation,
+} from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+const scope = createCacheScope("https://podcast.test", "account-test");
+let business: WebLocalFixture;
+let unregisterPodcast: () => void;
 
 const mocks = vi.hoisted(() => ({
   getSubscriptions: vi.fn(),
+  getRecentlyPlayed: vi.fn(),
+  playEpisode: vi.fn(),
+  resolveEpisode: vi.fn(),
+  addToast: vi.fn(),
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+}));
+
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+  getWebClientReadQueryClient: () => mocks.queries.client,
+}));
+vi.mock("../../api/auth", async (importActual) => ({
+  ...(await importActual<typeof import("../../api/auth")>()),
+  authFetch: vi.fn(async (path: string) => {
+    if (path === "/api/podcast/feeds")
+      return businessJson(await mocks.getSubscriptions());
+    if (path === "/api/podcast/recently-played")
+      return businessJson(await mocks.getRecentlyPlayed());
+    throw new Error(`Unexpected Library request: ${path}`);
+  }),
 }));
 
 vi.mock("../../api/podcast", () => ({
@@ -29,8 +76,12 @@ vi.mock("../../components/podcast/PodcastLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock("../../components/podcast/RecentlyPlayed", () => ({
-  default: () => null,
+vi.mock("../../context/PodcastContext", () => ({
+  usePodcast: () => ({ playEpisode: mocks.playEpisode, currentEpisode: null }),
+  usePodcastPlaybackProgress: () => ({ currentTime: 0, duration: 0 }),
+}));
+vi.mock("./resolvePodcastReadAction", () => ({
+  resolvePodcastReadAction: mocks.resolveEpisode,
 }));
 
 vi.mock("../../components/ui", () => ({
@@ -39,7 +90,7 @@ vi.mock("../../components/ui", () => ({
   DialogButton: ({ children, ...props }: { children: ReactNode }) => (
     <button {...props}>{children}</button>
   ),
-  useToast: () => ({ addToast: vi.fn() }),
+  useToast: () => ({ addToast: mocks.addToast }),
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
@@ -50,10 +101,26 @@ vi.mock("../../utils/desktopBridge", () => ({
 }));
 
 describe("PodcastLibraryView cover actions", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    unregisterPodcast();
+    business.dispose();
+    mocks.queries.dispose();
+    mocks.cache.dispose();
+    authService.setSessionScope(null);
+    vi.restoreAllMocks();
+  });
 
-  beforeEach(() => {
-    mocks.getSubscriptions.mockResolvedValue([
+  beforeEach(async () => {
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage(), {
+      now: () => Date.now(),
+    });
+    mocks.cache.setScope(scope);
+    authService.setSessionScope(scope);
+    mocks.queries = createClientReadQueryClient(mocks.cache);
+    business = await createWebLocalFixture(mocks.cache);
+    unregisterPodcast = registerPodcastPreparation(business.runtime, authFetch);
+    mocks.getSubscriptions.mockReset().mockResolvedValue([
       {
         author: "Host",
         episode_count: 3,
@@ -62,7 +129,294 @@ describe("PodcastLibraryView cover actions", () => {
         title: "Library Podcast",
       },
     ]);
+    mocks.getRecentlyPlayed.mockReset().mockResolvedValue([]);
+    mocks.playEpisode.mockReset();
+    mocks.addToast.mockReset();
+    mocks.resolveEpisode.mockReset();
     window.localStorage.clear();
+  });
+
+  const recentItem = {
+    episode: {
+      id: 701,
+      title: "Continue Episode",
+      audio_url: "https://example.com/old.mp3",
+      duration_seconds: 600,
+      position_seconds: 120,
+      is_finished: false,
+    },
+    feed: { id: 7, title: "Library Podcast" },
+  };
+
+  it.each([{ recentRows: [] }, { recentRows: [recentItem] }])(
+    "settles Continue Listening before revealing the subscription grid: $recentRows",
+    async ({ recentRows }) => {
+      let finishFeeds!: () => void;
+      let finishRecent!: () => void;
+      mocks.getSubscriptions.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFeeds = () =>
+              resolve([{ id: 7, title: "Library Podcast", episode_count: 3 }]);
+          }),
+      );
+      mocks.getRecentlyPlayed.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRecent = () => resolve(recentRows);
+          }),
+      );
+      render(
+        <MemoryRouter>
+          <PodcastLibraryView />
+        </MemoryRouter>,
+      );
+      await waitFor(() => {
+        expect(finishFeeds).toBeTypeOf("function");
+        expect(finishRecent).toBeTypeOf("function");
+      });
+      await act(async () => finishFeeds());
+      expect(
+        screen.queryByRole("link", { name: /Library Podcast/ }),
+      ).toBeNull();
+      await act(async () => finishRecent());
+      expect(
+        await screen.findByRole("link", { name: /Library Podcast/ }),
+      ).not.toBeNull();
+      expect(screen.queryByText("Continue Episode") !== null).toBe(
+        recentRows.length > 0,
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "keeps a restored Continue result visible through a pending refresh (populated=%s)",
+    async (populated) => {
+      mocks.getRecentlyPlayed.mockResolvedValue(populated ? [recentItem] : []);
+      const view = render(
+        <MemoryRouter>
+          <PodcastLibraryView />
+        </MemoryRouter>,
+      );
+      await screen.findByRole("link", { name: /Library Podcast/ });
+      view.unmount();
+      unregisterPodcast();
+      mocks.queries.dispose();
+      mocks.cache.dispose();
+      mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+      mocks.cache.setScope(scope);
+      await business.reopen(mocks.cache, true);
+      mocks.queries = createClientReadQueryClient(mocks.cache);
+      unregisterPodcast = registerPodcastPreparation(
+        business.runtime,
+        authFetch,
+      );
+      let finishRecent!: (value: unknown[]) => void;
+      mocks.getRecentlyPlayed.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRecent = resolve;
+          }),
+      );
+      render(
+        <MemoryRouter>
+          <PodcastLibraryView />
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(finishRecent).toBeTypeOf("function"));
+      const card = screen.getByRole("link", { name: /Library Podcast/ });
+      const resume = screen.queryByRole("button", { name: /Continue Episode/ });
+      expect(resume !== null).toBe(populated);
+      expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
+      await act(async () => finishRecent(populated ? [recentItem] : []));
+      expect(screen.getByRole("link", { name: /Library Podcast/ })).toBe(card);
+      expect(screen.queryByRole("button", { name: /Continue Episode/ })).toBe(
+        resume,
+      );
+    },
+  );
+
+  it("keeps the library available when Continue fails and supports retry", async () => {
+    mocks.getRecentlyPlayed.mockRejectedValueOnce(
+      new Error("private-server-detail"),
+    );
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("link", { name: /Library Podcast/ });
+    expect(
+      screen.getByText("We couldn't load Continue Listening. Try again."),
+    ).not.toBeNull();
+    expect(screen.queryByText(/private-server-detail/)).toBeNull();
+    mocks.getRecentlyPlayed.mockResolvedValueOnce([recentItem]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: /Continue Episode/ });
+  });
+
+  it("keeps the subscription layout and gives an info notice for an explicit refresh failure", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    const card = await screen.findByRole("link", { name: /Library Podcast/ });
+    mocks.getSubscriptions.mockRejectedValueOnce(
+      new Error("private refresh detail"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh podcast library" }),
+    );
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledWith(
+        expect.any(String),
+        "info",
+        4500,
+      ),
+    );
+    expect(mocks.addToast).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: /Library Podcast/ })).toBe(card);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mocks.addToast.mock.calls.flat()).not.toContain(
+      "private refresh detail",
+    );
+  });
+
+  it("settles a retired explicit library refresh without notifying the next account", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("link", { name: /Library Podcast/ });
+    let finish!: (rows: unknown[]) => void;
+    mocks.getSubscriptions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh podcast library" }),
+    );
+    await waitFor(() => expect(finish).toBeTypeOf("function"));
+    mocks.getSubscriptions.mockResolvedValue([
+      { id: 8, title: "Next account podcast", episode_count: 1 },
+    ]);
+    await act(async () => {
+      const nextScope = createCacheScope(
+        "https://podcast.test",
+        "account-next",
+      );
+      authService.setSessionScope(nextScope);
+      mocks.cache.setScope(nextScope);
+      finish([{ id: 7, title: "Old account podcast", episode_count: 3 }]);
+    });
+    await screen.findByRole("link", { name: /Next account podcast/ });
+    expect(
+      screen.queryByRole("link", { name: /Old account podcast/ }),
+    ).toBeNull();
+    expect(mocks.addToast).not.toHaveBeenCalled();
+  });
+
+  it("retires the previous account's Continue preview before a new account read finishes", async () => {
+    mocks.getRecentlyPlayed.mockResolvedValueOnce([recentItem]);
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("button", { name: /Continue Episode/ });
+    let finishRecent!: (value: unknown[]) => void;
+    mocks.getRecentlyPlayed.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRecent = resolve;
+        }),
+    );
+    await act(async () => {
+      const nextScope = createCacheScope(
+        "https://podcast.test",
+        "account-other",
+      );
+      authService.setSessionScope(nextScope);
+      mocks.cache.setScope(nextScope);
+    });
+    expect(
+      screen.queryByRole("button", { name: /Continue Episode/ }),
+    ).toBeNull();
+    await waitFor(() => expect(finishRecent).toBeTypeOf("function"));
+    await act(async () => finishRecent([]));
+    await screen.findByRole("link", { name: /Library Podcast/ });
+    expect(
+      screen.queryByRole("button", { name: /Continue Episode/ }),
+    ).toBeNull();
+  });
+
+  it("resolves current playback rather than starting from a cached Continue URL or cursor", async () => {
+    mocks.getRecentlyPlayed.mockResolvedValue([recentItem]);
+    const currentEpisode = {
+      ...recentItem.episode,
+      audio_url: "https://example.com/current.mp3",
+      position_seconds: 300,
+    };
+    mocks.resolveEpisode.mockResolvedValue({
+      episode: currentEpisode,
+      startPosition: null,
+    });
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Continue Episode/ }),
+    );
+    await waitFor(() =>
+      expect(mocks.playEpisode).toHaveBeenCalledWith(
+        currentEpisode,
+        recentItem.feed,
+        null,
+        null,
+        expect.objectContaining({ entryPoint: "continue_listening" }),
+      ),
+    );
+    expect(mocks.resolveEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 701, audio_url: "" }),
+      expect.objectContaining({
+        expectedScope: scope,
+        allowDownloadedAudio: true,
+      }),
+    );
+  });
+
+  it("does not start a pending Continue action after leaving Library", async () => {
+    mocks.getRecentlyPlayed.mockResolvedValue([recentItem]);
+    let resolvePlayback!: (value: {
+      episode: typeof recentItem.episode;
+      startPosition: null;
+    }) => void;
+    mocks.resolveEpisode.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePlayback = resolve;
+        }),
+    );
+    const view = render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Continue Episode/ }),
+    );
+    view.unmount();
+    await act(async () =>
+      resolvePlayback({ episode: recentItem.episode, startPosition: null }),
+    );
+    expect(mocks.playEpisode).not.toHaveBeenCalled();
+    expect(mocks.resolveEpisode.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
   it("uses the shared translucent cover overlay style for podcast options", async () => {
@@ -75,6 +429,10 @@ describe("PodcastLibraryView cover actions", () => {
     const optionsButton = await screen.findByLabelText(
       "Podcast options for Library Podcast",
     );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Podcasts" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 
     for (const className of coverOverlayActionMenuButtonClass.split(" ")) {
       expect(optionsButton.className).toContain(className);
@@ -133,5 +491,34 @@ describe("PodcastLibraryView cover actions", () => {
       expect(currentUrls).toHaveLength(4);
       expect(currentUrls).not.toEqual(initiallyLoadedUrls);
     });
+  });
+
+  it("shows the saved subscription before a pending refresh and then replaces it with fresh data", async () => {
+    await business.runtime.synchronize(
+      podcastSubscriptionsLocalResource(authFetch),
+      true,
+    );
+    business.runtime.requestRefresh();
+    let resolve!: (data: unknown[]) => void;
+    mocks.getSubscriptions.mockImplementationOnce(
+      () =>
+        new Promise<unknown[]>((done) => {
+          resolve = done;
+        }),
+    );
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Library Podcast");
+    await waitFor(() => expect(resolve).toEqual(expect.any(Function)));
+    await act(async () =>
+      resolve([
+        { id: 7, title: "Updated Podcast", rss_url: "https://feed.test/rss" },
+      ]),
+    );
+    await screen.findByText("Updated Podcast");
+    expect(screen.queryByText("Library Podcast")).toBeNull();
   });
 });

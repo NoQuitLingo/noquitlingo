@@ -1,57 +1,73 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Images, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { AlertTriangle, Images, RefreshCw, Trash2 } from "lucide-react";
 import {
   message as describeMessage,
-  type LocaleFormatter,
   type MessageDescriptor,
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import {
+  assertReadRefreshSucceeded,
+  buildLibraryCatalogCollectionOptions,
   deriveVisualReadingCardState,
   getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
+  libraryCatalogItemMatchesCollection,
+  matchesLibraryCatalogSearch,
   sortVisualReadingItems,
-  type VisualReadingCardState,
+  supportsLibraryCollectionOrganizer,
+  useComicLibraryReadModel,
+  useLibraryCollectionsReadModel,
+  useLibraryEntryRemoval,
   type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
+import { refreshVisualReadingIndex } from "../../api/comic";
+import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
+import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
 import {
-  listComics,
-  refreshVisualReadingIndex,
-  type ComicCatalogItem,
-} from "../../api/comic";
-import AppTopNav from "../../components/layout/AppTopNav";
+  LibraryHubContent,
+  LibraryHubSearchInput,
+  LibraryHubShell,
+  LibraryHubToolbar,
+} from "../../components/library/LibraryHubShell";
+import { libraryPortraitGridClass } from "../../components/library/libraryHubStyles";
+import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { trackEvent } from "../../utils/analyticsTracker";
-import { navigateBackOr } from "../../utils/navigation";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import {
-  backButtonClass,
   CoverArtwork,
   elevatedCardClass,
   withTone,
 } from "../navDashboard/coverCard";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
-import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import { authFetch } from "../../api/auth";
+import { authService } from "@lumoralingo/api";
+import { useToast } from "../../components/ui/Toast";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
+import { LibraryCollectionOrganizer } from "../sourceLibrary/LibraryCollectionOrganizer";
+import {
+  useOptionalWebContentUploads,
+  WebContentUploadPickerButton,
+} from "../../features/content-upload/ContentUploadExperience";
 
-const getComicItemId = (item: ComicCatalogItem, index: number) =>
-  String(item.id || item.filename || `comic-${index}`).trim();
+type LibraryComic = ReturnType<
+  typeof useComicLibraryReadModel
+>["data"]["items"][number];
+const getComicItemId = (item: LibraryComic, index: number) =>
+  String(item.id || `comic-${index}`).trim();
 
-const formatLastRead = (
-  value: string | null | undefined,
-  formatter: LocaleFormatter,
-) =>
-  value
-    ? formatter.formatInstant(value, {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }) || null
-    : null;
+const COMIC_COLLECTION_SOURCE_ID = "builtin:visual-reading:local";
 
 const PROBLEM_MESSAGE_KEYS: Record<VisualReadingProblemReason, MessageKey> = {
   missing_file: "content:comic.problems.missingFile",
@@ -62,30 +78,116 @@ const PROBLEM_MESSAGE_KEYS: Record<VisualReadingProblemReason, MessageKey> = {
   empty_archive: "content:comic.problems.emptyArchive",
 };
 
-const STATE_MESSAGE_KEYS: Record<VisualReadingCardState, MessageKey> = {
-  continue: "content:comic.states.continue",
-  new: "content:comic.states.new",
-  completed: "content:comic.states.completed",
-  unreadable: "content:comic.states.unreadable",
-};
-
-const SECTION_MESSAGE_KEYS: Record<VisualReadingCardState, MessageKey> = {
-  continue: "content:comic.sections.recent",
-  new: "content:comic.sections.new",
-  completed: "content:comic.sections.completed",
-  unreadable: "content:comic.sections.problems",
-};
-
 export default function ComicLibraryView() {
-  const { formatMessage, formatter, t } = useI18n();
+  const { formatMessage, formatter, t, locale } = useI18n();
   const navigate = useNavigate();
-  const [items, setItems] = useState<ComicCatalogItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { addToast } = useToast();
+  const removal = useLibraryEntryRemoval({
+    cache: getWebClientCache(),
+    onRemoved: (target) => {
+      addToast(
+        t("content:libraryRemoval.success", { title: target.title }),
+        "success",
+      );
+    },
+    onFailure: (error) => {
+      reportWebActionFailure(error, { operation: "comic.library.remove" });
+    },
+  });
+  const uploads = useOptionalWebContentUploads();
+  const library = useComicLibraryReadModel({
+    cache: getWebClientCache(),
+    request: authFetch,
+    locale,
+    queryClient: getWebClientReadQueryClient(),
+  });
+  const collections = useLibraryCollectionsReadModel({
+    cache: getWebClientCache(),
+    request: authFetch,
+    locale,
+    sourceId: COMIC_COLLECTION_SOURCE_ID,
+    queryClient: getWebClientReadQueryClient(),
+  });
+  const { items, isRefreshing: loading } = library.data;
+  const activeCollectionKey = searchParams.get("collection")?.trim() || null;
+  const [librarySearchQuery, setLibrarySearchQuery] = useState("");
+  const [indexError, setIndexError] = useState<{
+    message: MessageDescriptor;
+    isCurrent: () => boolean;
+  } | null>(null);
+  const error = indexError?.isCurrent()
+    ? indexError.message
+    : library.data.failure
+      ? describeMessage("content:comic.libraryFailed")
+      : null;
+  const { refresh } = library.actions;
+  const refreshFlight = useRef<object | null>(null);
+  const collectionSource = collections.data.source;
+  const refreshCollections = collections.actions.refresh;
+  const collectionOptions = useMemo(
+    () => buildLibraryCatalogCollectionOptions(collectionSource),
+    [collectionSource],
+  );
+  const activeCollection = activeCollectionKey
+    ? (collectionOptions.find(
+        (collection) => collection.key === activeCollectionKey,
+      ) ?? null)
+    : null;
+  const searchNoun = t("sources:library.searchNouns.visualReading");
+  const organizerSource =
+    collectionSource &&
+    supportsLibraryCollectionOrganizer(collectionSource) &&
+    (collectionSource.item_count ?? collectionSource.items.length) > 0
+      ? collectionSource
+      : null;
+  const setActiveCollection = useCallback(
+    (collectionKey: string | null) => {
+      const next = new URLSearchParams(searchParams);
+      if (collectionKey) next.set("collection", collectionKey);
+      else next.delete("collection");
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+  useEffect(
+    () => () => {
+      refreshFlight.current = null;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!activeCollectionKey || !collections.data.hasDirectory) return;
+    if (
+      !collectionOptions.some(
+        (collection) => collection.key === activeCollectionKey,
+      )
+    )
+      setActiveCollection(null);
+  }, [
+    activeCollectionKey,
+    collectionOptions,
+    collections.data.hasDirectory,
+    setActiveCollection,
+  ]);
+
+  const handleCollectionsApplied = useCallback(
+    async (message: string) => {
+      setLibrarySearchQuery("");
+      setActiveCollection(null);
+      await refreshCollections();
+      addToast(message, "success");
+    },
+    [addToast, refreshCollections, setActiveCollection],
+  );
 
   const loadComics = useCallback(
-    async (reason: "initial" | "retry" = "initial") => {
-      if (reason === "retry") {
+    async (reason: "refresh" | "retry") => {
+      if (refreshFlight.current) return;
+      const flight = {};
+      refreshFlight.current = flight;
+      if (reason === "refresh") {
         trackEvent({
           event_name: "visual_reading_retry_catalog_load",
           module: "visual_reading",
@@ -94,14 +196,18 @@ export default function ComicLibraryView() {
           content_id: "visual-reading",
         });
       }
-      setLoading(true);
-      setError(null);
+      setIndexError(null);
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const isCurrent = () =>
+        refreshFlight.current === flight && runtimeCurrent();
       try {
-        if (reason === "retry") {
+        if (reason === "refresh") {
           await refreshVisualReadingIndex();
         }
-        const payload = await listComics();
-        setItems(Array.isArray(payload.items) ? payload.items : []);
+        if (isCurrent())
+          assertReadRefreshSucceeded(
+            await Promise.all([refresh(), refreshCollections()]),
+          );
       } catch (err) {
         const feedback = resolveWebActionFailure(
           err,
@@ -113,12 +219,20 @@ export default function ComicLibraryView() {
           },
           { operation: "comic.library.load" },
         );
-        setError(feedback.messageDescriptor);
+        if (isCurrent()) {
+          if (library.data.hasContent)
+            addToast(t("common:refreshFailures.library"), "info", 4500);
+          else
+            setIndexError({
+              message: feedback.messageDescriptor,
+              isCurrent: runtimeCurrent,
+            });
+        }
       } finally {
-        setLoading(false);
+        if (refreshFlight.current === flight) refreshFlight.current = null;
       }
     },
-    [],
+    [addToast, library.data.hasContent, refresh, refreshCollections, t],
   );
 
   useEffect(() => {
@@ -129,21 +243,46 @@ export default function ComicLibraryView() {
       source_type: "comic",
       content_id: "visual-reading",
     });
-    void loadComics();
-  }, [loadComics]);
+  }, []);
 
   const sortedItems = useMemo(
     () => sortVisualReadingItems(items, formatter.compare),
     [formatter, items],
   );
+  const collectionFilteredItems = useMemo(
+    () =>
+      activeCollection
+        ? sortedItems.filter((item) =>
+            libraryCatalogItemMatchesCollection(item.id, activeCollection),
+          )
+        : sortedItems,
+    [activeCollection, sortedItems],
+  );
+  const visibleItems = useMemo(
+    () =>
+      collectionFilteredItems.filter((item) =>
+        matchesLibraryCatalogSearch({
+          fields: [item.title, item.format],
+          locale,
+          query: librarySearchQuery,
+        }),
+      ),
+    [collectionFilteredItems, librarySearchQuery, locale],
+  );
+  const activeItemCount = activeCollection?.count ?? items.length;
   const sections = useMemo(
     () =>
-      (["continue", "new", "completed", "unreadable"] as const).map(
+      (["continue", "new", "completed", "unreadable", "unknown"] as const).map(
         (state) => ({
           state,
-          items: sortedItems.filter(
-            (item) => deriveVisualReadingCardState(item) === state,
-          ),
+          items: sortedItems.filter((item) => {
+            const cardState = deriveVisualReadingCardState(item);
+            return (
+              (item.progressKnown || cardState === "unreadable"
+                ? cardState
+                : "unknown") === state
+            );
+          }),
         }),
       ),
     [sortedItems],
@@ -156,7 +295,7 @@ export default function ComicLibraryView() {
     0;
 
   const openComic = useCallback(
-    (item: ComicCatalogItem, index: number) => {
+    (item: LibraryComic, index: number) => {
       const id = getComicItemId(item, index);
       const state = deriveVisualReadingCardState(item);
       if (!id || state === "unreadable") return;
@@ -176,7 +315,7 @@ export default function ComicLibraryView() {
         resource: {
           type: "comic",
           id,
-          title: item.title || item.filename,
+          title: item.title,
         },
         librarySource: {
           id: "visual-reading",
@@ -199,70 +338,123 @@ export default function ComicLibraryView() {
       loading,
       error: Boolean(error),
       comicCount: sortedItems.length,
+      visibleComicCount: visibleItems.length,
+      collectionKey: activeCollection?.key,
+      collectionTitle: activeCollection?.label,
+      query: librarySearchQuery.trim() || undefined,
       readableCount,
       completedCount,
       sections: sections.map((section) => ({
         state: section.state,
         count: section.items.length,
       })),
-      comics: sortedItems.slice(0, 12).map((item, index) => ({
+      comics: visibleItems.slice(0, 12).map((item, index) => ({
         id: getComicItemId(item, index),
-        title: item.title || item.filename,
+        title: item.title,
         state: deriveVisualReadingCardState(item),
         pageCount: item.page_count,
-        progressPercent: item.progress_percent,
+        progressPercent: getVisualReadingProgressInfo(item)?.percent,
       })),
     },
   });
 
+  const summaryLabel = t("content:comic.itemCount", {
+    count: activeItemCount,
+    formattedCount: formatter.formatNumber(activeItemCount),
+  });
+
   return (
-    <div className="h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary flex flex-col">
-      <AppTopNav activeTab="home" onHomeClick={() => navigate("/nav")} />
-      <main className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="relative z-10 mx-auto w-full max-w-6xl px-5 py-8 lg:px-10">
-          <div className="mb-6 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() =>
-                navigateBackOr(navigate, "/nav?collection=visual-reading")
-              }
-              className={backButtonClass}
-            >
-              <BackChevronIcon className="h-4 w-4" />
-              <span>{t("common:actions.back")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void loadComics("retry")}
-              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-soft transition hover:bg-surface-raised hover:text-text-primary"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-              />
-              {t("content:comic.refreshLibrary")}
-            </button>
-          </div>
+    <LibraryHubShell activeCategory="comics">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <LibraryHubContent
+          title={t("content:comic.title")}
+          className="pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-12"
+        >
+          <LibraryHubToolbar
+            summary={
+              library.data.isLoading && !library.data.hasContent ? (
+                <span
+                  aria-hidden="true"
+                  className="block h-4 w-52 rounded-full bg-surface-raised motion-safe:animate-pulse"
+                />
+              ) : (
+                <p className="text-sm font-semibold text-text-secondary">
+                  {summaryLabel}
+                </p>
+              )
+            }
+            search={
+              items.length > 0 || loading ? (
+                <LibraryHubSearchInput
+                  ariaLabel={t("sources:library.search.label", {
+                    noun: searchNoun,
+                  })}
+                  clearLabel={t("sources:library.actions.clearSearch")}
+                  clearTitle={t("sources:library.actions.clearSearchTitle")}
+                  onChange={setLibrarySearchQuery}
+                  placeholder={t("sources:library.search.placeholder", {
+                    noun: searchNoun,
+                  })}
+                  value={librarySearchQuery}
+                />
+              ) : undefined
+            }
+            actions={
+              <>
+                {uploads ? (
+                  <WebContentUploadPickerButton
+                    variant="primary"
+                    onClick={() => uploads.openFilePicker("comic")}
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  aria-label={t("content:comic.refreshLibrary")}
+                  title={t("content:comic.refreshLibrary")}
+                  onClick={() => void loadComics("refresh")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </>
+            }
+          />
 
-          <div className="mb-8">
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-              <Images className="h-3.5 w-3.5" />
-              {t("content:comic.visualReading")}
-            </p>
-            <h1 className="text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
-              {t("content:comic.localComics")}
-            </h1>
-            <p className="mt-2 max-w-2xl text-text-muted">
-              {t("content:comic.libraryDescription")}
-            </p>
-          </div>
+          <LibraryCollectionFilter
+            action={
+              organizerSource ? (
+                <LibraryCollectionOrganizer
+                  source={organizerSource}
+                  onApplied={handleCollectionsApplied}
+                />
+              ) : undefined
+            }
+            activeCollectionKey={activeCollectionKey}
+            itemCount={library.data.hasContent ? items.length : null}
+            onSelect={setActiveCollection}
+            options={collectionOptions}
+          />
 
-          {loading ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft backdrop-blur-xl">
-              <Loader2 className="h-4 w-4 animate-spin text-action-primary-bg" />
-              {t("content:comic.loading")}
+          {library.data.isLoading && !library.data.hasContent ? (
+            <div
+              role="status"
+              aria-label={t("content:comic.loading")}
+              className={libraryPortraitGridClass}
+            >
+              {Array.from({ length: 10 }, (_, index) => (
+                <div key={index}>
+                  <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised">
+                    <CoverRevealPlaceholder />
+                  </div>
+                  <div className="mt-3 h-4 rounded bg-surface-raised motion-safe:animate-pulse" />
+                  <div className="mt-2 h-3 w-2/3 rounded bg-surface-raised motion-safe:animate-pulse" />
+                </div>
+              ))}
             </div>
-          ) : error ? (
+          ) : error && !library.data.hasContent ? (
             <div className={`${elevatedCardClass} max-w-lg p-5`}>
               <p className="text-sm font-semibold text-text-primary">
                 {t("content:comic.catalogUnavailable")}
@@ -288,169 +480,146 @@ export default function ComicLibraryView() {
                 {t("content:comic.emptyWeb")}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                {t("content:comic.addHint")}
+                {t("sources:uploads.destination.formats")}
               </p>
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
+                <Images className="h-6 w-6" />
+              </div>
+              <p className="text-base font-bold text-text-primary">
+                {t("sources:library.search.noneTitle", { noun: searchNoun })}
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-text-muted">
+                {t("sources:library.search.noneMessage")}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLibrarySearchQuery("");
+                  setActiveCollection(null);
+                }}
+                className="mt-4 inline-flex min-h-10 items-center rounded-full border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover"
+              >
+                {t("sources:library.actions.showAll")}
+              </button>
             </div>
           ) : (
-            <div className="space-y-9">
-              <p className="text-sm font-semibold text-text-muted">
-                {t("content:comic.summary", {
-                  readable: formatter.formatNumber(readableCount),
-                  completed: formatter.formatNumber(completedCount),
-                  attention: formatter.formatNumber(
-                    items.length - readableCount,
-                  ),
-                })}
-              </p>
-              {sections.map((section) =>
-                section.items.length > 0 ? (
-                  <section key={section.state}>
-                    <div className="mb-4 flex items-end justify-between gap-3">
-                      <div>
-                        <h2 className="text-lg font-bold text-text-primary">
-                          {t(SECTION_MESSAGE_KEYS[section.state])}
-                        </h2>
-                        <p className="text-xs text-text-muted">
-                          {t("content:comic.itemCount", {
-                            count: section.items.length,
-                            formattedCount: formatter.formatNumber(
-                              section.items.length,
-                            ),
-                          })}
-                        </p>
-                      </div>
+            <div className={libraryPortraitGridClass}>
+              {visibleItems.map((item, index) => {
+                const id = getComicItemId(item, index);
+                const title = item.title || t("content:comic.untitled");
+                const state = deriveVisualReadingCardState(item);
+                const problemReason = getVisualReadingProblemReason(item);
+                const problemText = problemReason
+                  ? t(PROBLEM_MESSAGE_KEYS[problemReason])
+                  : null;
+                const progress = getVisualReadingProgressInfo(item);
+                const progressLabel = progress
+                  ? t("content:comic.pagePosition", {
+                      page: formatter.formatNumber(progress.index + 1),
+                      total: formatter.formatNumber(progress.pageCount),
+                    })
+                  : null;
+                const coverUrl = resolveCoverImageUrl(item.thumbnail_url);
+                const canOpen = state !== "unreadable";
+                const content = (
+                  <>
+                    <div
+                      className={`cover-reveal-boundary relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+                    >
+                      {coverUrl ? (
+                        <CoverArtwork
+                          src={coverUrl}
+                          className="absolute inset-0 h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
+                      )}
+                      <CoverRevealPlaceholder />
+                      <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/30 via-transparent to-surface-raised/35" />
+                      {problemText ? (
+                        <span
+                          title={problemText}
+                          className="absolute start-2 top-2 z-10 inline-flex max-w-[calc(100%-3.5rem)] items-center gap-1 rounded-full border border-status-warning-fg/55 bg-status-warning-fg px-2 py-1 text-[9px] font-black uppercase tracking-wide text-text-inverse shadow-soft"
+                        >
+                          <AlertTriangle
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{problemText}</span>
+                        </span>
+                      ) : (
+                        <div className="absolute start-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
+                          {item.format || t("content:comic.defaultFormat")}
+                        </div>
+                      )}
+                      {item.page_count && item.page_count > 0 ? (
+                        <div className="absolute inset-x-3 bottom-3 flex justify-end text-text-inverse">
+                          <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
+                            {progressLabel ||
+                              t("content:comic.pageCount", {
+                                count: item.page_count,
+                                formattedCount: formatter.formatNumber(
+                                  item.page_count,
+                                ),
+                              })}
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                      {section.items.map((item, index) => {
-                        const id = getComicItemId(item, index);
-                        const title =
-                          item.title ||
-                          item.filename ||
-                          t("content:comic.untitled");
-                        const state = deriveVisualReadingCardState(item);
-                        const problemReason =
-                          getVisualReadingProblemReason(item);
-                        const problemText = problemReason
-                          ? t(PROBLEM_MESSAGE_KEYS[problemReason])
-                          : null;
-                        const progress = getVisualReadingProgressInfo(item);
-                        const progressLabel = progress
-                          ? t("content:comic.pagePosition", {
-                              page: formatter.formatNumber(progress.index + 1),
-                              total: formatter.formatNumber(progress.pageCount),
-                            })
-                          : null;
-                        const coverUrl = resolveCoverImageUrl(
-                          item.thumbnail_url,
-                        );
-                        const lastRead = formatLastRead(
-                          item.last_read_at || item.progress?.updated_at,
-                          formatter,
-                        );
-                        const canOpen = state !== "unreadable";
-                        const content = (
-                          <>
-                            <div
-                              className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
-                            >
-                              {coverUrl ? (
-                                <CoverArtwork
-                                  src={coverUrl}
-                                  className="absolute inset-0 h-full w-full object-cover"
-                                />
-                              ) : (
-                                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
-                              )}
-                              <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/30 via-transparent to-surface-raised/35" />
-                              <div className="absolute start-2 top-2 rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
-                                {t(STATE_MESSAGE_KEYS[state])}
-                              </div>
-                              <div className="absolute end-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
-                                {item.format ||
-                                  t("content:comic.defaultFormat")}
-                              </div>
-                              {item.page_count && item.page_count > 0 ? (
-                                <div className="absolute inset-x-3 bottom-3 flex justify-end text-text-inverse">
-                                  <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
-                                    {t("content:comic.pageCount", {
-                                      count: item.page_count,
-                                      formattedCount: formatter.formatNumber(
-                                        item.page_count,
-                                      ),
-                                    })}
-                                  </span>
-                                </div>
-                              ) : null}
-                            </div>
-                            <div className="mt-3 min-h-[88px]">
-                              <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary sm:text-sm">
-                                {title}
-                              </p>
-                              <p className="mt-1 line-clamp-2 text-[11px] text-text-muted sm:text-xs">
-                                {problemText ||
-                                  progressLabel ||
-                                  t("content:comic.formatDescription", {
-                                    format: (
-                                      item.format ||
-                                      t("content:comic.defaultFormat")
-                                    ).toUpperCase(),
-                                  })}
-                              </p>
-                              {lastRead ? (
-                                <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
-                                  {t("content:comic.lastReadAt", {
-                                    date: lastRead,
-                                  })}
-                                </p>
-                              ) : null}
-                              {progress && state === "continue" ? (
-                                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-raised">
-                                  <div
-                                    className="h-full rounded-full bg-action-primary-bg"
-                                    style={{
-                                      width: `${Math.max(progress.percent, 4)}%`,
-                                    }}
-                                  />
-                                </div>
-                              ) : null}
-                              {canOpen ? (
-                                <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-action-primary-bg">
-                                  {t(
-                                    state === "completed"
-                                      ? "content:comic.actions.reread"
-                                      : state === "continue"
-                                        ? "content:comic.actions.resume"
-                                        : "content:comic.actions.start",
-                                  )}
-                                </p>
-                              ) : null}
-                            </div>
-                          </>
-                        );
+                    <div className="mt-3 h-10 w-full">
+                      <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary sm:text-sm">
+                        {title}
+                      </p>
+                    </div>
+                  </>
+                );
 
-                        return canOpen ? (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => openComic(item, index)}
-                            className="group text-start"
-                          >
-                            {content}
-                          </button>
-                        ) : (
-                          <div key={id} className="group text-start opacity-90">
-                            {content}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ) : null,
-              )}
+                return (
+                  <article
+                    key={id}
+                    className="group relative flex h-full flex-col text-start"
+                  >
+                    {canOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => openComic(item, index)}
+                        className="flex w-full flex-1 flex-col text-start"
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      <div className="flex w-full flex-1 flex-col text-start opacity-90">
+                        {content}
+                      </div>
+                    )}
+                    {typeof item.id === "string" && item.id.trim() ? (
+                      <button
+                        type="button"
+                        aria-label={t("content:libraryRemoval.a11y", { title })}
+                        title={t("content:libraryRemoval.action")}
+                        onClick={() =>
+                          removal.actions.request({
+                            kind: "comic",
+                            itemId: item.id,
+                            title,
+                          })
+                        }
+                        className={`absolute end-2 top-2 z-20 transition-transform duration-300 group-hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${coverOverlayActionMenuButtonClass} hover:text-status-error-fg`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </article>
+                );
+              })}
             </div>
           )}
-        </div>
-      </main>
-    </div>
+        </LibraryHubContent>
+      </div>
+      <LibraryEntryRemovalDialog removal={removal} />
+    </LibraryHubShell>
   );
 }

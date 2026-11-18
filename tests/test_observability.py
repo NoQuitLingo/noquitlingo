@@ -317,3 +317,42 @@ def test_backend_logging_routes_uvicorn_once_through_structured_handlers() -> No
         ):
             logger.handlers = handlers
             logger.propagate = propagate
+
+
+def test_late_sdk_diagnostics_cannot_bypass_content_policy_on_owned_handlers() -> None:
+    selection = "synthetic private SDK selection sentinel"
+    for name, level in (
+        ("openai._base_client", logging.DEBUG),
+        ("httpx", logging.INFO),
+        ("httpcore.http11", logging.DEBUG),
+    ):
+        logger = logging.getLogger(name)
+        original_level = logger.level
+        try:
+            # Model SDK environment setup after application configuration. Its
+            # own handler must be safe without an application-only formatter.
+            logger.setLevel(logging.DEBUG)
+            with _capture_records(name) as captured:
+                try:
+                    raise RuntimeError(selection)
+                except RuntimeError:
+                    logger.log(
+                        level,
+                        "Request options: %s",
+                        {
+                            "json_data": {"messages": [{"content": selection}]},
+                            "url": f"https://dictionary.invalid/{selection}",
+                        },
+                        exc_info=True,
+                    )
+            assert captured
+            for formatter in (
+                logging.Formatter("%(message)s"),
+                SafeConsoleFormatter(),
+                StructuredJsonFormatter(),
+            ):
+                assert selection not in "\n".join(
+                    formatter.format(record) for record in captured
+                )
+        finally:
+            logger.setLevel(original_level)

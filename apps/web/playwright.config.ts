@@ -16,6 +16,10 @@ const reuseConfiguredServer =
 
 export default defineConfig({
   testDir: "./e2e",
+  // Browsers share one cold Vite transform server. Concurrent route imports
+  // compete with rendering; serialize local hooks and CI consistently instead
+  // of loosening assertions/timeouts. Capacity probes may override --workers.
+  workers: 1,
   retries: 1,
   use: {
     baseURL: webBaseUrl,

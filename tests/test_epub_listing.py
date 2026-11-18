@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import ContentSource, SourceItem
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
@@ -36,6 +37,8 @@ async def test_list_epub_books_includes_instance_library_book(client, db_session
         },
     )
     db_session.add(item)
+    await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
     await db_session.flush()
 
     response = await client.get("/api/content/catalog/epub")

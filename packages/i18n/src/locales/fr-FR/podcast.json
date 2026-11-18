@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Connexion audio non prise en charge",
+    "status": "La connexion audio n’est pas sécurisée",
+    "message": "Cet épisode utilise une connexion audio non chiffrée, non prise en charge par l’application. Choisissez un autre épisode."
+  },
   "title": "Podcast",
   "subtitle": "Apprentissage audio",
   "tabs": {
@@ -138,6 +143,7 @@
     "emptyMessage": "Cette source ne propose que l’épisode actuel à la lecture."
   },
   "downloads": {
+    "failedNotSaved": "Les épisodes dont le téléchargement a échoué ne sont pas enregistrés sur cet appareil.",
     "activityTitle": "Téléchargements de podcasts",
     "unavailableTitle": "Téléchargements indisponibles",
     "unavailableMessage": "Impossible de charger vos téléchargements. Vérifiez votre connexion, puis réessayez.",
@@ -370,6 +376,8 @@
     "failedMessage": "Impossible d’exporter vos abonnements. Réessayez lorsque vous êtes prêt."
   },
   "player": {
+    "episodeUnavailableTitle": "Épisode indisponible",
+    "episodeUnavailableMessage": "Impossible de charger cet épisode. Votre position enregistrée n’a pas changé. Vérifiez votre connexion et réessayez.",
     "episode": "Épisode de podcast",
     "episodeTitleA11y": "Titre de l’épisode de podcast",
     "activityTitle": "Lecteur de podcast",
@@ -399,6 +407,7 @@
     "list": "Liste",
     "openList": "Ouvrir la liste actuelle de podcasts",
     "openPlayer": "Ouvrir le lecteur de podcast",
+    "expandMiniPlayer": "Développer le mini-lecteur : {{title}}",
     "closeMiniPlayer": "Fermer le mini-lecteur de podcast",
     "seek": "Parcourir le podcast",
     "nextUnavailableTitle": "Épisode suivant indisponible",
@@ -497,17 +506,12 @@
   "intensive": {
     "backToEpisode": "Retour à l’épisode",
     "sessionTools": "Outils de la session",
-    "settingsSavedHint": "Le comportement du marquage est enregistré dans les Paramètres.",
-    "saved": "Enregistré",
     "replayAfterMark": "Répéter après Marquer",
-    "replayDescription": "Revenez au début de la fenêtre actuelle et lisez le nombre total sélectionné.",
     "replayCount": "Nombre de répétitions",
     "totalPlays": "Nombre total de lectures",
     "revealFinal": "Afficher à la dernière répétition",
     "revealFinalA11y": "Afficher le contexte à la dernière répétition",
-    "revealDescription": "N’affichez que les sous-titres qui chevauchent la fenêtre de répétition. Les plages affichées restent visibles jusqu’à ce que Afficher → Masquer les réinitialise.",
     "subtitleTiming": "Synchronisation des sous-titres",
-    "subtitleTimingStep": "Ajuster par pas de 0,25 s.",
     "decreaseSubtitleOffset": "Réduire le décalage des sous-titres",
     "resetSubtitleOffset": "Réinitialiser le décalage des sous-titres",
     "increaseSubtitleOffset": "Augmenter le décalage des sous-titres",
@@ -520,6 +524,10 @@
     "visibility": {
       "show": "Afficher",
       "mask": "Masquer"
+    },
+    "visibilityAction": {
+      "show": "Afficher la transcription",
+      "mask": "Masquer la transcription"
     },
     "replayStatus": "Répétition {{round}} sur {{total}}",
     "replayContextStatus": "{{replay}} · contexte affiché",
@@ -738,7 +746,7 @@
     "replay": "Relire",
     "slowerReplay": "Relire plus lentement",
     "completeTitle": "Révision terminée",
-    "completeMessage": "Vos réponses ont été programmées pour la prochaine révision.",
+    "completeMessage": "Vos réponses de révision ont été enregistrées.",
     "savingAnswer": "Enregistrement de la réponse…",
     "queues": {
       "new": "Nouveaux extraits",

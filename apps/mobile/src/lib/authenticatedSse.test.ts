@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   authService: {
     getAccessToken: vi.fn(),
   },
@@ -33,6 +34,7 @@ describe("buildAuthenticatedSseOptions", () => {
       Accept: "text/event-stream",
       "Accept-Language": "en-US",
       Authorization: "Bearer secret-token",
+      "Idempotency-Key": expect.any(String),
     });
   });
 
@@ -49,6 +51,7 @@ describe("buildAuthenticatedSseOptions", () => {
     expect(result.headers).toEqual({
       Accept: "text/event-stream",
       "Accept-Language": "en-US",
+      "Idempotency-Key": expect.any(String),
     });
   });
 
@@ -59,6 +62,7 @@ describe("buildAuthenticatedSseOptions", () => {
       headers: {
         Accept: "text/event-stream",
         Authorization: "Bearer already-set",
+        "Idempotency-Key": "intentional-action",
       },
     });
 
@@ -66,6 +70,7 @@ describe("buildAuthenticatedSseOptions", () => {
       Accept: "text/event-stream",
       "Accept-Language": "en-US",
       Authorization: "Bearer already-set",
+      "Idempotency-Key": "intentional-action",
     });
   });
 });

@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "このクリップについて質問…",
+    "saved": "保存済み",
+    "pending": "この端末に保存しました。アップロード待ちです。",
+    "saveFailed": "クリップを保存できませんでした。もう一度お試しください。",
+    "action": "直前の15秒を書き起こす",
+    "title": "直前の15秒",
+    "loading": "文字起こし中…",
+    "notReady": "15秒以上続けて再生してから、もう一度お試しください。",
+    "shakeNotReady": "再生時間が15秒未満です",
+    "empty": "音声を認識できませんでした。会話中にもう一度お試しください。",
+    "unavailable": "現在の音源またはサービスでは、音声の一部を文字起こしできません。"
+  },
+  "alignment": {
+    "action": "字幕を合わせる",
+    "busy": "調整中…",
+    "aligned": "字幕を合わせました。",
+    "notReady": "もう少し再生してから、もう一度お試しください。",
+    "noMatch": "一致する部分が見つかりません。会話中にもう一度お試しください。",
+    "unavailable": "今は調整できません。しばらくしてからお試しください。"
+  },
   "status": {
     "loadingContent": "コンテンツを読み込み中…",
     "contentUnavailable": "コンテンツを利用できません",
@@ -42,9 +63,14 @@
     "skipBack": "15秒戻る",
     "skipForward": "15秒進む",
     "playAudio": "音声を再生",
-    "pauseAudio": "音声を一時停止"
+    "pauseAudio": "音声を一時停止",
+    "backToPlaying": "再生中の文に戻る",
+    "seekAudio": "再生位置を変更"
   },
-  "state": { "on": "オン", "off": "オフ" },
+  "state": {
+    "on": "オン",
+    "off": "オフ"
+  },
   "errors": {
     "incompleteLink": "コンテンツリンクが不完全です。戻って項目を選び直してください。",
     "loadPlayer": "プレーヤーを読み込めませんでした。もう一度お試しください。",
@@ -73,7 +99,10 @@
     "pauseAudio": "音声を一時停止できませんでした。まだ再生中の可能性があります。もう一度お試しください。",
     "playAudio": "音声を再生できませんでした。一時停止のままです。もう一度お試しください。",
     "seekAudio": "再生位置を移動できませんでした。以前の位置に戻しました。もう一度お試しください。",
-    "playbackRate": "再生速度を変更できませんでした。もう一度お試しください。"
+    "playbackRate": "再生速度を変更できませんでした。もう一度お試しください。",
+    "refreshContentMessage": "字幕またはコンテンツ情報を更新できませんでした。現在のコンテンツは引き続き利用できます。もう一度お試しください。",
+    "transcriptLoadMessage": "字幕を読み込めませんでした。引き続き音声を聴けます。もう一度お試しください。",
+    "progressLoadMessage": "再生位置を復元できませんでした。引き続き音声を聴けます。もう一度お試しください。"
   },
   "notices": {
     "selectionAdded": "選択範囲を復習キューに追加しました。",
@@ -86,6 +115,7 @@
   },
   "transcript": {
     "visibility": "トランスクリプトの表示",
+    "revealSentence": "文を表示",
     "show": "表示",
     "mask": "隠す",
     "showA11y": "トランスクリプトを表示",
@@ -105,11 +135,8 @@
     "replayAfterMark": "マーク後に再生",
     "replayCount": "再生回数",
     "replayCountA11y_other": "合計 {{count}} 回再生",
-    "countHint": "追加の繰り返し回数ではなく、合計再生回数です。",
     "revealFinal": "最後の再生で文脈を表示",
-    "revealFinalHint": "最新の再生範囲だけを表示します。",
     "subtitleOffset": "字幕オフセット",
-    "subtitleOffsetHint": "トランスクリプトのタイミングを微調整します。",
     "decreaseOffset": "字幕オフセットを小さくする",
     "resetOffset": "字幕オフセットをリセット",
     "increaseOffset": "字幕オフセットを大きくする",
@@ -140,7 +167,6 @@
   "basket": {
     "title": "学習バスケット",
     "shortTitle": "バスケット",
-    "description": "学習中に検索履歴、保存した行、不明瞭なマークを集めます。",
     "noContextSentence": "（文脈の文なし）",
     "noTranscriptText": "（トランスクリプトなし）",
     "lookups": "検索",
@@ -161,7 +187,6 @@
     "saveHint": "選択した文を保存すると、再度開いたときにも残ります。",
     "backToPrevious": "前の位置に戻る",
     "desktopMarkHint": "デスクトップでは M キー、または「マーク」を押すと不明瞭な箇所を記録します（{{seconds}}秒巻き戻し）。",
-    "summary": "検索: {{lookups}} | 文: {{sentences}} | 不明瞭: {{unclear}}",
     "open": "学習バスケットを開く",
     "close": "学習バスケットを閉じる",
     "expand": "学習バスケットを展開",
@@ -206,6 +231,7 @@
     "mode": "モード:",
     "playPause": "再生/一時停止",
     "space": "Space",
+    "shortcutHint": "{{action}}（ショートカット：{{shortcut}}）",
     "prevNextSentence": "前/次の文",
     "prevNextBasket": "前/次のバスケット項目（プレーヤー）",
     "seek": "−/+ 2秒移動",

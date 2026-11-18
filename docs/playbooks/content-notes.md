@@ -22,6 +22,20 @@ A note stores both:
 - `source_id`: the canonical unit/chapter identity used for unit-scoped queries and jumps.
 - `item_id`: the stable parsed content-item identity used for whole-item note lists.
 
+## Local replay
+
+The shared local-data notes owner persists note content and a typed command in one
+transaction. `/api/content/notes/local-command` keeps an exact operation receipt
+with the existing UUID/expected-version mutation. Lost responses replay safely;
+a version conflict preserves the local body and marks it for explicit resolution.
+`GET /api/content/notes/sync` returns account-owned notes and explicit tombstones
+in bounded UUID-keyset pages. The next cycle revisits earlier UUIDs, so concurrent
+updates are eventually observed without treating missing offset rows as deletes.
+Pending/conflicted local bodies remain protected from remote ingestion.
+No client chooses the server's canonical locator. A pending new note keeps its
+captured anchor separately until the server returns a canonical note. Backend-only
+notes support does not imply a new Mobile editor in this migration.
+
 ## Note Identity And Versions
 
 - IDs are client-supplied or server-generated UUIDs, stored as 36-character strings. A client-supplied UUID makes future offline creation and merge identity deterministic.
@@ -57,13 +71,13 @@ Optional `render_hint` values (`block_id`, `anchor_id`, `source_fragment`) are n
 
 All routes require the normal authenticated user dependency.
 
-| Method | Route | Behavior |
-| --- | --- | --- |
-| `POST` | `/api/content/notes` | Create a chapter, sentence, or text-range note; returns 201. |
-| `GET` | `/api/content/notes` | List active notes for a canonical unit or whole item. |
-| `GET` | `/api/content/notes/{id}` | Read one active note owned by the caller. |
-| `PATCH` | `/api/content/notes/{id}` | Update the body with optimistic concurrency. |
-| `DELETE` | `/api/content/notes/{id}?expected_version=N` | Create a versioned tombstone. |
+| Method   | Route                                        | Behavior                                                     |
+| -------- | -------------------------------------------- | ------------------------------------------------------------ |
+| `POST`   | `/api/content/notes`                         | Create a chapter, sentence, or text-range note; returns 201. |
+| `GET`    | `/api/content/notes`                         | List active notes for a canonical unit or whole item.        |
+| `GET`    | `/api/content/notes/{id}`                    | Read one active note owned by the caller.                    |
+| `PATCH`  | `/api/content/notes/{id}`                    | Update the body with optimistic concurrency.                 |
+| `DELETE` | `/api/content/notes/{id}?expected_version=N` | Create a versioned tombstone.                                |
 
 List query parameters:
 
@@ -100,7 +114,7 @@ The outbox defines merge intent; do not promise cross-device/cloud synchronizati
 
 ## Schema And Verification
 
-PostgreSQL schema changes use Alembic revision `d4e9a1b7c602`. Desktop Local-Only SQLite creates the new table through `Base.metadata.create_all`; the current marker is `desktop-local-sqlite-v3`, which also performs the one-time legacy Sentence Review migration.
+PostgreSQL schema changes use Alembic revision `d4e9a1b7c602`. Desktop Local-Only SQLite uses the ordered migration ledger in `app/db/local_schema.py`; its baseline creates the table, followed by the one-time Sentence and Reading legacy migrations. The compatibility marker is `desktop-local-sqlite-v4`; it is not a substitute for the ledger. See [database management](database-management.md).
 
 After changing Pydantic contracts, run:
 

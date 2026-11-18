@@ -1,10 +1,12 @@
 import asyncio
+from dataclasses import fields
 from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 
 from app.config import Settings
+from app.services.content.podcast.episode_reads import PodcastEpisodeSummary
 from app.services.content.podcast.podcast_feed_service import PodcastFeedService
 
 
@@ -28,6 +30,18 @@ class _ExecResult:
 
     def all(self):
         return list(self._all_rows)
+
+    def mappings(self):
+        return [
+            {
+                **{
+                    f"episode__{field.name}": getattr(episode, field.name, None)
+                    for field in fields(PodcastEpisodeSummary)
+                },
+                "PodcastEpisodeProgress": progress,
+            }
+            for episode, progress in self._all_rows
+        ]
 
 
 class _FakeDB:

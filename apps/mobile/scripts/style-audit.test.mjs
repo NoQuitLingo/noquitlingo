@@ -158,6 +158,26 @@ describe("style-audit", () => {
     );
   });
 
+  it("allows the original organizer wand but still rejects decorative sparkles", () => {
+    const organizerPath =
+      "src/features/sources/screens/LibraryCollectionOrganizerSurface.tsx";
+    const root = createFixture({
+      [organizerPath]: 'import { WandSparkles } from "lucide-react-native";',
+      "src/features/sources/screens/LibraryCollectionOrganizer.jest.test.tsx":
+        'jest.mock("lucide-react-native", () => ({ WandSparkles: () => null }));',
+    });
+
+    expect(auditStyles({ root }).errors).toEqual([]);
+
+    fs.writeFileSync(
+      path.join(root, organizerPath),
+      'import { Sparkles, WandSparkles } from "lucide-react-native";',
+    );
+    expect(auditStyles({ root }).errors).toEqual([
+      `${organizerPath}: found 1 prohibited sparkle icon reference(s); choose a semantic icon for the action or content`,
+    ]);
+  });
+
   it("rejects direct generated token imports outside style wrappers", () => {
     const root = createFixture({
       "src/components/Card.tsx":

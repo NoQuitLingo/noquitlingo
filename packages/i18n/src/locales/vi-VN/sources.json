@@ -1,8 +1,14 @@
 {
   "library": {
-    "title": "Thư viện Cục bộ",
-    "subtitle": "Duyệt nội dung cục bộ.",
-    "activityTitle": "Thư viện nguồn",
+    "bookOverlay": {
+      "openPdf": "Mở PDF",
+      "opening": "Đang mở {{mode}}…",
+      "unavailable": "Sách này không còn trên kệ này.",
+      "options": "Tùy chọn khác cho {{title}}"
+    },
+    "title": "Sách",
+    "subtitle": "Đọc và sắp xếp sách của bạn.",
+    "activityTitle": "Thư viện sách",
     "generatedCover": {
       "accessibility": "Bìa được tạo cho {{title}}, {{kind}}",
       "kinds": {
@@ -70,7 +76,6 @@
         "description": "Mở mục này trong chế độ học đã chọn."
       },
       "sectionTitle": "Chế độ Học",
-      "selectToStart": "Chọn để bắt đầu",
       "none": "Không có chế độ khả dụng."
     },
     "index": {
@@ -100,7 +105,6 @@
       "notReadyDetail": "Sách này chưa sẵn sàng cho các chế độ đọc.",
       "statusA11y": "Trạng thái chỉ mục: {{status}}"
     },
-    "fallbackSummary": "Mục thư viện cục bộ đã sẵn sàng để học.",
     "noTimestamp": "Không có mốc thời gian cục bộ",
     "actions": {
       "back": "Quay lại Thư viện",
@@ -127,8 +131,8 @@
     },
     "empty": {
       "shelf": "Kệ nguồn này chưa có mục nào.",
-      "sourcesTitle": "Không có nguồn thư viện cục bộ",
-      "sourcesMessage": "Nhập văn bản cục bộ hoặc thêm nội dung vào các thư mục thư viện cục bộ đã cấu hình, rồi làm mới kệ."
+      "sourcesTitle": "Chưa có sách",
+      "sourcesMessage": "Thêm EPUB hoặc PDF, rồi làm mới kệ."
     },
     "a11y": {
       "sourceShelves": "Kệ nguồn",
@@ -139,8 +143,8 @@
       "shelfItems": "Các mục trên kệ {{title}}"
     },
     "errors": {
-      "sourcesTitle": "Nguồn không khả dụng",
-      "sourcesMessage": "Chúng tôi không thể tải các nguồn của bạn. Hãy thử lại.",
+      "sourcesTitle": "Sách không khả dụng",
+      "sourcesMessage": "Chúng tôi không thể tải sách của bạn. Hãy thử lại.",
       "itemsTitle": "Các mục trên kệ không khả dụng",
       "itemsMessage": "Chúng tôi không thể tải thêm mục trên kệ. Hãy thử lại.",
       "searchTitle": "Tìm kiếm không khả dụng",
@@ -151,8 +155,84 @@
       "modeMessage": "Chúng tôi không thể mở chế độ học này. Hãy thử chế độ khác hoặc thử lại."
     }
   },
+  "uploads": {
+    "destination": {
+      "title": "Chọn thư viện",
+      "message": "Chọn nơi thêm từng tệp. Chưa có tệp nào được tải lên cho đến khi bạn xác nhận.",
+      "dropMessage": "Thêm sách, truyện tranh hoặc sách nói vào thư viện.",
+      "unsupported": "Chọn tệp sách, truyện tranh hoặc sách nói được hỗ trợ.",
+      "formats": "Truyện tranh: CBZ, CBR, ZIP, RAR hoặc EPUB có các trang hình ảnh.",
+      "storage": "Không thể lưu tệp này. Thư viện của bạn không thay đổi. Hãy chọn lại hoặc thử sau."
+    },
+    "actions": {
+      "chooseFiles": "Thêm tệp",
+      "chooseAnother": "Chọn tệp khác",
+      "retry": "Thử lại",
+      "retryAll": "Thử lại tất cả",
+      "expand": "Hiện chi tiết tải lên",
+      "collapse": "Ẩn chi tiết tải lên",
+      "dismiss": "Đóng trạng thái tải lên",
+      "pause": "Tạm dừng",
+      "resume": "Tiếp tục",
+      "reselect": "Chọn lại tệp"
+    },
+    "drop": {
+      "title": "Thả để tải lên",
+      "message": "Tệp của bạn sẽ được tự động thêm.",
+      "epubA11y": "Sách EPUB",
+      "pdfA11y": "Tài liệu PDF",
+      "ebookA11y": "Sách MOBI, AZW hoặc AZW3",
+      "supportedA11y": "Tệp được hỗ trợ: EPUB, PDF, MOBI, AZW và AZW3"
+    },
+    "progress": {
+      "regionLabel": "Trạng thái tải tệp lên",
+      "activeTitle": "Đang thêm vào thư viện",
+      "attentionTitle": "Một số tệp cần được xem lại",
+      "completeTitle": "Đã thêm tệp",
+      "summary": "Đã xong {{finished}} / {{total}}"
+    },
+    "status": {
+      "waiting": "Đang chờ",
+      "uploading": "Đang tải lên",
+      "queued": "Đang chờ xử lý",
+      "validating": "Đang kiểm tra tệp",
+      "indexing": "Đang chuẩn bị để đọc",
+      "ready": "Sẵn sàng",
+      "failed": "Chưa được thêm",
+      "removed": "Đã xóa",
+      "paused": "Đã tạm dừng",
+      "checking": "Đang kiểm tra sách nói",
+      "reselect": "Chọn tệp để tiếp tục",
+      "canceled": "Đã hủy",
+      "expired": "Đã hết hạn"
+    },
+    "selection": {
+      "unsupported": "Chỉ có thể thêm tệp sách điện tử hoặc sách nói được hỗ trợ.",
+      "audiobookFormats": "Sách nói: MP3, M4A, M4B, WAV hoặc ZIP.",
+      "audiobookGrouping": "Chọn một thư mục để thêm thành một sách nói."
+    },
+    "errors": {
+      "title": "Chưa thêm tệp",
+      "defaultMessage": "Không thể thêm tệp này. Thư viện của bạn không thay đổi. Hãy thử lại.",
+      "invalidFile": "Không thể đọc tệp này. Hãy chọn một tệp khác được hỗ trợ và không có DRM.",
+      "protectedFile": "Tệp này được bảo vệ. Hãy chọn tệp không có DRM.",
+      "unavailable": "Máy chủ này không hỗ trợ tải lên. Hãy thử lại sau hoặc hỏi quản trị viên.",
+      "removed": "Quản trị viên máy chủ đã xóa tệp này. Hãy chọn tệp khác.",
+      "invalidAudiobook": "Không thể đọc sách nói này. Hãy chọn tệp hoặc thư mục được hỗ trợ.",
+      "storage": "Không đủ dung lượng để thêm sách nói này.",
+      "expired": "Lượt tải lên đã hết hạn. Hãy chọn lại tệp."
+    },
+    "mobile": {
+      "tabUploading": "Thư viện, đang tải lên",
+      "tabAttention": "Thư viện, cần kiểm tra tệp tải lên"
+    }
+  },
   "organizer": {
     "examples": {
+      "comicLabel": "Bộ truyện và thể loại",
+      "comicInstruction": "Nhóm truyện tranh theo bộ truyện và thể loại, giữ các tập cùng bộ với nhau.",
+      "audioLabel": "Tác giả và chủ đề",
+      "audioInstruction": "Nhóm sách nói theo tác giả và chủ đề, giữ các tựa liên quan với nhau.",
       "topicLabel": "Chủ đề & bộ sách",
       "topicInstruction": "Nhóm theo chủ đề và giữ các sách cùng bộ ở cạnh nhau.",
       "levelLabel": "Trình độ tiếng Anh",
@@ -161,11 +241,11 @@
       "typeInstruction": "Tách riêng sách hư cấu, phi hư cấu, học ngôn ngữ và sách tham khảo."
     },
     "counts": {
-      "book_other": "{{formattedCount}} sách",
+      "book_other": "{{formattedCount}} mục",
       "collection_other": "{{formattedCount}} bộ sưu tập",
-      "categorizedBook_other": "{{formattedCount}} sách đã phân loại",
-      "unclassifiedBook_other": "{{formattedCount}} sách chưa phân loại",
-      "newBook_other": "{{formattedCount}} sách mới",
+      "categorizedBook_other": "{{formattedCount}} mục đã phân loại",
+      "unclassifiedBook_other": "{{formattedCount}} mục chưa phân loại",
+      "newBook_other": "{{formattedCount}} mục mới",
       "existingCollection_other": "{{formattedCount}} bộ sưu tập hiện có",
       "newCollection_other": "{{formattedCount}} bộ sưu tập mới",
       "joiningExisting": "{{formattedCount}} tham gia bộ hiện có",
@@ -173,13 +253,13 @@
       "unclassified": "{{formattedCount}} chưa phân loại"
     },
     "bookList": {
-      "empty": "Hiện không có sách. Bộ sưu tập này vẫn có thể dùng cho sách trong tương lai.",
+      "empty": "Hiện không có mục nào. Bộ sưu tập này vẫn có thể dùng cho các mục thêm sau.",
       "keptUnclassified": "Được giữ ở trạng thái chưa phân loại sau khi AI kiểm tra"
     },
     "quality": {
       "verifiedTitle": "Đã hoàn tất kiểm tra lần hai",
       "reviewTitle": "Hãy xem kỹ các đề xuất này",
-      "checked_other": "Đã kiểm tra {{formattedCount}} sách trước khi trả về bản xem trước này.",
+      "checked_other": "Đã kiểm tra {{formattedCount}} mục trước khi trả về bản xem trước này.",
       "unverified": "Không thể xác minh độc lập một số cách phân loại."
     },
     "initial": {
@@ -188,17 +268,17 @@
       "title": "Bộ sưu tập được đề xuất"
     },
     "pending": {
-      "description": "Quan hệ thành viên hiện có của sách sẽ không thay đổi.",
+      "description": "Các mục đã thuộc bộ sưu tập nào sẽ không thay đổi.",
       "title": "Xem lại quyết định"
     },
     "rows": {
       "fallback": "Dự phòng",
       "unclassified": "Chưa phân loại",
-      "unclassifiedSummary": "Các sách không thể được ghép an toàn với một bộ sưu tập đã xác nhận.",
+      "unclassifiedSummary": "Các mục không thể được ghép chắc chắn với một bộ sưu tập đã xác nhận.",
       "joinExisting": "Tham gia bộ sưu tập hiện có",
       "createNew": "Tạo bộ sưu tập mới",
       "keepUnclassified": "Giữ ở trạng thái chưa phân loại",
-      "keepUnclassifiedSummary": "Các sách này sẽ vẫn có trong Tất cả sách và Chưa phân loại."
+      "keepUnclassifiedSummary": "Các mục này sẽ vẫn có trong Tất cả bộ sưu tập và Chưa phân loại."
     },
     "errorTitle": "Chưa sắp xếp kệ",
     "mobileErrorTitle": "AI chưa hoàn tất sắp xếp",
@@ -223,11 +303,11 @@
       "placeholder": "Ví dụ: nhóm theo chủ đề, giữ các bộ sách cùng nhau và tách riêng sách tham khảo.",
       "hint": "Chỉ cần một câu.",
       "examples": "Ví dụ",
-      "privacy": "AI nhận siêu dữ liệu sách như tiêu đề, tác giả, tóm tắt, ngôn ngữ, định dạng và nhãn thư mục. Nội dung sách và đường dẫn tuyệt đối không được gửi đi."
+      "privacy": "AI nhận siêu dữ liệu danh mục như tiêu đề, người sáng tạo, bộ tác phẩm và tóm tắt. Nội dung, hình ảnh, âm thanh, bản chép lời và đường dẫn tuyệt đối không được gửi đi."
     },
     "a11y": {
-      "expand": "Mở rộng danh sách sách.",
-      "collapse": "Thu gọn danh sách sách.",
+      "expand": "Mở rộng danh sách mục.",
+      "collapse": "Thu gọn danh sách mục.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Mở bản xem trước bộ sưu tập AI có thể duyệt lại.",
       "closeDialog": "Đóng hộp thoại",
@@ -239,10 +319,10 @@
       "reviewNew": "Xem lại {{formattedCount}} mục mới",
       "reorganize": "Sắp xếp lại bằng AI",
       "organize": "Sắp xếp bằng AI",
-      "pendingTitle": "Xem lại sách mới",
-      "reorganizeTitle": "Sắp xếp lại sách bằng AI",
-      "organizeTitle": "Sắp xếp sách bằng AI",
-      "limit": "Mỗi bản xem trước sắp xếp bằng AI hỗ trợ tối đa {{formattedCount}} sách."
+      "pendingTitle": "{{shelf}}: xem lại mục mới",
+      "reorganizeTitle": "{{shelf}}: sắp xếp lại bằng AI",
+      "organizeTitle": "{{shelf}}: sắp xếp bằng AI",
+      "limit": "Mỗi bản xem trước sắp xếp bằng AI hỗ trợ tối đa {{formattedCount}} mục."
     },
     "errors": {
       "conflict": "Kệ của bạn đã thay đổi khi bản xem trước này đang mở. Hãy tạo bản xem trước mới rồi thử lại.",
@@ -252,8 +332,8 @@
       "tooLarge": "Kệ này quá lớn để sắp xếp cùng lúc. Hãy sắp xếp một bộ sưu tập nhỏ hơn.",
       "mobileTooLarge": "Kệ này quá lớn cho một bản xem trước sắp xếp bằng AI. Hãy sắp xếp một kệ nhỏ hơn rồi thử lại.",
       "default": "Chúng tôi không thể sắp xếp kệ này. Hãy thử lại.",
-      "mobileTitle": "Sách chưa được sắp xếp",
-      "mobileMessage": "Chúng tôi không thể sắp xếp các sách này. Không có thay đổi bộ sưu tập nào được áp dụng. Hãy thử lại."
+      "mobileTitle": "Các mục chưa được sắp xếp",
+      "mobileMessage": "Chúng tôi không thể sắp xếp các mục này. Không có thay đổi bộ sưu tập nào được áp dụng. Hãy thử lại."
     },
     "appliedInitial_other": "Đã áp dụng {{collections}}. {{unclassified}} vẫn nằm trong Chưa phân loại.",
     "appliedPending_other": "Đã xem lại {{reviewed}}. {{unclassified}} vẫn nằm trong Chưa phân loại."

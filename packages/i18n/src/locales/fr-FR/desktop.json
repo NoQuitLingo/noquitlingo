@@ -1,4 +1,25 @@
 {
+  "shutdown": {
+    "title": "Impossible de fermer en toute sécurité",
+    "message": "Un service local ne s’est pas encore arrêté. Réessayez de fermer l’application ou annulez pour la garder ouverte.",
+    "retry": "Réessayer de fermer"
+  },
+  "localRecovery": {
+    "archive": "Archive de restauration complète",
+    "create": "Créer une archive de restauration",
+    "restore": "Restaurer une archive",
+    "confirmTitle": "Remplacer les données locales ?",
+    "confirm": "Restaurer « {{incoming}} » et remplacer le profil local actuel « {{current}} » ainsi que toutes les données locales de l’application ? Une copie de sécurité des données actuelles, les fichiers de contenu d’origine et les comptes distants seront conservés. L’application redémarrera.",
+    "currentData": "Données locales actuelles",
+    "cancel": "Annuler",
+    "description": "Inclut l’identité locale, les données d’apprentissage, le contenu et les dictionnaires. Cette archive n’est pas chiffrée ; conservez-la en lieu sûr.",
+    "working": "Traitement en cours…",
+    "created": "Archive de restauration enregistrée.",
+    "failed": "L’opération n’a pas pu se terminer. Vérifiez le fichier sélectionné, attendez la fin des importations en cours, puis réessayez.",
+    "unavailable": "La restauration complète nécessite le mode exclusivement local géré par l’application.",
+    "title": "La restauration locale nécessite votre attention",
+    "blocked": "Les données locales n’ont pas été ouvertes, car la restauration n’a pas pu se terminer en toute sécurité. Quittez puis redémarrez l’application pour réessayer. Les fichiers existants et les copies de récupération ont été conservés."
+  },
   "menu": {
     "file": "Fichier",
     "view": "Affichage",

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   closeSync,
   mkdirSync,
@@ -391,7 +391,7 @@ export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
             "--filter=@lumoralingo/web",
             "--concurrency=1",
           ],
-          ["web"],
+          ["web", "mobile", "desktop", "i18n", "shared", "tokens"],
         ),
       );
     }
@@ -412,7 +412,7 @@ export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
             "--filter=@lumoralingo/mobile",
             "--concurrency=1",
           ],
-          ["mobile"],
+          ["mobile", "web", "desktop", "i18n", "shared", "tokens"],
         ),
       );
     }
@@ -607,7 +607,8 @@ export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
               toPackagePath(file, "apps/mobile"),
             ),
             "--passWithNoTests",
-            "--maxWorkers=75%",
+            "--maxWorkers=50%",
+            "--workerThreads",
             "--no-watchman",
           ],
           ["mobile"],
@@ -626,7 +627,12 @@ export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
     }
   }
 
-  if (!useFrontendFullGate && activeFiles.some(isI18nProductSurfaceFile)) {
+  if (
+    !useFrontendFullGate &&
+    !hasBroadWebImpact &&
+    !hasBroadMobileImpact &&
+    activeFiles.some(isI18nProductSurfaceFile)
+  ) {
     add(
       command(
         "i18n:lint",
@@ -929,14 +935,14 @@ function createPreCommitLog(repoRoot) {
   };
 }
 
-export function runLoggedCommand(
+export async function runLoggedCommand(
   plannedCommand,
   cwd,
   {
     logFd,
     now = () => Date.now(),
     platform = process.platform,
-    spawn = spawnSync,
+    spawnProcess = spawn,
   } = {},
 ) {
   if (!Number.isInteger(logFd)) {
@@ -947,6 +953,38 @@ export function runLoggedCommand(
 
   const invocation = getSpawnInvocation(plannedCommand.command, { platform });
   const startedAt = now();
+  const chunks = [];
+  let childResult;
+  try {
+    childResult = await new Promise((resolveChild) => {
+      let settled = false;
+      const settle = (result) => {
+        if (settled) return;
+        settled = true;
+        resolveChild(result);
+      };
+      const child = spawnProcess(invocation.command, invocation.args, {
+        cwd,
+        stdio: ["inherit", "pipe", "pipe"],
+        windowsHide: true,
+      });
+      child.stdout?.on("data", (chunk) => chunks.push(chunk));
+      child.stderr?.on("data", (chunk) => chunks.push(chunk));
+      child.once("error", (error) => settle({ error, status: null }));
+      child.once("close", (status, signal) => settle({ signal, status }));
+    });
+  } catch (error) {
+    childResult = { error, status: null };
+  }
+
+  const durationMs = Math.max(0, now() - startedAt);
+  const status = childResult.error ? 1 : (childResult.status ?? 1);
+  const output = chunks.map((chunk) => chunk.toString()).join("");
+  const outputTerminator =
+    output.length === 0 || output.endsWith("\n") ? "" : "\n";
+  const spawnError = childResult.error
+    ? `spawn_error: ${childResult.error.message}\n`
+    : "";
   appendHookLog(
     logFd,
     [
@@ -955,29 +993,7 @@ export function runLoggedCommand(
       `started_at: ${new Date(startedAt).toISOString()}`,
       "output:",
       "",
-    ].join("\n"),
-  );
-
-  let result;
-  try {
-    result = spawn(invocation.command, invocation.args, {
-      cwd,
-      stdio: ["inherit", logFd, logFd],
-      windowsHide: true,
-    });
-  } catch (error) {
-    result = { error, status: null };
-  }
-
-  const durationMs = Math.max(0, now() - startedAt);
-  const status = result.error ? 1 : (result.status ?? 1);
-  if (result.error) {
-    appendHookLog(logFd, `\nspawn_error: ${result.error.message}\n`);
-  }
-  appendHookLog(
-    logFd,
-    [
-      "",
+      `${output}${outputTerminator}${spawnError}`,
       `result: ${status === 0 ? "PASS" : "FAIL"}`,
       `exit_code: ${status}`,
       `duration: ${formatDuration(durationMs)}`,
@@ -989,7 +1005,75 @@ export function runLoggedCommand(
   return { durationMs, status };
 }
 
-export function runPreCommitGate({ cwd = process.cwd() } = {}) {
+function isExclusivePreCommitCommand(plannedCommand) {
+  return (
+    plannedCommand.id.endsWith(":full-gate") ||
+    plannedCommand.id.startsWith("web:test-e2e")
+  );
+}
+
+function isTestLaneCommand(plannedCommand) {
+  return (
+    plannedCommand.id.includes(":test") ||
+    plannedCommand.id === "hooks:test" ||
+    plannedCommand.id === "backend:route-auth-policy"
+  );
+}
+
+async function runCommandSequence(commands, runCommand) {
+  const results = [];
+  for (const plannedCommand of commands) {
+    const result = await runCommand(plannedCommand);
+    results.push({ plannedCommand, result });
+    if (result.status !== 0) break;
+  }
+  return results;
+}
+
+export async function runPlannedCommands(plannedCommands, runCommand) {
+  const preflight = plannedCommands.filter(
+    (plannedCommand) => plannedCommand.id === "format:staged",
+  );
+  const exclusive = plannedCommands.filter(isExclusivePreCommitCommand);
+  const regular = plannedCommands.filter(
+    (plannedCommand) =>
+      plannedCommand.id !== "format:staged" &&
+      !isExclusivePreCommitCommand(plannedCommand),
+  );
+  const testLane = regular.filter(isTestLaneCommand);
+  const staticLane = regular.filter(
+    (plannedCommand) => !isTestLaneCommand(plannedCommand),
+  );
+  const order = new Map(
+    plannedCommands.map((plannedCommand, index) => [plannedCommand, index]),
+  );
+  const sortResults = (results) =>
+    results.sort(
+      (left, right) =>
+        order.get(left.plannedCommand) - order.get(right.plannedCommand),
+    );
+
+  const preflightResults = await runCommandSequence(preflight, runCommand);
+  if (preflightResults.some(({ result }) => result.status !== 0)) {
+    return sortResults(preflightResults);
+  }
+
+  const laneResults = (
+    await Promise.all([
+      runCommandSequence(staticLane, runCommand),
+      runCommandSequence(testLane, runCommand),
+    ])
+  ).flat();
+  const completed = [...preflightResults, ...laneResults];
+  if (laneResults.some(({ result }) => result.status !== 0)) {
+    return sortResults(completed);
+  }
+
+  completed.push(...(await runCommandSequence(exclusive, runCommand)));
+  return sortResults(completed);
+}
+
+export async function runPreCommitGate({ cwd = process.cwd() } = {}) {
   const repoRoot = getRepoRoot(cwd);
   const stagedFiles = getChangedFiles(
     ["diff", "--cached", "--name-only", "--diff-filter=ACDMRT"],
@@ -1032,22 +1116,32 @@ export function runPreCommitGate({ cwd = process.cwd() } = {}) {
     }
 
     console.log(
-      `pre-commit: running ${plannedCommands.length} local gate(s); detailed output is captured.`,
+      `pre-commit: running ${plannedCommands.length} local gate(s) in two bounded lanes; detailed output is captured.`,
     );
-    for (const [index, plannedCommand] of plannedCommands.entries()) {
-      process.stdout.write(
-        `pre-commit: [${index + 1}/${plannedCommands.length}] ${plannedCommand.id} ... `,
-      );
-      const result = runLoggedCommand(plannedCommand, repoRoot, { logFd });
-      console.log(
-        `${result.status === 0 ? "PASS" : "FAIL"} (${formatDuration(result.durationMs)})`,
-      );
-      if (result.status !== 0) {
-        const summary = `pre-commit: FAIL (${plannedCommand.id}); full log: ${displayLogPath}`;
-        console.error(summary);
-        appendHookLog(logFd, `${summary}\n`);
-        return result.status;
-      }
+    const commandResults = await runPlannedCommands(
+      plannedCommands,
+      async (plannedCommand) => {
+        const index = plannedCommands.indexOf(plannedCommand);
+        console.log(
+          `pre-commit: [${index + 1}/${plannedCommands.length}] ${plannedCommand.id} ... START`,
+        );
+        const result = await runLoggedCommand(plannedCommand, repoRoot, {
+          logFd,
+        });
+        console.log(
+          `pre-commit: [${index + 1}/${plannedCommands.length}] ${plannedCommand.id} ... ${result.status === 0 ? "PASS" : "FAIL"} (${formatDuration(result.durationMs)})`,
+        );
+        return result;
+      },
+    );
+    const failedCommand = commandResults.find(
+      ({ result }) => result.status !== 0,
+    );
+    if (failedCommand) {
+      const summary = `pre-commit: FAIL (${failedCommand.plannedCommand.id}); full log: ${displayLogPath}`;
+      console.error(summary);
+      appendHookLog(logFd, `${summary}\n`);
+      return failedCommand.result.status;
     }
 
     const duration = formatDuration(Date.now() - gateStartedAt);
@@ -1065,5 +1159,5 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  process.exitCode = runPreCommitGate();
+  process.exitCode = await runPreCommitGate();
 }

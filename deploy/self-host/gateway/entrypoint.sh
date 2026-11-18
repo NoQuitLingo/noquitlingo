@@ -20,6 +20,12 @@ validate_relative_tls_path() {
 mkdir -p /var/cache/nginx/podcast /etc/nginx/runtime
 chown -R nginx:nginx /var/cache/nginx
 
+if [ -f /var/run/lumoralingo-deployment/upstream.conf ]; then
+    ln -sf /var/run/lumoralingo-deployment/upstream.conf /etc/nginx/runtime/upstream.conf
+else
+    printf 'upstream lumora_backend { server app:8000; }\n' > /etc/nginx/runtime/upstream.conf
+fi
+
 runtime_config=/etc/nginx/runtime/servers.conf
 temporary_config="${runtime_config}.tmp.$$"
 trap 'rm -f "$temporary_config"' EXIT HUP INT TERM

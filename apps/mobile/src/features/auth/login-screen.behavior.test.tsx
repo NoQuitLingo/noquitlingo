@@ -8,6 +8,8 @@ import { LoginScreen } from "../../../app/auth/login";
 
 const loginMocks = vi.hoisted(() => ({
   login: vi.fn(),
+  reauthenticate: vi.fn(),
+  dismissTo: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
   searchParams: {} as Record<string, string>,
@@ -56,6 +58,7 @@ vi.mock("expo-router", () => ({
     canGoBack: () => false,
     push: loginMocks.push,
     replace: loginMocks.replace,
+    dismissTo: loginMocks.dismissTo,
   }),
 }));
 
@@ -86,7 +89,10 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
 vi.mock("@lumoralingo/store", () => {
   const authState = {
     login: loginMocks.login,
+    reauthenticate: loginMocks.reauthenticate,
     refreshUser: loginMocks.refreshUser,
+    user: { email: "reader@test.com" },
+    sessionScope: "backend/account-a",
   };
   const settingsState = {
     backendBaseUrl: "",
@@ -96,8 +102,10 @@ vi.mock("@lumoralingo/store", () => {
   };
 
   return {
-    useAuthStore: (selector: (state: typeof authState) => unknown) =>
-      selector(authState),
+    useAuthStore: Object.assign(
+      (selector: (state: typeof authState) => unknown) => selector(authState),
+      { getState: () => authState },
+    ),
     useSettingsStore: (selector: (state: typeof settingsState) => unknown) =>
       selector(settingsState),
   };
@@ -114,9 +122,16 @@ vi.mock("../../lib/platform-init", () => ({
   syncMobilePreferencesOnce: loginMocks.syncMobilePreferencesOnce,
 }));
 
-vi.mock("../../navigation/authGuard", () => ({
-  getMobileLoginSuccessRedirect: () => "/nav",
-}));
+vi.mock("../../navigation/authGuard", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../navigation/authGuard")>();
+  return {
+    ...actual,
+    getMobileLoginSuccessRedirect: (
+      input: Parameters<typeof actual.getMobileLoginSuccessRedirect>[0],
+    ) => actual.getMobileLoginSuccessRedirect(input) ?? "/nav",
+  };
+});
 
 vi.mock("../../lib/sseAuthCache", () => ({
   invalidateAuthenticatedSseHeader: vi.fn(),
@@ -134,6 +149,8 @@ function deferred<T>() {
 describe("LoginScreen behavior", () => {
   beforeEach(() => {
     loginMocks.login.mockReset();
+    loginMocks.reauthenticate.mockReset().mockResolvedValue(undefined);
+    loginMocks.dismissTo.mockReset();
     loginMocks.push.mockReset();
     loginMocks.replace.mockReset();
     loginMocks.setBackendBaseUrl.mockReset();
@@ -182,23 +199,35 @@ describe("LoginScreen behavior", () => {
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
   });
 
-  it("submits visible credentials and follows the success redirect", async () => {
+  it("reauthenticates the saved owner and returns without switching accounts", async () => {
+    loginMocks.searchParams = {
+      mode: "reauthenticate",
+      returnTo: "/settings/account",
+    };
     renderWithProviders(<LoginScreen />);
-
-    fireEvent.changeText(
-      screen.getByPlaceholderText("name@example.com"),
-      "reader@test.com",
+    expect(screen.getByText("Sign in again")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("reader@test.com").props.editable).toBe(
+        false,
+      ),
     );
+    expect(screen.queryByLabelText(/Open sign-in options/)).toBeNull();
+    fireEvent.press(screen.getByLabelText("Back"));
+    expect(loginMocks.dismissTo).toHaveBeenCalledWith("/settings/account");
+    expect(loginMocks.reauthenticate).not.toHaveBeenCalled();
+    loginMocks.dismissTo.mockClear();
+
     fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
     fireEvent.press(screen.getByTestId("login-submit-button"));
-
-    await waitFor(() => {
-      expect(loginMocks.login).toHaveBeenCalledWith(
-        "reader@test.com",
-        "pw123456",
-      );
-    });
-    expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+    await waitFor(() =>
+      expect(loginMocks.dismissTo).toHaveBeenCalledWith("/settings/account"),
+    );
+    expect(loginMocks.reauthenticate).toHaveBeenCalledWith(
+      "pw123456",
+      "backend/account-a",
+    );
+    expect(loginMocks.login).not.toHaveBeenCalled();
+    expect(loginMocks.beginMobileLoginAccountAttempt).not.toHaveBeenCalled();
   });
 
   it("hydrates account preferences after first login before navigating", async () => {

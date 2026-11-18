@@ -1,25 +1,40 @@
 from collections.abc import Mapping
 from typing import Any, Dict
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ContentProgress,
+    ContentSource,
     SentenceLearningRecord,
     SourceItem,
+    SourceItemUnit,
     VocabLearningLog,
 )
+from app.services.content.core.library_entries import accessible_indexed_item_clause
+from app.services.content.reading.epub_alias_projection import (
+    HasLookupAlias,
+    LookupAliasControls,
+)
+from app.services.content.reading.epub_lookup_selection import PackedLookupSources
+from app.services.content.reading.epub_study_controls import StudyInteractionControls
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     resolve_epub_unit_alias,
 )
-from app.services.learning.lexical_item import canonicalize_unique_lexical_items
+from app.services.learning.lexical_item import (
+    canonicalize_unique_lexical_items,
+    try_canonicalize_lexical_item,
+)
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
-from app.services.core.source_id import derive_epub_artifact_key
+from app.services.core.source_id import parse_strict_source_id
+from app.services.learning.sentence_study_projection import (
+    latest_study_observation_clause,
+)
 
 
 def _equivalent_epub_unit_source_ids(
@@ -53,26 +68,211 @@ def _equivalent_epub_unit_source_ids(
     return equivalent
 
 
+def project_lookup_source_ids(rows, source_id: str) -> set[str]:
+    payload = rows[0][0] if rows else None
+    return _equivalent_epub_unit_source_ids(payload, source_id)
+
+
+def _lookup_alias_owner_statement(
+    source_id: str, *, user_id: str, item_id: int | None = None
+):
+    """Select only resolver controls from the accessible indexed unit's owner.
+
+    The book identity inside a source ID is not the canonical artifact digest.
+    Managed readers also pin their already admitted item; a colliding source ID
+    must not select another item's alias history.
+    """
+    parsed = parse_strict_source_id(source_id)
+    if parsed is None or parsed.source_type != "epub" or parsed.unit_index < 0:
+        return None
+    statement = (
+        select(SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY])
+        .select_from(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
+        .where(
+            SourceItemUnit.source_id == source_id,
+            SourceItemUnit.source_type == "epub",
+            SourceItemUnit.status == "active",
+            SourceItem.status == "active",
+            ContentSource.status == "active",
+            accessible_indexed_item_clause(user_id),
+        )
+        .order_by(SourceItem.id, SourceItemUnit.id)
+        .limit(1)
+    )
+    return (
+        statement.where(SourceItem.id == item_id) if item_id is not None else statement
+    )
+
+
+def lookup_alias_statement(
+    source_id: str,
+    *,
+    user_id: str,
+    item_id: int | None = None,
+    selected_ids: tuple[str, ...] = (),
+):
+    statement = _lookup_alias_owner_statement(
+        source_id, user_id=user_id, item_id=item_id
+    )
+    if statement is None:
+        return None
+    return statement.with_only_columns(
+        LookupAliasControls(
+            SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY], *selected_ids
+        )
+    )
+
+
+def lookup_alias_candidates_statement(
+    source_id, *, user_id, item_id, direct_ids, after=None, maximum=64
+):
+    """Page stable history source IDs before resolving their exact paths.
+
+    Only this item's possible alias keys or directly equivalent IDs enter the
+    candidate list. The latest matching *rows* are still selected by the ordinary
+    study statement; the candidate page limit is never a lookup-history limit.
+    """
+    owner = _lookup_alias_owner_statement(source_id, user_id=user_id, item_id=item_id)
+    if owner is None:
+        return None
+    candidates = (
+        select(VocabLearningLog.source_id.label("source_id"))
+        .where(
+            VocabLearningLog.user_id == user_id,
+            or_(
+                VocabLearningLog.source_id.in_(direct_ids),
+                HasLookupAlias(owner.scalar_subquery(), VocabLearningLog.source_id),
+            ),
+        )
+        .distinct()
+        .subquery()
+    )
+    statement = select(
+        candidates.c.source_id,
+        func.row_number().over(order_by=candidates.c.source_id).label("ordinal"),
+    )
+    if after is not None:
+        statement = statement.where(candidates.c.source_id > after)
+    return statement.order_by(candidates.c.source_id).limit(maximum)
+
+
 async def _lookup_source_ids_for_unit(
     db: AsyncSession,
     source_id: str,
+    *,
+    user_id: str,
 ) -> set[str]:
-    artifact_key = derive_epub_artifact_key(source_id)
-    if artifact_key is None:
-        return {source_id}
-    artifact_hash = artifact_key.split(":", 1)[1]
-    detail = await db.scalar(
-        select(SourceItem.detail_json)
-        .where(
-            SourceItem.active_epub_artifact_key == artifact_hash,
-            SourceItem.status == "active",
+    statement = lookup_alias_statement(source_id, user_id=user_id)
+    payload = await db.scalar(statement) if statement is not None else None
+    return _equivalent_epub_unit_source_ids(payload, source_id)
+
+
+def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_rows=3000):
+    """The row-selection policy shared by ordinary and byte-admitted readers."""
+    return (
+        select(
+            SentenceLearningRecord.word_clicks,
+            SentenceLearningRecord.phrase_clicks,
         )
-        .limit(1)
+        .where(SentenceLearningRecord.user_id == user_id)
+        .order_by(SentenceLearningRecord.updated_at.desc())
+        .limit(max_scan_rows),
+        select(VocabLearningLog.word, VocabLearningLog.source_id)
+        .where(
+            VocabLearningLog.user_id == user_id,
+            lookup_source_ids.contains(VocabLearningLog.source_id)
+            if isinstance(lookup_source_ids, PackedLookupSources)
+            else VocabLearningLog.source_id.in_(lookup_source_ids),
+        )
+        .order_by(VocabLearningLog.last_looked_up_at.desc())
+        .limit(max_scan_rows),
+        select(
+            SentenceLearningRecord.sentence_index,
+            SentenceLearningRecord.initial_response,
+            SentenceLearningRecord.unclear_choice,
+            StudyInteractionControls(SentenceLearningRecord.interaction_log),
+        ).where(
+            SentenceLearningRecord.user_id == user_id,
+            SentenceLearningRecord.source_id == source_id,
+            SentenceLearningRecord.initial_response == "unclear",
+            latest_study_observation_clause(),
+        ),
     )
-    alias_payload = (
-        detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY) if isinstance(detail, Mapping) else None
+
+
+def study_click_lexical_items(word_clicks, phrase_clicks):
+    """Normalize one selected record; both memory and scratch reducers reuse it."""
+    return canonicalize_unique_lexical_items(
+        [*(word_clicks or []), *(phrase_clicks or [])]
     )
-    return _equivalent_epub_unit_source_ids(alias_payload, source_id)
+
+
+def project_lookup_word(word):
+    identity = try_canonicalize_lexical_item(word)
+    return identity.canonical_text if identity is not None else None
+
+
+def project_unclear_record(row):
+    sentence_index, _, unclear_choice, interaction_log = row
+    max_stage = 0
+    if interaction_log:
+        for event in interaction_log:
+            if event.get("action") == "simplify_stage":
+                stage = event.get("stage", 0)
+                if stage > max_stage:
+                    max_stage = stage
+    return {
+        "sentence_index": sentence_index,
+        "unclear_choice": unclear_choice,
+        "max_simplify_stage": max_stage,
+    }
+
+
+def project_study_overlay(
+    global_records, lookup_rows, unclear_records, max_scan_rows=3000
+):
+    """Blocking normalization; callers own the snapshot's memory and SQL lifetime."""
+    all_words: set[str] = set()
+    all_phrases: set[str] = set()
+    for word_clicks, phrase_clicks in global_records:
+        for identity in study_click_lexical_items(word_clicks, phrase_clicks):
+            target = all_phrases if identity.item_type == "phrase" else all_words
+            target.add(identity.canonical_text)
+    all_lookup_words = {
+        word for row in lookup_rows if (word := project_lookup_word(row[0])) is not None
+    }
+    unclear_sentences = [project_unclear_record(row) for row in unclear_records]
+
+    return {
+        "study_highlights": sorted(all_words | all_phrases | all_lookup_words),
+        "unclear_sentences": unclear_sentences,
+        "lookup_count": len(all_lookup_words),
+        "lookup_count_capped": len(lookup_rows) >= max_scan_rows,
+    }
+
+
+def study_highlight_lexical_keys(overlay):
+    """The exact second-pass normalization used by mastery exclusion."""
+    return tuple(
+        identity.key
+        for identity in canonicalize_unique_lexical_items(overlay["study_highlights"])
+    )
+
+
+def exclude_mastered_study_highlights(overlay, mastered_keys, *, candidate_keys=None):
+    """Keep factual counts and canonical output order across memory/disk readers."""
+    if candidate_keys is None:
+        candidate_keys = study_highlight_lexical_keys(overlay)
+    overlay["study_highlights"] = sorted(
+        {
+            text
+            for item_type, text in candidate_keys
+            if (item_type, text) not in mastered_keys
+        }
+    )
+    return overlay
 
 
 async def build_study_overlay_for_source(
@@ -82,85 +282,43 @@ async def build_study_overlay_for_source(
     *,
     max_scan_rows: int = 3000,
 ) -> Dict[str, Any]:
-    global_words_stmt = select(
-        SentenceLearningRecord.word_clicks,
-        SentenceLearningRecord.phrase_clicks,
-    ).where(SentenceLearningRecord.user_id == user_id)
-    global_words_stmt = global_words_stmt.order_by(
-        SentenceLearningRecord.updated_at.desc()
-    ).limit(max_scan_rows)
-    global_records = await db.execute(global_words_stmt)
-
-    all_words: set[str] = set()
-    all_phrases: set[str] = set()
-    for row in global_records.fetchall():
-        word_clicks, phrase_clicks = row
-        for identity in canonicalize_unique_lexical_items(
-            [*(word_clicks or []), *(phrase_clicks or [])]
-        ):
-            target = all_phrases if identity.item_type == "phrase" else all_words
-            target.add(identity.canonical_text)
-
-    lookup_stmt = (
-        select(VocabLearningLog.word, VocabLearningLog.source_id)
-        .where(VocabLearningLog.user_id == user_id)
-        .order_by(VocabLearningLog.last_looked_up_at.desc())
+    lookup_source_ids = await _lookup_source_ids_for_unit(
+        db, source_id, user_id=user_id
     )
-    lookup_source_ids = await _lookup_source_ids_for_unit(db, source_id)
-    lookup_stmt = lookup_stmt.where(VocabLearningLog.source_id.in_(lookup_source_ids))
-    lookup_stmt = lookup_stmt.limit(max_scan_rows)
-    lookup_result = await db.execute(lookup_stmt)
-    lookup_rows = lookup_result.fetchall()
-    all_lookup_words = {
-        identity.canonical_text
-        for identity in canonicalize_unique_lexical_items(row[0] for row in lookup_rows)
-    }
-
-    unclear_stmt = (
-        select(
-            SentenceLearningRecord.sentence_index,
-            SentenceLearningRecord.initial_response,
-            SentenceLearningRecord.unclear_choice,
-            SentenceLearningRecord.interaction_log,
+    rows = []
+    for statement in study_overlay_statements(
+        user_id, source_id, lookup_source_ids, max_scan_rows
+    ):
+        rows.append((await db.execute(statement)).all())
+    overlay = project_study_overlay(*rows, max_scan_rows=max_scan_rows)
+    if overlay["study_highlights"]:
+        exclude_mastered_study_highlights(
+            overlay, await get_mastered_lexical_item_keys(db, user_id)
         )
-        .where(SentenceLearningRecord.user_id == user_id)
-        .where(SentenceLearningRecord.source_id == source_id)
-        .where(SentenceLearningRecord.initial_response == "unclear")
+    return overlay
+
+
+def resume_overlay_statement(user_id, source_id, source_type=SourceType.EPUB.value):
+    return select(ContentProgress.anchor_kind, ContentProgress.anchor_index).where(
+        ContentProgress.user_id == user_id,
+        ContentProgress.source_type == source_type,
+        ContentProgress.source_id == source_id,
     )
-    unclear_records = await db.execute(unclear_stmt)
 
-    unclear_sentences = []
-    for row in unclear_records.fetchall():
-        sentence_index, _, unclear_choice, interaction_log = row
-        max_stage = 0
-        if interaction_log:
-            for event in interaction_log:
-                if event.get("action") == "simplify_stage":
-                    stage = event.get("stage", 0)
-                    if stage > max_stage:
-                        max_stage = stage
-        unclear_sentences.append(
-            {
-                "sentence_index": sentence_index,
-                "unclear_choice": unclear_choice,
-                "max_simplify_stage": max_stage,
-            }
-        )
 
-    all_study_words = all_words | all_phrases | all_lookup_words
-    if all_study_words:
-        mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
-        all_study_words = {
-            identity.canonical_text
-            for identity in canonicalize_unique_lexical_items(all_study_words)
-            if identity.key not in mastered_keys
-        }
-
+def project_resume_overlay_metadata(progress_row, progress_total=None):
+    if not progress_row:
+        return {}
+    anchor_index = max(int(progress_row[1] or 0), 0)
+    total = max(int(progress_total or 0), 0)
+    current = min(anchor_index + 1, total) if total > 0 else anchor_index + 1
     return {
-        "study_highlights": list(all_study_words),
-        "unclear_sentences": unclear_sentences,
-        "lookup_count": len(all_lookup_words),
-        "lookup_count_capped": len(lookup_rows) >= max_scan_rows,
+        "resume_anchor": {
+            "kind": progress_row[0],
+            "index": anchor_index,
+        },
+        "resume_progress_current": current,
+        "resume_progress_total": total,
     }
 
 
@@ -169,29 +327,10 @@ async def fetch_resume_overlay_metadata(
     user_id: str,
     source_id: str,
     progress_total: int | None = None,
+    source_type: str = SourceType.EPUB.value,
 ) -> Dict[str, Any]:
-    progress_result = await db.execute(
-        select(
-            ContentProgress.anchor_kind,
-            ContentProgress.anchor_index,
-        ).where(
-            ContentProgress.user_id == user_id,
-            ContentProgress.source_type == SourceType.EPUB.value,
-            ContentProgress.source_id == source_id,
-        )
+    result = await db.execute(resume_overlay_statement(user_id, source_id, source_type))
+    row = result.first()
+    return project_resume_overlay_metadata(
+        (row.anchor_kind, row.anchor_index) if row is not None else None, progress_total
     )
-    progress_row = progress_result.first()
-    if not progress_row:
-        return {}
-
-    anchor_index = max(int(progress_row.anchor_index or 0), 0)
-    total = max(int(progress_total or 0), 0)
-    current = min(anchor_index + 1, total) if total > 0 else anchor_index + 1
-    return {
-        "resume_anchor": {
-            "kind": progress_row.anchor_kind,
-            "index": anchor_index,
-        },
-        "resume_progress_current": current,
-        "resume_progress_total": total,
-    }

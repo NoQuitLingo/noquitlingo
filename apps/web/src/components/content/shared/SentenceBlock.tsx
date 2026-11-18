@@ -1,4 +1,7 @@
-import React, { memo, useCallback, useMemo } from "react";
+import React, { memo, useCallback, useContext, useMemo } from "react";
+import { ReadingWordWiseContext } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { ReadingWordWiseTips } from "../../reading/ReadingWordWiseTips";
 import {
   isReadingLookupEligible,
   matchWordbookPhrases,
@@ -117,6 +120,12 @@ const arePropsEqual = (
   next: SentenceBlockProps,
 ): boolean => {
   if (prev.text !== next.text) return false;
+  if (
+    prev.sentenceIndex !== next.sentenceIndex ||
+    prev.reviewSelectable !== next.reviewSelectable ||
+    prev.reviewSelected !== next.reviewSelected
+  )
+    return false;
   if (prev.showHighlights !== next.showHighlights) return false;
   if (!areSetsEqual(prev.highlightSet, next.highlightSet)) return false;
   if (!areSetsEqual(prev.studyWordSet, next.studyWordSet)) return false;
@@ -135,12 +144,16 @@ const arePropsEqual = (
   if (prev.interactiveWords !== next.interactiveWords) return false;
   if (prev.interactiveLookupScope !== next.interactiveLookupScope) return false;
   if (prev.compactSpacing !== next.compactSpacing) return false;
+  if (prev.inline !== next.inline) return false;
   if (prev.inlineSpans !== next.inlineSpans) return false;
   return true;
 };
 
 export const SentenceBlock = memo(function SentenceBlock({
   text,
+  sentenceIndex,
+  reviewSelectable = false,
+  reviewSelected = false,
   highlightSet,
   studyWordSet = new Set(),
   studyPhraseSet = new Set(),
@@ -154,9 +167,12 @@ export const SentenceBlock = memo(function SentenceBlock({
   interactiveWords = true,
   interactiveLookupScope = "all",
   compactSpacing = false,
+  inline = false,
   inlineSpans,
 }: SentenceBlockProps) {
+  const { t } = useI18n();
   const sentenceText = text || "";
+  const wordWise = useContext(ReadingWordWiseContext);
 
   const normalizedKnownSet = useMemo(() => {
     const set = new Set<string>();
@@ -438,6 +454,8 @@ export const SentenceBlock = memo(function SentenceBlock({
   // 渲染 tokens
   const rendered = useMemo(() => {
     const result: React.ReactNode[] = [];
+    const wordWiseTerms = new Set<string>();
+    const wordWiseCollocationTerms = new Set<string>();
     const richTokenRange = (
       startToken: number,
       endTokenExclusive: number,
@@ -485,7 +503,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             data-key-word={exposedLookupText ? keyWord : undefined}
             className={
               canLookup
-                ? "reading-word cursor-pointer hover:text-action-primary-bg hover:bg-action-primary-bg/10"
+                ? "reading-word cursor-pointer hover:text-action-primary-bg"
                 : undefined
             }
           >
@@ -561,6 +579,8 @@ export const SentenceBlock = memo(function SentenceBlock({
           interactiveLookupScope === "all" || phraseCanLookup
             ? phraseLookupText
             : undefined;
+        if (phraseCanLookup && phraseLookupText)
+          wordWiseTerms.add(phraseLookupText);
         const phraseClassName = studyPhraseInfo.isWordbook
           ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-1 py-0.5 rounded text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5`.trim()
           : `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(studyPhraseInfo.normalized) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim();
@@ -569,6 +589,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             key={`study-phrase-${studyPhraseInfo.start_word_idx}`}
             data-word={exposedPhraseLookupText}
             data-sentence={exposedPhraseLookupText ? sentenceText : undefined}
+            data-lexical-highlight="true"
             data-study-phrase={studyPhraseInfo.isWordbook ? undefined : "true"}
             data-wordbook-phrase={
               studyPhraseInfo.isWordbook ? "true" : undefined
@@ -658,11 +679,16 @@ export const SentenceBlock = memo(function SentenceBlock({
             ? phraseLookupText
             : undefined;
         const isStudiedPhrase = showHighlights && collocInfo.isStudiedPhrase;
+        if (phraseCanLookup && phraseLookupText) {
+          (isStudiedPhrase ? wordWiseTerms : wordWiseCollocationTerms).add(
+            phraseLookupText,
+          );
+        }
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
           ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(collocationTextRaw) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim()
-          : `${phraseCanLookup ? "reading-word cursor-pointer hover:bg-action-primary-bg/5 hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
+          : `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
 
         result.push(
           <span
@@ -673,6 +699,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             }
             data-sentence={exposedPhraseLookupText ? sentenceText : undefined}
             data-collocation="true"
+            data-lexical-highlight={isStudiedPhrase ? "true" : undefined}
             className={phraseClassName}
             title={
               !phraseCanLookup
@@ -743,6 +770,13 @@ export const SentenceBlock = memo(function SentenceBlock({
             ? lookupText
             : undefined;
 
+        if (
+          canLookup &&
+          lookupText &&
+          (isVocabHighlighted || isStudyWordHighlighted)
+        )
+          wordWiseTerms.add(lookupText);
+
         // Priority: Study word (amber underline) > Vocab highlight (green) > Normal
         let className = `${canLookup ? "reading-word cursor-pointer" : ""} px-0.5 `;
         if (isStudyWordHighlighted) {
@@ -752,8 +786,7 @@ export const SentenceBlock = memo(function SentenceBlock({
           className +=
             "text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 rounded-[2px]";
         } else if (canLookup) {
-          className +=
-            "hover:text-action-primary-bg hover:bg-action-primary-bg/10";
+          className += "hover:text-action-primary-bg";
         }
 
         result.push(
@@ -761,6 +794,9 @@ export const SentenceBlock = memo(function SentenceBlock({
             key={`word-${i}`}
             data-word={exposedLookupText}
             data-sentence={exposedLookupText ? sentenceText : undefined}
+            data-lexical-highlight={
+              isVocabHighlighted || isStudyWordHighlighted ? "true" : undefined
+            }
             className={className}
             title={
               !canLookup
@@ -785,7 +821,11 @@ export const SentenceBlock = memo(function SentenceBlock({
       i++;
     }
 
-    return result;
+    return {
+      nodes: result,
+      terms: [...wordWiseTerms],
+      collocationTerms: [...wordWiseCollocationTerms],
+    };
   }, [
     tokens,
     wordToCollocation,
@@ -806,27 +846,49 @@ export const SentenceBlock = memo(function SentenceBlock({
 
   if (!text) return null;
 
-  // 句子容器样式
-  const spacingClass = compactSpacing ? "mb-1" : "mb-6";
+  // Paragraph owners supply spacing; sentence interactions stay inline.
+  const Container = inline ? "span" : "p";
+  const spacingClass = inline ? "" : compactSpacing ? "mb-1" : "mb-6";
   const sentenceClass = unclearInfo
     ? `${spacingClass} cursor-pointer hover:bg-opacity-20 break-words [overflow-wrap:anywhere] ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
     : `${spacingClass} break-words [overflow-wrap:anywhere]`;
 
   return (
-    <p
+    <Container
       dir="ltr"
-      className={sentenceClass}
+      className={`${sentenceClass} ${reviewSelected ? "rounded bg-action-primary-bg/5" : ""}`}
       title={
         unclearInfo
           ? `❓ Click to see explanation (${unclearInfo.unclear_choice || "unclear"})`
           : undefined
       }
+      data-review-selectable={reviewSelectable ? "true" : undefined}
+      data-review-sentence-idx={reviewSelectable ? sentenceIndex : undefined}
       data-unclear-sentence={unclearInfo ? "true" : undefined}
-      data-sentence-text={unclearInfo ? sentenceText : undefined}
+      data-sentence-text={
+        unclearInfo || reviewSelectable ? sentenceText : undefined
+      }
       data-unclear-choice={unclearInfo?.unclear_choice}
     >
-      {rendered}
-    </p>
+      {rendered.nodes}
+      {reviewSelected ? (
+        <button
+          type="button"
+          data-sentence-help="true"
+          aria-label={t("learning:reviewWorkspace.help")}
+          className="ms-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/30 align-super font-sans text-xs font-semibold text-action-primary-bg hover:bg-action-primary-bg/10"
+        >
+          ?
+        </button>
+      ) : null}
+      {wordWise ? (
+        <ReadingWordWiseTips
+          sentence={sentenceText}
+          terms={rendered.terms}
+          collocationTerms={rendered.collocationTerms}
+        />
+      ) : null}
+    </Container>
   );
 }, arePropsEqual);
 

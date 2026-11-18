@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "針對這段內容提問…",
+    "saved": "已儲存",
+    "pending": "已儲存至此裝置，等待上傳。",
+    "saveFailed": "無法儲存此片段，請重試。",
+    "action": "轉錄剛聽過的 15 秒",
+    "title": "最近 15 秒",
+    "loading": "正在轉錄…",
+    "notReady": "請連續播放至少 15 秒後再試。",
+    "shakeNotReady": "播放時間不足 15 秒",
+    "empty": "未辨識到語音，請在有人聲時再試。",
+    "unavailable": "目前的音訊來源或服務暫不支援片段轉錄。"
+  },
+  "alignment": {
+    "action": "對齊字幕",
+    "busy": "正在對齊…",
+    "aligned": "字幕已對齊。",
+    "notReady": "繼續播放一會兒，再試一次。",
+    "noMatch": "找不到明確匹配，請在有人說話時重試。",
+    "unavailable": "暫時無法對齊，請稍後重試。"
+  },
   "status": {
     "loadingContent": "正在載入內容…",
     "contentUnavailable": "內容不可用",
@@ -42,7 +63,9 @@
     "skipBack": "倒退 15 秒",
     "skipForward": "前進 15 秒",
     "playAudio": "播放音訊",
-    "pauseAudio": "暫停音訊"
+    "pauseAudio": "暫停音訊",
+    "backToPlaying": "回到正在播放的句子",
+    "seekAudio": "調整播放進度"
   },
   "state": {
     "on": "開啟",
@@ -77,7 +100,10 @@
     "pauseAudio": "無法暫停音訊，音訊可能仍在播放，請重試。",
     "playAudio": "無法播放音訊，音訊仍處于暫停狀態，請重試。",
     "seekAudio": "無法調整播放位置，已恢復到之前的位置，請重試。",
-    "playbackRate": "未更改播放速度，請重試。"
+    "playbackRate": "未更改播放速度，請重試。",
+    "refreshContentMessage": "無法更新字幕或內容資訊。目前內容仍可使用，請重試。",
+    "transcriptLoadMessage": "無法載入字幕。你仍可繼續收聽，請重試。",
+    "progressLoadMessage": "無法恢復收聽位置。你仍可繼續收聽，請重試。"
   },
   "notices": {
     "selectionAdded": "已將所選內容加入複習佇列。",
@@ -91,6 +117,7 @@
   },
   "transcript": {
     "visibility": "轉錄顯示",
+    "revealSentence": "顯示句子",
     "show": "顯示",
     "mask": "遮擋",
     "showA11y": "顯示轉錄",
@@ -111,11 +138,8 @@
     "replayCount": "重播次數",
     "replayCountA11y_one": "共播放 {{count}} 次",
     "replayCountA11y_other": "共播放 {{count}} 次",
-    "countHint": "這裡是總播放次數，不是額外重復次數。",
     "revealFinal": "最後一次重播時顯示語境",
-    "revealFinalHint": "僅最後一次重播窗口不會被遮擋。",
     "subtitleOffset": "字幕偏移",
-    "subtitleOffsetHint": "微調字幕時間。",
     "decreaseOffset": "減小字幕偏移",
     "resetOffset": "重置字幕偏移",
     "increaseOffset": "增大字幕偏移",
@@ -146,7 +170,6 @@
   "basket": {
     "title": "學習籃",
     "shortTitle": "學習籃",
-    "description": "學習時收集查詢記錄、儲存的句子和未聽清標記。",
     "noContextSentence": "（無語境句子）",
     "noTranscriptText": "（無轉錄文字）",
     "lookups": "查詢記錄",
@@ -168,7 +191,6 @@
     "saveHint": "儲存所選句子，以便再次進入時繼續使用。",
     "backToPrevious": "返回之前的位置",
     "desktopMarkHint": "在桌面版按 M，或輕觸“標記”，即可標記未聽清的時刻（回退 {{seconds}} 秒）。",
-    "summary": "查詢：{{lookups}} | 句子：{{sentences}} | 未聽清：{{unclear}}",
     "open": "開啟學習籃",
     "close": "關閉學習籃",
     "expand": "展開學習籃",
@@ -213,6 +235,7 @@
     "mode": "模式：",
     "playPause": "播放/暫停",
     "space": "空格",
+    "shortcutHint": "{{action}}（快捷鍵：{{shortcut}}）",
     "prevNextSentence": "上一句/下一句",
     "prevNextBasket": "上一個/下一個學習籃項目（播放器）",
     "seek": "前後跳轉 2 秒",

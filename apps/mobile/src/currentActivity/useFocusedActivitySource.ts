@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect } from "expo-router";
 import {
   removeActivitySource,
@@ -10,23 +10,35 @@ export function useFocusedActivitySource(
   ownerId: string,
   input: ActivitySourceInput,
 ): void {
+  const latestInput = useRef(input);
+  const focusedOwner = useRef<string | null>(null);
+
+  // Contribution changes are updates, not focus loss. Removing first would bypass
+  // the store's signature dedupe and briefly publish an empty activity context.
+  useEffect(() => {
+    latestInput.current = input;
+    if (focusedOwner.current === ownerId) publish(ownerId, input);
+  }, [input, ownerId]);
+
   useFocusEffect(
     useCallback(() => {
-      try {
-        if (input) upsertActivitySource(ownerId, input);
-        else removeActivitySource(ownerId);
-      } catch {
-        // Activity observation must never break the screen.
-      }
+      focusedOwner.current = ownerId;
+      publish(ownerId, latestInput.current);
       return () => {
-        try {
-          removeActivitySource(ownerId);
-        } catch {
-          // Focus cleanup is best-effort.
-        }
+        focusedOwner.current = null;
+        publish(ownerId, null);
       };
-    }, [input, ownerId]),
+    }, [ownerId]),
   );
+}
+
+function publish(ownerId: string, input: ActivitySourceInput): void {
+  try {
+    if (input) upsertActivitySource(ownerId, input);
+    else removeActivitySource(ownerId);
+  } catch {
+    // Activity observation and cleanup must never break the screen.
+  }
 }
 
 export default useFocusedActivitySource;

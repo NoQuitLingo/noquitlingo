@@ -1,7 +1,7 @@
 {
   "tabs": {
     "home": "首頁",
-    "sources": "資源",
+    "library": "資料庫",
     "review": "複習",
     "stats": "統計",
     "settings": "設定",
@@ -19,24 +19,43 @@
     "learnerFallback": "學習者"
   },
   "dashboard": {
+    "setup": {
+      "title": "設定指南",
+      "progress": "已完成 2 個步驟中的 {{completed}} 個",
+      "addContent": "加入你的第一個內容",
+      "choose": "加入一本想讀的書，或追蹤一個想聽的 Podcast。任選一種即可。",
+      "addBook": "加入書籍",
+      "findPodcast": "尋找 Podcast",
+      "openContent": "從內容庫開啟",
+      "ready": "內容已就緒。選擇一個內容，開始閱讀或收聽即可完成設定。",
+      "locked": "加入內容後即可進行。",
+      "openLibrary": "開啟內容庫",
+      "later": "稍後再說",
+      "show": "顯示設定指南",
+      "collapse": "收合設定指南",
+      "expand": "展開設定指南",
+      "dismiss": "關閉設定指南",
+      "bookHelp": "將 EPUB 或 PDF 放入伺服器內容目錄中的書籍資料夾。索引完成後，重新整理首頁。",
+      "hostHelp": "正在使用託管伺服器？請聯絡管理員加入書籍。也可以先追蹤一個 Podcast。"
+    },
     "collections": {
       "reading": {
-        "title": "閱讀資源",
+        "title": "書籍",
         "subtitle": "EPUB 與 PDF 書籍",
         "description": "選擇 EPUB 或 PDF，然後進入對應的閱讀流程。"
       },
       "podcast": {
-        "title": "Podcast資源",
+        "title": "Podcast",
         "subtitle": "已訂閱頻道",
         "description": "開啟頻道節目，並進入互動字幕精聽。"
       },
       "audiobook": {
-        "title": "有聲書資源",
+        "title": "有聲書",
         "subtitle": "有聲讀物",
-        "description": "在同一個資源中進行輕松聽讀或時間軸字幕學習。"
+        "description": "在同一本有聲書中進行輕鬆聽讀或時間軸字幕學習。"
       },
       "visualReading": {
-        "title": "視覺閱讀",
+        "title": "漫畫",
         "subtitle": "漫畫與圖片故事",
         "description": "閱讀圖片故事和漫畫，並儲存頁面進度。"
       }
@@ -44,9 +63,9 @@
     "empty": {
       "reading": {
         "description": "新增 EPUB 進行閱讀和逐句學習，或新增 PDF 進行固定版式閱讀。",
-        "setup": "開啟資源",
-        "browse": "瀏覽全部閱讀資源",
-        "hero": "選擇閱讀資源"
+        "setup": "開啟資料庫",
+        "browse": "瀏覽全部書籍",
+        "hero": "選擇書籍"
       },
       "podcast": {
         "description": "查找Podcast頻道，進行普通收聽或精聽。",
@@ -56,38 +75,38 @@
       },
       "audiobook": {
         "description": "新增有聲書，輕松聽讀或結合字幕學習。",
-        "setup": "開啟資源",
+        "setup": "新增有聲書",
         "browse": "瀏覽全部有聲書",
         "hero": "選擇有聲書"
       },
       "visualReading": {
         "description": "新增漫畫或圖片頁 EPUB 進行視覺閱讀。",
-        "setup": "開啟視覺閱讀",
-        "browse": "開啟視覺閱讀",
-        "hero": "開啟視覺閱讀"
+        "setup": "開啟漫畫",
+        "browse": "開啟漫畫",
+        "hero": "開啟漫畫"
       }
     },
     "home": {
       "continueTitle": "繼續上次的學習。",
-      "allEmptyTitle": "新增資源，開始學習",
-      "allEmptyDescription": "選擇閱讀資源、Podcast、有聲書或漫畫。開始後，你的學習工作階段會顯示在這裡。",
+      "allEmptyTitle": "新增內容，開始學習",
+      "allEmptyDescription": "選擇書籍、Podcast、有聲書或漫畫。開始後，你的學習工作階段會顯示在這裡。",
       "firstSessionTitle": "開始第一次 5 分鐘學習",
-      "firstSessionDescription": "選擇一個資源，LumoraLingo 會在這裡記住你的進度。",
+      "firstSessionDescription": "選擇一個項目，LumoraLingo 會在這裡記住你的進度。",
       "oneTapDescription": "輕點一下即可開啟學習工作區。",
       "quickActions": "快捷操作"
     },
     "actions": {
       "findPodcasts": "查找Podcast",
-      "openSources": "開啟資源",
-      "openVisualReading": "開啟視覺閱讀",
+      "openSources": "開啟資料庫",
+      "openVisualReading": "開啟漫畫",
       "browse": "瀏覽",
       "startSetup": "開始設定",
       "startReading": "開始閱讀",
       "startPodcast": "開始聽Podcast",
       "startAudiobook": "開始聽有聲書",
-      "retrySources": "重試載入資源",
-      "loadMoreSources": "載入更多資源",
-      "retryLoadingSources": "重試載入資源"
+      "retrySources": "重試載入資料庫",
+      "loadMoreSources": "載入更多項目",
+      "retryLoadingSources": "重試載入項目"
     },
     "a11y": {
       "openCollection": "開啟{{title}}",
@@ -97,13 +116,13 @@
       "enterCollection": "進入{{title}}",
       "showFailureReason": "顯示“{{title}}”的失敗原因"
     },
-    "sourceCount_other": "{{formattedCount}} 個資源",
-    "sourceAvailable_other": "有 {{formattedCount}} 個資源可用。",
+    "sourceCount_other": "{{formattedCount}} 個項目",
+    "sourceAvailable_other": "有 {{formattedCount}} 個項目可用。",
     "modeCount_other": "{{formattedCount}} 種模式",
     "episodeCount_other": "{{formattedCount}} 集節目",
     "activityProgress": "{{studied}}/{{total}} 個活躍章節",
     "openingPodcast": {
-      "title": "正在開啟Podcast資源",
+      "title": "正在開啟 Podcast",
       "message": "正在準備Podcast工作區…"
     },
     "errors": {
@@ -111,8 +130,8 @@
       "homeMessage": "無法載入首頁，請重試。",
       "dashboardTitle": "主頁暫不可用",
       "dashboardMessage": "無法載入主頁，請重試。",
-      "sourcesTitle": "資源暫不可用",
-      "sourcesMessage": "無法載入你的資源，請重試。",
+      "sourcesTitle": "資料庫暫不可用",
+      "sourcesMessage": "無法載入你的資料庫，請重試。",
       "sourceNotFoundTitle": "未找到資源",
       "sourceNotFoundMessage": "這個資源可能已被移除，或不在目前集合中。",
       "sourceUnavailable": "資源暫不可用",
@@ -131,7 +150,6 @@
     "source": {
       "collection": "集合",
       "backToCollections": "返回集合",
-      "backToSources": "返回資源",
       "studyModes": "學習模式",
       "chooseBookMode": "為這本書選擇一種學習方式。",
       "chooseSourceMode": "為這個資源選擇一種學習方式。",

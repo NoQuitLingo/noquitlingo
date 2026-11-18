@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -56,12 +55,6 @@ const baseProps = {
   onSwipedEpisodeChange: vi.fn(),
   showSwipeHint: false,
   showTranscriptActionHint: false,
-  showTranscriptBadge: false,
-  transcriptStatusIconKind: "minus" as const,
-  transcriptBadgeMeta: {
-    label: describeMessage("podcast:feed.transcript.none"),
-    className: "",
-  },
   onPlay: vi.fn(),
   onToggleFavorite: vi.fn(),
   onOpenPlaylist: vi.fn(),
@@ -105,7 +98,7 @@ describe("PodcastEpisodeListItem", () => {
     expect(screen.getByTestId("episode-surface")).toHaveClass(
       "border-border-subtle",
       "bg-surface-canvas/40",
-      "hover:bg-surface-raised/60",
+      "hover:bg-surface-raisedHover/60",
       "sm:rounded-lg",
     );
     expect(screen.getByTitle("Add episode to playlist")).toHaveClass(
@@ -136,31 +129,33 @@ describe("PodcastEpisodeListItem", () => {
     );
   });
 
-  it("hides the missing transcript badge but keeps meaningful transcript states", () => {
-    const episode = {
-      id: 2,
-      title: "Episode 2",
-      duration_seconds: 60,
-    };
-    const { rerender } = render(
-      <PodcastEpisodeListItem {...baseProps} episode={episode} />,
-    );
-
-    expect(screen.queryByText("Transcript Missing")).toBeNull();
-
-    rerender(
+  it("keeps finished styling and actions without completion or transcript labels", () => {
+    const onIntensiveListening = vi.fn();
+    render(
       <PodcastEpisodeListItem
         {...baseProps}
-        episode={episode}
-        showTranscriptBadge
-        transcriptBadgeMeta={{
-          label: describeMessage("podcast:feed.transcript.ready"),
-          className: "text-status-success-fg",
-        }}
-        transcriptStatusIconKind="check"
+        episode={{ id: 2, title: "Episode 2", duration_seconds: 60 }}
+        isFinished
+        intensiveListeningButton={
+          <button onClick={onIntensiveListening}>
+            Open intensive listening
+          </button>
+        }
       />,
     );
 
-    expect(screen.getByText("Transcript Ready")).toBeTruthy();
+    expect(screen.getByText("Episode 2")).toHaveClass(
+      "text-text-muted",
+      "line-through",
+    );
+    expect(
+      screen.queryByText(
+        /Completed|No Transcript|Transcript Failed|Transcript Ready|Transcribing/i,
+      ),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open intensive listening" }),
+    );
+    expect(onIntensiveListening).toHaveBeenCalledTimes(1);
   });
 });

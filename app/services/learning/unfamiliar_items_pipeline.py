@@ -14,6 +14,7 @@ from app.models.orm import (
     ReviewTransition,
     SentenceLearningRecord,
     SentenceReviewItem,
+    ReadingReviewTarget,
     VocabLearningLog,
 )
 from app.services.core.source_id import get_source_type
@@ -223,6 +224,55 @@ async def collect_from_sources(
                 row.source_id,
                 row.enrolled_at,
             )
+
+    target_transition_count = (
+        select(func.count())
+        .select_from(ReviewTransition)
+        .where(ReviewTransition.schedule_id == ReadingReviewTarget.schedule_id)
+        .correlate(ReadingReviewTarget)
+        .scalar_subquery()
+    )
+    target_rows = (
+        await db.execute(
+            select(
+                ReadingReviewTarget,
+                ReviewSchedule.due_at,
+                target_transition_count.label("review_count"),
+            )
+            .join(ReviewSchedule, ReviewSchedule.id == ReadingReviewTarget.schedule_id)
+            .where(
+                ReadingReviewTarget.user_id == user_id,
+                ReadingReviewTarget.material_status == "canonical",
+                ReadingReviewTarget.kind.in_(["word", "phrase"]),
+                ReviewSchedule.status == "active",
+            )
+            .order_by(desc(ReadingReviewTarget.enrolled_at))
+            .limit(max_scan_rows)
+        )
+    ).all()
+    for target, due_at, review_count in target_rows:
+        if (target.kind, target.lexical_key) in mastered_keys:
+            continue
+        entry = acc.ensure_item(target.lexical_key)
+        if not entry:
+            continue
+        entry["encounter_count"] += 1
+        entry["in_review_queue"] = True
+        entry["review_count"] = max(int(entry["review_count"]), int(review_count or 0))
+        due_at = normalize_instant_for_ordering(due_at)
+        if entry["next_due_at"] is None or due_at < normalize_instant_for_ordering(
+            entry["next_due_at"]
+        ):
+            entry["next_due_at"] = due_at
+        entry["source_types"].add(target.source_type)
+        acc.update_last_seen(entry, target.enrolled_at)
+        acc.add_context(
+            entry,
+            target.sentence_text,
+            target.source_type,
+            target.source_id,
+            target.enrolled_at,
+        )
 
     return acc.items_map, mastered_keys
 

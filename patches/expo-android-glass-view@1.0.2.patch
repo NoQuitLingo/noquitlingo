@@ -1,0 +1,1177 @@
+diff --git a/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt b/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
+index 89b7c2e..9461313 100644
+--- a/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
++++ b/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
+@@ -14,11 +14,17 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.util.lerp
++import com.facebook.react.uimanager.util.ReactFindViewUtil
+ import expo.modules.androidglassview.components.LiquidBottomTabs
+ import expo.modules.androidglassview.components.TabsFrame
+ import expo.modules.kotlin.AppContext
+ import expo.modules.kotlin.viewevent.EventDispatcher
+ 
++/** Optional UI-thread selection owner. Unowned bars retain their original JS protocol. */
++interface AndroidGlassSelectionOwner {
++  fun onNativeTabSelected(index: Int)
++}
++
+ /**
+  * Kyant's LiquidBottomTabs: a glass tab bar with a draggable liquid selection droplet. The React
+  * children are the tabs (one child per tab, equal widths); they are drawn inside the glass, and
+@@ -31,6 +37,8 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+   internal val glassState = GlassState().apply { cornerRadius = 999f }
+ 
+   override val claimsHorizontalDrags: Boolean = true
++  // The whole floating bar is a native gesture surface, not scrollable page content.
++  override val claimsTouchOnDown: Boolean = true
+ 
+   internal var selectedIndex by mutableIntStateOf(0)
+     private set
+@@ -58,9 +66,31 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+     }
+   }
+ 
++  private var selectionOwner: AndroidGlassSelectionOwner? = null
++
++  fun attachSelectionOwner(owner: AndroidGlassSelectionOwner) {
++    check(selectionOwner == null || selectionOwner === owner) { "Glass bar already has a selection owner" }
++    selectionOwner = owner
++  }
++
++  fun detachSelectionOwner(owner: AndroidGlassSelectionOwner) {
++    if (selectionOwner !== owner) return
++    selectionOwner = null
++    applyProps()
++  }
++
++  fun applyOwnedSelection(owner: AndroidGlassSelectionOwner, index: Int) {
++    if (selectionOwner === owner && index in 0 until tabsCount) selectedIndex = index
++  }
++
++  /** A retained page changed visibility without moving or scrolling the bar. */
++  fun invalidateOwnedBackdrop(owner: AndroidGlassSelectionOwner) {
++    if (selectionOwner === owner) invalidateBackdrop()
++  }
++
+   /** Called once all props of an update are set. */
+   internal fun applyProps() {
+-    if (selectedIndexProp.isCurrent) selectedIndex = selectedIndexProp.value
++    if (selectionOwner == null && selectedIndexProp.isCurrent) selectedIndex = selectedIndexProp.value
+   }
+ 
+   /**
+@@ -80,7 +110,10 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+       selectedTabIndex = selectedIndexProvider,
+       onTabSelected = { index ->
+         // Selections that came from the `selectedIndex` prop are not echoed back to JS.
+-        if (index != selectedIndex) {
++        val owner = selectionOwner
++        if (owner != null && index != selectedIndex) {
++          owner.onNativeTabSelected(index)
++        } else if (index != selectedIndex) {
+           selectedIndex = index
+           onTabSelected(mapOf("index" to index, "eventCount" to selectedIndexProp.nextEventCount()))
+         }
+@@ -91,7 +124,7 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+       drawTabs = { origin, frame, tint, scale ->
+         // Reading the generation subscribes this draw to changes of the React children.
+         if (reactChildrenGeneration >= 0) {
+-          drawReactLayer(origin, tint) { canvas -> drawTabsInto(canvas, frame, scale) }
++          drawReactLayer(origin, tint) { canvas -> drawTabsInto(canvas, frame, scale, tint != null) }
+         }
+       },
+       modifier = Modifier.fillMaxSize(),
+@@ -107,7 +140,7 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+    * the bar minimizes each tab follows its narrower slot, its first child (the icon) moves to the
+    * bar's centre and its other children (the label) fade out. [scale] magnifies each tab.
+    */
+-  private fun drawTabsInto(canvas: Canvas, frame: TabsFrame, scale: Float) {
++  private fun drawTabsInto(canvas: Canvas, frame: TabsFrame, scale: Float, selected: Boolean) {
+     val progress = frame.minimizeProgress
+     val labelAlpha = 1f - (progress / LABEL_FADE_END).coerceIn(0f, 1f)
+     for (i in 0 until reactChildCount) {
+@@ -128,7 +161,28 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+       val matrix = tab.matrix
+       if (!matrix.isIdentity) canvas.concat(matrix)
+       if (scale != 1f) canvas.scale(scale, scale, width / 2f, lerp(height / 2f, iconCenterY, progress))
+-      if (tab is ViewGroup && labelAlpha < 1f) {
++      // An optional laid-out, transparent template supplies selected glyphs
++      // and label weight. The native droplet reveals it without waiting for JS.
++      val selectedContent = if (selected) ReactFindViewUtil.findView(tab, "android-glass-tab-selected") else null
++      if (selectedContent != null) {
++        var node: View = selectedContent
++        var x = 0f
++        var y = 0f
++        while (node !== tab) {
++          val parent = node.parent as? View ?: break
++          x += node.left - parent.scrollX
++          y += node.top - parent.scrollY
++          node = parent
++        }
++        canvas.translate(x, y)
++        // View.draw does not apply the view's parent-owned alpha. Its zero
++        // alpha suppresses only ordinary base-layer drawing, not this template.
++        if (selectedContent is ViewGroup && labelAlpha < 1f) {
++          drawFadingChildren(canvas, selectedContent, labelAlpha, 1f)
++        } else {
++          selectedContent.draw(canvas)
++        }
++      } else if (tab is ViewGroup && labelAlpha < 1f) {
+         drawFadingChildren(canvas, tab, labelAlpha)
+       } else {
+         val alpha = tab.alpha
+@@ -140,11 +194,11 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+   }
+ 
+   /** Draws [tab]'s children one by one: the first as is, the others at [labelAlpha]. */
+-  private fun drawFadingChildren(canvas: Canvas, tab: ViewGroup, labelAlpha: Float) {
++  private fun drawFadingChildren(canvas: Canvas, tab: ViewGroup, labelAlpha: Float, parentAlpha: Float = tab.alpha) {
+     for (j in 0 until tab.childCount) {
+       val child = tab.getChildAt(j)
+       if (child.visibility != View.VISIBLE) continue
+-      val alpha = tab.alpha * child.alpha * if (j == 0) 1f else labelAlpha
++      val alpha = parentAlpha * child.alpha * if (j == 0) 1f else labelAlpha
+       if (alpha <= 0f) continue
+       val save = canvas.save()
+       canvas.translate((child.left - tab.scrollX).toFloat(), (child.top - tab.scrollY).toFloat())
+diff --git a/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt b/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
+index 6fe6d3d..ff50559 100644
+--- a/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
++++ b/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
+@@ -60,6 +60,9 @@ abstract class GlassHostView(context: Context, appContext: AppContext) : ExpoVie
+   /** When true, a horizontal drag that starts on this view is claimed from scrolling parents. */
+   protected open val claimsHorizontalDrags: Boolean = false
+ 
++  /** Dedicated controls can reserve their stream before ancestor recognizers see a move. */
++  protected open val claimsTouchOnDown: Boolean = false
++
+   /** Bumped whenever the React children may look different; read it while drawing them. */
+   internal var reactChildrenGeneration by mutableIntStateOf(0)
+     private set
+@@ -263,6 +266,11 @@ abstract class GlassHostView(context: Context, appContext: AppContext) : ExpoVie
+   // region Touch
+ 
+   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
++    if (claimsTouchOnDown && event.actionMasked == MotionEvent.ACTION_DOWN) {
++      // Waiting for horizontal slop is too late: RNGH can consume that move
++      // at the root and stop forwarding the stream, including its final up.
++      parent?.requestDisallowInterceptTouchEvent(true)
++    }
+     if (claimsHorizontalDrags) trackHorizontalDrag(event)
+     return super.dispatchTouchEvent(event)
+   }
+@@ -298,6 +306,13 @@ abstract class GlassHostView(context: Context, appContext: AppContext) : ExpoVie
+ 
+   // region Attach / detach
+ 
++  override fun onWindowVisibilityChanged(visibility: Int) {
++    super.onWindowVisibilityChanged(visibility)
++    // Backgrounding can destroy HWUI resources without detaching this view or
++    // changing its geometry. Refresh the retained capture when the window returns.
++    if (visibility == View.VISIBLE) resampleIfVisible()
++  }
++
+   override fun onAttachedToWindow() {
+     ensureViewTreeOwners()
+     super.onAttachedToWindow()
+diff --git a/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt b/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
+index 8fe1d16..b07a176 100644
+--- a/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
++++ b/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
+@@ -23,9 +23,11 @@ import expo.modules.androidglassview.backdrop.drawBackdrop
+ import expo.modules.androidglassview.backdrop.effects.linearBlur
+ import expo.modules.androidglassview.backdrop.effects.blur
+ import expo.modules.androidglassview.backdrop.effects.lens
++import expo.modules.androidglassview.backdrop.effects.runtimeShaderEffect
+ import expo.modules.androidglassview.backdrop.effects.vibrancy
+ import expo.modules.androidglassview.backdrop.highlight.Highlight
+ import expo.modules.androidglassview.backdrop.isRenderEffectSupported
++import expo.modules.androidglassview.backdrop.isRuntimeShaderSupported
+ import expo.modules.androidglassview.backdrop.shadow.Shadow
+ 
+ /** Glass parameters set from React props. Lengths are in dp, like React Native styles. */
+@@ -63,33 +65,115 @@ internal class GlassState {
+   }
+ }
+ 
+-/** Vibrancy, blur and lens as configured by [state]. */
++/** Generic glass effects, or clear edge refraction for supported light tab bars. */
+ internal fun BackdropEffectScope.glassEffects(
+   state: GlassState,
+   effectScale: Float = 1f,
+   material: Float = 1f,
+-  press: Float = 0f
++  press: Float = 0f,
++  appearanceStrength: Float = 1f,
++  refractionScale: Float = 1f,
++  clearLightTabs: Boolean = false
+ ) {
+-  // At rest every component uses exactly the same material. The menu can interpolate
+-  // from its small source bubble without changing its established motion timeline.
++  // The tab bar owns its single neutral tint and rim. Keep its transmitted
++  // image unblurred: a neighborhood contrast floor destroys antialiased ink.
++  // Other controls, dark tabs and older Android retain the generic material.
++  if (clearLightTabs && !state.dark && isRuntimeShaderSupported()) {
++    // The bar transmits the page instead of masking it, so diffuse the
++    // lettering rather than buying legibility with a heavier white tint.
++    val clearBlur = (CLEAR_LIGHT_BLUR_DP / effectScale).dp.toPx()
++    if (clearBlur.isFinite() && clearBlur > 0f) blur(clearBlur)
++    clearTabEdgeRefraction(state, effectScale, refractionScale)
++    return
++  }
++  // At rest every generic component uses the same material. The menu can
++  // interpolate from its small bubble without changing its motion timeline.
+   val progress = ((material - .65f) / .30f).coerceIn(0f, 1f)
+   val settled = progress * progress * (3f - 2f * progress)
+-  val blurRadius = .65f + (state.blurRadius - .65f) * settled
++  val lightPress = if (clearLightTabs && !state.dark) press.coerceIn(0f, 1f) else 0f
++  val blurRadius = (.65f + (state.blurRadius - .65f) * settled) * (1f - .55f * lightPress)
+   if (!state.dark && state.vibrancy) vibrancy()
+   if (blurRadius > 0f) {
+     val radius = (blurRadius / effectScale).dp.toPx()
+     if (state.blurGradient) linearBlur(radius) else blur(radius)
+   }
+-  glassAppearance(state, material, press)
++  glassAppearance(state, material, press, appearanceStrength)
+   if (state.dark && state.vibrancyOverride == true) vibrancy()
+-  val height = state.refractionHeight + (9f - state.refractionHeight) * (1f - material)
+-  val amount = state.refractionAmount + (16f - state.refractionAmount) * (1f - material)
++  val height = (state.refractionHeight + (9f - state.refractionHeight) * (1f - material)) * refractionScale
++  val amount = (state.refractionAmount + (16f - state.refractionAmount) * (1f - material)) * refractionScale
+   if (height > 0f && amount > 0f) lens(
+     (height / effectScale).dp.toPx(), (amount / effectScale).dp.toPx(),
+     depthEffect = state.depthEffect, chromaticAberration = state.chromaticAberration
+   )
+ }
+ 
++/** Blur radius for the light tab bar's transmitted page content. */
++private const val CLEAR_LIGHT_BLUR_DP = 9f
++
++/** A clear convex edge: magnify its outer face, then join the unmodified center. */
++private fun BackdropEffectScope.clearTabEdgeRefraction(
++  state: GlassState, effectScale: Float, refractionScale: Float
++) {
++  val width = size.width
++  val height = size.height
++  if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f ||
++    !effectScale.isFinite() || effectScale <= 0f || refractionScale <= 0f) return
++  val radius = state.cornerRadius.dp.toPx().coerceIn(0f, minOf(width, height) / 2f)
++  if (!radius.isFinite() || radius <= 0f) return
++  // Staying outside the rounded rectangle's medial axis keeps its normal
++  // continuous throughout the optical band, including the endcaps.
++  val band = (state.refractionHeight * refractionScale / effectScale).dp.toPx()
++    .coerceIn(0f, radius)
++  // The quartic bow's maximum slope is 16*sqrt(3)/9 * A/B.
++  // A <= B/4 keeps the source-depth derivative above 0.23: no fold.
++  val amount = (state.refractionAmount * refractionScale / effectScale).dp.toPx()
++    .coerceIn(0f, band / 4f)
++  if (!band.isFinite() || !amount.isFinite() || band <= 0f || amount <= 0f) return
++  // Allocate source pixels before fixing shader coordinates. One physical
++  // pixel covers bilinear support; the page capture also carries an outset.
++  padding = kotlin.math.ceil(padding + amount + 1f)
++  val contentOffset = -padding
++  runtimeShaderEffect("ClearTabEdge", ClearTabEdgeShader, "content") {
++    setFloatUniform("bounds", width, height)
++    setFloatUniform("offset", contentOffset, contentOffset)
++    setFloatUniform("radius", radius)
++    setFloatUniform("band", band)
++    setFloatUniform("amount", amount)
++  }
++}
++
++private const val ClearTabEdgeShader = """
++  uniform shader content;
++  uniform float2 bounds;
++  uniform float2 offset;
++  uniform float radius;
++  uniform float band;
++  uniform float amount;
++
++  half4 main(float2 coord) {
++    float2 p = coord + offset - bounds * 0.5;
++    float2 q = abs(p) - (bounds * 0.5 - radius);
++    float2 outer = max(q, 0.0);
++    float outerLength = length(outer);
++    float depth = radius - outerLength - min(max(q.x, q.y), 0.0);
++    if (depth >= band) return content.eval(coord);
++
++    float2 normal;
++    if (outerLength > 0.0001) {
++      normal = sign(p) * outer / outerLength;
++    } else {
++      normal = q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y));
++    }
++    // Both ends have zero displacement and unit source derivative. The
++    // outer half magnifies and the inner half compresses, like a rolled
++    // clear edge, without reversing/repeating source rows. An outward
++    // displacement that only decays inward would merely compress the image.
++    float u = clamp(depth / band, 0.0, 1.0);
++    float bow = u * (1.0 - u);
++    return content.eval(coord + normal * (16.0 * amount * bow * bow));
++  }
++"""
++
+ /** Colour response tuned against the supplied light/dark iOS recordings. */
+ internal fun BackdropEffectScope.glassAppearance(
+   state: GlassState, material: Float = 1f, press: Float = 0f, strength: Float = 1f
+diff --git a/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt b/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt
+index 9c74c15..e2bf661 100644
+--- a/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt
++++ b/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt
+@@ -92,7 +92,9 @@ internal class ViewBackdrop(private val host: GlassHostView) : Backdrop {
+     val offsetY = sourceLocation[1] - hostLocation[1]
+     val width = host.width + margin * 2
+     val height = host.height + margin * 2
+-    val stale = currentGeneration != recordedGeneration ||
++    // A system graphics trim can discard the display list independently of our
++    // generation/geometry cache. Never treat that empty capture as current.
++    val stale = !node.hasDisplayList() || currentGeneration != recordedGeneration ||
+       width != recordedWidth || height != recordedHeight ||
+       offsetX != recordedOffsetX || offsetY != recordedOffsetY
+     if (stale) {
+diff --git a/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt b/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt
+index 2c6214b..05700c5 100644
+--- a/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt
++++ b/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt
+@@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.input.pointer.util.VelocityTracker
+ import androidx.compose.ui.unit.IntSize
+ import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.android.awaitFrame
+ import kotlinx.coroutines.flow.filter
+ import kotlinx.coroutines.flow.first
+@@ -62,6 +63,7 @@ internal class DampedDragAnimation(
+     private val mutatorMutex = MutatorMutex()
+ 
+     private val velocityTracker = VelocityTracker()
++    private var releaseJob: Job? = null
+ 
+     val value: Float get() = valueAnimation.value
+     val progress: Float get() = (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
+@@ -71,7 +73,8 @@ internal class DampedDragAnimation(
+     val scaleY: Float get() = scaleYAnimation.value
+     val velocity: Float get() = velocityAnimation.value
+ 
+-    val modifier: Modifier = Modifier.pointerInput(Unit) {
++    // A geometry change creates a new animation owner; retire its old gesture coroutine.
++    val modifier: Modifier = Modifier.pointerInput(this) {
+         inspectDragGestures(
+             onDragStart = { down ->
+                 onDragStarted(down.position)
+@@ -91,6 +94,9 @@ internal class DampedDragAnimation(
+     }
+ 
+     fun press() {
++        // A new finger owns the press state, even if the previous selection is settling.
++        releaseJob?.cancel()
++        releaseJob = null
+         velocityTracker.resetTracking()
+         animationScope.launch {
+             launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
+@@ -100,7 +106,8 @@ internal class DampedDragAnimation(
+     }
+ 
+     fun release() {
+-        animationScope.launch {
++        releaseJob?.cancel()
++        releaseJob = animationScope.launch {
+             awaitFrame()
+             if (value != targetValue) {
+                 val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
+diff --git a/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt b/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt
+index 32dddda..a91f0ef 100644
+--- a/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt
++++ b/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt
+@@ -99,7 +99,7 @@ half4 main(float2 coord) {
+         }
+ 
+     val gestureModifier: Modifier =
+-        Modifier.pointerInput(animationScope) {
++        Modifier.pointerInput(this) {
+             inspectDragGestures(
+                 onDragStart = { down ->
+                     startPosition = down.position
+diff --git a/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt b/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt
+index 1ed3839..db01371 100644
+--- a/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt
++++ b/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt
+@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.rememberUpdatedState
+@@ -29,9 +30,13 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.BlendMode
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.GraphicsLayerScope
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.input.pointer.pointerInput
+@@ -41,24 +46,27 @@ import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.semantics.clearAndSetSemantics
+ import androidx.compose.ui.unit.Constraints
+ import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.DpOffset
+ import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.util.fastCoerceIn
+ import androidx.compose.ui.util.fastRoundToInt
+ import androidx.compose.ui.util.lerp
+ import expo.modules.androidglassview.backdrop.Backdrop
++import expo.modules.androidglassview.backdrop.BackdropEffectScope
+ import expo.modules.androidglassview.GlassState
+ import expo.modules.androidglassview.glassEffects
+ import expo.modules.androidglassview.glassSurface
+ import expo.modules.androidglassview.backdrop.isRenderEffectSupported
++import expo.modules.androidglassview.backdrop.isRuntimeShaderSupported
+ import expo.modules.androidglassview.backdrop.backdrops.layerBackdrop
+ import expo.modules.androidglassview.backdrop.backdrops.rememberCombinedBackdrop
+ import expo.modules.androidglassview.backdrop.backdrops.rememberLayerBackdrop
+ import expo.modules.androidglassview.backdrop.drawBackdrop
+-import expo.modules.androidglassview.backdrop.effects.blur
+ import expo.modules.androidglassview.backdrop.effects.lens
+-import expo.modules.androidglassview.backdrop.effects.vibrancy
++import expo.modules.androidglassview.backdrop.effects.runtimeShaderEffect
+ import expo.modules.androidglassview.backdrop.highlight.Highlight
++import expo.modules.androidglassview.backdrop.highlight.HighlightStyle
+ import expo.modules.androidglassview.backdrop.shadow.InnerShadow
+ import expo.modules.androidglassview.backdrop.shadow.Shadow
+ import kotlinx.coroutines.flow.collectLatest
+@@ -92,11 +100,41 @@ internal fun LiquidBottomTabs(
+ ) {
+     val isLightTheme = !state.dark
+     val effectsSupported = isRenderEffectSupported()
++    // The light bar uses one translucent material, not the generic surface's
++    // heavy white colour transform followed by another painted highlight layer.
++    // Keep a uniform, content-preserving tint; leave dark surfaces unchanged.
++    val appearanceStrength = if (isLightTheme) 0f else 1f
++    // Keep clear background letters subordinate to the controls without blurring
++    // them. One shared tint owns both the visible bar and selected material;
++    // older Android keeps its existing coverage and generic material path.
++    val lightTintAlpha = if (isRuntimeShaderSupported()) 0.55f else 0.5f
++    val barContainerColor = containerColor
++        ?: if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = lightTintAlpha) else null
++    val useRimShader = isLightTheme && state.highlight && isRuntimeShaderSupported()
++    val useHeldLens = isLightTheme && isRuntimeShaderSupported()
++    // Older Android versions retain a simple contour; supported devices shade
++    // the transmitted pixels using one continuous edge profile instead.
++    val rim = if (isLightTheme) Highlight(
++        width = 0.25f.dp,
++        blurRadius = 0f.dp,
++        style = HighlightStyle.Default(
++            color = Color.Black.copy(alpha = 0.32f),
++            blendMode = BlendMode.SrcOver,
++            angle = 15f,
++            falloff = 0.7f
++        )
++    ) else state.rim
++    val barShadow = if (isLightTheme) Shadow(
++        radius = 6f.dp,
++        offset = DpOffset(0f.dp, 1.5f.dp),
++        color = Color.Black.copy(alpha = 0.025f)
++    ) else state.dropShadow
+     val accent = accentColor
+         ?: if (isLightTheme) Color(0xFF0088FF)
+         else Color(0xFF0091FF)
+ 
+     val tabsBackdrop = rememberLayerBackdrop()
++    val heldGlyphsBackdrop = rememberLayerBackdrop()
+     val currentOnExpand by rememberUpdatedState(onExpand)
+ 
+     BoxWithConstraints(modifier) {
+@@ -132,6 +170,7 @@ internal fun LiquidBottomTabs(
+         var currentIndex by remember(selectedTabIndex) {
+             mutableIntStateOf(selectedTabIndex())
+         }
++        var touching by remember(geometry) { mutableStateOf(false) }
+         val dampedDragAnimation = remember(animationScope, tabsCount, geometry) {
+             DampedDragAnimation(
+                 animationScope = animationScope,
+@@ -139,10 +178,15 @@ internal fun LiquidBottomTabs(
+                 valueRange = 0f..(tabsCount - 1).toFloat(),
+                 visibilityThreshold = 0.001f,
+                 initialScale = 1f,
+-                pressedScale = 78f / 56f,
+-                onDragStarted = { currentOnExpand() },
+-                onDragStopped = {
+-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
++                pressedScale = 1.1f,
++                onDragStarted = {
++                    touching = true
++                    currentOnExpand()
++                },
++                onDragStopped = { cancelled ->
++                    touching = false
++                    val targetIndex = if (cancelled) currentIndex
++                        else targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                     currentIndex = targetIndex
+                     animateToValue(targetIndex.toFloat())
+                     animationScope.launch {
+@@ -176,7 +220,8 @@ internal fun LiquidBottomTabs(
+             snapshotFlow { currentIndex }
+                 .drop(1)
+                 .collectLatest { index ->
+-                    dampedDragAnimation.animateToValue(index.toFloat())
++                    // A delayed selection echo must not pull the preview away from a new finger.
++                    if (!touching) dampedDragAnimation.animateToValue(index.toFloat())
+                     onTabSelected(index)
+                 }
+         }
+@@ -195,6 +240,31 @@ internal fun LiquidBottomTabs(
+             )
+         }
+ 
++        // The light held lens supplies its own optical highlights. Do not add
++        // a white wash or radial glow over the bar or its captured material.
++        val pressHighlightModifier = if (useHeldLens) Modifier else interactiveHighlight.modifier
++
++        // Brighten the existing neutral tint, not a second white/radial layer.
++        val barTint: () -> Color? = {
++            val press = dampedDragAnimation.pressProgress.fastCoerceIn(0f, 1f)
++            barContainerColor?.let { color ->
++                if (useHeldLens && containerColor == null) color.copy(
++                    red = lerp(color.red, 1f, press),
++                    green = lerp(color.green, 1f, press),
++                    blue = lerp(color.blue, 1f, press)
++                ) else color
++            }
++        }
++
++        val pressedBarScale: (Float) -> Float = { width ->
++            lerp(1f, 1f + with(density) { 16f.dp.toPx() } / width, dampedDragAnimation.pressProgress)
++        }
++        val barTransform: GraphicsLayerScope.() -> Unit = {
++            scaleX = pressedBarScale(size.width)
++            // The visible bar and its recorded material share this boundary.
++            scaleY = 1f
++        }
++
+         // The bar: glass + the tab content.
+         Box(
+             Modifier
+@@ -205,18 +275,26 @@ internal fun LiquidBottomTabs(
+                 .drawBackdrop(
+                     backdrop = backdrop,
+                     shape = { RoundedCornerShape(state.cornerRadius.dp) },
+-                    effects = { glassEffects(state) },
+-                    highlight = { if (state.highlight) state.rim else null },
+-                    shadow = { if (state.shadow) state.dropShadow else null },
+-                    layerBlock = {
+-                        val progress = dampedDragAnimation.pressProgress
+-                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
+-                        scaleX = scale
+-                        scaleY = scale
++                    effects = {
++                        glassEffects(
++                            state,
++                            appearanceStrength = appearanceStrength,
++                            press = if (useHeldLens) dampedDragAnimation.pressProgress else 0f,
++                            clearLightTabs = isLightTheme
++                        )
++                        if (useRimShader) {
++                            lightBarRim(barTint() ?: Color.Transparent, state.cornerRadius)
++                        }
+                     },
++                    highlight = { if (state.highlight && !useRimShader) rim else null },
++                    // Cast below the glass, never inside its upper edge.
++                    shadow = { if (state.shadow) barShadow else null },
++                    layerBlock = barTransform,
+                     onDrawSurface = {
+                         glassSurface(state, effectsSupported)
+-                        containerColor?.let { drawRect(it) }
++                        // The shader applies the identical tint before edge lighting.
++                        // Never paint the tint twice or overwrite its reflected colors.
++                        if (!useRimShader) barTint()?.let { drawRect(it) }
+                     },
+                     onDrawFront = {
+                         val progress = minimizeAnimation.value
+@@ -228,7 +306,7 @@ internal fun LiquidBottomTabs(
+                         )
+                     }
+                 )
+-                .then(interactiveHighlight.modifier)
++                .then(pressHighlightModifier)
+                 // A tap selects the tab under the finger, exactly like upstream's tab click. Unlike
+                 // upstream (where only the droplet can be dragged), a horizontal drag that starts
+                 // anywhere on the bar pulls the droplet under the finger and scrubs between tabs;
+@@ -239,7 +317,7 @@ internal fun LiquidBottomTabs(
+                     val valueAt: (Float) -> Float = { x ->
+                         val tabWidth = geometry.tabWidth(minimizeAnimation.value)
+                         val slot =
+-                            if (tabWidth > 0f) ((x - geometry.padding) / tabWidth - 0.5f).fastCoerceIn(0f, lastIndex)
++                            if (tabWidth > 0f) ((x - geometry.horizontalPadding) / tabWidth - 0.5f).fastCoerceIn(0f, lastIndex)
+                             else 0f
+                         if (isLtr) slot else lastIndex - slot
+                     }
+@@ -256,21 +334,30 @@ internal fun LiquidBottomTabs(
+                     }
+                     inspectDragGestures(
+                         onDragStart = { down ->
++                            touching = true
+                             startX = down.position.x
+                             scrubbing = false
++                            // Preview the touched tab immediately, without committing navigation.
++                            scrubValue = valueAt(startX).fastRoundToInt().toFloat()
++                            dampedDragAnimation.press()
++                            dampedDragAnimation.moveToValue(scrubValue)
+                         },
+                         onDragEnd = { up ->
++                            touching = false
+                             if (scrubbing) {
+                                 settle()
+                             } else {
+-                                currentIndex = valueAt(up.position.x).fastRoundToInt()
++                                val target = valueAt(up.position.x).fastRoundToInt()
+                                     .fastCoerceIn(0, tabsCount - 1)
++                                if (target == currentIndex) dampedDragAnimation.animateToValue(target.toFloat())
++                                else currentIndex = target
+                                 currentOnExpand()
+                             }
+                             scrubbing = false
+                         },
+                         onDragCancel = {
+-                            if (scrubbing) settle()
++                            touching = false
++                            dampedDragAnimation.animateToValue(currentIndex.toFloat())
+                             scrubbing = false
+                         }
+                     ) { change, _ ->
+@@ -289,12 +376,16 @@ internal fun LiquidBottomTabs(
+                 }
+         )
+ 
+-        // Invisible copy of the bar with the content tinted in the accent colour. It is only
+-        // recorded into `tabsBackdrop`, which the droplet refracts: under the droplet the tabs
+-        // show up in the accent colour, magnified while it is pressed.
++        // Use the same material bounds as the light bar so its edge field and
++        // contour align in the selected source, including through the held lens.
++        // Light selected glyphs live only in the foreground optical layer, including
++        // at rest. Crossfading two differently transformed copies makes them drift.
+         Box(
+             Modifier
+-                .placeAt { geometry.innerBounds(minimizeAnimation.value) }
++                .placeAt {
++                    if (useHeldLens) geometry.barBounds(minimizeAnimation.value)
++                    else geometry.innerBounds(minimizeAnimation.value)
++                }
+                 .clearAndSetSemantics {}
+                 .alpha(0f)
+                 .layerBackdrop(tabsBackdrop)
+@@ -304,36 +395,132 @@ internal fun LiquidBottomTabs(
+                 .drawBackdrop(
+                     backdrop = backdrop,
+                     shape = { RoundedCornerShape(state.cornerRadius.dp) },
+-                    effects = { glassEffects(state) },
+-                    highlight = { if (state.highlight) state.rim else null },
+-                    shadow = { if (state.shadow) state.dropShadow else null },
++                    effects = {
++                        // This is a selected-content source, not another resting lens.
++                        // As in the upstream tab sample, its refraction starts on press.
++                        glassEffects(
++                            state,
++                            appearanceStrength = appearanceStrength,
++                            press = if (useHeldLens) dampedDragAnimation.pressProgress else 0f,
++                            refractionScale = if (isLightTheme) dampedDragAnimation.pressProgress else 1f,
++                            clearLightTabs = isLightTheme
++                        )
++                        val press = dampedDragAnimation.pressProgress.fastCoerceIn(0f, 1f)
++                        if (useRimShader && press > 0f) {
++                            // Refract the bar's own boundary through the held lens,
++                            // rather than covering it with a rimless material copy.
++                            lightBarRim(barTint() ?: Color.Transparent, state.cornerRadius, press)
++                        }
++                    },
++                    // Keep the old rim-free resting source; only the held source
++                    // carries the bar contour. The droplet still owns its shadow.
++                    highlight = { if (!isLightTheme && state.highlight) rim else null },
++                    shadow = { if (!isLightTheme && state.shadow) barShadow else null },
++                    layerBlock = if (useHeldLens) barTransform else null,
+                     onDrawSurface = {
+                         glassSurface(state, effectsSupported)
+-                        containerColor?.let { drawRect(it) }
++                        if (!useRimShader || dampedDragAnimation.pressProgress <= 0f) {
++                            barTint()?.let { drawRect(it) }
++                        }
+                     },
+                     onDrawFront = {
++                        if (!useHeldLens) {
++                            val progress = minimizeAnimation.value
++                            drawTabs(
++                                Offset(geometry.inset(progress), geometry.barTop(progress) + geometry.padding),
++                                geometry.frame(progress),
++                                accent,
++                                1f
++                            )
++                        }
++                    }
++                )
++                .then(pressHighlightModifier)
++        )
++
++        val heldScaleX: () -> Float = {
++            val progress = minimizeAnimation.value
++            val resting = geometry.dropletBounds(progress)
++            val pressX = (dampedDragAnimation.scaleX - 1f) / (dampedDragAnimation.pressedScale - 1f)
++            val heldWidth = (geometry.barBounds(progress).width + with(density) { 16f.dp.toPx() }) / tabsCount * 1.285f
++            val deformation = (dampedDragAnimation.velocity * 0.14f).fastCoerceIn(-0.10f, 0.11f)
++            lerp(1f, heldWidth / resting.width.coerceAtLeast(1f), pressX) / (1f - deformation * 0.75f)
++        }
++        val heldEndOffset: () -> Float = {
++            // End tabs grow outward; fade within the adjacent slot so scrubbing
++            // stays continuous. Resting layout and touch slots do not move.
++            val visualIndex = if (isLtr) dampedDragAnimation.value
++                else tabsCount - 1 - dampedDragAnimation.value
++            val endBias = if (tabsCount > 1) {
++                (visualIndex - (tabsCount - 2)).fastCoerceIn(0f, 1f) -
++                    (1f - visualIndex).fastCoerceIn(0f, 1f)
++            } else 0f
++            endBias * geometry.dropletBounds(minimizeAnimation.value).width * (heldScaleX() - 1f) / 2f
++        }
++
++        if (useHeldLens) {
++            // Transparent selected artwork, with no second glass/background baked into it.
++            Box(
++                Modifier
++                    .placeAt { geometry.innerBounds(minimizeAnimation.value) }
++                    .clearAndSetSemantics {}
++                    .alpha(0f)
++                    .layerBackdrop(heldGlyphsBackdrop)
++                    .graphicsLayer { translationX = panelOffset }
++                    .drawWithContent {
+                         val progress = minimizeAnimation.value
++                        val press = dampedDragAnimation.pressProgress.fastCoerceIn(0f, 1f)
++                        // Follow the same slot expansion as the rest of the bar,
++                        // not the independently growing end-cap's center. Keep one
++                        // glyph pose from rest through press instead of crossfading
++                        // a stationary copy against a translated/enlarged copy.
+                         drawTabs(
+                             Offset(geometry.inset(progress), geometry.barTop(progress) + geometry.padding),
+-                            geometry.frame(progress),
++                            geometry.frame(progress, pressedBarScale(size.width)),
+                             accent,
+-                            lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
++                            lerp(1f, 1.2f, press)
+                         )
+                     }
+-                )
+-                .then(interactiveHighlight.modifier)
+-        )
++            )
++        }
++
++        val dropletPlacement = Modifier
++            .placeAt { geometry.dropletBounds(minimizeAnimation.value) }
++            .graphicsLayer {
++                val tabWidth = geometry.tabWidth(minimizeAnimation.value)
++                translationX =
++                    if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
++                    else (tabsCount - 1 - dampedDragAnimation.value) * tabWidth + panelOffset
++            }
++        val dropletTransform: GraphicsLayerScope.() -> Unit = {
++            val progress = minimizeAnimation.value
++            val pressY = (dampedDragAnimation.scaleY - 1f) / (dampedDragAnimation.pressedScale - 1f)
++            val barHeight = geometry.barHeight(progress)
++            val resting = geometry.dropletBounds(progress)
++            if (useHeldLens) {
++                // Video frame at5.985s:225px bubble /195px bar,289px /1124px width.
++                // Preserve those proportions instead of a fixed68dp held height.
++                scaleX = heldScaleX()
++                scaleY = lerp(1f, barHeight * 1.155f / resting.height.coerceAtLeast(1f), pressY)
++                // At3.1–3.2s the reference moves ~0.73 tab-ranges/s and
++                // compresses vertically ~10% relative to the held base.
++                val deformation = (dampedDragAnimation.velocity * 0.14f).fastCoerceIn(-0.10f, 0.11f)
++                scaleY *= 1f - deformation
++                translationX = heldEndOffset()
++            } else {
++                scaleX = dampedDragAnimation.scaleX
++                val heldHeight = barHeight + 12f.dp.toPx() * geometry.sizeScale(progress)
++                scaleY = lerp(1f, heldHeight / resting.height.coerceAtLeast(1f), pressY)
++                val velocity = dampedDragAnimation.velocity / 10f
++                scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
++                scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
++            }
++        }
+ 
+-        // The droplet: selection indicator, draggable.
++        // The background shoulder refracts surrounding page pixels into the held glass.
++        // This remains the only draggable layer; the foreground optical layer is passive.
+         Box(
+-            Modifier
+-                .placeAt { geometry.dropletBounds(minimizeAnimation.value) }
+-                .graphicsLayer {
+-                    val tabWidth = geometry.tabWidth(minimizeAnimation.value)
+-                    translationX =
+-                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
+-                        else (tabsCount - 1 - dampedDragAnimation.value) * tabWidth + panelOffset
+-                }
++            dropletPlacement
+                 .then(interactiveHighlight.gestureModifier)
+                 .then(dampedDragAnimation.modifier)
+                 .drawBackdrop(
+@@ -342,49 +529,281 @@ internal fun LiquidBottomTabs(
+                     effects = {
+                         val progress = dampedDragAnimation.pressProgress
+                         val sizeScale = geometry.sizeScale(minimizeAnimation.value)
+-                        lens(
+-                            10f.dp.toPx() * progress * sizeScale,
+-                            14f.dp.toPx() * progress * sizeScale,
+-                            chromaticAberration = true
+-                        )
++                        if (useHeldLens) {
++                            lightHeldLens(progress, sizeScale, state.highlight)
++                        } else {
++                            lens(4f.dp.toPx() * progress * sizeScale, 6f.dp.toPx() * progress * sizeScale)
++                        }
+                     },
+                     highlight = {
+                         val progress = dampedDragAnimation.pressProgress
+-                        Highlight.Default.copy(alpha = progress)
++                        if (useHeldLens) null else Highlight.Default.copy(alpha = progress)
+                     },
+                     shadow = {
+                         val progress = dampedDragAnimation.pressProgress
+-                        Shadow(alpha = progress)
++                        if (useHeldLens) Shadow(
++                            radius = 8f.dp,
++                            offset = DpOffset(0f.dp, 2.5f.dp),
++                            color = Color.Black.copy(alpha = 0.12f),
++                            alpha = progress
++                        ) else Shadow(alpha = progress)
+                     },
+                     innerShadow = {
+                         val progress = dampedDragAnimation.pressProgress
+-                        InnerShadow(
++                        if (useHeldLens) null else InnerShadow(
+                             radius = 8f.dp * progress,
+                             alpha = progress
+                         )
+                     },
+-                    layerBlock = {
+-                        scaleX = dampedDragAnimation.scaleX
+-                        scaleY = dampedDragAnimation.scaleY
+-                        val velocity = dampedDragAnimation.velocity / 10f
+-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+-                    },
++                    layerBlock = dropletTransform,
+                     onDrawSurface = {
+                         val progress = dampedDragAnimation.pressProgress
++                        // A relative darkening, not an absolute gray: an absolute
++                        // light gray converged with the bar over dark artwork and
++                        // inverted below it. Keep the existing held-lens fade-out.
+                         drawRect(
+-                            if (isLightTheme) Color.Black.copy(0.1f)
++                            if (useHeldLens && containerColor == null) Color.Black.copy(alpha = 0.075f)
++                            else if (isLightTheme) Color.Black.copy(0.06f)
+                             else Color.White.copy(0.1f),
+                             alpha = 1f - progress
+                         )
+-                        drawRect(Color.Black.copy(alpha = 0.03f * progress))
++                        if (!useHeldLens) drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                     }
+                 )
+         )
++        if (useHeldLens) {
++            Box(
++                dropletPlacement
++                    .clearAndSetSemantics {}
++                    .drawBackdrop(
++                        backdrop = heldGlyphsBackdrop,
++                        shape = { CapsuleShape },
++                        effects = {
++                            lightHeldLens(dampedDragAnimation.pressProgress, geometry.sizeScale(minimizeAnimation.value), false, glyphs = true)
++                        },
++                        layerBlock = {
++                            // Composite and scale the same layer: an outer offscreen
++                            // group clips the expanded lens to its resting rectangle.
++                            dropletTransform()
++                            compositingStrategy = CompositingStrategy.Offscreen
++                            blendMode = BlendMode.Multiply
++                        },
++                        highlight = { null },
++                        shadow = { null },
++                        innerShadow = { null }
++                    )
++            )
++        }
++    }
++}
++
++/** The held lens has radial dispersion, not the generic lens's four diagonal lobes. */
++private fun BackdropEffectScope.lightHeldLens(progress: Float, sizeScale: Float, highlight: Boolean, glyphs: Boolean = false) {
++    val press = progress.fastCoerceIn(0f, 1f)
++    if (press <= 0f) return
++    val width = size.width
++    val height = size.height
++    // The bar boundary needs a broad inward bend; keep the artwork's optical band unchanged.
++    val band = (if (glyphs) 12f else 18f).dp.toPx() * press * sizeScale
++    // The outer graphics layer already enlarges this displacement on screen.
++    val amount = 7f.dp.toPx() * press * sizeScale
++    // The shoulder draws surrounding pixels inward, including text outside the bar.
++    // Allocate real source pixels for the furthest spectral tap instead of clamping.
++    if (!glyphs) padding = maxOf(padding, kotlin.math.ceil(amount * 1.4f))
++    val contentOffset = -padding
++    val pixelDensity = density
++    runtimeShaderEffect("LightHeldLens", LightHeldLensShader, "content") {
++        setFloatUniform("size", width, height)
++        setFloatUniform("offset", contentOffset, contentOffset)
++        setFloatUniform("band", band)
++        setFloatUniform("amount", if (glyphs) -amount else amount)
++        setFloatUniform("glyphPass", if (glyphs) 1f else 0f)
++        setFloatUniform("pixelDensity", pixelDensity)
++        setFloatUniform("rimStrength", if (highlight) press else 0f)
++    }
++}
++
++private const val LightHeldLensShader = """
++    uniform shader content;
++    uniform float2 size;
++    uniform float2 offset;
++    uniform float band;
++    uniform float amount;
++    uniform float pixelDensity;
++    uniform float rimStrength;
++    uniform float glyphPass;
++
++    float bell(float x, float center, float width) {
++        float t = (x - center) / width;
++        return exp(-t * t);
++    }
++
++    half4 sampleColor(float2 coord) {
++        half4 color = content.eval(coord);
++        // White is neutral for the glyph pass's multiply blend. Flatten alpha
++        // before dispersion so the transparent source boundary cannot make a fringe.
++        if (glyphPass > 0.5) return half4(color.rgb + half3(1.0 - color.a), 1.0);
++        return color;
++    }
++
++    half4 spectrum(float2 coord, float2 spread) {
++        if (glyphPass < 0.5) {
++            // Keep each channel's mean ray offset, but do not blur a crisp bar
++            // boundary by averaging several spatial samples within that channel.
++            half4 sharpRed = sampleColor(coord + spread * (3.0 / 7.0));
++            half4 sharpGreen = sampleColor(coord + spread * (2.0 / 21.0));
++            half4 sharpBlue = sampleColor(coord - spread * (2.0 / 3.0));
++            return half4(
++                sharpRed.r, sharpGreen.g, sharpBlue.b,
++                (sharpRed.a + sharpGreen.a + sharpBlue.a) / 3.0
++            );
++        }
++        // Preserve the existing seven-ray treatment of the selected artwork.
++        half4 red = sampleColor(coord + spread);
++        half4 orange = sampleColor(coord + spread * (2.0 / 3.0));
++        half4 yellow = sampleColor(coord + spread * (1.0 / 3.0));
++        half4 green = sampleColor(coord);
++        half4 cyan = sampleColor(coord - spread * (1.0 / 3.0));
++        half4 blue = sampleColor(coord - spread * (2.0 / 3.0));
++        half4 purple = sampleColor(coord - spread);
++        return half4(
++            (red.r + orange.r + yellow.r) / 3.5 + purple.r / 7.0,
++            orange.g / 7.0 + (yellow.g + green.g + cyan.g) / 3.5,
++            (cyan.b + blue.b + purple.b) / 3.0,
++            (red.a + orange.a + yellow.a + green.a + cyan.a + blue.a + purple.a) / 7.0
++        );
++    }
++
++    half4 main(float2 coord) {
++        float2 halfSize = size * 0.5;
++        float radius = min(halfSize.x, halfSize.y);
++        float2 p = coord + offset - halfSize;
++        float2 q = abs(p) - (halfSize - radius);
++        float2 outside = max(q, float2(0.0));
++        float lengthOutside = length(outside);
++        float sd = lengthOutside + min(max(q.x, q.y), 0.0) - radius;
++        float depth = max(-sd, 0.0);
++        if (depth >= band) return sampleColor(coord);
++        float2 normal = lengthOutside > 0.0001
++            ? sign(p) * outside / lengthOutside
++            : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
++        float t = clamp(1.0 - depth / band, 0.0, 1.0);
++        // The side shoulders bulge the glyphs more strongly than the shallow
++        // upper/lower face, without pulling a centered icon into the top rim.
++        float curvature = glyphPass > 0.5 ? mix(1.0, 1.7, normal.x * normal.x) : 1.0;
++        float displacement = amount * curvature * (1.0 - sqrt(max(1.0 - t * t, 0.0)));
++        if (glyphPass < 0.5) {
++            // Anchor both sampling and dispersion where the bar meets the lens.
++            // A broad ramp keeps this mapping monotonic; a tight ramp folds the
++            // source boundary back on itself and makes a notch at the junction.
++            displacement *= smoothstep(0.0, 6.0 * pixelDensity, depth);
++        }
++        // Dispersion follows the refracting normal all around the lens. It must
++        // not disappear or swap wavelength order when crossing a central axis.
++        float dispersionDirection = glyphPass > 0.5 ? -1.0 : 1.0;
++        // A wide RGB split reads as a soft bar edge even with one ray per channel.
++        // Keep that fringe tight for the background; retain the original glyph optics.
++        float dispersionAmount = glyphPass > 0.5 ? 0.4 : 0.15;
++        half4 source = spectrum(coord + displacement * normal, displacement * normal * (dispersionAmount * dispersionDirection));
++        float alpha = float(source.a);
++        float3 transmitted = float3(source.rgb) / max(alpha, 0.0001);
++        float d = depth / max(pixelDensity, 0.0001);
++        float horizontal = normal.y * normal.y;
++        float contour = mix(0.25, 0.12, horizontal)
++            * (1.0 - smoothstep(0.05, 0.5, d));
++        // Keep the face clear; shade only the thin contour and reflected lip.
++        float reflection = horizontal * 0.12 * bell(d, 0.65, 0.28);
++        float3 lit = clamp(transmitted * (1.0 - rimStrength * contour)
++            + rimStrength * reflection, 0.0, 1.0);
++        return half4(half3(lit * alpha), half(alpha));
++    }
++"""
++
++/**
++ * Shade the same rounded boundary as the lens, without an independently inset ring.
++ * The existing container tint is composited once, then a narrow contour, reflected
++ * light and a soft inward falloff modify those pixels. The held source fades in
++ * this same boundary so its top, bottom and endcaps can be refracted by the lens.
++ */
++private fun BackdropEffectScope.lightBarRim(tint: Color, cornerRadius: Float, rimStrength: Float = 1f) {
++    val width = size.width
++    val height = size.height
++    val contentOffset = -padding
++    val pixelDensity = density
++    val radius = cornerRadius.dp.toPx().coerceAtMost(size.minDimension / 2f)
++    runtimeShaderEffect("LightBarRim", LightBarRimShader, "content") {
++        setFloatUniform("size", width, height)
++        setFloatUniform("offset", contentOffset, contentOffset)
++        setFloatUniform("radius", radius)
++        setFloatUniform("pixelDensity", pixelDensity)
++        setFloatUniform("rimStrength", rimStrength)
++        setColorUniform("tintColor", tint.copy(alpha = 1f))
++        setFloatUniform("tintAlpha", tint.alpha)
+     }
+ }
+ 
++private const val LightBarRimShader = """
++    uniform shader content;
++    uniform float2 size;
++    uniform float2 offset;
++    uniform float radius;
++    uniform float pixelDensity;
++    uniform float rimStrength;
++    layout(color) uniform half4 tintColor;
++    uniform float tintAlpha;
++
++    float bell(float distance, float center, float width) {
++        float x = (distance - center) / width;
++        return exp(-x * x);
++    }
++
++    half4 main(float2 coord) {
++        half4 source = content.eval(coord);
++        float alpha = tintAlpha + source.a * (1.0 - tintAlpha);
++        float3 transmitted = (float3(tintColor.rgb) * tintAlpha
++            + float3(source.rgb) * (1.0 - tintAlpha)) / max(alpha, 0.0001);
++
++        float2 p = coord + offset - size * 0.5;
++        float2 q = abs(p) - (size * 0.5 - radius);
++        float2 outside = max(q, float2(0.0));
++        float outsideLength = length(outside);
++        float sd = outsideLength + min(max(q.x, q.y), 0.0) - radius;
++        float depth = max(-sd, 0.0) / max(pixelDensity, 0.0001);
++        if (depth >= 22.0) {
++            return half4(half3(transmitted * alpha), half(alpha));
++        }
++
++        float2 normal = outsideLength > 0.0001
++            ? sign(p) * outside / outsideLength
++            : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
++        float horizontal = normal.y * normal.y;
++        float upper = max(-normal.y, 0.0);
++        float lower = max(normal.y, 0.0);
++
++        // A thin contact contour: darker at the sides, lighter at the long edges.
++        float contour = mix(0.32, 0.14, horizontal)
++            * (1.0 - smoothstep(0.05, 0.45, depth));
++        // The upper shoulder rolls into the face; the lower edge catches light.
++        // All distances are measured from this same boundary, including on the caps.
++        float shoulder = 0.02 * (1.0 - lower * lower)
++            * bell(depth, mix(2.5, 9.0, upper * upper), mix(7.0, 4.0, upper * upper))
++            * (1.0 - smoothstep(18.0, 22.0, depth));
++        float reflected = horizontal * (
++            0.20 * bell(depth, 0.55, 0.24)
++            + 0.025 * (1.0 - smoothstep(1.0, 4.0, depth))
++        );
++
++        // Add reflected light to the transmitted color instead of painting white
++        // over it. Only the narrow specular peak can saturate bright input pixels.
++        float attenuation = (1.0 - contour) * (1.0 - shoulder);
++        float3 lit = clamp(transmitted * attenuation + reflected, 0.0, 1.0);
++        return half4(half3(mix(transmitted, lit, rimStrength) * alpha), half(alpha));
++    }
++"""
++
+ private val BarPadding = 4.dp
++// Keep in sync with the React tab row. End spacing accommodates the wider pill.
++private val BarHorizontalPadding = 10.dp
+ 
+ /** Minimized bar, like iOS 26 tab bars on scroll: shorter and narrower. */
+ private val MinimizedHeight = 48.dp
+@@ -400,15 +819,17 @@ private val MinimizeAnimationSpec = spring(dampingRatio = 1f, stiffness = 600f,
+ private class TabsGeometry(density: Density, val width: Float, val height: Float, val tabsCount: Int) {
+ 
+     val padding: Float
++    val horizontalPadding: Float
+     private val minimizedHeight: Float
+     private val minimizedInset: Float
+ 
+     init {
+         with(density) {
+             padding = BarPadding.toPx()
++            horizontalPadding = BarHorizontalPadding.toPx()
+             minimizedHeight = min(height, MinimizedHeight.toPx())
+             minimizedInset = MinimizedInset.toPx()
+-                .coerceAtMost(((width - tabsCount * MinimizedMinTabWidth.toPx()) / 2f).coerceAtLeast(0f))
++                .coerceAtMost(((width - horizontalPadding * 2f - tabsCount * MinimizedMinTabWidth.toPx()) / 2f).coerceAtLeast(0f))
+         }
+     }
+ 
+@@ -420,9 +841,9 @@ private class TabsGeometry(density: Density, val width: Float, val height: Float
+     fun barTop(progress: Float): Float = height - barHeight(progress)
+ 
+     fun tabWidth(progress: Float): Float =
+-        ((width - inset(progress) * 2f - padding * 2f) / tabsCount).coerceAtLeast(0f)
++        ((width - inset(progress) * 2f - horizontalPadding * 2f) / tabsCount).coerceAtLeast(0f)
+ 
+-    fun slotsLeft(progress: Float): Float = inset(progress) + padding
++    fun slotsLeft(progress: Float): Float = inset(progress) + horizontalPadding
+ 
+     /** Refraction sizes shrink with the bar. */
+     fun sizeScale(progress: Float): Float = if (height > 0f) barHeight(progress) / height else 1f
+@@ -434,17 +855,18 @@ private class TabsGeometry(density: Density, val width: Float, val height: Float
+         Rect(inset(progress), barTop(progress) + padding, width - inset(progress), height - padding)
+ 
+     fun dropletBounds(progress: Float): Rect {
+-        val left = slotsLeft(progress)
+-        return Rect(left, barTop(progress) + padding, left + tabWidth(progress), height - padding)
++        val extra = horizontalPadding - padding
++        val left = slotsLeft(progress) - extra
++        return Rect(left, barTop(progress) + padding, left + tabWidth(progress) + extra * 2f, height - padding)
+     }
+ 
+-    fun frame(progress: Float): TabsFrame {
++    fun frame(progress: Float, horizontalScale: Float = 1f): TabsFrame {
+         val expandedTabWidth = tabWidth(0f)
+         return TabsFrame(
+             minimizeProgress = progress,
+             expandedSlotsLeft = slotsLeft(0f),
+-            slotsLeft = slotsLeft(progress),
+-            slotsScale = if (expandedTabWidth > 0f) tabWidth(progress) / expandedTabWidth else 1f,
++            slotsLeft = width / 2f + (slotsLeft(progress) - width / 2f) * horizontalScale,
++            slotsScale = if (expandedTabWidth > 0f) tabWidth(progress) / expandedTabWidth * horizontalScale else 1f,
+             centerY = barTop(progress) + barHeight(progress) / 2f
+         )
+     }

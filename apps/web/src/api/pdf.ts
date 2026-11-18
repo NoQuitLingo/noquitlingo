@@ -3,8 +3,20 @@ import {
   visualActivity,
 } from "@lumoralingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
-import { apiGet, apiPost, apiPut } from "./auth";
+import { apiGet, apiPost, apiPut, authFetch } from "./auth";
+import { runWithRequestDeadline } from "@lumoralingo/api";
+import {
+  PDF_TEXT_WINDOW_LIMITS,
+  type PdfLoadPolicy,
+} from "@lumoralingo/shared/pdf-reader";
+import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
+import { readPdfWindowResponse } from "./pdfWindowResponse";
 import type { ContentOcrResponse } from "./comic";
+import {
+  readWebPageOcr,
+  captureWebOcrRuntime,
+  type PageOcrRequestOptions,
+} from "./pageOcrCache";
 
 export interface PdfPageBlock {
   type?: string;
@@ -36,13 +48,7 @@ export interface PdfTextPage {
   spans?: PdfTextSpan[];
 }
 
-export interface PdfVerifiedFlatLoadPolicy {
-  version: 1;
-  mode: "verified_flat_direct";
-  page_count: number;
-}
-
-export type PdfLoadPolicy = PdfVerifiedFlatLoadPolicy;
+export type { PdfLoadPolicy } from "@lumoralingo/shared/pdf-reader";
 
 export interface PdfBundle {
   id: string;
@@ -93,6 +99,7 @@ export const getPdfBundle = async (
     textLayerMinPage?: number;
     textLayerMaxPage?: number;
     documentRevision?: string;
+    signal?: AbortSignal;
   },
 ) => {
   const params = new URLSearchParams({ source_id: sourceId });
@@ -105,6 +112,30 @@ export const getPdfBundle = async (
   }
   if (options?.documentRevision) {
     params.set("document_revision", options.documentRevision);
+  }
+  if (options?.includeTextLayer) {
+    const min = options.textLayerMinPage;
+    const max = options.textLayerMaxPage;
+    if (
+      !isExactDocumentRevision(options.documentRevision) ||
+      !Number.isSafeInteger(min) ||
+      !Number.isSafeInteger(max) ||
+      min! < 0 ||
+      max! < min! ||
+      max! - min! > 2
+    )
+      throw new Error("Invalid PDF text window");
+    return runWithRequestDeadline(
+      async (signal) =>
+        readPdfWindowResponse(
+          await authFetch(`/api/content/bundle?${params.toString()}`, {
+            signal,
+          }),
+          signal,
+        ) as Promise<PdfBundle>,
+      PDF_TEXT_WINDOW_LIMITS.timeoutMs,
+      options.signal,
+    );
   }
   return apiGet(
     `/api/content/bundle?${params.toString()}`,
@@ -145,6 +176,16 @@ type PdfOcrActivityRef = {
 
 const pdfOcrRefs = new Map<string, PdfOcrActivityRef>();
 const pdfOcrPollTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let pdfOcrRuntime = captureWebOcrRuntime();
+function currentPdfOcrRuntime() {
+  if (!pdfOcrRuntime.isCurrent()) {
+    for (const timer of pdfOcrPollTimers.values()) clearTimeout(timer);
+    pdfOcrPollTimers.clear();
+    pdfOcrRefs.clear();
+    pdfOcrRuntime = captureWebOcrRuntime();
+  }
+  return pdfOcrRuntime;
+}
 const pdfOcrKey = (
   sourceId: string,
   pageIndex: number,
@@ -157,8 +198,19 @@ async function fetchPdfOcrStatus(
   sourceId: string,
   pageIndex: number,
   documentRevision: string,
-  options?: RequestInit,
+  options?: PageOcrRequestOptions,
 ): Promise<ContentOcrResponse> {
+  if (isExactDocumentRevision(documentRevision))
+    return readWebPageOcr(sourceId, pageIndex, documentRevision, {
+      ...options,
+      onLive: (response) => {
+        options?.onLive?.(response);
+        observePdfOcr(
+          pdfOcrKey(sourceId, pageIndex, documentRevision),
+          response,
+        );
+      },
+    });
   return apiGet(
     `/api/content/ocr?source_id=${encodeURIComponent(
       sourceId,
@@ -196,24 +248,42 @@ function schedulePdfOcrPoll(
   documentRevision: string,
 ): void {
   const key = pdfOcrKey(sourceId, pageIndex, documentRevision);
+  const runtime = currentPdfOcrRuntime();
   if (pdfOcrPollTimers.has(key)) return;
   const poll = async () => {
-    pdfOcrPollTimers.delete(key);
     const activityRef = pdfOcrRefs.get(key);
-    if (!activityRef || !hasPdfOcrTask(activityRef.taskId)) return;
+    if (
+      !runtime.isCurrent() ||
+      !activityRef ||
+      !hasPdfOcrTask(activityRef.taskId)
+    ) {
+      if (!runtime.isCurrent()) return;
+      pdfOcrPollTimers.delete(key);
+      pdfOcrRefs.delete(key);
+      return;
+    }
+    let nextDelay: number | null = null;
     try {
       const response = await fetchPdfOcrStatus(
         sourceId,
         pageIndex,
         documentRevision,
       );
-      observePdfOcr(key, response);
+      runtime.assert();
+      if (!isExactDocumentRevision(documentRevision))
+        observePdfOcr(key, response);
       if (hasPdfOcrTask(activityRef.taskId)) {
-        pdfOcrPollTimers.set(key, setTimeout(poll, 1500));
+        nextDelay = 1500;
       }
     } catch {
-      if (hasPdfOcrTask(activityRef.taskId)) {
-        pdfOcrPollTimers.set(key, setTimeout(poll, 5000));
+      if (runtime.isCurrent() && hasPdfOcrTask(activityRef.taskId))
+        nextDelay = 5000;
+    } finally {
+      if (runtime.isCurrent()) {
+        pdfOcrPollTimers.delete(key);
+        if (nextDelay !== null)
+          pdfOcrPollTimers.set(key, setTimeout(poll, nextDelay));
+        else pdfOcrRefs.delete(key);
       }
     }
   };
@@ -224,15 +294,18 @@ export const getPdfOcrStatus = async (
   sourceId: string,
   pageIndex: number,
   documentRevision: string,
-  options?: RequestInit,
+  options?: PageOcrRequestOptions,
 ) => {
+  const runtime = currentPdfOcrRuntime();
   const response = await fetchPdfOcrStatus(
     sourceId,
     pageIndex,
     documentRevision,
     options,
   );
-  observePdfOcr(pdfOcrKey(sourceId, pageIndex, documentRevision), response);
+  runtime.assert(options?.signal);
+  if (!isExactDocumentRevision(documentRevision))
+    observePdfOcr(pdfOcrKey(sourceId, pageIndex, documentRevision), response);
   return response;
 };
 
@@ -242,6 +315,7 @@ export const scanPdfOcrPage = async (
   documentRevision: string,
   options?: RequestInit,
 ) => {
+  const runtime = currentPdfOcrRuntime();
   const response = (await apiPost(
     "/api/content/ocr/scan",
     {
@@ -253,6 +327,7 @@ export const scanPdfOcrPage = async (
     },
     options,
   )) as ContentOcrResponse;
+  runtime.assert(options?.signal);
   const key = pdfOcrKey(sourceId, pageIndex, documentRevision);
   const activityRef: PdfOcrActivityRef = {
     taskId: `visual-ocr-page:${sourceId}:${pageIndex}:${Date.now()}`,
@@ -268,6 +343,13 @@ export const scanPdfOcrPage = async (
   observePdfOcr(key, response);
   if (hasPdfOcrTask(activityRef.taskId)) {
     schedulePdfOcrPoll(sourceId, pageIndex, documentRevision);
+  } else if (
+    isExactDocumentRevision(documentRevision) &&
+    (response.status === "ready" || response.status === "no_text")
+  ) {
+    void readWebPageOcr(sourceId, pageIndex, documentRevision, options).catch(
+      () => {},
+    );
   }
   return response;
 };

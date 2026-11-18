@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "Fechar livro",
+    "pull": "Puxe para cima para fechar o livro",
+    "release": "Solte para comemorar",
+    "dismiss": "Fechar a capa do livro"
+  },
+  "progressConflict": {
+    "title": "Escolha uma posição de leitura",
+    "description": "Escolha a posição a manter neste capítulo. Apenas estes registros de posição não sincronizados serão resolvidos; as respostas e o histórico de aprendizado serão mantidos.",
+    "keepRemote": "Manter posição do servidor",
+    "useLocal": "Usar posição do dispositivo: frase {{number}}",
+    "busy": "Resolvendo posição de leitura…",
+    "failed": "A posição mudou ou não pôde ser sincronizada. O progresso restante no dispositivo foi mantido. Atualize antes de escolher novamente.",
+    "refresh": "Atualizar opções"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise para todas as colocações",
+    "includeUnhighlightedCollocationsDescription": "Mostra dicas também para colocações detectadas sem destaque.",
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "Mostrar dicas do WordWise",
+    "description": "Mostra significados curtos em inglês para palavras e expressões destacadas durante a leitura.",
+    "shortcut": "Pressione Ctrl/⌘ duas vezes para alternar o WordWise. Use Ctrl/⌘+clique para destacar e mostrar uma dica.",
+    "unavailable": "Não há um significado curto para este contexto",
+    "failed": "A dica não está disponível. Seus destaques não foram alterados.",
+    "automaticPaused": "{{reason}} As explicações automáticas estão pausadas. Você pode continuar lendo."
+  },
   "title": "Leitura",
   "modeTitle": "Modo de leitura",
   "articleReview": "Revisão do artigo",
@@ -130,6 +156,8 @@
     "restoring": "Restaurando o ponto salvo…"
   },
   "loadState": {
+    "previewWaiting": "Exibindo o texto salvo. Verificando onde você parou…",
+    "previewFailed": "O texto salvo está disponível, mas não foi possível verificar onde você parou. Tente novamente para continuar.",
     "loadingBook": "Carregando livro",
     "loadError": "Erro ao carregar o livro",
     "migration": "Migração da aprendizagem",
@@ -286,6 +314,11 @@
     "preparing": "Este livro ainda está sendo preparado. Tente novamente em instantes.",
     "notInLibrary": "Este livro não está disponível na biblioteca atual.",
     "unavailableTitle": "Livro indisponível",
-    "loadFailed": "Não foi possível carregar este livro. Tente novamente."
+    "loadFailed": "Não foi possível carregar este livro. Tente novamente.",
+    "refreshFailed": "Não foi possível atualizar seus dados de leitura. Você pode continuar lendo. Tente novamente."
+  },
+  "math": {
+    "sourceImage": "Imagem da fórmula do editor",
+    "imageUnavailable": "Imagem da fórmula indisponível"
   }
 }

@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
     """Aliyun official transcription engine (DashScope Paraformer)."""
 
+    supports_url_input = True
+
     def __init__(self, api_key: str, model: Optional[str] = None):
         self.api_key = (api_key or "").strip()
         self.model = (model or "fun-asr").strip() or "fun-asr"
@@ -30,7 +32,9 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
     def name(self) -> str:
         return f"aliyun-bailian[{self.model}]"
 
-    def transcribe(self, audio: AudioInput) -> TranscriptionResult:
+    def transcribe(
+        self, audio: AudioInput, *, on_submitted=None
+    ) -> TranscriptionResult:
         if not self.api_key:
             raise TranscriptionError("Aliyun API key is required", engine=self.name)
 
@@ -62,6 +66,8 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
                 file_urls=[source_url],
             )
             task_id = self._extract_task_id(task_response)
+            if on_submitted is not None:
+                on_submitted(task_id)
 
             wait_response = dashscope.audio.asr.Transcription.wait(task=task_id)
             transcription_url = self._extract_transcription_url(wait_response)

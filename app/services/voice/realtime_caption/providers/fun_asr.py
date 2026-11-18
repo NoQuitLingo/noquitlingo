@@ -23,6 +23,7 @@ from ..models import (
     FunAsrCaptionSettings,
 )
 from ._events import CaptionEventStream
+from .fun_asr_words import project_final_words
 
 FUN_ASR_REALTIME_WS_URL = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
 TASK_STARTED_TIMEOUT_SECONDS = 10.0
@@ -67,8 +68,9 @@ def build_finish_task_message(task_id: str) -> str:
 class FunAsrRealtimeCaptionAdapter:
     provider_id = "fun_asr"
 
-    def __init__(self, *, connect=connect_websocket) -> None:
+    def __init__(self, *, connect=connect_websocket, include_word_timing=False) -> None:
         self._connect = connect
+        self._include_word_timing = include_word_timing
 
     async def open(
         self,
@@ -82,7 +84,7 @@ class FunAsrRealtimeCaptionAdapter:
             upstream = await self._connect(
                 FUN_ASR_REALTIME_WS_URL,
                 additional_headers={"Authorization": f"Bearer {settings.api_key}"},
-                max_size=None,
+                max_size=1_048_576,
                 proxy=settings.proxy,
             )
         except Exception as exc:
@@ -94,8 +96,13 @@ class FunAsrRealtimeCaptionAdapter:
             upstream=upstream,
             settings=settings,
             task_id=task_id,
+            include_word_timing=self._include_word_timing,
         )
-        await session.start()
+        try:
+            await session.start()
+        except BaseException:
+            await session.close()
+            raise
         return session
 
 
@@ -106,7 +113,9 @@ class FunAsrRealtimeCaptionSession:
         upstream: Any,
         settings: FunAsrCaptionSettings,
         task_id: str,
+        include_word_timing: bool = False,
     ) -> None:
+        self._include_word_timing = include_word_timing
         self._upstream = upstream
         self._settings = settings
         self._task_id = task_id
@@ -189,7 +198,12 @@ class FunAsrRealtimeCaptionSession:
                     if not isinstance(text, str) or not text:
                         continue
                     if sentence.get("sentence_end") is True:
-                        await self._events.emit(CaptionTranscriptFinal(text))
+                        words = (
+                            project_final_words(sentence)
+                            if self._include_word_timing
+                            else ()
+                        )
+                        await self._events.emit(CaptionTranscriptFinal(text, words))
                         await self._events.emit(CaptionEndOfUtterance())
                     else:
                         await self._events.emit(CaptionTranscriptSnapshot(text))

@@ -234,7 +234,7 @@ export const DictionaryImportPanel = ({
                 value={dictionaryImportRoot}
                 onChange={(event) => onRootChange(event.target.value)}
                 placeholder={dictionaryImportRootPlaceholder}
-                className="min-h-10 flex-1 rounded-lg border border-border bg-surface-raised px-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
+                className="min-h-10 flex-1 rounded-lg border border-border bg-surface-card px-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
               />
               <div className="flex gap-2">
                 {canUseDesktopLocalDictionaryImport ? (
@@ -243,7 +243,7 @@ export const DictionaryImportPanel = ({
                     onClick={() => {
                       void handleChooseDictionaryImportRoot();
                     }}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card"
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raisedHover"
                   >
                     <FolderOpen className="h-4 w-4" />
                     {t("settings:web.dictionary.import.choose")}
@@ -292,7 +292,7 @@ export const DictionaryImportPanel = ({
                         )
                       }
                       disabled={dictionaryImportPlanSources.length === 0}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-cardHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {t("settings:web.dictionary.import.selectAll")}
                     </button>
@@ -300,7 +300,7 @@ export const DictionaryImportPanel = ({
                       type="button"
                       onClick={() => setSelectedImportSourceIds([])}
                       disabled={selectedImportSourceIds.length === 0}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-cardHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {t("common:actions.clear")}
                     </button>
@@ -360,7 +360,7 @@ export const DictionaryImportPanel = ({
                         return (
                           <label
                             key={source.source_id}
-                            className="flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-surface-card/60"
+                            className="flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-surface-cardHover/60"
                           >
                             <input
                               type="checkbox"
@@ -435,7 +435,7 @@ export const DictionaryImportPanel = ({
                   disabled={
                     dictionaryImportBusy || dictionaryImportCapabilityLoading
                   }
-                  className="inline-flex h-8 items-center justify-center gap-2 rounded-md border border-border bg-surface-raised px-2.5 text-xs text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-8 items-center justify-center gap-2 rounded-md border border-border bg-surface-card px-2.5 text-xs text-text-primary transition hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${
@@ -585,7 +585,7 @@ export const DictionaryImportPanel = ({
                                   );
                                 }}
                                 disabled={dictionaryImportBusy}
-                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-cardHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 {t("settings:web.dictionary.import.rebuild")}
                               </button>

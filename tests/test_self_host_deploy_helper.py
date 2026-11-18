@@ -1,0 +1,527 @@
+from __future__ import annotations
+
+from contextlib import contextmanager
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "deploy_prod.py"
+_SPEC = spec_from_file_location("deploy_prod_under_test", SCRIPT)
+assert _SPEC is not None and _SPEC.loader is not None
+_MODULE = module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = _MODULE
+_SPEC.loader.exec_module(_MODULE)
+TARGET = _MODULE.DeploymentTarget(
+    "production", "operator@production.example", "/home/operator/lumora-releases"
+)
+
+
+@pytest.fixture
+def deployment_config(tmp_path):
+    config = tmp_path / "targets.json"
+    config.write_text(
+        json.dumps(
+            {
+                "default_target": "production",
+                "targets": {
+                    "production": {
+                        "host": "operator@production.example",
+                        "remote_dir": "/home/operator/lumora-releases",
+                    },
+                    "staging": {
+                        "host": "operator@staging.example",
+                        "remote_dir": "/srv/lumora-staging/",
+                        "use_sudo": True,
+                    },
+                },
+                "aliases": {"main": "production"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return config
+
+
+@pytest.fixture(autouse=True)
+def forbid_unmocked_commands(monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError(
+            "Unit tests must not run SSH, builds or deployment commands"
+        )
+
+    monkeypatch.setattr(_MODULE.CommandRunner, "run", fail)
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [
+        (None, TARGET),
+        ("main", TARGET),
+        (
+            "staging",
+            _MODULE.DeploymentTarget(
+                "staging",
+                "operator@staging.example",
+                "/srv/lumora-staging",
+                use_sudo=True,
+            ),
+        ),
+    ],
+)
+def test_configuration_selects_default_alias_or_explicit_target(
+    deployment_config, selected, expected
+):
+    assert _MODULE.load_deployment_target(deployment_config, selected) == expected
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"host": "-oProxyCommand=unexpected"},
+        {"remote_dir": "relative/staging"},
+        {"remote_dir": "/srv/../staging"},
+        {"use_sudo": "false"},
+        {"sudo_password": "must-not-be-stored"},
+    ],
+)
+def test_configuration_rejects_unsafe_or_unsupported_target_fields(
+    deployment_config, changes
+):
+    config = json.loads(deployment_config.read_text())
+    config["targets"]["production"].update(changes)
+    deployment_config.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(_MODULE.DeployError):
+        _MODULE.load_deployment_target(deployment_config)
+
+
+def test_configuration_rejects_alias_shadowing(deployment_config):
+    config = json.loads(deployment_config.read_text())
+    config["aliases"] = {"production": "staging"}
+    deployment_config.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(_MODULE.DeployError, match="alias"):
+        _MODULE.load_deployment_target(deployment_config)
+
+
+def test_generic_cli_requires_configuration_before_commands():
+    with pytest.raises(SystemExit) as exc:
+        _MODULE.main(["--health"])
+    assert exc.value.code == 2
+
+
+def test_unknown_target_fails_before_commands(deployment_config, capsys):
+    assert (
+        _MODULE.main(
+            ["--config", str(deployment_config), "--target", "unknown", "--health"]
+        )
+        == 1
+    )
+    assert "Unknown deployment target" in capsys.readouterr().err
+
+
+def test_malformed_configuration_error_does_not_disclose_contents(tmp_path, capsys):
+    config = tmp_path / "invalid.json"
+    config.write_text('{"sudo_password": "must-not-be-logged",', encoding="utf-8")
+    assert _MODULE.main(["--config", str(config), "--health"]) == 1
+    error = capsys.readouterr().err
+    assert "Cannot read deployment configuration" in error
+    assert "must-not-be-logged" not in error
+
+
+def test_health_routes_explicit_target_and_overrides_skill_configuration(
+    deployment_config, monkeypatch
+):
+    selected = []
+    origins = []
+    monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
+    monkeypatch.setattr(
+        _MODULE, "_discover_origin", lambda *args: "https://staging.example"
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_remote_status",
+        lambda runner, *, target, **kw: selected.append(target),
+    )
+    monkeypatch.setattr(_MODULE, "verify_public_ingress", origins.append)
+    assert (
+        _MODULE.main(
+            ["--config", str(deployment_config), "--target", "staging", "--health"],
+            default_config=Path("missing-skill-configuration.json"),
+        )
+        == 0
+    )
+    assert selected == [
+        _MODULE.DeploymentTarget(
+            "staging", "operator@staging.example", "/srv/lumora-staging", use_sudo=True
+        )
+    ]
+    assert origins == ["https://staging.example"]
+
+
+def test_shareable_example_is_valid():
+    config = SCRIPT.parents[1] / "deploy/deployment-targets.example.json"
+    target = _MODULE.load_deployment_target(config)
+    assert target.host == "operator@production.example"
+    assert target.use_sudo is True
+
+
+@pytest.mark.parametrize(
+    ("current", "bump", "expected"),
+    [
+        ("v0.3.0", "patch", "v0.3.1"),
+        ("v0.3.9", "minor", "v0.4.0"),
+        ("v0.3.9", "major", "v1.0.0"),
+        ("v0.3.0-dev.2", "patch", "v0.3.0"),
+    ],
+)
+def test_next_release_version(current: str, bump: str, expected: str) -> None:
+    assert _MODULE.next_release_version(current, bump=bump) == expected
+
+
+def test_next_release_version_rejects_invalid_current_version() -> None:
+    with pytest.raises(_MODULE.DeployError, match="invalid"):
+        _MODULE.next_release_version("v0.3.0.1")
+
+
+def test_next_release_version_rejects_unknown_bump() -> None:
+    with pytest.raises(_MODULE.DeployError, match="bump"):
+        _MODULE.next_release_version("v0.3.0", bump="dev")
+
+
+def test_invalid_release_version_explains_expected_shape() -> None:
+    with pytest.raises(_MODULE.DeployError, match="vMAJOR.MINOR.PATCH"):
+        _MODULE.build_release_descriptor(
+            None,
+            "v0.3.0.1",
+            {"current_release": "v0.3.0"},
+            target=TARGET,
+        )
+
+
+def test_lower_prerelease_error_explains_semver_ordering() -> None:
+    with pytest.raises(_MODULE.DeployError, match="pre-release"):
+        _MODULE.build_release_descriptor(
+            None,
+            "v0.3.0-dev.1",
+            {"current_release": "v0.3.0"},
+            target=TARGET,
+        )
+
+
+def test_incomplete_release_output_is_rebuilt(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    release_root = tmp_path / "lumoralingo-self-host-v0.4.0-linux-amd64"
+    (release_root / "images").mkdir(parents=True)
+    commands: list[list[str]] = []
+
+    class RecordingRunner:
+        def run(self, command, **kwargs):
+            commands.append(command)
+            return SimpleNamespace(stdout="", stderr="")
+
+    monkeypatch.setattr(_MODULE, "_expected_release_root", lambda version: release_root)
+    monkeypatch.setattr(_MODULE, "_local_source", lambda runner: ("a" * 40, False))
+    monkeypatch.setattr(_MODULE, "_remote_current_manifest", lambda *args, **kwargs: {})
+    monkeypatch.setattr(_MODULE, "_powershell_executable", lambda: "pwsh")
+    monkeypatch.setattr(
+        _MODULE,
+        "validate_release_descriptor",
+        lambda *args: SimpleNamespace(source_commit="a" * 40),
+    )
+
+    _MODULE.build_release_descriptor(
+        RecordingRunner(),
+        "v0.4.0",
+        {"current_release": "v0.3.0"},
+        target=TARGET,
+    )
+
+    assert "-Force" in commands[-1]
+    assert "interrupted build" in capsys.readouterr().out
+
+
+def test_runtime_install_failure_explains_unchanged_production(
+    monkeypatch,
+) -> None:
+    status = {
+        "current_release": "v0.3.0",
+        "observed_alembic_revision": "revision",
+    }
+    descriptor = SimpleNamespace(
+        version="v0.3.1",
+        source_commit="a" * 40,
+        platform="linux/amd64",
+    )
+
+    monkeypatch.setattr(_MODULE, "_remote_status", lambda *args, **kwargs: status)
+    monkeypatch.setattr(
+        _MODULE,
+        "_stage_release",
+        lambda *args, **kwargs: (
+            "/root/lumora-releases/v0.3.1/release-manifest.json",
+            None,
+            "/root/lumora-releases/v0.3.1/runtime",
+        ),
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_ssh",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            subprocess.CalledProcessError(1, ["ssh"])
+        ),
+    )
+
+    with pytest.raises(_MODULE.DeployError, match="Production remains on v0.3.0"):
+        _MODULE.deploy_release(
+            SimpleNamespace(),
+            descriptor,
+            status,
+            target=TARGET,
+            origin="https://test.invalid",
+        )
+
+
+@pytest.mark.parametrize("use_s3", [False, True])
+def test_main_auto_selects_next_version(
+    monkeypatch, capsys, deployment_config, use_s3
+) -> None:
+    selected_versions: list[str] = []
+    events: list[str] = []
+    archive = Path("images.tar.gz")
+    download = _MODULE.S3ArchiveDownload(
+        "https://storage.example/temporary", "b" * 64, 10
+    )
+
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), *(["--s3"] if use_s3 else [])])
+    monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
+    monkeypatch.setattr(
+        _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_select_auto_release_version",
+        lambda runner, current, **kw: _MODULE.next_release_version(
+            current, bump=kw["bump"]
+        ),
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_remote_status",
+        lambda runner, expected_version=None, require_healthy=False, **kwargs: {
+            "current_release": "v0.3.0",
+            "postgres_major": "17",
+        },
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "build_release_descriptor",
+        lambda runner, version, status, **kwargs: (
+            selected_versions.append(version)
+            or SimpleNamespace(version=version, image_archive=archive)
+        ),
+    )
+
+    @contextmanager
+    def relay(path, env_file):
+        assert path == archive
+        assert env_file == _MODULE.REPO_ROOT / ".env.apk.s3"
+        events.append("upload")
+        yield download
+        events.append("remove from bucket")
+
+    def deploy(*args, s3_archive, **kwargs):
+        assert s3_archive == (download if use_s3 else None)
+        events.append("deploy")
+
+    monkeypatch.setattr(_MODULE, "temporary_s3_archive", relay)
+    monkeypatch.setattr(_MODULE, "deploy_release", deploy)
+    monkeypatch.setattr(
+        _MODULE,
+        "cleanup_local_deploy_artifacts",
+        lambda runner, *, deployed_version: events.append(f"clean {deployed_version}"),
+    )
+
+    assert _MODULE.main(default_config=deployment_config) == 0
+    assert selected_versions == ["v0.3.1"]
+    if use_s3:
+        assert events == ["upload", "deploy", "remove from bucket", "clean v0.3.1"]
+    else:
+        assert events == ["deploy", "clean v0.3.1"]
+    assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
+
+
+def test_local_cleanup_removes_all_release_artifacts_and_caps_cache() -> None:
+    commands: list[tuple[list[str], dict[str, object]]] = []
+
+    class RecordingRunner:
+        def run(self, command, **kwargs):
+            commands.append((command, kwargs))
+
+    _MODULE.cleanup_local_deploy_artifacts(
+        RecordingRunner(),
+        deployed_version="v0.6.13",
+    )
+
+    assert commands == [
+        (
+            [
+                sys.executable,
+                str(_MODULE.LOCAL_CLEANUP_SCRIPT),
+                "--apply",
+                "--build-cache-max",
+                "20GB",
+            ],
+            {"timeout": 1800, "cwd": _MODULE.REPO_ROOT},
+        )
+    ]
+
+
+def test_bluegreen_forwards_strategy_and_retains_staging_on_drain_timeout(monkeypatch):
+    status = {"current_release": "v0.3.0", "observed_alembic_revision": "same"}
+    descriptor = SimpleNamespace(
+        version="v0.3.1", source_commit="a" * 40, platform="linux/amd64"
+    )
+    commands = []
+    monkeypatch.setattr(_MODULE, "_remote_status", lambda *args, **kw: status)
+    monkeypatch.setattr(
+        _MODULE,
+        "_stage_release",
+        lambda *args, **kw: (
+            "/stage/manifest.json",
+            "/stage/images.tar.gz",
+            "/stage/runtime",
+        ),
+    )
+
+    def ssh(runner, command, **kw):
+        commands.append(command)
+        if "update" in command:
+            raise subprocess.CalledProcessError(3, ["ssh"])
+
+    monkeypatch.setattr(_MODULE, "_ssh", ssh)
+    monkeypatch.setattr(
+        _MODULE,
+        "verify_public_ingress",
+        lambda origin: pytest.fail("not a completed deployment"),
+    )
+    with pytest.raises(_MODULE.DeployError, match="old work is still draining"):
+        _MODULE.deploy_release(
+            None,
+            descriptor,
+            status,
+            target=TARGET,
+            origin="https://test.invalid",
+            blue_green=True,
+            drain_timeout=10,
+            min_available_mb=512,
+        )
+    assert len(commands) == 2
+    assert "--blue-green" in commands[1] and "--drain-timeout 10" in commands[1]
+    assert "--min-available-mb 512" in commands[1]
+    assert all("rm -rf" not in command for command in commands)
+
+
+def test_drain_cleans_retained_artifacts_only_after_health_verification(
+    monkeypatch, deployment_config
+):
+    events = []
+    statuses = iter(
+        [
+            {"current_release": "v0.3.1", "deployment": {"new_release": "v0.3.1"}},
+            {"current_release": "v0.3.1", "deployment": None},
+        ]
+    )
+    monkeypatch.setattr(sys, "argv", ["deploy-prod", "--drain", "--non-interactive"])
+    monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
+    monkeypatch.setattr(
+        _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
+    )
+    monkeypatch.setattr(_MODULE, "_remote_status", lambda *args, **kw: next(statuses))
+    monkeypatch.setattr(
+        _MODULE, "_ssh", lambda runner, command, **kw: events.append(command)
+    )
+    monkeypatch.setattr(
+        _MODULE, "verify_public_ingress", lambda origin: events.append("verified")
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "cleanup_local_deploy_artifacts",
+        lambda runner, **kw: events.append("local cleanup"),
+    )
+    assert _MODULE.main(default_config=deployment_config) == 0
+    assert "drain" in events[0]
+    assert events[1] == "verified"
+    assert "rm -rf" in events[2] and "v0.3.1" in events[2]
+    assert events[3] == "local cleanup"
+
+
+@pytest.mark.parametrize("use_s3", [False, True])
+def test_staging_transfers_archive_by_the_selected_route(tmp_path, use_s3):
+    archive = tmp_path / "images.tar.gz"
+    manifest = tmp_path / "release-manifest.json"
+    bootstrap = tmp_path / "release-bootstrap.env"
+    descriptor = SimpleNamespace(
+        version="v0.3.1",
+        image_archive=archive,
+        manifest_path=manifest,
+        bootstrap_path=bootstrap,
+    )
+    url = "https://storage.example/path?signature=secret-canary&expires=30"
+    download = _MODULE.S3ArchiveDownload(url, "a" * 64, 123) if use_s3 else None
+    calls = []
+    runner = SimpleNamespace(
+        run=lambda command, **options: calls.append((command, options))
+    )
+
+    _, remote_archive, _ = _MODULE._stage_release(
+        runner, descriptor, target=TARGET, s3_archive=download
+    )
+
+    assert remote_archive == f"{TARGET.remote_dir}/v0.3.1/images.tar.gz"
+    scp_command = calls[1][0]
+    assert scp_command[0] == "scp"
+    assert str(manifest) in scp_command and str(bootstrap) in scp_command
+    if use_s3:
+        assert str(archive) not in scp_command
+        fetch_command, options = calls[2]
+        assert fetch_command[0] == "ssh"
+        assert all(url not in argument for argument in fetch_command)
+        assert options["input_bytes"] == f"url = {json.dumps(url)}\n".encode()
+    else:
+        assert str(archive) in scp_command
+        assert len(calls) == 2
+
+
+def test_runtime_staging_contains_bluegreen_assets(tmp_path):
+    destination = tmp_path / "runtime"
+    _MODULE._copy_runtime_source(destination)
+    for name in (
+        "compose.rolling.yml",
+        "compose.gateway-blue.yml",
+        "compose.gateway-green.yml",
+    ):
+        assert (destination / name).read_bytes() == (
+            _MODULE.RUNTIME_SOURCE / name
+        ).read_bytes()
+    assert (destination / "scripts/bluegreen.py").is_file()
+
+
+def test_local_cleanup_failure_is_nonfatal(capsys) -> None:
+    class FailingRunner:
+        def run(self, command, **kwargs):
+            raise subprocess.CalledProcessError(1, command)
+
+    _MODULE.cleanup_local_deploy_artifacts(
+        FailingRunner(),
+        deployed_version="v0.6.13",
+    )
+
+    assert "Deployment succeeded" in capsys.readouterr().err

@@ -88,16 +88,19 @@ async def test_wordbook_import_active_and_delete_record_local_mutations(
     )
     book_id = imported.json()["item"]["id"]
     before_deactivation = await client.get("/api/settings/wordbooks/active-entries")
+    lifetime = imported.json()["item"]["lifetime_id"]
     active = await client.patch(
         f"/api/settings/wordbooks/{book_id}/active",
-        json={"is_active": False},
+        json={"is_active": False, "book_lifetime_id": lifetime},
     )
     listed = await client.get("/api/settings/wordbooks")
     after_deactivation = await client.get(
         "/api/settings/wordbooks/active-entries",
         headers={"If-None-Match": before_deactivation.headers["ETag"]},
     )
-    deleted = await client.delete(f"/api/settings/wordbooks/{book_id}")
+    deleted = await client.delete(
+        f"/api/settings/wordbooks/{book_id}", params={"book_lifetime_id": lifetime}
+    )
 
     assert imported.status_code == 200
     assert active.status_code == 200
@@ -136,7 +139,10 @@ async def test_wordbook_deactivation_persists_without_desktop_local_outbox(
 
     active = await client.patch(
         f"/api/settings/wordbooks/{book_id}/active",
-        json={"is_active": False},
+        json={
+            "is_active": False,
+            "book_lifetime_id": imported.json()["item"]["lifetime_id"],
+        },
     )
     listed = await client.get("/api/settings/wordbooks")
     after_deactivation = await client.get(

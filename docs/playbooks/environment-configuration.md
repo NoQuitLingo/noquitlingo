@@ -32,6 +32,170 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+## Optional Backend Error Reporting
+
+Backend-only Sentry is **off by default**, including in the self-host template.
+Explicit opt-in requires `SENTRY_ENABLED=true`, a private backend `SENTRY_DSN`
+(HTTPS), `SENTRY_ENVIRONMENT=development|staging|production`, and exact
+`SENTRY_RELEASE`. The current host named `prd` must use `staging`, not `production`.
+No live settings or infrastructure names are inferred or changed by this feature.
+An optional separate `SENTRY_PSEUDONYM_KEY` (at least 32 bytes) enables Sentry-only
+account codes; do not reuse an auth or analytics secret. Local-Only and embedded
+backends remain hard-off regardless of these values. Do not expose these settings
+through client build variables or public config endpoints.
+
+See [Log Bridge — optional backend-only Sentry errors](log-bridge.md#optional-backend-only-sentry-errors)
+for the payload allowlist, disabled SDK features, local checks and separately
+approved live verification. Ordinary logs still use the existing local policy.
+
+## Public Signup Bot Protection
+
+Enable Turnstile on the hosted service with backend-owned configuration:
+
+```dotenv
+AUTH_TURNSTILE_REQUIRED=true
+TURNSTILE_SITE_KEY='your-public-site-key'
+TURNSTILE_SECRET_KEY='your-private-widget-secret'
+TURNSTILE_ALLOWED_HOSTNAMES='["app.lumoralingo.com"]'
+AUTH_CHALLENGE_PAGE_URL='https://app.lumoralingo.com/auth/bot-check'
+```
+
+Use the actual hostnames configured on that environment's existing widget. Keep
+the secret backend-only; do not compile it into Web, Mobile, or Desktop.
+`GET /api/auth/registration-status` publishes only the public requirements.
+`ALLOW_REGISTRATION=false` still closes signup. Missing or unsafe required
+configuration also closes signup, without blocking existing accounts' login.
+With `DEBUG=false`, local hostnames and Cloudflare dummy keys cannot enable
+signup. Self-host may explicitly leave `AUTH_TURNSTILE_REQUIRED=false`;
+Desktop Local-Only does not use public signup.
+
+Web and Mobile load the configured HTTPS challenge document; the shared Web UI
+also serves Desktop online signup. The standalone `/auth/bot-check` route must
+be served by the matching Web release, without an authenticated-route redirect
+or native-PDF/account bootstrap. Gateway permits framing only this public,
+credential-free document, with `no-store` and `no-referrer`; ordinary pages retain
+`SAMEORIGIN`. Preserve this exception if adding edge security headers.
+Only public widget configuration enters its URL fragment, never passwords.
+The bridge is scoped to the intended document and current challenge instance.
+Android origin-only message URLs are accepted with the current instance ID;
+this does not relax the full-document navigation guard.
+A new widget document replaces the previous one after every completed signup
+attempt or explicit retry; expired proofs are discarded. Server changes retire
+pending challenge state. Registration-status failures are not permission to
+register.
+
+The existing FastAPI registration handler calls Cloudflare Siteverify with a
+10-second timeout before account creation, requiring literal success, the
+`registration` action, and an allowed hostname. Tokens are single-use; there is
+no automatic replay or provider-failure bypass. This is bot protection only:
+email verification and email delivery are separate features.
+
+Keep signup closed while deploying the backend and compatible Web/Mobile
+clients. Qualify real-token success followed by replay rejection before opening
+it. Production must not allow `localhost`/`127.0.0.1` or dummy keys. Preserve
+the widget's existing pre-clearance setting. For installed Self-host, edit
+`/opt/lumoralingo/shared/.env` and recreate App using the reload command below;
+a container restart alone does not reload configuration.
+
+Focused checks:
+
+```bash
+uv run pytest tests/test_registration_challenge.py tests/test_core_auth_router.py tests/integration/test_auth_api_flow.py -m "not external and not manual"
+pnpm --filter @lumoralingo/api test src/auth.registration.test.ts
+pnpm --filter @lumoralingo/web test:ui src/main.bootstrap.behavior.test.tsx src/views/auth/RegistrationChallenge.behavior.test.tsx src/views/auth/TurnstileChallengePage.behavior.test.tsx
+pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
+```
+
+## Account Email Verification (Resend)
+
+When enabled, email verification is mandatory before onboarding or any learning.
+New and existing unverified accounts receive verification-only sessions: profile
+inspection, email verification, credential renewal, password change and account
+deletion remain available, but HTTP learning, protected assets and WebSockets are
+blocked. Configure working mail before enabling this policy for existing users;
+never bulk-verify accounts to bypass it. Hosted company-funded AI independently
+continues to require the durable `users.is_verified` flag.
+
+```dotenv
+AUTH_EMAIL_VERIFICATION_ENABLED=true
+RESEND_API_KEY='your-domain-restricted-sending-key'
+AUTH_EMAIL_FROM='LumoraLingo <no-reply@auth.lumoralingo.com>'
+AUTH_EMAIL_IP_SENDS_PER_HOUR=30
+AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR=1000
+```
+
+Keep these settings backend-only. The sender's exact domain must be verified
+in Resend; a CLI login does not configure the App. Use a Sending-access key
+restricted to the auth domain, and disable open/click tracking there. The
+`updates` domain is independent and is not required. Local-Only and self-host
+installations need no mail credentials and leave the feature disabled by default.
+A non-default production `SECRET_KEY` is required for keyed challenge digests.
+
+Protected email/password signup creates the account only after the required bot
+check, then sends its initial code once. Delivery failure does not undo committed
+creation or invite an automatic signup replay. Login can establish a restricted
+session to finish verification; already-verified logins never send another code.
+Missing required mail configuration closes new signup without blocking existing
+accounts' verification/recovery operations.
+
+Web/Desktop and Mobile reuse their inline verification controls, including on the
+mandatory access gate. `UserResponse.email_verification_required` publishes the
+deployment policy; it is not verification proof. The backend remains authoritative.
+Google/Apple sign-in is not implemented: no placeholder buttons, trusted email
+strings or implicit email-based account linking are accepted.
+
+Use `GET /api/auth/email-verification/status`,
+`POST /api/auth/email-verification/send`, and
+`POST /api/auth/email-verification/confirm`. Codes have six digits, expire after
+**10 minutes**, and allow **3 guesses per issued code**. Failed code checks and
+resends have independent **60 → 120 → 300 second** waits, capped at 300 seconds.
+A new code replaces the old one and has three guesses, but does not clear the
+account's outstanding verification wait or broader failure history. Expired or
+malformed codes consume no wrong-code guess. The initial attempt has no artificial
+wait. An already-verified confirmation/send is an idempotent no-op.
+
+Keep code entry usable during resend waits; disable confirmation only for its own
+retry wait. Display separate countdowns and remaining guesses, preserve entered
+codes on errors, and offer an explicit new-code action after exhaustion. No timer,
+refresh or view change automatically sends mail. A valid arriving code remains
+redeemable even when new sending is unavailable.
+
+Sending also has a **10 sends/account/hour** cap, an IP-aware cap (default 30/hour)
+and a global cap (default 1000/hour). Configure positive budgets for the deployment.
+The later applicable deadline wins: an hourly cap is never shortened to 300 seconds.
+Account limits/digests persist on User and are scrubbed during permanent deletion.
+HMAC-keyed anonymous IP/global buckets contain no raw addresses; inactive buckets
+are pruned after 24 hours. Persisted counters survive app restarts; database row
+locks serialize reservations. No plaintext code is stored or logged. Only confirmation marks the email verified;
+delivery events never do so.
+
+Every explicit resend needs a fresh Turnstile proof when bot protection is enabled.
+The initial signup mail belongs to the already-protected registration operation,
+not a replay of its proof at another endpoint. The existing widget action remains
+`registration`. `GET /api/auth/security-retry` restores security waits;
+`POST /api/auth/security-retry` accepts a JSON widget-failure report and can only
+add a wait, never grant proof or account access. Signup and security failures use
+the same progressive schedule. Reports during an existing wait do not extend it.
+An explicit self-host bot-check opt-out ignores these security waits.
+
+A failed or uncertain delivery still consumes the send limit. A code that arrives
+following a timeout may still be confirmed; otherwise request another after the
+cooldown. Authentication-email delivery uses a bounded asynchronous request with
+no database connection held across the provider wait. A successful API send is
+not proof of inbox delivery. Qualify a controlled real inbox and all client UIs
+before production rollout. Apply the additive database migration first; then
+recreate App using the reload command below to load the mail configuration.
+
+Runtime owners: `app/services/core/email_verification.py` and
+`app/services/core/auth_retry.py`. Apply additive Alembic revision `d82e6f0ab234`
+(after `c71d5e9fa123`) / Desktop SQLite revision 31 before running this backend.
+The migration preserves existing verification and learning/usage state. Client
+runtime E2E, real widget-token acceptance/replay and inbox delivery remain separate
+rollout gates. Focused coverage lives in
+`tests/test_email_verification.py`, `tests/integration/test_email_verification.py`,
+and the email-verification node of `tests/e2e/test_managed_audiobook_browser.py`.
+The browser fixture controls Resend HTTP only and does not prove real delivery.
+
 ## Content Storage Root
 
 For a backend started directly from the repository, an empty or absent
@@ -51,6 +215,106 @@ managed sidecar injects its selected content directory; Self-host Compose uses
 USER_HOME=
 CONTENT_ROOT=
 ```
+
+## Standalone S3 Foundation
+
+The optional `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET_NAME`,
+`AWS_ENDPOINT_URL`, and `AWS_REGION` settings configure a standalone S3 module.
+They do **not** select a product storage backend or change current filesystem
+uploads/reads. Credentials remain backend-only; Backblaze requires a non-master
+application key. Use `AWS_REGION` (not `AWS_DEFAULT_REGION`): when empty, the
+module infers Backblaze regions from the endpoint and otherwise uses `us-east-1`.
+For Tencent COS in Chengdu, use its HTTPS COS endpoint and optionally set
+`AWS_REGION=ap-chengdu`; its default-region behavior also passes module checks.
+No `AWS_S3_PROVIDER` selector is required. See [S3 Storage Foundation](s3-storage-foundation.md)
+for the interface, live diagnostics, and deferred integration requirements.
+
+## Managed Learning-Content Uploads
+
+Authenticated Reading and audiobook imports are enabled by default. Reading
+accepts EPUB/PDF/MOBI/AZW/AZW3; MOBI-family imports require Calibre
+`ebook-convert`. Audiobook sessions accept MP3, AAC-in-M4A/M4B, compatible PCM
+WAV, and ZIP/folder package manifests. These controls bound one-shot Reading
+intake, resumable audiobook intake, playback URLs, and staging cleanup:
+
+```env
+CONTENT_UPLOADS_ENABLED=true
+CONTENT_UPLOAD_MAX_BYTES=268435456
+CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES=2147483648
+CONTENT_UPLOAD_SESSION_TTL_SECONDS=43200
+CONTENT_UPLOAD_MAX_ACTIVE_PER_USER=1
+CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=2
+CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR=10
+CONTENT_UPLOAD_MIN_FREE_BYTES=2147483648
+CONTENT_UPLOAD_STALE_PART_SECONDS=86400
+AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES=720
+```
+
+Admission and hourly counters are process-local and assume the supported
+single-App runtime. Revisit them before adding App replicas. The free-space
+reserve applies to the filesystem containing `CONTENT_ROOT`; lowering it shifts
+capacity risk to the operator. Final uploads are durable content, not cache.
+Session expiry is measured from the last committed chunk. Playback URLs are
+live credentials and must not be persisted. See
+`docs/playbooks/content-upload.md` for lifecycle, recovery, privacy, and
+coordinated backup requirements.
+
+For installed Self-host, edit `/opt/lumoralingo/shared/.env` and recreate App;
+`docker restart` does not apply changed limits.
+
+## Unified LLM Endpoints and Fallback
+
+All ordinary text, JSON, tool and streaming generation continues through the
+shared `llm_service`. Configure any qualified OpenAI-compatible **Chat
+Completions** base URL (not a full `/chat/completions` URL):
+
+```env
+LLM_PRIMARY_BASE_URL=https://provider-a.example/v1
+LLM_PRIMARY_API_KEY='<secret>'
+LLM_PRIMARY_MODEL=model-a
+
+# Optional: omit all three fields to disable fallback.
+LLM_FALLBACK_BASE_URL=https://provider-b.example/v1
+LLM_FALLBACK_API_KEY='<different-secret>'
+LLM_FALLBACK_MODEL=model-b
+
+# Whole-attempt and whole-call budgets, including stream consumption.
+LLM_ATTEMPT_TIMEOUT_SECONDS=60
+LLM_TOTAL_TIMEOUT_SECONDS=120
+```
+
+Each configured endpoint requires all three fields; partial configuration fails
+startup without printing credentials. Generic primary settings take precedence
+over the retained `LLM_PROVIDER` / `DEEPSEEK_*` / `MINIMAX_*` settings. Leaving
+all generic primary fields empty preserves the legacy primary. A fallback can
+also be added to a legacy primary. Keep keys backend-only and restart the backend
+after edits; Compose installations must recreate App to reload environment.
+Desktop Local-Only continues to use its explicit provider settings; its launcher
+clears inherited generic endpoints so a disabled AI domain cannot acquire a paid
+fallback. Feature-level outer deadlines still apply: choose a shorter attempt
+budget when both providers must fit inside a particular caller's deadline.
+
+Optional `LLM_PRIMARY_PROVIDER` / `LLM_FALLBACK_PROVIDER` are bounded identifiers
+(default `openai` for generic endpoints), used for hosted pricing bindings and
+compatibility defaults. Select `deepseek` or `minimax` to retain their existing
+request-option normalization, or configure endpoint-local JSON
+`LLM_PRIMARY_EXTRA_BODY` / `LLM_FALLBACK_EXTRA_BODY`. Primary-specific options and
+model overrides are never copied to the alternate endpoint. Qualification must
+cover tools, JSON, streaming and usage receipts, not just an HTTP 200 response.
+
+Each shared generation call makes at most one alternate submission for an eligible network error,
+timeout, provider 429/5xx, or unusable provider response. Local quota/admission,
+invalid requests, credentials, cancellation and safety refusals do not trigger a
+switch. Streaming may switch only before emitting content, reasoning, refusal or
+tool-call deltas. Provider circuits are process-local: three eligible failures
+open a circuit for 30 seconds, followed by one recovery trial. SDK retries stay
+disabled. Explicit DashScope and native/live voice paths are not migrated.
+
+Hosted installations must approve both exact provider/endpoint/model/account
+bindings in `config/usage/`, fund each submission and allow sufficient attempts.
+Fallback never releases an uncertain primary charge or bypasses an admission
+failure. A gateway may be configured as an endpoint; prefer one failover owner
+rather than multiplying hidden upstream retries.
 
 ## LLM Request-Body Logging
 
@@ -102,7 +366,16 @@ Other choices are opt-in:
 | `disabled` | only `SPEECH_SYNTHESIS_PROVIDER=disabled`                    | Requests return a stable unavailable error.      |
 | `edge`     | nothing (or explicitly set `SPEECH_SYNTHESIS_PROVIDER=edge`) | Default; no key, internet required.              |
 | `deepgram` | provider plus `DEEPGRAM_API_KEY`                             | Hosted paid provider.                            |
+| `kitten`   | provider plus `KITTEN_TTS_API_KEY`                           | Hosted Kitten TTS 2 Nano; Eleanor by default.    |
 | `worker`   | provider, worker URL, worker key, expected engine ID         | Uses an explicitly started local/LAN GPU worker. |
+
+To offer Kitten in Learning Settings without changing the backend default,
+append `kitten` to `SPEECH_SYNTHESIS_ENABLED_PROVIDERS` (for example,
+`edge,deepgram,kitten`) and supply a server-only KittenML key with `tts:generate`
+permission. Update the clients before enabling this provider; older clients
+reject discovery responses with unknown IDs. Reload the backend configuration
+after editing it. See [Voice Integrations](voice-integrations.md#product-speech-synthesis)
+for the additional hosted usage-policy requirement.
 
 To use a prepared protocol-compatible worker, the product needs only its
 connection metadata:
@@ -179,11 +452,13 @@ interruption never migrates an utterance to another profile.
 
 ### Self-host quoting and reload semantics
 
-The Self-host file is parsed by Docker Compose. Keep secret values inside outer
-single quotes when they may contain `$`, `#`, or spaces, and preserve the quotes
-already present in the template. For example:
+The Self-host file is parsed by Docker Compose. Keep CORS/WS JSON arrays inside
+outer single quotes. Also quote secret values when they may contain `$`, `#`, or
+spaces, and preserve the quotes already present in the template. For example:
 
 ```env
+CORS_ALLOWED_ORIGINS='[]'
+WS_ALLOWED_ORIGINS='[]'
 PODCAST_INDEX_API_SECRET='paste-the-secret-here'
 ```
 
@@ -270,8 +545,38 @@ including operating-system-managed routing, while validating URL structure,
 literal unsafe destinations, redirects, timeouts, and response sizes. They
 intentionally do not pre-resolve hostnames for IP classification. Backend audio
 proxy/download fetches retain the strict DNS-pinned boundary: a domain's
-`198.18.0.0/15` fake-IP answer is accepted there only with an explicit trusted
-proxy, while literal fake-IP URLs and direct fallback are blocked.
+`198.18.0.0/15` fake-IP answer is accepted there with an explicit trusted proxy
+or an operator-configured DNS CIDR exception. Literal fake-IP URLs remain blocked;
+there is no automatic fallback after a rejected destination.
+
+For a trusted system/TUN route without an HTTP/SOCKS proxy, configure a JSON array
+in the backend environment and restart the backend (recreate App for Self-host):
+
+```env
+# Default: [] (no additional trusted DNS ranges).
+PODCAST_TRUSTED_DNS_CIDRS='["198.18.0.0/15"]'
+# Multiple ranges are supported, for example:
+# PODCAST_TRUSTED_DNS_CIDRS='["198.18.0.0/16","198.19.0.0/16"]'
+```
+
+Entries must be IPv4/IPv6 network CIDRs with no host bits. Surrounding whitespace
+is trimmed and duplicates are removed; invalid JSON, non-string entries, and
+invalid CIDRs fail startup. This is a deliberate trust decision for backend
+Podcast and RSS audiobook audio fetching (including relay/transcription), not a
+global network bypass or a Mobile setting. Desktop's existing machine-local
+`network.trustedDnsCidrs` setting is passed only to Desktop-owned backend
+processes under this environment key. It never changes a remote server's policy.
+Desktop publisher playback and direct downloads use isolated Electron system
+networking, with automatic reserved fake-IP support; they do not require this
+backend exception. See
+[Desktop Runtime](desktop-runtime-release.md#system-audio-networking-and-host-local-backend-trust).
+Mobile Podcast Proxy can stay on while `PROXY_URL` is unset. Every DNS answer and
+redirect must pass validation, and requests still connect to the approved IP
+with the logical HTTP Host/TLS SNI. The exception applies only to DNS answers,
+never literal-IP URLs, and cannot override loopback, link-local (including cloud
+metadata), multicast, or unspecified-address blocks, including IPv4-mapped IPv6.
+Unlisted non-public addresses remain blocked. A broad CIDR widens trust: the app
+cannot verify a public destination hidden behind the host's fake-IP mapping.
 
 The subscribed-feed scheduler remains independently configurable:
 

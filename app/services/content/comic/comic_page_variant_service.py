@@ -117,7 +117,9 @@ def cleanup_comic_page_cache(
 
     retained_bytes = sum(size for _path, size, _mtime in retained)
     if byte_cap > 0 and retained_bytes > byte_cap:
-        for path, size, _mtime in sorted(retained, key=lambda item: (item[2], str(item[0]))):
+        for path, size, _mtime in sorted(
+            retained, key=lambda item: (item[2], str(item[0]))
+        ):
             if retained_bytes <= byte_cap:
                 break
             if _delete_cache_file(path):
@@ -135,7 +137,9 @@ def cleanup_comic_page_cache(
 
 
 def _current_config() -> ComicPageVariantConfig:
-    output_format = str(settings.COMIC_PAGE_OPTIMIZATION_FORMAT or "webp").strip().lower()
+    output_format = (
+        str(settings.COMIC_PAGE_OPTIMIZATION_FORMAT or "webp").strip().lower()
+    )
     if output_format in {"jpg", "jpeg"}:
         output_format = "jpeg"
     if output_format not in SUPPORTED_OUTPUT_FORMATS:
@@ -200,7 +204,9 @@ def _remove_empty_cache_dirs(root: Path) -> None:
     if not root.exists():
         return
     directories = [path for path in root.rglob("*") if path.is_dir()]
-    for directory in sorted(directories, key=lambda path: len(path.parts), reverse=True):
+    for directory in sorted(
+        directories, key=lambda path: len(path.parts), reverse=True
+    ):
         try:
             directory.rmdir()
         except OSError:
@@ -255,6 +261,7 @@ def _variant_set_fingerprint(
     value = "|".join(
         [
             COMIC_PAGE_VARIANT_GENERATOR,
+            fingerprint.document_revision,
             fingerprint.resolved_path,
             str(fingerprint.size_bytes),
             str(fingerprint.modified_ns),

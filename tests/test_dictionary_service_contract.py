@@ -83,7 +83,7 @@ async def test_remote_client_wraps_http_failures_in_dictionary_service_error(
     with pytest.raises(DictionaryServiceClientError) as exc_info:
         await service.lookup_source("free_ecdict", "mucus")
 
-    assert "/api/dictionary/sources/free_ecdict/lookup/mucus" in str(exc_info.value)
+    assert str(exc_info.value) == "Dictionary service request failed"
 
 
 @pytest.mark.asyncio

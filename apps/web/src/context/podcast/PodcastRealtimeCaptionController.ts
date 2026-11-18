@@ -15,6 +15,7 @@ import {
 } from "../../api/realtime-captions";
 import type { LiveCaptionStatus } from "./realtimeCaptionState";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import { getPodcastPlaybackAudioGraph } from "./podcastPlaybackAudioGraph";
 
 type AudioChunkHandler = (chunk: Float32Array, sampleRate: number) => void;
 
@@ -31,7 +32,7 @@ interface PodcastRealtimeCaptionControllerOptions {
   onStatus: (status: LiveCaptionStatus) => void;
   onPartial: (text: string) => void;
   onDone: (text?: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string, failure?: unknown) => void;
 }
 
 interface CaptionClient {
@@ -161,8 +162,10 @@ async function createPersistentMediaElementAudioGraph(
   let graph = mediaElementAudioGraphs.get(audio);
 
   if (!graph || graph.audioContext.state === "closed") {
-    const audioContext = new AudioCtx();
-    const source = audioContext.createMediaElementSource(audio);
+    const { context: audioContext, source } = getPodcastPlaybackAudioGraph(
+      audio,
+      AudioCtx,
+    );
     const processor = audioContext.createScriptProcessor(
       REALTIME_CAPTION_AUDIO_BUFFER_SIZE,
       1,
@@ -186,9 +189,6 @@ async function createPersistentMediaElementAudioGraph(
       graph?.handler?.(input, audioContext.sampleRate);
     };
 
-    // A MediaElementAudioSourceNode permanently routes the element through Web
-    // Audio, so keep the playback path connected for the element lifetime.
-    source.connect(audioContext.destination);
     processor.connect(silentGain);
     silentGain.connect(audioContext.destination);
     mediaElementAudioGraphs.set(audio, graph);
@@ -345,6 +345,7 @@ export class PodcastRealtimeCaptionController {
           event.retryable
             ? "Live captions stopped. Try again."
             : "Live captions aren't available for this audio.",
+          event,
         );
         void this.dispose();
       },

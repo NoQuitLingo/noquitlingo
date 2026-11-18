@@ -7,6 +7,7 @@ from typing import Optional, Dict, Any, List, AsyncGenerator, cast
 from openai import AsyncOpenAI
 from google import genai
 from app.config import settings
+from app.services.core.llm_routing import ChatEndpoint, LLMRouter, UnusableLLMResponse
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,15 @@ class LLMService:
         self.base_url = settings.llm_base_url
         self.model_name = settings.llm_model_name
         self.log_request_bodies = settings.LLM_REQUEST_BODY_LOGGING_ENABLED
+        self.primary_extra_body = dict(settings.LLM_PRIMARY_EXTRA_BODY)
+        self.fallback_provider = settings.LLM_FALLBACK_PROVIDER
+        self.fallback_base_url = settings.LLM_FALLBACK_BASE_URL
+        self.fallback_model_name = settings.LLM_FALLBACK_MODEL
+        self.fallback_extra_body = dict(settings.LLM_FALLBACK_EXTRA_BODY)
+        self.router = LLMRouter(
+            attempt_timeout=settings.LLM_ATTEMPT_TIMEOUT_SECONDS,
+            total_timeout=settings.LLM_TOTAL_TIMEOUT_SECONDS,
+        )
 
         # Sync Client (Removed)
         self.sync_client = None
@@ -88,10 +98,25 @@ class LLMService:
         # Async Client
         if self.api_key:
             self.async_client = AsyncOpenAI(
-                api_key=self.api_key, base_url=self.base_url, timeout=60.0
+                api_key=self.api_key,
+                base_url=self.base_url,
+                timeout=settings.LLM_ATTEMPT_TIMEOUT_SECONDS,
+                max_retries=0,
             )
         else:
             self.async_client = None
+
+        fallback_key = settings.LLM_FALLBACK_API_KEY.get_secret_value().strip()
+        self.fallback_client = (
+            AsyncOpenAI(
+                api_key=fallback_key,
+                base_url=self.fallback_base_url,
+                timeout=settings.LLM_ATTEMPT_TIMEOUT_SECONDS,
+                max_retries=0,
+            )
+            if fallback_key
+            else None
+        )
 
         # 2. Initialize Gemini Client (Voice)
         # Priority: Settings > Env Vars
@@ -113,9 +138,27 @@ class LLMService:
                 api_key=self.dashscope_key,
                 base_url=self.dashscope_base,
                 timeout=60.0,  # Thinking models might take longer
+                max_retries=0,
             )
         else:
             self.dashscope_client = None
+
+        from app.services.usage.runtime import get_usage_runtime
+        from app.services.usage.chat import GuardedChatClient
+
+        if get_usage_runtime().hosted:
+            if self.async_client is not None:
+                self.async_client = GuardedChatClient(
+                    self.async_client, self.provider, self.base_url
+                )
+            if self.fallback_client is not None:
+                self.fallback_client = GuardedChatClient(
+                    self.fallback_client, self.fallback_provider, self.fallback_base_url
+                )
+            if self.dashscope_client is not None:
+                self.dashscope_client = GuardedChatClient(
+                    self.dashscope_client, "dashscope", self.dashscope_base
+                )
 
     def _log_request_body(
         self,
@@ -245,11 +288,38 @@ class LLMService:
             **kwargs,
         )
 
-    def _provider_extra_body(self, model: Optional[str] = None) -> Dict[str, Any]:
-        if self.provider == "minimax":
+    def routing_endpoints(self) -> list[ChatEndpoint]:
+        endpoints = [
+            ChatEndpoint(
+                "primary",
+                self.provider,
+                self.base_url,
+                self.model_name,
+                self.async_client,
+                self.primary_extra_body,
+            )
+        ]
+        if self.fallback_client is not None:
+            endpoints.append(
+                ChatEndpoint(
+                    "fallback",
+                    self.fallback_provider,
+                    self.fallback_base_url,
+                    self.fallback_model_name,
+                    self.fallback_client,
+                    self.fallback_extra_body,
+                )
+            )
+        return endpoints
+
+    def _provider_extra_body(
+        self, model: Optional[str] = None, *, provider: Optional[str] = None
+    ) -> Dict[str, Any]:
+        provider = provider or self.provider
+        if provider == "minimax":
             return {"reasoning_split": True}
         resolved_model = (model or self.model_name or "").strip()
-        if self.provider == "deepseek" and resolved_model.startswith("deepseek-v4-"):
+        if provider == "deepseek" and resolved_model.startswith("deepseek-v4-"):
             return {"thinking": {"type": "disabled"}}
         return {}
 
@@ -264,13 +334,15 @@ class LLMService:
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[Any] = None,
         extra_body: Optional[Dict[str, Any]] = None,
+        _endpoint: ChatEndpoint | None = None,
     ) -> Dict[str, Any]:
-        resolved_model = model or self.model_name
+        endpoint = _endpoint or self.routing_endpoints()[0]
+        resolved_model = model or endpoint.model
         kwargs: Dict[str, Any] = {"model": resolved_model}
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens
         if temperature is not None:
-            if self.provider == "minimax" and temperature <= 0:
+            if endpoint.provider == "minimax" and temperature <= 0:
                 temperature = 0.1
             kwargs["temperature"] = temperature
         if stream:
@@ -282,7 +354,10 @@ class LLMService:
         if tool_choice is not None:
             kwargs["tool_choice"] = tool_choice
 
-        merged_extra = self._provider_extra_body(resolved_model)
+        merged_extra = self._provider_extra_body(
+            resolved_model, provider=endpoint.provider
+        )
+        merged_extra.update(endpoint.extra_body)
         if extra_body:
             merged_extra.update(extra_body)
         if merged_extra:
@@ -304,74 +379,70 @@ class LLMService:
         extra_body: Optional[Dict[str, Any]] = None,
         empty_content_retries: int = 0,
         log_message_content: bool = True,
+        _response_validator=None,
     ):
         if not self.async_client:
             raise RuntimeError(
                 "Primary LLM client is not configured (API key missing)."
             )
 
-        attempts = max(0, int(empty_content_retries)) + 1
-        last_response: Any = None
-
-        for attempt in range(attempts):
+        async def submit(endpoint: ChatEndpoint):
+            primary = endpoint.role == "primary"
             kwargs = self._build_primary_completion_kwargs(
-                model=model,
+                # A provider's model names/options are not portable to another URL.
+                model=model if primary else endpoint.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
                 stream=stream,
                 response_format=response_format,
                 tools=tools,
                 tool_choice=tool_choice,
-                extra_body=extra_body,
+                extra_body=extra_body if primary else None,
+                _endpoint=endpoint,
             )
-
+            method = (
+                "create_primary_chat_completion"
+                if primary
+                else "create_fallback_chat_completion"
+            )
             self._log_request_body(
-                "create_primary_chat_completion",
-                messages,
-                log_message_content=log_message_content,
-                **kwargs,
+                method, messages, log_message_content=log_message_content, **kwargs
             )
-
             try:
-                response = await self.async_client.chat.completions.create(
-                    messages=cast(Any, messages),
-                    **kwargs,
+                return await endpoint.client.chat.completions.create(
+                    messages=cast(Any, messages), **kwargs
                 )
-            except TypeError:
-                if response_format is None:
+            except TypeError as exc:
+                # Retry only a Python argument-binding rejection, never an
+                # arbitrary TypeError after submission/receipt accounting.
+                unsupported_format = (
+                    "unexpected keyword argument 'response_format'" in str(exc)
+                    or 'unexpected keyword argument "response_format"' in str(exc)
+                )
+                if (
+                    response_format is None
+                    or not unsupported_format
+                    or getattr(exc, "llm_provider_submitted", False)
+                ):
                     raise
                 kwargs.pop("response_format", None)
                 self._log_request_body(
-                    "create_primary_chat_completion_fallback",
+                    f"{method}_fallback",
                     messages,
                     log_message_content=log_message_content,
                     **kwargs,
                 )
-                response = await self.async_client.chat.completions.create(
-                    messages=cast(Any, messages),
-                    **kwargs,
+                return await endpoint.client.chat.completions.create(
+                    messages=cast(Any, messages), **kwargs
                 )
 
-            last_response = response
-
-            if stream:
-                return response
-
-            content = None
-            tool_calls = None
-            if getattr(response, "choices", None):
-                message = response.choices[0].message
-                content = getattr(message, "content", None)
-                tool_calls = getattr(message, "tool_calls", None)
-            if content or tool_calls:
-                return response
-
-            if attempt >= attempts - 1:
-                return response
-
-        if last_response is None:
-            raise RuntimeError("Primary LLM returned no response")
-        return last_response
+        return await self.router.complete(
+            self.routing_endpoints(),
+            submit,
+            stream=stream,
+            validate=_response_validator,
+            empty_content_retries=empty_content_retries,
+        )
 
     async def create_primary_json_completion(
         self,
@@ -391,9 +462,18 @@ class LLMService:
             if not tool_name or not isinstance(parameters, dict):
                 raise ValueError("json_tool must include name and parameters")
 
-            tool_extra_body = dict(extra_body or {})
-            if self.provider == "deepseek":
-                tool_extra_body["thinking"] = {"type": "disabled"}
+            def validate_tool(response):
+                calls = getattr(response.choices[0].message, "tool_calls", None) or []
+                if not calls:
+                    raise UnusableLLMResponse("missing_tool_call")
+                returned_name = getattr(calls[0].function, "name", None)
+                if isinstance(returned_name, str) and returned_name != tool_name:
+                    raise UnusableLLMResponse("missing_tool_call")
+                arguments = getattr(calls[0].function, "arguments", None)
+                try:
+                    json.loads(arguments)
+                except (ValueError, TypeError):
+                    raise UnusableLLMResponse("invalid_json") from None
 
             response = await self.create_primary_chat_completion(
                 messages=messages,
@@ -411,9 +491,10 @@ class LLMService:
                     }
                 ],
                 tool_choice={"type": "function", "function": {"name": tool_name}},
-                extra_body=tool_extra_body or None,
+                extra_body=extra_body,
                 empty_content_retries=empty_content_retries,
                 log_message_content=log_message_content,
+                _response_validator=validate_tool,
             )
 
             message = response.choices[0].message
@@ -426,6 +507,12 @@ class LLMService:
                 raise RuntimeError("Primary LLM returned empty tool arguments")
             return str(arguments).strip()
 
+        def validate_json(response):
+            try:
+                json.loads(response.choices[0].message.content)
+            except (ValueError, TypeError):
+                raise UnusableLLMResponse("invalid_json") from None
+
         response = await self.create_primary_chat_completion(
             messages=messages,
             model=model,
@@ -435,6 +522,7 @@ class LLMService:
             extra_body=extra_body,
             empty_content_retries=empty_content_retries,
             log_message_content=log_message_content,
+            _response_validator=validate_json,
         )
         return (response.choices[0].message.content or "").strip()
 
@@ -490,6 +578,8 @@ class LLMService:
         is_answering = False
 
         async for chunk in stream:
+            if not chunk.choices:
+                continue
             delta = chunk.choices[0].delta
 
             # Check for Reasoning Content

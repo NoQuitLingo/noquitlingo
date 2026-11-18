@@ -77,10 +77,14 @@ const secondFact = {
   type: "review.session_started.v1",
   domain: "review",
 };
-const sentencePrimary = activity("web:sentence-review", "review", "reviewing");
+const podcastPrimary = activity(
+  "web:podcast-review",
+  "review",
+  "reviewing_podcast",
+);
 const update = state({
-  primary: sentencePrimary,
-  sources: [source("web:sentence-review", "review", "reviewing")],
+  primary: podcastPrimary,
+  sources: [source("web:podcast-review", "review", "reviewing_podcast")],
   recentFacts: [firstFact],
   recent: [
     {
@@ -93,12 +97,12 @@ const update = state({
   narration: {
     kind: "ongoing_activity",
     message: { id: "activity:ongoing.review.active" },
-    sourceRefs: ["desktop-renderer", "web:sentence-review"],
+    sourceRefs: ["desktop-renderer", "web:podcast-review"],
   },
 });
 const after = state({
-  primary: sentencePrimary,
-  sources: [source("web:sentence-review", "review", "reviewing")],
+  primary: podcastPrimary,
+  sources: [source("web:podcast-review", "review", "reviewing_podcast")],
   recentFacts: [firstFact, secondFact],
   recent: [
     {
@@ -136,14 +140,14 @@ const findings = evaluateActivityExpectation(
   {
     capture: "required",
     primary: {
-      sourceId: "web:sentence-review",
+      sourceId: "web:podcast-review",
       domain: "review",
-      activity: "reviewing",
+      activity: "reviewing_podcast",
     },
     factTypes: ["review.session_started.v1"],
     recentItemTypes: ["review.session_started.v1"],
     maxFactTypeCounts: { "review.session_started.v1": 1 },
-    narrationSourceId: "web:sentence-review",
+    narrationSourceId: "web:podcast-review",
     excludedCompanionSourceIds: ["web:product-journey"],
     coverageGapActive: false,
   },
@@ -218,8 +222,8 @@ assert.deepEqual(redacted, {
   },
 });
 assert.equal(
-  safeArtifactName("  Open Review / Sentence!  "),
-  "open-review-sentence",
+  safeArtifactName("  Open Review / Podcast!  "),
+  "open-review-podcast",
 );
 
 const previousEmail = process.env.LL_ACTIVITY_EMAIL;

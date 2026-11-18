@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
+const { authFetch, get } = vi.hoisted(() => ({
+  authFetch: vi.fn(),
+  get: vi.fn(),
+}));
 
 vi.mock("../auth", () => ({
-  authService: { authFetch },
+  authService: { authFetch, get },
 }));
 
 import {
@@ -27,7 +30,7 @@ describe("speechSynthesisApi", () => {
     const fetchImplementation = vi.fn();
 
     await speechSynthesisApi.synthesize(
-      { text: "hello", voice: { mode: "default" } },
+      { text: "hello", provider: "kitten", voice: { mode: "default" } },
       { signal, fetchImplementation },
     );
 
@@ -41,12 +44,42 @@ describe("speechSynthesisApi", () => {
         },
         body: JSON.stringify({
           text: "hello",
+          provider: "kitten",
           voice: { mode: "default" },
           output_format: "auto",
         }),
         signal,
       },
       fetchImplementation,
+    );
+  });
+
+  it("loads safe provider metadata through the authenticated JSON client", async () => {
+    const controller = new AbortController();
+    get.mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge", "deepgram", "kitten"],
+      private_url: "https://private.worker",
+    });
+    const result = await speechSynthesisApi.listProviders({
+      signal: controller.signal,
+    });
+    expect(get).toHaveBeenCalledWith("/api/speech-synthesis/providers", {
+      signal: expect.any(AbortSignal),
+    });
+    expect(result).toEqual({
+      default_provider: "edge",
+      providers: ["edge", "deepgram", "kitten"],
+    });
+  });
+
+  it("rejects provider metadata containing unsafe IDs", async () => {
+    get.mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge", "https://private.worker"],
+    });
+    await expect(speechSynthesisApi.listProviders()).rejects.toThrow(
+      "Invalid speech provider configuration",
     );
   });
 

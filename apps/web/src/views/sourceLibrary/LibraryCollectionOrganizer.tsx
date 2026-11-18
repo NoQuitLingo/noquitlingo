@@ -2,9 +2,15 @@ import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { LocalSourceLibrarySource } from "@lumoralingo/api";
+import {
+  isUsageErrorCode,
+  type LocalSourceLibrarySource,
+} from "@lumoralingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
+  getActionFailureFeedback,
+  libraryCollectionOrganizerTitle,
+  libraryCollectionPreviewContext,
   hasConfirmedIntentScheme,
   itemCountForSource,
   pendingItemCount,
@@ -46,9 +52,17 @@ const isAbortError = (error: unknown) =>
 const organizerError = (
   error: unknown,
   t: I18nRuntime["t"],
+  formatMessage: I18nRuntime["formatMessage"],
 ): LibraryCollectionOrganizerError => {
   reportWebActionFailure(error, { operation: "source_library.ai_organize" });
   if (error instanceof ApiError) {
+    if (isUsageErrorCode(error.code))
+      return {
+        message: formatMessage(
+          getActionFailureFeedback(error).messageDescriptor,
+        ),
+        openSettings: false,
+      };
     if (error.status === 409) {
       return {
         message: t("sources:organizer.errors.conflict"),
@@ -108,13 +122,26 @@ const appliedMessage = (
   );
 };
 
-export function LibraryCollectionOrganizer({
+export function LibraryCollectionOrganizer(
+  props: LibraryCollectionOrganizerProps,
+) {
+  return <SourceCollectionOrganizer key={props.source.source_id} {...props} />;
+}
+
+function SourceCollectionOrganizer({
   onApplied,
   source,
 }: LibraryCollectionOrganizerProps) {
-  const { formatter, t } = useI18n();
+  const { formatMessage, formatter, t } = useI18n();
+
+  const fail = (error: unknown) => {
+    return organizerError(error, t, formatMessage);
+  };
   const navigate = useNavigate();
   const requestControllerRef = useRef<AbortController | null>(null);
+  const previousPreviewRef = useRef<LibraryCollectionAIPreviewResponse | null>(
+    null,
+  );
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<OrganizerMode>("initial");
   const [step, setStep] = useState<OrganizerStep>("prompt");
@@ -149,12 +176,11 @@ export function LibraryCollectionOrganizer({
       ? t("sources:organizer.trigger.reorganize")
       : t("sources:organizer.trigger.organize");
 
-  const dialogTitle =
-    mode === "pending"
-      ? t("sources:organizer.trigger.pendingTitle")
-      : hasIntentScheme
-        ? t("sources:organizer.trigger.reorganizeTitle")
-        : t("sources:organizer.trigger.organizeTitle");
+  const dialogTitle = libraryCollectionOrganizerTitle(
+    source.source_type,
+    mode === "pending" ? "pending" : hasIntentScheme ? "reorganize" : "initial",
+    t,
+  );
 
   const beginRequest = () => {
     requestControllerRef.current?.abort();
@@ -165,6 +191,7 @@ export function LibraryCollectionOrganizer({
 
   const closeDialog = () => {
     if (step === "applying") return;
+    previousPreviewRef.current = null;
     requestControllerRef.current?.abort();
     requestControllerRef.current = null;
     setIsOpen(false);
@@ -175,6 +202,7 @@ export function LibraryCollectionOrganizer({
   };
 
   const finishSuccessfully = async (message: string) => {
+    previousPreviewRef.current = null;
     requestControllerRef.current = null;
     setIsOpen(false);
     setStep("prompt");
@@ -195,15 +223,23 @@ export function LibraryCollectionOrganizer({
         {
           source_id: source.source_id,
           instruction: normalizedInstruction,
+          ...(previousPreviewRef.current
+            ? {
+                previous_preview: libraryCollectionPreviewContext(
+                  previousPreviewRef.current,
+                ),
+              }
+            : {}),
         },
         controller.signal,
       );
       if (controller.signal.aborted) return;
+      previousPreviewRef.current = preview;
       setInitialPreview(preview);
       setStep("initial-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError, t));
+      setError(fail(requestError));
       setStep("prompt");
     } finally {
       if (requestControllerRef.current === controller) {
@@ -227,7 +263,7 @@ export function LibraryCollectionOrganizer({
       setStep("pending-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError, t));
+      setError(fail(requestError));
       setStep("pending-error");
     } finally {
       if (requestControllerRef.current === controller) {
@@ -237,6 +273,7 @@ export function LibraryCollectionOrganizer({
   };
 
   const openOrganizer = () => {
+    previousPreviewRef.current = null;
     setIsOpen(true);
     setError(null);
     setInitialPreview(null);
@@ -283,7 +320,7 @@ export function LibraryCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError, t));
+      setError(fail(requestError));
       setInitialPreview(null);
       setStep("prompt");
     } finally {
@@ -335,7 +372,7 @@ export function LibraryCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError, t));
+      setError(fail(requestError));
       setPendingPreview(null);
       setStep("pending-error");
     } finally {
@@ -410,6 +447,7 @@ export function LibraryCollectionOrganizer({
 
   return (
     <LibraryCollectionOrganizerSurface
+      sourceType={source.source_type}
       trigger={trigger}
       state={surfaceState}
       actions={{

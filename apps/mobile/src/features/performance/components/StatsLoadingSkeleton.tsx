@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Animated, ScrollView, StyleSheet, View } from "react-native";
+import { Animated, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { rgbaToken } from "../../../styles/tokens";
@@ -24,21 +24,6 @@ const styles = createThemedStyles(({ colors }) => ({
     borderWidth: 1,
     borderColor: colors.border.subtle,
     overflow: "hidden",
-  },
-  control: {
-    width: 220,
-    height: 42,
-    borderRadius: 12,
-  },
-  refresh: {
-    width: 36,
-    height: 36,
-    borderRadius: 9,
-  },
-  debugLink: {
-    width: 36,
-    height: 8,
-    borderRadius: 999,
   },
   kpiCard: {
     minHeight: 66,
@@ -166,27 +151,11 @@ export function StatsLoadingSkeleton() {
   const blockStyle = [themedStyles.block, { opacity: pulse }];
 
   return (
-    <ScrollView
+    <View
       testID="stats-loading-skeleton"
-      className="flex-1 px-4 pt-4"
-      contentContainerStyle={{ paddingBottom: 120 }}
       accessibilityLabel={t("learning:performance.loading.statistics")}
+      accessibilityRole="progressbar"
     >
-      <View testID="stats-controls-skeleton" className="mb-8">
-        <View className="flex-row items-center justify-between">
-          <Animated.View style={[...blockStyle, themedStyles.control]} />
-          <Animated.View style={[...blockStyle, themedStyles.refresh]} />
-        </View>
-        <View className="mt-4 flex-row gap-3">
-          {[0, 1, 2, 3].map((item) => (
-            <Animated.View
-              key={item}
-              style={[...blockStyle, themedStyles.debugLink]}
-            />
-          ))}
-        </View>
-      </View>
-
       <View className="mb-6 flex-row flex-wrap gap-2">
         {[0, 1, 2, 3].map((item) => (
           <View
@@ -239,6 +208,6 @@ export function StatsLoadingSkeleton() {
         ))}
         <SkeletonShimmer shimmer={shimmer} travelDistance={420} />
       </View>
-    </ScrollView>
+    </View>
   );
 }

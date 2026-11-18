@@ -1,6 +1,10 @@
-import { Pressable } from "react-native";
+import { StyledPressable } from "./StyledPressable";
 
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 import { BackChevronIcon } from "./DirectionalIcons";
 
 interface HeaderBackButtonProps {
@@ -17,17 +21,36 @@ export function HeaderBackButton({
   testID,
 }: HeaderBackButtonProps) {
   const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
 
   return (
-    <Pressable
+    <StyledPressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
-      className={`h-10 w-10 items-center justify-center active:opacity-60 ${className ?? ""}`.trim()}
+      className={className}
+      style={({ pressed }) => [
+        themedStyles.button,
+        pressed ? themedStyles.pressed : null,
+      ]}
       hitSlop={4}
       onPress={onPress}
       testID={testID}
     >
       <BackChevronIcon color={colors.text.primary} size={20} />
-    </Pressable>
+    </StyledPressable>
   );
 }
+
+const styles = createThemedStyles(({ colors }) => ({
+  button: {
+    height: 40,
+    width: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    backgroundColor: colors.action.ghostBg,
+  },
+  pressed: {
+    backgroundColor: colors.action.ghostBgHover,
+  },
+}));

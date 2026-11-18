@@ -1,10 +1,19 @@
-import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type {
+  LookupPronunciationSource,
+  LookupPronunciationServerProvider,
+} from "@lumoralingo/shared";
+import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared/language";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
+import type { NanoVoiceId } from "@lumoralingo/shared/speech/nano/catalog";
 
 export interface SettingsState {
+  betaFeaturesEnabled: boolean;
+  setBetaFeaturesEnabled: (enabled: boolean) => void;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
+  /** Device-local iOS dictation language; automatic follows explanation locale. */
+  iosDictationLocale: "explanation" | SupportedUiLocale;
   ttsRate: number;
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
@@ -14,7 +23,12 @@ export interface SettingsState {
   notificationsEnabled: boolean;
   reminderTime: string;
   autoPronounce: boolean;
+  lookupPronunciationSource: LookupPronunciationSource;
+  lookupPronunciationServerProvider: LookupPronunciationServerProvider;
+  lookupPronunciationClientVoice: NanoVoiceId;
   markerModePrefetchExplanation: boolean;
+  readingWordWiseEnabled: boolean;
+  readingWordWiseIncludeUnhighlightedCollocations: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   focusListeningQuickMarkEnabled: boolean;
   focusListeningTranscriptRevealOnDemand: boolean;
@@ -26,6 +40,8 @@ export interface SettingsState {
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
   enabledDictionarySourceIds: string[];
+  /** Local projection of explicit preference intent; never a synced key. */
+  enabledDictionarySourceSelectionExplicit?: boolean;
   contextualLookupMaxTurns: number;
   learningLanguage: string;
   explanationLocale: ExplanationLocale | null;
@@ -34,6 +50,7 @@ export interface SettingsState {
   lastReviewMode: "sentence" | "reading" | "podcast" | null;
   setTheme: (theme: ThemePreference) => void;
   setUiLocalePreference: (preference: UiLocalePreference) => void;
+  setIosDictationLocale: (locale: "explanation" | SupportedUiLocale) => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;
@@ -43,7 +60,16 @@ export interface SettingsState {
   setNotificationsEnabled: (enabled: boolean) => void;
   setReminderTime: (time: string) => void;
   setAutoPronounce: (enabled: boolean) => void;
+  setLookupPronunciationSource: (source: LookupPronunciationSource) => void;
+  setLookupPronunciationServerProvider: (
+    provider: LookupPronunciationServerProvider,
+  ) => void;
+  setLookupPronunciationClientVoice: (voice: NanoVoiceId) => void;
   setMarkerModePrefetchExplanation: (enabled: boolean) => void;
+  setReadingWordWiseEnabled: (enabled: boolean) => void;
+  setReadingWordWiseIncludeUnhighlightedCollocations: (
+    enabled: boolean,
+  ) => void;
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
   setFocusListeningQuickMarkEnabled: (enabled: boolean) => void;
   setFocusListeningTranscriptRevealOnDemand: (enabled: boolean) => void;

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.orm import ContentSource, SourceItem
+from app.services.content.core.content_payloads import source_item_content_options
 from app.services.content.reading.local_book_cache_names import (
     build_local_book_cache_filename,
     build_local_book_cache_path,
@@ -41,6 +42,7 @@ async def migrate_local_book_cache_names(
 
     stmt = (
         select(SourceItem)
+        .options(source_item_content_options())
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
         .where(SourceItem.item_type == "book")
@@ -58,9 +60,17 @@ async def migrate_local_book_cache_names(
 
         new_path = build_local_book_cache_path(record, converted_epub_dir)
         current_filename = detail.get("epub_filename")
-        if isinstance(current_filename, str) and current_filename != build_local_book_cache_filename(record):
-            current_path = _cache_path_from_filename(current_filename, converted_epub_dir)
-            if current_path is not None and current_path.is_file() and not new_path.exists():
+        if isinstance(
+            current_filename, str
+        ) and current_filename != build_local_book_cache_filename(record):
+            current_path = _cache_path_from_filename(
+                current_filename, converted_epub_dir
+            )
+            if (
+                current_path is not None
+                and current_path.is_file()
+                and not new_path.exists()
+            ):
                 _move_cache_with_log(current_path, new_path)
                 renamed_files += 1
 

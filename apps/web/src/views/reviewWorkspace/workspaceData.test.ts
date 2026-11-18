@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_REVIEW_WORKSPACE_DATA,
-  buildReadingReviewHref,
-  buildReviewLaunchHref,
   buildReviewWorkspaceTabHref,
   getFirstDueMode,
   isReviewWorkspaceEmpty,
@@ -43,49 +41,8 @@ describe("review workspace data", () => {
     ).toBeNull();
   });
 
-  it("builds review routes without confusing tab switches and launches", () => {
-    const data = mergeReviewWorkspaceData({
-      reading: {
-        dueCount: 1,
-        totalCount: 1,
-        items: [
-          {
-            id: 12,
-            title: "Chapter 1",
-            unit_source_id: "epub:book one:0",
-            due_at: "2026-06-12T00:00:00Z",
-          },
-        ],
-      },
-    });
-
+  it("builds tab destinations inside the review workspace", () => {
     expect(buildReviewWorkspaceTabHref("reading")).toBe("/review?tab=reading");
-    expect(buildReviewLaunchHref("reading", data)).toBe(
-      "/reading?source_id=epub%3Abook%20one%3A0&review_item_id=12&review_mode=content_review",
-    );
-  });
-
-  it("keeps empty article and podcast launch fallbacks inside the review workspace", () => {
-    const data = mergeReviewWorkspaceData({
-      sentence: { dueCount: 3, items: [] },
-      reading: { dueCount: 0, totalCount: 4, items: [] },
-      podcast: { dueCount: 0, totalCount: 2, items: [] },
-    });
-
-    expect(buildReviewLaunchHref("reading", data)).toBe("/review?tab=reading");
-    expect(buildReviewLaunchHref("podcast", data)).toBe("/review?tab=podcast");
-  });
-
-  it("builds the existing reading content-review route", () => {
-    expect(
-      buildReadingReviewHref({
-        id: 12,
-        title: "Chapter 1",
-        unit_source_id: "epub:book one:0",
-        due_at: "2026-06-12T00:00:00Z",
-      }),
-    ).toBe(
-      "/reading?source_id=epub%3Abook%20one%3A0&review_item_id=12&review_mode=content_review",
-    );
+    expect(buildReviewWorkspaceTabHref("podcast")).toBe("/review?tab=podcast");
   });
 });

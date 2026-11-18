@@ -1,9 +1,17 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
+import { authService } from "@lumoralingo/api";
+import {
+  parseActualPlayingSnapshot,
+  type ActualPlayingSnapshot,
+} from "@lumoralingo/shared/telemetry";
 import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type {
   LumoraMedia3AudioAppendQueueResult,
+  LumoraMedia3AudiobookProgressAck,
+  LumoraMedia3AudiobookProgressAckResult,
+  LumoraMedia3AudiobookProgressSnapshot,
   LumoraMedia3AudioChunkEvent,
   LumoraMedia3AudioNativeModuleContract,
   LumoraMedia3AudioPlaybackCacheInfo,
@@ -16,6 +24,7 @@ import type {
   LumoraMedia3CurrentMetadataUpdateResult,
   LumoraMedia3PlaybackLedgerEvent,
   LumoraMedia3PodcastCompletionFact,
+  LumoraMedia3PodcastActivity,
   LumoraMedia3PodcastProgressAck,
   LumoraMedia3PodcastProgressAckResult,
   LumoraMedia3PodcastProgressFact,
@@ -53,6 +62,12 @@ export type Media3CurrentMetadataUpdateResult =
 
 export type Media3PlaybackLedgerEvent = LumoraMedia3PlaybackLedgerEvent;
 
+export type NativeAudiobookProgressSnapshot =
+  LumoraMedia3AudiobookProgressSnapshot;
+export type NativeAudiobookProgressAck = LumoraMedia3AudiobookProgressAck;
+export type NativeAudiobookProgressAckResult =
+  LumoraMedia3AudiobookProgressAckResult;
+
 export type NativePodcastProgressFact = LumoraMedia3PodcastProgressFact;
 
 export type NativePodcastCompletionFact = LumoraMedia3PodcastCompletionFact;
@@ -85,6 +100,7 @@ export type Media3AudioSession = {
     lastSeq: number,
   ) => Promise<Media3PlaybackLedgerEvent[]>;
   getStats: () => Media3AudioStats | null;
+  getActualPlayingSnapshot: () => ActualPlayingSnapshot | null;
   pause: () => void;
   remove: () => Promise<void>;
   resume: () => void;
@@ -125,6 +141,35 @@ const nativeModule =
         NATIVE_MODULE_NAME,
       )
     : null;
+
+let nativeCacheOwnerScope: string | null = null;
+let nativeCacheOwnerGeneration: number | null = null;
+let nativeCacheOwnerGuard: (() => boolean) | null = null;
+let nativeSessionSequence = 0;
+
+/** Called synchronously at the auth binding/suspension boundary. The native
+ * generation fences queued starts across A→B→A but is not a persistence key. */
+export function bindMedia3PlaybackCacheOwner(scope: string | null): void {
+  if (!nativeModule?.bindCacheOwner) return;
+  if (
+    nativeCacheOwnerGeneration !== null &&
+    nativeCacheOwnerScope === scope &&
+    nativeCacheOwnerGuard?.()
+  )
+    return;
+  nativeSessionSequence++;
+  nativeCacheOwnerGeneration = null;
+  nativeCacheOwnerScope = scope;
+  nativeCacheOwnerGuard = authService.captureRuntimeGuard();
+  try {
+    const generation = nativeModule.bindCacheOwner({ scope });
+    if (Number.isSafeInteger(generation) && generation > 0) {
+      nativeCacheOwnerGeneration = generation;
+    }
+  } catch {
+    // Fail closed: a missing owner fence cannot enable the old global cache.
+  }
+}
 
 const unavailablePlaybackCacheInfo: Media3PodcastPlaybackCacheInfo = {
   available: false,
@@ -182,6 +227,26 @@ function normalizeCurrentMetadataUpdateResult(
     updated: payload.updated === true,
     ...(reason ? { reason } : {}),
   };
+}
+
+export function hasMedia3LocalActivity(): boolean {
+  return Boolean(
+    nativeModule?.getPendingPodcastActivity && nativeModule?.ackPodcastActivity,
+  );
+}
+export async function getPendingMedia3Activity(
+  scope: string,
+): Promise<LumoraMedia3PodcastActivity[]> {
+  if (!nativeModule?.getPendingPodcastActivity) return [];
+  return nativeModule.getPendingPodcastActivity(scope);
+}
+export async function ackMedia3Activity(
+  scope: string,
+  ids: string[],
+): Promise<void> {
+  if (!nativeModule?.ackPodcastActivity)
+    throw new Error("Native activity storage unavailable");
+  await nativeModule.ackPodcastActivity(scope, ids);
 }
 
 export function isMedia3AudioAvailable(): boolean {
@@ -250,6 +315,34 @@ export async function exportDownloadedPodcastClip(
   return nativeModule.exportPodcastClip(options);
 }
 
+export async function getPendingMedia3AudiobookProgressSnapshots(): Promise<
+  NativeAudiobookProgressSnapshot[]
+> {
+  if (
+    Platform.OS !== "android" ||
+    !nativeModule?.getPendingMedia3AudiobookProgressSnapshots
+  ) {
+    return [];
+  }
+  return nativeModule.getPendingMedia3AudiobookProgressSnapshots();
+}
+
+export async function ackMedia3AudiobookProgressSnapshots(
+  acks: NativeAudiobookProgressAck[],
+): Promise<NativeAudiobookProgressAckResult[]> {
+  if (
+    Platform.OS !== "android" ||
+    !nativeModule?.ackMedia3AudiobookProgressSnapshots
+  ) {
+    return acks.map((ack) => ({
+      ...ack,
+      status: "failed" as const,
+      error: "Audiobook progress recovery isn't available on this device.",
+    }));
+  }
+  return nativeModule.ackMedia3AudiobookProgressSnapshots({ acks });
+}
+
 export async function getPendingMedia3PodcastProgressSnapshots(): Promise<
   NativePodcastProgressSnapshot[]
 > {
@@ -283,46 +376,99 @@ export async function startMedia3Audio(
   listeners: Media3AudioListeners = {},
 ): Promise<Media3AudioSession | null> {
   if (!isMedia3AudioAvailable() || !nativeModule) return null;
+  const ownerScope =
+    options.cacheOwnerScope === undefined
+      ? authService.getSessionScope()
+      : options.cacheOwnerScope;
+  const runtimeCurrent = authService.captureRuntimeGuard();
+  const localIdentityCurrent = authService.captureLocalAdmissionGuard();
+  if (ownerScope !== authService.getSessionScope()) return null;
+  bindMedia3PlaybackCacheOwner(ownerScope);
+  const ownerGeneration = nativeCacheOwnerGeneration;
+  if (ownerGeneration === null) return null;
+  const sessionSequence = ++nativeSessionSequence;
+  let removed = false;
+  const ownsSession = () =>
+    !removed &&
+    sessionSequence === nativeSessionSequence &&
+    ownerGeneration === nativeCacheOwnerGeneration &&
+    ownerScope === authService.getSessionScope();
+  const isCurrent = () => ownsSession() && runtimeCurrent();
+  // A process-local scalar is not HTTP/PCM/functional-ledger authority. Keep
+  // screen-off elapsed time across credential expiry, not identity retirement.
+  const canReadMeasurement = () => ownsSession() && localIdentityCurrent();
+
+  let measurementEpoch: string | null = null;
+  const readSnapshot = (value: unknown): ActualPlayingSnapshot | null => {
+    if (!canReadMeasurement() || measurementEpoch === null) return null;
+    const snapshot = parseActualPlayingSnapshot(value);
+    return snapshot?.epoch === measurementEpoch ? snapshot : null;
+  };
 
   const chunkSubscription = nativeModule.addListener(
     PCM_CHUNK_EVENT,
     (event) => {
-      listeners.onChunk?.(event as Media3PcmChunk);
+      if (isCurrent()) listeners.onChunk?.(event as Media3PcmChunk);
     },
   );
   const probeSubscription = nativeModule.addListener(PROBE_EVENT, (event) => {
-    listeners.onEvent?.(event as Media3AudioEvent);
+    if (isCurrent()) listeners.onEvent?.(event as Media3AudioEvent);
   });
   const statusSubscription = nativeModule.addListener(
     PLAYBACK_STATUS_EVENT,
     (event) => {
-      listeners.onStatus?.(event as Media3PcmPlaybackStatus);
+      if (!isCurrent()) return;
+      const status = event as Media3PcmPlaybackStatus;
+      listeners.onStatus?.({
+        ...status,
+        actualPlayingSnapshot: readSnapshot(status.actualPlayingSnapshot),
+      });
     },
   );
 
   try {
-    await nativeModule.start(options);
+    const receipt = await nativeModule.start({
+      ...options,
+      cacheOwnerScope: ownerScope,
+      cacheOwnerGeneration: ownerGeneration,
+    });
+    if (
+      receipt &&
+      typeof receipt.epoch === "string" &&
+      /^[A-Za-z0-9_-]{1,64}$/.test(receipt.epoch) &&
+      Number.isSafeInteger(receipt.sourceGeneration) &&
+      receipt.sourceGeneration > 0
+    ) {
+      measurementEpoch = receipt.epoch;
+    }
+    if (!isCurrent()) {
+      chunkSubscription.remove();
+      probeSubscription.remove();
+      statusSubscription.remove();
+      return null;
+    }
   } catch (error) {
-    reportMobileActionFailure(error, {
-      operation: "podcast.media3_playback.start",
-    });
-    listeners.onEvent?.({
-      message: "start_failed",
-      timestampMs: Date.now(),
-      type: "start_failed",
-    });
+    if (isCurrent()) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.media3_playback.start",
+      });
+      listeners.onEvent?.({
+        message: "start_failed",
+        timestampMs: Date.now(),
+        type: "start_failed",
+      });
+    }
     chunkSubscription.remove();
     probeSubscription.remove();
     statusSubscription.remove();
     try {
-      await nativeModule.stop();
+      if (isCurrent()) await nativeModule.stop();
     } catch {
       // Ignore native cleanup failures after startup errors.
     }
     return null;
   }
 
-  let removed = false;
   return {
     ackPlaybackLedgerEvents: async (maxSeq: number) => {
       if (nativeModule.ackPlaybackLedgerEvents) {
@@ -333,28 +479,52 @@ export async function startMedia3Audio(
       if (!nativeModule.getPlaybackLedgerEventsSince) return [];
       return nativeModule.getPlaybackLedgerEventsSince(Math.max(0, lastSeq));
     },
-    getStats: () => nativeModule.getStats?.() ?? null,
+    getStats: () => (isCurrent() ? (nativeModule.getStats?.() ?? null) : null),
+    getActualPlayingSnapshot: () => {
+      if (!canReadMeasurement() || measurementEpoch === null) return null;
+      try {
+        return readSnapshot(nativeModule.getActualPlayingSnapshot?.());
+      } catch {
+        // Unsupported/blocked native reads must not affect playback.
+        return null;
+      }
+    },
     appendQueue: async (queue: Media3AudioQueueItem[]) => {
-      if (!nativeModule.appendQueue) {
+      if (!isCurrent() || !nativeModule.appendQueue) {
         return { appended: false, reason: "service_missing" };
       }
-      return nativeModule.appendQueue({ queue });
+      return nativeModule.appendQueue({
+        queue,
+        cacheOwnerScope: ownerScope,
+        cacheOwnerGeneration: ownerGeneration,
+      });
     },
-    pause: () => nativeModule.pause?.(),
+    pause: () => {
+      if (isCurrent()) nativeModule.pause?.();
+    },
     remove: async () => {
       if (removed) return;
+      const shouldStop = isCurrent();
       removed = true;
       chunkSubscription.remove();
       probeSubscription.remove();
       statusSubscription.remove();
-      await nativeModule.stop();
+      if (shouldStop) await nativeModule.stop();
     },
-    resume: () => nativeModule.resume?.(),
-    seek: (seconds) => nativeModule.seekTo?.(seconds),
-    setPcmEnabled: (enabled) => nativeModule.setPcmEnabled?.(enabled),
-    setPlaybackRate: (rate: number) => nativeModule.setPlaybackRate?.(rate),
+    resume: () => {
+      if (isCurrent()) nativeModule.resume?.();
+    },
+    seek: (seconds) => {
+      if (isCurrent()) nativeModule.seekTo?.(seconds);
+    },
+    setPcmEnabled: (enabled) => {
+      if (isCurrent()) nativeModule.setPcmEnabled?.(enabled);
+    },
+    setPlaybackRate: (rate: number) => {
+      if (isCurrent()) nativeModule.setPlaybackRate?.(rate);
+    },
     updateCurrentMetadata: async (metadata: Media3CurrentMetadata) => {
-      if (!nativeModule.updateCurrentMetadata) {
+      if (!isCurrent() || !nativeModule.updateCurrentMetadata) {
         return { updated: false, reason: "player_missing" };
       }
       try {
@@ -374,29 +544,48 @@ export async function startMedia3Audio(
 
 export async function startMedia3PcmTap(
   listener: (chunk: Media3PcmChunk) => void,
+  options: { keepPcmEnabled?: boolean } = {},
 ): Promise<MobilePcmTapSubscription | null> {
   if (!isMedia3AudioAvailable() || !nativeModule) return null;
+  const runtimeCurrent = authService.captureRuntimeGuard();
+  const sequence = nativeSessionSequence;
+  let removed = false;
+  let paused = false;
+  const current = () =>
+    !removed && sequence === nativeSessionSequence && runtimeCurrent();
 
   const chunkSubscription = nativeModule.addListener(
     PCM_CHUNK_EVENT,
     (event) => {
-      listener(event as Media3PcmChunk);
+      if (current() && !paused) listener(event as Media3PcmChunk);
     },
   );
   nativeModule.setPcmEnabled?.(true);
 
-  let removed = false;
   return {
-    pause: () => nativeModule.setPcmEnabled?.(false),
+    pause: () => {
+      paused = true;
+      if (current() && !options.keepPcmEnabled)
+        nativeModule.setPcmEnabled?.(false);
+    },
     remove: () => {
       if (removed) return;
+      const shouldDisable = current() && !options.keepPcmEnabled;
       removed = true;
       chunkSubscription.remove();
-      nativeModule.setPcmEnabled?.(false);
+      if (shouldDisable) nativeModule.setPcmEnabled?.(false);
     },
-    resume: () => nativeModule.setPcmEnabled?.(true),
-    seek: (seconds) => nativeModule.seekTo?.(seconds),
-    setPlaybackRate: (rate) => nativeModule.setPlaybackRate?.(rate),
+    resume: () => {
+      paused = false;
+      if (current() && !options.keepPcmEnabled)
+        nativeModule.setPcmEnabled?.(true);
+    },
+    seek: (seconds) => {
+      if (current()) nativeModule.seekTo?.(seconds);
+    },
+    setPlaybackRate: (rate) => {
+      if (current()) nativeModule.setPlaybackRate?.(rate);
+    },
   };
 }
 

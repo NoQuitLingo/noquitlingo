@@ -1,0 +1,59 @@
+import { useCallback, useMemo, useState } from "react";
+import { usePathname, useRouter } from "expo-router";
+import { authService } from "@lumoralingo/api";
+import { message } from "@lumoralingo/i18n";
+import { useReauthenticationEpisode } from "@lumoralingo/shared";
+import { useAuthStore } from "@lumoralingo/store";
+import { NativeNoticeHost } from "../../components/ui/NativeNoticeHost";
+import type { NativeNoticeRequest } from "../../components/ui/nativeNotice";
+import { mobileRoutes } from "../../navigation/routes";
+
+export function ReauthenticationNoticeHost({
+  bottomOffset,
+}: {
+  bottomOffset: number;
+}) {
+  const episode = useReauthenticationEpisode();
+  const hasUser = useAuthStore((state) => Boolean(state.user));
+  const [dismissedEpisode, setDismissedEpisode] = useState<number | null>(null);
+  const pathname = usePathname();
+  const router = useRouter();
+  const dismissEpisode = useCallback(
+    () => setDismissedEpisode(episode),
+    [episode],
+  );
+  const notice = useMemo<NativeNoticeRequest | null>(() => {
+    if (
+      episode === null ||
+      episode === dismissedEpisode ||
+      !hasUser ||
+      pathname !== "/nav"
+    )
+      return null;
+    return {
+      // Queue IDs are positive; recovery does not occupy or block that queue.
+      id: -episode,
+      tone: "info",
+      placement: "top",
+      durationMs: 8000,
+      message: message("auth:session.expiredNotice"),
+      showIcon: false,
+      showCloseButton: false,
+      action: {
+        label: message("auth:session.expiredNotice"),
+        onPress: () => {
+          if (authService.getReauthenticationEpisode() !== episode) return;
+          router.push(mobileRoutes.authReauthenticate() as never);
+        },
+      },
+    };
+  }, [dismissedEpisode, episode, hasUser, pathname, router]);
+
+  return (
+    <NativeNoticeHost
+      bottomOffset={bottomOffset}
+      fallbackNotice={notice}
+      onDismissFallback={dismissEpisode}
+    />
+  );
+}

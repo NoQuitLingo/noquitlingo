@@ -83,10 +83,10 @@
       "backToLibrary": "Kembali ke Pustaka",
       "clear": "Jelas",
       "unclear": "Belum jelas",
-      "returnToSources": "Kembali ke Sumber"
+      "returnToSources": "Kembali ke Perpustakaan"
     },
     "actions": {
-      "goToSources": "Buka sumber",
+      "goToSources": "Buka Perpustakaan",
       "tryAgain": "Coba lagi",
       "dismiss": "Tutup"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Kami tidak dapat memuat artikel buku ini. Coba lagi.",
       "unavailableTitle": "Studi Kalimat tidak tersedia",
       "unavailableMessage": "Kami tidak dapat memuat Studi Kalimat. Coba lagi.",
+      "summaryUnavailableMessage": "Ringkasan belajar tidak dapat dimuat. Silakan coba lagi.",
       "sessionUnavailableMessage": "Kami tidak dapat memuat sesi Studi Kalimat ini. Coba lagi.",
       "contentUnavailableMessage": "Konten ini tidak dapat dibuka dalam Studi Kalimat.",
       "notSupportedMessage": "Konten ini tidak tersedia untuk Studi Kalimat. Buka dalam Membaca sebagai gantinya.",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "Status tidak disimpan",
       "statusNotSavedMessage": "Kami tidak dapat menyimpan kata ini sebagai sudah diketahui. Coba lagi.",
       "missingArticleTitle": "ID artikel tidak ditemukan",
-      "missingArticleMessage": "Artikel tidak dapat dimuat. Silakan coba lagi dari Sumber.",
+      "missingArticleMessage": "Artikel tidak dapat dimuat. Silakan coba lagi dari Perpustakaan.",
       "wordNotUpdatedTitle": "Kata tidak diperbarui",
       "wordNotUpdatedMessage": "Kata tidak berubah. Coba lagi.",
       "wordNotAddedTitle": "Kata tidak ditambahkan",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "Jawaban tidak disimpan",
       "responseNotSavedMessage": "Jawaban Anda tidak disimpan. Tetap di sini dan coba lagi.",
       "invalidHelpResponse": "Bantuan kalimat mengembalikan jawaban yang tidak valid. Coba lagi.",
-      "helpUnavailable": "Bantuan kalimat tidak dapat dimuat. Periksa koneksi Anda lalu coba lagi."
+      "helpUnavailable": "Bantuan kalimat tidak dapat dimuat. Periksa koneksi Anda lalu coba lagi.",
+      "refreshFailed": "Informasi belajar tidak dapat diperbarui. Anda dapat terus belajar. Coba lagi."
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "Anda telah menyelesaikan antrean ulasan untuk saat ini. Kerja luar biasa!",
     "randomReview": "Ulasan Acak",
     "errors": {
+      "contextUnavailable": "Kalimat di sekitarnya tidak dapat dimuat. Coba lagi.",
       "audio": "Audio tidak dapat diputar. Silakan coba lagi.",
       "action": "Tindakan ulasan gagal. Silakan coba lagi.",
       "answerNotSavedTitle": "Jawaban tidak disimpan",
@@ -190,11 +193,13 @@
       "export": "Ekspor Tren Belajar"
     },
     "errors": {
+      "sectionUnavailable": "Saat ini belum tersedia.",
       "detailsTitle": "Beberapa tren tidak tersedia",
       "detailsMessage": "Kami tidak dapat memuat tren waktu belajar terperinci. Ringkasan Anda tetap tersedia.",
       "unavailableTitle": "Wawasan belajar tidak tersedia",
       "unavailableMessage": "Kami tidak dapat memuat wawasan belajar Anda. Periksa koneksi lalu coba lagi.",
-      "previousShown": "Wawasan sebelumnya masih ditampilkan."
+      "previousShown": "Wawasan sebelumnya masih ditampilkan.",
+      "savedCoverage": "Terakhir disinkronkan: {{date}}. Riwayat tersimpan dan aktivitas di perangkat ini ditampilkan; data periode ini mungkin belum lengkap."
     },
     "export": {
       "dialogTitle": "Ekspor Tren Belajar",
@@ -209,7 +214,7 @@
       "totalTime": "Total Waktu",
       "wordsRead": "Kata Dibaca",
       "articles": "Artikel",
-      "clearRate": "Tingkat Kejelasan"
+      "activeDays": "Hari Belajar"
     },
     "sections": {
       "trends": "Tren Belajar",
@@ -412,6 +417,45 @@
       },
       "notConnected": "{{action}} akan menggunakan upaya Anda saat ini setelah semua tindakan pelatih terhubung."
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "Bukti pembelajaran terdahulu",
+    "unresolvedMessage": "Bukti pembelajaran ini tetap disimpan, tetapi konteks aslinya tidak dapat ditemukan dalam sumber kanonis sehingga tidak dapat diulas.",
+    "complete": "Selesaikan",
+    "reading": "Membaca",
+    "podcast": "Podcast",
+    "context": "Konteks",
+    "compact": "Ringkas",
+    "search": "Cari materi ulasan",
+    "allSources": "Semua sumber",
+    "chooseSource": "Pilih sumber",
+    "review": "Ulas",
+    "entries_other": "{{count}} butir",
+    "empty": "Tidak ada item yang cocok",
+    "agenda": "Tugas bab",
+    "agendaForChapter": "Tugas bab · {{title}}",
+    "overview": "Ikhtisar buku",
+    "sentenceTask": "Ulasan kalimat",
+    "articleTask": "Ulasan bacaan",
+    "selectedSentence": "Kalimat terpilih",
+    "help": "Bantuan kalimat",
+    "stage1": "Petunjuk kosakata",
+    "stage2": "Struktur kalimat",
+    "stage3": "Ungkapan sederhana",
+    "stage4": "Pemahaman lengkap",
+    "finished": "Ulasan bab ini selesai",
+    "locatorUnavailable": "Kalimat tersimpan tidak dapat ditemukan secara tepat dalam edisi ini.",
+    "readOnly": "Belum waktunya · lihat saja",
+    "loadMore": "Muat lagi",
+    "back": "Kembali ke daftar",
+    "openSource": "Buka sumber",
+    "prepareBatch": "Siapkan kelompok berikutnya",
+    "scopeConflict": "Ulasan ini aktif di sesi lain. Coba lagi untuk memulihkannya.",
+    "scopeConflictSaved": "Ulasan ini berubah saat jawaban disimpan di perangkat ini. Jawaban Anda tetap tersimpan. Kembali ke daftar untuk mengulas item lain.",
+    "selectionUnavailable": "Item ulasan ini tidak lagi tersedia. Kembali ke daftar dan pilih item lain.",
+    "reviewScope": "Ulas pilihan ini",
+    "chapters": "Bab",
+    "episodes": "Episode"
   },
   "reviewHub": {
     "activityTitle": "Ulasan",

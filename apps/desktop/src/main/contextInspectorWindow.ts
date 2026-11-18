@@ -7,6 +7,7 @@ import type {
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 import { desktopColorTokens } from "./designTokens";
+import { createContextInspectorPointer } from "./contextInspectorPointer";
 import {
   resolveContextInspectorHtmlPath,
   resolveContextInspectorPreloadPath,
@@ -28,7 +29,9 @@ export interface ContextInspectorWindowController {
   destroy: () => void;
   hide: () => void;
   getWindow: () => BrowserWindow | null;
+  getState: () => CurrentActivityInspectorStateV1;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
+  setSurfaceRegions: (regions: unknown) => void;
   markRendererReady: () => void;
   reposition: () => void;
   dispose: () => void;
@@ -63,6 +66,7 @@ export function createContextInspectorWindowController({
   let rendererReady = false;
   let nativeReadyToShow = false;
   let showRequested = false;
+  let pointer: ReturnType<typeof createContextInspectorPointer> | undefined;
 
   const reposition = () => {
     const win = inspectorWindow;
@@ -185,10 +189,15 @@ export function createContextInspectorWindowController({
     });
     inspectorWindow = win;
     win.setAlwaysOnTop(true, "floating");
-    win.setIgnoreMouseEvents(true, { forward: true });
+    pointer = createContextInspectorPointer(win, process.platform, () =>
+      screen.getCursorScreenPoint(),
+    );
+    win.on("show", () => pointer?.setVisible(true));
+    win.on("hide", () => pointer?.setVisible(false));
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (event) => event.preventDefault());
     win.webContents.on("did-start-loading", () => {
+      pointer?.reset();
       rendererReady = false;
       if (!win.isDestroyed() && win.isVisible()) win.hide();
     });
@@ -212,6 +221,8 @@ export function createContextInspectorWindowController({
     win.on("closed", () => {
       if (inspectorWindow === win) {
         inspectorWindow = null;
+        pointer?.dispose();
+        pointer = undefined;
         rendererReady = false;
         nativeReadyToShow = false;
         showRequested = false;
@@ -227,10 +238,12 @@ export function createContextInspectorWindowController({
   };
 
   const destroy = () => {
+    pointer?.dispose();
     if (inspectorWindow && !inspectorWindow.isDestroyed()) {
       inspectorWindow.destroy();
     }
     inspectorWindow = null;
+    pointer = undefined;
     rendererReady = false;
     nativeReadyToShow = false;
     showRequested = false;
@@ -240,6 +253,7 @@ export function createContextInspectorWindowController({
 
   return {
     create,
+    getState: () => toInspectorState(getState()),
     show: create,
     destroy,
     hide() {
@@ -255,11 +269,11 @@ export function createContextInspectorWindowController({
     setPointerMode(mode) {
       const win = inspectorWindow;
       if (!win || win.isDestroyed()) return;
-      if (mode === "interactive") {
-        win.setIgnoreMouseEvents(false);
-      } else {
-        win.setIgnoreMouseEvents(true, { forward: true });
-      }
+      pointer?.setMode(mode);
+    },
+    setSurfaceRegions(regions) {
+      if (!inspectorWindow || inspectorWindow.isDestroyed()) return;
+      pointer?.setRegions(regions);
     },
     markRendererReady,
     reposition,

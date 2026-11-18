@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { apiDeleteMock, apiGetMock, apiPatchMock, apiPostMock, authFetchMock } =
-  vi.hoisted(() => ({
-    apiDeleteMock: vi.fn(),
-    apiGetMock: vi.fn(),
-    apiPatchMock: vi.fn(),
-    apiPostMock: vi.fn(),
-    authFetchMock: vi.fn(),
-  }));
+const {
+  apiDeleteMock,
+  apiGetMock,
+  apiPatchMock,
+  apiPostMock,
+  authFetchMock,
+  captureRuntimeGuardMock,
+} = vi.hoisted(() => ({
+  apiDeleteMock: vi.fn(),
+  apiGetMock: vi.fn(),
+  apiPatchMock: vi.fn(),
+  apiPostMock: vi.fn(),
+  authFetchMock: vi.fn(),
+  captureRuntimeGuardMock: vi.fn(),
+}));
 
 vi.mock("../auth", () => ({
   ApiError: class ApiError extends Error {
@@ -21,6 +28,13 @@ vi.mock("../auth", () => ({
       this.response = response;
     }
   },
+  authService: { captureRuntimeGuard: captureRuntimeGuardMock },
+  AuthRuntimeChangedError: class AuthRuntimeChangedError extends Error {
+    constructor() {
+      super("Authentication runtime changed");
+      this.name = "AuthRuntimeChangedError";
+    }
+  },
   apiDelete: apiDeleteMock,
   apiGet: apiGetMock,
   apiPatch: apiPatchMock,
@@ -29,6 +43,7 @@ vi.mock("../auth", () => ({
 }));
 
 import {
+  bindPodcastRecordIngestion,
   buildPodcastEpisodeArtworkPath,
   buildPodcastFeedArtworkPath,
   podcastApi,
@@ -86,7 +101,8 @@ describe("buildPodcastEpisodeArtworkPath", () => {
 
 describe("podcastApi", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    captureRuntimeGuardMock.mockReturnValue(() => true);
   });
 
   afterEach(() => {
@@ -216,6 +232,106 @@ describe("podcastApi", () => {
 
     expect(items[0]?.episode.feed_title).toBe("Acquired");
   });
+
+  it("resolves all unique episode IDs through sequential bounded batches", async () => {
+    const ids = Array.from({ length: 401 }, (_, index) => index + 1);
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    let active = 0;
+    let peak = 0;
+    apiPostMock.mockImplementation(async (_path, payload) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await Promise.resolve();
+      active -= 1;
+      return payload.episode_ids.map((id: number) => ({
+        episode: { id, title: `Episode ${id}` },
+        feed: { id: 7, title: "Batch feed" },
+      }));
+    });
+    const ingest = vi.fn().mockResolvedValue(undefined);
+    const unbind = bindPodcastRecordIngestion(() => ingest);
+    try {
+      const items = await podcastApi.getEpisodesBatch(
+        [...ids, 1, 201],
+        options,
+      );
+      expect(items.map((item) => item.episode.id)).toEqual(ids);
+      expect(
+        items.every((item) => item.episode.feed_title === "Batch feed"),
+      ).toBe(true);
+      expect(peak).toBe(1);
+      expect(
+        apiPostMock.mock.calls.map((call) => call[1].episode_ids.length),
+      ).toEqual([200, 200, 1]);
+      for (let index = 0; index < 3; index += 1) {
+        expect(apiPostMock).toHaveBeenNthCalledWith(
+          index + 1,
+          "/api/podcast/episodes/batch",
+          { episode_ids: ids.slice(index * 200, (index + 1) * 200) },
+          options,
+        );
+      }
+      expect(ingest).toHaveBeenCalledTimes(1);
+      expect(ingest.mock.calls[0][0]).toHaveLength(401);
+    } finally {
+      unbind();
+    }
+  });
+
+  it("does not request an empty episode batch", async () => {
+    await expect(podcastApi.getEpisodesBatch([])).resolves.toEqual([]);
+    expect(apiPostMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a failed chunk without ingesting a partial collection", async () => {
+    const failure = new Error("Batch unavailable");
+    apiPostMock.mockResolvedValueOnce([{ episode: { id: 1, title: "One" } }]);
+    apiPostMock.mockRejectedValueOnce(failure);
+    const ingest = vi.fn();
+    const unbind = bindPodcastRecordIngestion(() => ingest);
+    try {
+      await expect(
+        podcastApi.getEpisodesBatch(
+          Array.from({ length: 201 }, (_, index) => index + 1),
+        ),
+      ).rejects.toBe(failure);
+      expect(apiPostMock).toHaveBeenCalledTimes(2);
+      expect(ingest).not.toHaveBeenCalled();
+    } finally {
+      unbind();
+    }
+  });
+
+  it.each(["runtime", "abort"])(
+    "stops later chunks after %s retirement",
+    async (reason) => {
+      let current = true;
+      captureRuntimeGuardMock.mockReturnValue(() => current);
+      const controller = new AbortController();
+      apiPostMock.mockImplementationOnce(async () => {
+        if (reason === "runtime") current = false;
+        else controller.abort();
+        return [];
+      });
+      const ingest = vi.fn();
+      const unbind = bindPodcastRecordIngestion(() => ingest);
+      try {
+        await expect(
+          podcastApi.getEpisodesBatch(
+            Array.from({ length: 201 }, (_, index) => index + 1),
+            { signal: controller.signal },
+          ),
+        ).rejects.toMatchObject({
+          name: reason === "runtime" ? "AuthRuntimeChangedError" : "AbortError",
+        });
+        expect(apiPostMock).toHaveBeenCalledTimes(1);
+        expect(ingest).not.toHaveBeenCalled();
+      } finally {
+        unbind();
+      }
+    },
+  );
 
   it("requests web-aligned podcast discovery categories and filters", async () => {
     apiGetMock.mockResolvedValue([]);

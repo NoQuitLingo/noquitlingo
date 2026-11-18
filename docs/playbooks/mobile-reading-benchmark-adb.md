@@ -1,68 +1,78 @@
 # Mobile Reading Benchmark ADB Playbook
 
-本文记录移动端 Reading benchmark、Expo dev client、ADB/logcat 和 React Profiler 调试中踩过的坑。目标是让下一次采集数据时，指标稳定、入口稳定、问题口径清楚。通用的场景身份、缓存、ready 信号、采样和报告口径遵循 [Application Performance Benchmarking](application-performance-benchmarking.md)。
+This document records pitfalls encountered when debugging the Mobile Reading benchmark, Expo dev client, ADB/logcat, and React Profiler. The goal is stable metrics, a reliable entry point, and clear interpretation the next time data is collected. Follow [Application Performance Benchmarking](application-performance-benchmarking.md) for general scenario identity, cache, ready-signal, sampling, and reporting conventions.
 
-## 核心结论
+> **Entry point removed**: There is currently no `/reading-benchmark` route under `apps/mobile/app/`.
+> The former dashboard card and route wrapper have been removed from the source tree.
+> The fixture, harness, and renderer regression tests remain under `apps/mobile/src/features/reading/benchmark/`.
+> The deep links and fixed data below document a historical fixture, not an available product entry point or a general performance budget.
+> If a temporary entry point is needed, retain the existing auth guard and complete preflight with a development account; do not add an anonymous allowlist entry.
+> Remove the temporary entry point afterward, then run the full gate. Follow
+> [Mobile React Profiler](mobile-react-profiler.md) for collection and cleanup in new experiments.
 
-- `192.168.0.101:8081` 是 Expo dev client / Metro server 入口，不是普通 API backend 入口。
-- ADB 冷启动 dev client 时，要先打开 `exp+lumoralingo-mobile://expo-development-client/?url=...:8081`，再打开 app 内 deep link。
-- 离线 benchmark 页面不要依赖登录态、active account 或 backend origin，否则会进入登录/选 server 页面，污染测量。
-- React Profiler 的 `commitCount` 会随真实渲染更新增加；向下滚动虚拟列表时新增 commit 是正常现象。
-- initial render benchmark 必须和 scroll benchmark 分开；initial profile 应在稳定窗口后冻结，滚动不能继续改 initial 指标。
-- benchmark 的第一目标是结构化观测，不是单一性能分数。SubAgent 做渲染/列表/点击尝试时，应同时检查 initial、scroll-run、layout、hydration、tap、restore 事件。
-- 不再保留 `Full Rich` 口径：当前 Reading 主路径已经删除全量 rich/window 点击 gate，强行标注 full rich 会误导优化方向。
+## Key Conclusions
 
-## 正确启动方式
+- Metro normally uses `8081`, and the API backend normally uses `8000`. The `192.168.0.101` address below is only a historical example; replace it with the current Metro address reachable from the device.
+- When cold-starting the dev client through ADB, open `exp+lumoralingo-mobile://expo-development-client/?url=...:8081` before opening an in-app deep link.
+- Isolate offline-fixture timing from account setup and backend networking. Login and server selection belong in preflight, not inside the timed window, and are not reasons to bypass the auth guard. Real product cold-start scenarios must retain and report these costs as appropriate.
+- React Profiler's `commitCount` increases with actual render updates. New commits while scrolling a virtualized list are normal.
+- Separate initial-render and scroll benchmarks. Freeze the initial profile after a settling window; scrolling must not continue changing initial metrics.
+- The benchmark's primary goal is structured observation, not a single performance score. Rendering, list, and tap experiments should inspect initial, scroll-run, layout, hydration, tap, and restore events together.
+- Do not retain the `Full Rich` reporting category. The main Reading path no longer has the full-rich/window-based tap gate, so labeling results as full rich would misdirect optimization.
 
-先连接 dev client 到当前 Metro server，再打开 benchmark route：
+## Historical Entry-Point Startup Sequence
+
+Use the historical commands below only after preparing a temporary entry point and completing development-account preflight.
+Connect the dev client to the current Metro server before opening the benchmark route. Accept the initial profile only after confirming that the foreground screen is the fixture,
+not a login screen or unmatched route. Trigger scroll/jump timing after readiness:
 
 ```powershell
 adb logcat -c; if ($?) { adb shell am force-stop com.lumoralingo.practice }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F192.168.0.101%3A8081" com.lumoralingo.practice }; if ($?) { Start-Sleep -Seconds 10 }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "lumoralingo://reading-benchmark" com.lumoralingo.practice }; if ($?) { Start-Sleep -Seconds 8 }; if ($?) { adb logcat -d | findstr "\[ReadingBenchmark\]" }
 ```
 
-如果要验证滚动不会污染 initial profile：
+To verify that scrolling does not contaminate the initial profile:
 
 ```powershell
 adb shell input swipe 500 1700 500 500 700; Start-Sleep -Seconds 8; adb logcat -d | findstr "\[ReadingBenchmark\]"
 ```
 
-## Pitfall: 进入 Dev Launcher 选 Server 页面
+## Pitfall: Landing on the Dev Launcher Server Selector
 
-Symptom: ADB 打开后看到 Expo Dev Launcher 的 server selector，而不是 benchmark 页面。
+Symptom: Opening through ADB shows Expo Dev Launcher's server selector instead of the benchmark page.
 
-Root cause: 直接打开 `lumoralingo://reading-benchmark` 时，dev client 还没有加载 Metro bundle。
+Root cause: The dev client has not yet loaded the Metro bundle when `lumoralingo://reading-benchmark` is opened directly.
 
-Fix: 先打开 `exp+lumoralingo-mobile://expo-development-client/?url=http://192.168.0.101:8081`，等 bundle 加载，再打开 `lumoralingo://reading-benchmark`。
+Fix: First open `exp+lumoralingo-mobile://expo-development-client/?url=http://192.168.0.101:8081`, wait for the bundle to load, then open `lumoralingo://reading-benchmark`.
 
-Signal: logcat 中应看到 `Running "main"`，再看到 `[ReadingBenchmark] data`。
+Signal: Logcat should show `Running "main"`, followed by `[ReadingBenchmark] data`.
 
-## Pitfall: 把 8081 当成 API Backend
+## Pitfall: Treating 8081 as the API Backend
 
-Symptom: 讨论 server/backend 时混在一起，导致排查方向跑偏。
+Symptom: Mixing up the server and backend sends the investigation in the wrong direction.
 
-Root cause: Expo dev server 用 `8081`，API backend 通常是 `8000`。Mobile runtime 会从 `hostUri` 自动推导 API URL，例如从 `192.168.0.101:8081` 推导 `http://192.168.0.101:8000`。
+Root cause: The Expo dev server uses `8081`; the API backend normally uses `8000`. The Mobile runtime derives the API URL from `hostUri`, for example, deriving `http://192.168.0.101:8000` from `192.168.0.101:8081`.
 
-Fix: 调试 dev client 启动时看 `8081`；调试 API 请求时看 `getApiBaseUrl()`、active account backend origin、settings override。
+Fix: Inspect `8081` when debugging dev-client startup. Inspect `getApiBaseUrl()`, the active account's backend origin, and settings overrides when debugging API requests.
 
-Rule: 离线 benchmark 不应依赖 API backend；否则账号、token、backend override 都可能污染数据。
+Rule: Offline-fixture timing windows should not include API backend requests. Confirm the account, token, and backend override during preflight. Do not modify production auth/bootstrap behavior to obtain a smaller number.
 
-## Pitfall: Auth Guard 把 Benchmark 重定向到登录页
+## Pitfall: Mistaking an Auth Redirect for Benchmark Readiness
 
-Symptom: deep link 打开后没有 `[ReadingBenchmark]` log，UI 进入 `Welcome Back` 或账号/server 选择相关页面。
+Symptom: Opening the deep link produces no `[ReadingBenchmark]` logs, and the UI shows `Welcome Back` or an account/server selection screen.
 
-Root cause: `/reading-benchmark` 被当作需要登录的普通页面。
+Root cause: Login preflight for the temporary entry point is incomplete, or the route has not been restored at all. A successful deep link does not prove that the measured component mounted.
 
-Fix: 离线 benchmark route 应列为 unauthenticated public route。
+Fix: Retain the auth guard, use an authorized development account, and confirm the foreground route and fixture-ready signal. Do not reintroduce an old experiment's public-route exception into product code; anonymous access to protected pages should continue redirecting to login.
 
-Regression test: `getMobileAuthGuardRedirect({ hasUser: false, segments: ["reading-benchmark"] })` 应返回 `null`。
+Regression contract: Auth route tests must continue protecting anonymous redirects. After archiving/removing the temporary entry point, the route scanner should no longer find it.
 
-## Pitfall: `uiautomator dump` 读不到 RN Text
+## Pitfall: `uiautomator dump` Cannot Read RN Text
 
-Symptom: `uiautomator dump` 只看到容器节点，看不到 benchmark metric 文本。
+Symptom: `uiautomator dump` shows only container nodes, not benchmark metric text.
 
-Root cause: 当前 React Native 新架构/Fabric 视图不保证把所有 Text 暴露为可读 UI XML 节点。
+Root cause: The current React Native new architecture/Fabric views do not guarantee that all Text appears as readable UI XML nodes.
 
-Fix: 不依赖 UI XML 读指标。用 `console.info` 输出结构化 JSON，再从 `adb logcat` 抓 `ReactNativeJS`。
+Fix: Do not rely on UI XML to read metrics. Emit structured JSON with `console.info`, then capture `ReactNativeJS` through `adb logcat`.
 
 Expected log:
 
@@ -74,33 +84,33 @@ ReactNativeJS: '[ReadingBenchmark] event', '{...}'
 ReactNativeJS: '[ReadingBenchmark] scroll-run', '{...}'
 ```
 
-## Pitfall: Profiler 被统计 UI 自己污染
+## Pitfall: The Metrics UI Contaminates the Profiler
 
-Symptom: `profileStats` 刷新后又触发 Profiler commit，`commitCount` 自己增长。
+Symptom: Refreshing `profileStats` triggers another Profiler commit, causing `commitCount` to increase on its own.
 
-Root cause: Profiler 包住的子树和显示 metrics 的父组件在同一个 render 链路里，`setProfileStats` 会让页面重新 render。
+Root cause: The profiled subtree and the parent displaying metrics share a render chain. Calling `setProfileStats` rerenders the page.
 
-Fix: 把被测的 `NativeReadingRenderer` 包在 memoized profiled child 里，metrics UI 更新不能重新 render 被测子树。
+Fix: Wrap the measured `NativeReadingRenderer` in a memoized profiled child so metrics UI updates do not rerender the measured subtree.
 
-Regression test: 第一次 stats refresh 后，再推进一个 refresh tick，不应新增 profile log，mock renderer render count 应保持不变。
+Regression test: After the first stats refresh, advancing another refresh tick must not produce a new profile log, and the mock renderer's render count must remain unchanged.
 
-## Pitfall: 滚动后 `commitCount` 继续增加
+## Pitfall: `commitCount` Keeps Increasing After Scrolling
 
-Symptom: 初始 profile 已输出，但手动向下滚动后 `commitCount` 继续增加。
+Symptom: The initial profile has been emitted, but manually scrolling down continues to increase `commitCount`.
 
-Root cause: Reading 使用虚拟列表，滚动会真实渲染/回收后续 item。Profiler 继续采样是正常行为。
+Root cause: Reading uses a virtualized list. Scrolling really does render/recycle later items, so continued Profiler sampling is normal.
 
-Fix: initial benchmark 和 scroll benchmark 分开。initial profile 在最后一次 renderer commit 后等待稳定窗口并冻结。冻结后滚动不应继续改变 initial profile log。
+Fix: Separate initial and scroll benchmarks. After the final renderer commit, wait for a settling window and freeze the initial profile. Scrolling afterward must not change the initial profile log.
 
-Regression test: 模拟 renderer 子组件内部更新，等待 initial lock 后触发更新，不应新增 `[ReadingBenchmark] profile` log。
+Regression test: Simulate an internal renderer-child update after initial lock; it must not produce another `[ReadingBenchmark] profile` log.
 
-## Pitfall: 初始 HAR 数据不完整
+## Pitfall: Incomplete Initial HAR Data
 
-Symptom: HAR 里只有首屏或前几批 collocation，benchmark 看起来比真实阅读轻很多。
+Symptom: The HAR contains only the first screen or first few collocation batches, making the benchmark much lighter than real reading.
 
-Root cause: 网络日志只记录已触发请求，Reading collocation 可能按可见区/滚动逐步加载。
+Root cause: Network logs capture only requests that actually occurred. Reading collocations may load incrementally with visibility and scrolling.
 
-Fix: 固化 benchmark fixture 前，确认正文、lookup logs、collocation 全量覆盖。缺失的 collocation 要用本地后端补齐。
+Fix: Before freezing the benchmark fixture, confirm full coverage of the article body, lookup logs, and collocations. Fill missing collocations using the local backend.
 
 Expected coverage for this fixture:
 
@@ -113,17 +123,17 @@ collocationCount: 771
 emptyCollocationSentences: 5
 ```
 
-## Pitfall: `baseUrl=""` 或空资源 URI 噪音
+## Pitfall: Noise from `baseUrl=""` or Empty Resource URIs
 
-Symptom: logcat 出现 `source.uri should not be an empty string`。
+Symptom: Logcat reports `source.uri should not be an empty string`.
 
-Root cause: 离线 fixture 中图片或资源 URL 被置空，但 renderer 仍可能走到 image/source 路径。
+Root cause: Image or resource URLs in the offline fixture were emptied, but the renderer can still reach the image/source path.
 
-Fix: benchmark fixture 应避免让空资源参与真实图片渲染；如果只测文本渲染，图片 block 要规整为不会触发 native image 空 URI 的数据。
+Fix: Prevent empty resources from reaching actual image rendering. If measuring text-only rendering, normalize image blocks so they cannot produce empty native-image URIs.
 
 ## Data Contract
 
-`[ReadingBenchmark] data` 应描述 fixture 完整性，不描述性能：
+`[ReadingBenchmark] data` should describe fixture completeness, not performance:
 
 ```json
 {
@@ -141,7 +151,7 @@ Fix: benchmark fixture 应避免让空资源参与真实图片渲染；如果只
 }
 ```
 
-`[ReadingBenchmark] profile` 应描述 initial render 快照：
+`[ReadingBenchmark] profile` should describe the initial-render snapshot:
 
 ```json
 {
@@ -155,9 +165,9 @@ Fix: benchmark fixture 应避免让空资源参与真实图片渲染；如果只
 }
 ```
 
-自动消费时优先读 `[ReadingBenchmark] profile-locked`。`profile` 可能在 capture 期间多次刷新 UI，`profile-locked` 才是 initial settle window 结束时的稳定记录。
+Automated consumers should prefer `[ReadingBenchmark] profile-locked`. The UI may refresh `profile` multiple times during capture; `profile-locked` is the stable record at the end of the initial settling window.
 
-`[ReadingBenchmark] event` 是 renderer 结构化事件，可能带 `runId:null`（初始布局/未进入 scroll run）或某个 scroll run id：
+`[ReadingBenchmark] event` is a structured renderer event. It may have `runId:null` for initial layout or before a scroll run, or an actual scroll-run ID:
 
 ```json
 {
@@ -171,20 +181,20 @@ Fix: benchmark fixture 应避免让空资源参与真实图片渲染；如果只
 }
 ```
 
-常见 `event.type`：
+Common `event.type` values:
 
-- `scroll-activity`: 滚动开始/停止，scroll-run 自动以它切分。
-- `scroll`: 滚动过程采样，包含 offset、方向、内容高度、当前 active sentence。
-- `viewable-range`: FlatList 当前可见 item/sentence 范围。
-- `active-sentence`: 进度恢复/保存用的可见句子信号，区分 `measured` 和 `viewable-fallback`。
-- `cell-layout`: cell y/height 变化，scroll-run 会汇总 layout shift 次数和最大 delta。
-- `paragraph-mode`: paragraph 是否 lightweight；从 `lightweight:true` 变回 `false` 计为 hydrate。
-- `jump`: `Restore Probe` 或 lookup jump 的 requested/coarse/fine/adjusted/failed 阶段。
-- `tap`: token press-in、press-out commit/cancel、commit、duplicate-suppressed；用于判断滚动后不可点或误触。
+- `scroll-activity`: Scroll start/stop; scroll runs are segmented automatically from these events.
+- `scroll`: Samples during scrolling, including offset, direction, content height, and the current active sentence.
+- `viewable-range`: The current visible item/sentence range in FlatList.
+- `active-sentence`: A visible-sentence signal for saving/restoring progress, distinguishing `measured` from `viewable-fallback`.
+- `cell-layout`: Changes to cell y/height; scroll runs summarize layout-shift count and maximum delta.
+- `paragraph-mode`: Whether a paragraph is lightweight; a transition from `lightweight:true` to `false` counts as hydration.
+- `jump`: The requested/coarse/fine/adjusted/failed phases of a `Restore Probe` or lookup jump.
+- `tap`: Token press-in, press-out commit/cancel, commit, and duplicate-suppressed events, used to diagnose missed taps or accidental activation after scrolling.
 
-为避免 logcat 本身污染滚动性能，`cell-layout` 只在 y/height delta 超过阈值时输出原始事件；`paragraph-mode` 只输出 lightweight 进入或 hydrate 回补。scroll-run 汇总仍会统计这些事件。
+To keep logcat itself from distorting scroll performance, `cell-layout` emits raw events only when the y/height delta exceeds a threshold; `paragraph-mode` emits only transitions into lightweight mode or hydration back to full rendering. Scroll-run summaries still count these events.
 
-`[ReadingBenchmark] scroll-run` 是一次真实滚动的聚合摘要。必须等 initial 显示 `locked` 后再滚动，否则不会创建 run。滚动停止后会等待一个 settle window，把停滚后的 lightweight hydrate、layout 变化和 Profiler commit 也纳入同一个 run：
+`[ReadingBenchmark] scroll-run` is an aggregate summary of one real scroll. Wait until initial status shows `locked` before scrolling, or no run will be created. After scrolling stops, a settling window includes subsequent lightweight hydration, layout changes, and Profiler commits in the same run:
 
 ```json
 {
@@ -210,40 +220,40 @@ Fix: benchmark fixture 应避免让空资源参与真实图片渲染；如果只
 }
 ```
 
-`Restore Probe` 会输出：
+`Restore Probe` emits:
 
 ```text
 ReactNativeJS: '[ReadingBenchmark] restore-probe', '{...}'
 ReactNativeJS: '[ReadingBenchmark] restore-result', '{...}'
 ```
 
-用它观察恢复目标句子、最终 visible sentence 和 `sentenceDelta`，不要只看页面是否“大概跳过去”。
+Use these to inspect the requested restore sentence, final visible sentence, and `sentenceDelta`; do not judge success only by whether the page appears to have jumped roughly to the right place.
 
 ## Verification Checklist
 
-- ADB 先打开 Expo dev client URL，再打开 `lumoralingo://reading-benchmark`。
-- logcat 里有 `[ReadingBenchmark] data`。
-- logcat 里有 `[ReadingBenchmark] profile`。
-- 等 initial lock 后执行 swipe，不新增 initial profile log。
-- 等 initial lock 后执行 swipe，应新增 `[ReadingBenchmark] scroll-run`，且 `profileStats` 只描述这次滚动期间的 commit。
-- 快速上下滚动时检查 `[ReadingBenchmark] event` 中的 `cell-layout`、`paragraph-mode` 和 `active-sentence`，确认 layout shift、hydrate、visible sentence 信号完整。
-- 滚动后手动点击单词/短语，应看到 `tap` event 的 `press-in`、`press-out-commit`、`commit`；误触或拖动应体现为 `press-out-cancel` 和 `cancelReason`。
-- 点击 `Restore Probe` 后，应看到 `restore-probe`、`jump` event 和 `restore-result`。
-- `/reading-benchmark` 在未登录状态下不会跳登录页。
-- `/reading-benchmark` 冷启动应绕开 auth 初始化网络请求；不要把 `/api/auth/me` 延迟混进 benchmark。
-- fixture 数据覆盖全篇正文、lookup logs 和 collocation。
-- 跑 `pnpm --filter @lumoralingo/mobile typecheck`。
-- 跑 `pnpm --filter @lumoralingo/mobile run lint:styles`。
-- 跑 `pnpm --filter @lumoralingo/mobile run lint:routes`。
+- Open the Expo dev-client URL through ADB before opening `lumoralingo://reading-benchmark`.
+- Confirm `[ReadingBenchmark] data` in logcat.
+- Confirm `[ReadingBenchmark] profile` in logcat.
+- Swipe after initial lock; no new initial-profile log should appear.
+- Swipe after initial lock; a new `[ReadingBenchmark] scroll-run` should appear, with `profileStats` describing only commits during that scroll.
+- During rapid up/down scrolling, inspect `cell-layout`, `paragraph-mode`, and `active-sentence` in `[ReadingBenchmark] event` for complete layout-shift, hydration, and visible-sentence signals.
+- Manually tap a word/phrase after scrolling. Expect `press-in`, `press-out-commit`, and `commit` tap events; accidental taps or drags should produce `press-out-cancel` and `cancelReason`.
+- Tap `Restore Probe` and expect `restore-probe`, `jump` events, and `restore-result`.
+- Keep the auth guard on the temporary entry point; complete login and account/backend confirmation before offline-fixture timing.
+- Time the offline fixture's initial mount and post-ready interactions separately. Do not present these results as a real product cold start including auth/bootstrap.
+- Ensure fixture data covers the complete article body, lookup logs, and collocations.
+- Run `pnpm --filter @lumoralingo/mobile typecheck`.
+- Run `pnpm --filter @lumoralingo/mobile run lint:styles`.
+- Run `pnpm --filter @lumoralingo/mobile run lint:routes`.
 
 ## Reading Problem Observation Matrix
 
-SubAgent 做不同实现尝试时，不要只奖励“看起来滚得快”。至少检查这些观测面：
+When comparing implementations, do not reward only apparently fast scrolling. Inspect at least these dimensions:
 
-- 卡顿/加载慢：看 `scroll-run.profileStats.maxActualMs`、`averageActualMs`、`commitCount`、滚动方向和 `deltaY`。
-- 白屏/加载边界：看 `paragraph-mode.lightweight` 是否出现，以及 `hydratedRows` 是否在停滚后回补。
-- 进度恢复：看 `restore-result.sentenceDelta`、`jump` 阶段和 `active-sentence.source`。
-- 段落闪动：看 `layoutShiftCount`、`maxAbsDeltaY`、`maxAbsDeltaHeight`，并结合 `cell-layout` 事件定位 item。
-- 滚动后不能点击：滚动结束后手动点 token，应有完整 `tap` 事件链且最终 `commit`。
-- 滚动后误触：拖动/惯性附近的 tap 应记录 `isDragging`、`isMomentum`、`sinceScrollEndMs`、`cancelReason`。
-- collocation/lookup 可用性：tap 事件里的 `lookupText` 应能从 word fallback 升级到 collocation phrase；不要只看 decoration 是否已显示。
+- Stutters/slow loading: inspect `scroll-run.profileStats.maxActualMs`, `averageActualMs`, `commitCount`, scroll direction, and `deltaY`.
+- Blank areas/loading boundaries: inspect whether `paragraph-mode.lightweight` appears and whether `hydratedRows` catches up after scrolling stops.
+- Progress restoration: inspect `restore-result.sentenceDelta`, `jump` phases, and `active-sentence.source`.
+- Paragraph flicker: inspect `layoutShiftCount`, `maxAbsDeltaY`, and `maxAbsDeltaHeight`, using `cell-layout` events to locate the item.
+- Missed taps after scrolling: manually tap a token after scrolling stops; expect a complete `tap` chain ending in `commit`.
+- Accidental activation after scrolling: taps near dragging/momentum should record `isDragging`, `isMomentum`, `sinceScrollEndMs`, and `cancelReason`.
+- Collocation/lookup availability: `lookupText` in tap events should upgrade from word fallback to the collocation phrase. Visible decoration alone is not proof.

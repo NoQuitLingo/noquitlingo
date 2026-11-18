@@ -3,6 +3,7 @@ import { Alert, Button, Text } from "@expo/ui/swift-ui";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
+import { NativeDialogWithDetails } from "./NativeDialogWithDetails.ios";
 
 export function NativeDialogRenderer({
   request,
@@ -11,6 +12,16 @@ export function NativeDialogRenderer({
 }: NativeDialogRendererProps) {
   const { t } = useI18n();
   if (!visible) return null;
+  if (request.kind === "confirm" && request.iosDetails) {
+    return (
+      <NativeDialogWithDetails
+        key={request.id}
+        request={request}
+        visible={visible}
+        onResolve={onResolve}
+      />
+    );
+  }
 
   return (
     <Host matchContents>

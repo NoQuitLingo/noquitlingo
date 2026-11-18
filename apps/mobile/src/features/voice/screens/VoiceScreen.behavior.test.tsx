@@ -1,9 +1,20 @@
 import React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createCacheScope,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../../test/localDataFixture";
+let cache: ClientReadCache;
+let business: MobileLocalFixture;
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import {
   act,
+  cleanupAsync,
   fireEvent,
   screen,
   waitFor,
@@ -35,18 +46,37 @@ vi.mock("expo-router", () => ({
   useFocusEffect: (callback: () => void | (() => void)) => callback(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
-  apiGet: vi.fn(async () => ({
-    items: [
-      {
-        id: "reading-1",
-        source_type: "epub",
-        title: "The Test Book",
-        subtitle: "Chapter 2",
-        source_id: "epub:test-book",
-      },
-    ],
-  })),
+vi.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => cache,
+}));
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  authFetch: vi.fn(async (path: string) =>
+    Response.json(
+      path.includes("continue")
+        ? {
+            items: [
+              {
+                id: "reading-1",
+                source_type: "epub",
+                content_id: "test-book",
+                title: "The Test Book",
+                subtitle: "Chapter 2",
+                source_id: "epub:test-book",
+                mode: "reading",
+                path: "/reading?source_id=epub%3Atest-book",
+              },
+            ],
+          }
+        : {
+            collections: Object.fromEntries(
+              ["reading", "podcast", "audiobook", "visual-reading"].map(
+                (key) => [key, { count: 0, previews: [] }],
+              ),
+            ),
+          },
+    ),
+  ),
 }));
 
 vi.mock("../../../utils/analyticsTracker", () => ({
@@ -77,19 +107,21 @@ vi.mock("../components/MobileRealtimeConversationPanel", async () => {
 const activityProbe = createCurrentActivityTestProbe();
 
 function renderVoiceScreen() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return renderWithProviders(
-    <QueryClientProvider client={queryClient}>
-      <VoiceScreen />
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<VoiceScreen />, { wrapper: business.wrapper });
 }
 
 describe("VoiceScreen Conversation V1 migration", () => {
-  beforeEach(() => {
+  afterEach(async () => {
+    await cleanupAsync();
+    business.dispose();
+    cache.dispose();
+  });
+  beforeEach(async () => {
     vi.clearAllMocks();
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(createCacheScope("https://voice.test", "voice-account"));
+    business = await createMobileLocalFixture(cache);
+    business.runtime.setAvailable(true);
     activityProbe.clear();
     harness.panelProps = null;
   });

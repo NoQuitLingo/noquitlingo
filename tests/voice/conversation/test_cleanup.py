@@ -101,6 +101,48 @@ class Resolver:
 
 
 @pytest.mark.asyncio
+async def test_client_close_finishes_settlement_after_provider_events_end():
+    class DrainingProvider(StubbornProvider):
+        def __init__(self):
+            super().__init__()
+            self.events_ended = asyncio.Event()
+            self.settled = False
+
+        async def events(self):
+            while True:
+                event = await self.events_queue.get()
+                if event is None:
+                    self.events_ended.set()
+                    return
+                yield event
+
+        async def close(self):
+            self.close_calls += 1
+            await self.events_queue.put(None)
+            await self.release.wait()
+            self.settled = True
+
+    connection = Connection()
+    provider = DrainingProvider()
+    module = RealtimeConversationModule(
+        adapters={"gemini": Adapter(provider)}, profile_resolver=Resolver()
+    )
+    await connection.control({"type": "session.start", "protocol_version": 1})
+    task = asyncio.create_task(module.run(connection, user_id="user"))
+    await connection.wait_for("session.ready")
+    await connection.control({"type": "session.close"})
+    await asyncio.wait_for(provider.events_ended.wait(), timeout=1)
+    done, _ = await asyncio.wait({task}, timeout=0.02)
+    provider.release.set()
+    await asyncio.wait_for(task, timeout=1)
+
+    assert not done, "Provider stream termination cancelled the close settlement"
+    assert provider.settled
+    assert connection.closed
+    assert [event["type"] for event in connection.json].count("session.closed") == 1
+
+
+@pytest.mark.asyncio
 async def test_interrupt_reset_timeout_does_not_wait_forever_for_stubborn_provider():
     connection = Connection()
     provider = StubbornProvider()

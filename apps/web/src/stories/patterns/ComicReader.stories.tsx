@@ -1,6 +1,10 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import {
+  getVisualReaderNotice,
+  type VisualReaderNotice,
+} from "@lumoralingo/shared";
 
 import {
   ComicReaderShell,
@@ -8,6 +12,7 @@ import {
   type FitMode,
 } from "../../views/comic/ComicReaderView";
 import type { ComicReaderMode } from "../../views/comic/comicReaderState";
+import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 
 const meta = {
   title: "Patterns/Web/Comic Reader",
@@ -75,17 +80,20 @@ interface ControlledComicShellProps {
   mode?: ComicReaderMode;
   fit?: FitMode;
   imageError?: boolean;
+  notice?: VisualReaderNotice | null;
 }
 
 function ControlledComicShell({
   mode = "paged",
   fit = "page",
   imageError = false,
+  notice = null,
 }: ControlledComicShellProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [readerMode, setReaderMode] = useState<ComicReaderMode>(mode);
   const [fitMode, setFitMode] = useState<FitMode>(fit);
   const [hasImageError, setHasImageError] = useState(imageError);
+  const [readerNotice, setReaderNotice] = useState(notice);
   const loadedPageIndexes = new Set(pages.map((_, index) => index));
 
   return (
@@ -98,6 +106,8 @@ function ControlledComicShell({
       fitMode={fitMode}
       loading={false}
       error={null}
+      readerNotice={readerNotice}
+      onRetryLoad={() => setReaderNotice(null)}
       imageError={hasImageError}
       scrollLoadedPageIndexes={loadedPageIndexes}
       getPageImageUrl={(page) => page.imageUrl || ""}
@@ -125,6 +135,53 @@ export const PagedReaderFitPage: Story = {
 
 export const ImageError: Story = {
   render: () => <ControlledComicShell mode="paged" fit="page" imageError />,
+};
+
+export const ResumePending: Story = {
+  render: () => (
+    <ControlledComicShell
+      notice={getVisualReaderNotice({
+        sourceType: "comic",
+        resumeReady: false,
+      })}
+    />
+  ),
+};
+
+export const RefreshFailed: Story = {
+  render: () => (
+    <ControlledComicShell
+      notice={getVisualReaderNotice({
+        sourceType: "comic",
+        resumeReady: true,
+        refreshFailed: true,
+      })}
+    />
+  ),
+};
+
+export const LocalSaveFailed: Story = {
+  render: () => (
+    <ControlledComicShell
+      notice={getVisualReaderNotice({
+        sourceType: "comic",
+        resumeReady: true,
+        localSaveFailed: true,
+      })}
+    />
+  ),
+};
+
+export const DifferentDevicePositions: Story = {
+  render: () => (
+    <>
+      <ControlledComicShell />
+      <PageProgressChoice
+        conflict={{ localPage: 1, remotePage: 2 }}
+        onChoose={async () => undefined}
+      />
+    </>
+  ),
 };
 
 export const ScrollReader: Story = {

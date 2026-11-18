@@ -1,10 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, Index, Integer, Text, TIMESTAMP, UniqueConstraint
+from sqlalchemy import CheckConstraint, Index, Integer, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.core.db import Base
+from app.db.types import AppDateTime
 
 
 class UserMasteredLexicalItem(Base):
@@ -30,12 +31,12 @@ class UserMasteredLexicalItem(Base):
     item_type: Mapped[str] = mapped_column(Text, nullable=False)
     canonical_text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True),
+        AppDateTime,
         nullable=False,
         server_default=func.now(),
     )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True),
+        AppDateTime,
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),

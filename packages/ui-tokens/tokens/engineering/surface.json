@@ -26,7 +26,10 @@
           "border": { "$value": "{color.border.default}", "$type": "color" }
         },
         "elevatedCard": {
-          "background": { "$value": "{color.surface.raised}", "$type": "color" },
+          "background": {
+            "$value": "{color.surface.raised}",
+            "$type": "color"
+          },
           "border": { "$value": "{color.border.default}", "$type": "color" }
         },
         "glassCard": {
@@ -48,8 +51,14 @@
           "border": { "$value": "{color.border.subtle}", "$type": "color" }
         },
         "podcastCurrentEpisodeCard": {
-          "background": { "$value": "{component.podcast.currentEpisode.bg}", "$type": "color" },
-          "border": { "$value": "{component.podcast.currentEpisode.border}", "$type": "color" }
+          "background": {
+            "$value": "{component.podcast.currentEpisode.bg}",
+            "$type": "color"
+          },
+          "border": {
+            "$value": "{component.podcast.currentEpisode.border}",
+            "$type": "color"
+          }
         },
         "softGlassCard": {
           "background": {
@@ -60,11 +69,20 @@
           "border": { "$value": "{color.border.subtle}", "$type": "color" }
         },
         "input": {
-          "background": { "$value": "{color.surface.card}", "$type": "color" },
-          "border": { "$value": "{color.border.default}", "$type": "color" }
+          "background": {
+            "$value": "{component.input.default.bg}",
+            "$type": "color"
+          },
+          "border": {
+            "$value": "{component.input.default.border}",
+            "$type": "color"
+          }
         },
         "headerBorder": {
-          "borderBottom": { "$value": "{color.border.default}", "$type": "color" }
+          "borderBottom": {
+            "$value": "{color.border.default}",
+            "$type": "color"
+          }
         }
       }
     }

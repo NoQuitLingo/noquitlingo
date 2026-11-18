@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   InteractionManager,
   Pressable,
@@ -7,18 +8,33 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import {
+  createReadingLexicalGesture,
   isReadingLookupEligible,
+  ReadingWordWiseContext,
   normalizeReadingLookupText,
   resolveReadingLookupText,
   type Collocation,
   type ContentInlineSpan,
+  type ReadingWordWiseController,
+  type ReadingReviewTarget,
+  type SourceTextAlign,
 } from "@lumoralingo/shared";
 import type { ThemeId } from "@lumoralingo/shared/theme";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedValues } from "../../../theme/mobileTheme";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
+import {
+  createNativeWordWiseGeometry,
+  NativeWordWiseTips,
+} from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import {
+  getNativeSourceRowStyle,
+  getNativeSourceTextStyle,
+} from "./sourceTextLayout";
+import { ReadingLexicalGestureContext } from "./ReadingLexicalGestureContext";
 import {
   applyInlineSemanticsToNativeTokens,
   buildNativeInlineTextRuns,
@@ -37,10 +53,29 @@ type NativeReadingTapBenchmarkEvent = Extract<
 
 export type NativeInteractiveLookupScope = "all" | "highlighted";
 
+export interface NativeReviewTargetGeometry {
+  sentenceIndex: number;
+  target: ReadingReviewTarget;
+  container: () => View | null;
+  onMeasured: (
+    rects: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }> | null,
+  ) => void;
+  measure?: () => void;
+}
+
 interface NativeSentenceProps {
+  reviewGeometry?: NativeReviewTargetGeometry;
   text: string;
   sentenceIndex: number;
   compactSpacing?: boolean;
+  paragraphContinues?: boolean;
+  firstLineIndentEm?: number;
+  textAlign?: SourceTextAlign;
   rich?: boolean;
   renderMode?: NativeSentenceRenderMode;
   allowLookupInVisualRich?: boolean;
@@ -81,6 +116,12 @@ interface NativeSentenceProps {
     keyWord?: string,
   ) => void;
   onSentencePress?: (sentence: string, sentenceIndex: number) => void;
+  reviewSelected?: boolean;
+  onReviewSelect?: (
+    sentence: string,
+    sentenceIndex: number,
+    reveal?: boolean,
+  ) => void;
 }
 
 export type NativeSentenceRenderMode = "plain" | "visualRich" | "interactive";
@@ -166,6 +207,7 @@ const cjkNoBreakUnitStyle = {
 };
 
 const sentenceContainerStyle = { marginBottom: 18 };
+const continuingParagraphSentenceContainerStyle = { marginBottom: 0 };
 const hardBreakStyle = { height: 0, width: "100%" as const };
 // This subtree only uses explicit React Native styles. NativeWind otherwise
 // inserts a CssInterop component around every token-level Text/View, doubling
@@ -252,6 +294,7 @@ type PendingTokenPress = {
   startedAt: number;
   pageX: number | null;
   pageY: number | null;
+  maxMovePx: number;
 };
 
 type CanceledTokenPress = {
@@ -260,11 +303,25 @@ type CanceledTokenPress = {
 };
 
 type PendingFallbackCommit = {
+  commit: () => void;
   spanKey: string;
   timerId: ReturnType<typeof setTimeout>;
   durationMs: number;
   movePx: number;
 };
+
+const getTokenPressMovePx = (
+  pending: PendingTokenPress,
+  event: GestureResponderEvent,
+): number =>
+  Math.hypot(
+    typeof event.nativeEvent.pageX === "number" && pending.pageX !== null
+      ? event.nativeEvent.pageX - pending.pageX
+      : 0,
+    typeof event.nativeEvent.pageY === "number" && pending.pageY !== null
+      ? event.nativeEvent.pageY - pending.pageY
+      : 0,
+  );
 
 const getDragState = (
   state: ReadingTouchState | null,
@@ -389,8 +446,14 @@ const scheduleMarkerHighlightBroadcast = (
   setTimeout(run, 0);
 };
 
-export const broadcastReadingMarkerHighlightRemoval = (lookupText: string) => {
+export const broadcastReadingMarkerHighlightRemoval = (
+  lookupText: string,
+  wordWise?: ReadingWordWiseController,
+) => {
   if (!lookupText) return;
+  // Clear the captured chapter owner synchronously; a deferred global token
+  // broadcast must not clear a newer chapter/account's manually revealed hints.
+  wordWise?.dismiss(lookupText);
   scheduleMarkerHighlightBroadcast({ kind: "remove", lookupText });
 };
 
@@ -552,6 +615,9 @@ export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
   compactSpacing = false,
+  paragraphContinues = false,
+  firstLineIndentEm,
+  textAlign,
   showHighlights = true,
   interactiveLookupScope = "all",
   emphasizedStudyWordSet,
@@ -571,8 +637,36 @@ export const NativeSentence = React.memo(function NativeSentence({
   onSentenceLayout,
   onWordPress,
   onSentencePress,
+  reviewSelected = false,
+  onReviewSelect,
+  reviewGeometry,
 }: NativeSentenceProps) {
-  const { themeId } = useMobileTheme();
+  const { themeId, colors } = useMobileTheme();
+  const { t } = useI18n();
+  const selectionGesture = React.useRef({
+    x: 0,
+    y: 0,
+    canceled: false,
+    started: 0,
+  });
+  const wordWise = React.useContext(ReadingWordWiseContext);
+  const readingGestures = React.useContext(ReadingLexicalGestureContext);
+  const markKnown = readingGestures?.markKnown;
+  const gesturesEnabled = Boolean(readingGestures);
+  const lexicalGesture = React.useMemo(
+    () => createReadingLexicalGesture(),
+    // A sentence's pending gesture must not survive recycling or mode changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [text, sentenceIndex, gesturesEnabled],
+  );
+  React.useEffect(() => () => lexicalGesture.cancel(), [lexicalGesture]);
+  const pressSequenceRef = React.useRef(0);
+  const longPressedTokenRef = React.useRef<string | null>(null);
+  const wordWiseGeometry = React.useMemo(createNativeWordWiseGeometry, [
+    text,
+    sentenceIndex,
+  ]);
+  const [wordWiseGap, setWordWiseGap] = React.useState(0);
   const themeValues = nativeSentenceThemeValuesByTheme[themeId];
   const [localStudyWordSet, setLocalStudyWordSet] = React.useState<Set<string>>(
     () => new Set(),
@@ -588,6 +682,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   const lastTokenCommitRef = React.useRef<{
     spanKey: string;
     committedAt: number;
+    pressSequence: number;
   } | null>(null);
   const reviewTokenTreeStateRef = React.useRef({
     text,
@@ -705,23 +800,34 @@ export const NativeSentence = React.memo(function NativeSentence({
     text,
   ]);
 
+  // The measured source span may include inert punctuation. Lookup/help must
+  // still carry the admitted target's logical query, not a new surface key.
+  const activeReviewText = reviewGeometry?.target.range
+    ? normalizeReadingLookupText(reviewGeometry.target.text)
+    : null;
+  const activeReviewWord =
+    reviewGeometry?.target.kind === "word" ? activeReviewText : null;
+  const activeReviewPhrase =
+    reviewGeometry?.target.kind === "phrase" ? activeReviewText : null;
   const effectiveStudyWordSet = React.useMemo(() => {
-    if (localStudyWordSet.size === 0) {
+    if (localStudyWordSet.size === 0 && !activeReviewWord) {
       return studyWordSet;
     }
     const next = new Set(studyWordSet || []);
     localStudyWordSet.forEach((word) => next.add(word));
+    if (activeReviewWord) next.add(activeReviewWord);
     return next;
-  }, [localStudyWordSet, studyWordSet]);
+  }, [localStudyWordSet, studyWordSet, activeReviewWord]);
 
   const effectiveStudyPhraseSet = React.useMemo(() => {
-    if (localStudyPhraseSet.size === 0) {
+    if (localStudyPhraseSet.size === 0 && !activeReviewPhrase) {
       return studyPhraseSet;
     }
     const next = new Set(studyPhraseSet || []);
     localStudyPhraseSet.forEach((phrase) => next.add(phrase));
+    if (activeReviewPhrase) next.add(activeReviewPhrase);
     return next;
-  }, [localStudyPhraseSet, studyPhraseSet]);
+  }, [localStudyPhraseSet, studyPhraseSet, activeReviewPhrase]);
 
   const emitTapBenchmarkEvent = React.useCallback(
     (
@@ -769,7 +875,10 @@ export const NativeSentence = React.memo(function NativeSentence({
   );
 
   const handleLookupPress = React.useCallback(
-    (span: NativeSentenceTokenSpan) => {
+    (
+      span: NativeSentenceTokenSpan,
+      activation: "tap" | "long-press" = "tap",
+    ) => {
       const fallbackLookupText = resolveReadingLookupText(
         span.text,
         span.lookupText,
@@ -793,48 +902,101 @@ export const NativeSentence = React.memo(function NativeSentence({
         lookupText = normalizeReadingLookupText(resolvedLookupText);
       }
 
-      addLocalMarkerHighlight(lookupText);
-      scheduleMarkerHighlightBroadcast({
-        kind: "add",
-        lookupText,
-        sourceSentenceIndex: sentenceIndex,
-      });
-      const handlerStartedAt = getNow();
-      const touchState = getScrollTouchState?.() || null;
-      onBenchmarkEvent?.({
-        type: "lookup-handler-start",
-        sentenceIndex,
-        lookupText,
-        handlerDurationMs: null,
-        isScrollActive: touchState?.isScrollActive ?? null,
-        isDragging: touchState?.isDragging ?? null,
-        isMomentum: touchState?.isMomentum ?? null,
-        sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
-        sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
-        sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
-        eventTimeMs: handlerStartedAt,
-      });
-      onWordPress?.(lookupText, text, sentenceIndex, span.keyWord);
-      const handlerEndedAt = getNow();
-      onBenchmarkEvent?.({
-        type: "lookup-handler-end",
-        sentenceIndex,
-        lookupText,
-        handlerDurationMs: handlerEndedAt - handlerStartedAt,
-        isScrollActive: touchState?.isScrollActive ?? null,
-        isDragging: touchState?.isDragging ?? null,
-        isMomentum: touchState?.isMomentum ?? null,
-        sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
-        sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
-        sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
-        eventTimeMs: handlerEndedAt,
+      // Highlight/mastery keys remain normalized. Dictionary lookup gets the
+      // actual occurrence's surface (including case/apostrophes), not that key.
+      const queryPattern = new RegExp(
+        lookupText
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/'/g, "['’]")
+          .replace(/ /g, "\\s+"),
+        "giu",
+      );
+      const surface = Array.from(text.matchAll(queryPattern)).find(
+        (match) =>
+          typeof span.charStart === "number" &&
+          typeof span.charEnd === "number" &&
+          match.index <= span.charStart &&
+          match.index + match[0].length >= span.charEnd &&
+          normalizeReadingLookupText(match[0]) === lookupText,
+      )?.[0];
+      const dictionaryQuery =
+        surface?.trim().replace(/\s+/g, " ") || lookupText;
+
+      const activationTime = getNow();
+      const isStillTap = () =>
+        !hasScrollGestureSignalSince(
+          getScrollTouchState?.() || null,
+          activationTime,
+          getNow(),
+        );
+      const single = () => {
+        if (!isStillTap()) return;
+        addLocalMarkerHighlight(lookupText);
+        scheduleMarkerHighlightBroadcast({
+          kind: "add",
+          lookupText,
+          sourceSentenceIndex: sentenceIndex,
+        });
+        const handlerStartedAt = getNow();
+        const touchState = getScrollTouchState?.() || null;
+        onBenchmarkEvent?.({
+          type: "lookup-handler-start",
+          sentenceIndex,
+          lookupText,
+          handlerDurationMs: null,
+          isScrollActive: touchState?.isScrollActive ?? null,
+          isDragging: touchState?.isDragging ?? null,
+          isMomentum: touchState?.isMomentum ?? null,
+          sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
+          sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+          sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
+          eventTimeMs: handlerStartedAt,
+        });
+        const handler =
+          activation === "long-press" ? readingGestures?.lookup : onWordPress;
+        handler?.(dictionaryQuery, text, sentenceIndex, span.keyWord);
+        const handlerEndedAt = getNow();
+        onBenchmarkEvent?.({
+          type: "lookup-handler-end",
+          sentenceIndex,
+          lookupText,
+          handlerDurationMs: handlerEndedAt - handlerStartedAt,
+          isScrollActive: touchState?.isScrollActive ?? null,
+          isDragging: touchState?.isDragging ?? null,
+          isMomentum: touchState?.isMomentum ?? null,
+          sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
+          sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+          sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
+          eventTimeMs: handlerEndedAt,
+        });
+      };
+      if (activation === "long-press" || !markKnown) {
+        single();
+        return;
+      }
+      // Detected-only collocations are lookup targets, not saved highlights.
+      const highlighted =
+        span.variant === "vocab" ||
+        span.variant === "study-word" ||
+        span.variant === "study-phrase" ||
+        span.variant === "wordbook-phrase";
+      lexicalGesture.activate({
+        key: `${sentenceIndex}:${span.lookupGroupStart ?? span.charStart}:${lookupText}`,
+        highlighted,
+        single,
+        markKnown: () => {
+          if (isStillTap()) markKnown(lookupText);
+        },
       });
     },
     [
       addLocalMarkerHighlight,
+      lexicalGesture,
+      markKnown,
       getScrollTouchState,
       onBenchmarkEvent,
       onWordPress,
+      readingGestures,
       resolveLookupText,
       sentenceIndex,
       text,
@@ -847,6 +1009,8 @@ export const NativeSentence = React.memo(function NativeSentence({
       const lastCommit = lastTokenCommitRef.current;
       if (
         lastCommit?.spanKey === span.key &&
+        (!gesturesEnabled ||
+          lastCommit.pressSequence === pressSequenceRef.current) &&
         now - lastCommit.committedAt < TOKEN_DUPLICATE_COMMIT_WINDOW_MS
       ) {
         emitTapBenchmarkEvent("duplicate-suppressed", span);
@@ -856,6 +1020,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       lastTokenCommitRef.current = {
         spanKey: span.key,
         committedAt: now,
+        pressSequence: pressSequenceRef.current,
       };
       canceledTokenPressRef.current = null;
       pendingTokenPressRef.current = null;
@@ -863,7 +1028,12 @@ export const NativeSentence = React.memo(function NativeSentence({
       emitTapBenchmarkEvent("commit", span);
       handleLookupPress(span);
     },
-    [cancelPendingFallbackCommit, emitTapBenchmarkEvent, handleLookupPress],
+    [
+      cancelPendingFallbackCommit,
+      emitTapBenchmarkEvent,
+      gesturesEnabled,
+      handleLookupPress,
+    ],
   );
 
   const shouldSuppressCanceledTokenPress = React.useCallback(
@@ -886,10 +1056,51 @@ export const NativeSentence = React.memo(function NativeSentence({
     [],
   );
 
+  const handleTokenLongPress = React.useCallback(
+    (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
+      event.stopPropagation?.();
+      const pending = pendingTokenPressRef.current;
+      const now = getNow();
+      const state = getScrollTouchState?.() || null;
+      if (
+        !readingGestures?.lookup ||
+        pending?.spanKey !== span.key ||
+        Math.max(pending.maxMovePx, getTokenPressMovePx(pending, event)) >=
+          TOKEN_FALLBACK_CANCEL_MOVE_PX ||
+        getDragState(state) === "active" ||
+        hasScrollGestureSignalSince(state, pending.startedAt, now)
+      )
+        return;
+      lexicalGesture.cancel();
+      cancelPendingFallbackCommit();
+      pendingTokenPressRef.current = null;
+      // Keep consumption until the next physical press, not a short timestamp
+      // window: users may keep holding well after long-press lookup opens.
+      longPressedTokenRef.current = span.key;
+      handleLookupPress(span, "long-press");
+    },
+    [
+      cancelPendingFallbackCommit,
+      getScrollTouchState,
+      handleLookupPress,
+      lexicalGesture,
+      readingGestures,
+    ],
+  );
+
   const handleTokenPressIn = React.useCallback(
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
       event.stopPropagation?.();
+      longPressedTokenRef.current = null;
       onLookupTouchStart?.();
+      // A second physical tap may start before the scroll-safe fallback fires.
+      // Settle that first completed tap before assigning the next press identity.
+      if (gesturesEnabled && pendingFallbackCommitRef.current) {
+        const previous = pendingFallbackCommitRef.current;
+        clearTimeout(previous.timerId);
+        previous.commit();
+      }
+      pressSequenceRef.current += 1;
       canceledTokenPressRef.current = null;
       cancelPendingFallbackCommit();
       pendingTokenPressRef.current = {
@@ -913,11 +1124,43 @@ export const NativeSentence = React.memo(function NativeSentence({
           typeof event.nativeEvent.pageY === "number"
             ? event.nativeEvent.pageY
             : null,
+        maxMovePx: 0,
       };
       emitTapBenchmarkEvent("press-in", span);
     },
-    [cancelPendingFallbackCommit, emitTapBenchmarkEvent, onLookupTouchStart],
+    [
+      cancelPendingFallbackCommit,
+      emitTapBenchmarkEvent,
+      gesturesEnabled,
+      onLookupTouchStart,
+    ],
   );
+
+  // Raw touch events still track movement when scrolling takes over, so a drag
+  // returning to its starting point cannot accidentally open a lookup.
+  const handleTokenTouchMove = React.useCallback(
+    (event: GestureResponderEvent) => {
+      const pending = pendingTokenPressRef.current;
+      if (!pending) return;
+      pending.maxMovePx = Math.max(
+        pending.maxMovePx,
+        getTokenPressMovePx(pending, event),
+      );
+    },
+    [],
+  );
+
+  const handleTokenTouchCancel = React.useCallback(() => {
+    const pending = pendingTokenPressRef.current;
+    if (pending) {
+      canceledTokenPressRef.current = {
+        spanKey: pending.spanKey,
+        canceledAt: getNow(),
+      };
+      pendingTokenPressRef.current = null;
+    }
+    cancelPendingFallbackCommit();
+  }, [cancelPendingFallbackCommit]);
 
   const handleTokenPressOut = React.useCallback(
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
@@ -939,23 +1182,10 @@ export const NativeSentence = React.memo(function NativeSentence({
 
       const now = getNow();
       const durationMs = now - pending.startedAt;
-      const pageX =
-        typeof event.nativeEvent.pageX === "number"
-          ? event.nativeEvent.pageX
-          : pending.pageX;
-      const pageY =
-        typeof event.nativeEvent.pageY === "number"
-          ? event.nativeEvent.pageY
-          : pending.pageY;
-      const moveX =
-        typeof pageX === "number" && typeof pending.pageX === "number"
-          ? pageX - pending.pageX
-          : 0;
-      const moveY =
-        typeof pageY === "number" && typeof pending.pageY === "number"
-          ? pageY - pending.pageY
-          : 0;
-      const movePx = Math.hypot(moveX, moveY);
+      const movePx = Math.max(
+        pending.maxMovePx,
+        getTokenPressMovePx(pending, event),
+      );
       const state = getScrollTouchState?.() || null;
       const dragState = getDragState(state);
       // Do not use the age of the latest scroll event as proof that a drag is
@@ -993,7 +1223,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         // claims the gesture) can still abort the commit.
         cancelPendingFallbackCommit();
         const spanForTimer = span;
-        const timerId = setTimeout(() => {
+        const commit = () => {
           pendingFallbackCommitRef.current = null;
           const latestState = getScrollTouchState?.() || null;
           const latestDragState = getDragState(latestState);
@@ -1029,8 +1259,10 @@ export const NativeSentence = React.memo(function NativeSentence({
           }
 
           commitLookupOnce(spanForTimer);
-        }, TOKEN_FALLBACK_COMMIT_DEFER_MS);
+        };
+        const timerId = setTimeout(commit, TOKEN_FALLBACK_COMMIT_DEFER_MS);
         pendingFallbackCommitRef.current = {
+          commit,
           spanKey: span.key,
           timerId,
           durationMs,
@@ -1052,10 +1284,36 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
+  const lightweightRuns = React.useMemo(
+    () =>
+      buildNativeInlineTextRuns(text, inlineSpans, `sentence:${sentenceIndex}`),
+    [inlineSpans, sentenceIndex, text],
+  );
+  // Nested Text is virtual on native: its transform does not shift the glyph
+  // baseline. Script runs need the existing layout-backed token Text hosts,
+  // including unhighlighted Review and lightweight rendering. Keep authored
+  // characters and the normal lookup-eligibility policy unchanged.
+  const requiresScriptTextHosts = lightweightRuns.some((run) =>
+    run.inlineSemantics.some(
+      (kind) =>
+        kind === "superscript" ||
+        kind === "subscript" ||
+        kind === "footnote_reference",
+    ),
+  );
   const hadHydratedReviewTokenTree =
     interactiveLookupScope === "highlighted" &&
     reviewTokenTreeStateRef.current.hydrated;
-  const shouldBuildTokenSpans = !lightweight || hadHydratedReviewTokenTree;
+  // First-line layout requires a real leading attachment in the token row;
+  // do not substitute spaces or indent every wrapped line/sentence.
+  const requiresFirstLineLayout = (firstLineIndentEm ?? 0) > 0;
+  const requiresReviewTextHosts = Boolean(reviewGeometry?.target.range);
+  const shouldBuildTokenSpans =
+    requiresReviewTextHosts ||
+    !lightweight ||
+    hadHydratedReviewTokenTree ||
+    requiresScriptTextHosts ||
+    requiresFirstLineLayout;
   const spans = React.useMemo(
     () =>
       shouldBuildTokenSpans
@@ -1088,12 +1346,6 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
-  const lightweightRuns = React.useMemo(
-    () =>
-      buildNativeInlineTextRuns(text, inlineSpans, `sentence:${sentenceIndex}`),
-    [inlineSpans, sentenceIndex, text],
-  );
-
   // Article Review only exposes visible reinforcement highlights to lookup.
   // Sentences without one do not need the expensive word/space/punctuation
   // host tree; reuse the proven lightweight inline renderer until a target or
@@ -1103,7 +1355,12 @@ export const NativeSentence = React.memo(function NativeSentence({
   const hasVisibleLookupHighlight = spans.some((span) =>
     isVisibleLookupHighlightVariant(span.variant),
   );
-  if (interactiveLookupScope === "highlighted" && hasVisibleLookupHighlight) {
+  if (
+    !lightweight &&
+    interactiveLookupScope === "highlighted" &&
+    hasVisibleLookupHighlight
+  ) {
+    // Script-only host materialization is not interactive Review hydration.
     reviewTokenTreeStateRef.current.hydrated = true;
   }
   const preserveHydratedReviewTokenTree =
@@ -1111,15 +1368,106 @@ export const NativeSentence = React.memo(function NativeSentence({
     reviewTokenTreeStateRef.current.hydrated;
   const useLookupScopedPlainText =
     interactiveLookupScope === "highlighted" &&
-    !preserveHydratedReviewTokenTree;
+    !preserveHydratedReviewTokenTree &&
+    !requiresReviewTextHosts &&
+    !requiresScriptTextHosts &&
+    !requiresFirstLineLayout;
   const useLightweightPlainText =
-    lightweight && !preserveHydratedReviewTokenTree;
+    lightweight &&
+    !requiresReviewTextHosts &&
+    !preserveHydratedReviewTokenTree &&
+    !requiresScriptTextHosts &&
+    !requiresFirstLineLayout;
 
   const layoutUnits = React.useMemo(
     () =>
       useLookupScopedPlainText ? [] : buildNativeCjkFlexLayoutUnits(spans),
     [spans, useLookupScopedPlainText],
   );
+
+  const reviewTokens = React.useRef(new Map<string, Text>());
+  const reviewMeasurementOwner = React.useRef(reviewGeometry);
+  reviewMeasurementOwner.current = reviewGeometry;
+  const reviewMeasurementSequence = React.useRef(0);
+  const reviewSpans = React.useMemo(() => {
+    const range = reviewGeometry?.target.range;
+    if (!range || reviewGeometry?.target.sentenceText !== text) return [];
+    const selected = spans.filter(
+      (span) =>
+        span.charStart != null &&
+        span.charEnd != null &&
+        span.charStart < range.end &&
+        span.charEnd > range.start,
+    );
+    if (
+      selected[0]?.charStart !== range.start ||
+      selected.at(-1)?.charEnd !== range.end
+    )
+      return [];
+    return selected.filter((span) => !span.hardBreak && /\S/.test(span.text));
+  }, [reviewGeometry, spans, text]);
+  const reviewSpanKeys = React.useMemo(
+    () => new Set(reviewSpans.map((span) => span.key)),
+    [reviewSpans],
+  );
+  const measureReviewTarget = React.useCallback(() => {
+    if (!reviewGeometry || reviewMeasurementOwner.current !== reviewGeometry)
+      return;
+    const sequence = ++reviewMeasurementSequence.current;
+    reviewGeometry.onMeasured(null);
+    const container = reviewGeometry.container();
+    if (
+      !container ||
+      !reviewSpans.length ||
+      reviewSpans.some((span) => !reviewTokens.current.has(span.key))
+    )
+      return;
+    const rects: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }> = [];
+    for (const span of reviewSpans) {
+      // Relative to the actual native cell: includes CJK group, row, sentence,
+      // paragraph/list padding. No estimated word widths or sentence fractions.
+      reviewTokens.current.get(span.key)!.measureLayout(
+        container,
+        (x, y, width, height) => {
+          if (
+            reviewMeasurementOwner.current !== reviewGeometry ||
+            sequence !== reviewMeasurementSequence.current
+          )
+            return;
+          if (
+            ![x, y, width, height].every(Number.isFinite) ||
+            width <= 0 ||
+            height <= 0
+          ) {
+            reviewMeasurementSequence.current++;
+            return;
+          }
+          rects.push({ x, y, width, height });
+          if (rects.length === reviewSpans.length)
+            reviewGeometry.onMeasured(rects);
+        },
+        () => {
+          if (sequence === reviewMeasurementSequence.current)
+            reviewMeasurementSequence.current++;
+        },
+      );
+    }
+  }, [reviewGeometry, reviewSpans]);
+  React.useLayoutEffect(() => {
+    if (!reviewGeometry) return;
+    reviewGeometry.measure = measureReviewTarget;
+    measureReviewTarget();
+    return () => {
+      reviewMeasurementSequence.current++;
+      reviewGeometry.measure = undefined;
+      reviewGeometry.onMeasured(null);
+    };
+  }, [reviewGeometry, measureReviewTarget]);
 
   const renderSpan = (span: NativeSentenceTokenSpan) => {
     if (span.hardBreak) {
@@ -1137,6 +1485,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     // words of a long phrase.
     const isHighlightedLookup = isVisibleLookupHighlightVariant(span.variant);
     const canPress =
+      (!lightweight || preserveHydratedReviewTokenTree) &&
       Boolean(span.lookupText) &&
       isReadingLookupEligible(span.lookupText || "") &&
       (interactiveLookupScope === "all" || isHighlightedLookup);
@@ -1161,6 +1510,23 @@ export const NativeSentence = React.memo(function NativeSentence({
       <Text
         {...disableCssInteropProps}
         key={span.key}
+        ref={
+          wordWise || reviewSpanKeys.has(span.key)
+            ? (node) => {
+                if (wordWise) {
+                  if (node) wordWiseGeometry.tokens.set(span.key, node);
+                  else wordWiseGeometry.tokens.delete(span.key);
+                }
+                if (reviewSpanKeys.has(span.key)) {
+                  if (node) reviewTokens.current.set(span.key, node);
+                  else reviewTokens.current.delete(span.key);
+                }
+              }
+            : undefined
+        }
+        onLayout={
+          reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined
+        }
         testID={
           canPress && span.lookupText
             ? `token-${sentenceIndex}-${span.lookupText}`
@@ -1168,6 +1534,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         }
         style={[
           themeValues.tokenTextStyle,
+          wordWiseGap > 0 && { marginBottom: wordWiseGap },
           ...(tokenBoxStyle || []),
           getNativeInlineSemanticStyle(span.inlineSemantics, themeId),
         ]}
@@ -1185,7 +1552,10 @@ export const NativeSentence = React.memo(function NativeSentence({
           canPress
             ? (event?: GestureResponderEvent) => {
                 event?.stopPropagation?.();
-                if (shouldSuppressCanceledTokenPress(span)) {
+                if (
+                  longPressedTokenRef.current === span.key ||
+                  shouldSuppressCanceledTokenPress(span)
+                ) {
                   return;
                 }
                 if (pendingTokenPressRef.current?.spanKey === span.key) {
@@ -1196,6 +1566,12 @@ export const NativeSentence = React.memo(function NativeSentence({
                 }
                 commitLookupOnce(span);
               }
+            : undefined
+        }
+        onLongPress={
+          canPress && readingGestures?.lookup
+            ? (event: GestureResponderEvent) =>
+                handleTokenLongPress(span, event)
             : undefined
         }
         pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
@@ -1219,6 +1595,11 @@ export const NativeSentence = React.memo(function NativeSentence({
     );
   });
 
+  const requestSentenceHelp = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    if (!getScrollTouchState?.().isScrollActive)
+      onReviewSelect?.(text, sentenceIndex, true);
+  };
   const sentenceBody =
     useLightweightPlainText || useLookupScopedPlainText ? (
       <Text
@@ -1228,7 +1609,10 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? `native-review-plain-flow-${sentenceIndex}`
             : undefined
         }
-        style={themeValues.sentenceTextStyle}
+        style={[
+          themeValues.sentenceTextStyle,
+          getNativeSourceTextStyle(textAlign),
+        ]}
       >
         {lightweightRuns.map((run) => (
           <React.Fragment key={run.key}>
@@ -1247,38 +1631,155 @@ export const NativeSentence = React.memo(function NativeSentence({
             )}
           </React.Fragment>
         ))}
+        {reviewSelected ? (
+          <Text
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:reviewWorkspace.help")}
+            onPress={requestSentenceHelp}
+            style={{
+              color: colors.action.primaryBg,
+              fontSize: 15,
+              lineHeight: 34,
+            }}
+          >
+             ?
+          </Text>
+        ) : null}
       </Text>
     ) : (
       <View
         {...disableCssInteropProps}
         testID={`native-token-row-${sentenceIndex}`}
-        style={sentenceTokenRowStyle}
+        style={[sentenceTokenRowStyle, getNativeSourceRowStyle(textAlign)]}
+        onTouchMove={handleTokenTouchMove}
+        onTouchCancel={handleTokenTouchCancel}
+        ref={
+          wordWise
+            ? (node) => {
+                wordWiseGeometry.row = node;
+              }
+            : undefined
+        }
+        onLayout={
+          wordWise || reviewGeometry
+            ? (event) => {
+                if (wordWise) {
+                  wordWiseGeometry.width = event.nativeEvent.layout.width;
+                  wordWiseGeometry.changed();
+                }
+                measureReviewTarget();
+              }
+            : undefined
+        }
       >
+        {requiresFirstLineLayout ? (
+          <NativeFirstLineIndent
+            em={firstLineIndentEm}
+            testID={`native-first-line-indent-${sentenceIndex}`}
+          />
+        ) : null}
         {renderedUnits}
+        {reviewSelected ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:reviewWorkspace.help")}
+            onPress={requestSentenceHelp}
+            hitSlop={6}
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 12,
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: colors.action.primaryBg,
+              marginLeft: 4,
+            }}
+          >
+            <Text style={{ color: colors.action.primaryBg, fontSize: 13 }}>
+              ?
+            </Text>
+          </Pressable>
+        ) : null}
+        {wordWise ? (
+          <NativeWordWiseTips
+            sentence={text}
+            sentenceIndex={sentenceIndex}
+            spans={spans}
+            geometry={wordWiseGeometry}
+            onGapChange={setWordWiseGap}
+          />
+        ) : null}
       </View>
     );
 
   const handleContainerLayout = (event: {
     nativeEvent: { layout: { y: number; height: number } };
-  }) =>
+  }) => {
     onSentenceLayout?.(
       sentenceIndex,
       event.nativeEvent.layout.y,
       event.nativeEvent.layout.height,
     );
+    measureReviewTarget();
+  };
 
-  if (onSentencePress) {
+  // Keep sentence/token geometry owners; only the source paragraph end adds a
+  // prose gap. Actual WordWise hints retain their annotation coordinate space;
+  // the source-owned controller is also present when hints are disabled.
+  const containerStyle = compactSpacing
+    ? compactSentenceContainerStyle
+    : paragraphContinues && wordWiseGap === 0
+      ? continuingParagraphSentenceContainerStyle
+      : sentenceContainerStyle;
+
+  if (onSentencePress || onReviewSelect) {
     return (
       <Pressable
         {...disableCssInteropProps}
         testID={`sentence-${sentenceIndex}`}
         onLayout={handleContainerLayout}
-        onPress={() => onSentencePress(text, sentenceIndex)}
-        style={
-          compactSpacing
-            ? compactSentenceContainerStyle
-            : sentenceContainerStyle
-        }
+        onTouchStart={(event) => {
+          selectionGesture.current = {
+            x: event.nativeEvent.pageX,
+            y: event.nativeEvent.pageY,
+            canceled: false,
+            started: Date.now(),
+          };
+        }}
+        onTouchMove={(event) => {
+          const state = selectionGesture.current;
+          if (
+            Math.hypot(
+              event.nativeEvent.pageX - state.x,
+              event.nativeEvent.pageY - state.y,
+            ) >= 8
+          )
+            state.canceled = true;
+        }}
+        onTouchCancel={() => {
+          selectionGesture.current.canceled = true;
+        }}
+        onPress={() => {
+          const state = selectionGesture.current;
+          if (onReviewSelect) {
+            if (
+              !state.canceled &&
+              Date.now() - state.started < 500 &&
+              !getScrollTouchState?.().isScrollActive
+            )
+              onReviewSelect(text, sentenceIndex);
+          } else onSentencePress?.(text, sentenceIndex);
+        }}
+        style={[
+          containerStyle,
+          reviewSelected
+            ? {
+                backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.05),
+                borderRadius: 6,
+              }
+            : undefined,
+        ]}
       >
         {sentenceBody}
       </Pressable>
@@ -1290,9 +1791,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       {...disableCssInteropProps}
       testID={`sentence-${sentenceIndex}`}
       onLayout={handleContainerLayout}
-      style={
-        compactSpacing ? compactSentenceContainerStyle : sentenceContainerStyle
-      }
+      style={containerStyle}
     >
       {sentenceBody}
     </View>

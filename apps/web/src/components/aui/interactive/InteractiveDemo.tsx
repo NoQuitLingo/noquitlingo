@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { ReactElement } from "react";
 import { Card, Button } from "../../ui";
 import { Loader2, CheckCircle2, XCircle, RefreshCw } from "lucide-react";
@@ -80,55 +80,58 @@ const InteractiveDemo = ({
 
   const currentConfig = config[status];
 
-  const handleAction = async (action: string) => {
-    if (!sessionId) {
-      return;
-    }
+  const handleAction = useCallback(
+    async (action: string) => {
+      if (!sessionId) {
+        return;
+      }
 
-    setSubmitting(true);
-    try {
-      // Try WebSocket first if available
-      if (
-        (transport === "websocket" || transport === "ws") &&
-        isConnected &&
-        send
-      ) {
-        const sent = send({
-          type: "input",
-          session_id: sessionId,
-          action: action,
-          payload: { timestamp: Date.now() },
-        });
-        if (sent) {
-          setSubmitting(false);
-          return;
+      setSubmitting(true);
+      try {
+        // Try WebSocket first if available
+        if (
+          (transport === "websocket" || transport === "ws") &&
+          isConnected &&
+          send
+        ) {
+          const sent = send({
+            type: "input",
+            session_id: sessionId,
+            action: action,
+            payload: { timestamp: Date.now() },
+          });
+          if (sent) {
+            setSubmitting(false);
+            return;
+          }
+          // Fall through to HTTP if WebSocket send failed
         }
-        // Fall through to HTTP if WebSocket send failed
-      }
 
-      // Fallback: Send via HTTP POST
-      const response = await authFetch("/api/aui/input", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          session_id: sessionId,
-          action: action,
-          payload: { timestamp: Date.now() },
-        }),
-      });
+        // Fallback: Send via HTTP POST
+        const response = await authFetch("/api/aui/input", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            session_id: sessionId,
+            action: action,
+            payload: { timestamp: Date.now() },
+          }),
+        });
 
-      if (!response.ok) {
-        throw new Error(`Input submission failed: ${response.statusText}`);
+        if (!response.ok) {
+          throw new Error(`Input submission failed: ${response.statusText}`);
+        }
+        // Success - The agent stream will update the UI state shortly
+      } catch {
+        // Silently handle errors
+      } finally {
+        setSubmitting(false);
       }
-      // Success - The agent stream will update the UI state shortly
-    } catch {
-      // Silently handle errors
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    },
+    [isConnected, send, sessionId, transport],
+  );
 
   return (
     <Card

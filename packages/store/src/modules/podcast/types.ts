@@ -1,6 +1,7 @@
 import type { PodcastEpisode } from "@lumoralingo/api";
 
 export const PODCAST_PLAYBACK_ERROR_CATEGORIES = [
+  "insecure_audio_source",
   "network_timeout",
   "network_unavailable",
   "http_status",

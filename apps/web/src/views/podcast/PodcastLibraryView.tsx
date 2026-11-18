@@ -2,15 +2,26 @@
  * Podcast Library View - Shows subscribed podcasts with enhanced styling.
  */
 
-import { useCallback, useState, useEffect } from "react";
+import { useState, useMemo } from "react";
 import type { ChangeEvent } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { podcastRecentResource } from "@lumoralingo/shared/client-cache";
+import { authFetch } from "../../api/auth";
 import {
-  message as describeMessage,
-  type MessageDescriptor,
-} from "@lumoralingo/i18n";
+  assertReadRefreshSucceeded,
+  useLocalSnapshotModel,
+  type ReadRefreshOutcome,
+} from "@lumoralingo/shared";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../../components/ui/navigationEntrance.css";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate, Link } from "react-router-dom";
 import {
+  usePodcastSubscriptionsReadModel,
   formatPodcastImportSummary,
   getPodcastFeedHost,
   getPodcastImportIssueLabel,
@@ -27,11 +38,12 @@ import {
   MoreHorizontal,
   Trash2,
 } from "lucide-react";
+import { LibraryHubToolbar } from "../../components/library/LibraryHubShell";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import RecentlyPlayed, {
   type RecentlyPlayedContextItem,
-  type RecentlyPlayedContextState,
 } from "../../components/podcast/RecentlyPlayed";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
@@ -87,12 +99,73 @@ function getPodcastAccessCounts(): Record<number, number> {
 
 export default function PodcastLibraryView() {
   const navigate = useNavigate();
-  const { formatter, formatMessage, t } = useI18n();
-  const [feeds, setFeeds] = useState<PodcastFeed[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [continueListening, setContinueListening] =
-    useState<RecentlyPlayedContextState>({ loading: true, items: [] });
+  const { formatter, formatMessage, t, locale } = useI18n();
+  const subscriptions = usePodcastSubscriptionsReadModel({
+    cache: getWebClientCache(),
+    request: authFetch,
+    queryClient: getWebClientReadQueryClient(),
+  });
+  // Read both sections before revealing the collection: inserting/removing the
+  // Continue rail after the feeds paint otherwise moves every subscription card.
+  const recent = useLocalSnapshotModel(
+    "podcast",
+    getWebClientCache(),
+    podcastRecentResource(authFetch, locale),
+    subscriptions.data.value?.length !== 0,
+    getWebClientReadQueryClient(),
+  );
+  const { refresh: loadFeeds } = subscriptions.actions;
+  const error = subscriptions.data.error
+    ? resolveWebActionFailure(
+        subscriptions.data.error,
+        {
+          titleDescriptor: describeMessage("podcast:library.unavailableTitle"),
+          messageDescriptor: describeMessage(
+            subscriptions.data.value
+              ? "sources:library.errors.refreshMessage"
+              : "podcast:errors.subscriptionsLoad",
+          ),
+        },
+        { operation: "podcast.subscriptions.load" },
+      ).messageDescriptor
+    : null;
+  const feeds = useMemo(() => {
+    const accessCounts = getPodcastAccessCounts();
+    return [...(subscriptions.data.value ?? [])].sort(
+      (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
+    );
+  }, [subscriptions.data.value]);
+  const recentItems = useMemo(
+    () =>
+      (recent.data.value ?? [])
+        .filter(({ episode }) => {
+          const duration = episode.duration_seconds;
+          return !duration || duration - episode.position_seconds > 3;
+        })
+        .slice(0, 5),
+    [recent.data.value],
+  );
+  const recentPending =
+    recent.data.value === undefined &&
+    (recent.data.isLoading || recent.data.isRefreshing);
+  const loading =
+    subscriptions.data.isLoading || (feeds.length > 0 && recentPending);
+  const showLoading = useDelayedLoading(loading);
+  const recentError =
+    recent.data.error && recent.data.value === undefined
+      ? resolveWebActionFailure(
+          recent.data.error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:continueListening.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:continueListening.unavailableMessage",
+            ),
+          },
+          { operation: "podcast.recently_played.load" },
+        ).messageDescriptor
+      : null;
   const [selectedContinueItem, setSelectedContinueItem] =
     useState<RecentlyPlayedContextItem | null>(null);
 
@@ -114,6 +187,17 @@ export default function PodcastLibraryView() {
 
   const { addToast } = useToast();
 
+  async function retryLibraryRead(read: () => Promise<ReadRefreshOutcome>) {
+    const cache = getWebClientCache();
+    const admission = cache.getAdmission();
+    try {
+      assertReadRefreshSucceeded(await read());
+    } catch {
+      if (cache.getAdmission().epoch === admission.epoch)
+        addToast(t("common:refreshFailures.podcast"), "info", 4500);
+    }
+  }
+
   useDetailedActivitySource({
     ownerId: "web:podcast-library",
     domain: "podcast",
@@ -129,9 +213,24 @@ export default function PodcastLibraryView() {
         title: feed.title,
       })),
       continueListening: {
-        loading: continueListening.loading,
-        itemCount: continueListening.items.length,
-        items: continueListening.items,
+        loading: recentPending,
+        itemCount: recentItems.length,
+        items: recentItems.map(({ episode, feed }) => ({
+          episodeId: episode.id,
+          episodeTitle: episode.title,
+          feedId: feed.id,
+          feedTitle: feed.title,
+          positionSec: episode.position_seconds,
+          durationSec: episode.duration_seconds,
+          progressPercent: episode.duration_seconds
+            ? Math.min(
+                100,
+                Math.round(
+                  (episode.position_seconds / episode.duration_seconds) * 1000,
+                ) / 10,
+              )
+            : 0,
+        })),
       },
       selectedContinueItem: selectedContinueItem ?? undefined,
       import: importing
@@ -148,53 +247,6 @@ export default function PodcastLibraryView() {
       runtimeMode: localOnlyMode ? "local_only" : "cloud",
     },
   });
-
-  const handleContinueContextChange = useCallback(
-    (state: RecentlyPlayedContextState) => {
-      setContinueListening(state);
-    },
-    [],
-  );
-
-  const handleResumeEpisode = useCallback((item: RecentlyPlayedContextItem) => {
-    setSelectedContinueItem(item);
-  }, []);
-
-  useEffect(() => {
-    loadFeeds();
-  }, []);
-
-  async function loadFeeds() {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await podcastLibraryAdapter.getSubscriptions(
-        desktopRuntimeState?.settings,
-      );
-      const accessCounts = getPodcastAccessCounts();
-      const sortedFeeds = [...data].sort(
-        (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
-      );
-      setFeeds(sortedFeeds);
-    } catch (e: unknown) {
-      setError(
-        resolveWebActionFailure(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:library.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:errors.subscriptionsLoad",
-            ),
-          },
-          { operation: "podcast.subscriptions.load" },
-        ).messageDescriptor,
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function importOpmlFile(file: File) {
     if (!file) {
@@ -270,7 +322,8 @@ export default function PodcastLibraryView() {
         }
       }
 
-      loadFeeds();
+      // Import already succeeded; this follow-up can retire with the page.
+      void loadFeeds().catch(() => undefined);
     } catch (err: unknown) {
       const feedback = resolveWebActionFailure(
         err,
@@ -368,9 +421,7 @@ export default function PodcastLibraryView() {
         unsubscribeTarget.id,
         desktopRuntimeState?.settings,
       );
-      setFeeds((prev) =>
-        prev.filter((feed) => feed.id !== unsubscribeTarget.id),
-      );
+      await loadFeeds();
       addToast(
         localOnlyMode
           ? t("podcast:subscription.removedLocal", {
@@ -399,6 +450,10 @@ export default function PodcastLibraryView() {
 
   return (
     <PodcastLayout showBackButton={false} showHeaderDetails={false}>
+      <h1 className="sr-only">
+        {t("navigation:dashboard.collections.podcast.title")}
+      </h1>
+
       {/* Import Progress Overlay */}
       {importing && (
         <div
@@ -530,93 +585,102 @@ export default function PodcastLibraryView() {
 
       {loading ? (
         <div
-          role="status"
+          role={showLoading ? "status" : undefined}
           aria-live="polite"
-          aria-label={t("podcast:library.loading")}
+          aria-label={showLoading ? t("podcast:library.loading") : undefined}
           className="flex items-center justify-center h-64"
         >
-          <Loader2
-            aria-hidden="true"
-            className="w-8 h-8 animate-spin text-action-primary-bg"
-          />
+          {showLoading ? (
+            <Loader2
+              aria-hidden="true"
+              className="w-8 h-8 animate-spin text-action-primary-bg"
+            />
+          ) : null}
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* Action bar */}
-          <div className="flex items-center justify-between">
-            <p className="text-text-muted text-sm">
-              {t("podcast:counts.subscription", {
-                count: feeds.length,
-                formattedCount: formatter.formatNumber(feeds.length),
-              })}
-            </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void loadFeeds()}
-                aria-label={t("podcast:actions.refreshLibrary")}
-                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title={t("podcast:actions.refreshLibrary")}
-              >
-                <RefreshCw aria-hidden="true" className="w-4 h-4" />
-              </button>
-
-              {desktopRuntime ? (
+        <div className="navigation-content-entrance space-y-6">
+          <LibraryHubToolbar
+            className="!mb-0"
+            summary={
+              <p className="text-sm font-semibold text-text-secondary">
+                {t("podcast:counts.subscription", {
+                  count: feeds.length,
+                  formattedCount: formatter.formatNumber(feeds.length),
+                })}
+              </p>
+            }
+            actions={
+              <>
                 <button
                   type="button"
-                  onClick={() => void handleDesktopImportOPML()}
-                  aria-label={t("podcast:actions.importSubscriptions")}
-                  className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                  title={t("podcast:actions.importSubscriptionsShort")}
+                  onClick={() => void retryLibraryRead(loadFeeds)}
+                  aria-label={t("podcast:actions.refreshLibrary")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                  title={t("podcast:actions.refreshLibrary")}
                 >
-                  <Upload aria-hidden="true" className="w-4 h-4" />
+                  <RefreshCw aria-hidden="true" className="h-4 w-4" />
                 </button>
-              ) : (
-                <label
-                  className="p-2 text-text-muted hover:text-action-primary-bg transition-colors cursor-pointer"
-                  title={t("podcast:actions.importSubscriptionsShort")}
+
+                {desktopRuntime ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleDesktopImportOPML()}
+                    aria-label={t("podcast:actions.importSubscriptions")}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                    title={t("podcast:actions.importSubscriptionsShort")}
+                  >
+                    <Upload aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <label
+                    className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-within:ring-[3px] focus-within:ring-focus-ring/50"
+                    title={t("podcast:actions.importSubscriptionsShort")}
+                  >
+                    <span className="sr-only">
+                      {t("podcast:actions.importSubscriptions")}
+                    </span>
+                    <Upload aria-hidden="true" className="h-4 w-4" />
+                    <input
+                      type="file"
+                      accept=".opml,.xml"
+                      onChange={handleImportOPML}
+                      className="sr-only"
+                      aria-label={t("podcast:import.chooseFile")}
+                    />
+                  </label>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void handleExportOPML()}
+                  aria-label={t("podcast:actions.exportSubscriptions")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                  title={t("podcast:actions.exportSubscriptionsShort")}
                 >
-                  <span className="sr-only">
-                    {t("podcast:actions.importSubscriptions")}
-                  </span>
-                  <Upload aria-hidden="true" className="w-4 h-4" />
-                  <input
-                    type="file"
-                    accept=".opml,.xml"
-                    onChange={handleImportOPML}
-                    className="sr-only"
-                    aria-label={t("podcast:import.chooseFile")}
-                  />
-                </label>
-              )}
+                  <Download aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </>
+            }
+          />
 
-              <button
-                type="button"
-                onClick={() => void handleExportOPML()}
-                aria-label={t("podcast:actions.exportSubscriptions")}
-                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title={t("podcast:actions.exportSubscriptionsShort")}
-              >
-                <Download aria-hidden="true" className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {error && (
+          {error && !subscriptions.data.value && (
             <div
               role="alert"
               className="rounded-lg border border-status-error-fg/30 bg-status-error-fg/10 p-4"
             >
               <h2 className="font-semibold text-status-error-fg">
-                {t("podcast:library.unavailableTitle")}
+                {t(
+                  subscriptions.data.value
+                    ? "sources:library.errors.refreshTitle"
+                    : "podcast:library.unavailableTitle",
+                )}
               </h2>
               <p className="mt-1 text-sm text-text-secondary">
                 {formatMessage(error)}
               </p>
               <button
                 type="button"
-                onClick={() => void loadFeeds()}
+                onClick={() => void retryLibraryRead(loadFeeds)}
                 className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
                 {t("common:actions.retry")}
@@ -660,8 +724,10 @@ export default function PodcastLibraryView() {
           {/* Recently Played */}
           {feeds.length > 0 && (
             <RecentlyPlayed
-              onContextChange={handleContinueContextChange}
-              onResume={handleResumeEpisode}
+              items={recentItems}
+              error={recentError}
+              onRetry={() => void retryLibraryRead(recent.actions.refresh)}
+              onResume={setSelectedContinueItem}
             />
           )}
 
@@ -677,19 +743,22 @@ export default function PodcastLibraryView() {
                     state={{ feedTitle: feed.title }}
                     className="group block bg-surface-card/95 backdrop-blur-md border border-border hover:border-action-primary-bg/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)] hover:-translate-y-1"
                   >
-                    <div className="aspect-square relative overflow-hidden">
+                    <div className="cover-reveal-boundary aspect-square relative overflow-hidden">
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center"
+                      >
+                        <Headphones className="w-12 h-12 text-text-muted" />
+                      </div>
                       {coverImageUrl ? (
                         <PodcastArtworkImage
                           src={coverImageUrl}
                           alt={feed.title}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                         />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center">
-                          <Headphones className="w-12 h-12 text-text-muted" />
-                        </div>
-                      )}
+                      ) : null}
+                      <CoverRevealPlaceholder />
                       {/* Dynamic Gradient Overlay */}
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
 

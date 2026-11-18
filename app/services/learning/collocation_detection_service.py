@@ -382,6 +382,17 @@ class CollocationDetectionCoordinator:
                 )
         finally:
             await reservation.release()
+            from app.services.usage.runtime import current_scope, get_usage_runtime
+
+            scope = current_scope.get()
+            if scope is not None and scope.closed:
+                # An active shared flight can outlive its HTTP waiter. Once it
+                # ends, retry finalization that could not release submitted work
+                # when the request closed. Other unfinished/uncertain attempts
+                # keep their existing holds.
+                runtime = get_usage_runtime()
+                if runtime.hosted:
+                    await runtime.close_scope(scope)
 
 
 collocation_admission = CollocationAdmission(

@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import {
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
@@ -5,12 +6,13 @@ import {
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { BookOpen, Check, GripVertical } from "lucide-react-native";
+import { Cloud, Check, GripVertical } from "lucide-react-native";
 import {
   memo,
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -70,9 +72,17 @@ const styles = createThemedStyles(({ colors }) => ({
   dragHandleDisabled: {
     opacity: 0.35,
   },
+  sourceTitle: {
+    flex: 1,
+    minWidth: 0,
+    lineHeight: 20,
+    includeFontPadding: false,
+  },
+  originIcon: { height: 20, alignItems: "center", justifyContent: "center" },
 }));
 
 type DictionarySourceSettingsSectionProps = {
+  embedded?: boolean;
   dictionaryMessage: string;
   dictionaryRuntimeState?: DictionaryRuntimeState;
   dictionarySources: DictionarySourceSummary[];
@@ -84,6 +94,7 @@ type DictionarySourceSettingsSectionProps = {
 };
 
 type DictionarySourceRowProps = {
+  embedded: boolean;
   activeSourceIndex: number;
   activeSourceCount: number;
   enabled: boolean;
@@ -96,6 +107,7 @@ type DictionarySourceRowProps = {
 };
 
 const DictionarySourceRow = memo(function DictionarySourceRow({
+  embedded,
   activeSourceIndex,
   activeSourceCount,
   enabled,
@@ -109,8 +121,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const rowInteractionDisabled =
-    !queryable || (enabled && activeSourceCount <= 1);
+  const rowInteractionDisabled = !queryable;
   const rowVisuallyDisabled = !queryable;
   const canMoveUp = enabled && activeSourceIndex > 0;
   const canMoveDown =
@@ -164,13 +175,13 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
 
   return (
     <View
-      className={`px-3 py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
+      className={`${embedded ? "" : "px-3 "}py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
       style={[
         !isLast ? nativeWindFallbacks.borderBottomSubtle : null,
         rowVisuallyDisabled ? themedStyles.rowDisabled : null,
       ]}
     >
-      <View className="flex-row items-start gap-3">
+      <View className={`flex-row items-center ${embedded ? "gap-2" : "gap-3"}`}>
         {renderDragHandle && canReorder
           ? renderDragHandle(dragHandle)
           : dragHandle}
@@ -179,6 +190,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
             name: source.display_name,
           })}
           accessibilityRole="checkbox"
+          accessibilityHint={t("dictionary:sources.online")}
           accessibilityState={{
             checked: enabled,
             disabled: rowInteractionDisabled,
@@ -190,12 +202,18 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
         >
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <View className="flex-row items-center">
-                <BookOpen
-                  size={14}
-                  color={enabled ? colors.text.primary : colors.text.muted}
-                />
-                <Text className="ml-2 text-text-primary font-medium">
+              <View className="flex-row items-start">
+                <View style={themedStyles.originIcon}>
+                  <Cloud
+                    accessible={false}
+                    size={14}
+                    color={colors.text.muted}
+                  />
+                </View>
+                <Text
+                  className="ml-2 text-sm text-text-primary font-medium"
+                  style={themedStyles.sourceTitle}
+                >
                   {source.display_name}
                 </Text>
               </View>
@@ -230,6 +248,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
 });
 
 export function DictionarySourceSettingsSection({
+  embedded = false,
   dictionaryMessage,
   dictionaryRuntimeState,
   dictionarySources,
@@ -240,13 +259,15 @@ export function DictionarySourceSettingsSection({
   const { formatMessage, t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
-    string[]
-  >([]);
+    string[] | undefined
+  >(undefined);
   const [savePending, setSavePending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<MessageDescriptor | null>(null);
   const activeDictionarySourceIdsRef = useRef<string[]>([]);
-  const dictionarySourceIdsRef = useRef<string[]>([]);
+  const dictionarySourceIdsRef = useRef<string[] | undefined>(undefined);
+  const persistedSourceIdsRef = useRef(enabledDictionarySourceIds);
+  const localIntentRef = useRef(false);
   const dictionarySourceOrderRef = useRef<string[]>([]);
   const onSetEnabledDictionarySourceIdsRef = useRef(
     onSetEnabledDictionarySourceIds,
@@ -274,8 +295,16 @@ export function DictionarySourceSettingsSection({
   const dictionaryUnavailable = dictionaryRuntimeState
     ? dictionaryRuntimeState !== "ready"
     : readyDictionarySourceIds.length === 0;
-  readyDictionarySourceIdsRef.current = readyDictionarySourceIds;
-  onSetEnabledDictionarySourceIdsRef.current = onSetEnabledDictionarySourceIds;
+  useLayoutEffect(() => {
+    readyDictionarySourceIdsRef.current = readyDictionarySourceIds;
+    onSetEnabledDictionarySourceIdsRef.current =
+      onSetEnabledDictionarySourceIds;
+    persistedSourceIdsRef.current = enabledDictionarySourceIds;
+  }, [
+    readyDictionarySourceIds,
+    onSetEnabledDictionarySourceIds,
+    enabledDictionarySourceIds,
+  ]);
   const dictionarySourceById = useMemo(
     () =>
       new Map(dictionarySources.map((source) => [source.source_id, source])),
@@ -283,18 +312,15 @@ export function DictionarySourceSettingsSection({
   );
   const readyDictionarySourceIdsKey = readyDictionarySourceIds.join("|");
   const enabledDictionarySourceIdsKey = enabledDictionarySourceIds.join("|");
-  const draftDictionarySourceIdsKey = draftDictionarySourceIds.join("|");
-  const persistedDictionarySourceIds = resolveDictionarySourceSelection(
-    enabledDictionarySourceIds,
-    readyDictionarySourceIds,
-  );
+  const draftDictionarySourceIdsKey = draftDictionarySourceIds?.join("|");
+  const persistedDictionarySourceIds = enabledDictionarySourceIds;
   const activeDictionarySourceIds = resolveDictionarySourceSelection(
-    draftDictionarySourceIds.length > 0
-      ? draftDictionarySourceIds
-      : enabledDictionarySourceIds,
+    draftDictionarySourceIds ?? enabledDictionarySourceIds,
     readyDictionarySourceIds,
   );
-  activeDictionarySourceIdsRef.current = activeDictionarySourceIds;
+  useLayoutEffect(() => {
+    activeDictionarySourceIdsRef.current = activeDictionarySourceIds;
+  }, [activeDictionarySourceIds]);
   const orderedDictionarySources = useMemo(
     () => [
       ...activeDictionarySourceIds
@@ -313,7 +339,7 @@ export function DictionarySourceSettingsSection({
     [activeDictionarySourceIds],
   );
   const hasUnsavedChanges = !areDictionarySourceSelectionsEqual(
-    activeDictionarySourceIds,
+    draftDictionarySourceIds ?? persistedDictionarySourceIds,
     persistedDictionarySourceIds,
   );
 
@@ -355,18 +381,32 @@ export function DictionarySourceSettingsSection({
 
   useEffect(() => {
     if (ignoreExternalOrderSyncRef.current) return;
-    if (hasUnsavedChanges || savePending || saving) return;
+    if (
+      pendingSaveSourceIdsRef.current ||
+      failedSaveSourceIdsRef.current ||
+      savePending ||
+      saving
+    )
+      return;
+    if (localIntentRef.current) {
+      if (
+        !dictionarySourceIdsRef.current ||
+        !areDictionarySourceSelectionsEqual(
+          dictionarySourceIdsRef.current,
+          persistedDictionarySourceIds,
+        )
+      )
+        return;
+      localIntentRef.current = false;
+    }
     dictionarySourceIdsRef.current = persistedDictionarySourceIds;
     rememberDictionarySourceOrder(persistedDictionarySourceIds);
     if (
       areDictionarySourceSelectionsEqual(
-        draftDictionarySourceIds,
+        draftDictionarySourceIds ?? persistedDictionarySourceIds,
         persistedDictionarySourceIds,
       )
     ) {
-      return;
-    }
-    if (draftDictionarySourceIds.length === 0) {
       return;
     }
     setDraftDictionarySourceIds(persistedDictionarySourceIds);
@@ -447,36 +487,37 @@ export function DictionarySourceSettingsSection({
     }, DICTIONARY_SOURCE_SAVE_DELAY_MS);
   }, []);
 
-  const retryDictionarySourceSave = useCallback(() => {
-    const failedSourceIds = failedSaveSourceIdsRef.current;
-    if (failedSourceIds) {
-      scheduleSaveDictionarySources(failedSourceIds);
-    }
-  }, [scheduleSaveDictionarySources]);
-
   const getCurrentDictionarySourceIds = useCallback(
     () =>
-      dictionarySourceIdsRef.current.length > 0
-        ? dictionarySourceIdsRef.current
-        : activeDictionarySourceIdsRef.current,
+      localIntentRef.current
+        ? (dictionarySourceIdsRef.current ?? persistedSourceIdsRef.current)
+        : persistedSourceIdsRef.current,
     [],
   );
 
   const handleToggleDictionarySource = useCallback(
     (sourceId: string) => {
+      if (!readyDictionarySourceIdsRef.current.includes(sourceId)) return;
       const currentSourceIds = getCurrentDictionarySourceIds();
-      const nextSourceIds = toggleDictionarySourceSelection(
+      const readyNext = toggleDictionarySourceSelection(
         currentSourceIds,
         readyDictionarySourceIdsRef.current,
         sourceId,
         getPreferredDictionarySourceOrder(),
       );
+      const nextSourceIds = [
+        ...readyNext,
+        ...currentSourceIds.filter(
+          (id) => !readyDictionarySourceIdsRef.current.includes(id),
+        ),
+      ];
 
       if (areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)) {
         return;
       }
 
       dictionarySourceIdsRef.current = nextSourceIds;
+      localIntentRef.current = true;
       if (nextSourceIds.includes(sourceId)) {
         rememberDictionarySourceOrder(nextSourceIds);
       }
@@ -490,6 +531,11 @@ export function DictionarySourceSettingsSection({
       scheduleSaveDictionarySources,
     ],
   );
+
+  const retryDictionarySourceSave = useCallback(() => {
+    const failedSourceIds = failedSaveSourceIdsRef.current;
+    if (failedSourceIds) scheduleSaveDictionarySources(failedSourceIds);
+  }, [scheduleSaveDictionarySources]);
 
   const handleMoveDictionarySource = useCallback(
     (sourceId: string, offset: number) => {
@@ -512,8 +558,14 @@ export function DictionarySourceSettingsSection({
         nextSourceIds[targetIndex],
         nextSourceIds[sourceIndex],
       ];
+      nextSourceIds.push(
+        ...getCurrentDictionarySourceIds().filter(
+          (id) => !readyDictionarySourceIdsRef.current.includes(id),
+        ),
+      );
 
       dictionarySourceIdsRef.current = nextSourceIds;
+      localIntentRef.current = true;
       rememberDictionarySourceOrder(nextSourceIds);
       setDraftDictionarySourceIds(nextSourceIds);
       scheduleSaveDictionarySources(nextSourceIds);
@@ -552,9 +604,14 @@ export function DictionarySourceSettingsSection({
     SortableGridDragEndCallback<DictionarySourceSummary>
   >(
     ({ data, fromIndex, toIndex }) => {
-      const nextSourceIds = data
-        .filter((source) => activeDictionarySourceIdSet.has(source.source_id))
-        .map((source) => source.source_id);
+      const nextSourceIds = [
+        ...data
+          .filter((source) => activeDictionarySourceIdSet.has(source.source_id))
+          .map((source) => source.source_id),
+        ...getCurrentDictionarySourceIds().filter(
+          (id) => !readyDictionarySourceIdsRef.current.includes(id),
+        ),
+      ];
       const currentSourceIds = resolveDictionarySourceSelection(
         getCurrentDictionarySourceIds(),
         readyDictionarySourceIdsRef.current,
@@ -564,13 +621,16 @@ export function DictionarySourceSettingsSection({
       }
 
       dictionarySourceIdsRef.current = nextSourceIds;
+      localIntentRef.current = true;
       rememberDictionarySourceOrder(nextSourceIds);
       setDraftDictionarySourceIds((currentSourceIds) =>
+        currentSourceIds !== undefined &&
         areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)
           ? currentSourceIds
           : nextSourceIds,
       );
       if (fromIndex !== toIndex) {
+        playMobileHaptic("selection");
         pendingSortableSaveSourceIdsRef.current = nextSourceIds;
       }
     },
@@ -582,6 +642,7 @@ export function DictionarySourceSettingsSection({
   );
 
   const handleDictionaryDragStart = useCallback(() => {
+    playMobileHaptic("gesture");
     sortableDragActiveRef.current = true;
     ignoreExternalOrderSyncRef.current = true;
     pendingSortableSaveSourceIdsRef.current = null;
@@ -601,6 +662,7 @@ export function DictionarySourceSettingsSection({
 
       return (
         <DictionarySourceRow
+          embedded={embedded}
           activeSourceCount={activeDictionarySourceIds.length}
           activeSourceIndex={activeSourceIndex}
           enabled={enabled}
@@ -617,6 +679,7 @@ export function DictionarySourceSettingsSection({
     },
     [
       activeDictionarySourceIds,
+      embedded,
       handleMoveDictionarySource,
       handleToggleDictionarySource,
       orderedDictionarySources.length,
@@ -624,20 +687,26 @@ export function DictionarySourceSettingsSection({
   );
 
   return (
-    <View className="p-4 gap-3">
+    <View className={embedded ? "gap-3" : "p-4 gap-3"}>
       <View
-        className="rounded-xl border border-border-subtle bg-surface-canvas"
-        style={nativeWindFallbacks.borderSubtle}
+        className={
+          embedded
+            ? undefined
+            : "rounded-xl border border-border-subtle bg-surface-canvas"
+        }
+        style={embedded ? undefined : nativeWindFallbacks.borderSubtle}
       >
         {dictionaryUnavailable ? (
-          <View className="px-3 py-4">
-            <Text className="font-medium text-text-primary">
-              {t("settings:dictionaries.unavailableTitle")}
-            </Text>
-            <Text className="mt-1 text-sm leading-5 text-text-muted">
-              {t("settings:dictionaries.unavailableDescription")}
-            </Text>
-          </View>
+          embedded ? null : (
+            <View className="px-3 py-4">
+              <Text className="font-medium text-text-primary">
+                {t("settings:dictionaries.unavailableTitle")}
+              </Text>
+              <Text className="mt-1 text-sm leading-5 text-text-muted">
+                {t("settings:dictionaries.unavailableDescription")}
+              </Text>
+            </View>
+          )
         ) : (
           <>
             <Sortable.Grid

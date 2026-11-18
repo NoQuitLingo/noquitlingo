@@ -4,6 +4,7 @@ import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import {
   NativeSentence,
   type NativeInteractiveLookupScope,
+  type NativeReviewTargetGeometry,
 } from "./NativeSentence";
 import type {
   NativeParagraphNode,
@@ -11,14 +12,26 @@ import type {
   NativeSentenceTokenVariant,
   ReadingTouchState,
 } from "./types";
+import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import {
+  getNormalizedKnownLookupWords,
+  normalizeNativeLookupText as normalizeLookupText,
+} from "./lookupNormalization";
 
 const emptyCollocations: Collocation[] = [];
 
 const styles = createThemedStyles(({ colors }) => ({
   container: {
     paddingHorizontal: 20,
+  },
+  quote: {
+    borderStartColor: colors.border.default,
+    borderStartWidth: 2,
+    marginHorizontal: 20,
+    paddingHorizontal: 0,
+    paddingStart: 12,
   },
   chunkStart: {
     paddingTop: 6,
@@ -57,7 +70,11 @@ const styles = createThemedStyles(({ colors }) => ({
 }));
 
 interface NativeParagraphBlockProps {
+  reviewGeometry?: NativeReviewTargetGeometry;
   node: NativeParagraphNode;
+  selectedHelpSentenceIndex?: number | null;
+  onReviewSelect?: (sentence: string, index: number, reveal?: boolean) => void;
+  mathImageUrl?: string;
   itemIndex?: number;
   showHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
@@ -101,11 +118,9 @@ interface NativeParagraphBlockProps {
   ) => void;
 }
 
-const normalizeLookupText = (value: string): string =>
-  value.toLowerCase().trim().replace(/\s+/g, " ");
-
 export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   node,
+  mathImageUrl,
   itemIndex,
   showHighlights = true,
   interactiveLookupScope = "all",
@@ -129,6 +144,9 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   onSentenceLayout,
   onWordPress,
   onSentencePress,
+  selectedHelpSentenceIndex,
+  onReviewSelect,
+  reviewGeometry,
 }: NativeParagraphBlockProps) {
   const themedStyles = useThemedStyles(styles);
   const listLevelStyles = [
@@ -207,14 +225,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     node.sentences.length,
     onBenchmarkEvent,
   ]);
-  const normalizedKnownWords = React.useMemo(() => {
-    const normalized = new Set<string>();
-    knownWords?.forEach((entry) => {
-      const text = normalizeLookupText(String(entry || ""));
-      if (text) normalized.add(text);
-    });
-    return normalized;
-  }, [knownWords]);
+  const normalizedKnownWords = React.useMemo(
+    () => getNormalizedKnownLookupWords(knownWords),
+    [knownWords],
+  );
   const resolveLookupText = React.useCallback(
     ({
       fallbackLookupText,
@@ -276,12 +290,28 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         key={`${node.nodeId}:${sentenceIndex}`}
         text={sentence}
         sentenceIndex={sentenceIndex}
+        reviewSelected={selectedHelpSentenceIndex === sentenceIndex}
+        reviewGeometry={
+          reviewGeometry?.sentenceIndex === sentenceIndex
+            ? reviewGeometry
+            : undefined
+        }
+        onReviewSelect={onReviewSelect}
         compactSpacing={Boolean(node.listKind)}
+        paragraphContinues={
+          !onReviewSelect &&
+          !node.listKind &&
+          (offset < node.sentences.length - 1 || chunkIndex < chunkCount - 1)
+        }
+        firstLineIndentEm={offset === 0 ? node.firstLineIndentEm : undefined}
+        textAlign={node.textAlign}
         showHighlights={decorationsFrozen ? false : showHighlights}
         interactiveLookupScope={interactiveLookupScope}
         emphasizedStudyWordSet={emphasizedStudyWordSet}
         emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
-        lightweight={lightweight}
+        lightweight={
+          reviewGeometry?.sentenceIndex === sentenceIndex ? false : lightweight
+        }
         highlightSet={highlightSet}
         studyWordSet={decorationsFrozen ? undefined : studyWordSet}
         studyPhraseSet={decorationsFrozen ? undefined : studyPhraseSet}
@@ -311,8 +341,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
 
   return (
     <View
+      testID={`${node.nodeId}:paragraph`}
       style={[
         themedStyles.container,
+        node.semanticRole === "blockquote" ? themedStyles.quote : undefined,
         node.listKind ? listLevelStyles[listLevel] : undefined,
         chunkIndex === 0
           ? node.listKind
@@ -336,6 +368,13 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
       ) : (
         sentenceContent
       )}
+      {node.mathImage && mathImageUrl ? (
+        <NativeMathImageCompanion
+          companion={node.mathImage}
+          imageUrl={mathImageUrl}
+          testID={`${node.nodeId}:math-image`}
+        />
+      ) : null}
     </View>
   );
 });

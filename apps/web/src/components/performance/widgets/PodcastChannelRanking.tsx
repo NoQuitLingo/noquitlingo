@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { useStatsEntrance } from "../useStatsEntrance";
+import "../statsMotion.css";
 import { Radio } from "lucide-react";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -20,6 +22,7 @@ interface PodcastChannelEntry {
 
 interface PodcastChannelRankingProps {
   channels: PodcastChannelEntry[];
+  visitKey?: string;
 }
 
 function PodcastChannelArtwork({
@@ -80,8 +83,15 @@ function PodcastChannelArtwork({
   );
 }
 
-const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
+const PodcastChannelRanking = ({
+  channels,
+  visitKey,
+}: PodcastChannelRankingProps) => {
   const { formatter, t } = useI18n();
+  const { ref, entered, reducedMotion } = useStatsEntrance(
+    visitKey,
+    channels.length > 0,
+  );
 
   if (!channels || channels.length === 0) {
     return (
@@ -104,14 +114,11 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
   );
 
   return (
-    <div>
+    <div ref={ref}>
       <div
-        className="flex items-center justify-between border-b border-border-subtle px-1.5 pb-2.5"
+        className="flex items-center justify-end border-b border-border-subtle px-1.5 pb-2.5"
         data-testid="podcast-ranking-summary"
       >
-        <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
-          {t("learning:performance.podcast.topChannels")}
-        </span>
         <span className="text-xs font-mono font-bold text-data-studyTime-podcast">
           {t("learning:performance.podcast.total", {
             duration: formatter.formatDuration(totalSeconds, {
@@ -122,7 +129,16 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
         </span>
       </div>
 
-      <ol aria-label={t("learning:performance.podcast.rankingA11y")}>
+      <ol
+        aria-label={t("learning:performance.podcast.rankingA11y")}
+        className={
+          !visitKey || reducedMotion
+            ? undefined
+            : entered
+              ? "stats-ranking-entered"
+              : "stats-ranking-pending"
+        }
+      >
         {sortedChannels.map((channel, index) => {
           const channelSeconds = Math.max(0, channel.total_seconds);
           const relativeSeconds = channelSeconds / maxSeconds;
@@ -136,6 +152,11 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
           return (
             <li
               key={channel.feed_id}
+              style={
+                {
+                  "--stats-row-delay": `${index * Math.min(80, 800 / Math.max(1, sortedChannels.length - 1))}ms`,
+                } as CSSProperties
+              }
               className={`relative flex min-h-20 items-start gap-2.5 border-b px-1.5 py-2 transition-colors sm:items-center sm:gap-3.5 ${PODCAST_EPISODE_IDLE_CARD_CLASS}`}
               data-testid={`podcast-ranking-row-${channel.feed_id}`}
             >

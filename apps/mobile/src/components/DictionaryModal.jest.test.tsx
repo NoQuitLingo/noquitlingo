@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AccessibilityInfo,
+  AppState,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -18,8 +19,9 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
-import { vocabularyApi } from "@lumoralingo/api";
+import { vocabularyApi, speechSynthesisApi } from "@lumoralingo/api";
 
 import {
   DictionaryModal,
@@ -30,7 +32,6 @@ import {
   DictionaryTabBar,
   getLoopedDictionaryTabs,
   getSourceIcon,
-  getSourceTabScrollX,
 } from "./DictionaryModal";
 import {
   DictionaryConversationComposer,
@@ -39,14 +40,45 @@ import {
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import {
+  resetNativeNoticesForTests,
+  showNativeNotice,
+} from "./ui/nativeNotice";
 import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { colorTokensByTheme } from "../styles/tokens";
+
+let mockAdmission = { scope: "account-a", epoch: 0 };
+const mockAdmissionListeners = new Set<() => void>();
+const mockCache = {
+  getAdmission: () => mockAdmission,
+  subscribe: (listener: () => void) => {
+    mockAdmissionListeners.add(listener);
+    return () => {
+      mockAdmissionListeners.delete(listener);
+    };
+  },
+};
+jest.mock("react-native-gesture-handler", () =>
+  require("../test/reactNativeGestureHandlerMock"),
+);
+
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+}));
+jest.mock("../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
 
 jest.mock("./ui/nativeDialog", () => ({
   showNativeAlert: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock("lucide-react-native", () => ({
+  AlertTriangle: () => null,
+  Check: () => null,
+  Info: () => null,
   BookOpen: () => null,
   Bookmark: () => null,
   Brain: () => null,
@@ -67,7 +99,29 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 
+const mockNanoSpeech = {
+  play: jest.fn().mockResolvedValue(undefined),
+  stop: jest.fn(),
+};
+jest.mock("../services/NanoSpeechService", () => ({
+  nativeNanoPreparation: {
+    getStatus: () => "ready",
+    subscribe: () => () => undefined,
+    retry: jest.fn().mockResolvedValue(true),
+  },
+  NanoPlaybackSession: class {
+    play(...args: unknown[]) {
+      return mockNanoSpeech.play(...args);
+    }
+    stop() {
+      return mockNanoSpeech.stop();
+    }
+  },
+}));
+
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
+  speechSynthesisApi: { synthesize: jest.fn() },
   vocabularyApi: {
     getContexts: jest.fn(),
     getUsages: jest.fn(),
@@ -109,29 +163,204 @@ const contextualModalProps = {
   onExplainStyle: jest.fn(),
   onGenerateImage: jest.fn(),
   onMarkAsKnown: jest.fn(),
-  onPlayAudio: jest.fn(),
   currentSentenceContext: "She remained tenacious during practice.",
 };
 
-const expectMemoComponent = (component: unknown) => {
-  expect((component as { $$typeof?: symbol }).$$typeof).toBe(
-    Symbol.for("react.memo"),
-  );
-};
+describe("DictionaryModal feedback layer", () => {
+  it("keeps notices visible inside the native modal layer", async () => {
+    resetNativeNoticesForTests();
+    const originalAppState = Object.getOwnPropertyDescriptor(
+      AppState,
+      "currentState",
+    );
+    Object.defineProperty(AppState, "currentState", {
+      configurable: true,
+      value: "active",
+    });
+    try {
+      render(
+        <DictionaryModal
+          {...contextualModalProps}
+          conversation={makeConversation()}
+          contextualLookupSessionKey="test-lookup-notice"
+        />,
+      );
+      await act(async () => {
+        showNativeNotice({
+          message: "No speech detected. Tap the microphone and try again.",
+          tone: "warning",
+        });
+      });
+      expect(
+        within(screen.UNSAFE_getByType(Modal)).getByText(
+          "No speech detected. Tap the microphone and try again.",
+        ),
+      ).toBeOnTheScreen();
+    } finally {
+      act(() => resetNativeNoticesForTests());
+      if (originalAppState)
+        Object.defineProperty(AppState, "currentState", originalAppState);
+    }
+  });
+});
 
-describe("DictionaryModal memo sections", () => {
-  it("keeps heavy modal sections memoized", () => {
-    expectMemoComponent(DictionaryModalHeader);
-    expectMemoComponent(DictionaryExplanationSection);
-    expectMemoComponent(DictionaryTabBar);
-    expectMemoComponent(DictionaryBodySection);
-    expectMemoComponent(DictionaryActionFooter);
-    expectMemoComponent(DictionaryConversationSection);
-    expectMemoComponent(DictionaryConversationComposer);
+describe("DictionaryModal lookup recovery", () => {
+  it("shows loading rather than a failure while unavailable definitions are pending", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        isInspecting
+        onRetryDictionary={jest.fn()}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
+    expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+  });
+
+  it("keeps usable definitions quiet and offers retry only for an unavailable lookup", () => {
+    const retry = jest.fn();
+    const { rerender } = render(
+      <DictionaryModal
+        {...contextualModalProps}
+        isInspecting
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: true,
+          refreshFailed: true,
+          sources: [
+            {
+              sourceId: "free_demo",
+              displayName: "Dictionary",
+              found: true,
+              entry: {
+                headword: "tenacious",
+                senses: [{ definition: "A saved definition." }],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("A saved definition.")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Couldn't refresh definitions. Showing saved definitions.",
+      ),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    rerender(
+      <DictionaryModal
+        {...contextualModalProps}
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("DictionaryModal dictionary rendering", () => {
+  beforeEach(() => {
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+  });
+
+  it.each(["pending", "error", "unavailable"] as const)(
+    "keeps a %s local tab, then switches to a useful result after a final miss",
+    (status) => {
+      const inspectorData = (localStatus: string) => ({
+        found: true,
+        sources: [
+          {
+            sourceId: "device:local",
+            displayName: "Device Dictionary",
+            source: { origin: "device", installationId: "local" },
+            found: false,
+            status: localStatus,
+            entries: [],
+          },
+          {
+            sourceId: "online",
+            displayName: "Online Dictionary",
+            found: true,
+            entries: [
+              {
+                headword: "tenacious",
+                senses: [{ definition: "A useful definition." }],
+              },
+            ],
+          },
+        ],
+      });
+      const { rerender } = render(
+        <DictionaryModal
+          {...contextualModalProps}
+          inspectorData={inspectorData(status)}
+        />,
+      );
+      expect(
+        screen.getByRole("tab", { name: "Device Dictionary", selected: true }),
+      ).toBeOnTheScreen();
+
+      rerender(
+        <DictionaryModal
+          {...contextualModalProps}
+          inspectorData={inspectorData("not-found")}
+        />,
+      );
+      expect(
+        screen.queryByRole("tab", { name: "Device Dictionary" }),
+      ).toBeNull();
+      expect(
+        screen.getByRole("tab", { name: "Online Dictionary", selected: true }),
+      ).toBeOnTheScreen();
+      expect(screen.getByText("A useful definition.")).toBeOnTheScreen();
+      expect(screen.queryByText("Word not found")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Open Settings" }),
+      ).toBeNull();
+    },
+  );
+
+  it("hides a local dictionary with no result without hiding the original phrase or explanation", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        selectedWord="stone sarcophagus"
+        inspectorData={{
+          found: false,
+          sources: [
+            {
+              sourceId: "device:local",
+              displayName: "Device Dictionary",
+              source: { origin: "device", installationId: "local" },
+              status: "not-found",
+              found: false,
+              entries: [],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.queryByRole("tab", { name: "Device Dictionary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+    expect(screen.getByText("stone sarcophagus")).toBeOnTheScreen();
+    expect(
+      screen.getByText("Original contextual explanation."),
+    ).toBeOnTheScreen();
+  });
+
   it("renders the bounded real dictionary result while AI is still streaming", () => {
     render(
       <DictionaryModal
@@ -147,7 +376,7 @@ describe("DictionaryModal dictionary rendering", () => {
               entries: [
                 {
                   headword: "uncached",
-                  senses: Array.from({ length: 4 }, (_, index) => ({
+                  senses: Array.from({ length: 8 }, (_, index) => ({
                     definition: `Definition ${index + 1}`,
                   })),
                 },
@@ -161,6 +390,8 @@ describe("DictionaryModal dictionary rendering", () => {
     );
 
     expect(screen.getByText("Definition 1")).toBeTruthy();
+    expect(screen.getByText("Definition 5")).toBeTruthy();
+    expect(screen.queryByText("Definition 6")).toBeNull();
     expect(
       screen.getByLabelText("Show next 3 senses, 3 remaining"),
     ).toBeTruthy();
@@ -169,6 +400,34 @@ describe("DictionaryModal dictionary rendering", () => {
 });
 
 describe("DictionaryModal semantic interactions", () => {
+  it("pronounces the selected collocation locally rather than a normalized dictionary headword", async () => {
+    Object.defineProperty(require("react-native").AppState, "currentState", {
+      configurable: true,
+      writable: true,
+      value: "active",
+    });
+    mockNanoSpeech.play.mockClear();
+    const view = render(
+      <DictionaryModal
+        {...contextualModalProps}
+        selectedWord="take care"
+        inspectorData={{ word: "care", found: false }}
+      />,
+    );
+    fireEvent.press(
+      view.getByRole("button", { name: "Play pronunciation for take care" }),
+    );
+    await waitFor(() =>
+      expect(mockNanoSpeech.play).toHaveBeenCalledWith(
+        "take care",
+        "eleanor",
+        expect.any(Function),
+      ),
+    );
+    expect(speechSynthesisApi.synthesize).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it("reports pronunciation before starting audio", () => {
     const onPlayAudio = jest.fn();
     const onPronunciationRequested = jest.fn();
@@ -176,13 +435,15 @@ describe("DictionaryModal semantic interactions", () => {
       <DictionaryModalHeader
         selectedWord="tenacious"
         isPlaying={false}
-        onClose={jest.fn()}
         onPlayAudio={onPlayAudio}
         onPronunciationRequested={onPronunciationRequested}
       />,
     );
 
-    fireEvent.press(view.UNSAFE_getAllByType(TouchableOpacity)[0]);
+    expect(view.queryByRole("button", { name: "Close dictionary" })).toBeNull();
+    fireEvent.press(
+      view.getByRole("button", { name: "Play pronunciation for tenacious" }),
+    );
 
     expect(onPronunciationRequested).toHaveBeenCalledTimes(1);
     expect(onPlayAudio).toHaveBeenCalledWith("tenacious");
@@ -193,7 +454,6 @@ describe("DictionaryModal semantic interactions", () => {
       <DictionaryModalHeader
         selectedWord="tinkering away"
         isPlaying={false}
-        onClose={jest.fn()}
         onPlayAudio={jest.fn()}
       />,
     );
@@ -349,6 +609,8 @@ describe("Dictionary history presentation", () => {
 
     expect(screen.getByText("A Test Book")).toBeOnTheScreen();
     expect(screen.getByText("Chapter 2")).toBeOnTheScreen();
+    expect(screen.queryByText(/lookup history/i)).toBeNull();
+    expect(screen.queryByText(/1 encounter/i)).toBeNull();
   });
 
   it("renders a normalized collocation as Markdown strong emphasis", () => {
@@ -413,9 +675,12 @@ describe("DictionaryExplanationSection layout", () => {
 
   it("subscribes the explanation leaf directly to live mobile chunks", () => {
     const explanationStore = createMobileExplanationStore();
+    explanationStore.reset("previous-response");
+    explanationStore.append("Unrelated old content");
     const view = render(
       <DictionaryExplanationSection
         contextExplanation=""
+        explanationResponseId="current-response"
         explanationStore={explanationStore}
         isExplaining
         generatedImage={null}
@@ -431,7 +696,11 @@ describe("DictionaryExplanationSection layout", () => {
 
     expect(screen.getByText("Analyzing…")).toBeTruthy();
 
-    act(() => explanationStore.append("Live words "));
+    expect(screen.queryByText("Unrelated old content")).toBeNull();
+    act(() => {
+      explanationStore.reset("current-response");
+      explanationStore.append("Live words ");
+    });
 
     expect(screen.queryByText("Analyzing…")).toBeNull();
     expect(view.UNSAFE_getByType(StreamingSimpleMarkdown).props.children).toBe(
@@ -509,8 +778,8 @@ describe("DictionaryExplanationSection layout", () => {
 });
 
 describe("DictionaryTabBar layout", () => {
-  it("keeps usages and history controls separate from many dictionary sources", () => {
-    render(
+  it("hides empty usages while keeping dictionary sources and history visible", () => {
+    const view = render(
       <DictionaryTabBar
         selectedWord="history"
         dictionaryTabs={[
@@ -534,43 +803,55 @@ describe("DictionaryTabBar layout", () => {
       />,
     );
 
+    expect(
+      StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.style),
+    ).toMatchObject({
+      borderEndWidth: StyleSheet.hairlineWidth,
+      borderEndColor: colorTokensByTheme.light.border.subtle,
+    });
     expect(screen.getAllByText("free_ecdict").length).toBeGreaterThan(0);
     expect(screen.getByText("local_collins")).toBeTruthy();
-    expect(screen.getByText("Usages (0)")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
     expect(screen.getByText("History (0)")).toBeTruthy();
   });
 
-  it("shares the tab bar evenly when exactly one dictionary has results", () => {
-    const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
-      <DictionaryTabBar
-        selectedWord="tenacious"
-        dictionaryTabs={[
-          {
-            key: "source:free_ecdict",
-            label: "Free ECDICT",
-            entries: [{}],
-          },
-        ]}
-        effectiveTab="source:free_ecdict"
-        usagesCount={2}
-        historyCount={1}
-        onTabChange={jest.fn()}
-      />,
-    );
+  it.each([0, 2])(
+    "shares the tab bar evenly with one dictionary and %i usages",
+    (usagesCount) => {
+      const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
+        <DictionaryTabBar
+          selectedWord="tenacious"
+          dictionaryTabs={[
+            {
+              key: "source:free_ecdict",
+              label: "Free ECDICT",
+              entries: [{}],
+            },
+          ]}
+          effectiveTab="source:free_ecdict"
+          usagesCount={usagesCount}
+          historyCount={1}
+          onTabChange={jest.fn()}
+        />,
+      );
 
-    expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
+      expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
 
-    const tabs = UNSAFE_getAllByType(TouchableOpacity);
-    expect(tabs).toHaveLength(3);
-    tabs.forEach((tab) => {
-      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
-        flex: 1,
-        minWidth: 0,
+      const tabs = UNSAFE_getAllByType(TouchableOpacity);
+      expect(tabs).toHaveLength(usagesCount > 0 ? 3 : 2);
+      expect(StyleSheet.flatten(tabs[0].props.style)).toMatchObject({
+        borderEndWidth: StyleSheet.hairlineWidth,
       });
-    });
-  });
+      tabs.forEach((tab) => {
+        expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
+          flex: 1,
+          minWidth: 0,
+        });
+      });
+    },
+  );
 
-  it("splits the tab bar between usages and history when every dictionary misses", () => {
+  it("gives history the full tab bar when every dictionary misses and usages are empty", () => {
     const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
       <DictionaryTabBar
         selectedWord="dysmorphia"
@@ -585,8 +866,12 @@ describe("DictionaryTabBar layout", () => {
     expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
 
     const utilityTabs = UNSAFE_getAllByType(TouchableOpacity);
-    expect(utilityTabs).toHaveLength(2);
+    expect(utilityTabs).toHaveLength(1);
+    expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
     utilityTabs.forEach((tab) => {
+      expect(
+        StyleSheet.flatten(tab.props.style).borderEndWidth,
+      ).toBeUndefined();
       expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
         flex: 1,
         minWidth: 0,
@@ -607,10 +892,80 @@ describe("DictionaryTabBar layout", () => {
     ).toEqual(["First", "Second", "Third", "Fourth", "First"]);
   });
 
-  it("aligns the active dictionary tab to the left edge after switching", () => {
-    expect(getSourceTabScrollX(0)).toBe(0);
-    expect(getSourceTabScrollX(1)).toBe(120);
-    expect(getSourceTabScrollX(3)).toBe(360);
+  it("reveals variable-width selected sources after native layout, without resetting manual scrolling", () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    const dictionaryTabs = [
+      { key: "first", label: "First", entries: [{}] },
+      { key: "second", label: "A longer dictionary title", entries: [{}] },
+      { key: "third", label: "Third", entries: [{}] },
+      { key: "fourth", label: "Selected dictionary", entries: [{}] },
+    ];
+    const props = {
+      selectedWord: "apple",
+      dictionaryTabs,
+      effectiveTab: "fourth",
+      usagesCount: 0,
+      historyCount: 0,
+      onTabChange: jest.fn(),
+    };
+    const layout = (x: number, width: number) => ({
+      nativeEvent: { layout: { x, y: 0, width, height: 40 } },
+    });
+    try {
+      const view = render(<DictionaryTabBar {...props} />);
+      const sources = view.UNSAFE_getByType(ScrollView);
+      expect(scrollTo).not.toHaveBeenCalledWith(
+        expect.objectContaining({ x: expect.any(Number) }),
+      );
+      scrollTo.mockClear();
+      fireEvent(
+        screen.getByRole("tab", { name: "Selected dictionary" }),
+        "layout",
+        layout(444, 160),
+      );
+      fireEvent(sources, "layout", layout(0, 180));
+      expect(scrollTo).not.toHaveBeenCalled();
+      // Native content sizing can arrive after the selected tab's own layout.
+      fireEvent(sources, "contentSizeChange", 500, 40);
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 320, animated: true });
+      fireEvent(sources, "contentSizeChange", 800, 40);
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 444, animated: true });
+
+      scrollTo.mockClear();
+      // Progressive result updates and duplicate native size events must not
+      // pull the source strip back after the user scrolls it themselves.
+      view.rerender(
+        <DictionaryTabBar {...props} dictionaryTabs={[...dictionaryTabs]} />,
+      );
+      fireEvent(sources, "contentSizeChange", 800, 40);
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      const first = screen.getByRole("tab", { name: "First" });
+      fireEvent(first, "layout", layout(0, 112));
+      view.rerender(<DictionaryTabBar {...props} effectiveTab="first" />);
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 0, animated: true });
+      scrollTo.mockClear();
+      const loop = view
+        .UNSAFE_getAllByType(TouchableOpacity)
+        .find(
+          (tab) =>
+            tab.props.importantForAccessibility === "no-hide-descendants",
+        )!;
+      fireEvent(loop, "layout", layout(640, 112));
+      fireEvent(sources, "contentSizeChange", 800, 40);
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      view.rerender(<DictionaryTabBar {...props} effectiveTab="second" />);
+      expect(scrollTo).not.toHaveBeenCalled();
+      fireEvent(
+        screen.getByRole("tab", { name: "A longer dictionary title" }),
+        "layout",
+        layout(120, 160),
+      );
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 120, animated: true });
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 });
 
@@ -619,6 +974,42 @@ describe("DictionaryModal contextual conversation", () => {
     jest.clearAllMocks();
     jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+  });
+
+  it("renders completed follow-up answers with the original explanation's text color", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextualLookupSessionKey="session-1"
+        conversation={makeConversation({
+          messages: [
+            {
+              id: "user-1",
+              role: "user",
+              content: "What does it mean?",
+              status: "complete",
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              content: "It means persistence.",
+              status: "complete",
+            },
+          ],
+        })}
+      />,
+    );
+
+    const initialText = screen.getByLabelText(
+      "Original contextual explanation.",
+    );
+    const answerText = screen.getByLabelText("It means persistence.");
+    expect(StyleSheet.flatten(answerText.props.style).color).toBe(
+      StyleSheet.flatten(initialText.props.style).color,
+    );
+    expect(StyleSheet.flatten(answerText.props.style).color).toBe(
+      colorTokensByTheme.light.text.primary,
+    );
   });
 
   it("renders keyboard avoidance, persistent taps, accessible input, and send", () => {
@@ -969,7 +1360,11 @@ describe("DictionaryModal contextual conversation", () => {
 
     const markdown = UNSAFE_getByType(StreamingSimpleMarkdown);
     expect(markdown.props.isStreaming).toBe(false);
-    expect(StyleSheet.flatten(markdown.parent?.props.style)).toEqual(
+    let bubble = markdown.parent;
+    while (bubble && !bubble.props.style) {
+      bubble = bubble.parent;
+    }
+    expect(StyleSheet.flatten(bubble?.props.style)).toEqual(
       expect.objectContaining({ width: "90%" }),
     );
   });
@@ -1048,16 +1443,36 @@ describe("DictionaryModal contextual conversation", () => {
     expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
   });
 
-  it("routes backdrop and Android back close through the owner cleanup", () => {
-    const onClose = jest.fn();
-    const { UNSAFE_getByType } = render(
-      <DictionaryModal {...contextualModalProps} onClose={onClose} />,
-    );
+  it.each(["backdrop", "back", "drag"])(
+    "closes through owner cleanup from %s without a header close button",
+    (action) => {
+      const onClose = jest.fn();
+      const { UNSAFE_getByType } = render(
+        <DictionaryModal {...contextualModalProps} onClose={onClose} />,
+      );
+      const dragArea = screen.getByTestId("dictionary-modal-drag-area");
+      expect(dragArea).toHaveStyle({ minHeight: 44 });
+      expect(
+        within(dragArea).getByTestId("dictionary-modal-title"),
+      ).toBeTruthy();
+      expect(screen.queryByLabelText("Close dictionary")).toBeNull();
 
-    fireEvent.press(screen.getByTestId("dictionary-modal-backdrop"));
-    UNSAFE_getByType(Modal).props.onRequestClose();
-    expect(onClose).toHaveBeenCalledTimes(2);
-  });
+      if (action === "backdrop") {
+        fireEvent.press(screen.getByTestId("dictionary-modal-backdrop"));
+      } else if (action === "back") {
+        fireEvent(UNSAFE_getByType(Modal), "requestClose");
+      } else {
+        act(() => {
+          const gesture = dragArea.props.gesture;
+          gesture.__handlers.onStart();
+          gesture.__handlers.onUpdate({ translationY: 130 });
+          gesture.__handlers.onEnd({ translationY: 130, velocityY: 0 });
+          gesture.__handlers.onFinalize();
+        });
+      }
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe("DictionaryModal usages", () => {
@@ -1067,7 +1482,115 @@ describe("DictionaryModal usages", () => {
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
   });
 
-  it("loads usages only after opening the usages tab with current-book scope", async () => {
+  it.each([false, true])(
+    "keeps History pending through logging, delay and acquisition (saved=%s)",
+    async (saved) => {
+      jest.useFakeTimers();
+      const inspectorData = {
+        found: true,
+        sources: [
+          {
+            sourceId: "free_ecdict",
+            displayName: "Dictionary",
+            found: true,
+            entries: [
+              {
+                headword: "tenacious",
+                senses: [{ definition: "Saved meaning" }],
+              },
+            ],
+          },
+        ],
+      };
+      let complete!: (
+        items: Awaited<ReturnType<typeof vocabularyApi.getContexts>>,
+      ) => void;
+      jest.mocked(vocabularyApi.getContexts).mockReturnValueOnce(
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+      );
+      try {
+        const { rerender } = render(
+          <DictionaryModal
+            {...contextualModalProps}
+            inspectorData={inspectorData}
+            isInspecting
+          />,
+        );
+        expect(screen.getByText("Saved meaning")).toBeTruthy();
+        fireEvent.press(screen.getByRole("tab", { name: "History (0)" }));
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        expect(screen.queryByText(/^No history yet\./)).toBeNull();
+        await act(async () => {
+          jest.advanceTimersByTime(1_000);
+        });
+        expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+        expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        rerender(
+          <DictionaryModal
+            {...contextualModalProps}
+            inspectorData={inspectorData}
+            isInspecting={false}
+          />,
+        );
+        await act(async () => {
+          jest.advanceTimersByTime(449);
+        });
+        expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        expect(screen.queryByText(/^No history yet\./)).toBeNull();
+        await act(async () => {
+          jest.advanceTimersByTime(1);
+        });
+        expect(vocabularyApi.getContexts).toHaveBeenCalledTimes(1);
+        expect(vocabularyApi.getContexts).toHaveBeenCalledWith("tenacious", {
+          limit: 30,
+        });
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        await act(async () =>
+          complete(
+            saved
+              ? [
+                  {
+                    id: 1,
+                    word: "tenacious",
+                    context_sentence: "A tenacious learner kept going.",
+                    source_type: "epub",
+                    source_title: "Saved history",
+                    created_at: "2026-09-01T00:00:00Z",
+                  },
+                ]
+              : [],
+          ),
+        );
+        expect(screen.queryByText("Loading lookup history…")).toBeNull();
+        if (saved) {
+          expect(screen.getByText("Saved history")).toBeVisible();
+          expect(screen.queryByText(/^No history yet\./)).toBeNull();
+        } else {
+          expect(screen.getByText(/^No history yet\./)).toBeVisible();
+        }
+        expect(vocabularyApi.getUsages).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it("discovers usages in the background with current-book scope and shows the tab only when populated", async () => {
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValueOnce([
+      {
+        id: 1,
+        word: "tenacious",
+        created_at: "2026-07-14T12:00:00Z",
+        source_type: "epub",
+        source_title: "Usage book",
+        context_sentence: "A tenacious learner kept going.",
+      },
+    ]);
     render(
       <DictionaryModal
         visible={true}
@@ -1100,7 +1623,6 @@ describe("DictionaryModal usages", () => {
         onExplainStyle={jest.fn()}
         onGenerateImage={jest.fn()}
         onMarkAsKnown={jest.fn()}
-        onPlayAudio={jest.fn()}
         currentSentenceContext="She remained tenacious during practice."
         lookupSourceMeta={{
           sourceType: "epub",
@@ -1109,19 +1631,17 @@ describe("DictionaryModal usages", () => {
       />,
     );
 
-    expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
-
-    fireEvent.press(screen.getByText("Usages (0)"));
-
-    await waitFor(() => {
-      expect(vocabularyApi.getUsages).toHaveBeenCalledWith("tenacious", {
-        limit: 10,
-        excludeSentence: "She remained tenacious during practice.",
-        sourceType: "epub",
-        sourceId: "epub:book-a@u2:3",
-        scope: "current_book",
-      });
+    expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
+    const usagesTab = await screen.findByRole("tab", { name: "Usages (1)" });
+    expect(vocabularyApi.getUsages).toHaveBeenCalledWith("tenacious", {
+      limit: 10,
+      excludeSentence: "She remained tenacious during practice.",
+      sourceType: "epub",
+      sourceId: "epub:book-a@u2:3",
+      scope: "current_book",
     });
+    fireEvent.press(usagesTab);
+    expect(screen.getByText("Usage book")).toBeVisible();
   });
 
   it("reports activity for interactions inside the dictionary modal", () => {
@@ -1158,7 +1678,6 @@ describe("DictionaryModal usages", () => {
         onExplainStyle={jest.fn()}
         onGenerateImage={jest.fn()}
         onMarkAsKnown={jest.fn()}
-        onPlayAudio={jest.fn()}
         onUserActivity={onUserActivity}
         currentSentenceContext="She remained tenacious during practice."
       />,

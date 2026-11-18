@@ -2,11 +2,7 @@ import type { components } from "../schema";
 import { apiGet, apiPost } from "../auth";
 
 export type SourceType =
-  | "reading"
-  | "podcast"
-  | "audiobook"
-  | "visual-reading"
-  | "pdf";
+  "reading" | "podcast" | "audiobook" | "visual-reading" | "pdf";
 export type ModeCapability = "native" | "derivable" | "unsupported";
 
 export interface CoverResource {
@@ -70,6 +66,8 @@ export interface LocalSourceLibraryCollection {
 export interface SourceOpenResponse {
   path: string;
   query?: Record<string, string>;
+  canonical_source_id?: string | null;
+  document_revision?: string | null;
 }
 
 export interface ContentIndexStatusResponse {
@@ -93,10 +91,7 @@ export interface ContentIndexRefreshResponse {
 }
 
 export type SourceSummaryCollectionId =
-  | "reading"
-  | "podcast"
-  | "audiobook"
-  | "visual-reading";
+  "reading" | "podcast" | "audiobook" | "visual-reading";
 
 export interface SourceSummaryPreviewItem {
   id: string;
@@ -122,6 +117,8 @@ export interface SourceShelfItem {
   cover?: CoverResource | null;
   summary?: string | null;
   mode_capabilities: Record<string, ModeCapability>;
+  content_revision?: string | null;
+  open_targets?: Record<string, SourceOpenResponse>;
   resources?: Record<string, unknown> | null;
   library_folder?: LibraryFolderMetadata | null;
   index_status?: string | null;

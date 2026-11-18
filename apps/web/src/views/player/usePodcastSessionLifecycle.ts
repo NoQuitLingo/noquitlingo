@@ -1,12 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { authService, podcastApi as sharedPodcastApi } from "@lumoralingo/api";
 import {
   PODCAST_SESSION_HEARTBEAT_MS,
+  isPodcastPlaybackNearCompletion,
+  notifyContentProgressChanged,
   type AudioPlayerActions,
   type AudioPlayerState,
 } from "@lumoralingo/shared";
 import type { ContentBundle } from "../../components/content/types";
 import * as podcastApi from "../../api/podcast";
-import { savePositionLocal } from "../../utils/localProgress";
+import {
+  getDeviceId,
+  getDeviceType,
+  savePositionLocal,
+} from "../../utils/localProgress";
 import { PodcastSessionTracker } from "../../context/podcast/PodcastSessionTracker";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
@@ -72,18 +85,22 @@ export function shouldHeartbeatPodcastSession({
 
 type PodcastAudioState = Pick<
   AudioPlayerState,
-  "isPlaying" | "currentTime" | "duration" | "playbackRate"
+  "isPlaying" | "currentTime" | "duration" | "playbackRate" | "loopMode"
 >;
 
 type PodcastAudioActions = Pick<AudioPlayerActions, "seekTo">;
 type SavePodcastPosition = typeof savePositionLocal;
 type SyncPodcastPosition = typeof podcastApi.syncPosition;
+type PodcastSessionIdentity = Awaited<
+  ReturnType<PodcastSessionTracker["start"]>
+>["session_id"];
 
 interface UsePodcastSessionLifecycleOptions {
   sourceType: string | undefined;
   bundle: ContentBundle | null;
   audioState: PodcastAudioState;
   audioActions: PodcastAudioActions;
+  audioRef: RefObject<HTMLAudioElement | null>;
   desktopLocal?: boolean;
 }
 
@@ -96,6 +113,7 @@ interface PersistPodcastPositionFromPlayerOptions {
   desktopLocal?: boolean;
   savePosition?: SavePodcastPosition;
   syncPosition?: SyncPodcastPosition;
+  syncCompletion?: typeof sharedPodcastApi.syncCompletionPosition;
 }
 
 export async function persistPodcastPositionFromPlayer({
@@ -107,7 +125,9 @@ export async function persistPodcastPositionFromPlayer({
   desktopLocal = false,
   savePosition = savePositionLocal,
   syncPosition = podcastApi.syncPosition,
-}: PersistPodcastPositionFromPlayerOptions): Promise<void> {
+  syncCompletion = sharedPodcastApi.syncCompletionPosition,
+}: PersistPodcastPositionFromPlayerOptions): Promise<boolean> {
+  const isCurrentRuntime = authService.captureRuntimeGuard();
   const localPos = await savePosition(
     episodeId,
     position,
@@ -119,17 +139,45 @@ export async function persistPodcastPositionFromPlayer({
     },
   );
 
-  if (!localPos || desktopLocal) return;
+  if (!isCurrentRuntime()) return false;
+  if (desktopLocal) return Boolean(localPos);
+
+  // Completion must not depend on IndexedDB or a live listening session.
+  const positionToSync =
+    localPos ??
+    (isFinished
+      ? {
+          position,
+          timestamp: Date.now(),
+          deviceId: getDeviceId(),
+          deviceType: getDeviceType(),
+          playbackRate,
+        }
+      : null);
+  if (!positionToSync) return false;
+
+  if (isFinished) {
+    await syncCompletion(episodeId, {
+      position_seconds: position,
+      duration_seconds: durationSeconds,
+      timestamp: positionToSync.timestamp,
+      device_id: positionToSync.deviceId,
+      device_type: positionToSync.deviceType,
+      playback_rate: playbackRate,
+    });
+    return true;
+  }
 
   await syncPosition(episodeId, {
-    position: localPos.position,
-    timestamp: localPos.timestamp,
-    deviceId: localPos.deviceId,
-    deviceType: localPos.deviceType,
-    playbackRate: localPos.playbackRate,
+    position: positionToSync.position,
+    timestamp: positionToSync.timestamp,
+    deviceId: positionToSync.deviceId,
+    deviceType: positionToSync.deviceType,
+    playbackRate: positionToSync.playbackRate,
     isFinished,
     duration: durationSeconds,
   });
+  return true;
 }
 
 export function usePodcastSessionLifecycle({
@@ -137,11 +185,13 @@ export function usePodcastSessionLifecycle({
   bundle,
   audioState,
   audioActions,
+  audioRef,
   desktopLocal = false,
 }: UsePodcastSessionLifecycleOptions) {
-  const podcastSessionIdRef = useRef<number | null>(null);
+  const podcastSessionIdRef = useRef<PodcastSessionIdentity | null>(null);
   const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
-  const [podcastSessionId, setPodcastSessionId] = useState<number | null>(null);
+  const [podcastSessionId, setPodcastSessionId] =
+    useState<PodcastSessionIdentity | null>(null);
   const podcastActiveIdleUntilMsRef = useRef(0);
   const podcastLastPositionRef = useRef<number>(0);
   const podcastFinalizedRef = useRef(false);
@@ -152,6 +202,22 @@ export function usePodcastSessionLifecycle({
   const podcastInitialSeekAppliedRef = useRef<string | null>(null);
   const podcastLastInteractionSnapshotMsRef = useRef(0);
   const prevIsPlayingRef = useRef(false);
+
+  useEffect(() => {
+    podcastSessionTrackerRef.current?.dispose();
+    podcastSessionTrackerRef.current = null;
+    podcastSessionIdRef.current = null;
+    setPodcastSessionId(null);
+    podcastActiveIdleUntilMsRef.current = 0;
+    podcastLastPositionRef.current = 0;
+    podcastIsPlayingRef.current = false;
+    podcastPlaybackRateRef.current = 1;
+    podcastFinalizedRef.current = false;
+    podcastSessionWasPlayingRef.current = false;
+    podcastInitialSeekAppliedRef.current = null;
+    podcastLastInteractionSnapshotMsRef.current = 0;
+    prevIsPlayingRef.current = false;
+  }, [sourceType, bundle?.id]);
 
   const markPodcastInteractionWindow = useCallback(() => {
     if (sourceType !== "podcast") return;
@@ -227,12 +293,29 @@ export function usePodcastSessionLifecycle({
     podcastCurrentTimeRef.current = audioState.currentTime || 0;
     podcastIsPlayingRef.current = audioState.isPlaying;
     podcastPlaybackRateRef.current = audioState.playbackRate;
-  }, [audioState.currentTime, audioState.isPlaying, audioState.playbackRate]);
+    if (
+      audioState.isPlaying &&
+      !isPodcastPlaybackNearCompletion(
+        audioState.currentTime,
+        audioState.duration,
+      )
+    ) {
+      podcastFinalizedRef.current = false;
+    }
+  }, [
+    audioState.currentTime,
+    audioState.duration,
+    audioState.isPlaying,
+    audioState.playbackRate,
+  ]);
 
   useEffect(() => {
     if (sourceType !== "podcast" || !bundle?.id) return;
     if (podcastInitialSeekAppliedRef.current === bundle.id) return;
     if (!audioState.duration || audioState.duration <= 0) return;
+    // A restored transcript has no cursor. Do not consume the one-shot resume
+    // before the independently owned position has actually arrived.
+    if (typeof bundle.metadata?.position_seconds !== "number") return;
 
     // Intensive mode should resume from the latest mid-track position even if
     // the episode was fully completed on a previous pass.
@@ -349,7 +432,7 @@ export function usePodcastSessionLifecycle({
 
     if (!canStartTracking) return;
 
-    if (!podcastSessionIdRef.current) {
+    if (!podcastSessionTrackerRef.current) {
       const tracker = new PodcastSessionTracker({
         episodeId: bundle.metadata.episode_id as number,
         listeningMode: "intensive",
@@ -368,6 +451,7 @@ export function usePodcastSessionLifecycle({
       void tracker
         .start()
         .then((res) => {
+          if (podcastSessionTrackerRef.current !== tracker) return;
           podcastSessionIdRef.current = res.session_id;
           setPodcastSessionId(res.session_id);
           podcastLastPositionRef.current = podcastCurrentTimeRef.current || 0;
@@ -382,6 +466,7 @@ export function usePodcastSessionLifecycle({
           }
         })
         .catch((error: unknown) => {
+          if (podcastSessionTrackerRef.current !== tracker) return;
           podcastSessionTrackerRef.current = null;
           reportWebActionFailure(error, {
             operation: "podcast.session.intensive_start",
@@ -455,45 +540,69 @@ export function usePodcastSessionLifecycle({
   }, [sourceType, bundle?.metadata?.episode_id, podcastSessionId]);
 
   useEffect(() => {
-    if (sourceType !== "podcast" || !bundle?.metadata?.episode_id) {
-      return;
-    }
+    const episodeId = Number(bundle?.metadata?.episode_id || 0);
+    const audio = audioRef.current;
+    if (sourceType !== "podcast" || !episodeId || !audio) return;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
 
-    const duration =
-      audioState.duration || Number(bundle.metadata?.duration_seconds || 0);
-    const reachedEnd =
-      duration > 0 &&
-      audioState.currentTime >= duration - 0.5 &&
-      !audioState.isPlaying;
-
-    if (reachedEnd && !podcastFinalizedRef.current) {
+    const completePlayback = () => {
+      if (!isCurrentRuntime() || podcastFinalizedRef.current) return;
       podcastFinalizedRef.current = true;
+      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      const position = duration > 0 ? duration : audio.currentTime || 0;
+      podcastCurrentTimeRef.current = position;
+      podcastIsPlayingRef.current = false;
+
+      void persistPodcastPositionFromPlayer({
+        episodeId,
+        position,
+        playbackRate: audio.playbackRate,
+        durationSeconds: Math.round(duration),
+        isFinished: true,
+        desktopLocal,
+      })
+        .then((saved) => {
+          if (saved && isCurrentRuntime()) {
+            notifyContentProgressChanged({
+              sourceType: "podcast",
+              contentId: String(episodeId),
+              status: "finished",
+              origin: "web",
+            });
+          }
+        })
+        .catch((error: unknown) => {
+          reportWebActionFailure(error, {
+            operation: "podcast.progress.intensive_completion_sync",
+            severity: "warning",
+          });
+        });
       void finalizePodcastSession(true);
-    }
+    };
+    const handleTimeUpdate = () => {
+      if (
+        !audio.paused &&
+        audioState.loopMode === "off" &&
+        isPodcastPlaybackNearCompletion(audio.currentTime, audio.duration)
+      ) {
+        completePlayback();
+      }
+    };
+    audio.addEventListener("ended", completePlayback);
+    audio.addEventListener("timeupdate", handleTimeUpdate);
+    return () => {
+      audio.removeEventListener("ended", completePlayback);
+      audio.removeEventListener("timeupdate", handleTimeUpdate);
+    };
   }, [
     sourceType,
+    bundle?.id,
     bundle?.metadata?.episode_id,
-    bundle?.metadata?.duration_seconds,
-    audioState.currentTime,
-    audioState.duration,
-    audioState.isPlaying,
+    audioRef,
+    audioState.loopMode,
+    desktopLocal,
     finalizePodcastSession,
   ]);
-
-  useEffect(() => {
-    podcastSessionTrackerRef.current?.dispose();
-    podcastSessionTrackerRef.current = null;
-    podcastSessionIdRef.current = null;
-    setPodcastSessionId(null);
-    podcastActiveIdleUntilMsRef.current = 0;
-    podcastLastPositionRef.current = 0;
-    podcastIsPlayingRef.current = false;
-    podcastPlaybackRateRef.current = 1;
-    podcastFinalizedRef.current = false;
-    podcastSessionWasPlayingRef.current = false;
-    podcastInitialSeekAppliedRef.current = null;
-    podcastLastInteractionSnapshotMsRef.current = 0;
-  }, [sourceType, bundle?.id]);
 
   useEffect(() => {
     if (sourceType !== "podcast") return;

@@ -1,82 +1,100 @@
 appId: com.lumoralingo.practice
 ---
 - clearState
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Welcome|Welcome back"
-    timeout: 30000
-- extendedWaitUntil:
-    visible: "admin@test.com"
-    timeout: 10000
-- tapOn:
-    id: "login-submit-button"
-- extendedWaitUntil:
-    visible: "Home|Sources|Review|Stats|Settings"
+    visible:
+      id: "mobile-tab-home"
     timeout: 30000
 
 - tapOn:
-    text: "Home"
+    id: "mobile-tab-home"
 - extendedWaitUntil:
-    visible: "Continue Learning|Start your first 5-minute session|Reading Sources|Podcast Sources|Audiobook Sources|Visual Reading|Sources unavailable"
+    visible:
+      id: "mobile-home-collections"
     timeout: 30000
 - assertVisible:
-    text: "Home"
+    id: "mobile-tab-home"
 - assertVisible:
-    text: "Sources"
+    id: "mobile-tab-library"
 - assertVisible:
-    text: "Review"
+    id: "mobile-tab-podcast"
 - assertVisible:
-    text: "Stats"
+    id: "mobile-tab-review"
 - assertVisible:
-    text: "Settings"
+    id: "mobile-tab-stats"
+- assertVisible:
+    id: "mobile-tab-settings"
 
 - tapOn:
-    text: "Sources"
+    id: "mobile-tab-library"
 - extendedWaitUntil:
-    visible: "Sources|Local Library|Loading sources|Refresh shelf|No local library sources"
+    visible:
+      id: "source-shelf-pager"
+    timeout: 30000
+
+- openLink: "lumoralingo://library"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-library-category-nav"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-books"
+- assertVisible:
+    id: "mobile-library-category-audiobooks"
+- assertVisible:
+    id: "mobile-library-category-podcasts"
+- assertVisible:
+    id: "mobile-library-category-comics"
+
+- openLink: "lumoralingo://reading"
+- extendedWaitUntil:
+    visible: "Reading|Select Book|No reading chapters available"
+    timeout: 30000
+
+- openLink: "lumoralingo://audiobook"
+- extendedWaitUntil:
+    visible: "Audiobooks|No audiobooks found|Failed to load audiobooks|Loading"
+    timeout: 30000
+
+- openLink: "lumoralingo://comic"
+- extendedWaitUntil:
+    visible: "Visual Reading|Comics|No comics yet|Loading local comics|Visual Reading unavailable"
     timeout: 30000
 
 - tapOn:
-    text: "Review"
+    id: "mobile-tab-podcast"
 - extendedWaitUntil:
-    visible: "Sentence|Article|Podcast|All caught up|Loading queues"
+    visible:
+      id: "podcast-tab-pager"
     timeout: 30000
 
 - tapOn:
-    text: "Stats"
+    id: "mobile-tab-review"
 - extendedWaitUntil:
-    visible: "Stats|ANALYZING METRICS|Day|Week|Month|Year|Total Time|Learning Trends"
+    visible:
+      id: "review-mode-pager"
     timeout: 30000
 
 - tapOn:
-    text: "Settings"
+    id: "mobile-tab-stats"
 - extendedWaitUntil:
-    visible: "Settings|Account|Log out|Add account"
+    visible:
+      id: "stats-screen"
     timeout: 30000
 
 - tapOn:
-    text: "Home"
+    id: "mobile-tab-settings"
 - extendedWaitUntil:
-    visible: "Continue Learning|Start your first 5-minute session|Reading Sources|Podcast Sources|Audiobook Sources|Visual Reading|Sources unavailable"
+    visible:
+      id: "settings-screen-index"
+    timeout: 30000
+
+- tapOn:
+    id: "mobile-tab-home"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-home-collections"
     timeout: 30000

@@ -46,11 +46,10 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
         "parser_version": "test",
         "entry_count": 1,
         "capabilities": ["entry"],
+        "metadata": {"entry_schema_version": "entry.v2"},
         "license": {"name": "Fixture", "redistributable": True},
     }
-    (source_dir / "manifest.json").write_text(
-        json.dumps(manifest), encoding="utf-8"
-    )
+    (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     entry_payload = {
         "source_id": source_id,
@@ -120,7 +119,7 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
             1,
             payload_json,
             len(payload_json),
-            "entry.v1",
+            "entry.v2",
             "test",
             "hash-run",
             json.dumps(coverage),
@@ -130,6 +129,53 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
     conn.commit()
     conn.close()
     return source_dir
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "argument"),
+    [
+        ("lookup", "run"),
+        ("lookup_response_json_bytes", "run"),
+        ("lookup_html", "run"),
+        ("lookup_resource", "audio/run.mp3"),
+    ],
+)
+async def test_artifact_reads_never_create_a_missing_database(
+    tmp_path, method, argument
+):
+    source_dir = _write_fixture_artifact(tmp_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        (source_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    missing = source_dir / "missing.db"
+    reader = DictionaryArtifactReader(manifest, missing)
+
+    with pytest.raises(sqlite3.OperationalError):
+        await getattr(reader, method)(argument)
+
+    assert not missing.exists(), "A runtime dictionary read must not create an artifact"
+
+
+@pytest.mark.asyncio
+async def test_read_only_artifact_uri_preserves_spaces_unicode_and_uri_delimiters(
+    tmp_path,
+):
+    source_dir = _write_fixture_artifact(tmp_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        (source_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    # Both paths belong to this fixture; this never moves a registered artifact.
+    database = source_dir / "dictionary # % & 中文.db"
+    (source_dir / "dictionary.db").rename(database)
+    before = database.read_bytes()
+    reader = DictionaryArtifactReader(manifest, database)
+
+    assert (await reader.lookup("run")).found is True
+    payload = json.loads(await reader.lookup_response_json_bytes("running"))
+    assert payload["found"] is True
+    assert payload["entry"]["headword"] == "run"
+    assert database.read_bytes() == before
 
 
 def _write_cross_reference_fixture_artifact(
@@ -149,6 +195,7 @@ def _write_cross_reference_fixture_artifact(
         "parser_version": "test",
         "entry_count": 2,
         "capabilities": ["entry"],
+        "metadata": {"entry_schema_version": "entry.v2"},
         "license": {"name": "Fixture", "redistributable": False},
     }
     (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -218,7 +265,7 @@ def _write_cross_reference_fixture_artifact(
                 entry_id,
                 payload_json,
                 len(payload_json),
-                "entry.v1",
+                "entry.v2",
                 "test",
                 f"hash-{entry_id}",
                 None,
@@ -256,7 +303,9 @@ def test_parse_source_concurrency_limits() -> None:
         parse_source_concurrency_limits("../bad=1")
 
 
-def test_dictionary_entry_payload_serialization_prunes_empty_defaults() -> None:
+def test_dictionary_entry_payload_serialization_prunes_defaults_and_preserves_metadata() -> (
+    None
+):
     entry = DictionaryEntry(
         source_id="free_fixture",
         word="run",
@@ -277,11 +326,8 @@ def test_dictionary_entry_payload_serialization_prunes_empty_defaults() -> None:
 
     assert "pronunciations" not in data
     assert "senses" not in data
-    assert "empty_list" not in data["metadata"]
-    assert "empty_dict" not in data["metadata"]
-    assert "none_value" not in data["metadata"]
-    assert data["metadata"]["nested"] == {"keep_false": False}
-    assert data["metadata"]["zero"] == 0
+    assert data["metadata"] == entry.metadata
+    assert round_trip.metadata == entry.metadata
     assert round_trip.pronunciations == []
     assert round_trip.senses == []
 
@@ -586,9 +632,7 @@ async def test_dictionary_source_registry_warmup_entry_cache(
         "lookup_response_json_bytes",
         _fail_lookup,
     )
-    warmed = json.loads(
-        await registry.lookup_response_json_bytes("free_ecdict", "run")
-    )
+    warmed = json.loads(await registry.lookup_response_json_bytes("free_ecdict", "run"))
 
     assert warmed["found"] is True
     assert warmed["entry"]["headword"] == "run"
@@ -607,6 +651,7 @@ async def test_dictionary_source_registry_marks_missing_artifact(tmp_path: Path)
                 "format": "fixture",
                 "artifact_file": "dictionary.db",
                 "capabilities": ["entry"],
+                "metadata": {"entry_schema_version": "entry.v2"},
             }
         ),
         encoding="utf-8",
@@ -662,9 +707,7 @@ async def test_html_artifact_compiler_writes_local_html_capability(tmp_path: Pat
         "local_fixture", "\\audio\\run.mp3"
     )
     hidden_resource = await registry.lookup_resource("local_fixture", ".DS_Store")
-    resource_miss = await registry.lookup_resource(
-        "local_fixture", "audio/missing.mp3"
-    )
+    resource_miss = await registry.lookup_resource("local_fixture", "audio/missing.mp3")
 
     assert result.entry_count == 1
     assert result.resource_count == 1
@@ -768,6 +811,7 @@ async def test_dictionary_artifact_lookup_prefers_exact_key_case(tmp_path: Path)
                 "artifact_file": "dictionary.db",
                 "entry_count": 2,
                 "capabilities": ["entry"],
+                "metadata": {"entry_schema_version": "entry.v2"},
             }
         ),
         encoding="utf-8",
@@ -792,7 +836,15 @@ async def test_dictionary_artifact_lookup_prefers_exact_key_case(tmp_path: Path)
             (id, word, word_lower, entry_key, redirect_to, source_record_hash, source_ref)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (entry_id, word, word.lower(), word, None, f"hash-{word}", f"fixture:{word}"),
+            (
+                entry_id,
+                word,
+                word.lower(),
+                word,
+                None,
+                f"hash-{word}",
+                f"fixture:{word}",
+            ),
         )
         conn.execute(
             """
@@ -812,7 +864,7 @@ async def test_dictionary_artifact_lookup_prefers_exact_key_case(tmp_path: Path)
                 entry_id,
                 payload,
                 len(payload),
-                "entry.v1",
+                "entry.v2",
                 "test",
                 f"hash-{word}",
                 None,
@@ -894,12 +946,20 @@ async def test_dictionary_artifact_validation_report_shape(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("nested", [False, True])
 async def test_dictionary_artifact_validation_reports_missing_referenced_resources(
     tmp_path: Path,
+    nested: bool,
 ):
     from scripts.validate_dictionary_artifact import run_validation
 
-    source_dir = _write_fixture_artifact(tmp_path, source_id="local_fixture")
+    bundle_root = tmp_path / "bundle" if nested else tmp_path
+    source_dir = _write_fixture_artifact(bundle_root, source_id="local_fixture")
+    if nested:
+        (bundle_root / "registry.json").write_text(
+            json.dumps({"sources": ["local_fixture/manifest.json"]}),
+            encoding="utf-8",
+        )
     manifest_path = source_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["kind"] = "local"
@@ -911,7 +971,9 @@ async def test_dictionary_artifact_validation_reports_missing_referenced_resourc
     row = conn.execute(
         "SELECT payload_json FROM materialized_entries WHERE entry_id = 1"
     ).fetchone()
-    payload = json.loads(row[0].decode("utf-8") if isinstance(row[0], bytes) else row[0])
+    payload = json.loads(
+        row[0].decode("utf-8") if isinstance(row[0], bytes) else row[0]
+    )
     payload["assets"] = [
         {
             "type": "image",
@@ -982,6 +1044,25 @@ async def test_dictionary_artifact_validation_reports_html_capability(tmp_path: 
     assert report["completeness_failed"] is False
 
 
+@pytest.mark.asyncio
+async def test_dictionary_resource_validation_rejects_missing_registered_database(
+    tmp_path,
+):
+    from scripts.validate_dictionary_artifact import run_validation
+
+    source_dir = _write_fixture_artifact(tmp_path)
+    # Owned fixture only; the manifest remains registered while its file is absent.
+    (source_dir / "dictionary.db").unlink()
+    report = await run_validation(
+        SimpleNamespace(artifact_dir=tmp_path, source="all", word=["run"])
+    )
+    assert report["resource_integrity_failed"] is True
+    assert report["resource_integrity_failures"] == [
+        {"source_id": "free_ecdict", "type": "artifact_db_missing"}
+    ]
+    assert not (source_dir / "dictionary.db").exists()
+
+
 def test_dictionary_artifact_validation_collects_failed_coverage() -> None:
     from scripts.validate_dictionary_artifact import collect_coverage_failures
 
@@ -1025,7 +1106,9 @@ def test_dictionary_artifact_validation_collects_failed_coverage() -> None:
 
 
 @pytest.mark.asyncio
-async def test_self_host_registry_requires_complete_root_registry(tmp_path: Path) -> None:
+async def test_self_host_registry_requires_complete_root_registry(
+    tmp_path: Path,
+) -> None:
     (tmp_path / "orphan-artifact").mkdir()
     registry = DictionarySourceRegistry(tmp_path, require_registry=True)
 
@@ -1070,6 +1153,4 @@ def test_dictionary_runtime_is_invalid_when_any_registered_source_is_missing() -
     assert runtime.state == "invalid"
     assert runtime.source_count == 2
     assert runtime.queryable_source_count == 1
-    assert [issue.code for issue in runtime.issues] == [
-        "dictionary_artifacts_invalid"
-    ]
+    assert [issue.code for issue in runtime.issues] == ["dictionary_artifacts_invalid"]

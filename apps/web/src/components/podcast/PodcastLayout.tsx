@@ -153,11 +153,11 @@ export default function PodcastLayout({
   }, [location.pathname, activeTabRef]);
 
   return (
-    <div className="relative h-safe-viewport-titlebar overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
-      <AppTopNav activeTab="sources" />
+    <div className="relative flex h-safe-viewport-titlebar flex-col overflow-hidden bg-surface-canvas font-sans text-text-primary lg:bg-surface-desktopCanvas">
+      <AppTopNav activeTab="podcast" />
       <div
         data-testid="podcast-layout-scroller"
-        className={`relative flex-1 min-h-0 overscroll-y-contain ${
+        className={`relative flex-1 min-h-0 overscroll-y-contain [scrollbar-gutter:stable] ${
           isContainedScroll
             ? "flex flex-col overflow-hidden"
             : "overflow-y-auto"
@@ -167,7 +167,7 @@ export default function PodcastLayout({
 
         {/* Header */}
         <header className="sticky top-0 z-40 border-b border-border-default bg-surface-canvas/95 backdrop-blur-xl">
-          <div className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 pb-0">
+          <div className="mx-auto w-full max-w-7xl px-4 pb-0 pt-3 sm:px-6 sm:pt-4 lg:px-8">
             {showHeaderDetails && (
               <div className="flex items-center justify-between mb-2 sm:mb-4">
                 <div className="flex items-center gap-4">
@@ -175,7 +175,7 @@ export default function PodcastLayout({
                     <button
                       aria-label={t("common:actions.back")}
                       onClick={() => navigateBackOr(navigate)}
-                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover transition-all group"
                     >
                       <BackArrowIcon className="w-4 h-4 sm:w-5 sm:h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
                     </button>
@@ -217,10 +217,10 @@ export default function PodcastLayout({
                 <button
                   ref={libraryTabRef}
                   onClick={() => navigate("/podcast")}
-                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                  className={`flex-shrink-0 flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors sm:gap-2 sm:px-4 sm:py-3 ${
                     isLibrary
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -230,10 +230,10 @@ export default function PodcastLayout({
                 <button
                   ref={searchTabRef}
                   onClick={() => navigate("/podcast/search")}
-                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                  className={`flex-shrink-0 flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors sm:gap-2 sm:px-4 sm:py-3 ${
                     isSearch
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -243,10 +243,10 @@ export default function PodcastLayout({
                 <button
                   ref={downloadsTabRef}
                   onClick={() => navigate("/podcast/downloads")}
-                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                  className={`flex-shrink-0 flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors sm:gap-2 sm:px-4 sm:py-3 ${
                     isDownloads
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -263,10 +263,10 @@ export default function PodcastLayout({
                 <button
                   ref={favoritesTabRef}
                   onClick={() => navigate("/podcast/favorites")}
-                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                  className={`flex-shrink-0 flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors sm:gap-2 sm:px-4 sm:py-3 ${
                     isFavorites
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -276,10 +276,10 @@ export default function PodcastLayout({
                 <button
                   ref={playlistsTabRef}
                   onClick={() => navigate("/podcast/playlists")}
-                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                  className={`flex-shrink-0 flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors sm:gap-2 sm:px-4 sm:py-3 ${
                     isPlaylists
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <ListMusic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -305,7 +305,7 @@ export default function PodcastLayout({
         {/* Main content */}
         <main
           data-testid="podcast-layout-main"
-          className={`relative z-10 mx-auto w-full max-w-6xl px-3 py-6 sm:px-4 sm:py-8 md:px-6 ${
+          className={`relative z-10 mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8 ${
             isContainedScroll
               ? "flex flex-1 min-h-0 flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-6"
               : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-12"

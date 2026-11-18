@@ -3,7 +3,10 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
-import { PodcastHomeFavoriteEpisodeRow } from "./PodcastHomeSurfaces";
+import {
+  PodcastHomeDownloadedEpisodeRow,
+  PodcastHomeFavoriteEpisodeRow,
+} from "./PodcastHomeSurfaces";
 
 jest.mock("lucide-react-native", () => {
   const ReactRuntime = require("react");
@@ -13,13 +16,15 @@ jest.mock("lucide-react-native", () => {
     ReactRuntime.createElement(View, { ...props, testID });
 
   return {
-    BookOpen: Icon,
+    BookOpen: iconWithTestId("intensive-icon"),
+    Check: iconWithTestId("finished-check"),
     CheckCircle: Icon,
+    CheckCheck: iconWithTestId("downloaded-double-check"),
     CloudOff: Icon,
     Download: Icon,
     Heart: Icon,
     ListMusic: Icon,
-    ListPlus: Icon,
+    ListPlus: iconWithTestId("playlist-icon"),
     Pause: iconWithTestId("pause-icon"),
     Play: iconWithTestId("play-icon"),
     PlayCircle: Icon,
@@ -68,6 +73,58 @@ function renderRow(
 
   return { props, ...render(<PodcastHomeFavoriteEpisodeRow {...props} />) };
 }
+
+describe("PodcastHomeDownloadedEpisodeRow", () => {
+  it("dims finished titles without completion badges or replacing playback controls", () => {
+    const onPress = jest.fn();
+    const row = (isFinished: boolean, isPlaying = false) => (
+      <PodcastHomeDownloadedEpisodeRow
+        title={title}
+        metadata="24 MB • 12m"
+        testID="downloaded-row"
+        isFinished={isFinished}
+        isActive={isPlaying}
+        isPlaying={isPlaying}
+        onPress={onPress}
+      />
+    );
+    const { rerender } = render(row(false));
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.primary,
+    });
+    expect(screen.queryByTestId("finished-check")).toBeNull();
+
+    rerender(row(true));
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.secondary,
+    });
+    expect(screen.queryByTestId("finished-check")).toBeNull();
+    expect(screen.queryByText("Completed")).toBeNull();
+    expect(screen.getByText("24 MB • 12m")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: `Play downloaded episode ${title}` }),
+    ).toHaveAccessibilityValue({ text: "Completed" });
+    expect(screen.getByTestId("play-icon")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("downloaded-row-artwork-action"));
+
+    rerender(row(true, true));
+    expect(screen.getByTestId("pause-icon")).toBeOnTheScreen();
+    expect(screen.queryByTestId("play-icon")).toBeNull();
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.secondary,
+    });
+    fireEvent.press(
+      screen.getByRole("button", { name: `Play downloaded episode ${title}` }),
+    );
+    expect(onPress).toHaveBeenCalledTimes(2);
+
+    rerender(row(false));
+    expect(screen.queryByTestId("finished-check")).toBeNull();
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.primary,
+    });
+  });
+});
 
 describe("PodcastHomeFavoriteEpisodeRow", () => {
   it("uses a compact cover, bounded copy, and bottom-right actions", () => {
@@ -152,6 +209,66 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     expect(props.onToggleDownload).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["favorites", "downloads"])(
+    "uses a muted book icon until the transcript is ready on %s",
+    (surface) => {
+      const onOpenIntensive = jest.fn();
+      const row = (transcriptStatus?: string) =>
+        surface === "favorites" ? (
+          <PodcastHomeFavoriteEpisodeRow
+            title={title}
+            transcriptStatus={transcriptStatus}
+            onOpenIntensive={onOpenIntensive}
+          />
+        ) : (
+          <PodcastHomeDownloadedEpisodeRow
+            title={title}
+            metadata="24 MB"
+            transcriptStatus={transcriptStatus}
+            onOpenIntensive={onOpenIntensive}
+          />
+        );
+      const { rerender } = render(row());
+      expect(screen.getByTestId("intensive-icon").props.color).toBe(
+        colorTokensByTheme.light.text.muted,
+      );
+      expect(screen.getByTestId("intensive-icon").props.color).toBe(
+        screen.getByTestId("playlist-icon").props.color,
+      );
+      fireEvent.press(
+        screen.getByRole("button", {
+          name: `Open ${title} in Intensive Listening`,
+        }),
+      );
+      expect(onOpenIntensive).toHaveBeenCalledTimes(1);
+      rerender(row("completed"));
+      expect(screen.getByTestId("intensive-icon").props.color).toBe(
+        colorTokensByTheme.light.action.primaryBg,
+      );
+      rerender(row("processing"));
+      expect(screen.getByTestId("intensive-icon").props.color).toBe(
+        colorTokensByTheme.light.text.muted,
+      );
+    },
+  );
+
+  it("shows a retry action for a paused download rather than an idle download button", () => {
+    const { props } = renderRow({
+      downloadStatus: "paused",
+      downloadProgress: 0.25,
+    });
+    expect(screen.getByText("Download paused")).toBeVisible();
+    const retry = screen.getByRole("button", {
+      name: `Retry download for ${title}`,
+    });
+    expect(retry).toBeEnabled();
+    fireEvent.press(retry);
+    expect(props.onToggleDownload).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("button", { name: `Download ${title}` }),
+    ).toBeNull();
+  });
+
   it("shows the delete-download action offline and disables favorite removal while busy", () => {
     const onRemoveFavorite = jest.fn();
     const onToggleDownload = jest.fn();
@@ -170,6 +287,7 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     expect(onRemoveFavorite).not.toHaveBeenCalled();
 
     expect(screen.queryByLabelText(`Download ${title}`)).toBeNull();
+    expect(screen.getByTestId("downloaded-double-check")).toBeOnTheScreen();
     fireEvent.press(screen.getByLabelText(`Delete download for ${title}`));
     expect(onToggleDownload).toHaveBeenCalledTimes(1);
   });

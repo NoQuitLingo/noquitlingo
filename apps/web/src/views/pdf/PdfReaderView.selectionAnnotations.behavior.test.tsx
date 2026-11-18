@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearPdfAnnotationApiTestState } from "./pdfAnnotationApiTestAdapter";
 
 const activityProbe = createCurrentActivityTestProbe();
 
@@ -55,6 +56,8 @@ const contentAnnotationMocks = vi.hoisted(() => ({
   getContentAnnotations: vi.fn(),
   createContentAnnotation: vi.fn(),
   deleteContentAnnotation: vi.fn(),
+  subscribeContentAnnotations: () => vi.fn(),
+  newPdfAnnotationClientId: () => "8b6fd4ae-f312-4eba-a116-c06f4813f450",
 }));
 
 const clipboardMocks = vi.hoisted(() => ({
@@ -62,18 +65,40 @@ const clipboardMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
-vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+// Canvas/thumbnail scheduling is the subject; media persistence has its own gates.
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
+  ...mediaUrlMocks,
+}));
 
 vi.mock("../../api/client", () => apiClientMocks);
 
-vi.mock("../../api/auth", () => authApiMocks);
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  ...authApiMocks,
+}));
 
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
-vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...contentAnnotationMocks,
+  ...(
+    await import("./pdfAnnotationApiTestAdapter")
+  ).createPdfAnnotationApiTestAdapter(contentAnnotationMocks),
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -141,6 +166,7 @@ describe("PdfReaderView selection and annotations", () => {
   });
 
   beforeEach(() => {
+    clearPdfAnnotationApiTestState();
     highlightStateMocks.studyWordSet = new Set();
     highlightStateMocks.studyPhraseSet = new Set();
     highlightStateMocks.wordbookWordSet = new Set();
@@ -195,8 +221,10 @@ describe("PdfReaderView selection and annotations", () => {
     });
     contentAnnotationMocks.createContentAnnotation.mockReset();
     contentAnnotationMocks.createContentAnnotation.mockImplementation(
-      async (payload) => ({
-        id: 42,
+      async (payload, clientId) => ({
+        id: `client:${clientId}`,
+        client_id: clientId,
+        status: "pending",
         user_id: "u1",
         created_at: "2026-06-21T00:00:00Z",
         updated_at: "2026-06-21T00:00:00Z",
@@ -326,11 +354,14 @@ describe("PdfReaderView selection and annotations", () => {
             suffix: null,
           }),
         }),
+        "8b6fd4ae-f312-4eba-a116-c06f4813f450",
       ),
     );
     expect(
       await waitFor(() =>
-        document.querySelector('[data-saved-highlight-id="42"]'),
+        document.querySelector(
+          '[data-saved-highlight-id="client:8b6fd4ae-f312-4eba-a116-c06f4813f450"]',
+        ),
       ),
     ).not.toBeNull();
   });
@@ -354,6 +385,7 @@ describe("PdfReaderView selection and annotations", () => {
         contentAnnotationMocks.createContentAnnotation,
       ).toHaveBeenCalledWith(
         expect.objectContaining({ color: "yellow", text: "opaque" }),
+        "8b6fd4ae-f312-4eba-a116-c06f4813f450",
       ),
     );
   });
@@ -468,7 +500,7 @@ describe("PdfReaderView selection and annotations", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION, "pdf:sample-pdf:0"),
     );
     expect(document.querySelector('[data-saved-highlight-id="7"]')).toBeNull();
   });
@@ -509,7 +541,7 @@ describe("PdfReaderView selection and annotations", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION, "pdf:sample-pdf:0"),
     );
   });
 

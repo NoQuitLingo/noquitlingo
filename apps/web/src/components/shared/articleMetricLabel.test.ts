@@ -61,27 +61,27 @@ describe("getUnifiedArticleMetricLabel", () => {
 
 describe("getUnifiedArticleActivityTimestamp", () => {
   it("uses content progress updated_at instead of legacy reading/study timestamps", () => {
-    expect(
-      getUnifiedArticleActivityTimestamp({
-        content_progress: {
-          anchor: { kind: "sentence", index: 2 },
-          current_index: 3,
-          total: 8,
-          updated_at: "2026-01-05T10:00:00Z",
-        },
-        last_read: "2026-01-06T10:00:00Z",
-        last_studied_at: "2026-01-07T10:00:00Z",
-      } as any),
-    ).toBe(Date.parse("2026-01-05T10:00:00Z"));
+    const legacyArticle = {
+      content_progress: {
+        anchor: { kind: "sentence" as const, index: 2 },
+        current_index: 3,
+        total: 8,
+        updated_at: "2026-01-05T10:00:00Z",
+      },
+      last_read: "2026-01-06T10:00:00Z",
+      last_studied_at: "2026-01-07T10:00:00Z",
+    };
+    expect(getUnifiedArticleActivityTimestamp(legacyArticle)).toBe(
+      Date.parse("2026-01-05T10:00:00Z"),
+    );
   });
 
   it("returns zero when a unit has no content progress timestamp", () => {
-    expect(
-      getUnifiedArticleActivityTimestamp({
-        content_progress: { anchor: null, current_index: 0, total: 8 },
-        last_studied_at: "2026-01-07T10:00:00Z",
-      } as any),
-    ).toBe(0);
+    const legacyArticle = {
+      content_progress: { anchor: null, current_index: 0, total: 8 },
+      last_studied_at: "2026-01-07T10:00:00Z",
+    };
+    expect(getUnifiedArticleActivityTimestamp(legacyArticle)).toBe(0);
   });
 });
 

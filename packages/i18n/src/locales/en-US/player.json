@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "Ask about this clip…",
+    "saved": "Saved",
+    "pending": "Saved on this device. Upload pending.",
+    "saveFailed": "Couldn't save this clip. Try again.",
+    "action": "Transcribe last 15 seconds",
+    "title": "Last 15 seconds",
+    "loading": "Transcribing…",
+    "notReady": "Play for at least 15 seconds, then try again.",
+    "shakeNotReady": "Less than 15s played",
+    "empty": "No speech recognized. Try again during speech.",
+    "unavailable": "Recent audio transcription is unavailable for this playback source or service."
+  },
+  "alignment": {
+    "action": "Align subtitles",
+    "busy": "Aligning…",
+    "aligned": "Subtitles aligned.",
+    "notReady": "Keep playing, then try again.",
+    "noMatch": "No clear match. Try again during speech.",
+    "unavailable": "Can't align right now. Try again later."
+  },
   "status": {
     "loadingContent": "Loading content…",
     "contentUnavailable": "Content unavailable",
@@ -42,7 +63,9 @@
     "skipBack": "Skip back 15 seconds",
     "skipForward": "Skip forward 15 seconds",
     "playAudio": "Play audio",
-    "pauseAudio": "Pause audio"
+    "pauseAudio": "Pause audio",
+    "backToPlaying": "Back to playing sentence",
+    "seekAudio": "Seek audio"
   },
   "state": {
     "on": "On",
@@ -77,7 +100,10 @@
     "pauseAudio": "We couldn't pause the audio. It may still be playing. Try again.",
     "playAudio": "We couldn't play the audio. It remains paused. Try again.",
     "seekAudio": "We couldn't move playback. The previous position was restored. Try again.",
-    "playbackRate": "Playback speed wasn't changed. Try again."
+    "playbackRate": "Playback speed wasn't changed. Try again.",
+    "refreshContentMessage": "We couldn't update the transcript or content details. Your current content is still available. Try again.",
+    "transcriptLoadMessage": "We couldn't load the transcript. You can still listen. Try again.",
+    "progressLoadMessage": "We couldn't restore your listening position. You can still listen. Try again."
   },
   "notices": {
     "selectionAdded": "Added selection to review queue.",
@@ -91,6 +117,7 @@
   },
   "transcript": {
     "visibility": "Transcript visibility",
+    "revealSentence": "Reveal sentence",
     "show": "Show",
     "mask": "Mask",
     "showA11y": "Show transcript",
@@ -111,11 +138,8 @@
     "replayCount": "Replay count",
     "replayCountA11y_one": "Replay {{count}} total play",
     "replayCountA11y_other": "Replay {{count}} total plays",
-    "countHint": "Count is total plays, not extra repeats.",
     "revealFinal": "Reveal context on final replay",
-    "revealFinalHint": "Only the latest replay window is unmasked.",
     "subtitleOffset": "Subtitle offset",
-    "subtitleOffsetHint": "Fine-tune transcript timing.",
     "decreaseOffset": "Decrease subtitle offset",
     "resetOffset": "Reset subtitle offset",
     "increaseOffset": "Increase subtitle offset",
@@ -146,7 +170,6 @@
   "basket": {
     "title": "Study Basket",
     "shortTitle": "Basket",
-    "description": "Collect lookup history, saved lines, and unclear marks while you study.",
     "noContextSentence": "(No context sentence)",
     "noTranscriptText": "(No transcript text)",
     "lookups": "Lookups",
@@ -168,7 +191,6 @@
     "saveHint": "Save a selected sentence to keep it across re-entry.",
     "backToPrevious": "Back to Previous Position",
     "desktopMarkHint": "Press M on desktop or tap Mark to flag unclear moments (rewinds {{seconds}}s).",
-    "summary": "Lookups: {{lookups}} | Sentences: {{sentences}} | Unclear: {{unclear}}",
     "open": "Open study basket",
     "close": "Close study basket",
     "expand": "Expand study basket",
@@ -213,6 +235,7 @@
     "mode": "Mode:",
     "playPause": "Play/Pause",
     "space": "Space",
+    "shortcutHint": "{{action}} (shortcut: {{shortcut}})",
     "prevNextSentence": "Previous/next sentence",
     "prevNextBasket": "Previous/next basket item (player)",
     "seek": "Seek −/+ 2s",

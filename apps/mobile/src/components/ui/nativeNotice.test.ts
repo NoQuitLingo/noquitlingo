@@ -29,6 +29,16 @@ describe("nativeNotice", () => {
     });
   });
 
+  it("keeps actions indefinite by default while allowing an explicit timeout", () => {
+    const action = { label: "Sign in", onPress: () => {} };
+    showNativeNotice({ message: "Sign in", action });
+    showNativeNotice({ message: "Session expired", action, durationMs: 8000 });
+
+    expect(getActiveNativeNotice()?.durationMs).toBe(0);
+    dismissActiveNativeNotice();
+    expect(getActiveNativeNotice()?.durationMs).toBe(8000);
+  });
+
   it("deduplicates pending notices by key", () => {
     showNativeNotice({ message: "Saved", dedupeKey: "save" });
     showNativeNotice({ message: "Saved again", dedupeKey: "save" });

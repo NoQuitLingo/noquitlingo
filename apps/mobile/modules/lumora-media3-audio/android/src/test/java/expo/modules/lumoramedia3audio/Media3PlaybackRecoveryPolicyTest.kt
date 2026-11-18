@@ -4,6 +4,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,6 +23,45 @@ class Media3PlaybackRecoveryPolicyTest {
 
     assertEquals("network_timeout", failure.category)
     assertTrue(failure.recoverable)
+  }
+
+  @Test
+  fun `cleartext failure is terminal without an automatic retry`() {
+    val code = PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED
+    val failure = Media3PlaybackErrorClassifier.classify(code)
+    assertEquals("insecure_audio_source", failure.category)
+    assertFalse(failure.recoverable)
+    assertEquals(Media3PlaybackRecoveryOutcome.EMIT_TERMINAL, Media3PlaybackRecoveryPolicy().onPlayerError(code))
+  }
+
+  @Test
+  fun `nullable status metadata preserves the case insensitive backend policy marker`() {
+    val headers = linkedMapOf<String?, List<String>?>(
+      null to listOf("HTTP/1.1 403 Forbidden"),
+      "Date" to null,
+      "x-podcast-error-code" to listOf("insecure_audio_source")
+    )
+    val failure = Media3PlaybackErrorClassifier.classifyHttpResponse(403, headers, "https")
+    assertEquals("insecure_audio_source", failure?.category)
+    assertEquals(false, failure?.recoverable)
+  }
+
+  @Test
+  fun `visible HTTPS downgrade is a terminal policy failure`() {
+    val failure = Media3PlaybackErrorClassifier.classifyHttpResponse(
+      302,
+      mapOf(null to listOf("HTTP/1.1 302 Found"), "location" to listOf("http://audio.example/episode.mp3")),
+      "https"
+    )
+    assertEquals("insecure_audio_source", failure?.category)
+    assertEquals(false, failure?.recoverable)
+  }
+
+  @Test
+  fun `unmarked errors and secure redirects do not invent a policy reason`() {
+    assertNull(Media3PlaybackErrorClassifier.classifyHttpResponse(403, mapOf(null to listOf("HTTP/1.1 403 Forbidden")), "https"))
+    assertNull(Media3PlaybackErrorClassifier.classifyHttpResponse(302, mapOf("Location" to listOf("https://audio.example/episode.mp3")), "https"))
+    assertNull(Media3PlaybackErrorClassifier.classifyHttpResponse(302, mapOf("Location" to listOf("http://localhost/media")), "http"))
   }
 
   @Test
@@ -323,17 +363,108 @@ class Media3PlaybackRecoveryPolicyTest {
 
   @Test
   fun `episode cache key remains stable when signed uri rotates`() {
+    val owner = "[\"https://api.example/tenant-a\",\"account-a\"]"
     val first = Media3PodcastCacheKey.resolve(
-      "42",
-      "hashed-uri-key-first"
+      owner,
+      "42"
     )
     val second = Media3PodcastCacheKey.resolve(
-      "42",
-      "hashed-uri-key-second"
+      owner,
+      "42"
     )
 
-    assertEquals("podcast_episode:42", first)
+    assertTrue(first!!.startsWith("podcast_episode:v2:"))
+    assertFalse(first.contains("account-a"))
+    assertFalse(first.contains("https://"))
     assertEquals(first, second)
+  }
+
+  @Test
+  fun `episode cache key isolates full backend basepath and account`() {
+    val owners = listOf(
+      "[\"https://api.example/tenant-a\",\"account-a\"]",
+      "[\"https://api.example/tenant-b\",\"account-a\"]",
+      "[\"https://api.example/tenant-a\",\"account-b\"]",
+      "[\"https://other.example/tenant-a\",\"account-a\"]"
+    )
+    val keys = owners.map { Media3PodcastCacheKey.resolve(it, "42") }
+    assertEquals(owners.size, keys.toSet().size)
+    assertFalse(keys.contains("podcast_episode:42"))
+    assertFalse(keys.first() == Media3PodcastCacheKey.resolve(owners.first(), "43"))
+    assertEquals(null, Media3PodcastCacheKey.resolve(null, "42"))
+    assertEquals(null, Media3PodcastCacheKey.resolve("", "42"))
+    assertEquals(null, Media3PodcastCacheKey.resolve(owners.first(), null))
+  }
+
+  @Test
+  fun `opaque audiobook chapter cache identity is domain and account scoped`() {
+    val owner = "[\"https://api.example/tenant-a\",\"account-a\"]"
+    val chapter = Media3PlaybackCacheKey.resolve(
+      owner,
+      "audiobook_chapter",
+      "atrk_opaque_chapter",
+      "sha256-a"
+    )
+    val podcast = Media3PlaybackCacheKey.resolve(
+      owner,
+      "podcast_episode",
+      "atrk_opaque_chapter"
+    )
+
+    assertFalse(chapter == podcast)
+    assertFalse(
+      chapter == Media3PlaybackCacheKey.resolve(
+        "[\"https://api.example/tenant-a\",\"account-b\"]",
+        "audiobook_chapter",
+        "atrk_opaque_chapter",
+        "sha256-a"
+      )
+    )
+    assertFalse(
+      chapter == Media3PlaybackCacheKey.resolve(
+        owner,
+        "audiobook_chapter",
+        "atrk_opaque_chapter",
+        "sha256-b"
+      )
+    )
+    assertEquals(
+      null,
+      Media3PlaybackCacheKey.resolve(
+        owner,
+        "audiobook_chapter",
+        "atrk_opaque_chapter"
+      )
+    )
+    assertEquals(
+      "atrk_opaque_chapter",
+      Media3AudioQueueItem(
+        mediaKind = "audiobook_chapter",
+        mediaId = "atrk_opaque_chapter",
+        episodeId = null,
+        uri = "file:///chapter.mp3",
+        title = null,
+        artist = null,
+        artworkUrl = null,
+        durationMs = null,
+        startPositionMs = null
+      ).stableMediaId()
+    )
+  }
+
+  @Test
+  fun `native owner lease rejects stale starts and appends including ABA`() {
+    val lease = Media3CacheOwnerLease()
+    assertFalse(lease.matches(null, 0))
+    val firstA = lease.bind("account-a")
+    assertTrue(lease.matches("account-a", firstA))
+    lease.bind(null)
+    assertFalse(lease.matches("account-a", firstA))
+    val accountB = lease.bind("account-b")
+    assertTrue(lease.matches("account-b", accountB))
+    val secondA = lease.bind("account-a")
+    assertFalse(lease.matches("account-a", firstA))
+    assertTrue(lease.matches("account-a", secondA))
   }
 
   @Test

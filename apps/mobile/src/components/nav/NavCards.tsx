@@ -1,12 +1,12 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 // Use expo-image (not react-native's bare Image): RN core rejects non-standard
 // MIME types like `image/jpg` (some podcast CDNs, notably cloudfront-served
 // uploads, serve covers with that MIME instead of `image/jpeg`). The rest of
 // the cover surfaces (SourceShelfGrid, PodcastArtworkImage, comic screens)
 // already use expo-image -- keep nav covers consistent with them.
-import { Image } from "expo-image";
+import { NavCoverImage as Image } from "../../features/nav/components/NavCoverImage";
 import { withTone } from "../../utils/navHelpers";
 import { rgbaToken } from "../../styles/tokens";
 import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverImage";
@@ -74,6 +74,7 @@ export const CoverCard = memo(function CoverCard({
   toneIndex,
   imageAuthToken,
   typeLabel,
+  showTypeLabel = true,
   modeBadge,
   chapterBadge,
   problemLabel,
@@ -81,6 +82,7 @@ export const CoverCard = memo(function CoverCard({
   recyclingKey,
   square,
   showBorder = true,
+  onCoverReady,
 }: {
   title: string;
   subtitle: string;
@@ -89,6 +91,7 @@ export const CoverCard = memo(function CoverCard({
   imageAuthToken?: string | null;
   toneIndex: number;
   typeLabel: string;
+  showTypeLabel?: boolean;
   modeBadge?: string;
   chapterBadge?: string;
   problemLabel?: string;
@@ -96,11 +99,17 @@ export const CoverCard = memo(function CoverCard({
   recyclingKey?: string;
   square?: boolean;
   showBorder?: boolean;
+  onCoverReady?: () => void;
 }) {
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedNavCardStyles = useThemedStyles(navCardStyles);
   const tone = withTone(toneIndex, colors);
-  const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken);
+  const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken, {
+    accessTokenQueryFallback: false,
+  });
+  useEffect(() => {
+    if (!coverImage) onCoverReady?.();
+  }, [coverImage, onCoverReady]);
   const generatedCoverKind = getGeneratedCoverKind(typeLabel);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
   const progressLabel =
@@ -135,6 +144,7 @@ export const CoverCard = memo(function CoverCard({
           contentFit="cover"
           recyclingKey={recyclingKey ?? `${typeLabel}:${title}`}
           style={themedNavCardStyles.imageFill}
+          onDisplay={onCoverReady}
         />
       ) : (
         <GeneratedCover
@@ -145,7 +155,7 @@ export const CoverCard = memo(function CoverCard({
       )}
 
       <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
-        {imageSource ? (
+        {imageSource && showTypeLabel ? (
           <View
             className={`rounded-full px-2 py-1 ${pillBorderClass}`}
             style={[
@@ -255,6 +265,7 @@ export function MiniCoverStack({
         const imageSource = buildSourceCoverImageSource(
           source.coverImage,
           imageAuthToken,
+          { accessTokenQueryFallback: false },
         );
         return (
           <View

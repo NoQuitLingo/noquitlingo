@@ -38,11 +38,8 @@ def _flatten_navigable_toc(items: object) -> list[dict[str, str]]:
     return flattened
 
 
-async def fetch_indexed_reader_navigation(
-    db: AsyncSession,
-    source_id: str,
-) -> dict[str, dict[str, str] | None] | None:
-    """Fetch exact active-unit neighbors in one indexed DB round trip."""
+def indexed_reader_navigation_statement(source_id: str):
+    """Keep one neighbor-selection policy for ordinary and byte-admitted reads."""
 
     normalized_source_id = str(source_id or "").strip()
     if not normalized_source_id:
@@ -98,7 +95,10 @@ async def fetch_indexed_reader_navigation(
         )
         .limit(1)
     )
-    row = (await db.execute(statement)).one_or_none()
+    return statement
+
+
+def project_indexed_reader_navigation(row) -> dict[str, dict[str, str] | None] | None:
     if row is None:
         return None
 
@@ -113,9 +113,23 @@ async def fetch_indexed_reader_navigation(
         }
 
     return {
-        "previous": project(row.previous_source_id, row.previous_title),
-        "next": project(row.next_source_id, row.next_title),
+        "previous": project(row[0], row[1]),
+        "next": project(row[2], row[3]),
     }
+
+
+async def fetch_indexed_reader_navigation(
+    db: AsyncSession,
+    source_id: str,
+) -> dict[str, dict[str, str] | None] | None:
+    """Fetch exact active-unit neighbors in one indexed DB round trip."""
+    statement = indexed_reader_navigation_statement(source_id)
+    row = (await db.execute(statement)).one_or_none() if statement is not None else None
+    return project_indexed_reader_navigation(
+        (row.previous_source_id, row.previous_title, row.next_source_id, row.next_title)
+        if row is not None
+        else None
+    )
 
 
 def build_reader_bootstrap(
@@ -130,20 +144,22 @@ def build_reader_bootstrap(
 ) -> dict[str, Any]:
     """Build bounded navigation and lookup metadata without another query."""
 
-    metadata = payload.get("metadata")
-    toc = metadata.get("toc") if isinstance(metadata, dict) else None
-    navigable = _flatten_navigable_toc(toc)
-    normalized_source_id = str(payload.get("id") or source_id).strip()
-    active_index = next(
-        (
-            index
-            for index, item in enumerate(navigable)
-            if item["source_id"] == normalized_source_id
-        ),
-        -1,
-    )
     navigation = indexed_navigation
     if navigation is None:
+        # Indexed neighbors are already authoritative and bounded. Do not walk
+        # or hydrate a potentially giant TOC merely to discard that projection.
+        metadata = payload.get("metadata")
+        toc = metadata.get("toc") if isinstance(metadata, dict) else None
+        navigable = _flatten_navigable_toc(toc)
+        normalized_source_id = str(payload.get("id") or source_id).strip()
+        active_index = next(
+            (
+                index
+                for index, item in enumerate(navigable)
+                if item["source_id"] == normalized_source_id
+            ),
+            -1,
+        )
         navigation = {
             "previous": navigable[active_index - 1] if active_index > 0 else None,
             "next": (

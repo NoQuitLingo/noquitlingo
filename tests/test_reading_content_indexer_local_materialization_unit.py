@@ -2,6 +2,10 @@ import hashlib
 import json
 
 import pytest
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
+)
 from sqlalchemy import func, select
 
 from app.models.orm import (
@@ -49,6 +53,7 @@ async def test_index_reading_content_skips_non_convertible_local_book(
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert calls == []
     assert count == 0
     assert stats["skipped"] == 1
@@ -99,8 +104,11 @@ async def test_index_reading_content_creates_page_unit_for_local_pdf(
 
     stats = await index_reading_content(db_session, generation=1)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert epub_calls == []
     assert pdf_calls == [("pdf-item", "sample.pdf")]
     assert stats["indexed_units"] == 1
@@ -123,6 +131,7 @@ async def test_index_reading_content_creates_page_unit_for_local_pdf(
     item.detail_json = {**item.detail_json, "source_mtime_ns": 987654321}
     second_stats = await index_reading_content(db_session, generation=2)
     await db_session.refresh(unit)
+    await db_session.refresh(unit, attribute_names=["detail_json"])
 
     assert pdf_calls == [("pdf-item", "sample.pdf")]
     assert second_stats["indexed_units"] == 0
@@ -172,6 +181,7 @@ async def test_index_reading_content_materializes_convertible_local_book_before_
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert materialized == ["local-book-azw3"]
     assert calls == ["local-cache/local-book-azw3.epub"]
     assert count == 1
@@ -211,6 +221,7 @@ async def test_index_reading_content_persists_convertible_local_conversion_failu
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert materialized == ["local-book-drm"]
     assert calls == []
     assert count == 0
@@ -242,6 +253,7 @@ async def test_index_reading_content_preserves_failed_local_conversion_status(
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert calls == []
     assert count == 0
     assert stats["skipped"] == 1
@@ -361,6 +373,7 @@ async def test_index_reading_content_retries_failed_local_conversion_after_sourc
     stats = await index_reading_content(db_session, generation=2)
 
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert materialized == ["local-book-drm"]
     assert calls == ["local-cache/local-book-drm.epub"]
     assert stats["indexed_items"] == 1
@@ -403,6 +416,7 @@ async def test_index_reading_content_materializes_local_epub_before_indexing(
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert materialized == ["local-book"]
     assert calls == ["local-cache/local-book.epub"]
     assert count == 1
@@ -437,6 +451,7 @@ async def test_index_reading_content_indexes_materialized_local_book(
 
     count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     await db_session.refresh(item)
+    await get_source_item_content(db_session, item.id)
     assert calls == ["local-cache/local-book.epub"]
     assert count == 1
     assert stats["indexed_units"] == 1

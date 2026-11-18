@@ -1,21 +1,14 @@
-import {
-  highlightStateApi,
-  type HighlightStateResponse,
-} from "@lumoralingo/api";
 import { buildEffectiveHighlightSets } from "@lumoralingo/shared";
+import {
+  canChangeHighlightSnapshot,
+  getLocalDataRuntime,
+  highlightsLocalResource,
+  type LocalDataRuntime,
+} from "@lumoralingo/shared/local-data";
+import type { HighlightStateResponse } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useMemo, useSyncExternalStore } from "react";
 
-import { mobileStorageAsync } from "./mmkvStorage";
-import { getActiveMobilePersistenceScope } from "./persistenceScope";
-
-interface CachedSnapshot {
-  etag: string | null;
-  snapshot: HighlightStateResponse;
-}
-
-const BASE_KEY = "highlight-state-v2";
-const LEGACY_BASE_KEY = "highlight-state-v1";
 const EMPTY_SNAPSHOT: HighlightStateResponse = {
   schema_version: 2,
   revision: "v2:empty",
@@ -27,53 +20,23 @@ const EMPTY_SNAPSHOT: HighlightStateResponse = {
 let generation = 0;
 let currentSnapshot = EMPTY_SNAPSHOT;
 const listeners = new Set<() => void>();
-const refreshPromises = new Map<string, Promise<boolean>>();
-
-const readSnapshot = async (key: string): Promise<CachedSnapshot | null> => {
-  try {
-    const parsed = JSON.parse(
-      (await mobileStorageAsync.getItem(key)) || "null",
-    );
-    if (
-      parsed?.snapshot?.schema_version !== 2 ||
-      typeof parsed?.snapshot?.revision !== "string" ||
-      !parsed.snapshot.revision.startsWith("v2:sha256:") ||
-      !parsed?.snapshot?.wordbook ||
-      !parsed?.snapshot?.unfamiliar ||
-      !parsed?.snapshot?.mastered
-    ) {
-      return null;
-    }
-    return {
-      etag: typeof parsed.etag === "string" ? parsed.etag : null,
-      snapshot: parsed.snapshot,
-    };
-  } catch {
-    return null;
-  }
-};
-
 const publish = (snapshot: HighlightStateResponse) => {
   currentSnapshot = snapshot;
+  useSettingsStore.getState().setActiveWordbookWords(snapshot.wordbook.words);
   useSettingsStore
     .getState()
-    .setActiveWordbookWords(snapshot.wordbook.words || []);
-  useSettingsStore
-    .getState()
-    .setActiveWordbookPhrases(snapshot.wordbook.phrases || []);
+    .setActiveWordbookPhrases(snapshot.wordbook.phrases);
   listeners.forEach((listener) => listener());
 };
-
 export const getHighlightStateSnapshot = () => currentSnapshot;
-
 export const getEffectiveHighlightSetsSnapshot = () =>
   buildEffectiveHighlightSets(currentSnapshot);
-
 export const subscribeHighlightState = (listener: () => void) => {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 };
-
 export const useEffectiveHighlightSets = () => {
   const snapshot = useSyncExternalStore(
     subscribeHighlightState,
@@ -82,63 +45,96 @@ export const useEffectiveHighlightSets = () => {
   );
   return useMemo(() => buildEffectiveHighlightSets(snapshot), [snapshot]);
 };
-
 export const detachActiveWordbookSnapshot = () => {
-  generation += 1;
+  generation++;
   publish(EMPTY_SNAPSHOT);
 };
 
-export const refreshActiveWordbookSnapshot = async (): Promise<boolean> => {
-  const selectedScope = await getActiveMobilePersistenceScope();
-  const existing = refreshPromises.get(selectedScope.scopeId);
-  if (existing) {
-    const refreshed = await existing;
-    if (refreshed) return true;
-    const currentScope = await getActiveMobilePersistenceScope();
-    return currentScope.scopeId === selectedScope.scopeId
-      ? refreshActiveWordbookSnapshot()
-      : false;
+async function restore(
+  runtime: LocalDataRuntime,
+  isCurrent: () => boolean = () => true,
+) {
+  const selected = ++generation,
+    admission = runtime.getAdmission();
+  if (!admission) {
+    publish(EMPTY_SNAPSHOT);
+    return false;
   }
-
-  const refreshPromise = (async () => {
-    const selectedGeneration = ++generation;
-    const key = `${BASE_KEY}:${selectedScope.scopeId}`;
-    const legacyKey = `${LEGACY_BASE_KEY}:${selectedScope.scopeId}`;
-    await mobileStorageAsync.removeItem(legacyKey);
-    const cached = await readSnapshot(key);
-    const scopeAfterCache = await getActiveMobilePersistenceScope();
+  const value = await highlightsLocalResource().read(await runtime.context());
+  if (
+    !isCurrent() ||
+    selected !== generation ||
+    admission.scope !== runtime.getAdmission()?.scope ||
+    admission.epoch !== runtime.getAdmission()?.epoch
+  )
+    return false;
+  // Missing preparation data is not an authoritative empty publication.
+  if (value.data) publish(value.data);
+  return !!value.data;
+}
+/** Bootstrap binds once. This is an in-memory subscriber; client-data owns all
+ * durable highlights. A → B → A retires observations even if scope strings match. */
+export function bindActiveWordbookSnapshot(runtime: LocalDataRuntime) {
+  let admission = runtime.getAdmission();
+  let flight: { dirty: boolean } | undefined;
+  const reread = () => {
+    if (flight) {
+      flight.dirty = true;
+      generation++; // The running read predates this commit; do not publish it.
+      return;
+    }
+    const owner = { dirty: false };
+    flight = owner;
+    void (async () => {
+      try {
+        do {
+          owner.dirty = false;
+          await restore(runtime, () => flight === owner).catch(() => undefined);
+        } while (flight === owner && owner.dirty);
+      } finally {
+        // End ownership in the same turn as the final dirty check. A separate
+        // Promise.finally leaves a gap where a publication can lose its reread.
+        if (flight === owner) flight = undefined;
+      }
+    })();
+  };
+  const unsubscribe = runtime.subscribe((event) => {
+    const current = runtime.getAdmission();
     if (
-      selectedGeneration !== generation ||
-      scopeAfterCache.scopeId !== selectedScope.scopeId
+      admission?.scope !== current?.scope ||
+      admission?.epoch !== current?.epoch
     ) {
-      return false;
+      admission = current;
+      flight = undefined; // New admission must not wait for the retired read.
+      detachActiveWordbookSnapshot();
+      if (current) reread();
+      return;
     }
-    if (cached) publish(cached.snapshot);
-
-    const result = await highlightStateApi.get(cached?.etag);
-    const currentScope = await getActiveMobilePersistenceScope();
+    // Sync-status notifications do not revoke admitted highlight data. A commit
+    // rereads in place; a transient failure leaves the previous snapshot usable.
     if (
-      selectedGeneration !== generation ||
-      currentScope.scopeId !== selectedScope.scopeId
-    ) {
-      return false;
-    }
-    if (result.notModified || !result.snapshot) return true;
-    const next: CachedSnapshot = {
-      etag: result.etag,
-      snapshot: result.snapshot,
-    };
-    await mobileStorageAsync.setItem(key, JSON.stringify(next));
-    if (selectedGeneration === generation) {
-      publish(next.snapshot);
-    }
-    return true;
-  })().finally(() => {
-    if (refreshPromises.get(selectedScope.scopeId) === refreshPromise) {
-      refreshPromises.delete(selectedScope.scopeId);
-    }
+      event?.kind === "commit" &&
+      event.scope === admission?.scope &&
+      canChangeHighlightSnapshot(event)
+    )
+      reread();
   });
-
-  refreshPromises.set(selectedScope.scopeId, refreshPromise);
-  return refreshPromise;
+  return () => {
+    flight = undefined;
+    unsubscribe();
+  };
+}
+export const refreshActiveWordbookSnapshot = async (): Promise<boolean> => {
+  const runtime = getLocalDataRuntime();
+  if (!runtime) return false;
+  const epoch = runtime.getAdmission()?.epoch;
+  const restored = await restore(runtime);
+  if (epoch !== runtime.getAdmission()?.epoch) return false;
+  const refreshing = runtime.synchronize(highlightsLocalResource(), true);
+  if (restored) {
+    void refreshing.catch(() => undefined);
+    return true;
+  }
+  await refreshing;
+  return restore(runtime);
 };

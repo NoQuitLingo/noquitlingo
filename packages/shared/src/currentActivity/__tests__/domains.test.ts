@@ -9,17 +9,17 @@ import {
   getActivityFactDefinitions,
 } from "../domains/registry";
 import { podcastActivity, podcastTaskActivity } from "../domains/podcast";
+import { mediaActivity } from "../domains/media";
 import { visualActivity } from "../domains/visual";
 import { libraryActivity } from "../domains/library";
 import { getPodcastBackgroundTasks } from "../domains/podcastTaskStore";
 import { getSemanticBackgroundTasks } from "../domains/semanticTaskStore";
-import { recordReviewObservationActivity } from "../domains/review";
+import { reviewActivity } from "../domains/review";
 import { recordLookupObservationActivity } from "../domains/lookup";
 import {
   buildSentenceStudyObservationAnalyticsEvent,
   type SentenceStudyObservation,
 } from "../domains/sentenceStudy";
-import type { ReviewQueueObservation } from "../../hooks/useReviewQueue";
 import type { LookupObservation } from "../../hooks/useWordExplainer";
 import {
   createPodcastPlaybackActivityContribution,
@@ -103,26 +103,58 @@ describe("Activity domain capabilities", () => {
     });
   });
 
+  it("media.subtitleReveal records a local action without inferring learning difficulty", () => {
+    mediaActivity.subtitleRevealed({
+      sourceId: "web:unified-player",
+      resource: { type: "podcast_episode", id: "42" },
+      segmentIndex: 7,
+      startSec: 30,
+      endSec: 35,
+      trigger: "keyboard",
+    });
+    expect(getCurrentActivityContext().recent[0]).toMatchObject({
+      type: "media.subtitle_revealed.v1",
+      kind: "action",
+      payload: {
+        segmentIndex: 7,
+        segmentNumber: 8,
+        startSec: 30,
+        endSec: 35,
+        trigger: "keyboard",
+      },
+    });
+    expect(
+      getActivityFactDefinitions().find(
+        (fact) => fact.type === "media.subtitle_revealed.v1",
+      ),
+    ).toMatchObject({ analytics: "none", privacy: "identifier_only" });
+    expect(getCurrentActivityContext().recent[0].payload).not.toHaveProperty(
+      "difficulty",
+    );
+  });
+
   it("records Podcast facts only through the typed domain capability", () => {
     const resource = { type: "podcast_episode", id: "episode-1" } as const;
+    // Distinct event times avoid the random-ID tie-breaker within one millisecond.
+    const now = Date.now();
     podcastActivity.playbackRateChanged({
       sourceId: "web:podcast-provider",
       resource,
       rate: 1.5,
-      occurredAt: new Date().toISOString(),
+      occurredAt: new Date(now - 2_000).toISOString(),
     });
     podcastActivity.liveCaptionsActivated({
       sourceId: "web:podcast-provider",
       resource,
       status: "synced",
       source: "prepared",
-      occurredAt: new Date().toISOString(),
+      occurredAt: new Date(now - 1_000).toISOString(),
     });
     podcastActivity.liveCaptionsPaused({
       sourceId: "web:podcast-provider",
       resource,
       source: "prepared",
-      occurredAt: new Date().toISOString(),
+      occurredAt: new Date(now).toISOString(),
     });
     expect(
       getCurrentActivityContext().recent.map((item) => [item.kind, item.type]),
@@ -441,49 +473,18 @@ describe("Activity domain capabilities", () => {
   });
 
   it("deduplicates Review terminal observations by session sequence", () => {
-    const observation = {
-      type: "session_completed",
+    const completion = {
+      sourceId: "web:podcast-review",
       reviewSessionId: "review-session",
-      reviewMode: "due",
+      reviewMode: "podcast",
       sequence: 7,
-      observedAt: new Date().toISOString(),
+      occurredAt: new Date().toISOString(),
       reviewedItemCount: 4,
-    } satisfies ReviewQueueObservation;
-    const first = recordReviewObservationActivity(observation, "web:review");
-    const duplicate = recordReviewObservationActivity(
-      observation,
-      "web:review",
-    );
-    expect(first).not.toBeNull();
-    expect(duplicate).not.toBeNull();
-    if (!first || !duplicate) throw new Error("Expected terminal facts.");
+    };
+    const first = reviewActivity.sessionCompleted(completion);
+    const duplicate = reviewActivity.sessionCompleted(completion);
     expect(duplicate.id).toBe(first.id);
     expect(getCurrentActivityContext().recent).toHaveLength(1);
-  });
-
-  it("preserves assisted got-it as initially unclear", () => {
-    const observation = {
-      type: "help_responded",
-      reviewSessionId: "review-session",
-      reviewMode: "due",
-      sequence: 3,
-      observedAt: new Date().toISOString(),
-      item: {
-        id: "item-1",
-        sourceId: "article-1",
-        sentenceText: "Sentence content",
-      },
-      response: "got_it",
-      helpStage: 2,
-      advances: true,
-    } satisfies ReviewQueueObservation;
-    const fact = recordReviewObservationActivity(observation, "web:review");
-    expect(fact).not.toBeNull();
-    if (!fact) throw new Error("Expected a help response fact.");
-    expect(fact.payload).toMatchObject({
-      response: "got_it",
-      initialResponse: "unclear",
-    });
   });
 
   it("keeps Sentence Study analytics free of learning content", () => {

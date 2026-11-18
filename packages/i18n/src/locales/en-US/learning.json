@@ -83,10 +83,10 @@
       "backToLibrary": "Back to Library",
       "clear": "Clear",
       "unclear": "Unclear",
-      "returnToSources": "Return to Sources"
+      "returnToSources": "Return to Library"
     },
     "actions": {
-      "goToSources": "Go to sources",
+      "goToSources": "Go to Library",
       "tryAgain": "Try again",
       "dismiss": "Dismiss"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "We couldn't load this book's articles. Try again.",
       "unavailableTitle": "Sentence Study unavailable",
       "unavailableMessage": "We couldn't load Sentence Study. Try again.",
+      "summaryUnavailableMessage": "The study summary couldn't be loaded. Please try again.",
       "sessionUnavailableMessage": "We couldn't load this Sentence Study session. Try again.",
       "contentUnavailableMessage": "This content cannot be opened in Sentence Study.",
       "notSupportedMessage": "This content is not available for Sentence Study. Open it in Reading instead.",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "Status not saved",
       "statusNotSavedMessage": "We couldn't save this word as known. Try again.",
       "missingArticleTitle": "Missing article ID",
-      "missingArticleMessage": "Could not load the article. Please try again from Sources.",
+      "missingArticleMessage": "Could not load the article. Please try again from Library.",
       "wordNotUpdatedTitle": "Word not updated",
       "wordNotUpdatedMessage": "The word is unchanged. Try again.",
       "wordNotAddedTitle": "Word not added",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "Response not saved",
       "responseNotSavedMessage": "Your response wasn't saved. Stay here and try again.",
       "invalidHelpResponse": "Sentence help returned an invalid response. Try again.",
-      "helpUnavailable": "Sentence help could not be loaded. Check your connection and try again."
+      "helpUnavailable": "Sentence help could not be loaded. Check your connection and try again.",
+      "refreshFailed": "We couldn't update your study details. You can keep studying. Try again."
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "You've completed your review queue for now. Outstanding effort!",
     "randomReview": "Random Review",
     "errors": {
+      "contextUnavailable": "We couldn't load the surrounding sentences. Try again.",
       "audio": "Audio could not be played. Please try again.",
       "action": "Review action failed. Please try again.",
       "answerNotSavedTitle": "Answer not saved",
@@ -190,11 +193,13 @@
       "export": "Export Learning Trends"
     },
     "errors": {
+      "sectionUnavailable": "Not available right now.",
       "detailsTitle": "Some trends are unavailable",
       "detailsMessage": "We couldn't load the detailed study-time trends. Your summary is still available.",
       "unavailableTitle": "Learning insights unavailable",
       "unavailableMessage": "We couldn't load your learning insights. Check your connection and try again.",
-      "previousShown": "Your previous insights are still shown."
+      "previousShown": "Your previous insights are still shown.",
+      "savedCoverage": "Last synced {{date}}. Saved history and activity on this device are shown; this period may be incomplete."
     },
     "export": {
       "dialogTitle": "Export Learning Trends",
@@ -209,7 +214,7 @@
       "totalTime": "Total Time",
       "wordsRead": "Words Read",
       "articles": "Articles",
-      "clearRate": "Clear Rate"
+      "activeDays": "Active Days"
     },
     "sections": {
       "trends": "Learning Trends",
@@ -415,6 +420,46 @@
       },
       "notConnected": "{{action}} will use your current attempt once the full coach actions are connected."
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "Historical evidence",
+    "unresolvedMessage": "This historical evidence is retained, but its original context cannot be located in the canonical source, so it cannot be reviewed.",
+    "complete": "Complete",
+    "reading": "Reading",
+    "podcast": "Podcasts",
+    "context": "Context",
+    "compact": "Compact",
+    "search": "Search review items",
+    "allSources": "All sources",
+    "chooseSource": "Choose a source",
+    "review": "Review",
+    "entries_one": "{{count}} item",
+    "entries_other": "{{count}} items",
+    "empty": "No matching items",
+    "agenda": "Chapter agenda",
+    "agendaForChapter": "Chapter agenda · {{title}}",
+    "overview": "Book overview",
+    "sentenceTask": "Sentence review",
+    "articleTask": "Article review",
+    "selectedSentence": "Selected sentence",
+    "help": "Sentence help",
+    "stage1": "Vocabulary hints",
+    "stage2": "Sentence structure",
+    "stage3": "Simple expression",
+    "stage4": "Full understanding",
+    "finished": "This chapter is complete",
+    "locatorUnavailable": "The saved sentence could not be located in this edition.",
+    "readOnly": "Not due · browse only",
+    "loadMore": "Load more",
+    "back": "Back to list",
+    "openSource": "Open source",
+    "prepareBatch": "Prepare next batch",
+    "scopeConflict": "This review is active in another session. Try again to restore it.",
+    "scopeConflictSaved": "This review changed while answers were saved on this device. Your answers are kept. Return to the list to review other items.",
+    "selectionUnavailable": "This review item is no longer available. Return to the list and choose another item.",
+    "reviewScope": "Review this selection",
+    "chapters": "Chapters",
+    "episodes": "Episodes"
   },
   "reviewHub": {
     "activityTitle": "Review",

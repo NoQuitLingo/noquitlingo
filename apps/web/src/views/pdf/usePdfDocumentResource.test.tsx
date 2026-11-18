@@ -72,6 +72,107 @@ describe("usePdfDocumentResource", () => {
     );
   });
 
+  it("passes the exact delivery hint and retires its document when the hint changes", async () => {
+    const document = createDocument(1);
+    loaderMocks.loadPdfDocument.mockResolvedValue(document);
+    const revision = `sha256:${"a".repeat(64)}`;
+    const hint = `/api/content/delivery/pdf/17?${new URLSearchParams({ revision })}`;
+    const { result, rerender, unmount } = renderHook(
+      ({ deliveryUrl }: { deliveryUrl: string | undefined }) =>
+        usePdfDocumentResource({
+          sourceId: "pdf:book:0",
+          documentAssetPath: "document",
+          documentRevision: revision,
+          deliveryUrl,
+        }),
+      { initialProps: { deliveryUrl: hint as string | undefined } },
+    );
+    await waitFor(() => expect(result.current.pdfDocument).toBe(document));
+    expect(loaderMocks.loadPdfDocument).toHaveBeenLastCalledWith(
+      "pdf:book:0",
+      "document",
+      expect.objectContaining({ deliveryUrl: hint }),
+    );
+    const signal = loaderMocks.loadPdfDocument.mock.calls[0][2]
+      .signal as AbortSignal;
+    rerender({ deliveryUrl: hint });
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledOnce();
+    rerender({ deliveryUrl: undefined });
+    expect(signal.aborted).toBe(true);
+    await waitFor(() =>
+      expect(loaderMocks.loadPdfDocument).toHaveBeenCalledTimes(2),
+    );
+    expect(loaderMocks.destroyPdfDocument).toHaveBeenCalledWith(document);
+    unmount();
+  });
+
+  it("retains the canvas document when a refreshed tree proof has the same value", async () => {
+    const document = createDocument(1);
+    loaderMocks.loadPdfDocument.mockResolvedValue(document);
+    const policy = {
+      version: 2 as const,
+      mode: "verified_tree_direct" as const,
+      page_count: 1,
+      root: {
+        ref: [2, 0] as [number, number],
+        count: 1,
+        kids: [{ ref: [3, 0] as [number, number], count: 1 }],
+      },
+    };
+    const { result, rerender } = renderHook(
+      ({ loadPolicy }) =>
+        usePdfDocumentResource({
+          sourceId: "pdf:book:0",
+          documentAssetPath: "document",
+          documentRevision: `sha256:${"a".repeat(64)}`,
+          loadPolicy,
+        }),
+      { initialProps: { loadPolicy: policy } },
+    );
+    await waitFor(() => expect(result.current.pdfDocument).toBe(document));
+    rerender({ loadPolicy: structuredClone(policy) });
+    expect(result.current.pdfDocument).toBe(document);
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledOnce();
+    expect(loaderMocks.destroyPdfDocument).not.toHaveBeenCalled();
+    rerender({
+      loadPolicy: { ...policy, root: { ...policy.root, ref: [9, 0] } },
+    });
+    await waitFor(() =>
+      expect(loaderMocks.loadPdfDocument).toHaveBeenCalledTimes(2),
+    );
+    expect(loaderMocks.destroyPdfDocument).toHaveBeenCalledWith(document);
+  });
+
+  it("withdraws the previous account's document immediately even for the same source and revision", async () => {
+    const first = createDocument(2);
+    const second = deferred<ReturnType<typeof createDocument>>();
+    loaderMocks.loadPdfDocument
+      .mockResolvedValueOnce(first)
+      .mockReturnValueOnce(second.promise);
+    const { result, rerender } = renderHook(
+      ({ scopeKey }) =>
+        usePdfDocumentResource({
+          sourceId: "pdf:book:0",
+          documentAssetPath: "document",
+          documentRevision: `sha256:${"a".repeat(64)}`,
+          scopeKey,
+        }),
+      { initialProps: { scopeKey: "alice" } },
+    );
+    await waitFor(() => expect(result.current.pdfDocument).toBe(first));
+    rerender({ scopeKey: "bob" });
+    expect(result.current.pdfDocument).toBeNull();
+    await waitFor(() =>
+      expect(loaderMocks.destroyPdfDocument).toHaveBeenCalledWith(first),
+    );
+    const next = createDocument(2);
+    await act(async () => {
+      second.resolve(next);
+      await second.promise;
+    });
+    expect(result.current.pdfDocument).toBe(next);
+  });
+
   it("destroys a stale late result instead of publishing it after a source switch", async () => {
     const firstLoad = deferred<ReturnType<typeof createDocument>>();
     const secondDocument = createDocument(5);
@@ -116,5 +217,65 @@ describe("usePdfDocumentResource", () => {
       ),
     );
     expect(result.current.pdfDocument).toBe(secondDocument);
+  });
+
+  it.each([
+    [401, "unauthorized"],
+    [403, "forbidden"],
+    [404, "not-found"],
+    [410, "not-found"],
+    [503, null],
+  ])(
+    "reports asset status %s without exposing raw errors",
+    async (status, reason) => {
+      const onAccessDenied = vi.fn();
+      loaderMocks.loadPdfDocument.mockRejectedValue({
+        status,
+        message: "private asset URL and provider diagnostics",
+      });
+      const { result } = renderHook(() =>
+        usePdfDocumentResource({
+          sourceId: "pdf:book:0",
+          documentAssetPath: "document",
+          onAccessDenied,
+        }),
+      );
+      await waitFor(() =>
+        expect(result.current.pdfLoadError).toBe("PDF rendering unavailable."),
+      );
+      if (reason)
+        expect(onAccessDenied).toHaveBeenCalledExactlyOnceWith(reason);
+      else expect(onAccessDenied).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores an old account's late asset denial after scope changes", async () => {
+    const firstLoad = deferred<ReturnType<typeof createDocument>>();
+    const secondDocument = createDocument(2);
+    const onAccessDenied = vi.fn();
+    loaderMocks.loadPdfDocument
+      .mockReturnValueOnce(firstLoad.promise)
+      .mockResolvedValueOnce(secondDocument);
+    const { result, rerender } = renderHook(
+      ({ scopeKey }) =>
+        usePdfDocumentResource({
+          sourceId: "pdf:book:0",
+          documentAssetPath: "document",
+          scopeKey,
+          onAccessDenied,
+        }),
+      { initialProps: { scopeKey: "alice" } },
+    );
+    rerender({ scopeKey: "bob" });
+    await waitFor(() =>
+      expect(result.current.pdfDocument).toBe(secondDocument),
+    );
+    await act(async () => {
+      firstLoad.reject({ status: 403 });
+      await firstLoad.promise.catch(() => undefined);
+    });
+    expect(onAccessDenied).not.toHaveBeenCalled();
+    expect(result.current.pdfDocument).toBe(secondDocument);
+    expect(result.current.pdfLoadError).toBeNull();
   });
 });

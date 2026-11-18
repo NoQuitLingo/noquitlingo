@@ -52,9 +52,27 @@ export function parseHighlightStateResponse(
   return snapshot as HighlightStateResponse;
 }
 
+let localHighlights: (() => Promise<HighlightStateResult>) | undefined;
+export function bindLocalHighlights(
+  reader: NonNullable<typeof localHighlights>,
+) {
+  localHighlights = reader;
+  return () => {
+    if (localHighlights === reader) localHighlights = undefined;
+  };
+}
+
 export const highlightStateApi = {
   async get(etag?: string | null): Promise<HighlightStateResult> {
+    if (localHighlights) return localHighlights();
+    return highlightStateApi.fetchRemote(etag);
+  },
+  async fetchRemote(
+    etag?: string | null,
+    signal?: AbortSignal,
+  ): Promise<HighlightStateResult> {
     const response = await authFetch("/api/learning/highlight-state", {
+      signal,
       headers: etag ? { "If-None-Match": etag } : undefined,
     });
     const responseEtag = response.headers.get("ETag") || etag || null;

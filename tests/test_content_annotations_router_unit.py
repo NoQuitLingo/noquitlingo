@@ -1,17 +1,51 @@
+from datetime import datetime, timezone
 from typing import AsyncGenerator
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routers.content_interfaces import content_annotations as router
 from app.app_factory import register_exception_handlers
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.content.content_annotation_schemas import (
+    ContentAnnotationCreateRequest,
+    ContentAnnotationResponse,
+    LocalAnnotationReplayRequest,
+    LocalAnnotationReplayResponse,
+    LocalAnnotationSyncResponse,
+)
+from app.models.orm import (
+    ContentAnnotation,
+    ContentSource,
+    LibraryEntry,
+    SourceItem,
+    SourceItemUnit,
+)
+from app.services.content.core.content_payloads import (
+    source_item_content_options,
+    source_unit_content_options,
+)
+from tests.test_content_annotation_models import _native_payload
 
 
 PDF_REVISION_A = "sha256:" + "a" * 64
 PDF_REVISION_B = "sha256:" + "b" * 64
+
+
+@pytest.fixture
+async def db_session(db_session):
+    # Owner services roll back failed writes; retain the fixture's outer seeds.
+    async with AsyncSession(
+        bind=await db_session.connection(),
+        expire_on_commit=False,
+        autoflush=False,
+        join_transaction_mode="create_savepoint",
+    ) as session:
+        yield session
 
 
 async def _seed_pdf_unit(
@@ -19,6 +53,7 @@ async def _seed_pdf_unit(
     *,
     source_id: str = "pdf:book-1:0",
     document_revision: str = PDF_REVISION_A,
+    owners: tuple[str, ...] = ("u1",),
 ):
     source = ContentSource(
         source_id="builtin:reading:local",
@@ -50,6 +85,9 @@ async def _seed_pdf_unit(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add_all(
+        [LibraryEntry(user_id=user, source_item_id=item.id) for user in owners]
+    )
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -70,7 +108,7 @@ async def _seed_pdf_unit(
             indexed_generation=1,
         )
     )
-    await db_session.flush()
+    await db_session.commit()
 
 
 async def _annotation_client(
@@ -143,6 +181,8 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
         assert create_response.status_code == 200
         created = create_response.json()
         assert created["id"] > 0
+        assert created["client_id"] is None
+        assert created["deleted_at"] is None
         assert created["user_id"] == "u1"
         assert created["source_type"] == "pdf"
         assert created["source_id"] == "pdf:book-1:0"
@@ -209,6 +249,11 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
         )
         assert delete_response.status_code == 200
         assert delete_response.json() == {"status": "ok"}
+        retained = await db_session.get(ContentAnnotation, created["id"])
+        assert retained is not None
+        assert retained.deleted_at is not None
+        assert retained.text == "selected phrase"
+        assert retained.client_id is None
 
         after_delete = await client.get(
             "/api/content/annotations",
@@ -219,7 +264,7 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
 
 @pytest.mark.asyncio
 async def test_pdf_highlight_annotations_are_owned_by_user(db_session):
-    await _seed_pdf_unit(db_session)
+    await _seed_pdf_unit(db_session, owners=("owner", "other"))
 
     async for owner_client in _annotation_client(db_session, user_id="owner"):
         created = (
@@ -296,12 +341,16 @@ async def test_pdf_highlights_fail_closed_after_document_replacement(db_session)
 
         item = (
             await db_session.execute(
-                select(SourceItem).where(SourceItem.item_id == "book-1")
+                select(SourceItem)
+                .where(SourceItem.item_id == "book-1")
+                .options(source_item_content_options())
             )
         ).scalar_one()
         unit = (
             await db_session.execute(
-                select(SourceItemUnit).where(SourceItemUnit.source_id == "pdf:book-1:0")
+                select(SourceItemUnit)
+                .where(SourceItemUnit.source_id == "pdf:book-1:0")
+                .options(source_unit_content_options())
             )
         ).scalar_one()
         item.checksum = PDF_REVISION_B
@@ -311,7 +360,8 @@ async def test_pdf_highlights_fail_closed_after_document_replacement(db_session)
         unit_detail = dict(unit.detail_json or {})
         unit_detail["document_revision"] = PDF_REVISION_B
         unit.detail_json = unit_detail
-        await db_session.flush()
+        # Failed owner writes roll back only their request, not this replacement.
+        await db_session.commit()
 
         stale_list = await client.get(
             "/api/content/annotations",
@@ -467,3 +517,113 @@ async def test_pdf_highlight_annotations_validate_pdf_contract(db_session):
             },
         )
         assert incoherent_quad_space.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_legacy_annotation_routes_forward_values_to_owner(monkeypatch):
+    # Thin-router forwarding only: SQL and atomic outbox behavior live in the
+    # real owner/service regressions, rather than a router-owned writer mock.
+    db = object()
+    req = ContentAnnotationCreateRequest.model_validate(_native_payload())
+    instant = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    row = ContentAnnotationResponse.model_validate(
+        {
+            **req.model_dump(),
+            "id": 42,
+            "user_id": "u1",
+            "created_at": instant,
+            "updated_at": instant,
+        }
+    )
+    create = AsyncMock(return_value=row)
+    list_rows = AsyncMock(return_value=[row])
+    delete = AsyncMock(return_value=row)
+    monkeypatch.setattr(router.content_annotation_service, "create_annotation", create)
+    monkeypatch.setattr(
+        router.content_annotation_service, "list_annotations", list_rows
+    )
+    monkeypatch.setattr(router.content_annotation_service, "delete_annotation", delete)
+
+    assert await router.post_content_annotation(req=req, user_id="u1", db=db) == row
+    create.assert_awaited_once_with(db, user_id="u1", req=req)
+    listed = await router.get_content_annotations(
+        source_type="pdf",
+        source_id="pdf:book-1:0",
+        document_revision=PDF_REVISION_A,
+        user_id="u1",
+        db=db,
+    )
+    assert listed.items == [row]
+    list_rows.assert_awaited_once_with(
+        db,
+        user_id="u1",
+        source_type="pdf",
+        source_id="pdf:book-1:0",
+        document_revision=PDF_REVISION_A,
+    )
+    assert await router.delete_content_annotation(
+        annotation_id=42, document_revision=PDF_REVISION_A, user_id="u1", db=db
+    ) == {"status": "ok"}
+    delete.assert_awaited_once_with(
+        db, user_id="u1", annotation_id=42, document_revision=PDF_REVISION_A
+    )
+
+
+@pytest.mark.asyncio
+async def test_local_annotation_routes_forward_account_revision_cursor_and_command(
+    monkeypatch,
+):
+    db = object()
+    request = LocalAnnotationReplayRequest.model_validate(
+        {
+            "version": 1,
+            "operation_id": str(uuid4()),
+            "command": {
+                "action": "create",
+                "client_id": str(uuid4()),
+                "value": _native_payload(),
+            },
+        }
+    )
+    instant = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    response = LocalAnnotationReplayResponse.model_validate(
+        {
+            "version": 1,
+            "operation_id": str(request.operation_id),
+            "annotation": {
+                **request.command.value.model_dump(),
+                "id": 42,
+                "user_id": "u1",
+                "client_id": request.command.client_id,
+                "created_at": instant,
+                "updated_at": instant,
+            },
+        }
+    )
+    replay = AsyncMock(return_value=response)
+    sync_response = LocalAnnotationSyncResponse(items=[response.annotation], next_id=42)
+    sync = AsyncMock(return_value=sync_response)
+    monkeypatch.setattr(router.local_annotation_service, "replay_annotation", replay)
+    monkeypatch.setattr(router.local_annotation_service, "sync_annotations", sync)
+    assert (
+        await router.replay_local_content_annotation(req=request, user_id="u1", db=db)
+        == response
+    )
+    replay.assert_awaited_once_with(db, user_id="u1", req=request)
+    assert (
+        await router.get_local_content_annotations(
+            source_id="pdf:book-1:0",
+            document_revision=PDF_REVISION_A,
+            after_id=17,
+            user_id="u1",
+            db=db,
+        )
+        == sync_response
+    )
+    sync.assert_awaited_once_with(
+        db,
+        user_id="u1",
+        source_id="pdf:book-1:0",
+        document_revision=PDF_REVISION_A,
+        after_id=17,
+    )

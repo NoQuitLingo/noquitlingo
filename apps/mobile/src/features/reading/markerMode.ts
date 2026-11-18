@@ -11,7 +11,9 @@ type ReadingDictionaryOpenLookup = (input: OpenLookupInput) => void;
 export const shouldOpenDictionaryForReadingTap = ({
   markerModeEnabled,
   isContentReviewMode,
-}: ReadingMarkerTapMode) => isContentReviewMode || !markerModeEnabled;
+  activation,
+}: ReadingMarkerTapMode & { activation?: "tap" | "long-press" }) =>
+  isContentReviewMode || !markerModeEnabled || activation === "long-press";
 
 export const getNextReadingMarkerTapMode = ({
   markerModeEnabled,

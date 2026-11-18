@@ -20,6 +20,14 @@ def test_podcast_download_uses_authenticated_shared_slice_cache():
     assert "include /etc/nginx/includes/server-locations.conf;" in https_servers
     assert "auth_request /_podcast_auth;" in podcast_conf
     assert "auth_request_set $podcast_auth_status $upstream_status;" in podcast_conf
+    assert (
+        "auth_request_set $podcast_audio_error_code $upstream_http_x_podcast_error_code;"
+        in podcast_conf
+    )
+    assert (
+        "add_header X-Podcast-Error-Code $podcast_audio_error_code always;"
+        in podcast_conf
+    )
     assert "slice 1m;" in podcast_conf
     assert "proxy_cache podcast_slices;" in podcast_conf
     assert "proxy_cache_lock on;" in podcast_conf

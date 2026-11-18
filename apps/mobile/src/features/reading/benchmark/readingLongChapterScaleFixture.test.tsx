@@ -1,6 +1,6 @@
 import React from "react";
 import { render } from "@testing-library/react-native/pure";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { NativeParagraphBlock } from "../native/NativeParagraphBlock";
 import { normalizeArticleNodes } from "../native/normalizeArticleNodes";
@@ -17,6 +17,13 @@ import {
   longChapterScaleSentence,
   LONG_CHAPTER_SCALE,
 } from "./readingLongChapterScaleFixture";
+
+vi.mock("expo-router", () => ({
+  useNavigation: () => ({
+    isFocused: () => true,
+    addListener: () => () => {},
+  }),
+}));
 
 type SerializedNode = {
   type: string;
@@ -140,9 +147,7 @@ describe("long-chapter reading scale fixture", () => {
     );
 
     const serialized = result.toJSON() as
-      | SerializedNode
-      | SerializedNode[]
-      | null;
+      SerializedNode | SerializedNode[] | null;
     const paragraphRoot = Array.isArray(serialized)
       ? serialized[0]
       : serialized;

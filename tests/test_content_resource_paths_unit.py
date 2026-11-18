@@ -7,8 +7,10 @@ def test_content_resource_paths_derive_canonical_layout(tmp_path):
     assert paths.root == tmp_path / "content"
     assert paths.library == tmp_path / "content" / "library"
     assert paths.local_books == paths.library / "books"
+    assert paths.managed_book_uploads == paths.local_books / "managed-uploads"
     assert paths.local_comics == paths.library / "comics"
     assert paths.local_audiobooks == paths.library / "audiobooks"
+    assert paths.managed_audiobook_uploads == paths.local_audiobooks / "managed-uploads"
     assert paths.downloaded_podcasts == tmp_path / "content" / "downloads" / "podcasts"
     assert (
         paths.converted_epub_cache == tmp_path / "content" / "cache" / "converted-epub"
@@ -18,6 +20,10 @@ def test_content_resource_paths_derive_canonical_layout(tmp_path):
     assert (
         paths.transcription_staging
         == tmp_path / "content" / "staging" / "transcription"
+    )
+    assert (
+        paths.content_upload_staging
+        == tmp_path / "content" / "staging" / "content-uploads"
     )
     assert not (tmp_path / "content" / "cache" / "podcast-proxy").exists()
 

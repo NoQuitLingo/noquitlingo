@@ -4,6 +4,8 @@ import {
   resolveAuthenticatedSseHeader,
 } from "./sseAuthCache";
 
+import { createUsageIdempotencyKey } from "@lumoralingo/api";
+
 type SseHeaders = Record<string, string>;
 
 export async function buildAuthenticatedSseOptions<
@@ -16,6 +18,9 @@ export async function buildAuthenticatedSseOptions<
   if (!headers["Accept-Language"]) {
     headers["Accept-Language"] = getResolvedMobileUiLocale();
   }
+
+  if (!headers["Idempotency-Key"])
+    headers["Idempotency-Key"] = createUsageIdempotencyKey();
 
   if (!headers.Authorization) {
     const authorizationHeader = await resolveAuthenticatedSseHeader();
@@ -40,6 +45,9 @@ export function buildCachedAuthenticatedSseOptions<
   if (!headers["Accept-Language"]) {
     headers["Accept-Language"] = getResolvedMobileUiLocale();
   }
+
+  if (!headers["Idempotency-Key"])
+    headers["Idempotency-Key"] = createUsageIdempotencyKey();
 
   if (!headers.Authorization) {
     const authorizationHeader = getCachedAuthenticatedSseHeader();

@@ -3,14 +3,18 @@ package expo.modules.lumoramedia3audio
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import expo.modules.core.arguments.ReadableArguments
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
 import kotlin.math.max
 
 class LumoraMedia3AudioModule : Module() {
@@ -25,6 +29,15 @@ class LumoraMedia3AudioModule : Module() {
       true
     }
 
+    Function("bindCacheOwner") { options: ReadableArguments ->
+      runOnMainForResult {
+        LumoraMedia3AudioPlaybackBridge.bindCacheOwner(
+          resolveContext().applicationContext,
+          options.getString("scope", null)?.takeIf { it.isNotBlank() }
+        )
+      }
+    }
+
     AsyncFunction("start") { options: ReadableArguments ->
       val uri = options.getString("uri", "") ?: ""
       require(uri.isNotBlank()) { "An audio URI is required." }
@@ -35,7 +48,7 @@ class LumoraMedia3AudioModule : Module() {
       val emitPcm = options.getBoolean("emitPcm", true)
       val queueParse = parseQueue(options)
 
-      runOnMain {
+      runOnMainForResult {
         LumoraMedia3AudioPlaybackBridge.start(
           context = resolveContext().applicationContext,
           request = Media3AudioPlaybackRequest(
@@ -50,8 +63,25 @@ class LumoraMedia3AudioModule : Module() {
               .takeIf { it > 0 },
             isPlaying = isPlaying,
             emitPcm = emitPcm,
+            localActivityTracking = options.getBoolean("localActivityTracking", false),
+            mediaKind = options.getString("mediaKind", "podcast_episode")
+              ?: "podcast_episode",
+            mediaId = options.getString("mediaId", null),
             episodeId = options.getString("episodeId", null),
+            bookId = options.getString("bookId", null),
+            trackId = options.getString("trackId", null),
+            trackIndex = options.getDouble("trackIndex", -1.0).toInt().takeIf { it >= 0 },
+            mediaRevision = options.getString("mediaRevision", null),
+            origin = options.getString("origin", null),
+            startTimeMs = (options.getDouble("startTimeSeconds", 0.0) * MILLIS_PER_SECOND)
+              .toLong()
+              .takeIf { it > 0 },
+            endTimeMs = (options.getDouble("endTimeSeconds", 0.0) * MILLIS_PER_SECOND)
+              .toLong()
+              .takeIf { it > 0 },
             syncScopeId = options.getString("syncScopeId", null),
+            cacheOwnerScope = options.getString("cacheOwnerScope", null),
+            cacheOwnerGeneration = options.getDouble("cacheOwnerGeneration", 0.0).toInt(),
             replayRunId = options.getString("replayRunId", null),
             startedFromFinished = options.getBoolean("startedFromFinished", false),
             title = options.getString("title", null),
@@ -71,7 +101,11 @@ class LumoraMedia3AudioModule : Module() {
     AsyncFunction("appendQueue") { options: ReadableArguments ->
       val queueParse = parseQueue(options)
       runOnMainForResult {
-        LumoraMedia3AudioPlaybackBridge.appendQueue(queueParse.items)
+        LumoraMedia3AudioPlaybackBridge.appendQueue(
+          queueParse.items,
+          options.getString("cacheOwnerScope", null),
+          options.getDouble("cacheOwnerGeneration", 0.0).toInt()
+        )
       }
     }
 
@@ -136,6 +170,12 @@ class LumoraMedia3AudioModule : Module() {
       }
     }
 
+    Function("getActualPlayingSnapshot") {
+      // Only synchronized process-local scalars, never AV/ExoPlayer state. An
+      // optional checkpoint must not block JS on the main-looper work queue.
+      LumoraMedia3AudioPlaybackBridge.getActualPlayingSnapshot()
+    }
+
     AsyncFunction("getPlaybackLedgerEventsSince") { lastSeq: Double ->
       Media3PlaybackLedger.getSince(
         resolveContext().applicationContext,
@@ -150,6 +190,15 @@ class LumoraMedia3AudioModule : Module() {
       )
     }
 
+    AsyncFunction("getPendingMedia3AudiobookProgressSnapshots") {
+      AudiobookProgressSnapshotStore.getPending(resolveContext().applicationContext)
+    }
+
+    AsyncFunction("ackMedia3AudiobookProgressSnapshots") { options: ReadableArguments ->
+      val rawAcks = options.getList("acks", emptyList<Any>()) ?: emptyList<Any>()
+      AudiobookProgressSnapshotStore.ack(resolveContext().applicationContext, rawAcks)
+    }
+
     AsyncFunction("getPendingMedia3PodcastProgressSnapshots") {
       PodcastProgressSnapshotStore.getPending(resolveContext().applicationContext)
     }
@@ -157,6 +206,14 @@ class LumoraMedia3AudioModule : Module() {
     AsyncFunction("ackMedia3PodcastProgressSnapshots") { options: ReadableArguments ->
       val rawAcks = options.getList("acks", emptyList<Any>()) ?: emptyList<Any>()
       PodcastProgressSnapshotStore.ack(resolveContext().applicationContext, rawAcks)
+    }
+
+    AsyncFunction("getPendingPodcastActivity") { scope: String ->
+      PodcastActivityStore.pending(resolveContext().applicationContext, scope)
+    }
+
+    AsyncFunction("ackPodcastActivity") { scope: String, ids: List<String> ->
+      PodcastActivityStore.acknowledge(resolveContext().applicationContext, scope, ids)
     }
 
     AsyncFunction("getPlaybackCacheInfo") {
@@ -237,13 +294,28 @@ class LumoraMedia3AudioModule : Module() {
       val durationSeconds = (item["durationSeconds"] as? Number)?.toDouble() ?: 0.0
       val startPositionSeconds = (item["startPositionSeconds"] as? Number)?.toDouble() ?: 0.0
       Media3AudioQueueItem(
+        mediaKind = readQueueString(item, "mediaKind") ?: "podcast_episode",
+        mediaId = readQueueString(item, "mediaId"),
         episodeId = readQueueString(item, "episodeId"),
+        bookId = readQueueString(item, "bookId"),
+        trackId = readQueueString(item, "trackId"),
+        trackIndex = (item["trackIndex"] as? Number)?.toInt()?.takeIf { it >= 0 },
+        mediaRevision = readQueueString(item, "mediaRevision"),
+        origin = readQueueString(item, "origin"),
         uri = uri,
         title = item["title"] as? String,
         artist = item["artist"] as? String,
         artworkUrl = item["artworkUrl"] as? String,
         durationMs = (durationSeconds * MILLIS_PER_SECOND).toLong().takeIf { it > 0 },
         startPositionMs = (max(0.0, startPositionSeconds) * MILLIS_PER_SECOND)
+          .toLong()
+          .takeIf { it > 0 },
+        startTimeMs = ((item["startTimeSeconds"] as? Number)?.toDouble() ?: 0.0)
+          .let { max(0.0, it) * MILLIS_PER_SECOND }
+          .toLong()
+          .takeIf { it > 0 },
+        endTimeMs = ((item["endTimeSeconds"] as? Number)?.toDouble() ?: 0.0)
+          .let { max(0.0, it) * MILLIS_PER_SECOND }
           .toLong()
           .takeIf { it > 0 }
       )
@@ -293,7 +365,17 @@ internal data class Media3AudioPlaybackRequest(
   val clientPlaybackGeneration: Int?,
   val isPlaying: Boolean,
   val emitPcm: Boolean,
+  val localActivityTracking: Boolean = false,
+  val mediaKind: String = "podcast_episode",
+  val mediaId: String?,
   val episodeId: String?,
+  val bookId: String?,
+  val trackId: String?,
+  val trackIndex: Int?,
+  val mediaRevision: String?,
+  val origin: String?,
+  val startTimeMs: Long?,
+  val endTimeMs: Long?,
   val syncScopeId: String?,
   val replayRunId: String?,
   val startedFromFinished: Boolean,
@@ -301,9 +383,12 @@ internal data class Media3AudioPlaybackRequest(
   val artist: String?,
   val artworkUrl: String?,
   val durationMs: Long?,
+  val cacheOwnerScope: String? = null,
+  val cacheOwnerGeneration: Int = 0,
   val queue: List<Media3AudioQueueItem> = emptyList(),
   val suppliedQueueCount: Int = 0,
-  val sourceGeneration: Int = 0
+  val sourceGeneration: Int = 0,
+  val actualPlayingTime: Media3ActualPlayingTime? = null,
 )
 
 internal data class Media3CurrentMetadataUpdate(
@@ -409,10 +494,57 @@ internal object Media3RecoverySessionPolicy {
   ): Boolean = isRecovery && hasMediaSession && hasActivePlayer
 }
 
+internal object Media3PlaybackCacheKey {
+  fun resolve(
+    ownerScope: String?,
+    mediaKind: String,
+    mediaId: String?,
+    mediaRevision: String? = null
+  ): String? {
+    val owner = ownerScope?.takeIf { it.isNotBlank() } ?: return null
+    val stableMediaId = mediaId?.takeIf { it.isNotBlank() } ?: return null
+    val normalizedKind = if (mediaKind == "audiobook_chapter") {
+      "audiobook_chapter"
+    } else {
+      "podcast_episode"
+    }
+    // Keep the Podcast v2 identity byte-for-byte compatible. Audiobook cache
+    // entries also carry exact byte revision so changed media can never reuse
+    // bytes retained for the same stable chapter identity.
+    val identity = if (normalizedKind == "podcast_episode") {
+      "${owner.length}:$owner:${stableMediaId.length}:$stableMediaId"
+    } else {
+      val revision = mediaRevision?.takeIf { it.isNotBlank() } ?: return null
+      "${owner.length}:$owner:${normalizedKind.length}:$normalizedKind:" +
+        "${stableMediaId.length}:$stableMediaId:${revision.length}:$revision"
+    }
+    val digest = MessageDigest.getInstance("SHA-256")
+      .digest(identity.toByteArray(Charsets.UTF_8))
+      .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+    val version = if (normalizedKind == "podcast_episode") "v2" else "v1"
+    return "$normalizedKind:$version:$digest"
+  }
+}
+
 internal object Media3PodcastCacheKey {
-  fun resolve(episodeId: String?, fallbackUriKey: String): String =
-    episodeId?.takeIf { it.isNotBlank() }?.let { "podcast_episode:$it" }
-      ?: fallbackUriKey
+  fun resolve(ownerScope: String?, episodeId: String?): String? =
+    Media3PlaybackCacheKey.resolve(ownerScope, "podcast_episode", episodeId)
+}
+
+internal class Media3CacheOwnerLease {
+  var scope: String? = null
+    private set
+  var generation: Int = 0
+    private set
+
+  fun bind(nextScope: String?): Int {
+    scope = nextScope
+    generation += 1
+    return generation
+  }
+
+  fun matches(expectedScope: String?, expectedGeneration: Int): Boolean =
+    generation > 0 && expectedGeneration == generation && expectedScope == scope
 }
 
 internal object Media3NetworkPolicy {
@@ -473,7 +605,53 @@ internal object Media3PlaybackErrorClassifier {
     recoverable = true
   )
 
+  @OptIn(markerClass = [UnstableApi::class])
+  fun classify(error: PlaybackException): Media3PlaybackFailureClassification {
+    var cause: Throwable? = error
+    repeat(8) {
+      val current = cause ?: return classify(error.errorCode)
+      if (current is HttpDataSource.InvalidResponseCodeException) {
+        classifyHttpResponse(
+          current.responseCode,
+          current.headerFields,
+          current.dataSpec.uri.scheme
+        )?.let { return it }
+      }
+      cause = current.cause
+    }
+    return classify(error.errorCode)
+  }
+
+  fun classifyHttpResponse(
+    responseCode: Int,
+    headers: Map<*, *>,
+    requestScheme: String?
+  ): Media3PlaybackFailureClassification? {
+    // HttpURLConnection includes a null-key status line despite Media3's
+    // non-null Java generic signature. Treat transport metadata as nullable.
+    val markedInsecure = headers.any { (name, values) ->
+      name is String &&
+        name.equals("X-Podcast-Error-Code", ignoreCase = true) &&
+        values is List<*> && values.contains("insecure_audio_source")
+    }
+    val downgrade = requestScheme.equals("https", ignoreCase = true) &&
+      responseCode in setOf(301, 302, 303, 307, 308) &&
+      headers.any { (name, values) ->
+        name is String && name.equals("Location", ignoreCase = true) &&
+          values is List<*> && values.any { location ->
+            location is String && runCatching {
+              java.net.URI(location.trim()).scheme.equals("http", ignoreCase = true)
+            }.getOrDefault(false)
+          }
+      }
+    return if (markedInsecure || downgrade)
+      Media3PlaybackFailureClassification("insecure_audio_source", false)
+    else null
+  }
+
   fun classify(errorCode: Int): Media3PlaybackFailureClassification = when (errorCode) {
+    PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED ->
+      Media3PlaybackFailureClassification("insecure_audio_source", false)
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
       Media3PlaybackFailureClassification("network_timeout", true)
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
@@ -504,14 +682,29 @@ internal data class Media3AudioQueueParseResult(
 )
 
 internal data class Media3AudioQueueItem(
+  val mediaKind: String = "podcast_episode",
+  val mediaId: String? = null,
   val episodeId: String?,
+  val bookId: String? = null,
+  val trackId: String? = null,
+  val trackIndex: Int? = null,
+  val mediaRevision: String? = null,
+  val origin: String? = null,
   val uri: String,
   val title: String?,
   val artist: String?,
   val artworkUrl: String?,
   val durationMs: Long?,
-  val startPositionMs: Long?
-)
+  val startPositionMs: Long?,
+  val startTimeMs: Long? = null,
+  val endTimeMs: Long? = null
+) {
+  fun stableMediaId(): String? =
+    mediaId?.takeIf { it.isNotBlank() } ?: episodeId?.takeIf { it.isNotBlank() }
+
+  fun normalizedMediaKind(): String =
+    if (mediaKind == "audiobook_chapter") "audiobook_chapter" else "podcast_episode"
+}
 
 internal data class Media3AudioPlaybackCallbacks(
   val emitChunk: (Map<String, Any?>) -> Unit,

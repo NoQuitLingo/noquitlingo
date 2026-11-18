@@ -1,17 +1,16 @@
-import { type ComponentType } from "react";
+import type { ComponentType } from "react";
 import type {
   EpubContinueStackTransition,
   EpubNextChapterHandoff,
 } from "@lumoralingo/shared";
 
-export type DashboardView = "home" | "collection" | "source";
 export type CollectionId =
   "reading" | "podcast" | "audiobook" | "visual-reading";
 export type SourceType = "epub" | "podcast" | "audiobook" | "comic" | "pdf";
 
 export type ContinueApiItem = {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook" | "comic" | "pdf";
+  source_type: SourceType;
   content_id: string;
   source_id?: string;
   mode:
@@ -42,44 +41,6 @@ export type ContinueApiItem = {
   next_episode_id?: number | null;
   next_episode_title?: string | null;
   next_chapter_handoff?: EpubNextChapterHandoff | null;
-};
-
-export type ContinueResponse = {
-  items?: ContinueApiItem[];
-};
-
-export type UnitItem = {
-  source_id: string;
-  sentence_count?: number;
-  capabilities?: { supports_sentence_study?: boolean };
-  status?: "not_started" | "in_progress" | "completed";
-  content_progress?: {
-    anchor?: { kind: "sentence" | "page"; index: number } | null;
-    current_index?: number | null;
-    total?: number | null;
-    updated_at?: string | null;
-  };
-  last_studied_at?: string | null;
-  study_progress?: {
-    current_index?: number | null;
-    total?: number | null;
-    studied_count?: number | null;
-    clear_count?: number | null;
-    unclear_count?: number | null;
-  } | null;
-};
-
-export type EpubUnitsWithStatusResponse = {
-  units?: UnitItem[];
-};
-
-export type EpubDetail = {
-  loading: boolean;
-  resumeSourceId: string | null;
-  resumeStudySourceId: string | null;
-  hasSentenceStudyUnits: boolean;
-  chapterCount: number;
-  studiedCount: number;
 };
 
 export type SourceCard = {
@@ -116,12 +77,4 @@ export type ContinueItem = {
   stackedItems?: ContinueItem[];
   stackCount?: number;
   stackTransition?: EpubContinueStackTransition;
-};
-
-export type LearningMode = {
-  id: string;
-  title: string;
-  description: string;
-  path: string;
-  icon: ComponentType<{ size?: number; color?: string }>;
 };

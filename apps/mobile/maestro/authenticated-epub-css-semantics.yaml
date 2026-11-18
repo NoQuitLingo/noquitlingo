@@ -1,38 +1,11 @@
 appId: com.lumoralingo.practice
 ---
 - clearState
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Welcome|Welcome back"
-    timeout: 30000
-- extendedWaitUntil:
-    visible: "admin@test.com"
-    timeout: 10000
-- tapOn:
-    id: "login-submit-button"
-- extendedWaitUntil:
-    visible: "Settings|Home|Review|Sources"
+    visible: "Settings|Home|Review|Library"
     timeout: 30000
 
 - openLink: "lumoralingo://reading"
@@ -47,17 +20,17 @@ appId: com.lumoralingo.practice
 
 - scrollUntilVisible:
     element:
-      id: "token-3-strike"
+      id: "token-3-strike.*"
     direction: DOWN
     timeout: 30000
 - assertVisible:
-    id: "token-3-italic"
+    id: "token-3-italic.*"
 - assertVisible:
-    id: "token-3-bold"
+    id: "token-3-bold.*"
 - assertVisible:
-    id: "token-3-underline"
+    id: "token-3-underline.*"
 - assertVisible:
-    id: "token-3-strike"
+    id: "token-3-strike.*"
 - assertNotVisible: "CSS HIDDEN LEAK MARKER"
 - assertNotVisible: "CSS INVISIBLE LEAK MARKER"
 

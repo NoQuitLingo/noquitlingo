@@ -5,14 +5,14 @@ description: Configure podcast transcription for all-local installs, production-
 
 # Podcast Transcription Deployment Modes
 
-> **When to use**: 配置或排查 Podcast mobile upload transcription、remote worker、内网穿透、本地一体化部署或官方云转写 provider 时。
+> **When to use**: Configure or troubleshoot Podcast mobile upload transcription, remote workers, private-network tunneling, all-local deployments, or official cloud transcription providers.
 
 ## Mental Model
 
 Podcast transcription has two roles:
 
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
-- **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, or a cloud provider adapter) and returns `TranscriptionResult`.
+- **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, Qwen3/Cohere aligned ASR, or a cloud provider adapter) and returns `TranscriptionResult`.
 
 The mobile app never talks to a worker directly and never holds transcription provider keys. It only calls the main backend:
 
@@ -24,21 +24,114 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 
 ## Key Environment Variables
 
-| Variable                                | Meaning                                                                                                                                                  |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRANSCRIPTION_LOCAL_ENGINE`            | Local ASR engine for the process that actually transcribes. Use `faster_whisper` or `sensevoice`.                                                        |
-| `TRANSCRIPTION_FFMPEG_PATH`             | Optional explicit system FFmpeg executable used by faster-whisper workers to recover malformed compressed audio; otherwise resolve `ffmpeg` from `PATH`. |
-| `TRANSCRIPTION_REMOTE_URL`              | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
-| `TRANSCRIPTION_REMOTE_API_KEY`          | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
-| `TRANSCRIPTION_REMOTE_PROVIDER`         | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
-| `TRANSCRIPTION_REMOTE_MODEL`            | Optional provider-specific model name.                                                                                                                   |
-| `TRANSCRIPTION_SERVICE_API_KEYS`        | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
-| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
-| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES` | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
+| Variable                                           | Meaning                                                                                                                                                  |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRANSCRIPTION_LOCAL_ENGINE`                       | Local ASR engine for the process that actually transcribes. Use `faster_whisper`, `sensevoice`, `qwen3_asr`, or `cohere_transcribe`.                     |
+| `TRANSCRIPTION_COHERE_BATCH_SIZE`                  | Cohere-only processor-row micro-batch size, `1..8`; default `1`. It does not change file/job concurrency or the engine chunk size.                       |
+| `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED`         | Opt-in GPU model reuse for Qwen3/Cohere aligned ASR; default `false`. Keeps both recognition and alignment models loaded between jobs.                   |
+| `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS` | Positive idle timeout for retained models; default `600` (10 minutes). Applies only when keep-loaded mode is enabled.                                    |
+| `TRANSCRIPTION_FFMPEG_PATH`                        | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio. |
+| `HF_TOKEN`                                         | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
+| `HF_HOME`                                          | Optional standard Hugging Face cache root.                                                                                                               |
+| `TRANSCRIPTION_REMOTE_URL`                         | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
+| `TRANSCRIPTION_REMOTE_API_KEY`                     | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
+| `TRANSCRIPTION_REMOTE_PROVIDER`                    | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
+| `TRANSCRIPTION_REMOTE_MODEL`                       | Optional provider-specific model name.                                                                                                                   |
+| `TRANSCRIPTION_SERVICE_API_KEYS`                   | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
+| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
+| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
 
 Critical rule: when ASR runs in a remote worker/provider, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by that executor, not necessarily by the mobile app.
 
 Default rule: when no remote transcription worker/provider is configured, the local executor consumes the staged mobile upload by its owned local file path; it must not fetch the loopback artifact URL through the upstream-audio downloader. When `TRANSCRIPTION_REMOTE_URL` or a non-local provider such as `aliyun_official` is configured, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly.
+
+## Aligned GPU Worker Profile
+
+Prefer Mode C for `qwen3_asr` and `cohere_transcribe` so CUDA/Transformers stay
+outside the ordinary main backend and Desktop sidecar. The existing authenticated
+`/api/transcribe` protocol is sufficient; do not create a model-specific worker
+API.
+
+```env
+TRANSCRIPTION_SERVICE_API_KEYS=<shared-worker-api-key>
+TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr
+# Use cohere_transcribe only after accepting its official model terms:
+# HF_TOKEN=<worker-only-token>
+# TRANSCRIPTION_COHERE_BATCH_SIZE=8
+TRANSCRIPTION_FFMPEG_PATH=
+HF_HOME=
+TRANSCRIPTION_MAX_CONCURRENT_JOBS=1
+TRANSCRIPTION_MAX_QUEUED_JOBS=2
+```
+
+Worker invariants:
+
+- Run one application process per GPU. Do not start multiple Uvicorn workers.
+- CUDA and FFmpeg are mandatory. There is no CPU or alternate-model fallback.
+- The engine selects BF16 only with native hardware support and FP16 otherwise. Operators do not
+  configure dtype, device, chunk length, quantization, or model revision. Cohere alone exposes a
+  bounded `1..8` processor-row micro-batch; Qwen and file/job batching remain fixed.
+- Input is streamed into non-overlapping, mono 16 kHz chunks no longer than 240
+  seconds. By default, recognition completes and unloads before the Qwen aligner
+  loads. Opt-in keep-loaded mode retains both models on the GPU instead.
+- `local-asr-aligned` cannot share one uv environment with SenseVoice's extra
+  because their Transformers requirements conflict.
+- Pre-download the pinned official snapshots through normal Hugging Face tools,
+  then run a short authenticated request. `is_available()` does not load weights
+  and therefore cannot prove model access, cache integrity, or free VRAM.
+
+Cohere is the preferred production option when its official gated terms and
+worker-only token are acceptable: on the frozen 13.01-hour corpus it was more
+accurate (2.72% vs 3.54% pseudo-reference WER), approximately four times faster
+at batch 1, and used less peak VRAM than Qwen. Qwen remains the ungated option.
+A measured native-BF16 corpus run peaked at 6.7 GB for Qwen and 4.6 GB for Cohere,
+so a 24 GB GPU is comfortably sufficient and 48 GB adds no batch-1 benefit. Do
+not infer support for a different host from capacity alone; require a short real
+request and resource check for its exact GPU, driver, CUDA, and dtype path.
+
+For Cohere tuning, keep `TRANSCRIPTION_MAX_CONCURRENT_JOBS=1` and change only
+`TRANSCRIPTION_COHERE_BATCH_SIZE`, then restart the worker. `1` is the safest
+portable value, `2` or `4` trades less speed for lower peak memory, and `8` is the
+maximum and the recommended value on the validated RTX 2080 Ti 22 GB host. On a
+real 240-second multipart job, batch 8 reduced recognition from 10.68 s to 4.68 s
+and total engine time from 48.09 s to 41.29 s, while increasing peak reserved
+PyTorch memory from 4,142 MiB to 4,842 MiB. Full text, all 73 segments, and every
+timestamp were byte-for-byte identical. Across ten episode-tail chunks, generation
+was 3.35 times faster with identical text. Model loading dominates a short cold
+job, so longer episodes benefit more. If a different host OOMs or fails its smoke
+request, reduce `8` to `4`, `2`, or `1`; do not compensate by increasing concurrent
+jobs.
+
+### Reuse Models Between Episodes
+
+On a worker with enough free VRAM, opt in to keeping both models ready:
+
+```env
+TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED=true
+# Optional: already defaults to 10 minutes.
+TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS=600
+TRANSCRIPTION_MAX_CONCURRENT_JOBS=1
+```
+
+Set these on the process that actually runs ASR, then restart it. The first
+successful episode loads Cohere/Qwen recognition and Qwen forced alignment;
+subsequent episodes reuse those instances, including Cohere's generation warm-up.
+Models remain loaded while a job is active or queued, including audio preparation.
+Once both the queue and inference are idle, a background check releases both
+models after the configured timeout (checked at most every 30 seconds). A later
+job loads them again. Failures discard both cached models, and application
+shutdown closes the engine after content jobs have drained.
+
+This does not change batching, chunking, or job concurrency. Both models now
+occupy VRAM together, so the sequential-mode memory measurements above do not
+qualify this mode. Validate two real episodes and GPU memory on the actual worker;
+if it OOMs, disable keep-loaded mode rather than increasing concurrency. There
+is no automatic CPU, alternate-model, or low-memory-mode fallback.
+
+Backend logs distinguish `Aligned ASR model loaded` from `Aligned ASR model reused`
+for each `component=recognizer|aligner`. For two successful jobs within the idle
+window, expect one load and one reuse of each component. Automatic cleanup logs
+`Aligned ASR models unloaded` with `reason=idle` and the measured `idle_seconds`.
 
 ## Mode A: All-Local Single Backend
 
@@ -219,6 +312,9 @@ uv sync --extra local-asr-faster-whisper
 
 # SenseVoice/FunASR
 uv sync --extra local-asr-sensevoice
+
+# Qwen3 ASR or Cohere Transcribe plus Qwen3 Forced Aligner
+uv sync --extra local-asr-aligned
 ```
 
 Probe worker authentication from the main backend host/container:
@@ -266,7 +362,8 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 - The worker accepted the request, but its configured local ASR engine is not available in that worker process.
 - Desktop clients show this as a missing local transcription runtime instead of a generic audio failure.
 - Run the local ASR verification command on the worker host/container.
-- Install the engine-specific worker extra (`local-asr-faster-whisper` or `local-asr-sensevoice`), or configure a reachable remote transcription worker.
+- Install the engine-specific worker extra (`local-asr-faster-whisper`, `local-asr-sensevoice`, or `local-asr-aligned`), or configure a reachable remote transcription worker.
+- For aligned ASR, verify CUDA, FFmpeg, one-process deployment, and the CUDA PyTorch build. On Windows, `local-asr-aligned` resolves the pinned CUDA 13.0 wheel instead of PyPI's CPU-only wheel. For Cohere, also verify accepted repository access and a worker-only `HF_TOKEN`.
 - Restart the worker after installing `faster-whisper`, `funasr`, GPU libraries, or model dependencies.
 
 ### Desktop/worker requires FFmpeg audio repair
@@ -300,7 +397,7 @@ Structured error codes are `ffmpeg_required_for_playback_repair` and `ffmpeg_req
 
 ## Security Notes
 
-- Mobile clients never receive `TRANSCRIPTION_REMOTE_API_KEY` or provider API keys.
+- Mobile clients never receive `TRANSCRIPTION_REMOTE_API_KEY`, `HF_TOKEN`, or provider API keys.
 - Staged artifact URLs are bearer-style temporary URLs. They are intentionally unauthenticated so remote workers/providers can fetch them.
 - Artifact tokens must not be logged in full. `RemoteTranscriptionEngine` redacts `/transcription-artifacts/{token}` in its logs.
 - Do not expose a worker with the default `change-me-to-a-secure-random-key` in any shared network.

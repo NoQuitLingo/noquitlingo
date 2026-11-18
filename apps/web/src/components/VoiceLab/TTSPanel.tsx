@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+
+import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import { useToast } from "../ui";
@@ -13,6 +15,7 @@ const TTSPanel = () => {
   );
   const [loading, setLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [downloadName, setDownloadName] = useState("speech");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const requestRef = useRef<AbortController | null>(null);
@@ -22,7 +25,7 @@ const TTSPanel = () => {
   const { formatMessage, t } = useI18n();
   const textId = useId();
 
-  const releaseAudio = () => {
+  const releaseAudio = useCallback(() => {
     if (autoplayTimerRef.current) {
       clearTimeout(autoplayTimerRef.current);
       autoplayTimerRef.current = null;
@@ -36,7 +39,7 @@ const TTSPanel = () => {
       URL.revokeObjectURL(audioUrlRef.current);
       audioUrlRef.current = null;
     }
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -44,16 +47,15 @@ const TTSPanel = () => {
       requestRef.current?.abort();
       releaseAudio();
     };
-  }, []);
+  }, [releaseAudio]);
 
-  const handleGenerate = async () => {
+  const handleGenerate = useCallback(async () => {
     if (!text.trim()) return;
 
     const generation = generationRef.current + 1;
     generationRef.current = generation;
     requestRef.current?.abort();
-    releaseAudio();
-    setAudioUrl(null);
+    audioRef.current?.pause();
     const controller = new AbortController();
     requestRef.current = controller;
     setLoading(true);
@@ -68,8 +70,10 @@ const TTSPanel = () => {
         return;
       }
       const url = URL.createObjectURL(blob);
+      releaseAudio();
       audioUrlRef.current = url;
       setAudioUrl(url);
+      setDownloadName(`speech-${Date.now()}`);
 
       autoplayTimerRef.current = setTimeout(() => {
         if (generationRef.current === generation && audioRef.current) {
@@ -90,20 +94,28 @@ const TTSPanel = () => {
       }, 100);
     } catch (error) {
       if (controller.signal.aborted) return;
+
       const message = getVoiceLabFailureDescriptor(
         error,
         "voice_lab.tts.generate",
         describeMessage("voice:lab.failure.audioGenerate"),
       );
-      addToast(formatMessage(message), "error", undefined, {
-        label: t("voice:lab.common.tryAgain"),
-        onClick: () => void handleGenerate(),
-      });
+      addToast(
+        formatMessage(message),
+        "error",
+        undefined,
+        isUsageErrorCode((error as { code?: unknown })?.code)
+          ? undefined
+          : {
+              label: t("voice:lab.common.tryAgain"),
+              onClick: () => void handleGenerate(),
+            },
+      );
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
       if (generationRef.current === generation) setLoading(false);
     }
-  };
+  }, [addToast, formatMessage, releaseAudio, t, text]);
 
   const surfaceState: TTSPanelSurfaceState = loading
     ? { phase: "generating" }
@@ -132,7 +144,7 @@ const TTSPanel = () => {
         },
       }}
       audioRef={audioRef}
-      downloadName={`speech-${Date.now()}`}
+      downloadName={downloadName}
       state={surfaceState}
       text={text}
       textId={textId}

@@ -83,10 +83,10 @@
       "backToLibrary": "Quay lại Thư viện",
       "clear": "Đã rõ",
       "unclear": "Chưa rõ",
-      "returnToSources": "Quay lại Nguồn"
+      "returnToSources": "Quay lại Thư viện"
     },
     "actions": {
-      "goToSources": "Đi đến nguồn",
+      "goToSources": "Đi đến Thư viện",
       "tryAgain": "Thử lại",
       "dismiss": "Đóng"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Chúng tôi không thể tải các bài viết của sách này. Hãy thử lại.",
       "unavailableTitle": "Học Câu không khả dụng",
       "unavailableMessage": "Chúng tôi không thể tải Học Câu. Hãy thử lại.",
+      "summaryUnavailableMessage": "Không thể tải tổng kết học tập. Vui lòng thử lại.",
       "sessionUnavailableMessage": "Chúng tôi không thể tải buổi Học Câu này. Hãy thử lại.",
       "contentUnavailableMessage": "Không thể mở nội dung này trong Học Câu.",
       "notSupportedMessage": "Nội dung này không khả dụng cho Học Câu. Hãy mở trong chế độ Đọc thay thế.",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "Chưa lưu trạng thái",
       "statusNotSavedMessage": "Chúng tôi không thể lưu từ này là đã biết. Hãy thử lại.",
       "missingArticleTitle": "Thiếu ID bài viết",
-      "missingArticleMessage": "Không thể tải bài viết. Vui lòng thử lại từ Nguồn.",
+      "missingArticleMessage": "Không thể tải bài viết. Vui lòng thử lại từ Thư viện.",
       "wordNotUpdatedTitle": "Chưa cập nhật từ",
       "wordNotUpdatedMessage": "Từ không thay đổi. Hãy thử lại.",
       "wordNotAddedTitle": "Chưa thêm từ",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "Chưa lưu câu trả lời",
       "responseNotSavedMessage": "Câu trả lời của bạn chưa được lưu. Hãy ở lại đây và thử lại.",
       "invalidHelpResponse": "Trợ giúp câu đã trả về phản hồi không hợp lệ. Hãy thử lại.",
-      "helpUnavailable": "Không thể tải trợ giúp câu. Hãy kiểm tra kết nối rồi thử lại."
+      "helpUnavailable": "Không thể tải trợ giúp câu. Hãy kiểm tra kết nối rồi thử lại.",
+      "refreshFailed": "Không thể cập nhật thông tin học. Bạn vẫn có thể tiếp tục học. Vui lòng thử lại."
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "Bạn đã hoàn tất hàng đợi ôn tập hiện tại. Tuyệt vời!",
     "randomReview": "Ôn tập Ngẫu nhiên",
     "errors": {
+      "contextUnavailable": "Không thể tải các câu xung quanh. Vui lòng thử lại.",
       "audio": "Không thể phát âm thanh. Vui lòng thử lại.",
       "action": "Thao tác ôn tập thất bại. Vui lòng thử lại.",
       "answerNotSavedTitle": "Chưa lưu câu trả lời",
@@ -190,11 +193,13 @@
       "export": "Xuất Xu hướng Học tập"
     },
     "errors": {
+      "sectionUnavailable": "Hiện chưa khả dụng.",
       "detailsTitle": "Một số xu hướng không khả dụng",
       "detailsMessage": "Chúng tôi không thể tải xu hướng thời gian học chi tiết. Bản tóm tắt của bạn vẫn khả dụng.",
       "unavailableTitle": "Thông tin học tập không khả dụng",
       "unavailableMessage": "Chúng tôi không thể tải thông tin học tập của bạn. Hãy kiểm tra kết nối rồi thử lại.",
-      "previousShown": "Thông tin trước đó của bạn vẫn đang hiển thị."
+      "previousShown": "Thông tin trước đó của bạn vẫn đang hiển thị.",
+      "savedCoverage": "Đồng bộ lần cuối: {{date}}. Đang hiển thị lịch sử đã lưu và hoạt động trên thiết bị này; dữ liệu trong khoảng thời gian này có thể chưa đầy đủ."
     },
     "export": {
       "dialogTitle": "Xuất Xu hướng Học tập",
@@ -209,7 +214,7 @@
       "totalTime": "Tổng Thời gian",
       "wordsRead": "Số Từ Đã đọc",
       "articles": "Bài viết",
-      "clearRate": "Tỷ lệ Hiểu rõ"
+      "activeDays": "Số ngày học"
     },
     "sections": {
       "trends": "Xu hướng Học tập",
@@ -412,6 +417,45 @@
       },
       "notConnected": "{{action}} sẽ dùng lần thử hiện tại của bạn sau khi các thao tác huấn luyện viên được kết nối đầy đủ."
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "Bằng chứng học tập trước đây",
+    "unresolvedMessage": "Bằng chứng học tập này vẫn được lưu giữ, nhưng không thể tìm thấy ngữ cảnh gốc trong nguồn chuẩn nên không thể ôn tập.",
+    "complete": "Hoàn thành",
+    "reading": "Đọc",
+    "podcast": "Podcast",
+    "context": "Ngữ cảnh",
+    "compact": "Thu gọn",
+    "search": "Tìm nội dung ôn tập",
+    "allSources": "Tất cả nguồn",
+    "chooseSource": "Chọn nguồn",
+    "review": "Ôn tập",
+    "entries_other": "{{count}} mục",
+    "empty": "Không có mục phù hợp",
+    "agenda": "Nhiệm vụ trong chương",
+    "agendaForChapter": "Nhiệm vụ trong chương · {{title}}",
+    "overview": "Tổng quan sách",
+    "sentenceTask": "Ôn tập câu",
+    "articleTask": "Ôn tập bài đọc",
+    "selectedSentence": "Câu đã chọn",
+    "help": "Trợ giúp câu",
+    "stage1": "Gợi ý từ vựng",
+    "stage2": "Cấu trúc câu",
+    "stage3": "Diễn đạt đơn giản",
+    "stage4": "Hiểu đầy đủ",
+    "finished": "Đã hoàn thành chương này",
+    "locatorUnavailable": "Không thể xác định chính xác câu đã lưu trong phiên bản này.",
+    "readOnly": "Chưa đến hạn · chỉ xem",
+    "loadMore": "Tải thêm",
+    "back": "Trở về danh sách",
+    "openSource": "Mở nguồn",
+    "prepareBatch": "Chuẩn bị nhóm tiếp theo",
+    "scopeConflict": "Bài ôn tập này đang hoạt động trong một phiên khác. Hãy thử lại để khôi phục.",
+    "scopeConflictSaved": "Bài ôn tập này đã thay đổi khi câu trả lời được lưu trên thiết bị này. Câu trả lời của bạn vẫn được giữ lại. Hãy quay lại danh sách để ôn các mục khác.",
+    "selectionUnavailable": "Mục ôn tập này không còn khả dụng. Hãy quay lại danh sách và chọn mục khác.",
+    "reviewScope": "Ôn tập phạm vi này",
+    "chapters": "Chương",
+    "episodes": "Tập"
   },
   "reviewHub": {
     "activityTitle": "Ôn tập",

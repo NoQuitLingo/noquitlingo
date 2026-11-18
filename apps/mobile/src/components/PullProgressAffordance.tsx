@@ -19,8 +19,9 @@ const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
 type PullProgressAffordanceProps = {
   children: ReactElement;
-  direction: "right" | "up";
+  direction: "right" | "up" | "down";
   idleVisible?: boolean;
+  reducedMotion?: boolean;
   progressRingTestID?: string;
   pullValue: SharedValue<number>;
   style?: StyleProp<ViewStyle>;
@@ -34,6 +35,7 @@ export function PullProgressAffordance({
   children,
   direction,
   idleVisible = false,
+  reducedMotion = false,
   progressRingTestID,
   pullValue,
   style,
@@ -50,13 +52,15 @@ export function PullProgressAffordance({
     const rawValue = Math.max(0, pullValue.value);
     const pullRatio = rawValue / Math.max(triggerValue, 0.001);
     const progress = Math.min(1, pullRatio);
-    const translate = -pullRatio * translateDistance;
+    const translate = reducedMotion
+      ? 0
+      : (direction === "down" ? 1 : -1) * pullRatio * translateDistance;
     const opacity = idleVisible
       ? 0.84 + progress * 0.16
       : rawValue > 0
         ? 0.35 + progress * 0.65
         : 0;
-    const scale = 0.92 + progress * 0.12;
+    const scale = reducedMotion ? 1 : 0.92 + progress * 0.12;
 
     return direction === "right"
       ? {

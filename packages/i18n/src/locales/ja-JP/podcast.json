@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "音声の接続に対応していません",
+    "status": "音声の接続が安全ではありません",
+    "message": "このエピソードの音声接続は暗号化されていないため、このアプリでは利用できません。別のエピソードを選んでください。"
+  },
   "title": "ポッドキャスト",
   "subtitle": "音声学習",
   "tabs": {
@@ -134,6 +139,7 @@
     "emptyMessage": "このソースで再生できるのは現在のエピソードだけです。"
   },
   "downloads": {
+    "failedNotSaved": "ダウンロードに失敗したエピソードは、この端末に保存されていません。",
     "activityTitle": "ポッドキャストのダウンロード",
     "unavailableTitle": "ダウンロードを利用できません",
     "unavailableMessage": "ダウンロードを読み込めませんでした。接続を確認して、もう一度お試しください。",
@@ -361,6 +367,8 @@
     "failedMessage": "登録をエクスポートできませんでした。準備ができたら、もう一度お試しください。"
   },
   "player": {
+    "episodeUnavailableTitle": "エピソードを読み込めません",
+    "episodeUnavailableMessage": "このエピソードを読み込めませんでした。保存済みの再生位置は変更されていません。接続を確認して、もう一度お試しください。",
     "episode": "ポッドキャストエピソード",
     "episodeTitleA11y": "ポッドキャストエピソードのタイトル",
     "activityTitle": "ポッドキャストプレーヤー",
@@ -390,6 +398,7 @@
     "list": "リスト",
     "openList": "現在のポッドキャストリストを開く",
     "openPlayer": "ポッドキャストプレーヤーを開く",
+    "expandMiniPlayer": "ミニプレーヤーを展開：{{title}}",
     "closeMiniPlayer": "ポッドキャストのミニプレーヤーを閉じる",
     "seek": "ポッドキャストをシーク",
     "nextUnavailableTitle": "次のエピソードを利用できません",
@@ -488,17 +497,12 @@
   "intensive": {
     "backToEpisode": "エピソードに戻る",
     "sessionTools": "セッションツール",
-    "settingsSavedHint": "マークの動作は設定に保存されます。",
-    "saved": "保存済み",
     "replayAfterMark": "マーク後にリプレイ",
-    "replayDescription": "現在の範囲を巻き戻し、選択した合計回数を再生します。",
     "replayCount": "リプレイ回数",
     "totalPlays": "合計再生回数",
     "revealFinal": "最後のリプレイで表示",
     "revealFinalA11y": "最後のリプレイで文脈を表示",
-    "revealDescription": "リプレイ範囲と重なる字幕だけを表示します。表示した範囲は「表示 → マスク」でリセットするまで開いたままです。",
     "subtitleTiming": "字幕のタイミング",
-    "subtitleTimingStep": "0.25秒ずつ調整します。",
     "decreaseSubtitleOffset": "字幕のずれを減らす",
     "resetSubtitleOffset": "字幕のずれをリセット",
     "increaseSubtitleOffset": "字幕のずれを増やす",
@@ -511,6 +515,10 @@
     "visibility": {
       "show": "表示",
       "mask": "マスク"
+    },
+    "visibilityAction": {
+      "show": "文字起こしを表示",
+      "mask": "文字起こしを隠す"
     },
     "replayStatus": "リプレイ {{round}}/{{total}}",
     "replayContextStatus": "{{replay}}・文脈を表示",
@@ -726,7 +734,7 @@
     "replay": "もう一度再生",
     "slowerReplay": "ゆっくり再生",
     "completeTitle": "復習が完了しました",
-    "completeMessage": "回答に基づき次回の復習を予定しました。",
+    "completeMessage": "復習の回答を保存しました。",
     "savingAnswer": "回答を保存中…",
     "queues": {
       "new": "新しいクリップ",

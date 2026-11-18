@@ -1,3 +1,5 @@
+import { useMemo, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import type {
   PodcastCurrentListItem,
   PodcastCurrentListResponse,
@@ -7,12 +9,18 @@ import { PodcastCurrentListModal } from "../../features/podcast/PodcastCurrentLi
 
 const meta = {
   title: "Components/Mobile/Podcast Current List Modal",
+  parameters: {
+    theme: "light",
+    docs: {
+      description: {
+        component:
+          "Close the sheet and reopen to replay its initial state. Loading stays pending; after closing, Open loaded list supplies local rows. The error remains visible until Try Again loads the local playlist. No playback or API services run.",
+      },
+    },
+  },
 };
 
 export default meta;
-
-const noop = () => {};
-const asyncNoop = async () => {};
 
 function makeItem(id: number, title: string, feedTitle = "Clear Speech Lab") {
   return {
@@ -41,7 +49,10 @@ const playlistList: PodcastCurrentListResponse = {
   source_name: "Daily Shadowing",
   order_mode: "ordered",
   current_episode_id: 502,
-  current_episode: makeItem(502, "Current episode: Reduced vowels in fast speech"),
+  current_episode: makeItem(
+    502,
+    "Current episode: Reduced vowels in fast speech",
+  ),
   upcoming: [makeItem(503, "Next episode: Linking final consonants")],
   items: [
     makeItem(501, "Warm-up: Listen for unstressed function words"),
@@ -81,70 +92,119 @@ const emptyList: PodcastCurrentListResponse = {
   is_complete: true,
 };
 
-const loadPlaylistList = async () => playlistList;
-const loadChannelList = async () => channelList;
-const loadEmptyList = async () => emptyList;
-const loadCurrentListForever = () => new Promise<PodcastCurrentListResponse>(() => {});
-const loadCurrentListError = async () => {
-  throw new Error("Unable to load the current podcast list.");
-};
+type Scenario = "playlist" | "channel" | "loading" | "error" | "single";
+
+function CurrentListFixture({ scenario }: { scenario: Scenario }) {
+  const [visible, setVisible] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [selection, setSelection] = useState<string | null>(null);
+  const list =
+    scenario === "channel"
+      ? channelList
+      : scenario === "single"
+        ? emptyList
+        : playlistList;
+  const loadCurrentList = useMemo(() => {
+    let failed = false;
+    return async () => {
+      if (scenario === "loading" && !loaded) {
+        return new Promise<PodcastCurrentListResponse>(() => {});
+      }
+      if (scenario === "error" && !failed) {
+        failed = true;
+        throw new Error("Unable to load the current podcast list.");
+      }
+      return list;
+    };
+    // Each explicit replay starts a new local request sequence.
+  }, [scenario, list, loaded, revision]);
+
+  return (
+    <View className="gap-3">
+      {visible ? (
+        <PodcastCurrentListModal
+          key={revision}
+          visible
+          currentEpisodeId={list.current_episode_id}
+          loadCurrentList={loadCurrentList}
+          onClose={() => setVisible(false)}
+          onSelectItem={(item) => setSelection(item.episode.title)}
+        />
+      ) : (
+        <View className="gap-3">
+          <Pressable
+            accessibilityRole="button"
+            className="self-start rounded-xl bg-action-primary-bg px-4 py-3"
+            onPress={() => {
+              setLoaded(false);
+              setSelection(null);
+              setRevision((value) => value + 1);
+              setVisible(true);
+            }}
+          >
+            <Text className="text-action-primary-fg text-sm font-semibold">
+              Reopen current list
+            </Text>
+          </Pressable>
+          {scenario === "loading" ? (
+            <Pressable
+              accessibilityRole="button"
+              className="self-start rounded-xl bg-surface-raised px-4 py-3"
+              onPress={() => {
+                setLoaded(true);
+                setVisible(true);
+              }}
+            >
+              <Text className="text-text-primary text-sm font-semibold">
+                Open loaded list
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
+      {selection ? (
+        <Text className="text-text-secondary text-sm">
+          Preview selected: {selection}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
 
 export const PlaylistSource = {
-  render: () => (
-    <PodcastCurrentListModal
-      visible
-      currentEpisodeId={502}
-      loadCurrentList={loadPlaylistList}
-      onClose={noop}
-      onSelectItem={asyncNoop}
-    />
-  ),
+  render: () => <CurrentListFixture scenario="playlist" />,
 };
-
 export const ChannelSource = {
-  render: () => (
-    <PodcastCurrentListModal
-      visible
-      currentEpisodeId={601}
-      loadCurrentList={loadChannelList}
-      onClose={noop}
-      onSelectItem={asyncNoop}
-    />
-  ),
+  render: () => <CurrentListFixture scenario="channel" />,
 };
-
 export const LoadingState = {
-  render: () => (
-    <PodcastCurrentListModal
-      visible
-      currentEpisodeId={502}
-      loadCurrentList={loadCurrentListForever}
-      onClose={noop}
-      onSelectItem={asyncNoop}
-    />
-  ),
+  render: () => <CurrentListFixture scenario="loading" />,
 };
-
 export const ErrorState = {
-  render: () => (
-    <PodcastCurrentListModal
-      visible
-      currentEpisodeId={502}
-      loadCurrentList={loadCurrentListError}
-      onClose={noop}
-      onSelectItem={asyncNoop}
-    />
-  ),
+  render: () => <CurrentListFixture scenario="error" />,
+};
+export const EmptySingleEpisode = {
+  render: () => <CurrentListFixture scenario="single" />,
 };
 
-export const EmptySingleEpisode = {
-  render: () => (
-    <PodcastCurrentListModal
-      visible
-      currentEpisodeId={701}
-      loadCurrentList={loadEmptyList}
-      onClose={noop}
-      onSelectItem={asyncNoop}
-    />
-  ),
+export const PlaylistSourceDark = {
+  ...PlaylistSource,
+  parameters: { theme: "dark" },
+};
+export const ChannelSourceDark = {
+  ...ChannelSource,
+  parameters: { theme: "dark" },
+};
+export const LoadingStateDark = {
+  ...LoadingState,
+  parameters: { theme: "dark" },
+};
+export const ErrorStateDark = {
+  ...ErrorState,
+  parameters: { theme: "dark" },
+};
+export const EmptySingleEpisodeDark = {
+  ...EmptySingleEpisode,
+  parameters: { theme: "dark" },
 };

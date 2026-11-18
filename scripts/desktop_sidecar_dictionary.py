@@ -1,10 +1,8 @@
 import copy
+import multiprocessing
 import os
 import sys
 from pathlib import Path
-
-import uvicorn
-from uvicorn.config import LOGGING_CONFIG
 
 
 def _bootstrap_paths() -> None:
@@ -20,6 +18,10 @@ def _bootstrap_paths() -> None:
 
 
 def main() -> None:
+    multiprocessing.freeze_support()
+    import uvicorn
+    from uvicorn.config import LOGGING_CONFIG
+
     _bootstrap_paths()
     from dictionary_service.main import app as _dictionary_app
 

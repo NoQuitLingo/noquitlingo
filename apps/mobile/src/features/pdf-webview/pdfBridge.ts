@@ -3,6 +3,20 @@ import {
   type MessageDescriptor,
   type SupportedUiLocale,
 } from "@lumoralingo/i18n";
+import {
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+  type PdfProgressHostMessage,
+} from "@lumoralingo/shared/pdf-reader";
+import {
+  isPdfAnnotationId,
+  type PdfAnnotationId,
+  type PdfAnnotationsHostMessage,
+} from "@lumoralingo/shared/pdf-annotations";
+import {
+  isExactDocumentRevision,
+  type PdfCacheHostMessage,
+} from "@lumoralingo/shared/client-cache";
 
 export type PdfBridgeRect = {
   left: number;
@@ -33,9 +47,23 @@ export type PdfReaderErrorOperation =
   | "progress";
 
 export type PdfReaderBridgeMessage =
+  | { type: "PDF_AUTH_REQUIRED"; sourceId: string; requestId: number }
+  | {
+      type: "PDF_PAGE_RENDERED";
+      sourceId: string;
+      pageIndex: number;
+      documentRevision?: string;
+    }
+  | { type: "PDF_INTERACTION"; sourceId: string }
+  | {
+      type: "PDF_CONTENT_CHANGED";
+      sourceId: string;
+      operation: "progress" | "ocr";
+    }
   | {
       type: "PDF_READY";
       sourceId: string;
+      documentRevision?: string;
       title?: string;
       pageCount: number;
       annotationCount?: number;
@@ -63,9 +91,9 @@ export type PdfReaderBridgeMessage =
     }
   | {
       type: "HIGHLIGHT_CREATED";
-      annotation: { source_id: string; id: number; text?: string };
+      annotation: { source_id: string; id: PdfAnnotationId; text?: string };
     }
-  | { type: "HIGHLIGHT_DELETED"; annotationId: number }
+  | { type: "HIGHLIGHT_DELETED"; annotationId: PdfAnnotationId }
   | {
       type: "PDF_ERROR";
       sourceId: string;
@@ -77,18 +105,22 @@ export type PdfReaderBridgeMessage =
       fatal?: boolean;
     };
 
-export type PdfReaderErrorAction =
-  "refresh_auth" | "retry_document" | "show_error" | "ignore";
+export type PdfReaderErrorAction = "retry_document" | "show_error" | "ignore";
 
 export type PdfReaderShellFailureAction = "fallback_visual" | "show_error";
 
 export type NativePdfReaderMessage =
+  | PdfProgressHostMessage
+  | PdfAnnotationsHostMessage
+  | PdfCacheHostMessage
   | {
       type: "SET_AUTH";
       accessToken: string | null;
-      baseUrl: string;
       retry?: boolean;
+      requestId?: number;
     }
+  | { type: "PDF_AUTH_FAILED"; requestId: number; status: 401 | 503 }
+  | { type: "RETIRE" }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
   | { type: "SET_THEME"; colorScheme: "light" | "dark" }
@@ -168,6 +200,22 @@ export const isAllowedPdfReaderUrl = (
   }
 };
 
+/** Message transport only; navigation and auth injection still require the reader path. */
+export const isAllowedPdfReaderMessageUrl = (
+  url: string,
+  expectedReaderUrl: string,
+) => {
+  // Android's WebMessageListener reports sourceOrigin, while the legacy bridge
+  // and iOS report the full URL. The session envelope remains mandatory for both.
+  if (isAllowedPdfReaderUrl(url, expectedReaderUrl)) return true;
+  try {
+    const { origin } = new URL(expectedReaderUrl);
+    return origin !== "null" && (url === origin || url === `${origin}/`);
+  } catch {
+    return false;
+  }
+};
+
 export const parsePdfReaderBridgeMessage = (
   value: string,
   expectedSourceId: string,
@@ -176,6 +224,33 @@ export const parsePdfReaderBridgeMessage = (
   if (!isRecord(parsed) || typeof parsed.type !== "string") return null;
 
   switch (parsed.type) {
+    case "PDF_AUTH_REQUIRED":
+      return parsed.sourceId === expectedSourceId &&
+        Number.isSafeInteger(parsed.requestId) &&
+        Number(parsed.requestId) > 0
+        ? {
+            type: "PDF_AUTH_REQUIRED",
+            sourceId: expectedSourceId,
+            requestId: Number(parsed.requestId),
+          }
+        : null;
+    case "PDF_PAGE_RENDERED":
+      return parsed.sourceId === expectedSourceId &&
+        Number.isSafeInteger(parsed.pageIndex) &&
+        Number(parsed.pageIndex) >= 0
+        ? {
+            type: "PDF_PAGE_RENDERED",
+            sourceId: expectedSourceId,
+            pageIndex: Number(parsed.pageIndex),
+            ...(isExactDocumentRevision(parsed.documentRevision)
+              ? { documentRevision: parsed.documentRevision }
+              : {}),
+          }
+        : null;
+    case "PDF_INTERACTION":
+      return parsed.sourceId === expectedSourceId
+        ? { type: "PDF_INTERACTION", sourceId: expectedSourceId }
+        : null;
     case "PDF_READY":
       if (
         parsed.sourceId !== expectedSourceId ||
@@ -185,11 +260,25 @@ export const parsePdfReaderBridgeMessage = (
       return {
         type: "PDF_READY",
         sourceId: expectedSourceId,
+        ...(isExactDocumentRevision(parsed.documentRevision)
+          ? { documentRevision: parsed.documentRevision }
+          : {}),
         title: typeof parsed.title === "string" ? parsed.title : undefined,
         pageCount: parsed.pageCount,
         annotationCount: isFiniteNumber(parsed.annotationCount)
           ? parsed.annotationCount
           : undefined,
+      };
+    case "PDF_CONTENT_CHANGED":
+      if (
+        parsed.sourceId !== expectedSourceId ||
+        (parsed.operation !== "progress" && parsed.operation !== "ocr")
+      )
+        return null;
+      return {
+        type: "PDF_CONTENT_CHANGED",
+        sourceId: expectedSourceId,
+        operation: parsed.operation,
       };
     case "PAGE_CHANGED":
       if (
@@ -250,7 +339,7 @@ export const parsePdfReaderBridgeMessage = (
       if (
         !isRecord(parsed.annotation) ||
         parsed.annotation.source_id !== expectedSourceId ||
-        !isFiniteNumber(parsed.annotation.id)
+        !isPdfAnnotationId(parsed.annotation.id)
       )
         return null;
       return {
@@ -265,7 +354,9 @@ export const parsePdfReaderBridgeMessage = (
         },
       };
     case "HIGHLIGHT_DELETED":
-      return isFiniteNumber(parsed.annotationId)
+      if (parsed.sourceId !== undefined && parsed.sourceId !== expectedSourceId)
+        return null;
+      return isPdfAnnotationId(parsed.annotationId)
         ? { type: "HIGHLIGHT_DELETED", annotationId: parsed.annotationId }
         : null;
     case "PDF_ERROR": {
@@ -313,9 +404,12 @@ export const parsePdfReaderBridgeMessage = (
   }
 };
 
-export const buildNativePdfReaderScript = (message: NativePdfReaderMessage) => `
+export const buildNativePdfReaderScript = (
+  message: NativePdfReaderMessage,
+  session: PdfReaderSession,
+) => `
   (function () {
-    window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(JSON.stringify(message))} }));
+    window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(wrapPdfReaderMessage(session, message))} }));
   })();
   true;
 `;
@@ -323,7 +417,8 @@ export const buildNativePdfReaderScript = (message: NativePdfReaderMessage) => `
 export function getPdfReaderErrorAction(
   message: Extract<PdfReaderBridgeMessage, { type: "PDF_ERROR" }>,
 ): PdfReaderErrorAction {
-  if (message.code === "auth_required") return "refresh_auth";
+  // The embedded transport has already attempted one native-owned renewal.
+  if (message.code === "auth_required") return "show_error";
   if (message.code === "document_revision_changed" && message.retryable) {
     return "retry_document";
   }

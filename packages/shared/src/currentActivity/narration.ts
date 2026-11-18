@@ -607,6 +607,14 @@ export function formatRecentActivityItemMessage(
         ? message("activity:recent.library.indexRefreshFailedFor", { title })
         : message("activity:recent.library.indexRefreshFailed");
     }
+    case "media.subtitle_revealed.v1": {
+      const segment = finiteInteger(payload.segmentNumber);
+      return segment === null
+        ? message("activity:recent.media.subtitleRevealed")
+        : message("activity:recent.media.subtitleRevealedNumbered", {
+            segment,
+          });
+    }
     case "media.segment_replayed.v1": {
       const segment = finiteInteger(payload.segmentNumber);
       return segment === null

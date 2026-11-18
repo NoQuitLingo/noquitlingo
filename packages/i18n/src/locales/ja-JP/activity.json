@@ -170,6 +170,8 @@
       "itemOpenedWithTitle": "「{{title}}」を開きました"
     },
     "media": {
+      "subtitleRevealed": "字幕を表示しました",
+      "subtitleRevealedNumbered": "字幕 {{segment}} を表示しました",
       "segmentReplayed": "区間を再生しました",
       "segmentReplayedNumbered": "区間 {{segment}} を再生しました",
       "segmentRepeated": "{{window}} 秒以内に同じ区間を {{count}} 回再生しました",

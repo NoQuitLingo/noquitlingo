@@ -4,7 +4,13 @@
     "title": "LumoraLingo",
     "description": "읽기, 듣기, 말하기, 어휘 연습을 한곳에서 제공하는 영어 학습 플랫폼"
   },
+  "refreshFailures": {
+    "library": "라이브러리를 새로 고치지 못했습니다.",
+    "podcast": "새 에피소드를 확인하지 못했습니다.",
+    "statistics": "학습 통계를 업데이트하지 못했습니다."
+  },
   "actions": {
+    "add": "추가",
     "back": "뒤로",
     "cancel": "취소",
     "clear": "지우기",

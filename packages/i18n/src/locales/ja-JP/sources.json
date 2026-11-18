@@ -1,8 +1,14 @@
 {
   "library": {
-    "title": "ローカルライブラリ",
-    "subtitle": "ローカルコンテンツを閲覧します。",
-    "activityTitle": "ソースライブラリ",
+    "bookOverlay": {
+      "openPdf": "PDFを開く",
+      "opening": "{{mode}}を開いています…",
+      "unavailable": "この本は本棚にありません。",
+      "options": "{{title}}のその他の操作"
+    },
+    "title": "書籍",
+    "subtitle": "本を読んで整理できます。",
+    "activityTitle": "本のライブラリ",
     "generatedCover": {
       "accessibility": "{{title}}の生成カバー、{{kind}}",
       "kinds": {
@@ -74,7 +80,6 @@
         "description": "選択した学習モードでこの項目を開きます。"
       },
       "sectionTitle": "学習モード",
-      "selectToStart": "選択して開始",
       "none": "利用できるモードがありません。"
     },
     "index": {
@@ -104,7 +109,6 @@
       "notReadyDetail": "この本はまだリーディングモードで開く準備ができていません。",
       "statusA11y": "インデックスの状態：{{status}}"
     },
-    "fallbackSummary": "学習できるローカルライブラリ項目です。",
     "noTimestamp": "ローカルの日時情報なし",
     "actions": {
       "back": "ライブラリに戻る",
@@ -131,8 +135,8 @@
     },
     "empty": {
       "shelf": "このソースの本棚にはまだ項目がありません。",
-      "sourcesTitle": "ローカルライブラリのソースがありません",
-      "sourcesMessage": "ローカルテキストをインポートするか、設定済みのローカルライブラリフォルダーにコンテンツを追加して、本棚を更新してください。"
+      "sourcesTitle": "本はまだありません",
+      "sourcesMessage": "EPUB または PDF を追加して、本棚を更新してください。"
     },
     "a11y": {
       "sourceShelves": "ソースの本棚",
@@ -143,8 +147,8 @@
       "shelfItems": "{{title}}の本棚項目"
     },
     "errors": {
-      "sourcesTitle": "ソースを利用できません",
-      "sourcesMessage": "ソースを読み込めませんでした。もう一度お試しください。",
+      "sourcesTitle": "本を利用できません",
+      "sourcesMessage": "本を読み込めませんでした。もう一度お試しください。",
       "itemsTitle": "本棚の項目を利用できません",
       "itemsMessage": "本棚の追加項目を読み込めませんでした。もう一度お試しください。",
       "searchTitle": "検索を利用できません",
@@ -155,8 +159,84 @@
       "modeMessage": "この学習モードを開けませんでした。別のモードを選ぶか、もう一度お試しください。"
     }
   },
+  "uploads": {
+    "destination": {
+      "title": "ライブラリを選択",
+      "message": "各ファイルの追加先を選んでください。確認するまでアップロードされません。",
+      "dropMessage": "本、漫画、オーディオブックをライブラリに追加します。",
+      "unsupported": "対応している本、漫画、オーディオブックのファイルを選んでください。",
+      "formats": "漫画：CBZ、CBR、ZIP、RAR、または画像ページの EPUB。",
+      "storage": "このファイルを保存できませんでした。ライブラリは変更されていません。もう一度選ぶか、後でお試しください。"
+    },
+    "actions": {
+      "chooseFiles": "ファイルを追加",
+      "chooseAnother": "別のファイルを選ぶ",
+      "retry": "再試行",
+      "retryAll": "すべて再試行",
+      "expand": "アップロード詳細を表示",
+      "collapse": "アップロード詳細を閉じる",
+      "dismiss": "アップロード状況を閉じる",
+      "pause": "一時停止",
+      "resume": "再開",
+      "reselect": "ファイルを再選択"
+    },
+    "drop": {
+      "title": "離すとアップロード",
+      "message": "ファイルはライブラリに自動で追加されます。",
+      "epubA11y": "EPUB 書籍",
+      "pdfA11y": "PDF 文書",
+      "ebookA11y": "MOBI、AZW、または AZW3 電子書籍",
+      "supportedA11y": "対応ファイル：EPUB、PDF、MOBI、AZW、AZW3"
+    },
+    "progress": {
+      "regionLabel": "ファイルのアップロード状況",
+      "activeTitle": "ライブラリに追加中",
+      "attentionTitle": "確認が必要なファイルがあります",
+      "completeTitle": "ファイルを追加しました",
+      "summary": "{{total}} 件中 {{finished}} 件完了"
+    },
+    "status": {
+      "waiting": "待機中",
+      "uploading": "アップロード中",
+      "queued": "処理待ち",
+      "validating": "ファイルを確認中",
+      "indexing": "読書用に準備中",
+      "ready": "準備完了",
+      "failed": "追加されませんでした",
+      "removed": "削除済み",
+      "paused": "一時停止中",
+      "checking": "オーディオブックを確認中",
+      "reselect": "続行するファイルを選択",
+      "canceled": "キャンセル済み",
+      "expired": "期限切れ"
+    },
+    "selection": {
+      "unsupported": "対応している電子書籍またはオーディオブックのみ追加できます。",
+      "audiobookFormats": "オーディオブック：MP3、M4A、M4B、WAV、ZIP。",
+      "audiobookGrouping": "1つのフォルダーを1冊のオーディオブックとして追加します。"
+    },
+    "errors": {
+      "title": "ファイルを追加できませんでした",
+      "defaultMessage": "このファイルを追加できませんでした。ライブラリは変更されていません。再試行してください。",
+      "invalidFile": "このファイルを読み取れませんでした。対応する DRM フリーの別のファイルを選んでください。",
+      "protectedFile": "このファイルは保護されています。DRM フリーのファイルを選んでください。",
+      "unavailable": "このサーバーではアップロードを利用できません。後でもう一度試すか、管理者に確認してください。",
+      "removed": "このファイルはサーバー管理者によって削除されました。別のファイルを選んでください。",
+      "invalidAudiobook": "このオーディオブックを読み取れません。対応ファイルまたはフォルダーを選択してください。",
+      "storage": "このオーディオブックを追加するための空き容量がありません。",
+      "expired": "アップロードの期限が切れました。ファイルを再選択してください。"
+    },
+    "mobile": {
+      "tabUploading": "ライブラリ、アップロード中",
+      "tabAttention": "ライブラリ、アップロードの確認が必要"
+    }
+  },
   "organizer": {
     "examples": {
+      "comicLabel": "シリーズとジャンル",
+      "comicInstruction": "コミックをシリーズとジャンルで分類し、同じシリーズの各巻をまとめてください。",
+      "audioLabel": "著者とテーマ",
+      "audioInstruction": "オーディオブックを著者とテーマで分類し、関連する作品をまとめてください。",
       "topicLabel": "トピックとシリーズ",
       "topicInstruction": "トピックごとにまとめ、同じシリーズの本を一緒にしてください。",
       "levelLabel": "英語レベル",
@@ -165,33 +245,33 @@
       "typeInstruction": "小説、ノンフィクション、語学学習、参考書を分けてください。"
     },
     "counts": {
-      "book_one": "{{formattedCount}}冊",
-      "book_other": "{{formattedCount}}冊",
+      "book_one": "{{formattedCount}}件",
+      "book_other": "{{formattedCount}}件",
       "collection_one": "{{formattedCount}}コレクション",
       "collection_other": "{{formattedCount}}コレクション",
-      "categorizedBook_one": "分類済み{{formattedCount}}冊",
-      "categorizedBook_other": "分類済み{{formattedCount}}冊",
-      "unclassifiedBook_one": "未分類{{formattedCount}}冊",
-      "unclassifiedBook_other": "未分類{{formattedCount}}冊",
-      "newBook_one": "新しい本{{formattedCount}}冊",
-      "newBook_other": "新しい本{{formattedCount}}冊",
+      "categorizedBook_one": "分類済み{{formattedCount}}件",
+      "categorizedBook_other": "分類済み{{formattedCount}}件",
+      "unclassifiedBook_one": "未分類{{formattedCount}}件",
+      "unclassifiedBook_other": "未分類{{formattedCount}}件",
+      "newBook_one": "新しい項目{{formattedCount}}件",
+      "newBook_other": "新しい項目{{formattedCount}}件",
       "existingCollection_one": "既存コレクション{{formattedCount}}件",
       "existingCollection_other": "既存コレクション{{formattedCount}}件",
       "newCollection_one": "新しいコレクション{{formattedCount}}件",
       "newCollection_other": "新しいコレクション{{formattedCount}}件",
-      "joiningExisting": "既存に追加 {{formattedCount}}冊",
-      "categorized": "分類済み {{formattedCount}}冊",
-      "unclassified": "未分類 {{formattedCount}}冊"
+      "joiningExisting": "既存に追加 {{formattedCount}}件",
+      "categorized": "分類済み {{formattedCount}}件",
+      "unclassified": "未分類 {{formattedCount}}件"
     },
     "bookList": {
-      "empty": "現在の本はありません。このコレクションは今後の本にも使用できます。",
+      "empty": "現在の項目はありません。このコレクションは今後の追加にも使用できます。",
       "keptUnclassified": "AIの確認後も未分類のまま"
     },
     "quality": {
       "verifiedTitle": "2回目の確認が完了しました",
       "reviewTitle": "これらの提案を慎重に確認してください",
-      "checked_one": "このプレビューを返す前に{{formattedCount}}冊を確認しました。",
-      "checked_other": "このプレビューを返す前に{{formattedCount}}冊を確認しました。",
+      "checked_one": "このプレビューを返す前に{{formattedCount}}件を確認しました。",
+      "checked_other": "このプレビューを返す前に{{formattedCount}}件を確認しました。",
       "unverified": "一部の割り当ては個別に検証できませんでした。"
     },
     "initial": {
@@ -200,17 +280,17 @@
       "title": "提案されたコレクション"
     },
     "pending": {
-      "description": "既存の本の所属は変更されません。",
+      "description": "既存のコレクションへの所属は変更されません。",
       "title": "判断を確認"
     },
     "rows": {
       "fallback": "代替",
       "unclassified": "未分類",
-      "unclassifiedSummary": "確認済みのコレクションに安全に一致しない本です。",
+      "unclassifiedSummary": "確認済みのコレクションに確実に一致しない項目です。",
       "joinExisting": "既存のコレクションに追加",
       "createNew": "新しいコレクションを作成",
       "keepUnclassified": "未分類のままにする",
-      "keepUnclassifiedSummary": "これらの本は「すべての本」と「未分類」から引き続き利用できます。"
+      "keepUnclassifiedSummary": "これらの項目は「すべてのコレクション」と「未分類」から引き続き利用できます。"
     },
     "errorTitle": "本棚を整理できませんでした",
     "mobileErrorTitle": "AIによる整理を完了できませんでした",
@@ -235,11 +315,11 @@
       "placeholder": "例：トピック別にまとめ、シリーズを一緒にし、参考書を分ける。",
       "hint": "1文で十分です。",
       "examples": "例",
-      "privacy": "AIにはタイトル、著者、概要、言語、形式、フォルダー名などの本のメタデータが送信されます。本の内容や絶対パスは送信されません。"
+      "privacy": "AIにはタイトル、作者、シリーズ、概要などの目録メタデータが送信されます。本文、画像、音声、文字起こし、絶対パスは送信されません。"
     },
     "a11y": {
-      "expand": "本の一覧を展開します。",
-      "collapse": "本の一覧を折りたたみます。",
+      "expand": "項目の一覧を展開します。",
+      "collapse": "項目の一覧を折りたたみます。",
       "row": "{{title}}、{{count}}",
       "openPreview": "確認可能なAIコレクションのプレビューを開きます。",
       "closeDialog": "ダイアログを閉じる",
@@ -248,13 +328,13 @@
       "fill": "入力：{{instruction}}"
     },
     "trigger": {
-      "reviewNew": "新しい{{formattedCount}}冊を確認",
+      "reviewNew": "新しい{{formattedCount}}件を確認",
       "reorganize": "AIで再整理",
       "organize": "AIで整理",
-      "pendingTitle": "新しい本を確認",
-      "reorganizeTitle": "AIで本を再整理",
-      "organizeTitle": "AIで本を整理",
-      "limit": "AIによる整理では、1回のプレビューで最大{{formattedCount}}冊まで対応できます。"
+      "pendingTitle": "{{shelf}}：新しい項目を確認",
+      "reorganizeTitle": "{{shelf}}：AIで再整理",
+      "organizeTitle": "{{shelf}}：AIで整理",
+      "limit": "AIによる整理では、1回のプレビューで最大{{formattedCount}}件まで対応できます。"
     },
     "errors": {
       "conflict": "このプレビューを開いている間に本棚が変更されました。新しいプレビューを作成して、もう一度お試しください。",
@@ -264,8 +344,8 @@
       "tooLarge": "この本棚は大きすぎて一度に整理できません。代わりに小さいコレクションを整理してください。",
       "mobileTooLarge": "この本棚は、1回のAI整理プレビューには大きすぎます。小さい本棚を整理して、もう一度お試しください。",
       "default": "本棚を整理できませんでした。もう一度お試しください。",
-      "mobileTitle": "本を整理できませんでした",
-      "mobileMessage": "これらの本を整理できませんでした。コレクションは変更されていません。もう一度お試しください。"
+      "mobileTitle": "項目を整理できませんでした",
+      "mobileMessage": "これらの項目を整理できませんでした。コレクションは変更されていません。もう一度お試しください。"
     },
     "appliedInitial_one": "{{collections}}を適用しました。{{unclassified}}は未分類に残っています。",
     "appliedInitial_other": "{{collections}}を適用しました。{{unclassified}}は未分類に残っています。",

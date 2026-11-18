@@ -13,6 +13,8 @@ type ChainableGestureMock = {
 const CHAINABLE_METHODS = [
   "activeOffsetX",
   "activeOffsetY",
+  "blocksExternalGesture",
+  "disallowInterruption",
   "enabled",
   "failOffsetX",
   "failOffsetY",
@@ -32,6 +34,7 @@ const CHAINABLE_METHODS = [
   "onTouchesUp",
   "onUpdate",
   "requireExternalGestureToFail",
+  "shouldActivateOnStart",
   "shouldCancelWhenOutside",
   "simultaneousWithExternalGesture",
   "withRef",
@@ -39,7 +42,10 @@ const CHAINABLE_METHODS = [
   "runOnJS",
 ];
 
-const createGestureMock = (type: string, gestures?: unknown[]): ChainableGestureMock => {
+const createGestureMock = (
+  type: string,
+  gestures?: unknown[],
+): ChainableGestureMock => {
   const gesture: ChainableGestureMock = {
     __calls: [],
     __gestures: gestures,

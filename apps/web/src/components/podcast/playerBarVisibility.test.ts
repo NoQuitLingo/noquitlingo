@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldRenderPlayerBar } from "./playerBarVisibility";
+import {
+  shouldRenderPlayerBar,
+  shouldReservePlayerNoticeClearance,
+} from "./playerBarVisibility";
 
 describe("playerBarVisibility", () => {
   it("hides player bar on auth routes", () => {
@@ -43,5 +46,26 @@ describe("playerBarVisibility", () => {
         isUnifiedPlayerRoute: false,
       }),
     ).toBe(true);
+  });
+
+  it("reserves notice clearance only for a visible episode player", () => {
+    expect(
+      shouldReservePlayerNoticeClearance({
+        hasEpisode: true,
+        playerBarVisible: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldReservePlayerNoticeClearance({
+        hasEpisode: false,
+        playerBarVisible: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldReservePlayerNoticeClearance({
+        hasEpisode: true,
+        playerBarVisible: false,
+      }),
+    ).toBe(false);
   });
 });

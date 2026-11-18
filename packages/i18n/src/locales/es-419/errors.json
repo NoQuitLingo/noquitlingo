@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "No pudimos iniciar la transcripción de este episodio. Inténtalo de nuevo.",
     "audiobookNotStartedMessage": "No pudimos iniciar la transcripción de este audiolibro. Inténtalo de nuevo.",
     "recordingNotStartedMessage": "No pudimos transcribir esta grabación. Inténtalo de nuevo."
+  },
+  "usage": {
+    "title": "IA no disponible",
+    "rateLimited": "Demasiadas solicitudes de IA. Espera un momento antes de reintentar.",
+    "concurrencyLimited": "Termina una operación de IA activa antes de iniciar otra.",
+    "quotaExhausted": "La cuota disponible no alcanza para completar esta acción.",
+    "quotaResets": "La cuota disponible no alcanza. Se restablece el {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
+    "temporarilyUnavailable": "La IA no está disponible temporalmente. Puedes seguir leyendo y usando el contenido existente.",
+    "operationConflict": "Esta acción ya existe. Revisa su estado antes de iniciar una nueva.",
+    "emailVerificationRequired": "Verifica el correo de tu cuenta antes de usar esta función."
   }
 }

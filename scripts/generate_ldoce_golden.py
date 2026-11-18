@@ -67,8 +67,8 @@ async def generate_golden_standard(word: str, output_dir: Path):
 
     print("\n⚠️  Next steps:")
     print(f"   1. Review {json_path} and compare with real dictionary")
-    print(f"   2. Create {word}_expected.json with correct values")
-    print("   3. Add test cases to tests/test_ldoce_parser_golden.py")
+    print("   2. Copy representative HTML into tests/fixtures/ldoce_<case>.html")
+    print("   3. Add explicit assertions in tests/test_ldoce_parser.py")
 
     return True
 

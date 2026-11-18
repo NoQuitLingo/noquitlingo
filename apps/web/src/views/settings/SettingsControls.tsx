@@ -7,20 +7,24 @@ interface SettingsSectionProps {
   title: string;
   icon: ComponentType<{ className?: string }>;
   children: ReactNode;
+  navigationId?: string;
+  showHeading?: boolean;
 }
 
 export const SettingsSection = ({
   title,
   icon: Icon,
   children,
+  navigationId,
+  showHeading = true,
 }: SettingsSectionProps) => (
-  <section className="py-2 sm:py-3">
-    <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
-      <div className="p-1.5 sm:p-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/20 text-action-primary-bg">
-        <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-      </div>
-      {title}
-    </h2>
+  <section className="py-2 sm:py-3" data-settings-section={navigationId}>
+    {showHeading && (
+      <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
+        <Icon className="h-4 w-4 shrink-0 text-action-primary-bg sm:h-5 sm:w-5" />
+        {title}
+      </h2>
+    )}
 
     <div className="space-y-5 sm:space-y-6">{children}</div>
   </section>
@@ -28,7 +32,7 @@ export const SettingsSection = ({
 
 interface SettingsRowProps {
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
   layout?: "stacked" | "inline";
   contentMode?: "split" | "full";
@@ -50,18 +54,22 @@ export const SettingsRow = ({
           </h3>
           <div className="shrink-0">{children}</div>
         </div>
-        <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
-          {description}
-        </p>
+        {description && (
+          <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
+            {description}
+          </p>
+        )}
       </>
     ) : contentMode === "full" ? (
       <>
         <h3 className="text-base font-medium tracking-wide text-text-primary">
           {title}
         </h3>
-        <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
-          {description}
-        </p>
+        {description && (
+          <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
+            {description}
+          </p>
+        )}
         <div className="mt-4 w-full">{children}</div>
       </>
     ) : (
@@ -70,9 +78,11 @@ export const SettingsRow = ({
           <h3 className="text-base font-medium tracking-wide text-text-primary">
             {title}
           </h3>
-          <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
-            {description}
-          </p>
+          {description && (
+            <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
+              {description}
+            </p>
+          )}
         </div>
         <div className="w-full md:w-auto md:min-w-[220px] shrink-0 flex items-stretch md:justify-end">
           {children}
@@ -85,17 +95,26 @@ export const SettingsRow = ({
 interface ToggleProps {
   value: boolean;
   onChange: (next: boolean) => void;
+  ariaLabel?: string;
+  disabled?: boolean;
 }
 
-export const Toggle = ({ value, onChange }: ToggleProps) => (
+export const Toggle = ({
+  value,
+  onChange,
+  ariaLabel,
+  disabled = false,
+}: ToggleProps) => (
   <button
     type="button"
+    aria-label={ariaLabel}
+    disabled={disabled}
     onClick={() => onChange(!value)}
     aria-pressed={value}
-    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50 focus:ring-offset-2 focus:ring-offset-surface-canvas ${
+    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
       value
-        ? "bg-action-primary-bg shadow-[0_0_15px_rgba(var(--color-action-primary-bg-rgb),0.4)]"
-        : "bg-surface-card border border-border"
+        ? "bg-action-primary-bg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
+        : "bg-action-secondary-bg border border-border hover:bg-action-secondary-bgHover active:bg-action-secondary-bgPressed"
     }`}
   >
     <span
@@ -247,7 +266,7 @@ export const Select = ({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-raised px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-card focus:outline-none focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
+          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-card px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-raisedHover active:bg-action-secondary-bgHover focus-visible:outline-none focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
         >
           <span className="flex h-full items-center">
             <span className="truncate pe-2">{selectedLabel}</span>
@@ -282,10 +301,10 @@ export const Select = ({
                           onChange(opt);
                           setOpen(false);
                         }}
-                        className={`flex w-full items-center rounded-md px-3 py-2 text-start text-sm transition-colors ${
+                        className={`flex w-full items-center rounded-md px-3 py-2 text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring/50 ${
                           isSelected
-                            ? "bg-action-primary-bg/10 text-text-primary"
-                            : "text-text-primary hover:bg-surface-raised"
+                            ? "bg-action-primary-bg/10 text-text-primary hover:bg-action-primary-bg/15"
+                            : "text-text-primary hover:bg-surface-raisedHover"
                         }`}
                       >
                         <span className="truncate">{renderLabel(opt)}</span>
@@ -303,7 +322,7 @@ export const Select = ({
 
   return (
     <div
-      className={`grid w-full gap-2 bg-surface-raised rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
+      className={`grid w-full gap-2 bg-surface-card rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
         options.length <= 2 ? "grid-cols-2" : "grid-cols-3"
       }`}
     >
@@ -312,10 +331,10 @@ export const Select = ({
           type="button"
           key={opt}
           onClick={() => onChange(opt)}
-          className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
+          className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
             value === opt
-              ? "bg-action-primary-bg text-text-inverse shadow-accent"
-              : "text-text-muted hover:bg-surface-canvas hover:text-text-primary"
+              ? "bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
+              : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary active:bg-action-secondary-bgHover"
           }`}
         >
           {renderLabel(opt)}

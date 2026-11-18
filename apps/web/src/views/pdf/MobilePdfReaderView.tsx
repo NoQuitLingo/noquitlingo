@@ -8,26 +8,43 @@ import {
 } from "react";
 import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
 import { useParams } from "react-router-dom";
+import { OverflowMarquee } from "../../components/ui/OverflowMarquee";
+import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { visualActivity } from "@lumoralingo/shared/current-activity";
+import {
+  usePdfAnnotationState,
+  annotationFailureMessage,
+} from "./usePdfAnnotationState";
+import {
+  PdfAnnotationNotice,
+  PdfAnnotationStatus,
+} from "./PdfAnnotationNotice";
 
-import { applyMobilePdfAuthToken } from "../../api/auth";
+import { applyNativePdfAuthToken } from "../../lib/nativePdfRuntime";
+import { applyWebTheme } from "../../theme/webTheme";
 import {
-  getPdfBundle,
-  getPdfProgress,
-  putPdfProgress,
-  type PdfBundle,
-  type PdfTextPage,
-} from "../../api/pdf";
+  getNativePdfSession,
+  isNativePdfSessionActive,
+} from "../../lib/nativePdfSession";
 import {
-  createContentAnnotation,
-  deleteContentAnnotation,
-  getContentAnnotations,
-  type ContentAnnotation,
+  getVisualReaderNotice,
+  unwrapPdfReaderMessage,
+} from "@lumoralingo/shared/pdf-reader";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { getWebClientCache } from "../../lib/webClientCache";
+import { useWebPdfReadModel } from "./useWebPdfReadModel";
+import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
+import { usePdfTextWindows } from "./usePdfTextWindows";
+import { type PdfBundle, type PdfLoadPolicy } from "../../api/pdf";
+import {
+  newPdfAnnotationClientId,
+  type PdfAnnotationId,
   type ContentAnnotationColor,
 } from "../../api/contentAnnotations";
 import {
@@ -64,7 +81,6 @@ import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const PAGE_RENDER_BUFFER = 1;
 const FALLBACK_PAGE_HEIGHT = 900;
-const MOBILE_PDF_TOKEN_TTL_SECONDS = 60 * 60;
 
 const clampPageIndex = (value: number, pageCount: number) => {
   if (pageCount <= 0) return 0;
@@ -92,37 +108,90 @@ const clearDomSelection = () => {
 };
 
 export default function MobilePdfReaderView() {
-  const { formatMessage, formatter, t } = useI18n();
   const { itemId } = useParams<{ itemId: string }>();
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
+  const reader = useWebPdfReadModel(sourceId ?? "");
+  return (
+    <MobilePdfReaderLifetime
+      key={reader.data.identity}
+      sourceId={sourceId}
+      reader={reader}
+    />
+  );
+}
+
+function MobilePdfReaderLifetime({
+  sourceId,
+  reader,
+}: {
+  sourceId: string | null;
+  reader: ReturnType<typeof useWebPdfReadModel>;
+}) {
+  const { formatMessage, formatter, t } = useI18n();
+  const { canWrite, denyAccess, markRevisionChanged, retry } = reader.actions;
+  const failureActionsRef = useRef({ denyAccess, markRevisionChanged });
+  useLayoutEffect(() => {
+    failureActionsRef.current = { denyAccess, markRevisionChanged };
+  }, [denyAccess, markRevisionChanged]);
+  const bundle: PdfBundle | null = reader.data.manifest ?? null;
+  const loading =
+    !bundle &&
+    (reader.data.loading || reader.data.refreshing || !reader.data.scope);
+  const aliveRef = useRef(true);
+  const navigationIntentRef = useRef(false);
+  const [hasNavigationIntent, setHasNavigationIntent] = useState(false);
+  const markNavigationIntent = useCallback(() => {
+    navigationIntentRef.current = true;
+    setHasNavigationIntent(true);
+  }, []);
+  const resumeAppliedRef = useRef(false);
+  const [appliedResumeIndex, setAppliedResumeIndex] = useState<number | null>(
+    null,
+  );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
-  const progressSaveRef = useRef<number | null>(null);
+  const lastSavedNavigationRef = useRef<number | null>(null);
   const initialRestoreIndexRef = useRef<number | null>(null);
   const initialRestoreScrolledRef = useRef(false);
+  const programmaticTargetRef = useRef<number | null>(null);
   const currentSourceIdRef = useRef<string | null>(sourceId);
   const documentRevisionRef = useRef<string | null>(null);
   const sourceGenerationRef = useRef(0);
-  const inFlightTextLayerWindowsRef = useRef<Set<string>>(new Set());
-  const checkedTextLayerPagesRef = useRef<Set<number>>(new Set());
-  const [bundle, setBundle] = useState<PdfBundle | null>(null);
   const [pdfDocument, setPdfDocument] = useState<
     (PdfDocumentProxyLike & { numPages?: number }) | null
   >(null);
-  const [pageIndex, setPageIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [firstPaintedDocument, setFirstPaintedDocument] =
+    useState<PdfDocumentProxyLike | null>(null);
+  const pdfDocumentRef = useRef(pdfDocument);
+  useLayoutEffect(() => {
+    pdfDocumentRef.current = pdfDocument;
+  }, [pdfDocument]);
+  const [pageIndex, setPageIndex] = useState(
+    reader.data.resume?.pageIndex ?? 0,
+  );
+  const pageIndexRef = useRef(pageIndex);
+  useLayoutEffect(() => {
+    pageIndexRef.current = pageIndex;
+  }, [pageIndex]);
   const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [annotations, setAnnotations] = useState<ContentAnnotation[]>([]);
-  const [textLayerPages, setTextLayerPages] = useState<PdfTextPage[]>([]);
+  const [initialTextLayerPages] = useState(
+    () => reader.data.manifest?.metadata.text_layer?.pages ?? [],
+  );
   const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(
     null,
   );
   const [highlightSelection, setHighlightSelection] =
     useState<PdfSavedHighlightClick | null>(null);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
-  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<
-    number | null
-  >(null);
+  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] =
+    useState<PdfAnnotationId | null>(null);
+  const creatingHighlightRef = useRef(false);
+  const createHighlightIntentRef = useRef<{
+    selection: PdfTextSelection;
+    color: ContentAnnotationColor;
+    revision: string;
+    id: string;
+  } | null>(null);
   const [selectionError, setSelectionError] =
     useState<MessageDescriptor | null>(null);
   const [authRetryGeneration, setAuthRetryGeneration] = useState(0);
@@ -143,12 +212,37 @@ export default function MobilePdfReaderView() {
   const readerMode = isReadOnlyMode ? "read-only" : "learning";
 
   const activeBundle = bundle?.id === sourceId ? bundle : null;
+  const loadNotice = activeBundle
+    ? error
+      ? { message: error, retryable: true }
+      : getVisualReaderNotice({
+          sourceType: "pdf",
+          localSaveFailed: reader.data.localSaveFailed,
+          resumeReady: Boolean(reader.data.resume),
+          revisionChanged: reader.data.revisionChanged,
+          refreshFailed: Boolean(reader.data.error),
+          progressFailed: Boolean(reader.data.progressError),
+        })
+    : null;
   const activeDocumentRevision =
     activeBundle?.metadata?.document_revision ?? null;
+  const annotationModel = usePdfAnnotationState(
+    sourceId,
+    activeDocumentRevision,
+  );
+  const annotations = annotationModel.data.items;
+  // Cache validation may deserialize the same proof again. Preserve its value
+  // identity, including hierarchical evidence, without restarting PDF.js.
+  const loadPolicyJson = JSON.stringify(
+    activeBundle?.metadata?.pdf_load_policy ?? null,
+  );
+  const loadPolicy = useMemo<PdfLoadPolicy | null>(
+    () => JSON.parse(loadPolicyJson),
+    [loadPolicyJson],
+  );
   useLayoutEffect(() => {
     documentRevisionRef.current = activeDocumentRevision;
   }, [activeDocumentRevision]);
-  const hasStaleBundle = Boolean(bundle && !activeBundle);
   const pages = useMemo(
     () => (activeBundle ? normalizePdfPages(activeBundle) : []),
     [activeBundle],
@@ -190,6 +284,18 @@ export default function MobilePdfReaderView() {
       options: Parameters<typeof classifyPdfReaderError>[1],
     ) => {
       const details = classifyPdfReaderError(nextError, options);
+      if (!aliveRef.current) return details;
+      if (details.code === "document_revision_changed")
+        failureActionsRef.current.markRevisionChanged();
+      if (details.code === "auth_required")
+        void failureActionsRef.current.denyAccess("unauthorized");
+      else if (details.code === "access_denied")
+        void failureActionsRef.current.denyAccess("forbidden");
+      else if (
+        (nextError as { status?: number } | null)?.status === 404 ||
+        (nextError as { status?: number } | null)?.status === 410
+      )
+        void failureActionsRef.current.denyAccess("not-found");
       if (sourceId) {
         const { messageDescriptor: _messageDescriptor, ...bridgeDetails } =
           details;
@@ -204,11 +310,122 @@ export default function MobilePdfReaderView() {
     [sourceId],
   );
 
+  const handleDocumentFailure = useCallback(
+    (failure: unknown, operation: "document" | "page") => {
+      // HTTP authentication has already had its one scoped retry. Do not
+      // turn a terminal byte failure into another credential/document loop.
+      const result = reportPdfReaderError(failure, {
+        operation,
+        fallbackMessageDescriptor: describeMessage("content:pdf.displayFailed"),
+        fatal: operation === "document",
+      });
+      setError(result.messageDescriptor);
+    },
+    [reportPdfReaderError],
+  );
+
+  const handleTextWindowFailure = useCallback(
+    (error: unknown, currentWindow: boolean) => {
+      const status = (error as { status?: number } | null)?.status;
+      if (!currentWindow && ![401, 403, 404, 409, 410].includes(status ?? 0))
+        return;
+      reportPdfReaderError(error, {
+        operation: "page",
+        fallbackMessageDescriptor: describeMessage(
+          "content:pdf.selectableTextUnavailable",
+        ),
+        fatal: false,
+      });
+    },
+    [reportPdfReaderError],
+  );
+  const textWindow = usePdfTextWindows({
+    sourceId,
+    revision: activeDocumentRevision ?? null,
+    pageCount,
+    pageIndex,
+    retryEpoch: authRetryGeneration,
+    initialPages: initialTextLayerPages,
+    // Resolve the real resume and paint it before optional extraction competes
+    // for backend/connection time. Never start an incidental page-zero window.
+    enabled: Boolean(
+      (appliedResumeIndex !== null ||
+        hasNavigationIntent ||
+        Boolean(reader.data.progressError)) &&
+      pdfDocument &&
+      firstPaintedDocument === pdfDocument,
+    ),
+    onFailure: handleTextWindowFailure,
+  });
+  const textLayerPages = textWindow.pages;
+  const chrome = useScrollReaderChrome(
+    sourceId ?? "",
+    highlightsOpen || Boolean(loadNotice) || Boolean(textWindow.error),
+  );
+
+  useLayoutEffect(() => {
+    aliveRef.current = true;
+    const retire = () => {
+      aliveRef.current = false;
+      sourceGenerationRef.current += 1;
+    };
+    const unsubscribe = getWebClientCache().subscribe((change) => {
+      if (change.kind === "scope") retire();
+    });
+    return () => {
+      unsubscribe();
+      retire();
+    };
+  }, []);
+
+  useEffect(() => {
+    const failure = reader.data.error ?? reader.data.progressError;
+    if (!failure) return;
+    const status =
+      failure instanceof CacheReadError
+        ? ((
+            {
+              unauthorized: 401,
+              forbidden: 403,
+              "not-found": 404,
+              "revision-changed": 409,
+            } as Record<string, number>
+          )[failure.code] ?? 503)
+        : (failure as { status?: number }).status;
+    const details = reportPdfReaderError(
+      { status },
+      {
+        operation: reader.data.error ? "bundle" : "progress",
+        fallbackMessageDescriptor: describeMessage("content:pdf.openFailed"),
+        fatal: !bundle,
+      },
+    );
+    if (!bundle) setError(details.messageDescriptor);
+  }, [
+    bundle,
+    reader.data.error,
+    reader.data.progressError,
+    reportPdfReaderError,
+  ]);
+
+  useEffect(() => {
+    if (!reader.data.resume || resumeAppliedRef.current) return;
+    resumeAppliedRef.current = true;
+    setAppliedResumeIndex(reader.data.resume.pageIndex);
+    if (navigationIntentRef.current) return;
+    const index = clampPageIndex(reader.data.resume.pageIndex, pageCount);
+    initialRestoreIndexRef.current = index > 0 ? index : null;
+    initialRestoreScrolledRef.current = index === 0;
+    programmaticTargetRef.current = index > 0 ? index : null;
+    setPageIndex(index);
+  }, [pageCount, reader.data.resume]);
+
   const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
     return annotations
       .filter((annotation) => annotation.annotation_type === "highlight")
       .map((annotation) => ({
         id: annotation.id,
+        status: annotation.status ?? "saved",
         text: annotation.text,
         color: annotation.color,
         pageIndex: annotation.page_index,
@@ -269,183 +486,56 @@ export default function MobilePdfReaderView() {
   useEffect(() => {
     if (!sourceId) {
       setError(describeMessage("content:pdf.missingItem"));
-      setLoading(false);
       return;
     }
+    if (!activeDocumentRevision) return;
 
-    let cancelled = false;
     sourceGenerationRef.current += 1;
-    const loadGeneration = sourceGenerationRef.current;
-    setLoading(true);
     setError(null);
-    setBundle(null);
-    setPdfDocument(null);
-    setTextLayerPages([]);
-    setAnnotations([]);
     setTextSelection(null);
     setHighlightSelection(null);
     setHighlightsOpen(false);
     setPendingDeleteHighlightId(null);
     setSelectionError(null);
     setRenderedPageIndexes(new Set());
-    inFlightTextLayerWindowsRef.current.clear();
-    checkedTextLayerPagesRef.current.clear();
     clearDomSelection();
-    initialRestoreIndexRef.current = null;
-    initialRestoreScrolledRef.current = false;
-    getPdfBundle(sourceId)
-      .then((nextBundle) =>
-        Promise.all([
-          Promise.resolve(nextBundle),
-          getPdfProgress(
-            sourceId,
-            nextBundle.metadata?.document_revision,
-          ).catch(() => null),
-          getContentAnnotations(
-            "pdf",
-            sourceId,
-            nextBundle.metadata?.document_revision,
-          ).catch((annotationError) => {
-            if (cancelled || sourceGenerationRef.current !== loadGeneration)
-              return { items: [] };
-            reportPdfReaderError(annotationError, {
-              operation: "annotations",
-              fallbackMessageDescriptor: describeMessage(
-                "content:pdf.highlightsLoadFailed",
-              ),
-              fatal: false,
-            });
-            return { items: [] };
-          }),
-        ]),
-      )
-      .then(([nextBundle, progress, nextAnnotations]) => {
-        if (cancelled) return;
-        const nextPages = normalizePdfPages(nextBundle);
-        const progressIndex =
-          progress?.anchor?.kind === "page" ? progress.anchor.index : 0;
-        const clampedProgressIndex = clampPageIndex(
-          progressIndex,
-          nextPages.length || nextBundle.metadata?.page_count || 0,
-        );
-        initialRestoreIndexRef.current =
-          clampedProgressIndex > 0 ? clampedProgressIndex : null;
-        initialRestoreScrolledRef.current = clampedProgressIndex === 0;
-        setBundle(nextBundle);
-        setTextLayerPages(nextBundle.metadata?.text_layer?.pages || []);
-        setAnnotations(nextAnnotations.items || []);
-        setPageIndex(clampedProgressIndex);
-      })
-      .catch((nextError) => {
-        if (cancelled) return;
-        const details = reportPdfReaderError(nextError, {
-          operation: "bundle",
-          fallbackMessageDescriptor: describeMessage("content:pdf.openFailed"),
-          fatal: true,
-        });
-        setError(details.messageDescriptor);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [authRetryGeneration, reportPdfReaderError, sourceId]);
-
-  useEffect(() => {
-    if (!sourceId || pageCount <= 0) return;
-    const current = clampPageIndex(pageIndex, pageCount);
-    const requestGeneration = sourceGenerationRef.current;
-    const minPage = Math.max(0, current - PAGE_RENDER_BUFFER);
-    const maxPage = Math.min(pageCount - 1, current + PAGE_RENDER_BUFFER);
-    const loadedPages = new Set([
-      ...textLayerPages.map((page) => page.page_index),
-      ...checkedTextLayerPagesRef.current,
-    ]);
-    const hasWindow = Array.from(
-      { length: maxPage - minPage + 1 },
-      (_, offset) => minPage + offset,
-    ).every((index) => loadedPages.has(index));
-    if (hasWindow) return;
-    const requestKey = `${sourceId}:${minPage}:${maxPage}`;
-    if (inFlightTextLayerWindowsRef.current.has(requestKey)) return;
-    inFlightTextLayerWindowsRef.current.add(requestKey);
-
-    let cancelled = false;
-    getPdfBundle(sourceId, {
-      includeTextLayer: true,
-      textLayerMinPage: minPage,
-      textLayerMaxPage: maxPage,
-      documentRevision: activeBundle?.metadata?.document_revision,
-    })
-      .then((nextBundle) => {
-        if (cancelled) return;
-        for (let index = minPage; index <= maxPage; index += 1) {
-          checkedTextLayerPagesRef.current.add(index);
-        }
-        const nextPages = nextBundle.metadata?.text_layer?.pages || [];
-        if (nextPages.length === 0) return;
-        setTextLayerPages((previous) => {
-          const merged = new Map(
-            previous.map((page) => [page.page_index, page]),
-          );
-          nextPages.forEach((page) => merged.set(page.page_index, page));
-          return Array.from(merged.values()).sort(
-            (a, b) => a.page_index - b.page_index,
-          );
-        });
-      })
-      .catch((loadError) => {
-        if (cancelled || sourceGenerationRef.current !== requestGeneration)
-          return;
-        reportPdfReaderError(loadError, {
-          operation: "page",
-          fallbackMessageDescriptor: describeMessage(
-            "content:pdf.selectableTextUnavailable",
-          ),
-          fatal: false,
-        });
-      })
-      .finally(() => {
-        if (
-          currentSourceIdRef.current === sourceId &&
-          sourceGenerationRef.current === requestGeneration
-        ) {
-          inFlightTextLayerWindowsRef.current.delete(requestKey);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
   }, [
-    activeBundle?.metadata?.document_revision,
-    pageCount,
-    pageIndex,
+    activeDocumentRevision,
+    authRetryGeneration,
     reportPdfReaderError,
     sourceId,
-    textLayerPages,
   ]);
 
   useEffect(() => {
     const documentAssetPath = activeBundle?.metadata?.document_asset_path;
+    if (navigationIntentRef.current || resumeAppliedRef.current) {
+      initialRestoreIndexRef.current = pageIndexRef.current;
+      programmaticTargetRef.current =
+        pageIndexRef.current > 0 ? pageIndexRef.current : null;
+      initialRestoreScrolledRef.current = false;
+    }
     setPdfDocument(null);
     setRenderedPageIndexes(new Set());
     if (!sourceId || !documentAssetPath) return;
     let cancelled = false;
     let loadedDocument: PdfDocumentProxyLike | null = null;
+    const requestGeneration = sourceGenerationRef.current;
     const abortController = new AbortController();
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
       documentRevision: activeBundle?.metadata?.document_revision,
-      loadPolicy: activeBundle?.metadata?.pdf_load_policy,
+      deliveryUrl: reader.data.manifest?.metadata.document_delivery_url,
+      loadPolicy,
       mobileWebView: true,
     })
       .then((documentProxy) => {
         const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
         loadedDocument = nextDocument;
-        if (cancelled) {
+        if (
+          cancelled ||
+          !aliveRef.current ||
+          sourceGenerationRef.current !== requestGeneration
+        ) {
           void Promise.resolve()
             .then(() => destroyPdfDocument(nextDocument))
             .catch(() => undefined);
@@ -456,15 +546,8 @@ export default function MobilePdfReaderView() {
       })
       .catch((loadError) => {
         if (cancelled || abortController.signal.aborted) return;
-        const details = reportPdfReaderError(loadError, {
-          operation: "document",
-          fallbackMessageDescriptor: describeMessage(
-            "content:pdf.displayFailed",
-          ),
-          fatal: true,
-        });
         setPdfDocument(null);
-        setError(details.messageDescriptor);
+        handleDocumentFailure(loadError, "document");
       });
     return () => {
       cancelled = true;
@@ -483,8 +566,10 @@ export default function MobilePdfReaderView() {
   }, [
     activeBundle?.metadata?.document_asset_path,
     activeBundle?.metadata?.document_revision,
-    activeBundle?.metadata?.pdf_load_policy,
-    reportPdfReaderError,
+    reader.data.manifest?.metadata.document_delivery_url,
+    loadPolicy,
+    authRetryGeneration,
+    handleDocumentFailure,
     sourceId,
   ]);
 
@@ -493,6 +578,7 @@ export default function MobilePdfReaderView() {
     postPdfReaderMessage({
       type: "PDF_READY",
       sourceId,
+      documentRevision: activeBundle.metadata?.document_revision ?? undefined,
       title: activeBundle.title,
       pageCount,
       annotationCount: annotations.length,
@@ -530,7 +616,7 @@ export default function MobilePdfReaderView() {
         )
           return;
         const rootRect = root.getBoundingClientRect();
-        let bestIndex = pageIndex;
+        let bestIndex = pageIndexRef.current;
         let bestDistance = Number.POSITIVE_INFINITY;
         pageElementsRef.current.forEach((element, index) => {
           const rect = element.getBoundingClientRect();
@@ -540,33 +626,56 @@ export default function MobilePdfReaderView() {
             bestIndex = index;
           }
         });
+        if (
+          programmaticTargetRef.current !== null &&
+          bestIndex !== programmaticTargetRef.current
+        )
+          return;
+        programmaticTargetRef.current = null;
         setPageIndex(clampPageIndex(bestIndex, pageCount));
       };
       root.addEventListener("scroll", syncPageFromScroll, { passive: true });
       syncPageFromScroll();
       return () => root.removeEventListener("scroll", syncPageFromScroll);
     }
+    const visiblePages = new Map<number, number>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        const nextIndex = Number(
-          (visible?.target as HTMLElement | undefined)?.dataset.pageIndex,
-        );
+        for (const entry of entries) {
+          const index = Number((entry.target as HTMLElement).dataset.pageIndex);
+          if (!Number.isFinite(index)) continue;
+          if (entry.isIntersecting)
+            visiblePages.set(index, entry.intersectionRatio);
+          else visiblePages.delete(index);
+        }
+        // IntersectionObserver reports changed entries, not the complete visible
+        // set. Keep the observer and compare every visible page to avoid toggling
+        // the page label back to a less-visible neighbor on partial callbacks.
+        const nextIndex = [...visiblePages.entries()].sort(
+          (a, b) =>
+            b[1] - a[1] ||
+            Number(b[0] === pageIndexRef.current) -
+              Number(a[0] === pageIndexRef.current),
+        )[0]?.[0];
         if (
           !initialRestoreScrolledRef.current &&
           initialRestoreIndexRef.current !== null
         )
           return;
-        if (Number.isFinite(nextIndex))
+        if (
+          programmaticTargetRef.current !== null &&
+          nextIndex !== programmaticTargetRef.current
+        )
+          return;
+        programmaticTargetRef.current = null;
+        if (nextIndex !== undefined && Number.isFinite(nextIndex))
           setPageIndex(clampPageIndex(nextIndex, pageCount));
       },
       { root, threshold: [0.45, 0.65, 0.85] },
     );
     pageElementsRef.current.forEach((element) => observer.observe(element));
     return () => observer.disconnect();
-  }, [pageCount, pageIndex, pdfDocument, sourceId]);
+  }, [pageCount, pdfDocument, sourceId]);
 
   useEffect(() => {
     if (!pdfDocument || pageCount <= 0 || initialRestoreScrolledRef.current)
@@ -583,82 +692,55 @@ export default function MobilePdfReaderView() {
       initialRestoreScrolledRef.current = true;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [pageCount, pdfDocument]);
+  }, [pageCount, pageIndex, pdfDocument]);
 
   useEffect(() => {
-    if (!sourceId || pageCount <= 0) return;
+    if (!sourceId || pageCount <= 0 || !aliveRef.current) return;
+    if (!navigationIntentRef.current && appliedResumeIndex === null) return;
     postPdfReaderMessage({ type: "PAGE_CHANGED", sourceId, pageIndex });
-    if (!activeDocumentRevision) return;
-    if (progressSaveRef.current !== null)
-      window.clearTimeout(progressSaveRef.current);
-    progressSaveRef.current = window.setTimeout(() => {
-      void putPdfProgress(sourceId, pageIndex, activeDocumentRevision).catch(
-        (progressError) => {
-          reportPdfReaderError(progressError, {
-            operation: "progress",
-            fallbackMessageDescriptor: describeMessage(
-              "content:pdf.positionSaveFailed",
-            ),
-            fatal: false,
-          });
-        },
-      );
-    }, 500);
-    return () => {
-      if (progressSaveRef.current !== null)
-        window.clearTimeout(progressSaveRef.current);
-    };
+    if (!activeDocumentRevision || !navigationIntentRef.current || !canWrite())
+      return;
+    if (lastSavedNavigationRef.current === pageIndex) return;
+    lastSavedNavigationRef.current = pageIndex;
+    void reader.actions.saveProgress(pageIndex).catch((progressError) => {
+      reportPdfReaderError(progressError, {
+        operation: "progress",
+        fallbackMessageDescriptor: describeMessage(
+          "content:pageProgress.localSaveFailed",
+        ),
+        fatal: false,
+      });
+    });
   }, [
     activeDocumentRevision,
+    canWrite,
+    reader.actions,
+    reader.data.localReady,
+    appliedResumeIndex,
     pageCount,
     pageIndex,
     reportPdfReaderError,
     sourceId,
   ]);
 
-  const refreshAnnotations = useCallback(async () => {
-    const documentRevision = documentRevisionRef.current;
-    if (!sourceId || !documentRevision) return;
-    const requestGeneration = sourceGenerationRef.current;
-    try {
-      const nextAnnotations = await getContentAnnotations(
-        "pdf",
-        sourceId,
-        documentRevision,
-      );
-      if (
-        currentSourceIdRef.current !== sourceId ||
-        sourceGenerationRef.current !== requestGeneration
-      )
-        return;
-      setAnnotations(nextAnnotations.items || []);
-      setSelectionError(null);
-    } catch (annotationError) {
-      if (
-        currentSourceIdRef.current !== sourceId ||
-        sourceGenerationRef.current !== requestGeneration
-      )
-        return;
-      const details = reportPdfReaderError(annotationError, {
-        operation: "annotations",
-        fallbackMessageDescriptor: describeMessage(
-          "content:pdf.highlightsRefreshFailed",
-        ),
-        fatal: false,
-      });
-      setSelectionError(details.messageDescriptor);
-    }
-  }, [reportPdfReaderError, sourceId]);
+  const refreshAnnotations = annotationModel.actions.refresh;
 
   const scrollToPage = useCallback(
     (nextPageIndex: number) => {
+      if (!aliveRef.current) return;
+      markNavigationIntent();
       const clamped = clampPageIndex(nextPageIndex, pageCount);
+      initialRestoreIndexRef.current = clamped;
+      programmaticTargetRef.current = clamped;
+      initialRestoreScrolledRef.current = false;
       setPageIndex(clamped);
-      pageElementsRef.current
-        .get(clamped)
-        ?.scrollIntoView({ block: "start", behavior: "smooth" });
+      const element = pageElementsRef.current.get(clamped);
+      if (element) {
+        element.scrollIntoView({ block: "start", behavior: "smooth" });
+        initialRestoreScrolledRef.current = true;
+      }
     },
-    [pageCount],
+    [markNavigationIntent, pageCount],
   );
 
   useEffect(() => {
@@ -666,17 +748,13 @@ export default function MobilePdfReaderView() {
       message: Extract<NativeToPdfReaderMessage, { type: "SET_AUTH" }>,
     ) => {
       try {
-        await applyMobilePdfAuthToken({
-          accessToken: message.accessToken,
-          baseUrl: message.baseUrl,
-          expiresIn: MOBILE_PDF_TOKEN_TTL_SECONDS,
-        });
+        applyNativePdfAuthToken(message.accessToken);
         if (message.retry) {
           setError(null);
+          void retry();
           setAuthRetryGeneration((value) => value + 1);
           return;
         }
-        await refreshAnnotations();
       } catch (authError) {
         const details = reportPdfReaderError(authError, {
           operation: "bundle",
@@ -690,7 +768,11 @@ export default function MobilePdfReaderView() {
     };
 
     const handleNativeMessage = (event: MessageEvent) => {
-      const message = parseNativeToPdfReaderMessage(event.data);
+      const session = getNativePdfSession();
+      if (!session || !isNativePdfSessionActive()) return;
+      const message = parseNativeToPdfReaderMessage(
+        unwrapPdfReaderMessage(event.data, session),
+      );
       if (!message) return;
 
       switch (message.type) {
@@ -704,7 +786,7 @@ export default function MobilePdfReaderView() {
           void refreshAnnotations();
           break;
         case "SET_THEME":
-          document.documentElement.dataset.mobilePdfTheme = message.colorScheme;
+          applyWebTheme(document.documentElement, message.colorScheme);
           break;
         case "SET_LOCALE":
           void synchronizeWebUiLocale(message.locale).catch((localeError) => {
@@ -721,7 +803,26 @@ export default function MobilePdfReaderView() {
 
     window.addEventListener("message", handleNativeMessage);
     return () => window.removeEventListener("message", handleNativeMessage);
-  }, [refreshAnnotations, reportPdfReaderError, scrollToPage]);
+  }, [refreshAnnotations, reportPdfReaderError, retry, scrollToPage]);
+
+  useEffect(() => {
+    if (!sourceId) return;
+    let lastSentAt = 0;
+    const interaction = () => {
+      if (!aliveRef.current || Date.now() - lastSentAt < 1000) return;
+      lastSentAt = Date.now();
+      postPdfReaderMessage({ type: "PDF_INTERACTION", sourceId });
+    };
+    const root = scrollRef.current;
+    root?.addEventListener("scroll", interaction, { passive: true });
+    window.addEventListener("pointerdown", interaction, { passive: true });
+    window.addEventListener("touchstart", interaction, { passive: true });
+    return () => {
+      root?.removeEventListener("scroll", interaction);
+      window.removeEventListener("pointerdown", interaction);
+      window.removeEventListener("touchstart", interaction);
+    };
+  }, [sourceId]);
 
   const clearSelection = useCallback(() => {
     setTextSelection(null);
@@ -858,40 +959,66 @@ export default function MobilePdfReaderView() {
       const documentRevision = activeDocumentRevision;
       if (!sourceId || !documentRevision || !textSelection || isReadOnlyMode)
         return;
+      if (!aliveRef.current || !canWrite() || creatingHighlightRef.current)
+        return;
       const pageSize = getPageSize(textSelection.pageIndex, pageSizes, pages);
       const requestGeneration = sourceGenerationRef.current;
       const hasNativeGeometry = Boolean(textSelection.pdfQuadPoints?.length);
-      try {
-        const created = await createContentAnnotation({
-          source_type: "pdf",
-          source_id: sourceId,
-          annotation_type: "highlight",
-          document_revision: documentRevision,
-          page_index: textSelection.pageIndex,
-          text: textSelection.text,
-          rects: normalizeSelectionRects(textSelection),
+      if (
+        createHighlightIntentRef.current?.selection !== textSelection ||
+        createHighlightIntentRef.current.color !== color ||
+        createHighlightIntentRef.current.revision !== documentRevision
+      ) {
+        createHighlightIntentRef.current = {
+          selection: textSelection,
           color,
-          coordinate_space: hasNativeGeometry
-            ? "pdf_user_space_v1"
-            : "page_normalized_top_left_v1",
-          page_box: textSelection.pageBox ?? "cropBox",
-          page_x: textSelection.pageX ?? null,
-          page_y: textSelection.pageY ?? null,
-          page_width: textSelection.pageWidth ?? pageSize?.width ?? null,
-          page_height: textSelection.pageHeight ?? pageSize?.height ?? null,
-          page_user_unit: textSelection.pageUserUnit ?? null,
-          page_rotation: textSelection.pageRotation ?? 0,
-          pdf_quad_points: textSelection.pdfQuadPoints ?? null,
-          selector: {
-            kind: "pdf-text-range",
-            exact: textSelection.selector?.exact ?? textSelection.text,
-            prefix: textSelection.selector?.prefix ?? null,
-            suffix: textSelection.selector?.suffix ?? null,
-            page_text_hash: textSelection.selector?.pageTextHash ?? null,
-            start_offset: textSelection.selector?.startOffset ?? null,
-            end_offset: textSelection.selector?.endOffset ?? null,
+          revision: documentRevision,
+          id: newPdfAnnotationClientId(),
+        };
+      }
+      const clientId = createHighlightIntentRef.current.id;
+      creatingHighlightRef.current = true;
+      try {
+        const created = await annotationModel.actions.create(
+          {
+            source_type: "pdf",
+            source_id: sourceId,
+            annotation_type: "highlight",
+            document_revision: documentRevision,
+            page_index: textSelection.pageIndex,
+            text: textSelection.text,
+            rects: normalizeSelectionRects(textSelection),
+            color,
+            coordinate_space: hasNativeGeometry
+              ? "pdf_user_space_v1"
+              : "page_normalized_top_left_v1",
+            page_box: textSelection.pageBox ?? "cropBox",
+            page_x: textSelection.pageX ?? null,
+            page_y: textSelection.pageY ?? null,
+            page_width: textSelection.pageWidth ?? pageSize?.width ?? null,
+            page_height: textSelection.pageHeight ?? pageSize?.height ?? null,
+            page_user_unit: textSelection.pageUserUnit ?? null,
+            page_rotation: textSelection.pageRotation ?? 0,
+            pdf_quad_points: textSelection.pdfQuadPoints ?? null,
+            selector: {
+              kind: "pdf-text-range",
+              exact: textSelection.selector?.exact ?? textSelection.text,
+              prefix: textSelection.selector?.prefix ?? null,
+              suffix: textSelection.selector?.suffix ?? null,
+              page_text_hash: textSelection.selector?.pageTextHash ?? null,
+              start_offset: textSelection.selector?.startOffset ?? null,
+              end_offset: textSelection.selector?.endOffset ?? null,
+            },
           },
-        });
+          clientId,
+        );
+        if (
+          !created ||
+          !aliveRef.current ||
+          !canWrite() ||
+          sourceGenerationRef.current !== requestGeneration
+        )
+          return;
         visualActivity.pdfHighlightCreated({
           sourceId: "web:mobile-pdf-annotations",
           resource: { type: "pdf", id: sourceId },
@@ -906,7 +1033,7 @@ export default function MobilePdfReaderView() {
         )
           return;
         clearDomSelection();
-        setAnnotations((previous) => [...previous, created]);
+        createHighlightIntentRef.current = null;
         postPdfReaderMessage({
           type: "HIGHLIGHT_CREATED",
           annotation: created,
@@ -925,11 +1052,17 @@ export default function MobilePdfReaderView() {
           ),
           fatal: false,
         });
-        setSelectionError(details.messageDescriptor);
+        setSelectionError(
+          annotationFailureMessage(createError, details.messageDescriptor),
+        );
+      } finally {
+        creatingHighlightRef.current = false;
       }
     },
     [
+      annotationModel.actions.create,
       activeDocumentRevision,
+      canWrite,
       clearSelection,
       isReadOnlyMode,
       normalizeSelectionRects,
@@ -943,20 +1076,24 @@ export default function MobilePdfReaderView() {
 
   const deleteHighlightById = useCallback(
     async (
-      annotationId: number,
+      annotationId: PdfAnnotationId,
       options: { clearActiveSelection?: boolean } = {},
     ) => {
       if (isReadOnlyMode || !sourceId || !activeDocumentRevision) return;
+      if (!aliveRef.current || !canWrite()) return;
       const deletedAnnotation = annotations.find(
         (item) => item.id === annotationId,
       );
       if (!deletedAnnotation) return;
       const requestGeneration = sourceGenerationRef.current;
-      setAnnotations((items) =>
-        items.filter((item) => item.id !== annotationId),
-      );
       try {
-        await deleteContentAnnotation(annotationId, activeDocumentRevision);
+        if (!(await annotationModel.actions.remove(annotationId))) return;
+        if (
+          !aliveRef.current ||
+          !canWrite() ||
+          sourceGenerationRef.current !== requestGeneration
+        )
+          return;
         visualActivity.pdfHighlightRemoved({
           sourceId: "web:mobile-pdf-annotations",
           resource: { type: "pdf", id: sourceId },
@@ -986,21 +1123,18 @@ export default function MobilePdfReaderView() {
           ),
           fatal: false,
         });
-        setAnnotations((items) =>
-          items.some((item) => item.id === annotationId)
-            ? items
-            : [...items, deletedAnnotation].sort(
-                (a, b) => a.page_index - b.page_index || a.id - b.id,
-              ),
-        );
         setPendingDeleteHighlightId((current) =>
           current === annotationId ? null : current,
         );
-        setSelectionError(details.messageDescriptor);
+        setSelectionError(
+          annotationFailureMessage(deleteError, details.messageDescriptor),
+        );
       }
     },
     [
+      annotationModel.actions.remove,
       activeDocumentRevision,
+      canWrite,
       annotations,
       clearSelection,
       isReadOnlyMode,
@@ -1069,21 +1203,83 @@ export default function MobilePdfReaderView() {
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-surface-canvas text-text-primary">
-      <header className="shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
-        <h1 className="truncate text-sm font-bold">
-          {activeBundle?.title || t("content:pdf.readerTitle")}
-        </h1>
-        <p className="text-xs font-semibold text-text-muted">
-          {pageCount > 0
-            ? t("content:pdf.pageOf", {
-                page: formatter.formatNumber(
-                  clampPageIndex(pageIndex, pageCount) + 1,
-                ),
-                total: formatter.formatNumber(pageCount),
-              })
-            : t("content:pdf.loading")}
-        </p>
-      </header>
+      <PageProgressChoice
+        conflict={reader.data.progressConflict}
+        onChoose={async (choice) => {
+          const page = await reader.actions.chooseProgress(choice);
+          if (page !== undefined) scrollToPage(page);
+        }}
+      />
+      <CollapsibleReaderChrome hidden={chrome.hidden}>
+        <header className="min-w-0 shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
+          {!isNativePdfSessionActive() ? (
+            <h1 className="min-w-0 text-sm font-bold">
+              <OverflowMarquee
+                text={activeBundle?.title || t("content:pdf.readerTitle")}
+                testId="mobile-pdf-title"
+              />
+            </h1>
+          ) : null}
+          <p
+            data-testid="mobile-pdf-page-label"
+            className="min-h-4 text-xs font-semibold tabular-nums text-text-muted"
+          >
+            {pageCount > 0 &&
+            (reader.data.resume ||
+              hasNavigationIntent ||
+              reader.data.progressError)
+              ? t("content:pdf.pageOf", {
+                  page: formatter.formatNumber(
+                    clampPageIndex(
+                      !hasNavigationIntent && appliedResumeIndex === null
+                        ? (reader.data.resume?.pageIndex ?? pageIndex)
+                        : pageIndex,
+                      pageCount,
+                    ) + 1,
+                  ),
+                  total: formatter.formatNumber(pageCount),
+                })
+              : t("content:pdf.loading")}
+          </p>
+        </header>
+
+        {loadNotice ? (
+          <div
+            role={loadNotice.retryable ? "alert" : "status"}
+            className="shrink-0 border-b border-border-default px-3 py-2 text-sm text-text-secondary"
+          >
+            <span>{formatMessage(loadNotice.message)}</span>
+            {loadNotice.retryable ? (
+              <button
+                type="button"
+                className="ms-3 underline"
+                onClick={() => {
+                  setError(null);
+                  setAuthRetryGeneration((value) => value + 1);
+                  void retry();
+                }}
+              >
+                {t("common:actions.retry")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {textWindow.error ? (
+          <div
+            role="alert"
+            className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-sm text-text-muted"
+          >
+            {t("content:pdf.selectableTextUnavailable")}
+            <button
+              type="button"
+              onClick={textWindow.retry}
+              className="ms-3 underline"
+            >
+              {t("common:actions.retry")}
+            </button>
+          </div>
+        ) : null}
+      </CollapsibleReaderChrome>
 
       {highlightsOpen ? (
         <aside
@@ -1129,12 +1325,12 @@ export default function MobilePdfReaderView() {
                       {pageHighlights.map((highlight) => (
                         <div
                           key={highlight.id}
-                          className="group relative rounded border border-border-default bg-surface-canvas/70 pe-11 transition-colors hover:bg-surface-raised"
+                          className="group relative rounded border border-border-default bg-surface-canvas/70 pe-11 transition-colors hover:bg-surface-raisedHover"
                         >
                           <button
                             type="button"
                             aria-label={t("content:pdf.highlightA11y", {
-                              id: formatter.formatNumber(highlight.id),
+                              id: String(highlight.id),
                               page: formatter.formatNumber(
                                 highlight.pageIndex + 1,
                               ),
@@ -1157,6 +1353,7 @@ export default function MobilePdfReaderView() {
                               {highlight.text}
                             </span>
                           </button>
+                          <PdfAnnotationStatus status={highlight.status} />
                           {!isReadOnlyMode ? (
                             <button
                               type="button"
@@ -1165,13 +1362,11 @@ export default function MobilePdfReaderView() {
                                   ? t(
                                       "content:pdf.confirmDeleteHighlightA11y",
                                       {
-                                        id: formatter.formatNumber(
-                                          highlight.id,
-                                        ),
+                                        id: String(highlight.id),
                                       },
                                     )
                                   : t("content:pdf.deleteHighlightA11y", {
-                                      id: formatter.formatNumber(highlight.id),
+                                      id: String(highlight.id),
                                     })
                               }
                               title={
@@ -1191,7 +1386,7 @@ export default function MobilePdfReaderView() {
                                 }
                                 setPendingDeleteHighlightId(highlight.id);
                               }}
-                              className="absolute end-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                              className="absolute end-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg"
                             >
                               <span
                                 className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
@@ -1237,23 +1432,59 @@ export default function MobilePdfReaderView() {
 
       <main
         ref={scrollRef}
+        {...chrome.scrollBindings}
         data-pdf-scroll-root="true"
         data-testid="mobile-pdf-scroll-root"
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-0 py-3"
+        onPointerDown={(event) => {
+          if (
+            (event.target as Element).closest(
+              "button, a, input, select, textarea, [role='button']",
+            )
+          )
+            return;
+          markNavigationIntent();
+          programmaticTargetRef.current = null;
+          initialRestoreScrolledRef.current = true;
+        }}
+        onWheel={() => {
+          markNavigationIntent();
+          programmaticTargetRef.current = null;
+          initialRestoreScrolledRef.current = true;
+        }}
+        onTouchStart={(event) => {
+          if (
+            (event.target as Element).closest(
+              "button, a, input, select, textarea, [role='button']",
+            )
+          )
+            return;
+          markNavigationIntent();
+          programmaticTargetRef.current = null;
+          initialRestoreScrolledRef.current = true;
+        }}
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-0 pb-3 pt-[calc(var(--reader-chrome-height,0px)+0.75rem)]"
+        style={{ scrollPaddingTop: "var(--reader-chrome-height, 0px)" }}
       >
         {isReadOnlyMode ? (
           <div className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-xs font-semibold text-text-muted">
             {t("content:pdf.readOnlyMode")}
           </div>
         ) : null}
-        {loading || hasStaleBundle ? (
+        {loading ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
             <Loader2 className="me-2 h-4 w-4 animate-spin" />
             {t("content:pdf.loading")}
           </div>
-        ) : error ? (
+        ) : error && !activeBundle ? (
           <div className="mx-4 rounded-md border border-border-default bg-surface-card p-3 text-sm font-semibold text-status-danger-fg">
             {formatMessage(error)}
+            <button
+              type="button"
+              className="ms-3 underline"
+              onClick={() => void retry()}
+            >
+              {t("common:actions.retry")}
+            </button>
           </div>
         ) : activeBundle && !pdfDocument ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
@@ -1276,7 +1507,9 @@ export default function MobilePdfReaderView() {
                 }}
               >
                 <div className="relative mx-auto w-fit">
-                  {mountedPageIndexes.has(index) ? (
+                  {mountedPageIndexes.has(index) &&
+                  (firstPaintedDocument === pdfDocument ||
+                    index === pageIndex) ? (
                     <PdfJsPage
                       pdfDocument={pdfDocument}
                       pageNumber={index + 1}
@@ -1292,7 +1525,33 @@ export default function MobilePdfReaderView() {
                       }
                       fallbackTextPage={textPagesByIndex.get(index) ?? null}
                       onTextSelection={handleTextSelection}
+                      onCanvasRenderSuccess={() => {
+                        if (
+                          !aliveRef.current ||
+                          pdfDocumentRef.current !== pdfDocument
+                        )
+                          return;
+                        // Let the requested page paint before adjacent pages
+                        // compete for image decode, worker time, and ranges.
+                        if (index === pageIndexRef.current)
+                          setFirstPaintedDocument(pdfDocument);
+                        if (sourceId)
+                          postPdfReaderMessage({
+                            type: "PDF_PAGE_RENDERED",
+                            sourceId,
+                            documentRevision:
+                              activeDocumentRevision ?? undefined,
+                            pageIndex: index,
+                          });
+                      }}
                       onRenderSuccess={() => {
+                        if (
+                          !aliveRef.current ||
+                          pdfDocumentRef.current !== pdfDocument
+                        )
+                          return;
+                        if (index === pageIndexRef.current)
+                          setFirstPaintedDocument(pdfDocument);
                         setRenderedPageIndexes((previous) => {
                           if (previous.has(index)) return previous;
                           const next = new Set(previous);
@@ -1307,13 +1566,12 @@ export default function MobilePdfReaderView() {
                         setSelectionError(null);
                       }}
                       onRenderError={(renderError) => {
-                        reportPdfReaderError(renderError, {
-                          operation: "page",
-                          fallbackMessageDescriptor: describeMessage(
-                            "content:pdf.pageDisplayFailed",
-                          ),
-                          fatal: false,
-                        });
+                        if (
+                          !aliveRef.current ||
+                          pdfDocumentRef.current !== pdfDocument
+                        )
+                          return;
+                        handleDocumentFailure(renderError, "page");
                       }}
                     />
                   ) : null}
@@ -1346,6 +1604,7 @@ export default function MobilePdfReaderView() {
                             aria-label={t("content:pdf.highlight")}
                             title={t("content:pdf.highlight")}
                             onClick={() => void handleCreateHighlight("yellow")}
+                            disabled={!canWrite()}
                             className="inline-flex h-9 w-9 items-center justify-center rounded text-text-primary"
                           >
                             <Highlighter className="h-4 w-4" />
@@ -1363,6 +1622,7 @@ export default function MobilePdfReaderView() {
                               onClick={() =>
                                 void handleCreateHighlight(color.id)
                               }
+                              disabled={!canWrite()}
                               className="h-7 w-7 rounded border border-border-default"
                               style={{ backgroundColor: color.swatch }}
                             />
@@ -1384,6 +1644,7 @@ export default function MobilePdfReaderView() {
                             aria-label={t("content:pdf.deleteHighlight")}
                             title={t("content:pdf.deleteHighlight")}
                             onClick={() => void handleDeleteHighlight()}
+                            disabled={!canWrite()}
                             className="inline-flex h-9 w-9 items-center justify-center rounded text-status-danger-fg"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -1403,7 +1664,15 @@ export default function MobilePdfReaderView() {
         )}
       </main>
 
-      {selectionError ? (
+      <PdfAnnotationNotice
+        issue={annotationModel.data.issue}
+        error={annotationModel.data.error}
+        onRetry={refreshAnnotations}
+      />
+      {selectionError &&
+      (!annotationModel.data.error ||
+        formatMessage(selectionError) !==
+          formatMessage(annotationModel.data.error)) ? (
         <div className="shrink-0 border-t border-border-default bg-surface-card px-3 py-2 text-xs font-semibold text-status-danger-fg">
           {formatMessage(selectionError)}
         </div>

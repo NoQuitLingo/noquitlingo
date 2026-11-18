@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "闔上書本",
+    "pull": "上拉闔上書本",
+    "release": "放開慶祝讀完",
+    "dismiss": "收起書籍封面"
+  },
+  "progressConflict": {
+    "title": "選擇閱讀位置",
+    "description": "請選擇本章要保留的位置。僅處理這些待同步的位置紀錄，不刪除學習答案或歷史。",
+    "keepRemote": "保留伺服器位置",
+    "useLocal": "使用本機位置：第 {{number}} 句",
+    "busy": "正在處理閱讀位置…",
+    "failed": "位置已變更或暫時無法同步。本機剩餘進度已保留，請重新整理後再選擇。",
+    "refresh": "重新整理選項"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "為所有搭配顯示 WordWise 提示",
+    "includeUnhighlightedCollocationsDescription": "也為偵測到但未標亮的搭配顯示提示。",
+    "annotationLabel": "{{term}}：{{meaning}}",
+    "toggle": "顯示 WordWise 提示",
+    "description": "閱讀時，為標示的單字和片語顯示簡短的英文釋義。",
+    "shortcut": "連按兩次 Ctrl/⌘ 切換 WordWise。按住 Ctrl/⌘ 點擊可標示並顯示提示。",
+    "unavailable": "此語境暫無簡短釋義",
+    "failed": "提示暫時無法使用。你的標示未受影響。",
+    "automaticPaused": "{{reason}}已暫停自動解釋，你可以繼續閱讀。"
+  },
   "title": "閱讀",
   "modeTitle": "閱讀模式",
   "articleReview": "文章複習",
@@ -122,6 +148,8 @@
     "restoring": "正在恢復上次閱讀位置…"
   },
   "loadState": {
+    "previewWaiting": "已顯示本機儲存的正文，正在確認閱讀位置…",
+    "previewFailed": "已顯示儲存的正文，但暫時無法確認閱讀位置。請重試後繼續閱讀。",
     "loadingBook": "正在載入書籍",
     "loadError": "書籍載入失敗",
     "migration": "學習資料遷移",
@@ -268,6 +296,11 @@
     "preparing": "這本書仍在準備中，請稍後重試。",
     "notInLibrary": "目前資料庫中沒有這本書。",
     "unavailableTitle": "暫時無法開啟書籍",
-    "loadFailed": "無法載入這本書，請重試。"
+    "loadFailed": "無法載入這本書，請重試。",
+    "refreshFailed": "無法更新閱讀資訊。你仍可繼續閱讀，請重試。"
+  },
+  "math": {
+    "sourceImage": "出版方公式圖",
+    "imageUnavailable": "公式圖暫時無法使用"
   }
 }

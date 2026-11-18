@@ -3,12 +3,7 @@ import { defineActivityDomain } from "./definition";
 import { publishDomainActivityFact } from "./factFactory";
 
 export type MediaReplayTrigger =
-  | "button"
-  | "keyboard"
-  | "touch"
-  | "seek"
-  | "loop"
-  | "programmatic";
+  "button" | "keyboard" | "touch" | "seek" | "loop" | "programmatic";
 
 interface MediaFactBaseInput {
   sourceId: string;
@@ -43,6 +38,13 @@ export interface MediaSegmentReplayedInput extends MediaFactBaseInput {
   triggerDetail?: string;
 }
 
+export interface MediaSubtitleRevealedInput extends MediaFactBaseInput {
+  segmentIndex: number;
+  startSec?: number;
+  endSec?: number;
+  trigger: "pointer" | "keyboard";
+}
+
 export interface MediaPlaybackRewoundInput extends MediaFactBaseInput {
   fromSec: number;
   toSec: number;
@@ -53,6 +55,13 @@ export interface MediaPlaybackRewoundInput extends MediaFactBaseInput {
 export const mediaActivityDefinition = defineActivityDomain({
   domain: "media",
   facts: {
+    subtitleRevealed: {
+      type: "media.subtitle_revealed.v1",
+      projection: "recent_action",
+      analytics: "none",
+      privacy: "identifier_only",
+      test: "a hidden transcript row is explicitly revealed without seeking",
+    },
     lookupOpened: {
       type: "media.lookup_opened.v1",
       projection: "recent_action",
@@ -90,6 +99,14 @@ export const mediaActivityDefinition = defineActivityDomain({
     },
   },
   capabilities: {
+    subtitleReveal: {
+      projection: "ongoing_and_recent",
+      authority: "accepted manual reveal of a masked transcript row",
+      platforms: ["web", "desktop"],
+      factKeys: ["subtitleRevealed"],
+      coverage: "contract",
+      test: "reveal retains its target independently of the playing segment; visibility is bounded",
+    },
     focusedPlayback: {
       projection: "ongoing",
       authority: "confirmed player state and active transcript segment",
@@ -189,6 +206,24 @@ function mediaSentenceFact(
 }
 
 export const mediaActivity = {
+  subtitleRevealed(input: MediaSubtitleRevealedInput) {
+    const index = segmentIndex(input.segmentIndex);
+    return publishDomainActivityFact({
+      definition: mediaActivityDefinition.facts.subtitleRevealed,
+      domain: "media",
+      sourceId: input.sourceId,
+      resource: input.resource,
+      occurredAt: input.occurredAt,
+      id: input.id,
+      payload: {
+        segmentIndex: index,
+        segmentNumber: index + 1,
+        startSec: optionalSeconds(input.startSec),
+        endSec: optionalSeconds(input.endSec),
+        trigger: input.trigger,
+      },
+    });
+  },
   lookupOpened(input: MediaLookupInput) {
     const term = input.term.trim();
     if (!term) throw new TypeError("term must be non-empty.");

@@ -26,7 +26,7 @@
     "inventory:product-copy": "node ./scripts/check-product-copy.mjs --report",
     "lint:catalogs": "node ./scripts/check-catalogs.mjs",
     "lint:product-copy": "node ./scripts/check-product-copy.mjs",
-    "lint": "pnpm run lint:catalogs && pnpm run check:generated && pnpm run lint:product-copy",
+    "lint": "node ./scripts/check-catalogs.mjs && node ./scripts/generate-message-keys.mjs --check && node ./scripts/generate-catalog-registry.mjs --check && node ./scripts/check-product-copy.mjs",
     "test": "node ../../scripts/run-vitest.mjs run",
     "typecheck": "tsc --noEmit"
   },
@@ -35,12 +35,12 @@
     "react-i18next": "^17.0.13"
   },
   "peerDependencies": {
-    "react": ">=19.0.0"
+    "react": "19.2.3"
   },
   "devDependencies": {
     "@types/react": "19.2.3",
     "react": "19.2.3",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }

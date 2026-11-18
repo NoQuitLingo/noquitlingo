@@ -37,7 +37,7 @@ Never reuse one language field for another purpose:
 - `speechLocale`: the ASR/TTS pronunciation locale.
 - `targetLanguage` in the extension: translation or AI-output language, not its UI locale.
 
-Changing the UI locale must not silently change learning content, speech models, dictionary data, or explanation language. A new user's explanation locale may be initialized from the system language once, but is persisted and changed independently afterward.
+Changing the UI locale must not silently change learning content, speech models, dictionary data, or explanation language. A new user's explanation locale may be initialized from the system language once, but is persisted and changed independently afterward. iOS dictionary dictation has a separate device-local `iosDictationLocale` preference: its **Follow explanation language** default follows the persisted explanation locale independently of UI changes, while a selected language stays fixed. Legacy automatic `app` values normalize to `explanation` without changing explicit locale overrides. This does not alter Voice Practice, Live CC, or pronunciation language.
 
 ## Reading and Generated-Explanation Contract
 
@@ -46,11 +46,13 @@ UI chrome is translated through `uiLocalePreference`. Source content and license
 Generated learning stages use explicit language contracts:
 
 - Reading Sentence Inspector: stages 1-2 use `learningLanguage`; stage 3 uses `explanationLocale`.
-- Reading contextual word or phrase lookup: `default` and `simple` use `learningLanguage`; `deep` uses `explanationLocale`.
+- Reading contextual word or phrase lookup: initial `default` and `simple` use `learningLanguage`; initial `deep` uses `explanationLocale`. Follow-up answers use the current question's language (or an explicitly requested language), with `explanationLocale` only as a fallback when the question's language is unclear.
 - Sentence Study and Sentence Review: stages 1-3 use `learningLanguage`; stage 4 uses `explanationLocale`.
 - Voice Practice support-language fallback uses `explanationLocale`.
 
 Backend prompts must obtain a prompt-safe language name from `app/models/core/language_schemas.py` instead of embedding Chinese- or English-specific branches. Prompt and cache inputs that vary by generated language must include `learningLanguage`, `explanationLocale`, and `feedbackMode` as applicable.
+
+The legacy Practice migration must preserve meaning, not only rename enums: `zh` and `mixed` initialize an unset account `explanationLocale` to `zh-CN`, without replacing an explicit choice or changing the UI locale. Migrate frozen session settings and their language policy too, using each session's saved language rather than today's account preference. Preference backfills must advance the sync revision and field timestamp. Downgrade restores legacy setting names but retains the independent locale and frozen policy so newer user choices are not erased. Verify this on a recent production-backup copy before release; fresh-database round trips alone cannot detect a resumed session silently switching languages.
 
 Do not call an external translation API, add runtime machine translation, or ask an LLM to translate product catalogs on demand. Product locale files are authored, reviewed source artifacts and are bundled for offline operation.
 
@@ -73,7 +75,8 @@ Rules:
 - Do not put HTML in catalogs.
 - Do not translate user content, identifiers, paths, URLs, provider names, model IDs, analytics values, or protocol enums.
 - If a reviewed translation intentionally equals the English source, record the exact key and value in `packages/i18n/scripts/source-equality-allowlist.json`.
-- Never hand-edit `packages/i18n/src/catalogs.ts` or `packages/i18n/src/generated/message-keys.ts`; regenerate them.
+- Never hand-edit `packages/i18n/src/catalogs.ts`, `catalogLoaders.ts`, or files under `src/generated/`; regenerate them.
+- Runtime startup loads only the selected locale and English fallback through the generated literal-import catalog loaders. Await a target catalog before changing locale. Every authored locale remains a bundled asset (and Web service-worker precache entry); no translation API or remote catalog service is involved. The eager all-locale registry is reserved for test/pseudolocale tooling, not production bootstrap.
 
 After changing locale files:
 
@@ -85,6 +88,23 @@ pnpm --filter @lumoralingo/i18n test
 ```
 
 The catalog lint checks namespace and semantic-key parity, placeholders, locale-specific plural categories, empty values, HTML, reviewed source-equal values, generated output, and product-copy guardrails.
+
+## React Locale Changes and Effects
+
+- Do not infer translation callback identity solely from `useCallback([i18n])`
+  in our adapter. Installed `react-i18next` 17 returns a language-scoped i18n
+  wrapper; `t`, `formatMessage`, and `formatter` can all change on a locale switch.
+  Use the real provider in locale-switch tests, not a permanently stable mock.
+- Include translation/formatting dependencies in callbacks that read them.
+  For memoized labels, prefer a translated string as an explicit input rather
+  than relying on incidental callback or locale invalidation.
+- Keep automatic media playback and data-load triggers separate from localized
+  feedback. A changed UI translator must not restart playback, replay mutations,
+  or turn draft filters into automatic requests. In Web React 19.2, an Effect
+  Event can read current feedback callbacks while the owning effect retains its
+  explicit item/preference triggers; it is not a way to hide reactive inputs.
+- Verify both sides: locale changes update visible/activity copy, while request
+  and playback counts stay unchanged unless the user changes their actual inputs.
 
 ## Locale Negotiation
 
@@ -109,13 +129,28 @@ Use logical Tailwind utilities such as `start-*`, `end-*`, `ms-*`, `me-*`, `ps-*
 
 ### Mobile
 
-`apps/mobile/src/i18n/mobileI18n.ts` owns Expo locale detection and runtime synchronization. Arabic direction changes call `I18nManager.allowRTL` and `forceRTL`, then reload the app only when the native layout direction must change.
+`apps/mobile/src/i18n/mobileI18n.ts` owns Expo locale detection and runtime synchronization. Pin both `I18nManager.allowRTL` and `forceRTL` from the resolved UI direction, including explicit LTR on an Arabic system. Reload only when the native layout direction must change; persist the direction-only restart intent and acknowledge it only after the next runtime's native direction matches. A still-mismatched bootstrap must show the localized explicit recovery, not automatically reload again or leave the splash blank.
+
+`apps/mobile/plugins/with-app-locale-direction.js` keeps Android's application RTL capability enabled while leaving Expo Localization's static direction resources neutral (`unset`) and removing its iOS direction plist overrides. Do not reintroduce `supportsRTL`/`forcesRTL` preference options in the Expo Localization plugin: SDK 57's native `OnCreate` reapplies them on every React runtime and can overwrite the app's persisted selection, causing an endless reload/JSI teardown loop. This native contract requires an Android/iOS binary rebuild; unit mocks, an OTA, or a force-stop alone cannot repair an existing binary's overrides.
+
+Native Intl is capability-based: a present `NumberFormat` can silently convert
+hours/minutes to seconds, while `PluralRules` or `ListFormat` may be absent.
+Shared duration formatting must preserve the requested numeric magnitude and unit
+with bundled CLDR patterns and integer cardinal fallbacks; never instantiate an
+optional constructor without checking it. Qualify the actual Release player bar,
+not only Node formatting tests, because an uncaught render error terminates iOS.
 
 Use React Native logical styles (`start`, `end`, `marginStart`, `marginEnd`, `paddingStart`, and `paddingEnd`) and `apps/mobile/src/components/ui/DirectionalIcons.tsx`. `apps/mobile/app.json` and `apps/mobile/locales/*.json` declare native locale metadata. Changing supported native locales or permission metadata requires a new binary; an OTA update is not sufficient.
 
 ### Desktop
 
 Electron main initializes its own translator from `app.getPreferredSystemLanguages()`. Its settings snapshot persists both the UI preference and resolved locale. Menu, tray, updater, recovery, and main-process dialogs must not depend on the React renderer translator and must be rebuilt or refreshed after locale changes.
+
+Context Inspector initial-state IPC and subscription updates must use the same
+controller projection, including `uiLocale`. Returning the raw Activity Hub
+snapshot from the initial request can race with a localized update and poison
+the renderer's asynchronous locale initialization. The Desktop E2E gate asserts
+the initial locale directly before exercising visible narration.
 
 ### Browser Extension
 

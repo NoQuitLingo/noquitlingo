@@ -81,6 +81,24 @@ const renderQuickJump = (isPlaying = true) => {
 };
 
 describe("useQuickJump", () => {
+  it("does not target mounted words while the transcript is in Mask", () => {
+    const quickJump = renderQuickJump();
+    const segment = quickJump.textContainer.parentElement!;
+    segment.dataset.audioSegmentMasked = "true";
+
+    act(() => quickJump.result.current.enterQuickJump());
+
+    expect(quickJump.result.current.quickJumpActive).toBe(false);
+    expect(quickJump.result.current.quickJumpTargets).toEqual([]);
+    expect(quickJump.onPause).not.toHaveBeenCalled();
+    expect(quickJump.textContainer.dataset.quickJumpSpacing).toBeUndefined();
+
+    delete segment.dataset.audioSegmentMasked;
+    act(() => quickJump.result.current.enterQuickJump());
+    expect(quickJump.result.current.quickJumpActive).toBe(true);
+    quickJump.unmount();
+  });
+
   it("adds and restores vertical-only subtitle spacing", () => {
     const quickJump = renderQuickJump();
     quickJump.textContainer.style.lineHeight = "28px";

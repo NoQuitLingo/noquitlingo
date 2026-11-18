@@ -1,65 +1,59 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
-from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.api.routers.ai_tools import images as router
-
-
-class _ImageRecord:
-    def __init__(self, image_data=b"img", mime_type="image/png"):
-        self.image_data = image_data
-        self.mime_type = mime_type
+from app.services.ai_tools.image_generation import ImageGenerationService
+from app.services.core.observability import ApplicationError
 
 
 @pytest.mark.asyncio
-async def test_get_generated_image_success_and_404(monkeypatch):
-    async def fake_get_cached(word, context_hash, db):
-        if word == "missing":
-            return None
-        assert context_hash == "abc"
-        return _ImageRecord()
-
-    monkeypatch.setattr(router.image_service, "get_cached", fake_get_cached)
-
-    response = await router.get_generated_image(
-        "pivot", context_hash="abc", db=object()
+async def test_generate_returns_only_encoded_application_identity():
+    owner = SimpleNamespace(
+        get_or_generate_image=AsyncMock(),
+        get_context_hash=ImageGenerationService.get_context_hash,
     )
-    assert response.media_type == "image/png"
-    assert response.body == b"img"
-
-    with pytest.raises(HTTPException) as exc:
-        await router.get_generated_image("missing", context_hash="abc", db=object())
-    assert exc.value.status_code == 404
-
-
-@pytest.mark.asyncio
-async def test_generate_image_success_and_error(monkeypatch):
-    async def fake_get_or_generate_image(word, sentence, image_prompt, session_factory):
-        assert word == "pivot"
-        assert "plan" in sentence
-        assert image_prompt == "draw it"
-        assert session_factory is factory
-
-    monkeypatch.setattr(
-        router.image_service,
-        "get_or_generate_image",
-        fake_get_or_generate_image,
-    )
-    monkeypatch.setattr(router.image_service, "get_context_hash", lambda _s: "h1")
-
     request = router.GenerateImageRequest(
-        word="pivot",
-        sentence="We pivot to a new plan.",
-        image_prompt="draw it",
+        word="take off",
+        sentence="They take off.",
+        image_prompt="An airplane",
     )
-    factory = object()
-    response = await router.generate_image(request, session_factory=factory)
-    assert response["image_url"].endswith("context_hash=h1")
+    response = await router.generate_image(request, user_id="1", images=owner)
+    owner.get_or_generate_image.assert_awaited_once_with(
+        "take off", "They take off.", "An airplane"
+    )
+    assert (
+        response.image_url
+        == "/api/generated-images/take%20off?context_hash="
+        + owner.get_context_hash(request.sentence)
+    )
 
-    async def boom(*_args, **_kwargs):
-        raise RuntimeError("image failed")
 
-    monkeypatch.setattr(router.image_service, "get_or_generate_image", boom)
-    with pytest.raises(HTTPException) as exc:
-        await router.generate_image(request, session_factory=factory)
-    assert exc.value.status_code == 500
-    assert "image failed" in exc.value.detail
+@pytest.mark.asyncio
+async def test_unconfigured_runtime_is_safe_retryable_failure():
+    request = router.GenerateImageRequest(
+        word="word", sentence="sentence", image_prompt="prompt"
+    )
+    with pytest.raises(ApplicationError) as raised:
+        await router.generate_image(request, user_id="1", images=None)
+    assert raised.value.code == "image.unavailable" and raised.value.retryable
+
+
+@pytest.mark.parametrize(
+    "word", ["", " \t", ".", "..", "a/b", "a\\b", "a\n", "a\x85", "x" * 101]
+)
+def test_generated_image_request_rejects_unsafe_or_overlong_resource_identity(word):
+    with pytest.raises(ValidationError):
+        router.GenerateImageRequest(
+            word=word, sentence="sentence", image_prompt="prompt"
+        )
+
+
+@pytest.mark.parametrize("field,limit", [("sentence", 32768), ("image_prompt", 8192)])
+def test_provider_context_is_finite(field, limit):
+    values = {"word": "word", "sentence": "sentence", "image_prompt": "prompt"}
+    values[field] = "x" * (limit + 1)
+    with pytest.raises(ValidationError):
+        router.GenerateImageRequest(**values)

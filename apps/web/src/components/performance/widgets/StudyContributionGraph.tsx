@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  cloneElement,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ActivityCalendar } from "react-activity-calendar";
 import { useI18n } from "@lumoralingo/i18n/react";
-import "react-activity-calendar/tooltips.css";
+import { ContributionCalendarDetails } from "./ContributionCalendarDetails";
+import { StatsChartReveal } from "../StatsChartReveal";
 import {
   buildContributionActivities,
   getResponsiveBlockSize,
@@ -11,6 +20,7 @@ import {
 
 interface StudyContributionGraphProps {
   dailyData: DailyStudyItem[];
+  visitKey?: string;
 }
 
 const ACTIVITY_THEME = {
@@ -31,8 +41,12 @@ const ACTIVITY_THEME = {
 };
 
 const CALENDAR_END_PADDING_PX = 20;
+const WEEKDAY_LABELS = ["mon", "wed", "fri"] as const;
 
-const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
+const StudyContributionGraph = ({
+  dailyData,
+  visitKey,
+}: StudyContributionGraphProps) => {
   const { formatter, t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -106,9 +120,19 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
     }
 
     let rafId = 0;
+    let userInteracted = false;
     const timeoutIds: number[] = [];
+    const stopAutoAlign = () => {
+      userInteracted = true;
+      timeoutIds.forEach((id) => window.clearTimeout(id));
+      window.cancelAnimationFrame(rafId);
+    };
+    scrollContainer.addEventListener("pointerdown", stopAutoAlign);
+    scrollContainer.addEventListener("keydown", stopAutoAlign);
+    scrollContainer.addEventListener("wheel", stopAutoAlign, { passive: true });
 
     const alignToLatest = (): boolean => {
+      if (userInteracted) return false;
       const maxScrollLeft = Math.max(
         0,
         scrollContainer.scrollWidth - scrollContainer.clientWidth,
@@ -163,57 +187,87 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
       subtree: true,
       childList: true,
       attributes: true,
+      // Tooltip descriptions and roving focus must not scroll back to today.
+      attributeFilter: ["width", "height", "viewBox"],
     });
 
     return () => {
       observer.disconnect();
       mutationObserver.disconnect();
-      timeoutIds.forEach((id) => window.clearTimeout(id));
-      window.cancelAnimationFrame(rafId);
+      scrollContainer.removeEventListener("pointerdown", stopAutoAlign);
+      scrollContainer.removeEventListener("keydown", stopAutoAlign);
+      scrollContainer.removeEventListener("wheel", stopAutoAlign);
+      stopAutoAlign();
     };
   }, [autoScrollKey]);
+
+  const lastDate = activityData[activityData.length - 1]?.date;
+  const dateLabels = useMemo(
+    () =>
+      new Map(
+        activityData.map(({ date }) => [
+          date,
+          formatter.formatCalendarDate(date),
+        ]),
+      ),
+    [activityData, formatter],
+  );
+  const renderBlock = useCallback<
+    NonNullable<React.ComponentProps<typeof ActivityCalendar>["renderBlock"]>
+  >(
+    (block, activity) =>
+      cloneElement(block, {
+        role: "button",
+        tabIndex: activity.date === lastDate ? 0 : -1,
+        "aria-label": dateLabels.get(activity.date),
+        className:
+          "cursor-pointer outline-none focus-visible:stroke-text-primary focus-visible:stroke-2",
+      }),
+    [dateLabels, lastDate],
+  );
+  // Detail interaction lives outside this element. Hover/focus changes must not
+  // rebuild the year's SVG, labels, and calendar effects.
+  const calendar = useMemo(
+    () => (
+      <ActivityCalendar
+        data={activityData}
+        blockSize={blockSize}
+        blockMargin={3}
+        blockRadius={2}
+        weekStart={0}
+        showMonthLabels
+        showWeekdayLabels={[...WEEKDAY_LABELS]}
+        showColorLegend={false}
+        showTotalCount={false}
+        colorScheme="light"
+        fontSize={13}
+        className="text-text-muted"
+        theme={ACTIVITY_THEME}
+        labels={calendarLabels}
+        renderBlock={renderBlock}
+      />
+    ),
+    [activityData, blockSize, calendarLabels, renderBlock],
+  );
 
   return (
     <div className="space-y-3">
       <div ref={containerRef} className="w-full">
-        <div
-          ref={scrollContainerRef}
-          className="no-scrollbar w-full overflow-x-auto overscroll-x-contain pb-1"
-        >
+        <StatsChartReveal visitKey={visitKey} cells="rect[data-date]">
           <div
-            className="w-max min-w-full"
-            style={{ paddingRight: CALENDAR_END_PADDING_PX }}
+            ref={scrollContainerRef}
+            className="no-scrollbar w-full overflow-x-auto overscroll-x-contain pb-1"
           >
-            <ActivityCalendar
-              data={activityData}
-              blockSize={blockSize}
-              blockMargin={3}
-              blockRadius={2}
-              weekStart={0}
-              showMonthLabels
-              showWeekdayLabels={["mon", "wed", "fri"]}
-              showColorLegend={false}
-              showTotalCount={false}
-              colorScheme="light"
-              fontSize={13}
-              className="text-text-muted"
-              theme={ACTIVITY_THEME}
-              labels={calendarLabels}
-              tooltips={{
-                activity: {
-                  text: (activity) =>
-                    t("learning:performance.heatmap.tooltip", {
-                      date: formatter.formatCalendarDate(activity.date),
-                      duration: formatter.formatDuration(activity.count * 60, {
-                        maxUnits: 2,
-                        unitDisplay: "narrow",
-                      }),
-                    }),
-                },
-              }}
-            />
+            <div
+              className="w-max min-w-full"
+              style={{ paddingRight: CALENDAR_END_PADDING_PX }}
+            >
+              <ContributionCalendarDetails activities={activityData}>
+                {calendar}
+              </ContributionCalendarDetails>
+            </div>
           </div>
-        </div>
+        </StatsChartReveal>
       </div>
       <div className="flex flex-col items-end gap-2 text-[11px] font-mono text-text-muted sm:flex-row sm:items-center sm:justify-end">
         <span>{t("learning:performance.heatmap.comparedActiveDays")}</span>
@@ -237,4 +291,4 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
   );
 };
 
-export default StudyContributionGraph;
+export default memo(StudyContributionGraph);

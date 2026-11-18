@@ -1,12 +1,12 @@
 {
   "tabs": {
     "home": "Home",
-    "sources": "Sources",
+    "library": "Library",
     "review": "Review",
     "stats": "Stats",
     "settings": "Settings",
     "dictionary": "Dictionary",
-    "podcast": "Podcast",
+    "podcast": "Podcasts",
     "audiobook": "Audiobooks"
   },
   "actions": {
@@ -19,24 +19,43 @@
     "learnerFallback": "Learner"
   },
   "dashboard": {
+    "setup": {
+      "title": "Setup guide",
+      "progress": "{{completed}} of 2 steps complete",
+      "addContent": "Add your first content",
+      "choose": "Add a book you want to read, or follow a podcast you want to hear. Either one is enough.",
+      "addBook": "Add a book",
+      "findPodcast": "Find a podcast",
+      "openContent": "Open it from your library",
+      "ready": "Your content is available. Choose an item and start reading or listening to finish setup.",
+      "locked": "Available after adding content.",
+      "openLibrary": "Open your library",
+      "later": "I’ll do this later",
+      "show": "Show setup guide",
+      "collapse": "Collapse setup guide",
+      "expand": "Expand setup guide",
+      "dismiss": "Dismiss setup guide",
+      "bookHelp": "Place an EPUB or PDF in the books folder inside your server’s content directory. Once indexing finishes, refresh Home.",
+      "hostHelp": "Using a hosted server? Ask its administrator to add the book. Following a podcast is another way to get started."
+    },
     "collections": {
       "reading": {
-        "title": "Reading Sources",
+        "title": "Books",
         "subtitle": "EPUB and PDF books",
         "description": "Choose an EPUB or PDF, then open its reading workflow."
       },
       "podcast": {
-        "title": "Podcast Sources",
+        "title": "Podcasts",
         "subtitle": "Subscribed channels",
         "description": "Open channel feeds and enter intensive transcript sessions."
       },
       "audiobook": {
-        "title": "Audiobook Sources",
+        "title": "Audiobooks",
         "subtitle": "Narrated books",
-        "description": "Use one source for casual listening and timeline study."
+        "description": "Use one audiobook for casual listening and timeline study."
       },
       "visualReading": {
-        "title": "Visual Reading",
+        "title": "Comics",
         "subtitle": "Comics and image stories",
         "description": "Image-based stories and comics with saved page progress."
       }
@@ -44,9 +63,9 @@
     "empty": {
       "reading": {
         "description": "Add an EPUB for reading and sentence study, or a PDF for fixed-layout reading.",
-        "setup": "Open Sources",
-        "browse": "Browse all Reading Sources",
-        "hero": "Choose Reading Source"
+        "setup": "Open Library",
+        "browse": "Browse all Books",
+        "hero": "Choose a Book"
       },
       "podcast": {
         "description": "Find a podcast channel for normal or intensive listening.",
@@ -56,38 +75,38 @@
       },
       "audiobook": {
         "description": "Add an audiobook to listen casually or study with subtitles.",
-        "setup": "Open Sources",
+        "setup": "Add Audiobook",
         "browse": "Browse all Audiobooks",
-        "hero": "Choose Audiobook"
+        "hero": "Choose an Audiobook"
       },
       "visualReading": {
         "description": "Add comics or image-page EPUBs for visual reading.",
-        "setup": "Open Visual Reading",
-        "browse": "Open Visual Reading",
-        "hero": "Open Visual Reading"
+        "setup": "Open Comics",
+        "browse": "Open Comics",
+        "hero": "Open Comics"
       }
     },
     "home": {
       "continueTitle": "Pick up where you left off.",
-      "allEmptyTitle": "Add a source to start learning",
-      "allEmptyDescription": "Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+      "allEmptyTitle": "Add something to start learning",
+      "allEmptyDescription": "Choose a book, podcast, audiobook, or comic. Your sessions will appear here after you start.",
       "firstSessionTitle": "Start your first 5-minute session",
-      "firstSessionDescription": "Choose a source and LumoraLingo will remember your progress here.",
+      "firstSessionDescription": "Choose an item and LumoraLingo will remember your progress here.",
       "oneTapDescription": "One tap opens the learning workspace.",
       "quickActions": "Quick actions"
     },
     "actions": {
       "findPodcasts": "Find Podcasts",
-      "openSources": "Open Sources",
-      "openVisualReading": "Open Visual Reading",
+      "openSources": "Open Library",
+      "openVisualReading": "Open Comics",
       "browse": "Browse",
       "startSetup": "Start setup",
       "startReading": "Start Reading",
       "startPodcast": "Start Podcast",
       "startAudiobook": "Start Audiobook",
-      "retrySources": "Retry Sources",
-      "loadMoreSources": "Load more sources",
-      "retryLoadingSources": "Retry loading sources"
+      "retrySources": "Retry Library",
+      "loadMoreSources": "Load more items",
+      "retryLoadingSources": "Retry loading items"
     },
     "a11y": {
       "openCollection": "Open {{title}}",
@@ -97,17 +116,17 @@
       "enterCollection": "Enter {{title}}",
       "showFailureReason": "Show failure reason for {{title}}"
     },
-    "sourceCount_one": "{{formattedCount}} source",
-    "sourceCount_other": "{{formattedCount}} sources",
-    "sourceAvailable_one": "{{formattedCount}} source available.",
-    "sourceAvailable_other": "{{formattedCount}} sources available.",
+    "sourceCount_one": "{{formattedCount}} item",
+    "sourceCount_other": "{{formattedCount}} items",
+    "sourceAvailable_one": "{{formattedCount}} item available.",
+    "sourceAvailable_other": "{{formattedCount}} items available.",
     "modeCount_one": "{{formattedCount}} mode",
     "modeCount_other": "{{formattedCount}} modes",
     "episodeCount_one": "{{formattedCount}} episode",
     "episodeCount_other": "{{formattedCount}} episodes",
     "activityProgress": "{{studied}}/{{total}} active",
     "openingPodcast": {
-      "title": "Opening Podcast Sources",
+      "title": "Opening Podcasts",
       "message": "Preparing the podcast workspace..."
     },
     "errors": {
@@ -115,8 +134,8 @@
       "homeMessage": "We couldn't load your home screen. Try again.",
       "dashboardTitle": "Dashboard unavailable",
       "dashboardMessage": "The dashboard could not be loaded. Please retry.",
-      "sourcesTitle": "Sources unavailable",
-      "sourcesMessage": "We couldn't load your sources. Try again.",
+      "sourcesTitle": "Library unavailable",
+      "sourcesMessage": "We couldn't load your library. Try again.",
       "sourceNotFoundTitle": "Source not found",
       "sourceNotFoundMessage": "This source may have been removed or is not available in the current collection.",
       "sourceUnavailable": "Source unavailable",
@@ -135,7 +154,6 @@
     "source": {
       "collection": "Collection",
       "backToCollections": "Back to Collections",
-      "backToSources": "Back to Sources",
       "studyModes": "Study Modes",
       "chooseBookMode": "Choose a study path for this book.",
       "chooseSourceMode": "Choose a study path for this source.",

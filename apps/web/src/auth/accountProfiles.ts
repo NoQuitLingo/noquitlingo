@@ -20,7 +20,7 @@ import {
   type AccountStatus,
   type AccountTokenState,
   type SyncAccountStorage,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/accounts";
 import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 
 export {
@@ -195,7 +195,9 @@ export function syncLegacyTokenFromActiveAccount(storage?: StorageLike): void {
   syncLegacyTokenFromActiveAccountSync(resolvedStorage);
 }
 
-export function migrateLegacySingleAccount(storage?: StorageLike): AccountRegistry {
+export function migrateLegacySingleAccount(
+  storage?: StorageLike,
+): AccountRegistry {
   const resolvedStorage = getStorage(storage);
   if (!resolvedStorage) {
     return cloneDefaultRegistry();

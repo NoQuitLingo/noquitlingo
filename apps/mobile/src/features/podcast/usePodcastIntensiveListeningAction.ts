@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { File } from "expo-file-system";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
+
 import {
   podcastTaskActivity,
   type ActivityResourceRef,
@@ -12,7 +13,6 @@ import { useDownloadStore } from "@lumoralingo/store";
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
 import { mobileRoutes } from "../../navigation/routes";
 import { downloadService } from "../../services/DownloadService";
-import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {
   getScopedPodcastActiveDownload,
@@ -49,6 +49,7 @@ export function usePodcastIntensiveListeningAction({
   onTranscriptStatusPolled,
 }: UsePodcastIntensiveListeningActionOptions) {
   const router = useRouter();
+
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const transcriptPollTimersRef = useRef<
@@ -157,8 +158,9 @@ export function usePodcastIntensiveListeningAction({
             });
             delete transcriptActivityRefsRef.current[episodeId];
           }
-          void showNativeAlert({
+          showNativeNotice({
             ...getPodcastTranscriptionFailureFeedback(activeJob),
+            tone: "warning",
             dedupeKey: `podcast-transcription-failed:${episodeId}:${activeJob?.id || "current"}`,
           });
         }
@@ -217,17 +219,24 @@ export function usePodcastIntensiveListeningAction({
             const items = await podcastApi.getEpisodesBatch([episodeId]);
             return items?.[0]?.episode?.transcript_status;
           },
-          upsertEpisodeTranscriptStatus,
+          upsertEpisodeTranscriptStatus: (id, status) => {
+            if (isStillActive(id)) upsertEpisodeTranscriptStatus?.(id, status);
+          },
         });
       } catch (statusError) {
+        if (!isStillActive(actionEpisodeId)) return;
         reportMobileActionFailure(statusError, {
           operation: "podcast.transcription.resolve_action",
         });
-        void showNativeAlert(
-          getPodcastTranscriptionFailureFeedback(statusError),
-        );
+        showNativeNotice({
+          ...getPodcastTranscriptionFailureFeedback(statusError),
+          tone: "warning",
+          dedupeKey: `podcast-transcription-status:${actionEpisodeId}`,
+        });
         return;
       }
+
+      if (!isStillActive(actionEpisodeId)) return;
 
       if (action.kind === "open") {
         router.push(
@@ -317,7 +326,6 @@ export function usePodcastIntensiveListeningAction({
           throw new Error("Downloaded podcast audio is unavailable");
         }
 
-        upsertEpisodeTranscriptStatus?.(actionEpisodeId, "pending");
         const response = await podcastApi.startMobileTranscriptionJob(
           actionEpisodeId,
           {
@@ -373,8 +381,9 @@ export function usePodcastIntensiveListeningAction({
             errorCode: "transcription_failed",
           });
           delete transcriptActivityRefsRef.current[actionEpisodeId];
-          void showNativeAlert({
+          showNativeNotice({
             ...getPodcastTranscriptionFailureFeedback(response),
+            tone: "warning",
             dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:${response.job_id || "start"}`,
           });
           return;
@@ -400,6 +409,7 @@ export function usePodcastIntensiveListeningAction({
         if (!isStillActive(actionEpisodeId)) {
           return;
         }
+
         reportMobileActionFailure(error, {
           operation: "podcast.transcription.start",
         });
@@ -410,10 +420,11 @@ export function usePodcastIntensiveListeningAction({
             errorCode: "transcription_failed",
           });
           delete transcriptActivityRefsRef.current[actionEpisodeId];
+          upsertEpisodeTranscriptStatus?.(actionEpisodeId, "failed");
         }
-        upsertEpisodeTranscriptStatus?.(actionEpisodeId, "failed");
-        void showNativeAlert({
+        showNativeNotice({
           ...getPodcastTranscriptionFailureFeedback(error),
+          tone: "warning",
           dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:start`,
         });
       } finally {

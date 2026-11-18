@@ -65,6 +65,40 @@ const baseProps = {
 };
 
 describe("ComicReaderView OCR behavior", () => {
+  it("offers a retry only for actionable reader notices", async () => {
+    const onRetryLoad = vi.fn();
+    const view = render(
+      <ComicReaderShell
+        {...baseProps}
+        onRetryLoad={onRetryLoad}
+        readerNotice={null}
+      />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    view.rerender(
+      <ComicReaderShell
+        {...baseProps}
+        onRetryLoad={onRetryLoad}
+        readerNotice={{
+          message: describeMessage("content:pageProgress.localSaveFailed"),
+          retryable: true,
+        }}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /save your place on this device/,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetryLoad).toHaveBeenCalledOnce();
+    view.rerender(
+      <ComicReaderShell {...baseProps} onRetryLoad={onRetryLoad} />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("uses the icon-only header action for normal back navigation", async () => {
     const user = userEvent.setup();
     const onBack = vi.fn();

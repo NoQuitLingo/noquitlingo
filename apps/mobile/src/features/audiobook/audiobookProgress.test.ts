@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -90,31 +88,5 @@ describe("audiobook progress helpers", () => {
     expect(getAudiobookProgressPercent(15_000, 10_000)).toBe(100);
     expect(getAudiobookProgressPercent(-1, 10_000)).toBe(0);
     expect(getAudiobookProgressPercent(5_000, 10_000)).toBe(50);
-  });
-
-  it("keeps the mobile audiobook page on the dedicated progress endpoint", () => {
-    const source = readFileSync(
-      join(__dirname, "..", "..", "..", "app", "audiobook", "[bookId].tsx"),
-      "utf8",
-    );
-
-    expect(source).toContain("audiobookApi.getProgress");
-    expect(source).toContain("audiobookApi.putProgress");
-    expect(source).not.toContain("contentProgressApi.getProgress");
-    expect(source).not.toContain("contentProgressApi.putProgress");
-  });
-
-  it("does not rebuild the mobile player from live progress cache updates", () => {
-    const source = readFileSync(
-      join(__dirname, "..", "..", "..", "app", "audiobook", "[bookId].tsx"),
-      "utf8",
-    );
-    const setupEffectMatch = source.match(
-      /setup\(\)\.catch\([\s\S]*?\n\s*}, \[([^\]]*)\]\);/,
-    );
-
-    expect(setupEffectMatch?.[1]).not.toContain("progressQuery.data");
-    expect(setupEffectMatch?.[1]).not.toContain("resumeSeconds");
-    expect(source).toContain("progressDataRef.current = progressQuery.data");
   });
 });

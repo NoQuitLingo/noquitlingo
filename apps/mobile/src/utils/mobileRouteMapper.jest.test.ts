@@ -7,14 +7,19 @@ describe("mapBackendRouteToMobile under Jest", () => {
     );
   });
 
-  it("maps stale source discover links to the local Sources tab", () => {
+  it("maps Library links to the canonical native Library tab", () => {
     expect(
-      mapBackendRouteToMobile("/sources?tab=discover&source_type=podcast&q=slow"),
-    ).toBe("/(tabs)/sources");
+      mapBackendRouteToMobile("/library?collection=reading&from=nav"),
+    ).toBe("/(tabs)/library");
   });
 
-  it("maps backend comic routes to native mobile comic routes", () => {
-    expect(mapBackendRouteToMobile("/comic")).toBe("/comic");
+  it("maps category hubs into the Library tab and keeps reader routes native", () => {
+    expect(mapBackendRouteToMobile("/audiobook?from=home")).toBe(
+      "/(tabs)/library?from=home&category=audiobooks",
+    );
+    expect(mapBackendRouteToMobile("/comic?from=home")).toBe(
+      "/(tabs)/library?from=home&category=comics",
+    );
     expect(mapBackendRouteToMobile("/comic/comic%20id?from=continue")).toBe(
       "/comic/comic%20id?from=continue",
     );
@@ -22,7 +27,7 @@ describe("mapBackendRouteToMobile under Jest", () => {
 
   it("maps backend PDF routes to native mobile PDF routes", () => {
     expect(mapBackendRouteToMobile("/pdf?source=library")).toBe(
-      "/(tabs)/sources?source=library",
+      "/(tabs)/library?source=library",
     );
     expect(mapBackendRouteToMobile("/pdf/pdf%20id?from=continue")).toBe(
       "/pdf/pdf%20id?from=continue",
@@ -36,9 +41,9 @@ describe("mapBackendRouteToMobile under Jest", () => {
     expect(mapBackendRouteToMobile("/player/podcast/episode id")).toBe(
       "/player/podcast/episode%20id",
     );
-    expect(mapBackendRouteToMobile("/player/audiobook/book id?mode=casual")).toBe(
-      "/player/audiobook/book%20id",
-    );
+    expect(
+      mapBackendRouteToMobile("/player/audiobook/book id?mode=casual"),
+    ).toBe("/player/audiobook/book%20id");
   });
 
   it("marks podcast continue routes so the player waits for fresh progress", () => {

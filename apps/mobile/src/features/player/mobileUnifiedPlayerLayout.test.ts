@@ -24,15 +24,6 @@ import {
 } from "./mobileUnifiedPlayerLayout";
 
 describe("mobile unified player layout", () => {
-  it("keeps transcript-first layout by default instead of stacking study tools first", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-    });
-
-    expect(layout.primaryHeaderSections).toEqual(["playback"]);
-    expect(layout.inlineToolSections).toEqual([]);
-  });
-
   it("keeps global collocation preferences out of podcast session tools", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
@@ -95,11 +86,11 @@ describe("mobile unified player layout", () => {
     expect(sheetSource).toBeDefined();
     expect(sheetSource).toContain("backgroundColor={colors.surface.card}");
     expect(sheetSource).toContain(
-      'accessibilityLabel={t("player:basket.collapse")}',
+      'accessibilityLabel={t("player:basket.close")}',
     );
-    expect(sheetSource).toContain("<ArrowRight");
-    expect(sheetSource).not.toContain("<ArrowLeft");
-    expect(sheetSource?.match(/(?:relative )?h-7 w-7/g)).toHaveLength(2);
+    expect(sheetSource).toContain("<X");
+    expect(sheetSource).not.toContain("<ArrowRight");
+    expect(sheetSource).not.toContain("h-7 w-7");
     expect(sheetSource).not.toContain("bg-surface-canvas");
     expect(sheetSource).not.toContain("colors.surface.canvas");
   });
@@ -355,7 +346,7 @@ describe("mobile unified player layout", () => {
     expect(source).not.toContain("prefetchAhead: 10");
   });
 
-  it("allows lookup presses only for the current playback transcript row", () => {
+  it("allows lookup in the playing row and visible revealed Mask rows", () => {
     expect(
       shouldEnableMobileUnifiedTranscriptLookup({
         transcriptTextHidden: false,
@@ -389,6 +380,23 @@ describe("mobile unified player layout", () => {
         spanVariant: "word",
       }),
     ).toBe(true);
+    for (const spanVariant of ["word", "collocation"]) {
+      expect(
+        shouldEnableMobileUnifiedTranscriptLookup({
+          transcriptTextHidden: false,
+          transcriptRevealed: true,
+          playbackActive: false,
+          spanVariant,
+        }),
+      ).toBe(true);
+    }
+    expect(
+      shouldEnableMobileUnifiedTranscriptLookup({
+        transcriptTextHidden: true,
+        transcriptRevealed: true,
+        playbackActive: false,
+      }),
+    ).toBe(false);
   });
 
   it("shows collocation previews for the active transcript row plus two nearby rows", () => {

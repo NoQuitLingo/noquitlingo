@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Conexión de audio no compatible",
+    "status": "La conexión de audio no es segura",
+    "message": "Este episodio usa una conexión de audio sin cifrar que la app no admite. Elige otro episodio."
+  },
   "title": "Podcast",
   "subtitle": "Aprendizaje con audio",
   "tabs": {
@@ -138,6 +143,7 @@
     "emptyMessage": "Esta fuente solo tiene listo para reproducir el episodio actual."
   },
   "downloads": {
+    "failedNotSaved": "Los episodios cuya descarga falló no están guardados en este dispositivo.",
     "activityTitle": "Descargas de podcasts",
     "unavailableTitle": "Descargas no disponibles",
     "unavailableMessage": "No pudimos cargar tus descargas. Revisa tu conexión e inténtalo de nuevo.",
@@ -370,6 +376,8 @@
     "failedMessage": "No pudimos exportar tus suscripciones. Inténtalo de nuevo cuando estés listo."
   },
   "player": {
+    "episodeUnavailableTitle": "Episodio no disponible",
+    "episodeUnavailableMessage": "No pudimos cargar este episodio. Tu posición guardada no cambió. Revisa tu conexión e inténtalo de nuevo.",
     "episode": "Episodio de podcast",
     "episodeTitleA11y": "Título del episodio de podcast",
     "activityTitle": "Reproductor de podcasts",
@@ -399,6 +407,7 @@
     "list": "Lista",
     "openList": "Abrir lista actual de podcasts",
     "openPlayer": "Abrir reproductor de podcasts",
+    "expandMiniPlayer": "Expandir el minirreproductor: {{title}}",
     "closeMiniPlayer": "Cerrar minirreproductor de podcasts",
     "seek": "Desplazarse por el podcast",
     "nextUnavailableTitle": "Siguiente episodio no disponible",
@@ -497,17 +506,12 @@
   "intensive": {
     "backToEpisode": "Volver al episodio",
     "sessionTools": "Herramientas de la sesión",
-    "settingsSavedHint": "El comportamiento de Marcar se guarda en Configuración.",
-    "saved": "Guardado",
     "replayAfterMark": "Repetir después de Marcar",
-    "replayDescription": "Retrocede la ventana actual y reproduce el total seleccionado.",
     "replayCount": "Cantidad de repeticiones",
     "totalPlays": "Reproducciones totales",
     "revealFinal": "Mostrar en la repetición final",
     "revealFinalA11y": "Mostrar contexto en la repetición final",
-    "revealDescription": "Muestra solo los subtítulos que coinciden con la ventana de repetición. Los intervalos mostrados permanecen abiertos hasta que Mostrar → Ocultar los restablece.",
     "subtitleTiming": "Sincronización de subtítulos",
-    "subtitleTimingStep": "Ajustar en 0.25 s.",
     "decreaseSubtitleOffset": "Reducir desfase de subtítulos",
     "resetSubtitleOffset": "Restablecer desfase de subtítulos",
     "increaseSubtitleOffset": "Aumentar desfase de subtítulos",
@@ -520,6 +524,10 @@
     "visibility": {
       "show": "Mostrar",
       "mask": "Ocultar"
+    },
+    "visibilityAction": {
+      "show": "Mostrar transcripción",
+      "mask": "Ocultar transcripción"
     },
     "replayStatus": "Repetición {{round}} de {{total}}",
     "replayContextStatus": "{{replay}} · contexto visible",
@@ -738,7 +746,7 @@
     "replay": "Repetir",
     "slowerReplay": "Repetir más lento",
     "completeTitle": "Repaso completado",
-    "completeMessage": "Tus respuestas se programaron para el próximo repaso.",
+    "completeMessage": "Tus respuestas del repaso se guardaron.",
     "savingAnswer": "Guardando respuesta…",
     "queues": {
       "new": "Clips nuevos",

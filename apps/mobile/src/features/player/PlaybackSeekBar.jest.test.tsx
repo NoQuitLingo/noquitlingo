@@ -1,7 +1,14 @@
 import React from "react";
+import { AppState, type AppStateStatus } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 import { act, render, screen } from "@testing-library/react-native";
 
 import { PlaybackSeekBar } from "./PlaybackSeekBar";
+
+const mockHaptic = jest.fn();
+jest.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
+}));
 
 jest.mock("react-native-gesture-handler", () =>
   require("../../test/reactNativeGestureHandlerMock"),
@@ -13,7 +20,26 @@ jest.mock("react-native-reanimated", () => {
 
   return {
     __esModule: true,
-    default: { View },
+    default: {
+      View: (props: React.ComponentProps<typeof View>) => {
+        // Reanimated's PropsFilter captures these values on native-view mount.
+        // If background suspension misses the settled-props handoff, registry
+        // eviction exposes this initial React style on the next native commit.
+        const initialStyle = ReactRuntime.useRef<unknown>(undefined);
+        if (initialStyle.current === undefined) {
+          const styles = props.style as Array<{
+            __animatedStyleFactory?: () => unknown;
+          }>;
+          initialStyle.current = styles
+            .find((style) => style?.__animatedStyleFactory)
+            ?.__animatedStyleFactory?.();
+        }
+        return ReactRuntime.createElement(View, {
+          ...props,
+          ...{ __restoredNativeStyle: initialStyle.current },
+        });
+      },
+    },
     cancelAnimation: () => undefined,
     useAnimatedReaction: (
       prepare: () => unknown,
@@ -76,6 +102,107 @@ function readFillTranslateX() {
 }
 
 describe("PlaybackSeekBar under Jest", () => {
+  let appStateListeners: Set<(state: AppStateStatus) => void>;
+
+  const changeAppState = (state: AppStateStatus) => {
+    act(() => {
+      appStateListeners.forEach((listener) => listener(state));
+    });
+  };
+
+  beforeEach(() => {
+    mockHaptic.mockClear();
+    appStateListeners = new Set();
+    jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((_event, listener) => {
+        appStateListeners.add(listener);
+        return { remove: () => appStateListeners.delete(listener) };
+      });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each(["background", "inactive"] as const)(
+    "restores paused progress after %s eviction of native animated styles",
+    (hiddenState) => {
+      const onSeek = jest.fn();
+      const view = render(
+        <PlaybackSeekBar
+          accessibilityLabel="Seek test audio"
+          durationMillis={120_000}
+          onSeek={onSeek}
+          positionMillis={90_000}
+          testIDPrefix="test-seek-bar"
+        />,
+      );
+      act(() => {
+        screen
+          .getByTestId("test-seek-bar-touch-target")
+          .props.onLayout(layoutEvent(200));
+      });
+
+      expect(readAnimatedStyle("test-seek-bar-thumb").transform[0]).toEqual({
+        translateX: 144,
+      });
+      changeAppState(hiddenState);
+      changeAppState("active");
+
+      // No play/seek and no new position prop: a native React commit must already
+      // have the paused position even if the old animation entry was evicted.
+      expect(
+        screen.getByTestId("test-seek-bar-thumb").props.__restoredNativeStyle,
+      ).toMatchObject({ transform: [{ translateX: 144 }, { scale: 1 }] });
+      expect(
+        screen.getByTestId("test-seek-bar-fill").props.__restoredNativeStyle,
+      ).toMatchObject({ opacity: 1, transform: [{ translateX: -50 }] });
+      expect(onSeek).not.toHaveBeenCalled();
+
+      const restoredThumb = screen.getByTestId("test-seek-bar-thumb");
+      changeAppState("active");
+      expect(screen.getByTestId("test-seek-bar-thumb")).toBe(restoredThumb);
+      view.unmount();
+      expect(appStateListeners.size).toBe(0);
+    },
+  );
+
+  it.each([0, 90_000])(
+    "restores the latest live position %s instead of a stale position prop",
+    (liveMillis) => {
+      const livePositionMillis = { value: 30_000 } as SharedValue<number>;
+      const seekBar = (
+        <PlaybackSeekBar
+          accessibilityLabel="Seek test audio"
+          durationMillis={120_000}
+          livePositionMillis={livePositionMillis}
+          onSeek={jest.fn()}
+          positionMillis={30_000}
+          testIDPrefix="test-seek-bar"
+        />
+      );
+      const view = render(seekBar);
+      act(() => {
+        screen
+          .getByTestId("test-seek-bar-touch-target")
+          .props.onLayout(layoutEvent(200));
+      });
+      changeAppState("background");
+      livePositionMillis.value = liveMillis;
+      // Run the mocked UI reaction while hidden; native reactions run directly
+      // from shared-value changes without an RN component render.
+      view.rerender(React.cloneElement(seekBar));
+      changeAppState("active");
+
+      expect(
+        screen.getByTestId("test-seek-bar-thumb").props.__restoredNativeStyle,
+      ).toMatchObject({
+        transform: [{ translateX: liveMillis === 0 ? 0 : 144 }, { scale: 1 }],
+      });
+    },
+  );
+
   it("avoids a full fill and keeps the leading thumb visible before layout", () => {
     render(
       <PlaybackSeekBar
@@ -175,7 +302,15 @@ describe("PlaybackSeekBar under Jest", () => {
     });
 
     expect(onSeek).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).not.toHaveBeenCalled();
     expect(readFillTranslateX()).toBeCloseTo(-50);
+
+    changeAppState("background");
+    changeAppState("active");
+    expect(
+      screen.getByTestId("test-seek-bar-thumb").props.__restoredNativeStyle,
+    ).toMatchObject({ transform: [{ translateX: 144 }, { scale: 1 }] });
+    expect(onSeek).toHaveBeenCalledTimes(1);
 
     view.rerender(
       <PlaybackSeekBar
@@ -193,6 +328,8 @@ describe("PlaybackSeekBar under Jest", () => {
       resolveSeek?.();
       await Promise.resolve();
     });
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("selection");
 
     view.rerender(
       <PlaybackSeekBar

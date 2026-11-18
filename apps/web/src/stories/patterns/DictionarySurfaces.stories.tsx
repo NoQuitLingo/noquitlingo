@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import DictionaryResults from "../../components/aui/DictionaryResults";
-import WordInspector from "../../components/reading/WordInspector";
+import WordInspector, {
+  DictionaryReadFailure,
+} from "../../components/reading/WordInspector";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
 const meta = {
@@ -128,7 +130,6 @@ export const WordInspectorShellStates: Story = {
               inspectorData={null}
               isInspecting
               onClose={noop}
-              onPlayAudio={noop}
               onMarkAsKnown={noop}
               currentSentenceContext="The context makes the meaning clearer."
               contextExplanation=""
@@ -141,7 +142,6 @@ export const WordInspectorShellStates: Story = {
               inspectorData={null}
               isInspecting={false}
               onClose={noop}
-              onPlayAudio={noop}
               onMarkAsKnown={noop}
               currentSentenceContext="The researchers came up with a practical way to reduce noise."
               contextExplanation="**come up with** means to produce an idea, answer, or plan after thinking. In this sentence, it describes researchers proposing a useful method."
@@ -150,6 +150,23 @@ export const WordInspectorShellStates: Story = {
             />
           </div>
         </div>
+      </StorySection>
+    </div>
+  ),
+};
+
+export const LookupUnavailable: Story = {
+  render: () => (
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <StorySection
+        title="Dictionary lookup unavailable"
+        description="Recovery is shown only when no usable lookup is available. Background validation stays silent."
+      >
+        <StoryGrid>
+          <div className="rounded-3xl border border-border-default bg-surface-card py-4">
+            <DictionaryReadFailure onRetry={noop} />
+          </div>
+        </StoryGrid>
       </StorySection>
     </div>
   ),

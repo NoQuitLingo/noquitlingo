@@ -1,8 +1,14 @@
 {
   "library": {
-    "title": "Lokale Bibliothek",
-    "subtitle": "Lokale Inhalte durchsuchen.",
-    "activityTitle": "Quellenbibliothek",
+    "bookOverlay": {
+      "openPdf": "PDF öffnen",
+      "opening": "{{mode}} wird geöffnet…",
+      "unavailable": "Dieses Buch befindet sich nicht mehr in diesem Regal.",
+      "options": "Weitere Optionen für {{title}}"
+    },
+    "title": "Bücher",
+    "subtitle": "Lies und organisiere deine Bücher.",
+    "activityTitle": "Bücherbibliothek",
     "generatedCover": {
       "accessibility": "Erstelltes Cover für {{title}}, {{kind}}",
       "kinds": {
@@ -74,7 +80,6 @@
         "description": "Öffnen Sie dieses Element im ausgewählten Lernmodus."
       },
       "sectionTitle": "Lernmodi",
-      "selectToStart": "Zum Starten auswählen",
       "none": "Kein Modus verfügbar."
     },
     "index": {
@@ -104,7 +109,6 @@
       "notReadyDetail": "Dieses Buch ist noch nicht für Lesemodi bereit.",
       "statusA11y": "Indexstatus: {{status}}"
     },
-    "fallbackSummary": "Lokales Bibliothekselement ist zum Lernen bereit.",
     "noTimestamp": "Kein lokaler Zeitstempel",
     "actions": {
       "back": "Zurück zur Bibliothek",
@@ -131,8 +135,8 @@
     },
     "empty": {
       "shelf": "Noch keine Elemente in diesem Quellenregal.",
-      "sourcesTitle": "Keine lokalen Bibliotheksquellen",
-      "sourcesMessage": "Importieren Sie lokalen Text oder fügen Sie Inhalte in den eingerichteten lokalen Bibliotheksordnern hinzu und aktualisieren Sie anschließend das Regal."
+      "sourcesTitle": "Noch keine Bücher",
+      "sourcesMessage": "Fügen Sie eine EPUB- oder PDF-Datei hinzu und aktualisieren Sie dann das Regal."
     },
     "a11y": {
       "sourceShelves": "Quellenregale",
@@ -143,8 +147,8 @@
       "shelfItems": "Elemente im Regal {{title}}"
     },
     "errors": {
-      "sourcesTitle": "Quellen nicht verfügbar",
-      "sourcesMessage": "Ihre Quellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "sourcesTitle": "Bücher nicht verfügbar",
+      "sourcesMessage": "Ihre Bücher konnten nicht geladen werden. Versuchen Sie es erneut.",
       "itemsTitle": "Regalelemente nicht verfügbar",
       "itemsMessage": "Weitere Regalelemente konnten nicht geladen werden. Versuchen Sie es erneut.",
       "searchTitle": "Suche nicht verfügbar",
@@ -155,8 +159,84 @@
       "modeMessage": "Dieser Lernmodus konnte nicht geöffnet werden. Wählen Sie einen anderen Modus oder versuchen Sie es erneut."
     }
   },
+  "uploads": {
+    "destination": {
+      "title": "Bibliothek auswählen",
+      "message": "Wähle für jede Datei eine Bibliothek. Erst nach deiner Bestätigung wird etwas hochgeladen.",
+      "dropMessage": "Füge deiner Bibliothek Bücher, Comics oder Hörbücher hinzu.",
+      "unsupported": "Wähle eine unterstützte Buch-, Comic- oder Hörbuchdatei.",
+      "formats": "Comics: CBZ, CBR, ZIP, RAR oder EPUB mit Bildseiten.",
+      "storage": "Diese Datei konnte nicht gespeichert werden. Deine Bibliothek ist unverändert. Wähle sie erneut aus oder versuche es später noch einmal."
+    },
+    "actions": {
+      "chooseFiles": "Dateien hinzufügen",
+      "chooseAnother": "Andere auswählen",
+      "retry": "Erneut versuchen",
+      "retryAll": "Alle erneut versuchen",
+      "expand": "Upload-Details anzeigen",
+      "collapse": "Upload-Details ausblenden",
+      "dismiss": "Upload-Status schließen",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "reselect": "Dateien erneut auswählen"
+    },
+    "drop": {
+      "title": "Zum Hochladen loslassen",
+      "message": "Deine Dateien werden automatisch hinzugefügt.",
+      "epubA11y": "EPUB-Buch",
+      "pdfA11y": "PDF-Dokument",
+      "ebookA11y": "MOBI-, AZW- oder AZW3-E-Book",
+      "supportedA11y": "Unterstützte Dateien: EPUB, PDF, MOBI, AZW und AZW3"
+    },
+    "progress": {
+      "regionLabel": "Status des Datei-Uploads",
+      "activeTitle": "Wird zur Bibliothek hinzugefügt",
+      "attentionTitle": "Einige Dateien benötigen Aufmerksamkeit",
+      "completeTitle": "Dateien hinzugefügt",
+      "summary": "{{finished}} von {{total}} abgeschlossen"
+    },
+    "status": {
+      "waiting": "Wartet",
+      "uploading": "Wird hochgeladen",
+      "queued": "Wartet auf Verarbeitung",
+      "validating": "Datei wird geprüft",
+      "indexing": "Wird zum Lesen vorbereitet",
+      "ready": "Bereit",
+      "failed": "Nicht hinzugefügt",
+      "removed": "Entfernt",
+      "paused": "Pausiert",
+      "checking": "Hörbuch wird geprüft",
+      "reselect": "Dateien zum Fortsetzen auswählen",
+      "canceled": "Abgebrochen",
+      "expired": "Abgelaufen"
+    },
+    "selection": {
+      "unsupported": "Nur unterstützte E-Book- oder Hörbuchdateien können hinzugefügt werden.",
+      "audiobookFormats": "Hörbücher: MP3, M4A, M4B, WAV oder ZIP.",
+      "audiobookGrouping": "Wähle einen Ordner aus, um ihn als ein Hörbuch hinzuzufügen."
+    },
+    "errors": {
+      "title": "Datei nicht hinzugefügt",
+      "defaultMessage": "Diese Datei konnte nicht hinzugefügt werden. Deine Bibliothek wurde nicht geändert. Versuche es erneut.",
+      "invalidFile": "Diese Datei konnte nicht gelesen werden. Wähle eine andere unterstützte, DRM-freie Datei.",
+      "protectedFile": "Diese Datei ist geschützt. Wähle eine DRM-freie Datei.",
+      "unavailable": "Uploads sind auf diesem Server nicht verfügbar. Versuche es später erneut oder frage die Administration.",
+      "removed": "Die Serveradministration hat diese Datei entfernt. Wähle eine andere Datei.",
+      "invalidAudiobook": "Dieses Hörbuch konnte nicht gelesen werden. Wähle eine unterstützte Datei oder einen Ordner.",
+      "storage": "Für dieses Hörbuch ist nicht genügend Speicherplatz verfügbar.",
+      "expired": "Dieser Upload ist abgelaufen. Wähle die Dateien erneut aus."
+    },
+    "mobile": {
+      "tabUploading": "Bibliothek, Upload läuft",
+      "tabAttention": "Bibliothek, Uploads prüfen"
+    }
+  },
   "organizer": {
     "examples": {
+      "comicLabel": "Reihe und Genre",
+      "comicInstruction": "Comics nach Reihe und Genre gruppieren und Ausgaben derselben Reihe zusammenhalten.",
+      "audioLabel": "Autor und Thema",
+      "audioInstruction": "Hörbücher nach Autor und Thema gruppieren und verwandte Titel zusammenhalten.",
       "topicLabel": "Thema und Reihe",
       "topicInstruction": "Nach Thema gruppieren und Bücher derselben Reihe zusammenhalten.",
       "levelLabel": "Englischniveau",
@@ -165,16 +245,16 @@
       "typeInstruction": "Belletristik, Sachbücher, Sprachlern- und Nachschlagewerke voneinander trennen."
     },
     "counts": {
-      "book_one": "{{formattedCount}} Buch",
-      "book_other": "{{formattedCount}} Bücher",
+      "book_one": "{{formattedCount}} Eintrag",
+      "book_other": "{{formattedCount}} Einträge",
       "collection_one": "{{formattedCount}} Sammlung",
       "collection_other": "{{formattedCount}} Sammlungen",
-      "categorizedBook_one": "{{formattedCount}} kategorisiertes Buch",
-      "categorizedBook_other": "{{formattedCount}} kategorisierte Bücher",
-      "unclassifiedBook_one": "{{formattedCount}} nicht zugeordnetes Buch",
-      "unclassifiedBook_other": "{{formattedCount}} nicht zugeordnete Bücher",
-      "newBook_one": "{{formattedCount}} neues Buch",
-      "newBook_other": "{{formattedCount}} neue Bücher",
+      "categorizedBook_one": "{{formattedCount}} kategorisierter Eintrag",
+      "categorizedBook_other": "{{formattedCount}} kategorisierte Einträge",
+      "unclassifiedBook_one": "{{formattedCount}} nicht zugeordneter Eintrag",
+      "unclassifiedBook_other": "{{formattedCount}} nicht zugeordnete Einträge",
+      "newBook_one": "{{formattedCount}} neuer Eintrag",
+      "newBook_other": "{{formattedCount}} neue Einträge",
       "existingCollection_one": "{{formattedCount}} vorhandene Sammlung",
       "existingCollection_other": "{{formattedCount}} vorhandene Sammlungen",
       "newCollection_one": "{{formattedCount}} neue Sammlung",
@@ -184,14 +264,14 @@
       "unclassified": "{{formattedCount}} nicht zugeordnet"
     },
     "bookList": {
-      "empty": "Keine aktuellen Bücher. Diese Sammlung kann weiterhin für zukünftige Bücher verwendet werden.",
+      "empty": "Noch keine Einträge. Diese Sammlung kann für zukünftige Ergänzungen verwendet werden.",
       "keptUnclassified": "Nach KI-Prüfungen nicht zugeordnet belassen"
     },
     "quality": {
       "verifiedTitle": "Prüfung im zweiten Durchgang abgeschlossen",
       "reviewTitle": "Prüfen Sie diese Vorschläge sorgfältig",
-      "checked_one": "{{formattedCount}} Buch wurde geprüft, bevor diese Vorschau zurückgegeben wurde.",
-      "checked_other": "{{formattedCount}} Bücher wurden geprüft, bevor diese Vorschau zurückgegeben wurde.",
+      "checked_one": "{{formattedCount}} Eintrag wurde vor dieser Vorschau geprüft.",
+      "checked_other": "{{formattedCount}} Einträge wurden vor dieser Vorschau geprüft.",
       "unverified": "Einige Zuordnungen konnten nicht unabhängig überprüft werden."
     },
     "initial": {
@@ -200,17 +280,17 @@
       "title": "Vorgeschlagene Sammlungen"
     },
     "pending": {
-      "description": "Vorhandene Buchzuordnungen werden nicht geändert.",
+      "description": "Vorhandene Sammlungszuordnungen werden nicht geändert.",
       "title": "Entscheidungen prüfen"
     },
     "rows": {
       "fallback": "Ersatz",
       "unclassified": "Nicht zugeordnet",
-      "unclassifiedSummary": "Bücher, die keiner bestätigten Sammlung zuverlässig entsprechen.",
+      "unclassifiedSummary": "Einträge, die keiner bestätigten Sammlung zuverlässig entsprechen.",
       "joinExisting": "Vorhandener Sammlung hinzufügen",
       "createNew": "Neue Sammlung erstellen",
       "keepUnclassified": "Nicht zugeordnet lassen",
-      "keepUnclassifiedSummary": "Diese Bücher bleiben unter Alle Bücher und Nicht zugeordnet verfügbar."
+      "keepUnclassifiedSummary": "Diese Einträge bleiben unter Alle Sammlungen und Nicht zugeordnet verfügbar."
     },
     "errorTitle": "Regal nicht organisiert",
     "mobileErrorTitle": "KI-Organisation nicht abgeschlossen",
@@ -235,11 +315,11 @@
       "placeholder": "Beispiel: Nach Thema gruppieren, Reihen zusammenhalten und Nachschlagewerke trennen.",
       "hint": "Ein Satz genügt.",
       "examples": "Beispiele",
-      "privacy": "Die KI erhält Buchmetadaten wie Titel, Autor, Zusammenfassung, Sprache, Format und Ordnerbezeichnung. Buchinhalte und absolute Pfade werden nicht gesendet."
+      "privacy": "Die KI erhält Katalogmetadaten wie Titel, Urheber, Reihen und Zusammenfassungen. Inhalte, Bilder, Audio, Transkripte und absolute Pfade werden nicht gesendet."
     },
     "a11y": {
-      "expand": "Erweitert die Buchliste.",
-      "collapse": "Reduziert die Buchliste.",
+      "expand": "Erweitert die Eintragsliste.",
+      "collapse": "Reduziert die Eintragsliste.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Öffnet eine überprüfbare Vorschau der KI-Sammlungen.",
       "closeDialog": "Dialog schließen",
@@ -251,10 +331,10 @@
       "reviewNew": "{{formattedCount}} neue prüfen",
       "reorganize": "Mit KI neu organisieren",
       "organize": "Mit KI organisieren",
-      "pendingTitle": "Neue Bücher prüfen",
-      "reorganizeTitle": "Bücher mit KI neu organisieren",
-      "organizeTitle": "Bücher mit KI organisieren",
-      "limit": "Die KI-Organisation unterstützt bis zu {{formattedCount}} Bücher pro Vorschau."
+      "pendingTitle": "{{shelf}}: neue Einträge prüfen",
+      "reorganizeTitle": "{{shelf}}: mit KI neu organisieren",
+      "organizeTitle": "{{shelf}}: mit KI organisieren",
+      "limit": "Die KI-Organisation unterstützt bis zu {{formattedCount}} Einträge pro Vorschau."
     },
     "errors": {
       "conflict": "Ihr Regal wurde geändert, während diese Vorschau geöffnet war. Erstellen Sie eine neue Vorschau und versuchen Sie es erneut.",
@@ -264,8 +344,8 @@
       "tooLarge": "Dieses Regal ist zu groß, um es auf einmal zu organisieren. Organisieren Sie stattdessen eine kleinere Sammlung.",
       "mobileTooLarge": "Dieses Regal ist zu groß für eine einzelne Vorschau der KI-Organisation. Organisieren Sie ein kleineres Regal und versuchen Sie es erneut.",
       "default": "Dieses Regal konnte nicht organisiert werden. Versuchen Sie es erneut.",
-      "mobileTitle": "Bücher nicht organisiert",
-      "mobileMessage": "Diese Bücher konnten nicht organisiert werden. Es wurden keine Änderungen an Sammlungen angewendet. Versuchen Sie es erneut."
+      "mobileTitle": "Einträge nicht organisiert",
+      "mobileMessage": "Diese Einträge konnten nicht organisiert werden. Es wurden keine Änderungen an Sammlungen angewendet. Versuchen Sie es erneut."
     },
     "appliedInitial_one": "{{collections}} angewendet. {{unclassified}} verbleibt unter Nicht zugeordnet.",
     "appliedInitial_other": "{{collections}} angewendet. {{unclassified}} verbleiben unter Nicht zugeordnet.",

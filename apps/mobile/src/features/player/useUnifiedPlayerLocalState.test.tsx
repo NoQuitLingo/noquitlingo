@@ -17,6 +17,12 @@ const studyBasketApi = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 
+const audiobookStudyBasketService = vi.hoisted(() => ({
+  load: vi.fn(),
+  stage: vi.fn(),
+  sync: vi.fn(),
+}));
+
 vi.mock("../../lib/mmkvStorage", () => ({
   mobileStorageAsync,
 }));
@@ -29,6 +35,10 @@ vi.mock("../../lib/persistenceScope", () => persistenceScope);
 
 vi.mock("@lumoralingo/api", () => ({
   studyBasketApi,
+}));
+
+vi.mock("../../services/AudiobookStudyBasketService", () => ({
+  audiobookStudyBasketService,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,7 +116,8 @@ describe("useUnifiedPlayerLocalState", () => {
     vi.useRealTimers();
     vi.clearAllMocks();
     persistenceScope.resolveScopedPersistenceKey.mockImplementation(
-      async (baseKey: string, scopeKey: string) => `scoped:${baseKey}:${scopeKey}`,
+      async (baseKey: string, scopeKey: string) =>
+        `scoped:${baseKey}:${scopeKey}`,
     );
     persistenceScope.migrateLegacyStorageKey.mockResolvedValue(undefined);
     mobileStorageAsync.getItem.mockImplementation(async (key: string) => {
@@ -140,6 +151,27 @@ describe("useUnifiedPlayerLocalState", () => {
       return null;
     });
     studyBasketApi.get.mockRejectedValue(new Error("offline"));
+    audiobookStudyBasketService.load.mockResolvedValue(null);
+    audiobookStudyBasketService.stage.mockImplementation(async (input) => ({
+      schema: 1,
+      ownerScope: "account-a",
+      scopeId: "audiobook-chapter-v1|remote|8:rss-book|6:atrk-1",
+      identity: input.identity,
+      serverVersion: 0,
+      localSequence: 1,
+      localUpdatedAt: 1,
+      pending: {
+        mutationId: "mutation-1",
+        sequence: 1,
+        basisVersion: 0,
+      },
+      removedItems: [],
+      revivedItems: [],
+      collections: input.collections,
+    }));
+    audiobookStudyBasketService.sync.mockImplementation(
+      async (document) => document,
+    );
     studyBasketApi.save.mockResolvedValue({
       source_type: "podcast",
       content_id: "42",
@@ -200,6 +232,92 @@ describe("useUnifiedPlayerLocalState", () => {
       "scoped:mobile:unified-player:basket:podcast:42",
       "[]",
     );
+  });
+
+  it("hydrates and persists audiobook learning by stable chapter identity", async () => {
+    const identity = {
+      bookId: "rss-book",
+      origin: "remote" as const,
+      chapterId: "atrk-1",
+      mediaRevision: "media-1",
+      transcriptRevision: "transcript-1",
+    };
+    audiobookStudyBasketService.load.mockResolvedValueOnce({
+      schema: 1,
+      ownerScope: "account-a",
+      scopeId: "audiobook-chapter-v1|remote|8:rss-book|6:atrk-1",
+      identity,
+      serverVersion: 2,
+      localSequence: 0,
+      localUpdatedAt: 1,
+      pending: null,
+      removedItems: [],
+      revivedItems: [],
+      collections: {
+        lookupItems: [],
+        bookmarkedSentences: [
+          {
+            key: "bookmark:a",
+            sentence: "Stable chapter sentence",
+            sentenceIndex: 1,
+            sourceId: "stable:1",
+            chapterId: "atrk-1",
+            mediaRevision: "media-1",
+            transcriptRevision: "transcript-1",
+            startTime: 1,
+            endTime: 2,
+          },
+        ],
+        unclearMarks: [],
+      },
+    });
+
+    const { result } = renderLocalState({
+      sourceType: "audiobook",
+      contentId: "rss-book",
+      audiobookIdentity: identity,
+      segments: [
+        {
+          id: "segment-1",
+          text: "Stable chapter sentence",
+          startTime: 1,
+          endTime: 2,
+          segmentIndex: 1,
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(result.current.bookmarkedSentences).toEqual([
+        {
+          id: "segment-1",
+          text: "Stable chapter sentence",
+          startTime: 1,
+          endTime: 2,
+          segmentIndex: 1,
+        },
+      ]);
+    });
+    expect(studyBasketApi.get).not.toHaveBeenCalled();
+    expect(persistenceScope.resolveScopedPersistenceKey).toHaveBeenCalledWith(
+      "mobile:unified-player:bookmarks",
+      "audiobook:audiobook-chapter-v1|remote|8:rss-book|6:atrk-1",
+    );
+
+    await act(async () => {
+      result.current.setBookmarkedSentences([]);
+      await flushPromises();
+    });
+    await waitFor(() => {
+      expect(audiobookStudyBasketService.stage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          identity,
+          collections: expect.objectContaining({
+            bookmarkedSentences: [],
+          }),
+        }),
+      );
+    });
   });
 
   it("clears previous collections while a new scope is loading", async () => {
@@ -547,12 +665,12 @@ describe("useUnifiedPlayerLocalState", () => {
 
     vi.useFakeTimers();
     await resolveInAct(serverHydration, {
-        source_type: "podcast",
-        content_id: "42",
-        lookup_items: [],
-        bookmarked_sentences: [],
-        unclear_marks: [],
-        updated_at: null,
+      source_type: "podcast",
+      content_id: "42",
+      lookup_items: [],
+      bookmarked_sentences: [],
+      unclear_marks: [],
+      updated_at: null,
     });
 
     expect(result.current.unclearMarks).toEqual([
@@ -611,26 +729,26 @@ describe("useUnifiedPlayerLocalState", () => {
       result.current.setUnclearMarks([]);
     });
     await resolveInAct(serverHydration, {
-        source_type: "podcast",
-        content_id: "42",
-        lookup_items: [],
-        bookmarked_sentences: [],
-        unclear_marks: [
-          {
-            key: "unclear:podcast:42:3:server-mark",
-            sentence: "Server unclear.",
-            sentence_index: 3,
-            source_id: "podcast:42:3",
-            marked_at_time: 18,
-            start_time: 18,
-            end_time: 22,
-            mark_count: 1,
-            jump_count: 0,
-            last_marked_at: "2026-06-15T00:00:00.000Z",
-            auto_replay_count_used: 0,
-          },
-        ],
-        updated_at: "2026-06-15T00:00:00.000Z",
+      source_type: "podcast",
+      content_id: "42",
+      lookup_items: [],
+      bookmarked_sentences: [],
+      unclear_marks: [
+        {
+          key: "unclear:podcast:42:3:server-mark",
+          sentence: "Server unclear.",
+          sentence_index: 3,
+          source_id: "podcast:42:3",
+          marked_at_time: 18,
+          start_time: 18,
+          end_time: 22,
+          mark_count: 1,
+          jump_count: 0,
+          last_marked_at: "2026-06-15T00:00:00.000Z",
+          auto_replay_count_used: 0,
+        },
+      ],
+      updated_at: "2026-06-15T00:00:00.000Z",
     });
 
     expect(result.current.unclearMarks).toEqual([]);

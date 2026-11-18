@@ -1,11 +1,50 @@
 import pytest
+from fastapi import HTTPException
+from sqlalchemy import inspect, select
+
+from app.models.orm import SourceItem, SourceItemUnit
 
 from app.api.routers.content_interfaces import content_bundle, source_shelf
 from app.models.content.content_schemas import ContentAnchor
 from app.models.content.source_subscription_schemas import LearningMode, OpenItemRequest
 from app.services.content.core import content_progress_service
 from app.services.content.index import content_index_query_service
-from app.services.content.plain_text_local_service import import_plain_text_content
+from app.services.content.plain_text_local_service import (
+    get_plain_text_bundle,
+    import_plain_text_content,
+)
+
+
+@pytest.mark.asyncio
+async def test_plain_text_bundle_loads_content_from_metadata_only_identity_map(
+    db_session,
+):
+    imported = await import_plain_text_content(
+        db_session,
+        user_id="owner",
+        title="Notes",
+        text="First sentence. Second sentence.",
+    )
+    db_session.expunge_all()
+    item = await db_session.scalar(select(SourceItem))
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert "detail_json" in inspect(item).unloaded
+    assert "detail_json" in inspect(unit).unloaded
+
+    bundle = await get_plain_text_bundle(
+        db_session, user_id="owner", source_id=imported["unit"]["source_id"]
+    )
+    assert bundle["full_text"] == "First sentence. Second sentence."
+    assert [sentence["text"] for sentence in bundle["sentences"]] == [
+        "First sentence.",
+        "Second sentence.",
+    ]
+    assert bundle["blocks"][0]["text"] == "First sentence. Second sentence."
+    with pytest.raises(HTTPException) as denied:
+        await get_plain_text_bundle(
+            db_session, user_id="other", source_id=imported["unit"]["source_id"]
+        )
+    assert denied.value.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -118,7 +157,9 @@ async def test_imported_plain_text_is_not_listed_as_epub_for_other_users(db_sess
 
 
 @pytest.mark.asyncio
-async def test_same_plain_text_import_by_different_users_keeps_separate_items(db_session):
+async def test_same_plain_text_import_by_different_users_keeps_separate_items(
+    db_session,
+):
     first = await import_plain_text_content(
         db_session,
         user_id="first-user",

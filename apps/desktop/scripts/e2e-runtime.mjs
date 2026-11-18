@@ -139,6 +139,36 @@ async function run() {
       "settings snapshot should round-trip the committed patch",
     );
 
+    const networkRoundTrip = await window.evaluate(async () => {
+      const shell = window.lumoraDesktop;
+      const trusted = { trustedDnsCidrs: ["198.18.0.0/16"] };
+      const configured = await shell.patchSettingsSnapshot({
+        network: trusted,
+      });
+      const preserved = await shell.patchSettingsSnapshot({ networkE2e: true });
+      const invalidPatch = await shell.patchSettingsSnapshot({
+        network: { trustedDnsCidrs: ["0.0.0.0/0"] },
+      });
+      const invalidRejected = invalidPatch === null;
+      const afterInvalid = await shell.getSettingsSnapshot();
+      const cleared = await shell.patchSettingsSnapshot({
+        network: { trustedDnsCidrs: [] },
+      });
+      return {
+        configured: configured.network,
+        preserved: preserved.network,
+        afterInvalid: afterInvalid.network,
+        cleared: cleared.network,
+        invalidRejected,
+      };
+    });
+    for (const phase of ["configured", "preserved", "afterInvalid"])
+      assert.deepEqual(networkRoundTrip[phase], {
+        trustedDnsCidrs: ["198.18.0.0/16"],
+      });
+    assert.equal(networkRoundTrip.invalidRejected, true);
+    assert.deepEqual(networkRoundTrip.cleared, { trustedDnsCidrs: [] });
+
     const taskOpsAck = await window.evaluate(async () => {
       if (!window.lumoraDesktop?.clearTasks) {
         return false;

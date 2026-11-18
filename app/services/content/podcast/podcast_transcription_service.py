@@ -12,10 +12,11 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.services.core.observability import ApplicationError
 from app.core.db import AsyncSessionLocal
 from app.core.datetime_utils import parse_datetime_string, utc_now
 from app.db.upsert import for_update_kwargs_if_supported
@@ -167,6 +168,82 @@ async def list_current_transcription_jobs(
     return list(result.scalars().all())
 
 
+async def list_latest_transcription_jobs(
+    *, db: AsyncSession, user_id: str, episode_ids: list[int]
+) -> list[PodcastTranscriptionJob]:
+    """A bounded live read, including terminal work missed while the UI was away.
+
+    Admission still uses the active-only current-job helpers. Prefer active work
+    here too, then the latest terminal attempt; never substitute another user's
+    task for this user's status even though episode content is shared.
+    """
+    if not episode_ids:
+        return []
+    accessible = await _accessible_episode_ids(
+        db=db, user_id=user_id, episode_ids=episode_ids
+    )
+    if not accessible:
+        return []
+    await mark_stale_transcription_jobs_interrupted(db=db, episode_ids=accessible)
+    ranked = (
+        select(
+            PodcastTranscriptionJob.id,
+            func.row_number()
+            .over(
+                partition_by=PodcastTranscriptionJob.episode_id,
+                order_by=(
+                    case(
+                        (
+                            PodcastTranscriptionJob.status.in_(
+                                tuple(ACTIVE_JOB_STATUSES)
+                            ),
+                            0,
+                        ),
+                        else_=1,
+                    ),
+                    PodcastTranscriptionJob.created_at.desc(),
+                    func.coalesce(
+                        PodcastTranscriptionJob.completed_at,
+                        PodcastTranscriptionJob.updated_at,
+                    ).desc(),
+                    PodcastTranscriptionJob.id.desc(),
+                ),
+            )
+            .label("rank"),
+        )
+        .where(
+            PodcastTranscriptionJob.user_id == user_id,
+            PodcastTranscriptionJob.episode_id.in_(accessible),
+        )
+        .subquery()
+    )
+    result = await db.execute(
+        select(PodcastTranscriptionJob)
+        .join(ranked, ranked.c.id == PodcastTranscriptionJob.id)
+        .where(ranked.c.rank == 1)
+        .order_by(PodcastTranscriptionJob.episode_id)
+    )
+    return list(result.scalars().all())
+
+
+async def list_transcript_versions(
+    *, db: AsyncSession, episode_ids: list[int]
+) -> dict[int, str]:
+    """Shared episode content has the same authenticated access as /player.
+
+    Task ownership/subscription checks remain separate. Do not materialize a
+    subtitle JSON payload just to discover whether a cached copy changed.
+    """
+    if not episode_ids:
+        return {}
+    result = await db.execute(
+        select(PodcastEpisode.id, PodcastEpisode.transcript_revision).where(
+            PodcastEpisode.id.in_(episode_ids)
+        )
+    )
+    return {episode_id: revision for episode_id, revision in result}
+
+
 async def get_transcription_job(
     *, db: AsyncSession, user_id: str, job_id: str
 ) -> PodcastTranscriptionJob:
@@ -223,6 +300,8 @@ async def create_or_reuse_transcription_job(
         status="queued",
         trigger=trigger,
         provider=provider,
+        created_at=now,
+        updated_at=now,
     )
     db.add(job)
     await db.commit()
@@ -303,6 +382,13 @@ async def mark_stale_transcription_jobs_interrupted(
     user_id: str | None = None,
     episode_ids: Sequence[int] | None = None,
 ) -> int:
+    from app.services.core.deployment_runtime import current
+
+    deployment = current()
+    if deployment is not None and deployment.peers():
+        # Neither a live peer nor an uncertain crashed peer is evidence that
+        # its accepted provider/native work may be interrupted or resubmitted.
+        return 0
     threshold = utc_now() - timedelta(
         seconds=stale_after_seconds or settings.TRANSCRIPTION_JOB_STALE_AFTER_SECONDS
     )
@@ -593,6 +679,14 @@ async def stage_mobile_transcription_upload(
         cleanup_transcription_artifact(file_path)
         raise
 
+    from app.services.core.account_write_guard import (
+        is_erased_subject,
+        account_deleted_error,
+    )
+
+    if is_erased_subject(user_id):
+        cleanup_transcription_artifact(file_path)
+        raise account_deleted_error()
     return StagedTranscriptionAudio(
         token=token,
         file_path=file_path,
@@ -654,8 +748,10 @@ async def ensure_episode_transcription_access(
     if result.scalar_one_or_none() is not None:
         return
 
-    episode = await db.get(PodcastEpisode, episode_id)
-    if not episode:
+    existing_episode_id = await db.scalar(
+        select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id)
+    )
+    if existing_episode_id is None:
         raise EpisodeNotFoundError("Episode not found")
     raise EpisodeAccessDeniedError("Podcast episode access denied")
 
@@ -675,6 +771,7 @@ async def save_episode_transcription_result(
     episode.transcript_status = "completed"
     episode.transcript_text = full_text
     episode.transcript_segments = segments
+    episode.transcript_revision = secrets.token_hex(32) if segments else "missing"
     if commit:
         await db.commit()
 
@@ -814,9 +911,7 @@ async def run_transcription_job(
             task = asyncio.create_task(coro)
             try:
                 while True:
-                    done, _pending = await asyncio.wait(
-                        {task}, timeout=interval_sec
-                    )
+                    done, _pending = await asyncio.wait({task}, timeout=interval_sec)
                     if task in done:
                         return await task
                     elapsed = time.perf_counter() - started_at
@@ -932,14 +1027,28 @@ async def run_transcription_job(
                 provider=remote_provider,
                 model=remote_model,
             )
-            return engine.transcribe(audio_input)
+            from app.services.usage.media import metered_transcribe_sync
+
+            return metered_transcribe_sync(engine, audio_input)
 
         logger.info("Episode %s starting ASR inference", episode_id)
-        result = await run_with_heartbeat(
-            run_in_threadpool_fn(do_transcription),
-            label="asr_inference",
-            interval_sec=15.0,
-        )
+        from app.services.usage.media import media_job_scope
+        from app.services.usage.runtime import get_usage_runtime
+
+        owner = None
+        if get_usage_runtime().hosted and job_id:
+            async with session_factory() as db:
+                owner = await db.scalar(
+                    select(PodcastTranscriptionJob.user_id).where(
+                        PodcastTranscriptionJob.id == job_id
+                    )
+                )
+        async with media_job_scope(owner, f"podcast:{job_id}" if job_id else None):
+            result = await run_with_heartbeat(
+                run_in_threadpool_fn(do_transcription),
+                label="asr_inference",
+                interval_sec=15.0,
+            )
         logger.info(
             "Episode %s ASR inference completed with %d segments",
             episode_id,
@@ -967,6 +1076,9 @@ async def run_transcription_job(
                     transcript_status="completed",
                     transcript_text=result.full_text,
                     transcript_segments=segments_data,
+                    transcript_revision=secrets.token_hex(32)
+                    if segments_data
+                    else "missing",
                 )
             )
             await db.commit()
@@ -995,7 +1107,9 @@ async def run_transcription_job(
                 )
                 await db.commit()
         except Exception as db_exc:
-            logger.error("Failed to update cancelled transcription to failed: %s", db_exc)
+            logger.error(
+                "Failed to update cancelled transcription to failed: %s", db_exc
+            )
         raise
     except Exception as exc:
         import traceback
@@ -1013,8 +1127,13 @@ async def run_transcription_job(
                     db=db,
                     job_id=job_id,
                     status="failed",
-                    error_code="transcription_failed",
-                    error_message=str(exc),
+                    error_code=exc.code
+                    if isinstance(exc, ApplicationError)
+                    and exc.code.startswith("usage.")
+                    else "transcription_failed",
+                    error_message=exc.safe_message
+                    if isinstance(exc, ApplicationError)
+                    else str(exc),
                     completed=True,
                 )
                 await db.execute(

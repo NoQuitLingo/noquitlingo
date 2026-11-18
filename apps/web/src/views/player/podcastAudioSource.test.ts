@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
+import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 
 import {
   canUseRealtimeCaptionsForPodcastAudio,
@@ -7,6 +9,8 @@ import {
 import { getCachedAudioUrl } from "../../utils/offline";
 import {
   createDesktopLocalMediaUrl,
+  createDesktopPodcastMediaUrl,
+  releaseDesktopPodcastMediaUrl,
   isDesktopRuntime,
   readDesktopBinaryFile,
   statDesktopPath,
@@ -34,6 +38,8 @@ vi.mock("../../utils/offline", () => ({
 
 vi.mock("../../utils/desktopBridge", () => ({
   createDesktopLocalMediaUrl: vi.fn(),
+  createDesktopPodcastMediaUrl: vi.fn(),
+  releaseDesktopPodcastMediaUrl: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   readDesktopBinaryFile: vi.fn(),
   statDesktopPath: vi.fn(),
@@ -48,10 +54,59 @@ vi.mock("../../api/auth", () => ({
 }));
 
 describe("resolvePodcastAudioUrl", () => {
+  afterEach(() => authService.setSessionScope(null));
+  it.each([false, true])(
+    "rejects an HTTP publisher before proxy or desktop transfer (proxy: %s)",
+    async (proxyPlaybackEnabled) => {
+      vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
+      await expect(
+        resolvePodcastAudioSource(101, "http://media.example/audio.mp3", {
+          proxyPlaybackEnabled,
+        }),
+      ).rejects.toMatchObject({ code: "insecure_audio_source" });
+      expect(createDesktopPodcastMediaUrl).not.toHaveBeenCalled();
+      expect(authFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("plays a canonical offline copy even when no provider address was cached", async () => {
+    authService.setSessionScope("account-a");
+    vi.mocked(getCachedAudioUrl).mockResolvedValueOnce("blob:scoped-local");
+    const resolved = await resolvePodcastAudioSource(101, "");
+    expect(resolved.audioUrl).toBe("blob:scoped-local");
+    expect(getCachedAudioUrl).toHaveBeenCalledExactlyOnceWith(
+      getPodcastEpisodeOfflineKey(101),
+    );
+    expect(authFetch).not.toHaveBeenCalled();
+  });
+  it("revokes a late object URL after A to B to A instead of returning it to playback", async () => {
+    authService.setSessionScope("account-a");
+    let finish!: (url: string) => void;
+    vi.mocked(getCachedAudioUrl).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    const pending = resolvePodcastAudioSource(101, "https://cdn/ep1.mp3");
+    const assertion = expect(pending).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    await vi.waitFor(() => expect(getCachedAudioUrl).toHaveBeenCalledOnce());
+    authService.setSessionScope("account-b");
+    authService.setSessionScope("account-a");
+    finish("blob:obsolete");
+    await assertion;
+    expect(revoke).toHaveBeenCalledWith("blob:obsolete");
+    revoke.mockRestore();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getCachedAudioUrl).mockReset();
     vi.mocked(createDesktopLocalMediaUrl).mockResolvedValue(null);
+    vi.mocked(createDesktopPodcastMediaUrl).mockReset().mockResolvedValue(null);
+    vi.mocked(releaseDesktopPodcastMediaUrl).mockResolvedValue(undefined);
     vi.mocked(isDesktopRuntime).mockReturnValue(false);
     vi.mocked(readDesktopBinaryFile).mockResolvedValue(null);
     vi.mocked(statDesktopPath).mockResolvedValue({
@@ -92,6 +147,52 @@ describe("resolvePodcastAudioUrl", () => {
       reason: "desktop-miss-and-cache-miss",
     });
     expect(readDesktopBinaryFile).not.toHaveBeenCalled();
+  });
+
+  it("selects a capture-capable desktop transport before playback and releases it", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(createDesktopPodcastMediaUrl).mockResolvedValue(
+      "lumoralingo-podcast://audio/owned",
+    );
+    const resolved = await resolvePodcastAudioSource(
+      101,
+      "https://publisher.test/episode.mp3",
+    );
+    expect(resolved.source).toBe("desktop-remote");
+    expect(resolved.audioUrl).toBe("lumoralingo-podcast://audio/owned");
+    resolved.release?.();
+    expect(releaseDesktopPodcastMediaUrl).toHaveBeenCalledWith(
+      resolved.audioUrl,
+    );
+  });
+
+  it("releases a late native capability after an account generation change", async () => {
+    authService.setSessionScope("account-a");
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    let finish!: (value: string) => void;
+    vi.mocked(createDesktopPodcastMediaUrl).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = resolvePodcastAudioSource(
+      101,
+      "https://publisher.test/episode.mp3",
+    );
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    await vi.waitFor(() =>
+      expect(createDesktopPodcastMediaUrl).toHaveBeenCalled(),
+    );
+    authService.setSessionScope("account-b");
+    authService.setSessionScope("account-a");
+    finish("lumoralingo-podcast://audio/obsolete");
+    await rejected;
+    expect(releaseDesktopPodcastMediaUrl).toHaveBeenCalledWith(
+      "lumoralingo-podcast://audio/obsolete",
+    );
   });
 
   it("keeps the desktop blob fallback for small local audio files", async () => {

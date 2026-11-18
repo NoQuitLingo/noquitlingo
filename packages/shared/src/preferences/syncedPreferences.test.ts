@@ -9,9 +9,45 @@ import {
 } from "./syncedPreferences";
 
 describe("synced preference primitives", () => {
-  it("uses system defaults for theme and UI locale", () => {
+  it("defaults Beta off and uses system theme and UI locale", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.betaFeaturesEnabled).toBe(false);
     expect(SYNCED_PREFERENCE_DEFAULTS.theme).toBe("system");
     expect(SYNCED_PREFERENCE_DEFAULTS.uiLocalePreference).toBe("system");
+  });
+
+  it("syncs only explicit lookup pronunciation source and safe provider enums", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.lookupPronunciationSource).toBe("client");
+    expect(SYNCED_PREFERENCE_DEFAULTS.lookupPronunciationServerProvider).toBe(
+      "default",
+    );
+    expect(
+      extractSyncableSettings({
+        lookupPronunciationSource: "server",
+        lookupPronunciationServerProvider: "deepgram",
+      }),
+    ).toEqual({
+      lookupPronunciationSource: "server",
+      lookupPronunciationServerProvider: "deepgram",
+    });
+    for (const value of ["default", "edge", "deepgram", "kitten", "worker"]) {
+      expect(
+        normalizeSyncedPreferencePatch({
+          lookupPronunciationServerProvider: value,
+        }),
+      ).toEqual({ lookupPronunciationServerProvider: value });
+    }
+    for (const [key, values] of [
+      ["lookupPronunciationSource", ["auto", ["client"], null]],
+      [
+        "lookupPronunciationServerProvider",
+        ["https://untrusted.example", ["edge"], null],
+      ],
+    ] as const) {
+      for (const value of values)
+        expect(() =>
+          normalizeSyncedPreferencePatch({ [key]: value }),
+        ).toThrow();
+    }
   });
 
   it("builds account and backend scoped keys", () => {
@@ -38,6 +74,7 @@ describe("synced preference primitives", () => {
 
   it("extracts syncable settings and excludes local-only or retired keys", () => {
     const extracted = extractSyncableSettings({
+      betaFeaturesEnabled: true,
       autoPronounce: false,
       backendBaseUrl: "http://localhost:8000",
       podcastProxyPlaybackEnabled: true,
@@ -48,11 +85,27 @@ describe("synced preference primitives", () => {
     });
 
     expect(extracted).toEqual({
+      betaFeaturesEnabled: true,
       autoPronounce: false,
       enabledDictionarySourceIds: ["b", "a"],
       contextualLookupMaxTurns: 8,
       unclearMarkRevealContextOnFinalReplay: false,
     });
+  });
+
+  it("defaults WordWise to highlighted targets and syncs the optional collocation scope", () => {
+    const key = "readingWordWiseIncludeUnhighlightedCollocations";
+    expect(SYNCED_PREFERENCE_DEFAULTS[key]).toBe(false);
+    for (const value of [true, false]) {
+      expect(extractSyncableSettings({ [key]: value })).toEqual({
+        [key]: value,
+      });
+    }
+    for (const invalid of ["true", "false", 1, null]) {
+      expect(() => normalizeSyncedPreferencePatch({ [key]: invalid })).toThrow(
+        `Invalid ${key}`,
+      );
+    }
   });
 
   it("validates the final replay context preference as a boolean", () => {
@@ -78,6 +131,9 @@ describe("synced preference primitives", () => {
   });
 
   it("rejects invalid or local-only patch keys", () => {
+    expect(() =>
+      normalizeSyncedPreferencePatch({ betaFeaturesEnabled: "true" }),
+    ).toThrow("Invalid betaFeaturesEnabled");
     expect(() =>
       normalizeSyncedPreferencePatch({ backendBaseUrl: "x" }),
     ).toThrow();

@@ -132,7 +132,11 @@ export default function PodcastOpmlScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaces.page}
+      testID="podcast-opml-screen"
+    >
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
@@ -196,6 +200,7 @@ export default function PodcastOpmlScreen() {
           ) : null}
           <TouchableOpacity
             accessibilityLabel={t("podcast:transfer.importPasted")}
+            testID="podcast-opml-import-action"
             accessibilityRole="button"
             onPress={handleImport}
             disabled={importing}
@@ -229,6 +234,7 @@ export default function PodcastOpmlScreen() {
           </View>
           <TouchableOpacity
             accessibilityLabel={t("podcast:transfer.generateExport")}
+            testID="podcast-opml-export-action"
             accessibilityRole="button"
             onPress={handleExport}
             disabled={exporting}

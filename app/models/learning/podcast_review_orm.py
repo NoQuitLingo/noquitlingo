@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    String,
     Text,
     UniqueConstraint,
     text,
@@ -158,6 +159,11 @@ class PodcastReviewClipAsset(Base):
             "source_sha256",
             name="uq_podcast_review_clip_asset_source_hash",
         ),
+        CheckConstraint(
+            "(managed_object_id IS NOT NULL AND relative_path IS NULL) OR "
+            "(managed_object_id IS NULL AND relative_path IS NOT NULL)",
+            name="ck_podcast_review_clip_asset_storage",
+        ),
         Index("idx_podcast_review_clip_asset_owner", "owner_user_id", "created_at"),
     )
 
@@ -165,7 +171,16 @@ class PodcastReviewClipAsset(Base):
     owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     sha256: Mapped[str] = mapped_column(Text, nullable=False)
     source_sha256: Mapped[str] = mapped_column(Text, nullable=False)
-    relative_path: Mapped[str] = mapped_column(Text, nullable=False)
+    relative_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    managed_object_id: Mapped[str | None] = mapped_column(
+        String(32),
+        ForeignKey(
+            "managed_objects.id",
+            name="fk_podcast_review_clip_asset_object",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+    )
     mime_type: Mapped[str] = mapped_column(Text, nullable=False)
     byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
     duration_seconds: Mapped[float] = mapped_column(Float, nullable=False)
@@ -186,13 +201,21 @@ class PodcastReviewClip(Base):
             "end_seconds > start_seconds AND end_seconds - start_seconds <= 30.001",
             name="ck_podcast_review_clips_bounds",
         ),
+        CheckConstraint(
+            "(origin = 'plan' AND plan_id IS NOT NULL) OR "
+            "(origin = 'recent_capture' AND plan_id IS NULL)",
+            name="ck_podcast_review_clips_origin",
+        ),
         Index("idx_podcast_review_clips_inventory", "user_id", "status", "created_at"),
         Index("idx_podcast_review_clips_episode", "user_id", "episode_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    plan_id: Mapped[int] = mapped_column(
-        ForeignKey("podcast_clip_plans.id", ondelete="CASCADE"), nullable=False
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("podcast_clip_plans.id", ondelete="CASCADE"), nullable=True
+    )
+    origin: Mapped[str] = mapped_column(
+        Text, nullable=False, default="plan", server_default=text("'plan'")
     )
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     episode_id: Mapped[int] = mapped_column(
@@ -229,7 +252,7 @@ class PodcastReviewClip(Base):
     )
     ready_at: Mapped[datetime | None] = mapped_column(AppDateTime(), nullable=True)
 
-    plan: Mapped[PodcastClipPlan] = relationship(back_populates="clips")
+    plan: Mapped[PodcastClipPlan | None] = relationship(back_populates="clips")
     asset: Mapped[PodcastReviewClipAsset | None] = relationship()
     review_item: Mapped["PodcastReviewItem | None"] = relationship(
         back_populates="clip", uselist=False
@@ -272,6 +295,7 @@ class PodcastReviewSession(Base):
             "uq_podcast_review_active_session",
             "user_id",
             "queue_kind",
+            "scope_key",
             unique=True,
             where=text("status = 'active'"),
         ),
@@ -280,6 +304,9 @@ class PodcastReviewSession(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     queue_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    scope_key: Mapped[str] = mapped_column(
+        Text, nullable=False, default="global", server_default=text("'global'")
+    )
     status: Mapped[str] = mapped_column(
         Text, nullable=False, default="active", server_default=text("'active'")
     )

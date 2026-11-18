@@ -63,6 +63,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private var mediaSession: MediaSession? = null
   private var nativeRunId = ""
   private var player: ExoPlayer? = null
+  private var actualPlayingTime: Media3ActualPlayingTime? = null
   private var currentSyncScopeId: String? = null
   private var currentReplayRunId: String? = null
   private var currentStartedFromFinished = false
@@ -179,16 +180,26 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val queueItems = request.queue.ifEmpty {
       listOf(
         Media3AudioQueueItem(
+          mediaKind = request.mediaKind,
+          mediaId = request.mediaId,
           episodeId = request.episodeId,
+          bookId = request.bookId,
+          trackId = request.trackId,
+          trackIndex = request.trackIndex,
+          mediaRevision = request.mediaRevision,
+          origin = request.origin,
           uri = request.uri,
           title = request.title,
           artist = request.artist,
           artworkUrl = request.artworkUrl,
           durationMs = request.durationMs,
-          startPositionMs = request.startPositionMs.takeIf { it > 0 }
+          startPositionMs = request.startPositionMs.takeIf { it > 0 },
+          startTimeMs = request.startTimeMs,
+          endTimeMs = request.endTimeMs
         )
       )
     }
+    activeRequest = request.copy(queue = queueItems)
     val candidateQueuedStartPositions = recoverySnapshot?.queuedStartPositions
       ?: queuedStartPositionsFor(queueItems)
     val mediaItems = recoverySnapshot?.mediaItems ?: queueItems.map { buildMediaItem(it) }
@@ -196,14 +207,14 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val startPositionMs = recoverySnapshot?.positionMs ?: request.startPositionMs
     activePlayer.setMediaItems(mediaItems, mediaItemIndex, startPositionMs)
     val candidateLastKnownMediaId =
-      activePlayer.currentMediaItem?.mediaId ?: queueItems.firstOrNull()?.episodeId
+      activePlayer.currentMediaItem?.mediaId ?: queueItems.firstOrNull()?.stableMediaId()
     recordPlaybackLedgerEvent(
       "queue_seeded",
       activePlayer,
       mapOf(
         "suppliedQueueCount" to request.suppliedQueueCount,
         "parsedQueueCount" to request.queue.size,
-        "mediaIds" to queueItems.map { queueItem -> queueItem.episodeId ?: queueItem.uri }.take(25),
+        "mediaIds" to queueItems.map { queueItem -> queueItem.stableMediaId() ?: queueItem.uri }.take(25),
         "nextMediaItemIndex" to activePlayer.nextMediaItemIndex
       ),
       request.sourceGeneration
@@ -214,7 +225,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         "suppliedQueueCount" to request.suppliedQueueCount,
         "parsedQueueCount" to request.queue.size,
         "mediaItemCount" to activePlayer.mediaItemCount,
-        "mediaIds" to queueItems.map { queueItem -> queueItem.episodeId ?: queueItem.uri }.take(5),
+        "mediaIds" to queueItems.map { queueItem -> queueItem.stableMediaId() ?: queueItem.uri }.take(5),
         "currentMediaItemIndex" to activePlayer.currentMediaItemIndex,
         "nextMediaItemIndex" to activePlayer.nextMediaItemIndex,
         "sourceGeneration" to request.sourceGeneration
@@ -244,6 +255,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     val committedSession = checkNotNull(activeSession)
+    actualPlayingTime = request.actualPlayingTime
+    actualPlayingTime?.bind(activePlayer)
     player = activePlayer
     listener = activeListener
     mediaSession = committedSession
@@ -260,6 +273,11 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       cancelStartupGuard()
       if (reuseExistingSession && previousPlayer != null && previousSession != null) {
         runCatching { previousSession.setPlayer(previousPlayer) }
+      }
+      actualPlayingTime?.unbind(activePlayer)
+      previousPlayer?.let {
+        actualPlayingTime?.bind(it)
+        actualPlayingTime?.setPlaying(it, it.isPlaying)
       }
       player = previousPlayer
       listener = previousListener
@@ -549,7 +567,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
   internal fun pausePlayback() {
     tap?.markDiscontinuity("pause")
-    recordPodcastProgressSnapshot("pause", durable = true)
+    recordProgressSnapshot("pause", durable = true)
     cancelStartupGuard()
     player?.pause()
   }
@@ -685,6 +703,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       )
       activePlayer.addMediaItems(items.map { buildMediaItem(it) })
       registerQueuedStartPositions(items)
+      activeRequest = activeRequest?.let { request ->
+        request.copy(queue = request.queue + items)
+      }
       if (recoveryPlan != null) {
         queuedStartPositionMsByMediaId.remove(mediaItemIdForQueueItem(items.first()))
         tap?.markDiscontinuity("queue_append_recovery")
@@ -692,7 +713,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         activePlayer.prepare()
         activePlayer.play()
       }
-      val mediaIds = items.map { item -> item.episodeId ?: item.uri }.take(25)
+      val mediaIds = items.map { item -> item.stableMediaId() ?: item.uri }.take(25)
       val payload = mapOf(
         "appendedCount" to items.size,
         "mediaIds" to mediaIds,
@@ -808,6 +829,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+      actualPlayingTime?.setPlaying(player, isPlayingNow && terminalPlaybackState == null)
       if (
         isPlayingNow &&
         this@LumoraMedia3AudioPlaybackService.player === player &&
@@ -818,6 +840,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         return
       }
       emitPlaybackStatus("is_playing_changed")
+      recordProgressSnapshot("playing_checkpoint", player)
       recordPlaybackLedgerEvent(
         "is_playing_changed",
         player,
@@ -859,7 +882,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         if (this@LumoraMedia3AudioPlaybackService.player === player) {
           cancelStartupGuard()
         }
-        recordPodcastProgressSnapshot("pause", player, durable = true)
+        recordProgressSnapshot("pause", player, durable = true)
       } else {
         armStartupGuard(player, sourceGeneration)
       }
@@ -917,6 +940,12 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
           mediaItem?.mediaId,
           "media_item_transition",
           sourceGeneration
+        )
+        recordProgressSnapshot(
+          "auto_transition",
+          player,
+          mediaId = mediaItem?.mediaId,
+          durable = true
         )
       }
       emitPlaybackStatus("media_item_transition")
@@ -983,7 +1012,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
           sourceGeneration
         )
       } else if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-        recordPodcastProgressSnapshot(
+        recordProgressSnapshot(
           "seek",
           player,
           mediaId = newPosition.mediaItem?.mediaId,
@@ -1023,16 +1052,20 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     override fun onPlayerError(error: PlaybackException) {
+      actualPlayingTime?.setPlaying(player, false)
       val isActivePlayer = this@LumoraMedia3AudioPlaybackService.player === player
       if (isActivePlayer) cancelStartupGuard()
-      val isRetriable = Media3PlaybackRecoveryPolicy.isRetriable(error.errorCode)
+      val classification = Media3PlaybackErrorClassifier.classify(error)
+      val effectiveCode = if (classification.category == "insecure_audio_source")
+        PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED else error.errorCode
+      val isRetriable = Media3PlaybackRecoveryPolicy.isRetriable(effectiveCode)
       val failure = Media3PlaybackFailure(
         errorCode = error.errorCode,
         errorCodeName = error.errorCodeName,
-        classification = Media3PlaybackErrorClassifier.classify(error.errorCode)
+        classification = classification
       )
       val recoveryOutcome = if (isActivePlayer) {
-        recoveryPolicy?.onPlayerError(error.errorCode)
+        recoveryPolicy?.onPlayerError(effectiveCode)
           ?: Media3PlaybackRecoveryOutcome.EMIT_TERMINAL
       } else {
         null
@@ -1221,9 +1254,11 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val fallbackItemBuilder = currentItem.buildUpon().setUri(candidateUri)
     if (isRemoteUri(candidateUri)) {
       fallbackItemBuilder.setCustomCacheKey(
-        Media3PodcastCacheKey.resolve(
+        Media3PlaybackCacheKey.resolve(
+          request.cacheOwnerScope,
+          request.mediaKind,
           currentItem.mediaId,
-          Media3PodcastPlaybackCache.cacheKeyForUri(candidateUri)
+          request.mediaRevision
         )
       )
     } else {
@@ -1374,10 +1409,20 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     request: Media3AudioPlaybackRequest
   ): DefaultMediaSourceFactory {
     val httpFactory = DefaultHttpDataSource.Factory()
+      .setAllowCrossProtocolRedirects(false)
       .setConnectTimeoutMs(Media3NetworkPolicy.CONNECT_TIMEOUT_MS)
       .setReadTimeoutMs(Media3NetworkPolicy.READ_TIMEOUT_MS)
     val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
-    if (!isRemoteUri(request.uri)) {
+    if (
+      !isRemoteUri(request.uri) ||
+      Media3PlaybackCacheKey.resolve(
+        request.cacheOwnerScope,
+        request.mediaKind,
+        request.mediaId ?: request.episodeId,
+        request.mediaRevision
+      ) == null ||
+      request.queue.any { it.stableMediaId().isNullOrBlank() }
+    ) {
       callbacks?.emitProbeEvent?.invoke(
         "cache_bypassed",
         mapOf("sourceGeneration" to request.sourceGeneration)
@@ -1408,10 +1453,23 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   }
 
   private fun buildMediaItem(item: Media3AudioQueueItem): MediaItem {
+    val isAudiobook = item.normalizedMediaKind() == "audiobook_chapter"
     val metadataBuilder = MediaMetadata.Builder()
-      .setTitle(item.title?.takeIf { it.isNotBlank() } ?: "Podcast Episode")
-      .setArtist(item.artist?.takeIf { it.isNotBlank() } ?: "LumoraLingo Podcast")
-      .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+      .setTitle(
+        item.title?.takeIf { it.isNotBlank() }
+          ?: if (isAudiobook) "Audiobook Chapter" else "Podcast Episode"
+      )
+      .setArtist(
+        item.artist?.takeIf { it.isNotBlank() }
+          ?: if (isAudiobook) "LumoraLingo Audiobook" else "LumoraLingo Podcast"
+      )
+      .setMediaType(
+        if (isAudiobook) {
+          MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER
+        } else {
+          MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
+        }
+      )
 
     item.artworkUrl
       ?.takeIf { it.isNotBlank() }
@@ -1419,15 +1477,27 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     item.durationMs?.let { metadataBuilder.setDurationMs(it) }
 
     val mediaItemBuilder = MediaItem.Builder()
-      .setMediaId(item.episodeId?.takeIf { it.isNotBlank() } ?: item.uri)
+      .setMediaId(item.stableMediaId() ?: item.uri)
       .setUri(item.uri)
       .setMediaMetadata(metadataBuilder.build())
 
+    val clipStartMs = item.startTimeMs?.takeIf { it > 0 } ?: 0L
+    val clipEndMs = item.endTimeMs?.takeIf { it > clipStartMs }
+    if (clipStartMs > 0 || clipEndMs != null) {
+      val clipping = MediaItem.ClippingConfiguration.Builder()
+        .setStartPositionMs(clipStartMs)
+        .apply { clipEndMs?.let(::setEndPositionMs) }
+        .build()
+      mediaItemBuilder.setClippingConfiguration(clipping)
+    }
+
     if (isRemoteUri(item.uri)) {
       mediaItemBuilder.setCustomCacheKey(
-        Media3PodcastCacheKey.resolve(
-          item.episodeId,
-          Media3PodcastPlaybackCache.cacheKeyForUri(item.uri)
+        Media3PlaybackCacheKey.resolve(
+          activeRequest?.cacheOwnerScope,
+          item.normalizedMediaKind(),
+          item.stableMediaId(),
+          item.mediaRevision
         )
       )
     }
@@ -1436,7 +1506,14 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   }
 
   private fun mediaItemIdForQueueItem(item: Media3AudioQueueItem): String {
-    return item.episodeId?.takeIf { it.isNotBlank() } ?: item.uri
+    return item.stableMediaId() ?: item.uri
+  }
+
+  private fun queueItemForMediaId(mediaId: String?): Media3AudioQueueItem? {
+    val stableId = mediaId?.takeIf { it.isNotBlank() } ?: return null
+    return activeRequest?.queue?.firstOrNull {
+      mediaItemIdForQueueItem(it) == stableId
+    }
   }
 
   private fun queuedStartPositionsFor(
@@ -1499,7 +1576,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     if (now - lastProgressLedgerAtElapsedMs < PROGRESS_LEDGER_INTERVAL_MS) return
     lastProgressLedgerAtElapsedMs = now
     recordPlaybackLedgerEvent("progress_checkpoint", activePlayer)
-    recordPodcastProgressSnapshot("playing_checkpoint", activePlayer)
+    recordProgressSnapshot("playing_checkpoint", activePlayer)
   }
 
   private fun recordMediaItemCompleted(
@@ -1523,22 +1600,44 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       "reason" to reason,
       "sourceGeneration" to eventSourceGeneration
     )
-    PodcastProgressSnapshotStore.recordCompletion(
-      applicationContext,
-      currentSyncScopeId,
-      mediaId,
-      reason,
-      safePositionMs,
-      safeDurationMs,
-      nativeRunId,
-      eventSourceGeneration,
-      activePlayer.playbackParameters.speed
-    )
+    val queueItem = queueItemForMediaId(mediaId)
+    if (
+      queueItem?.normalizedMediaKind() == "audiobook_chapter" &&
+      reason != "auto_transition"
+    ) {
+      AudiobookProgressSnapshotStore.record(
+        applicationContext,
+        currentSyncScopeId,
+        queueItem,
+        reason,
+        safePositionMs,
+        safeDurationMs,
+        isFinished = true,
+        nativeRunId = nativeRunId,
+        sourceGeneration = eventSourceGeneration,
+        durable = true
+      )
+    } else if (queueItem?.normalizedMediaKind() != "audiobook_chapter") {
+      PodcastActivityStore.sample(applicationContext, activeRequest?.localActivityTracking == true,
+        currentSyncScopeId, nativeRunId, mediaId, false)
+      PodcastProgressSnapshotStore.recordCompletion(
+        applicationContext,
+        currentSyncScopeId,
+        mediaId,
+        reason,
+        safePositionMs,
+        safeDurationMs,
+        nativeRunId,
+        eventSourceGeneration,
+        activePlayer.playbackParameters.speed,
+        activityVersion = if (activeRequest?.localActivityTracking == true) 3 else 2
+      )
+    }
     recordPlaybackLedgerEvent("item_completed", activePlayer, payload, eventSourceGeneration)
     callbacks?.emitProbeEvent?.invoke("item_completed", payload)
   }
 
-  private fun recordPodcastProgressSnapshot(
+  private fun recordProgressSnapshot(
     reason: String,
     activePlayer: ExoPlayer? = player,
     mediaId: String? = activePlayer?.currentMediaItem?.mediaId,
@@ -1547,20 +1646,42 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     durable: Boolean = false
   ) {
     if (nativeRunId.isBlank() || sourceGeneration <= 0) return
+    val safePositionMs = max(0L, positionMs.takeIf { it != C.TIME_UNSET } ?: 0L)
+    val safeDurationMs = durationMs?.takeIf { it != C.TIME_UNSET && it >= 0L }
+    val queueItem = queueItemForMediaId(mediaId)
+    if (queueItem?.normalizedMediaKind() == "audiobook_chapter") {
+      PodcastActivityStore.sample(applicationContext, false, currentSyncScopeId, nativeRunId, null, false)
+      AudiobookProgressSnapshotStore.record(
+        applicationContext,
+        currentSyncScopeId,
+        queueItem,
+        reason,
+        safePositionMs,
+        safeDurationMs,
+        isFinished = false,
+        nativeRunId = nativeRunId,
+        sourceGeneration = sourceGeneration,
+        durable = durable
+      )
+      return
+    }
+    PodcastActivityStore.sample(applicationContext, activeRequest?.localActivityTracking == true,
+      currentSyncScopeId, nativeRunId, mediaId, activePlayer?.isPlaying == true)
     PodcastProgressSnapshotStore.recordProgress(
       applicationContext,
       currentSyncScopeId,
       mediaId,
       reason,
       activePlayer?.isPlaying == true,
-      max(0L, positionMs.takeIf { it != C.TIME_UNSET } ?: 0L),
-      durationMs?.takeIf { it != C.TIME_UNSET && it >= 0L },
+      safePositionMs,
+      safeDurationMs,
       nativeRunId,
       sourceGeneration,
       activePlayer?.playbackParameters?.speed,
       currentStartedFromFinished,
       currentReplayRunId,
-      durable
+      durable,
+      activityVersion = if (activeRequest?.localActivityTracking == true) 3 else 2
     )
   }
 
@@ -1600,6 +1721,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val positionMs = max(0L, activePlayer.currentPosition)
     val playbackState = activePlayer.playbackState
     val currentMediaItem = activePlayer.currentMediaItem
+    val currentQueueItem = queueItemForMediaId(currentMediaItem?.mediaId)
     callbacks?.emitStatus?.invoke(
       mapOf(
         "duration" to (durationMs.toDouble() / 1000.0),
@@ -1608,6 +1730,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         "isLoaded" to true,
         "mediaId" to currentMediaItem?.mediaId,
         "mediaItemIndex" to activePlayer.currentMediaItemIndex,
+        "mediaKind" to currentQueueItem?.normalizedMediaKind(),
         "playbackState" to playbackState,
         "playing" to activePlayer.isPlaying,
         "positionMillis" to positionMs,
@@ -1615,7 +1738,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         "syncScopeId" to currentSyncScopeId,
         "sourceGeneration" to sourceGeneration,
         "currentTime" to (positionMs.toDouble() / 1000.0),
-        "didJustFinish" to (playbackState == Player.STATE_ENDED)
+        "didJustFinish" to (playbackState == Player.STATE_ENDED),
+        "actualPlayingSnapshot" to actualPlayingTime?.snapshot(),
       )
     )
   }
@@ -1629,7 +1753,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val activeSession = mediaSession
     val activeTap = tap
     val stoppedSourceGeneration = sourceGeneration
-    recordPodcastProgressSnapshot("release", activePlayer, durable = true)
+    actualPlayingTime?.unbind(activePlayer)
+    actualPlayingTime = null
+    recordProgressSnapshot("release", activePlayer, durable = true)
     cancelStartupGuard()
 
     player = null

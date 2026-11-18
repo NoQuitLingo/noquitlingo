@@ -36,7 +36,13 @@ def test_list_zip_pages_filters_junk_and_natural_sorts(tmp_path):
 
 @pytest.mark.parametrize(
     "entry_name",
-    ["../secret.jpg", "/abs.jpg", "C:/abs.jpg", "folder/../../secret.jpg", "folder\\page.jpg"],
+    [
+        "../secret.jpg",
+        "/abs.jpg",
+        "C:/abs.jpg",
+        "folder/../../secret.jpg",
+        "folder\\page.jpg",
+    ],
 )
 def test_list_zip_pages_rejects_unsafe_entries(tmp_path, entry_name):
     archive = write_comic_zip_fixture(tmp_path / "bad.cbz", {entry_name: b"bad"})
@@ -65,9 +71,13 @@ def test_read_zip_page_bytes_rejects_invalid_asset_path(tmp_path):
 
 
 class FakeRunner(SevenZipArchiveRunner):
-    def __init__(self, text_output: str | None = None, byte_output: bytes = b"image-bytes"):
+    def __init__(
+        self, text_output: str | None = None, byte_output: bytes = b"image-bytes"
+    ):
         self.calls = []
-        self.text_output = text_output or """
+        self.text_output = (
+            text_output
+            or """
 Path = cover.jpg
 Folder = -
 Size = 10
@@ -80,6 +90,7 @@ Path = ../bad.jpg
 Folder = -
 Size = 30
 """
+        )
         self.byte_output = byte_output
 
     def run_text(self, args, *, timeout_seconds, max_output_bytes):
@@ -106,6 +117,41 @@ def test_list_rar_pages_filters_and_natural_sorts(tmp_path):
     assert [page.asset_path for page in pages] == ["pages/0", "pages/1"]
 
 
+def test_rar_native_listing_normalizes_separators_and_requests_utf8(tmp_path):
+    archive = tmp_path / "book.cbr"
+    runner = FakeRunner(
+        text_output="Path = 漫画\\10.png\nFolder = -\nSize = 20\n\n"
+        "Path = 漫画/2.png\nFolder = -\nSize = 10\n"
+    )
+    pages = list_rar_pages(archive, tool_command="7z", runner=runner)
+    assert [page.entry_name for page in pages] == ["漫画/2.png", "漫画/10.png"]
+    assert runner.calls == [["7z", "l", "-slt", "-sccUTF-8", "--", str(archive)]]
+
+
+@pytest.mark.parametrize(
+    "entry_name",
+    [
+        r"..\secret.png",
+        r"C:\abs.png",
+        r"\abs.png",
+        r"\\host\share.png",
+        r"a\..\..\bad.png",
+    ],
+)
+def test_rar_native_separators_cannot_bypass_path_filter(tmp_path, entry_name):
+    runner = FakeRunner(text_output=f"Path = {entry_name}\nFolder = -\nSize = 10\n")
+    assert list_rar_pages(tmp_path / "book.cbr", tool_command="7z", runner=runner) == []
+
+
+def test_rar_native_separator_aliases_remain_ambiguous(tmp_path):
+    runner = FakeRunner(
+        text_output="Path = pages\\2.png\nFolder = -\nSize = 10\n\n"
+        "Path = pages/2.png\nFolder = -\nSize = 10\n"
+    )
+    with pytest.raises(ComicArchiveError):
+        list_rar_pages(tmp_path / "book.cbr", tool_command="7z", runner=runner)
+
+
 def test_read_rar_page_bytes_extracts_selected_entry(tmp_path):
     archive = tmp_path / "book.cbr"
     archive.write_bytes(b"rar")
@@ -122,7 +168,15 @@ def test_read_rar_page_bytes_extracts_selected_entry(tmp_path):
 
     assert data == b"image-bytes"
     assert media_type == "image/png"
-    assert runner.calls[-1][-1] == "pages/002.png"
+    assert runner.calls[-1] == [
+        "7z",
+        "x",
+        "-so",
+        "-spd",
+        "--",
+        str(archive),
+        "pages/002.png",
+    ]
 
 
 def test_read_rar_page_bytes_rejects_unsafe_entry(tmp_path):

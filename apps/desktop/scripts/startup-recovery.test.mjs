@@ -185,6 +185,7 @@ function runRecoveryRenderer({ api = {}, search = "" } = {}) {
     "retry",
     "exportDiagnostics",
     "openLogs",
+    "restoreLocalData",
     "status",
     "close",
     "privacy",
@@ -219,6 +220,7 @@ function runRecoveryRenderer({ api = {}, search = "" } = {}) {
     windowRef,
     title: params.get("title"),
     message: params.get("message"),
+    canRestoreLocalData: params.get("localRecoveryAllowed") === "1",
   });
   return {
     documentRef,
@@ -327,5 +329,22 @@ assert.doesNotMatch(
 const browserFallback = runRecoveryRenderer();
 await browserFallback.elements.get("retry").click();
 assert.equal(browserFallback.reloadCalls, 1);
+
+let restoreCalls = 0;
+const localRestore = runRecoveryRenderer({
+  search: "?localRecoveryAllowed=1",
+  api: {
+    async restoreLocalRecoveryArchive() {
+      restoreCalls += 1;
+      return { status: "cancelled" };
+    },
+  },
+});
+assert.equal(localRestore.elements.get("restoreLocalData").hidden, false);
+await localRestore.elements.get("restoreLocalData").click();
+assert.equal(restoreCalls, 1);
+assert.equal(localRestore.elements.get("status").hidden, true);
+assert.equal(localRestore.elements.get("retry").disabled, false);
+assert.equal(browserFallback.elements.get("restoreLocalData").hidden, true);
 
 process.stdout.write("Desktop startup recovery test passed.\n");

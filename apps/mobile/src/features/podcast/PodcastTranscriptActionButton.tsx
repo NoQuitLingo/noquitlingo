@@ -1,12 +1,7 @@
 import React from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { BookOpen } from "lucide-react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { BookOpen, BookOpenCheck } from "lucide-react-native";
+import { Path } from "react-native-svg";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
@@ -28,29 +23,25 @@ export function PodcastTranscriptActionButton({
   isStarting = false,
   onPress,
 }: PodcastTranscriptActionButtonProps) {
-  const { STYLE_TINT_PRIMARY, STYLE_TINT_DANGER, STYLE_PLAYER_SPEED_OPTION } =
-    usePodcastStyles();
+  const { STYLE_TINT_DANGER, STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
   const { colors } = useMobileTheme();
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const isBusy = isStarting || action.kind === "wait";
+
   const isDisabled = isStarting || action.disabled;
+  const isReady = action.kind === "open";
+  const TranscriptIcon = isReady ? BookOpenCheck : BookOpen;
   const stateLabel =
-    action.kind === "open"
-      ? t("podcast:transcription.action.ready")
+    action.kind === "open" || action.kind === "retry"
+      ? null
       : action.kind === "wait"
         ? t("podcast:transcription.action.working")
-        : action.kind === "retry"
-          ? null
-          : t("podcast:transcription.action.ai");
+        : t("podcast:transcription.action.ai");
   const label = formatMessage(action.labelDescriptor);
   const description = formatMessage(action.descriptionDescriptor);
   const actionStyle =
-    action.kind === "open"
-      ? STYLE_TINT_PRIMARY
-      : action.kind === "retry"
-        ? STYLE_TINT_DANGER
-        : STYLE_PLAYER_SPEED_OPTION;
+    action.kind === "retry" ? STYLE_TINT_DANGER : STYLE_PLAYER_SPEED_OPTION;
 
   return (
     <TouchableOpacity
@@ -68,16 +59,31 @@ export function PodcastTranscriptActionButton({
         void onPress();
       }}
       className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-      style={[themedStyles.actionButton, actionStyle]}
+      style={[actionStyle, themedStyles.actionButton]}
     >
       <View
         testID="podcast-transcript-action-icon-slot"
         style={themedStyles.actionIconSlot}
       >
         {isBusy ? (
-          <ActivityIndicator size="small" color={colors.text.primary} />
+          <ActivityIndicator size="small" color={colors.text.muted} />
         ) : (
-          <BookOpen size={18} color={colors.text.primary} />
+          <TranscriptIcon
+            size={18}
+            color={isReady ? colors.action.primaryBg : colors.text.muted}
+            fill="none"
+            strokeWidth={1.5}
+          >
+            {isReady ? (
+              <Path
+                d="M3 5v12"
+                fill="none"
+                stroke={colors.action.primaryBg}
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+            ) : null}
+          </TranscriptIcon>
         )}
       </View>
       <Text
@@ -98,6 +104,7 @@ export function PodcastTranscriptActionButton({
 
 const styles = createThemedStyles(({ colors }) => ({
   actionButton: {
+    backgroundColor: "transparent",
     flexGrow: 0,
     flexShrink: 0,
     minWidth: 92,

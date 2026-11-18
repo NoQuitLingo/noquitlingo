@@ -1,14 +1,24 @@
 import {
+  contentProgressApi,
+  type ContentActivityAcceptance,
   type ContentActivityRequest,
   type ContentProgressRequest,
   type ContentProgressResponse,
 } from "@lumoralingo/api";
-import { apiGet, apiPost, apiPut } from "../api/auth";
+import { apiGet, apiPut } from "../api/auth";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
 
 type ProgressApiClient = {
-  post: (path: string, payload: Record<string, unknown>) => Promise<unknown>;
-  put: (path: string, payload: Record<string, unknown>) => Promise<unknown>;
+  post: (
+    path: string,
+    payload: Record<string, unknown>,
+    options?: RequestInit,
+  ) => Promise<unknown>;
+  put: (
+    path: string,
+    payload: Record<string, unknown>,
+    options?: RequestInit,
+  ) => Promise<unknown>;
 };
 
 function isContentProgressPath(path: string): boolean {
@@ -41,23 +51,23 @@ export const contentProgressAdapter = {
   async putProgress(
     request: ContentProgressRequest,
     settings?: DesktopSettingsSnapshot | null,
+    options?: RequestInit,
   ): Promise<ContentProgressResponse> {
     void settings;
     return apiPut(
       "/api/content/progress",
       request,
+      ...(options ? [options] : []),
     ) as Promise<ContentProgressResponse>;
   },
 
   async postActivity(
     request: ContentActivityRequest,
     settings?: DesktopSettingsSnapshot | null,
-  ): Promise<{ status: "ok" | "error" }> {
+    options?: RequestInit,
+  ): Promise<ContentActivityAcceptance> {
     void settings;
-    return apiPost(
-      "/api/content/activity",
-      request,
-    ) as Promise<{ status: "ok" | "error" }>;
+    return contentProgressApi.postActivity(request, options);
   },
 };
 
@@ -66,23 +76,25 @@ export function createContentProgressApiClient(
   settings?: DesktopSettingsSnapshot | null,
 ): ProgressApiClient {
   return {
-    async put(path, payload) {
+    async put(path, payload, options) {
       if (isContentProgressPath(path)) {
         return contentProgressAdapter.putProgress(
           payload as unknown as ContentProgressRequest,
           settings,
+          ...(options ? [options] : []),
         );
       }
-      return fallback.put(path, payload);
+      return fallback.put(path, payload, ...(options ? [options] : []));
     },
-    async post(path, payload) {
+    async post(path, payload, options) {
       if (isContentActivityPath(path)) {
         return contentProgressAdapter.postActivity(
           payload as unknown as ContentActivityRequest,
           settings,
+          ...(options ? [options] : []),
         );
       }
-      return fallback.post(path, payload);
+      return fallback.post(path, payload, ...(options ? [options] : []));
     },
   };
 }

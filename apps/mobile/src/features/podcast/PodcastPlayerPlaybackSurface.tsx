@@ -1,12 +1,10 @@
 import { memo } from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
-import { Pause, Play } from "lucide-react-native";
+import { Text, View } from "react-native";
 import { formatDuration } from "@lumoralingo/shared";
 import { usePodcastStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { usePodcastStyles } from "../../components/podcast/podcastStyles";
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { PodcastPlayButtonSurface } from "./PodcastPlayButtonSurface";
 import {
   getPodcastPlayerStatusLabel,
   getPodcastPlayerVisibleProgress,
@@ -69,8 +67,15 @@ export const PodcastPlayerStatus = memo(function PodcastPlayerStatus({
     isPlaying: isCurrentEpisode && isPlaying,
   });
 
+  if (playerStatusLabel === "playing" || playerStatusLabel === "paused") {
+    return null;
+  }
+
   return (
-    <Text className="text-text-muted text-xs font-bold tracking-widest">
+    <Text
+      accessibilityLiveRegion="polite"
+      className="text-text-muted text-xs font-bold tracking-widest"
+    >
       {t(`podcast:player.status.${playerStatusLabel}`)}
     </Text>
   );
@@ -127,14 +132,16 @@ export const PodcastPlayerProgress = memo(function PodcastPlayerProgress({
 
 export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   episodeId,
+  isInitializing = false,
   onToggle,
+  onRetry,
 }: {
   episodeId: number;
+  isInitializing?: boolean;
   onToggle: (intent: PodcastPlayerToggleIntent) => void;
+  onRetry?: () => void;
 }) {
-  const { colors } = useMobileTheme();
   const { t } = useI18n();
-  const { STYLE_PLAYER_PRIMARY_BUTTON } = usePodcastStyles();
   const currentEpisodeId = usePodcastStore(
     (state) => state.currentEpisode?.id ?? null,
   );
@@ -145,6 +152,11 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   const activePlaybackError = isCurrentEpisode ? playbackError : null;
 
   const togglePlay = () => {
+    if (isInitializing) return;
+    if (onRetry) {
+      onRetry();
+      return;
+    }
     if (activePlaybackError && !activePlaybackError.recoverable) {
       return;
     }
@@ -161,40 +173,27 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   };
 
   return (
-    <TouchableOpacity
+    <PodcastPlayButtonSurface
       onPress={togglePlay}
-      disabled={Boolean(
-        activePlaybackError && !activePlaybackError.recoverable,
-      )}
-      accessibilityRole="button"
-      accessibilityLabel={
-        activePlaybackError
-          ? activePlaybackError.recoverable
-            ? t("podcast:player.retryPlayback")
-            : t("podcast:player.unavailable")
-          : isPlaying || isBuffering
-            ? t("podcast:player.pause")
-            : t("podcast:player.resume")
+      isPlaying={!onRetry && isCurrentEpisode && isPlaying}
+      isBuffering={
+        isInitializing || (!onRetry && isCurrentEpisode && isBuffering)
       }
-      className="w-20 h-20 rounded-full items-center justify-center"
-      style={STYLE_PLAYER_PRIMARY_BUTTON}
-    >
-      {isBuffering ? (
-        <ActivityIndicator color={colors.text.inverse} />
-      ) : isPlaying ? (
-        <Pause
-          color={colors.text.inverse}
-          size={32}
-          fill={colors.text.inverse}
-        />
-      ) : (
-        <Play
-          color={colors.text.inverse}
-          size={32}
-          fill={colors.text.inverse}
-          className="ml-1"
-        />
+      disabled={Boolean(
+        isInitializing ||
+        (!onRetry && activePlaybackError && !activePlaybackError.recoverable),
       )}
-    </TouchableOpacity>
+      label={
+        isInitializing
+          ? t("podcast:player.status.loading")
+          : onRetry || activePlaybackError?.recoverable
+            ? t("podcast:player.retryPlayback")
+            : activePlaybackError
+              ? t("podcast:player.unavailable")
+              : isCurrentEpisode && (isPlaying || isBuffering)
+                ? t("podcast:player.pause")
+                : t("podcast:player.resume")
+      }
+    />
   );
 });

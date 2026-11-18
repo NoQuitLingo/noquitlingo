@@ -83,19 +83,22 @@
       "backToLibrary": "라이브러리로 돌아가기",
       "clear": "이해함",
       "unclear": "이해 안 됨",
-      "returnToSources": "소스로 돌아가기"
+      "returnToSources": "라이브러리로 돌아가기"
     },
     "actions": {
-      "goToSources": "소스로 이동",
+      "goToSources": "라이브러리로 이동",
       "tryAgain": "다시 시도",
       "dismiss": "닫기"
     },
-    "success": { "markedKnown": "‘{{word}}’을(를) 아는 단어로 표시했습니다" },
+    "success": {
+      "markedKnown": "‘{{word}}’을(를) 아는 단어로 표시했습니다"
+    },
     "errors": {
       "articlesUnavailableTitle": "글을 사용할 수 없음",
       "articlesUnavailableMessage": "이 책의 글을 불러오지 못했습니다. 다시 시도하세요.",
       "unavailableTitle": "문장 학습을 사용할 수 없음",
       "unavailableMessage": "문장 학습을 불러오지 못했습니다. 다시 시도하세요.",
+      "summaryUnavailableMessage": "학습 요약을 불러오지 못했어요. 다시 시도해 주세요.",
       "sessionUnavailableMessage": "이 문장 학습 세션을 불러오지 못했습니다. 다시 시도하세요.",
       "contentUnavailableMessage": "이 콘텐츠는 문장 학습에서 열 수 없습니다.",
       "notSupportedMessage": "이 콘텐츠는 문장 학습에서 사용할 수 없습니다. 대신 읽기에서 여세요.",
@@ -110,7 +113,7 @@
       "statusNotSavedTitle": "상태가 저장되지 않음",
       "statusNotSavedMessage": "이 단어를 아는 단어로 저장하지 못했습니다. 다시 시도하세요.",
       "missingArticleTitle": "글 ID가 없음",
-      "missingArticleMessage": "글을 불러올 수 없습니다. 소스에서 다시 시도하세요.",
+      "missingArticleMessage": "글을 불러올 수 없습니다. 라이브러리에서 다시 시도하세요.",
       "wordNotUpdatedTitle": "단어가 업데이트되지 않음",
       "wordNotUpdatedMessage": "단어가 변경되지 않았습니다. 다시 시도하세요.",
       "wordNotAddedTitle": "단어가 추가되지 않음",
@@ -118,7 +121,8 @@
       "responseNotSavedTitle": "응답이 저장되지 않음",
       "responseNotSavedMessage": "응답을 저장하지 못했습니다. 이 화면에서 다시 시도하세요.",
       "invalidHelpResponse": "문장 도움말에서 잘못된 응답을 반환했습니다. 다시 시도하세요.",
-      "helpUnavailable": "문장 도움말을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
+      "helpUnavailable": "문장 도움말을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+      "refreshFailed": "학습 정보를 업데이트하지 못했습니다. 계속 학습할 수 있습니다. 다시 시도해 주세요."
     }
   },
   "sentenceReview": {
@@ -153,6 +157,7 @@
     "emptyMessage": "현재 복습 대기열을 완료했습니다. 정말 잘했어요!",
     "randomReview": "무작위 복습",
     "errors": {
+      "contextUnavailable": "앞뒤 문장을 불러오지 못했습니다. 다시 시도해 주세요.",
       "audio": "오디오를 재생하지 못했습니다. 다시 시도하세요.",
       "action": "복습 작업에 실패했습니다. 다시 시도하세요.",
       "answerNotSavedTitle": "답변이 저장되지 않음",
@@ -172,7 +177,11 @@
   "performance": {
     "title": "학습 인사이트",
     "activityTitle": "학습 인사이트",
-    "granularity": { "day": "일", "week": "주", "month": "월" },
+    "granularity": {
+      "day": "일",
+      "week": "주",
+      "month": "월"
+    },
     "actions": {
       "refresh": "학습 인사이트 새로 고침",
       "retry": "다시 시도",
@@ -184,11 +193,13 @@
       "export": "학습 추세 내보내기"
     },
     "errors": {
+      "sectionUnavailable": "지금은 표시할 수 없습니다.",
       "detailsTitle": "일부 추세를 사용할 수 없음",
       "detailsMessage": "자세한 학습 시간 추세를 불러오지 못했습니다. 요약은 계속 볼 수 있습니다.",
       "unavailableTitle": "학습 인사이트를 사용할 수 없음",
       "unavailableMessage": "학습 인사이트를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
-      "previousShown": "이전 인사이트를 계속 표시하고 있습니다."
+      "previousShown": "이전 인사이트를 계속 표시하고 있습니다.",
+      "savedCoverage": "마지막 동기화: {{date}}. 저장된 기록과 이 기기의 활동을 표시합니다. 이 기간의 데이터가 일부 누락될 수 있습니다."
     },
     "export": {
       "dialogTitle": "학습 추세 내보내기",
@@ -203,7 +214,7 @@
       "totalTime": "총 시간",
       "wordsRead": "읽은 단어",
       "articles": "글",
-      "clearRate": "이해율"
+      "activeDays": "학습 일수"
     },
     "sections": {
       "trends": "학습 추세",
@@ -294,7 +305,10 @@
       "context": "문맥",
       "preferences": "환경 설정"
     },
-    "actions": { "retry": "다시 시도", "dismiss": "닫기" },
+    "actions": {
+      "retry": "다시 시도",
+      "dismiss": "닫기"
+    },
     "loading": "연습 불러오는 중…",
     "restoring": "연습 세션 복원 중…",
     "settingsUnavailable": "연습 설정을 일시적으로 사용할 수 없습니다.",
@@ -407,6 +421,45 @@
       "notConnected": "전체 코치 작업이 연결되면 {{action}}에서 현재 시도를 사용합니다."
     }
   },
+  "reviewWorkspace": {
+    "unresolvedTitle": "이전 학습 기록",
+    "unresolvedMessage": "이 학습 기록은 보존되어 있지만, 정식 원문에서 원래 문맥의 위치를 확인할 수 없어 복습할 수 없습니다.",
+    "complete": "완료",
+    "reading": "읽기",
+    "podcast": "팟캐스트",
+    "context": "문맥",
+    "compact": "간결하게",
+    "search": "복습 내용 검색",
+    "allSources": "모든 출처",
+    "chooseSource": "출처 선택",
+    "review": "복습",
+    "entries_other": "{{count}}개",
+    "empty": "일치하는 항목이 없습니다",
+    "agenda": "이 장의 항목",
+    "agendaForChapter": "이 장의 항목 · {{title}}",
+    "overview": "책 전체 보기",
+    "sentenceTask": "문장 복습",
+    "articleTask": "글 복습",
+    "selectedSentence": "선택한 문장",
+    "help": "문장 도움말",
+    "stage1": "어휘 힌트",
+    "stage2": "문장 구조",
+    "stage3": "쉬운 표현",
+    "stage4": "전체 이해",
+    "finished": "이 장의 복습을 완료했습니다",
+    "locatorUnavailable": "현재 판본에서 저장된 문장을 정확히 찾을 수 없습니다.",
+    "readOnly": "복습 예정 · 보기만 가능",
+    "loadMore": "더 불러오기",
+    "back": "목록으로",
+    "openSource": "출처 열기",
+    "prepareBatch": "다음 항목 준비",
+    "scopeConflict": "이 복습은 다른 세션에서 진행 중입니다. 다시 시도하여 복원하세요.",
+    "scopeConflictSaved": "이 기기에 답변을 저장하는 동안 복습이 변경되었습니다. 답변은 보관되어 있습니다. 목록으로 돌아가 다른 항목을 복습하세요.",
+    "selectionUnavailable": "이 복습 항목을 더 이상 사용할 수 없습니다. 목록으로 돌아가 다른 항목을 선택하세요.",
+    "reviewScope": "선택 범위 복습",
+    "chapters": "장",
+    "episodes": "에피소드"
+  },
   "reviewHub": {
     "activityTitle": "복습",
     "reviewModes": "복습 모드",
@@ -505,7 +558,11 @@
       "recentShort": "최근",
       "count": "자주 본 순"
     },
-    "stats": { "words": "단어", "phrases": "구문", "inQueue": "대기열" },
+    "stats": {
+      "words": "단어",
+      "phrases": "구문",
+      "inQueue": "대기열"
+    },
     "loading": "불러오는 중…",
     "building": "취약점 지도 만드는 중…",
     "loadedSummary": "익숙하지 않은 항목 총 {{total}}개 중 {{loaded}}개 불러옴",

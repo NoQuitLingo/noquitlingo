@@ -16,9 +16,7 @@ vi.mock("./PodcastArtworkImage", () => ({
     src: string;
     alt?: string;
     onError?: () => void;
-  }) => (
-    <img src={src} alt={alt} onError={onError} />
-  ),
+  }) => <img src={src} alt={alt} onError={onError} />,
 }));
 
 const playlist: PodcastPlaylist = {
@@ -50,49 +48,109 @@ function renderRow(
 }
 
 describe("PodcastPlaylistRailRow", () => {
-  it("opens and plays the real playlist from the rail controls", async () => {
+  it("opens the playlist from the desktop cover and plays only from its separate control", async () => {
     const user = userEvent.setup();
     const { props, container } = renderRow();
 
     expect(screen.getByText("2")).toBeInTheDocument();
 
     await user.click(container.firstElementChild as HTMLElement);
-    expect(props.onOpenPlaylist).toHaveBeenCalledWith(playlist);
-
+    await user.click(screen.getByRole("button", { name: "Daily Shadowing" }));
     await user.click(
       screen.getByRole("button", { name: "Open playlist Daily Shadowing" }),
     );
-    expect(props.onOpenPlaylist).toHaveBeenCalledTimes(2);
+    expect(props.onOpenPlaylist).toHaveBeenCalledTimes(3);
+    expect(props.onPlayFromTop).not.toHaveBeenCalled();
 
-    await user.click(
-      screen.getByRole("button", {
-        name: "Play playlist Daily Shadowing from top",
-      }),
+    const [mobilePlay, desktopPlay] = screen.getAllByRole("button", {
+      name: "Play playlist Daily Shadowing from top",
+    });
+    expect(mobilePlay).toHaveClass("lg:hidden");
+    expect(desktopPlay).toHaveClass(
+      "lg:flex",
+      "bottom-3",
+      "-end-3",
+      "border-border-default",
+      "bg-surface-inverse/65",
+      "backdrop-blur-sm",
     );
+    expect(container.querySelector('[class*="group/cover"]')).toContainElement(
+      desktopPlay,
+    );
+    expect(desktopPlay).toHaveAttribute("title", "Play from top");
+    expect(desktopPlay).not.toHaveTextContent("Play from top");
+    await user.click(desktopPlay);
     expect(props.onPlayFromTop).toHaveBeenCalledWith(playlist);
-    expect(props.onOpenPlaylist).toHaveBeenCalledTimes(2);
+    expect(props.onOpenPlaylist).toHaveBeenCalledTimes(3);
   });
 
   it("requires an inline icon confirmation before deleting", async () => {
     const user = userEvent.setup();
     const { props } = renderRow();
 
-    const deleteButton = screen.getByRole("button", {
+    const [desktopDelete, mobileDelete] = screen.getAllByRole("button", {
       name: "Delete playlist Daily Shadowing",
     });
-    expect(deleteButton).toHaveClass("bg-transparent");
+    expect(desktopDelete).toHaveClass("lg:flex", "bg-transparent");
+    expect(desktopDelete.querySelector("svg.lucide-x")).toBeInTheDocument();
+    expect(mobileDelete).toHaveClass("lg:hidden");
 
-    await user.click(deleteButton);
+    await user.click(desktopDelete);
     expect(props.onDeletePlaylist).not.toHaveBeenCalled();
 
-    const confirmButton = screen.getByRole("button", {
+    const [desktopConfirm] = screen.getAllByRole("button", {
       name: "Confirm delete playlist Daily Shadowing",
     });
-    expect(confirmButton).toHaveClass("bg-transparent", "text-status-error-fg");
+    expect(desktopConfirm).toHaveClass(
+      "bg-transparent",
+      "text-status-error-fg",
+    );
 
-    await user.click(confirmButton);
+    await user.click(desktopConfirm);
     expect(props.onDeletePlaylist).toHaveBeenCalledWith(playlist);
     expect(props.onOpenPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("cancels a pending deletion when clicking elsewhere instead of confirming", async () => {
+    const user = userEvent.setup();
+    const { props } = renderRow();
+    const [desktopDelete] = screen.getAllByRole("button", {
+      name: "Delete playlist Daily Shadowing",
+    });
+
+    await user.click(desktopDelete);
+    await user.click(screen.getByText("2"));
+    expect(props.onDeletePlaylist).not.toHaveBeenCalled();
+    expect(props.onOpenPlaylist).not.toHaveBeenCalled();
+    expect(desktopDelete).toHaveAttribute(
+      "aria-label",
+      "Delete playlist Daily Shadowing",
+    );
+
+    await user.click(desktopDelete);
+    await user.click(
+      screen.getByRole("button", { name: "Open playlist Daily Shadowing" }),
+    );
+    expect(props.onOpenPlaylist).not.toHaveBeenCalled();
+    expect(desktopDelete).toHaveAttribute(
+      "aria-label",
+      "Delete playlist Daily Shadowing",
+    );
+
+    await user.click(desktopDelete);
+    await user.click(document.body);
+    expect(desktopDelete).toHaveAttribute(
+      "aria-label",
+      "Delete playlist Daily Shadowing",
+    );
+
+    await user.click(desktopDelete);
+    await user.keyboard("{Escape}");
+    expect(desktopDelete).toHaveAttribute(
+      "aria-label",
+      "Delete playlist Daily Shadowing",
+    );
+    expect(props.onDeletePlaylist).not.toHaveBeenCalled();
   });
 
   it("edits and confirms the playlist name inline", async () => {
@@ -105,7 +163,24 @@ describe("PodcastPlaylistRailRow", () => {
     expect(renameButton).toHaveClass(
       "opacity-0",
       "group-hover/row:opacity-100",
+      "hover:text-action-primary-bg",
+      "lg:static",
     );
+    expect(renameButton).not.toHaveClass("hover:bg-surface-raisedHover");
+    const titleButton = screen.getByRole("button", {
+      name: "Open playlist Daily Shadowing",
+    });
+    expect(titleButton.nextElementSibling).toBe(renameButton);
+    expect(renameButton.nextElementSibling).toBe(
+      screen.getAllByRole("button", {
+        name: "Delete playlist Daily Shadowing",
+      })[0],
+    );
+    expect(titleButton.previousElementSibling).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(titleButton.previousElementSibling).toHaveClass("lg:w-14");
 
     await user.click(renameButton);
     const nameInput = screen.getByRole("textbox", {
@@ -170,6 +245,14 @@ describe("PodcastPlaylistRailRow", () => {
         name: "No episodes in playlist Daily Shadowing",
       }),
     ).toBeDisabled();
+    expect(
+      screen.getAllByRole("button", {
+        name: "Play playlist Daily Shadowing from top",
+      })[0],
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Daily Shadowing" }),
+    ).toBeEnabled();
     expect(screen.getByText("0")).toBeInTheDocument();
   });
 
@@ -206,11 +289,9 @@ describe("PodcastPlaylistRailRow", () => {
     });
 
     expect(container.firstElementChild).toHaveClass("group/row");
-    expect(
-      screen.getByRole("button", {
-        name: "Play playlist Daily Shadowing from top",
-      }),
-    ).toHaveClass("group-hover/row:scale-105");
+    expect(container.querySelector('[class*="group/cover"]')).toHaveClass(
+      "group-hover/row:scale-105",
+    );
     expect(
       container.querySelector('[data-playlist-cover-layer="back"]'),
     ).toHaveClass("group-hover/row:-translate-x-1");

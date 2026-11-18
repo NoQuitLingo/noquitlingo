@@ -5,9 +5,9 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 
 # Unified Unfamiliar Highlights
 
-> **When to use**: 处理 Reading / Sentence Study / Podcast / Audiobook 的“不懂词收集、全局高亮、Mark Known 回收”时。
+> **When to use**: when handling unfamiliar-word collection, global highlighting, and Mark Known reclamation across Reading / Sentence Study / Podcast / Audiobook.
 
-> **Clean-cut contract (2026-08-08)**: Explicit Mastery、effective Review targets 与 `enrollment_reasons` 是现行 runtime。旧 `WordProficiency`、Sweep 和跨领域物理清理合同已删除；不得重新引入兼容层或旧端点。
+> **Clean-cut contract (2026-08-08)**: Explicit Mastery, effective Review targets, and `enrollment_reasons` are the current runtime. The old `WordProficiency`, Sweep, and cross-domain physical-cleanup contracts are removed; do not reintroduce compatibility layers or old endpoints.
 
 ## Product Contract (Non-negotiable)
 
@@ -60,6 +60,21 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 - Mark Known never rewrites or deletes historical `SentenceReviewItem` rows. Queue, random-item, stats, content status, and unfamiliar projections filter mastered lexical targets at read time.
 - A Review item remains queue-eligible when it has an effective target or a persistent reason (`sentence_unclear`, `explicit_sentence`, or `legacy`). A lookup-only item with no effective targets is hidden by projection.
 - Every `POST /api/review/create` caller must explicitly send `enrollment_reason` (`lookup` or `explicit_sentence`). Mastered targets are filtered during upsert without deleting enrollment history.
+
+## Local data owner
+
+`localData/features/vocabulary.ts` retains paged highlight inputs, wordbooks and
+explicit mastery intents. `useLocalHighlights` observes committed changes on Web;
+Mobile's `activeWordbookSnapshot.ts` is an in-memory bridge to the same owner.
+Neither bridge writes a competing durable highlight snapshot. Pending mastery
+filters unfamiliar highlights immediately; fresh server scheduling stays separate.
+`scripts/generate-lexical-casefold.py` generates the Unicode casefold exceptions
+used by `lexicalIdentity.ts`. Its artifact records format, Python minor and Unicode
+versions; generation requires the repository's `.python-version` before writing.
+Regenerate when the backend Python Unicode version changes. The metadata records
+provenance, not cross-runtime qualification: JavaScript/Hermes NFKC and fallback
+lowercasing still require comparison against that Python Unicode version on the
+supported builds. Lowercasing alone is not lexical canonicalization.
 
 ## Guardrails
 

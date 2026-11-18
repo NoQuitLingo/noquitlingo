@@ -18,14 +18,21 @@ import {
   type AudioPlayer,
   type AudioRecorder,
 } from "expo-audio";
-import { authFetch, authService, apiGet } from "@lumoralingo/api";
+import {
+  authFetch,
+  authService,
+  apiGet,
+  apiErrorFromResponse,
+  usageFailureFromPayload,
+} from "@lumoralingo/api";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { createBackendResolver } from "@lumoralingo/shared";
+import { createBackendResolver, useCacheAdmission } from "@lumoralingo/shared";
 import {
   Beaker,
   Mic,
@@ -45,7 +52,7 @@ import {
   MOBILE_VOICE_RECORDING_OPTIONS,
 } from "../../../utils/mobileAudio";
 import { rgbaToken, type ColorTokens } from "../../../styles/tokens";
-import { showNativeAlert } from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { getTranscriptionFailureFeedback } from "../../transcription/transcriptionFailureFeedback";
 import {
   getMobileActionFailureFeedback,
@@ -74,41 +81,7 @@ type VoiceLabConfig = Partial<Record<Provider, VoiceLabProviderConfig>>;
 type VoiceLabTab = "loop" | Provider;
 type DeepgramSubTab = "live" | "agent" | "tools";
 
-type VoiceLabHttpFailure = Error & {
-  status: number;
-  details?: unknown;
-};
-
-const createVoiceLabHttpFailure = async (
-  response: Response,
-  fallbackMessage: string,
-): Promise<VoiceLabHttpFailure> => {
-  let details: unknown;
-  let message = fallbackMessage;
-  try {
-    const payload = (await response.json()) as {
-      detail?: string | { message?: string; code?: string };
-    };
-    details = payload.detail;
-    if (typeof payload.detail === "string" && payload.detail.trim()) {
-      message = payload.detail.trim();
-    } else if (
-      payload.detail &&
-      typeof payload.detail === "object" &&
-      typeof payload.detail.message === "string" &&
-      payload.detail.message.trim()
-    ) {
-      message = payload.detail.message.trim();
-    }
-  } catch {
-    // Keep the stable fallback message.
-  }
-
-  const failure = new Error(message) as VoiceLabHttpFailure;
-  failure.status = response.status;
-  failure.details = details;
-  return failure;
-};
+const createVoiceLabHttpFailure = apiErrorFromResponse;
 type ConversationLoopStatus =
   | "idle"
   | "recording"
@@ -171,6 +144,9 @@ function getProviderAccent(provider: Provider, colors: ColorTokens): string {
 
 export default function VoiceLabScreen() {
   const { formatMessage, formatter, t } = useI18n();
+
+  const admission = useCacheAdmission(getMobileClientCache());
+
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -216,8 +192,10 @@ export default function VoiceLabScreen() {
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ["voice-lab", "config"],
-    queryFn: () => apiGet("/api/voice-lab/config") as Promise<VoiceLabConfig>,
+    queryKey: ["voice-lab", "config", admission.scope, admission.epoch],
+    queryFn: ({ signal }) =>
+      apiGet("/api/voice-lab/config", { signal }) as Promise<VoiceLabConfig>,
+    enabled: Boolean(admission.scope),
   });
 
   useEffect(() => {
@@ -356,6 +334,7 @@ export default function VoiceLabScreen() {
       playbackSoundRef.current = sound;
     } catch (error) {
       if (controller.signal.aborted) return;
+
       const feedback = getMobileActionFailureFeedback(
         error,
         {
@@ -368,10 +347,7 @@ export default function VoiceLabScreen() {
         },
         { operation: "voice_lab.speech.generate" },
       );
-      void showNativeAlert({
-        title: feedback.titleDescriptor,
-        message: feedback.messageDescriptor,
-      });
+      setTtsValidationMessage(feedback.messageDescriptor);
     } finally {
       if (ttsRequestRef.current === controller) ttsRequestRef.current = null;
       if (ttsGenerationRef.current === generation) setLoadingTts(false);
@@ -416,9 +392,11 @@ export default function VoiceLabScreen() {
         },
         { operation: "voice_lab.recording.start" },
       );
-      void showNativeAlert({
+      showNativeNotice({
         title: feedback.titleDescriptor,
         message: feedback.messageDescriptor,
+        tone: "warning",
+        dedupeKey: "voice-lab-recording-start",
       });
       return false;
     }
@@ -458,9 +436,11 @@ export default function VoiceLabScreen() {
         },
         { operation: "voice_lab.recording.stop" },
       );
-      void showNativeAlert({
+      showNativeNotice({
         title: feedback.titleDescriptor,
         message: feedback.messageDescriptor,
+        tone: "warning",
+        dedupeKey: "voice-lab-recording-stop",
       });
       return false;
     }
@@ -508,7 +488,11 @@ export default function VoiceLabScreen() {
         reportMobileActionFailure(error, {
           operation: "voice_lab.transcription.run",
         });
-        void showNativeAlert(getTranscriptionFailureFeedback(error, "voice"));
+        showNativeNotice({
+          ...getTranscriptionFailureFeedback(error, "voice"),
+          tone: "warning",
+          dedupeKey: "voice-lab-stt-failed",
+        });
       }
     } finally {
       if (sttRequestRef.current === controller) {
@@ -685,8 +669,19 @@ export default function VoiceLabScreen() {
         socket.send(`mobile-lab-ping:${provider}`);
       };
 
-      socket.onmessage = () => {
-        appendLiveLog(describeMessage("voice:lab.liveLogs.response"));
+      socket.onmessage = (event) => {
+        let failure = null;
+        try {
+          failure = usageFailureFromPayload(JSON.parse(event.data));
+        } catch {
+          /* Non-JSON probe responses are still valid. */
+        }
+        if (failure) {
+          setLiveStatus("error");
+          appendLiveLog(
+            getMobileActionFailureFeedback(failure, {}).messageDescriptor,
+          );
+        } else appendLiveLog(describeMessage("voice:lab.liveLogs.response"));
       };
 
       socket.onerror = () => {
@@ -1222,7 +1217,11 @@ export default function VoiceLabScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaces.page}
+      testID="voice-lab-screen"
+    >
       <View
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
@@ -1340,7 +1339,6 @@ export default function VoiceLabScreen() {
             />
           </ScrollView>
         </View>
-
         <View style={themedStyles.contentSurface}>
           {activeTab === "loop" ? (
             <>

@@ -1,8 +1,13 @@
-import type { ArticleDetail, ContentInlineSpan } from "@lumoralingo/shared";
+import type {
+  ArticleDetail,
+  ContentInlineSpan,
+  MathImageCompanion,
+  ReadingTextLayout,
+} from "@lumoralingo/shared";
 
 export type NativeReadingArticle = ArticleDetail;
 
-interface NativeReadingNodeBase {
+interface NativeReadingNodeBase extends ReadingTextLayout {
   nodeId: string;
   blockIndex: number;
   blockId?: string;
@@ -33,6 +38,7 @@ export interface NativeParagraphNode extends NativeReadingNodeBase {
   paragraphChunkIndex?: number;
   paragraphChunkCount?: number;
   sentenceInlineSpans?: ContentInlineSpan[][];
+  mathImage?: MathImageCompanion;
   semanticRole?: string;
   whiteSpace?: "normal" | "pre";
 }
@@ -41,6 +47,7 @@ export interface NativeNonSentenceNode extends NativeReadingNodeBase {
   kind: "non-sentence";
   text: string;
   inlineSpans?: ContentInlineSpan[];
+  mathImage?: MathImageCompanion;
   semanticRole?: string;
   whiteSpace?: "normal" | "pre";
 }
@@ -57,6 +64,7 @@ export interface NativeImageNode extends NativeReadingNodeBase {
   imagePath: string;
   alt?: string;
   caption?: string;
+  semanticRole?: string;
 }
 
 export type NativeReadingNode =
@@ -262,6 +270,8 @@ export interface NativeSentenceTokenSpan {
   isWord?: boolean;
   tokenIndex?: number;
   wordIndex?: number;
+  /** Stable occurrence anchor shared by every token in a lexical phrase. */
+  lookupGroupStart?: number;
   charStart?: number;
   charEnd?: number;
   continuesFromPrevious?: boolean;

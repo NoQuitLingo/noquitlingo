@@ -218,8 +218,8 @@ describe("Current Activity store", () => {
     recordActivityFact(
       fact({
         id: "fact-2",
-        type: "review.help_requested.v1",
-        domain: "review",
+        type: "reading.assistance_requested.v1",
+        domain: "reading",
       }),
     );
 
@@ -227,7 +227,7 @@ describe("Current Activity store", () => {
       expect.arrayContaining([
         expect.objectContaining({
           kind: "action",
-          type: "review.help_requested.v1",
+          type: "reading.assistance_requested.v1",
         }),
         expect.objectContaining({
           kind: "action",

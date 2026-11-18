@@ -45,7 +45,7 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
     DictionaryLicense,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION, DictionaryEntry
 from lumoralingo_dictionary.schemas.entry import DictionaryAssetRef, DictionaryLink
 
 
@@ -233,7 +233,7 @@ class LegacySQLiteStructuredArtifactCompiler:
         source_id: str,
         parser: LegacySQLiteStructuredParser,
         display_name: str | None = None,
-        compiler_version: str = "legacy-sqlite-structured.v1",
+        compiler_version: str = "legacy-sqlite-structured.v2",
         batch_size: int = 1000,
         include_html: bool = True,
     ):
@@ -612,7 +612,7 @@ class LegacySQLiteStructuredArtifactCompiler:
                 entry_id,
                 payload,
                 len(payload),
-                "entry.v1",
+                ENTRY_SCHEMA_VERSION,
                 self.compiler_version,
                 source_record_hash,
                 json.dumps(coverage, ensure_ascii=False, separators=(",", ":")),
@@ -755,6 +755,7 @@ class LegacySQLiteStructuredArtifactCompiler:
                 redistributable=False,
             ),
             metadata={
+                "entry_schema_version": ENTRY_SCHEMA_VERSION,
                 "source_db_path": str(self.source_db_path),
                 "source_file_size_bytes": self.source_db_path.stat().st_size,
                 "source_entries_table": "entries",
@@ -834,8 +835,9 @@ def _table_columns(conn: sqlite3.Connection, table_name: str) -> set[str]:
 
 
 def _file_fingerprint(path: Path) -> str:
-    stat = path.stat()
-    return f"size:{stat.st_size}:mtime_ns:{stat.st_mtime_ns}"
+    from lumoralingo_dictionary.compilers.build_utils import sha256_file
+
+    return "sha256:" + sha256_file(path)
 
 
 def _create_unlimited_parser(

@@ -35,10 +35,17 @@ _MAX_REDIRECTS = 5
 class FetchedFeedDocument:
     body: bytes
     final_url: str = ""
+    status_code: int = 200
+    etag: str | None = None
+    last_modified: str | None = None
 
     @property
     def response_bytes(self) -> int:
         return len(self.body)
+
+    @property
+    def not_modified(self) -> bool:
+        return self.status_code == 304
 
 
 class FeedFetchError(ValueError):
@@ -82,12 +89,18 @@ class BoundedPodcastFeedFetcher:
         rss_url: str,
         *,
         max_body_bytes: int,
+        etag: str | None = None,
+        last_modified: str | None = None,
     ) -> FetchedFeedDocument:
         maximum = max(int(max_body_bytes), 1)
         headers = {
             "User-Agent": _FEED_USER_AGENT,
             "Accept": _FEED_ACCEPT,
         }
+        if etag:
+            headers["If-None-Match"] = etag
+        if last_modified:
+            headers["If-Modified-Since"] = last_modified
         origin = _origin_hostname(rss_url)
 
         for attempt in range(self._retry_count + 1):
@@ -160,6 +173,14 @@ class BoundedPodcastFeedFetcher:
                     current_url = urljoin(validated.value, location)
                     continue
 
+                if response.status_code == 304:
+                    return FetchedFeedDocument(
+                        body=b"",
+                        final_url=validated.value,
+                        status_code=304,
+                        etag=response.headers.get("etag"),
+                        last_modified=response.headers.get("last-modified"),
+                    )
                 response.raise_for_status()
                 content_type = response.headers.get("content-type", "").lower()
                 if content_type.startswith(("audio/", "image/", "video/")):
@@ -195,6 +216,9 @@ class BoundedPodcastFeedFetcher:
                 return FetchedFeedDocument(
                     body=b"".join(chunks),
                     final_url=validated.value,
+                    status_code=response.status_code,
+                    etag=response.headers.get("etag"),
+                    last_modified=response.headers.get("last-modified"),
                 )
 
         raise FeedFetchError(

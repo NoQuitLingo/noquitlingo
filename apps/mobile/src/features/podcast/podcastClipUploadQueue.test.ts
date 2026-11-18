@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   files: new Set<string>(),
   storage: new Map<string, string>(),
   upload: vi.fn(),
+  createRecent: vi.fn(),
+  scope: "account-a",
+  epoch: 0,
+  bytes: new Map<string, Uint8Array>(),
 }));
 
 vi.mock("../../lib/mmkvStorage", () => ({
@@ -16,9 +20,34 @@ vi.mock("../../lib/mmkvStorage", () => ({
   },
 }));
 
+vi.mock("../../lib/persistenceScope", () => ({
+  getActiveMobilePersistenceScope: async () => ({ scopeId: mocks.scope }),
+}));
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA256" },
+  digestStringAsync: async (_algorithm: string, value: string) => value,
+}));
 vi.mock("expo-file-system", () => ({
+  Paths: { document: "file:///documents" },
+  Directory: class {
+    uri: string;
+    constructor(...parts: string[]) {
+      this.uri = parts.join("/");
+    }
+    create() {}
+  },
   File: class MockFile {
-    constructor(readonly uri: string) {}
+    uri: string;
+    constructor(root: string | { uri: string }, name?: string) {
+      this.uri =
+        (typeof root === "string" ? root : root.uri) + (name ? `/${name}` : "");
+    }
+    create() {
+      mocks.files.add(this.uri);
+    }
+    write(bytes: Uint8Array) {
+      mocks.bytes.set(this.uri, bytes.slice());
+    }
 
     get exists() {
       return mocks.files.has(this.uri);
@@ -31,8 +60,17 @@ vi.mock("expo-file-system", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  AuthRuntimeChangedError: class extends Error {},
+  authService: {
+    captureRuntimeGuard: () => {
+      const epoch = mocks.epoch;
+      return () => epoch === mocks.epoch;
+    },
+    getSessionScope: () => mocks.scope,
+  },
   podcastReviewApi: {
     uploadClipAsset: mocks.upload,
+    createRecentClip: mocks.createRecent,
   },
 }));
 
@@ -43,6 +81,8 @@ vi.mock("./media3Audio", () => ({
 import {
   getPendingPodcastClipUploadCount,
   materializePodcastClipUploads,
+  saveRecentPodcastClip,
+  flushPendingPodcastClipUploads,
 } from "./podcastClipUploadQueue";
 
 function result(): PodcastClipPlanConfirmResponse {
@@ -115,6 +155,10 @@ function result(): PodcastClipPlanConfirmResponse {
 describe("podcastClipUploadQueue", () => {
   beforeEach(() => {
     mocks.exportClip.mockReset();
+    mocks.createRecent.mockReset();
+    mocks.scope = "account-a";
+    mocks.epoch++;
+    mocks.bytes.clear();
     mocks.files.clear();
     mocks.storage.clear();
     mocks.upload.mockReset();
@@ -132,6 +176,64 @@ describe("podcastClipUploadQueue", () => {
         };
       },
     );
+  });
+
+  it("persists prepared bytes and creation identity before HTTP, then retries without recapturing", async () => {
+    const request = {
+      capture_id: "frozen-one",
+      start_seconds: 10,
+      end_seconds: 25,
+      transcript: "Frozen text",
+      source_sha256: "d".repeat(64),
+    };
+    const wav = new Uint8Array([82, 73, 70, 70, 1, 2, 3]);
+    mocks.createRecent.mockImplementationOnce(async () => {
+      const queued = JSON.parse([...mocks.storage.values()][0]);
+      expect(queued[0].recent.request).toEqual(request);
+      expect(mocks.bytes.get(queued[0].outputUri)).toEqual(wav);
+      throw new Error("offline");
+    });
+    expect(await saveRecentPodcastClip({ episodeId: 7, request, wav })).toEqual(
+      { status: "pending" },
+    );
+    mocks.createRecent.mockResolvedValueOnce({ id: 71 });
+    mocks.upload.mockRejectedValueOnce(new Error("interrupted"));
+    await flushPendingPodcastClipUploads("account-a");
+    expect(getPendingPodcastClipUploadCount("account-a")).toBe(1);
+    mocks.upload.mockResolvedValueOnce({});
+    await flushPendingPodcastClipUploads("account-a");
+    expect(mocks.createRecent).toHaveBeenCalledTimes(2);
+    expect(mocks.exportClip).not.toHaveBeenCalled();
+    expect(mocks.upload).toHaveBeenLastCalledWith(
+      71,
+      expect.anything(),
+      request.source_sha256,
+      "frozen-one.wav",
+    );
+    expect(getPendingPodcastClipUploadCount("account-a")).toBe(0);
+    expect(mocks.files.size).toBe(0);
+  });
+
+  it("does not upload a persisted capture with another account", async () => {
+    const request = {
+      capture_id: "scope-test",
+      start_seconds: 0,
+      end_seconds: 15,
+      transcript: "Text",
+      source_sha256: "a".repeat(64),
+    };
+    mocks.createRecent.mockRejectedValueOnce(new Error("offline"));
+    await saveRecentPodcastClip({
+      episodeId: 7,
+      request,
+      wav: new Uint8Array([1, 2]),
+    });
+    mocks.scope = "account-b";
+    mocks.epoch++;
+    await flushPendingPodcastClipUploads("account-a");
+    expect(mocks.createRecent).toHaveBeenCalledTimes(1);
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(getPendingPodcastClipUploadCount("account-a")).toBe(1);
   });
 
   it("persists an exported Clip after upload failure and resumes without recutting", async () => {

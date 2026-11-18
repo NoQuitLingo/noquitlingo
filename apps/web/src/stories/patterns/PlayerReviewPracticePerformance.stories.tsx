@@ -2,9 +2,12 @@ import { useState } from "react";
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Activity, BarChart2, Brain, Clock, Headphones } from "lucide-react";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import { MemoryRouter } from "react-router-dom";
 
 import Card from "../../components/performance/cards/Card";
+import { PerformanceRefreshNotice } from "../../components/performance/PerformanceReport";
+import PerformanceReportSkeleton from "../../components/performance/PerformanceReportSkeleton";
 import MemoryCurveChart from "../../components/performance/widgets/MemoryCurveChart";
 import PodcastChannelRanking from "../../components/performance/widgets/PodcastChannelRanking";
 import StudyContributionGraph from "../../components/performance/widgets/StudyContributionGraph";
@@ -26,7 +29,10 @@ import type {
   PracticeStep,
   PracticeTurnResponse,
 } from "../../views/practice/types";
-import ReviewHub from "../../views/ReviewHub";
+import ReviewHub, {
+  ReviewWorkspaceError,
+  ReviewWorkspaceLoading,
+} from "../../views/ReviewHub";
 import {
   ReviewQueueSurface,
   type ReviewContextData,
@@ -69,7 +75,6 @@ function PlayerToolbarFixture() {
         onToggleHotkeyHelp={() => setShowHotkeyHelp((value) => !value)}
         keymapMode={keymapMode}
         onSetKeymapMode={setKeymapMode}
-        focusReplayNotice="Replay window armed: next unclear mark will rewind 4s."
       />
     </div>
   );
@@ -751,6 +756,37 @@ export const PerformanceWidgets: Story = {
         </div>
       </Card>
     </StoryGrid>
+  ),
+};
+
+export const ReviewHubLoadingAndRecovery: Story = {
+  render: () => (
+    <div className="min-h-screen space-y-5 bg-surface-canvas p-6">
+      <ReviewWorkspaceLoading />
+      <ReviewWorkspaceError
+        message={describeMessage("learning:reviewHub.unavailableMessage")}
+        onRetry={noop}
+      />
+    </div>
+  ),
+};
+
+export const PerformanceLoadingAndCacheNotices: Story = {
+  render: () => (
+    <div className="min-h-screen space-y-6 bg-surface-canvas p-6">
+      <StorySection
+        title="Loading analytics"
+        description="The production skeleton reserves the final dashboard structure while all queries are still pending."
+      >
+        <PerformanceReportSkeleton />
+      </StorySection>
+      <StorySection
+        title="Unavailable report"
+        description="Recovery is for missing report data. Usable metrics stay in place silently during background refresh failures."
+      >
+        <PerformanceRefreshNotice showingSavedData={false} onRetry={noop} />
+      </StorySection>
+    </div>
   ),
 };
 

@@ -3,6 +3,8 @@ const PODCAST_SKIP_FORWARD_LISTENING_SECONDS = 30;
 const DEFAULT_PLAYBACK_RATE = 1;
 const SECONDS_PRECISION = 1000;
 
+export const PODCAST_COMPLETION_REMAINING_SECONDS = 5;
+
 export type PodcastSkipSteps = Readonly<{
   backwardSeconds: number;
   forwardSeconds: number;
@@ -10,6 +12,29 @@ export type PodcastSkipSteps = Readonly<{
 
 function roundSeconds(seconds: number): number {
   return Math.round(seconds * SECONDS_PRECISION) / SECONDS_PRECISION;
+}
+
+/**
+ * Treats actively playing podcast audio as complete once no more than five
+ * seconds remain. Callers still own the active-playback guard so paused seeks
+ * and interrupted streams cannot infer completion from position alone.
+ */
+export function isPodcastPlaybackNearCompletion(
+  positionSeconds: number,
+  durationSeconds: number,
+): boolean {
+  if (
+    !Number.isFinite(positionSeconds) ||
+    positionSeconds < 0 ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
+    return false;
+  }
+
+  return (
+    durationSeconds - positionSeconds <= PODCAST_COMPLETION_REMAINING_SECONDS
+  );
 }
 
 /**

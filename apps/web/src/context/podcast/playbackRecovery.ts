@@ -13,13 +13,10 @@ export type PodcastPlaybackRecoveryPhase =
   | "failed";
 
 export type PodcastPlaybackRecoveryReason =
-  | "network-error"
-  | "silent-stall"
-  | "buffer-timeout";
+  "network-error" | "silent-stall" | "buffer-timeout";
 
 type PodcastPlaybackFailureReason =
-  | PodcastPlaybackRecoveryReason
-  | "media-error";
+  PodcastPlaybackRecoveryReason | "media-error" | "insecure_audio_source";
 
 export type PodcastPlaybackRecoveryEvent =
   | { type: "episode-started"; positionSeconds: number }
@@ -29,7 +26,11 @@ export type PodcastPlaybackRecoveryEvent =
   | { type: "buffering"; positionSeconds: number }
   | { type: "recovery-source-assigned"; positionSeconds: number }
   | { type: "network-error"; positionSeconds: number }
-  | { type: "media-error"; positionSeconds: number }
+  | {
+      type: "media-error";
+      positionSeconds: number;
+      reason?: "insecure_audio_source";
+    }
   | { type: "paused"; positionSeconds: number }
   | { type: "manual-retry"; positionSeconds: number }
   | { type: "visibility-changed"; hidden: boolean }
@@ -167,6 +168,14 @@ export function createPodcastPlaybackRecoveryController({
 
   return {
     dispatch: (event) => {
+      // Late media/pause events must not erase a terminal policy failure.
+      if (
+        snapshot.failureReason === "insecure_audio_source" &&
+        event.type !== "episode-started" &&
+        event.type !== "reset" &&
+        event.type !== "visibility-changed"
+      )
+        return snapshot;
       switch (event.type) {
         case "episode-started":
         case "manual-retry":
@@ -245,7 +254,7 @@ export function createPodcastPlaybackRecoveryController({
           publish({
             ...snapshot,
             phase: "failed",
-            failureReason: "media-error",
+            failureReason: event.reason ?? "media-error",
           });
           break;
         case "paused":

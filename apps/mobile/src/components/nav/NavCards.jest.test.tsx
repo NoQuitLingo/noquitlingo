@@ -38,7 +38,7 @@ describe("NavCards under Jest", () => {
     expect(screen.queryByText("AS")).toBeNull();
   });
 
-  it("renders a failed badge when a problem label is provided", () => {
+  it("can hide the type badge without hiding a problem badge", () => {
     render(
       <CoverCard
         title="Dragon Ball Volume 1"
@@ -46,12 +46,14 @@ describe("NavCards under Jest", () => {
         coverGlyph="DB"
         coverImage="https://example.com/dragon-ball.jpg"
         toneIndex={0}
-        typeLabel="EPUB"
+        typeLabel="COMIC"
+        showTypeLabel={false}
         problemLabel="FAILED"
       />,
     );
 
     expect(screen.getByText("FAILED")).toBeTruthy();
+    expect(screen.queryByText("COMIC")).toBeNull();
   });
 
   it("uses the shared generated cover for audio cards without artwork", () => {
@@ -65,11 +67,13 @@ describe("NavCards under Jest", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Generated cover for Audio One, Audio")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Generated cover for Audio One, Audio"),
+    ).toBeTruthy();
     expect(screen.queryByText("AO")).toBeNull();
   });
 
-  it("uses darker text for normal cover corner badges", () => {
+  it("shows content type, chapter and progress on cover cards", () => {
     render(
       <CoverCard
         title="Reading One"
@@ -83,23 +87,8 @@ describe("NavCards under Jest", () => {
       />,
     );
 
-    expect(screen.getByText("READING").props.className).toBe(
-      screen.getByText("CH 1").props.className,
-    );
-    expect(screen.getByText("READING").props.className).toContain(
-      "text-text-primary",
-    );
-    expect(screen.getByText("READING").props.className).toContain(
-      "font-semibold",
-    );
-    expect(screen.getByText("READING").props.className).not.toContain(
-      "font-bold",
-    );
-    expect(screen.getByText("42%").props.className).toContain(
-      "text-text-primary",
-    );
-    expect(screen.getByText("42%").props.className).toContain(
-      "font-semibold",
-    );
+    expect(screen.getByText("READING")).toBeVisible();
+    expect(screen.getByText("CH 1")).toBeVisible();
+    expect(screen.getByText("42%")).toBeVisible();
   });
 });

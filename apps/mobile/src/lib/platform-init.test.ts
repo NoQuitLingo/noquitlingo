@@ -7,6 +7,27 @@ import {
 } from "./platform-init";
 
 describe("platform init", () => {
+  it("projects default versus explicit-empty selection from account-scoped journal metadata", () => {
+    applySyncedPreferencesToSettingsStore(
+      { enabledDictionarySourceIds: [] },
+      [],
+    );
+    expect(
+      useSettingsStore.getState().enabledDictionarySourceSelectionExplicit,
+    ).toBe(false);
+    applySyncedPreferencesToSettingsStore({ enabledDictionarySourceIds: [] }, [
+      "enabledDictionarySourceIds",
+    ]);
+    expect(
+      useSettingsStore.getState().enabledDictionarySourceSelectionExplicit,
+    ).toBe(true);
+    expect(useSettingsStore.getState().enabledDictionarySourceIds).toEqual([]);
+    applySyncedPreferencesToSettingsStore({}, []);
+    expect(
+      useSettingsStore.getState().enabledDictionarySourceSelectionExplicit,
+    ).toBe(false);
+    expect(useSettingsStore.getState().enabledDictionarySourceIds).toEqual([]);
+  });
   it("does not resync the API base URL when backend settings are unchanged", () => {
     const syncApiBaseUrlFromRuntime = vi.fn();
     let backendSettingsKey = "false::";

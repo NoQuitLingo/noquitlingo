@@ -1,12 +1,12 @@
 {
   "tabs": {
     "home": "Início",
-    "sources": "Fontes",
+    "library": "Biblioteca",
     "review": "Revisão",
     "stats": "Estatísticas",
     "settings": "Configurações",
     "dictionary": "Dicionário",
-    "podcast": "Podcast",
+    "podcast": "Podcasts",
     "audiobook": "Audiolivros"
   },
   "actions": {
@@ -19,24 +19,43 @@
     "learnerFallback": "Estudante"
   },
   "dashboard": {
+    "setup": {
+      "title": "Guia de configuração",
+      "progress": "{{completed}} de 2 etapas concluídas",
+      "addContent": "Adicione seu primeiro conteúdo",
+      "choose": "Adicione um livro que queira ler ou siga um podcast que queira ouvir. Basta escolher uma opção.",
+      "addBook": "Adicionar um livro",
+      "findPodcast": "Encontrar um podcast",
+      "openContent": "Abra pela sua biblioteca",
+      "ready": "Seu conteúdo está disponível. Escolha um item e comece a ler ou ouvir para concluir a configuração.",
+      "locked": "Disponível após adicionar conteúdo.",
+      "openLibrary": "Abrir sua biblioteca",
+      "later": "Vou fazer isso depois",
+      "show": "Mostrar guia de configuração",
+      "collapse": "Recolher guia de configuração",
+      "expand": "Expandir guia de configuração",
+      "dismiss": "Fechar guia de configuração",
+      "bookHelp": "Coloque um EPUB ou PDF na pasta de livros dentro do diretório de conteúdo do servidor. Após a indexação, atualize o Início.",
+      "hostHelp": "Usa um servidor hospedado? Peça ao administrador para adicionar o livro. Você também pode começar seguindo um podcast."
+    },
     "collections": {
       "reading": {
-        "title": "Fontes de leitura",
+        "title": "Livros",
         "subtitle": "Livros EPUB e PDF",
         "description": "Escolha um EPUB ou PDF e abra seu fluxo de leitura."
       },
       "podcast": {
-        "title": "Fontes de podcasts",
+        "title": "Programas de podcast",
         "subtitle": "Canais inscritos",
         "description": "Abra feeds de canais e entre em sessões intensivas com transcrição."
       },
       "audiobook": {
-        "title": "Fontes de audiolivros",
+        "title": "Audiolivros",
         "subtitle": "Livros narrados",
-        "description": "Use uma única fonte para escuta casual e estudo com linha do tempo."
+        "description": "Use um audiolivro para ouvir casualmente e estudar pela linha do tempo."
       },
       "visualReading": {
-        "title": "Leitura visual",
+        "title": "Quadrinhos",
         "subtitle": "Quadrinhos e histórias com imagens",
         "description": "Histórias baseadas em imagens e quadrinhos com progresso de página salvo."
       }
@@ -44,9 +63,9 @@
     "empty": {
       "reading": {
         "description": "Adicione um EPUB para leitura e estudo de frases ou um PDF para leitura com layout fixo.",
-        "setup": "Abrir Fontes",
-        "browse": "Explorar todas as Fontes de leitura",
-        "hero": "Escolher fonte de leitura"
+        "setup": "Abrir Biblioteca",
+        "browse": "Explorar todos os livros",
+        "hero": "Escolher um livro"
       },
       "podcast": {
         "description": "Encontre um canal de podcast para escuta normal ou intensiva.",
@@ -56,38 +75,38 @@
       },
       "audiobook": {
         "description": "Adicione um audiolivro para ouvir de forma casual ou estudar com legendas.",
-        "setup": "Abrir Fontes",
+        "setup": "Adicionar audiolivro",
         "browse": "Explorar todos os audiolivros",
-        "hero": "Escolher audiolivro"
+        "hero": "Escolher um audiolivro"
       },
       "visualReading": {
         "description": "Adicione quadrinhos ou EPUBs com páginas de imagem para leitura visual.",
-        "setup": "Abrir Leitura visual",
-        "browse": "Abrir Leitura visual",
-        "hero": "Abrir Leitura visual"
+        "setup": "Abrir Quadrinhos",
+        "browse": "Abrir Quadrinhos",
+        "hero": "Abrir Quadrinhos"
       }
     },
     "home": {
       "continueTitle": "Continue de onde parou.",
-      "allEmptyTitle": "Adicione uma fonte para começar a aprender",
-      "allEmptyDescription": "Escolha uma fonte de leitura, um podcast, um audiolivro ou um quadrinho. Suas sessões aparecerão aqui depois que você começar.",
+      "allEmptyTitle": "Adicione conteúdo para começar a aprender",
+      "allEmptyDescription": "Escolha um livro, podcast, audiolivro ou quadrinho. Suas sessões aparecerão aqui depois que você começar.",
       "firstSessionTitle": "Inicie sua primeira sessão de 5 minutos",
-      "firstSessionDescription": "Escolha uma fonte, e o LumoraLingo lembrará seu progresso aqui.",
+      "firstSessionDescription": "Escolha um item, e o LumoraLingo lembrará seu progresso aqui.",
       "oneTapDescription": "Um toque abre o espaço de aprendizagem.",
       "quickActions": "Ações rápidas"
     },
     "actions": {
       "findPodcasts": "Encontrar podcasts",
-      "openSources": "Abrir Fontes",
-      "openVisualReading": "Abrir Leitura visual",
+      "openSources": "Abrir Biblioteca",
+      "openVisualReading": "Abrir Quadrinhos",
       "browse": "Explorar",
       "startSetup": "Iniciar configuração",
       "startReading": "Começar a ler",
       "startPodcast": "Iniciar podcast",
       "startAudiobook": "Iniciar audiolivro",
-      "retrySources": "Tentar carregar fontes novamente",
-      "loadMoreSources": "Carregar mais fontes",
-      "retryLoadingSources": "Tentar carregar fontes novamente"
+      "retrySources": "Tentar carregar a biblioteca novamente",
+      "loadMoreSources": "Carregar mais itens",
+      "retryLoadingSources": "Tentar carregar itens novamente"
     },
     "a11y": {
       "openCollection": "Abrir {{title}}",
@@ -97,12 +116,12 @@
       "enterCollection": "Entrar em {{title}}",
       "showFailureReason": "Mostrar o motivo da falha de {{title}}"
     },
-    "sourceCount_one": "{{formattedCount}} fonte",
-    "sourceCount_many": "{{formattedCount}} fontes",
-    "sourceCount_other": "{{formattedCount}} fontes",
-    "sourceAvailable_one": "{{formattedCount}} fonte disponível.",
-    "sourceAvailable_many": "{{formattedCount}} fontes disponíveis.",
-    "sourceAvailable_other": "{{formattedCount}} fontes disponíveis.",
+    "sourceCount_one": "{{formattedCount}} item na biblioteca",
+    "sourceCount_many": "{{formattedCount}} itens",
+    "sourceCount_other": "{{formattedCount}} itens",
+    "sourceAvailable_one": "{{formattedCount}} item disponível.",
+    "sourceAvailable_many": "{{formattedCount}} itens disponíveis.",
+    "sourceAvailable_other": "{{formattedCount}} itens disponíveis.",
     "modeCount_one": "{{formattedCount}} modo",
     "modeCount_many": "{{formattedCount}} modos",
     "modeCount_other": "{{formattedCount}} modos",
@@ -111,7 +130,7 @@
     "episodeCount_other": "{{formattedCount}} episódios",
     "activityProgress": "{{studied}}/{{total}} ativos",
     "openingPodcast": {
-      "title": "Abrindo Fontes de podcasts",
+      "title": "Abrindo podcasts",
       "message": "Preparando o espaço de podcasts..."
     },
     "errors": {
@@ -119,8 +138,8 @@
       "homeMessage": "Não foi possível carregar a tela inicial. Tente novamente.",
       "dashboardTitle": "Painel indisponível",
       "dashboardMessage": "Não foi possível carregar o painel. Tente novamente.",
-      "sourcesTitle": "Fontes indisponíveis",
-      "sourcesMessage": "Não foi possível carregar suas fontes. Tente novamente.",
+      "sourcesTitle": "Biblioteca indisponível",
+      "sourcesMessage": "Não foi possível carregar sua biblioteca. Tente novamente.",
       "sourceNotFoundTitle": "Fonte não encontrada",
       "sourceNotFoundMessage": "Esta fonte pode ter sido removida ou não estar disponível na coleção atual.",
       "sourceUnavailable": "Fonte indisponível",
@@ -139,7 +158,6 @@
     "source": {
       "collection": "Coleção",
       "backToCollections": "Voltar às coleções",
-      "backToSources": "Voltar às fontes",
       "studyModes": "Modos de estudo",
       "chooseBookMode": "Escolha uma forma de estudar este livro.",
       "chooseSourceMode": "Escolha uma forma de estudar esta fonte.",

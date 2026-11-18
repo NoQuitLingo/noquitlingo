@@ -1,0 +1,486 @@
+import React from "react";
+import { StyleSheet } from "react-native";
+import { Plus } from "lucide-react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { authService, podcastApi, type PodcastFeed } from "@lumoralingo/api";
+import { podcastQueryKeys } from "@lumoralingo/shared";
+
+import { PodcastSubscribeButton } from "./PodcastSubscribeButton";
+import PodcastPreviewScreen from "../../../app/podcast/preview";
+import PodcastDetailScreen from "../../../app/podcast/[id]";
+import { setupUser } from "../../test/renderWithProviders";
+import { MobileThemeScope } from "../../theme/MobileThemeScope";
+import { getMobileTheme } from "../../theme/mobileTheme";
+
+const feed: PodcastFeed = {
+  id: 7,
+  title: "Preview feed",
+  rss_url: "https://example.com/feed.xml",
+};
+const mockHaptic = jest.fn();
+jest.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
+}));
+
+const mockShowNativeNotice = jest.fn();
+const mockReportFailure = jest.fn();
+let mockScopeKey: string | null = "podcast-scope";
+let mockIsSubscribed = false;
+let mockFeedLoading = false;
+let runtimeEpoch = 0;
+const mockCacheScope = {};
+const mockAdmission = {};
+const mockCache = {
+  getScope: () => mockCacheScope,
+  getAdmission: () => mockAdmission,
+  subscribe: () => () => undefined,
+};
+
+jest.mock("lucide-react-native", () => {
+  const Icon = () => null;
+  return {
+    BookOpen: Icon,
+    CheckCheck: Icon,
+    ChevronLeft: Icon,
+    Download: Icon,
+    ExternalLink: Icon,
+    Heart: Icon,
+    Info: Icon,
+    ListPlus: Icon,
+    Plus: jest.fn(Icon),
+    RefreshCw: Icon,
+    RotateCcw: Icon,
+    Search: Icon,
+  };
+});
+jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
+  useActiveMobilePersistenceScopeKey: () => mockScopeKey,
+}));
+jest.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: (...args: unknown[]) => mockShowNativeNotice(...args),
+}));
+jest.mock("../../utils/mobileActionFailure", () => ({
+  reportMobileActionFailure: (...args: unknown[]) => mockReportFailure(...args),
+}));
+jest.mock("@lumoralingo/shared", () => ({
+  ...jest.requireActual("@lumoralingo/shared"),
+  usePodcastPreview: () => ({
+    data: {
+      feed,
+      episodes: [],
+      is_subscribed: mockIsSubscribed,
+      total_episodes: 0,
+    },
+    isLoading: false,
+    hasError: false,
+    failure: null,
+    refetch: jest.fn(),
+  }),
+  usePodcastFeedReadModel: () => ({
+    data: {
+      feed: mockFeedLoading ? undefined : feed,
+      episodes: [],
+      coverage: "complete",
+      totalEpisodes: 0,
+      isSubscribed: mockIsSubscribed,
+    },
+    actions: { refresh: jest.fn(), loadMore: jest.fn(), retry: jest.fn() },
+  }),
+  usePodcastFeedJobs: () => ({
+    data: { statuses: {} },
+    actions: { retry: jest.fn() },
+  }),
+  useFavoriteEpisodeIds: () => ({ ids: [] }),
+}));
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({ id: String(feed.id), rss_url: feed.rss_url }),
+  useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    jest.requireActual("react").useEffect(callback, [callback]);
+  },
+  Stack: { Screen: () => null },
+}));
+jest.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
+jest.mock("@lumoralingo/store", () => ({
+  useDownloadStore: (selector: (state: unknown) => unknown) =>
+    selector({ downloads: {}, activeDownloads: {} }),
+  usePodcastStore: (selector: (state: unknown) => unknown) =>
+    selector({ currentEpisode: null, isPlaying: false, isBuffering: false }),
+  selectCurrentEpisode: (state: { currentEpisode: null }) =>
+    state.currentEpisode,
+  selectIsPlaying: (state: { isPlaying: boolean }) => state.isPlaying,
+}));
+jest.mock("expo-linking", () => ({ openURL: jest.fn() }));
+jest.mock("./PodcastArtworkImage", () => {
+  const ReactRuntime = require("react");
+  const { View } = require("react-native");
+  return {
+    PodcastArtworkImage: () => ReactRuntime.createElement(View),
+  };
+});
+jest.mock("../../services/DownloadService", () => ({
+  downloadService: { downloadEpisode: jest.fn() },
+}));
+jest.mock("../../services/AudioService", () => ({
+  audioService: { playEpisode: jest.fn() },
+}));
+jest.mock("../../utils/podcastFeedAccess", () => ({
+  recordPodcastFeedAccess: jest.fn(),
+}));
+jest.mock("./usePodcastIntensiveListeningAction", () => ({
+  usePodcastIntensiveListeningAction: () => ({
+    openIntensiveListening: jest.fn(),
+  }),
+}));
+jest.mock("./PodcastPlaylistModal", () => ({
+  PodcastPlaylistModal: () => null,
+}));
+jest.mock("../../utils/podcastPlaylists", () => ({
+  getPlaylists: jest.fn(),
+  addEpisodeToPlaylist: jest.fn(),
+  createPlaylistWithEpisode: jest.fn(),
+  removeEpisodeFromPlaylist: jest.fn(),
+}));
+
+const clients: QueryClient[] = [];
+function renderInQuery(element: React.ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: Infinity },
+    },
+  });
+  clients.push(client);
+  return {
+    client,
+    ...render(element, {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    }),
+  };
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+function subscribeButton() {
+  return screen.getByRole("button", { name: "Subscribe to Preview feed" });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockScopeKey = "podcast-scope";
+  mockIsSubscribed = false;
+  mockFeedLoading = false;
+  runtimeEpoch = 0;
+  jest.spyOn(podcastApi, "subscribe").mockResolvedValue(feed);
+  jest.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
+    const capturedEpoch = runtimeEpoch;
+    return () => capturedEpoch === runtimeEpoch;
+  });
+});
+afterEach(() => {
+  clients.splice(0).forEach((client) => client.clear());
+  jest.restoreAllMocks();
+});
+
+const routes = [
+  {
+    route: "search preview",
+    Screen: PodcastPreviewScreen,
+    headerTitle: "Preview: Preview feed",
+    hasRefresh: false,
+  },
+  {
+    route: "channel detail",
+    Screen: PodcastDetailScreen,
+    headerTitle: "Preview feed",
+    hasRefresh: true,
+  },
+];
+
+describe("podcast detail subscribe action", () => {
+  it("exposes the ready heading and Back button separately after loading", () => {
+    mockFeedLoading = true;
+    const { rerender } = renderInQuery(<PodcastDetailScreen />);
+    expect(
+      screen.getByRole("progressbar", { name: "Loading podcast" }),
+    ).toBeTruthy();
+
+    mockFeedLoading = false;
+    rerender(<PodcastDetailScreen />);
+
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByLabelText("Loading podcast")).toBeNull();
+    const header = screen.getByTestId("podcast-channel-header");
+    expect(header.props.accessible).toBe(false);
+    expect(header.props.accessibilityLabel).toBe("");
+    expect(
+      within(header).getByRole("header", { name: "Preview feed" }),
+    ).toBeTruthy();
+    expect(
+      within(header).getByRole("button", { name: "Back to podcasts" }),
+    ).toBeEnabled();
+  });
+
+  it.each(
+    routes.flatMap((route) =>
+      (["light", "dark"] as const).map((theme) => ({ ...route, theme })),
+    ),
+  )(
+    "places subscription inside the $route card, not the navigation header ($theme)",
+    async ({ Screen, headerTitle, hasRefresh, theme }) => {
+      const user = setupUser();
+      renderInQuery(
+        <MobileThemeScope theme={theme}>
+          <Screen />
+        </MobileThemeScope>,
+      );
+
+      const header = screen.getByTestId("podcast-channel-header");
+      const card = screen.getByTestId("podcast-channel-card");
+      expect(within(header).getByText(headerTitle)).toBeTruthy();
+      expect(within(header).getAllByRole("button")).toHaveLength(1);
+      expect(
+        within(header).queryByRole("button", {
+          name: "Subscribe to Preview feed",
+        }),
+      ).toBeNull();
+      expect(within(card).getByText(feed.title)).toBeTruthy();
+      const button = within(card).getByRole("button", {
+        name: "Subscribe to Preview feed",
+      });
+      expect(button).toBeEnabled();
+      expect(
+        screen.getAllByRole("button", { name: "Subscribe to Preview feed" }),
+      ).toHaveLength(1);
+      expect(screen.queryByText("Subscribe")).toBeNull();
+
+      const actions = within(card).getByTestId("podcast-channel-actions");
+      expect(actions).toHaveStyle({
+        position: "absolute",
+        top: 12,
+        end: 12,
+        gap: 8,
+      });
+      const buttons = within(actions).getAllByRole("button");
+      expect(buttons).toHaveLength(hasRefresh ? 2 : 1);
+      expect(buttons[0]).toBe(button);
+      if (hasRefresh) {
+        expect(within(actions).getByRole("button", { name: /refresh/i })).toBe(
+          buttons[1],
+        );
+      }
+
+      await user.press(button);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Subscribe to Preview feed" }),
+        ).toBeNull(),
+      );
+      expect(podcastApi.subscribe).toHaveBeenCalledTimes(1);
+      expect(podcastApi.subscribe).toHaveBeenCalledWith(feed.rss_url);
+      expect(within(header).getByText(headerTitle)).toBeTruthy();
+    },
+  );
+
+  it.each(routes)(
+    "does not reserve a subscribe control in the $route card for subscribed channels",
+    ({ Screen, hasRefresh }) => {
+      mockIsSubscribed = true;
+      renderInQuery(<Screen />);
+
+      expect(
+        screen.queryByRole("button", { name: "Subscribe to Preview feed" }),
+      ).toBeNull();
+      const actions = screen.queryByTestId("podcast-channel-actions");
+      if (hasRefresh) {
+        expect(actions).not.toBeNull();
+        expect(within(actions!).getAllByRole("button")).toHaveLength(1);
+      } else {
+        expect(actions).toBeNull();
+      }
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "uses neutral theme controls and foreground instead of a cover overlay (%s)",
+    (themeId) => {
+      const theme = getMobileTheme(themeId);
+      renderInQuery(
+        <MobileThemeScope theme={themeId}>
+          <PodcastSubscribeButton feed={feed} isSubscribed={false} />
+        </MobileThemeScope>,
+      );
+      const button = subscribeButton();
+      expect(button).toHaveStyle({
+        backgroundColor: theme.colors.surface.raised,
+        borderColor: theme.colors.border.default,
+        borderWidth: 1,
+        borderRadius: 999,
+        height: 36,
+        width: 36,
+      });
+      expect(button.props.hitSlop).toBe(4);
+      expect(jest.mocked(Plus).mock.calls.at(-1)?.[0]).toMatchObject({
+        size: 14,
+        color: theme.colors.text.secondary,
+      });
+      const style = StyleSheet.flatten(button.props.style);
+      for (const key of [
+        "shadowColor",
+        "shadowOpacity",
+        "shadowRadius",
+        "elevation",
+      ]) {
+        expect(style).not.toHaveProperty(key);
+      }
+    },
+  );
+
+  it("subscribes through the existing mutation and updates library membership", async () => {
+    const user = setupUser();
+    const { client } = renderInQuery(
+      <PodcastSubscribeButton feed={feed} isSubscribed={false} />,
+    );
+
+    await user.press(subscribeButton());
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Subscribe to Preview feed" }),
+      ).toBeNull();
+    });
+    expect(podcastApi.subscribe).toHaveBeenCalledWith(feed.rss_url);
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("selection", expect.any(Function));
+    expect(
+      client.getQueryData(podcastQueryKeys.subscriptions(mockScopeKey)),
+    ).toEqual([feed]);
+    expect(mockShowNativeNotice).toHaveBeenCalledWith({
+      message: { id: "podcast:feed.subscribed" },
+      tone: "success",
+    });
+  });
+
+  it.each([true, null, undefined])(
+    "hides the action when subscription state is %s",
+    (isSubscribed) => {
+      renderInQuery(
+        <PodcastSubscribeButton feed={feed} isSubscribed={isSubscribed} />,
+      );
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(podcastApi.subscribe).not.toHaveBeenCalled();
+    },
+  );
+
+  it("hides the action without an admitted account or publisher feed link", () => {
+    const view = renderInQuery(
+      <PodcastSubscribeButton
+        feed={{ ...feed, rss_url: " " }}
+        isSubscribed={false}
+      />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    mockScopeKey = null;
+    view.rerender(<PodcastSubscribeButton feed={feed} isSubscribed={false} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("disables the action and prevents duplicate subscriptions while saving", async () => {
+    const pending = deferred<PodcastFeed>();
+    jest.mocked(podcastApi.subscribe).mockReturnValue(pending.promise);
+    renderInQuery(<PodcastSubscribeButton feed={feed} isSubscribed={false} />);
+
+    fireEvent.press(subscribeButton());
+    fireEvent.press(subscribeButton());
+    await waitFor(() => expect(subscribeButton()).toBeDisabled());
+    expect(
+      screen.getByRole("button", {
+        name: "Subscribe to Preview feed",
+        busy: true,
+      }),
+    ).toBeTruthy();
+    fireEvent.press(subscribeButton());
+    expect(podcastApi.subscribe).toHaveBeenCalledTimes(1);
+
+    await act(async () => pending.resolve(feed));
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+  });
+
+  it("keeps the action available for retry and never displays raw provider errors", async () => {
+    const user = setupUser();
+    const firstAttempt = deferred<PodcastFeed>();
+    const retry = deferred<PodcastFeed>();
+    const error = new Error("private provider stack https://secret.test/token");
+    jest
+      .mocked(podcastApi.subscribe)
+      .mockReturnValueOnce(firstAttempt.promise)
+      .mockReturnValueOnce(retry.promise);
+    renderInQuery(<PodcastSubscribeButton feed={feed} isSubscribed={false} />);
+
+    await user.press(subscribeButton());
+    await waitFor(() => expect(subscribeButton()).toBeDisabled());
+    await act(async () => firstAttempt.reject(error));
+    await waitFor(() => expect(subscribeButton()).toBeEnabled());
+    expect(mockShowNativeNotice).toHaveBeenCalledWith({
+      title: { id: "podcast:subscription.notAddedTitle" },
+      message: expect.any(String),
+      tone: "warning",
+    });
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("error", expect.any(Function));
+    expect(mockShowNativeNotice.mock.calls[0][0].message).not.toContain(
+      error.message,
+    );
+
+    await user.press(subscribeButton());
+    await waitFor(() => expect(podcastApi.subscribe).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(subscribeButton()).toBeDisabled());
+    await act(async () => retry.resolve(feed));
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+    expect(mockShowNativeNotice).toHaveBeenLastCalledWith({
+      message: { id: "podcast:feed.subscribed" },
+      tone: "success",
+    });
+  });
+
+  it.each(["resolve", "reject"] as const)(
+    "discards late %s feedback after an account transition",
+    async (outcome) => {
+      const pending = deferred<PodcastFeed>();
+      jest.mocked(podcastApi.subscribe).mockReturnValue(pending.promise);
+      renderInQuery(
+        <PodcastSubscribeButton feed={feed} isSubscribed={false} />,
+      );
+
+      fireEvent.press(subscribeButton());
+      await waitFor(() => expect(podcastApi.subscribe).toHaveBeenCalled());
+      runtimeEpoch += 1;
+      await act(async () => {
+        if (outcome === "resolve") pending.resolve(feed);
+        else pending.reject(new Error("retired provider error"));
+      });
+      await waitFor(() => expect(subscribeButton()).toBeEnabled());
+      expect(mockShowNativeNotice).not.toHaveBeenCalled();
+      expect(mockReportFailure).not.toHaveBeenCalled();
+      expect(mockHaptic).not.toHaveBeenCalled();
+    },
+  );
+});

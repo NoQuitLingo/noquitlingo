@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -16,7 +17,11 @@ import Sortable, {
   type SortableGridRenderItem,
 } from "react-native-sortables";
 import { Check, GripVertical, Pencil, Play, X } from "lucide-react-native";
-import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { authService, type PodcastEpisode } from "@lumoralingo/api";
+import { useCacheAdmission } from "@lumoralingo/shared";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
+import { readMobilePodcastLibraryEpisodes } from "../libraryQueries";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -26,7 +31,6 @@ import {
 } from "@lumoralingo/store";
 import {
   getPlaylistById,
-  pruneMissingEpisodesFromPlaylist,
   removeEpisodeFromPlaylist,
   renamePlaylist,
   reorderEpisodeInPlaylist,
@@ -42,7 +46,6 @@ import {
 import { rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
-import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -82,6 +85,11 @@ function sortEpisodeBatchItems(
 const getEpisodeKey = (item: EpisodeBatchItem) => item.episode.id.toString();
 
 export default function PodcastPlaylistDetailScreen() {
+  const admission = useCacheAdmission(getMobileClientCache());
+  return <PodcastPlaylistDetailContent key={admission.epoch} />;
+}
+
+function PodcastPlaylistDetailContent() {
   const { STYLE_BORDER_DEFAULT, STYLE_BORDER_BOTTOM_DEFAULT } =
     usePodcastStyles();
   const { surfaces, colors } = useMobileTheme();
@@ -108,6 +116,7 @@ export default function PodcastPlaylistDetailScreen() {
   const reorderInFlightRef = useRef(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const pendingScrollUnlockFrameRef = useRef<number | null>(null);
+  const loadVersion = useRef(0);
 
   const episodeIds = useMemo(
     () => playlist?.items.map((item) => item.episodeId) ?? [],
@@ -119,14 +128,19 @@ export default function PodcastPlaylistDetailScreen() {
     setPlaylistLoaded(false);
     setPlaylistLoadFailed(false);
     loadedEpisodeDataKeyRef.current = null;
-    try {
-      const current = await getPlaylistById(playlistId);
-      setItems([]);
-      setItemsLoading(Boolean(current?.items.length));
+    const version = ++loadVersion.current;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const publish = (current: PodcastPlaylist | null) => {
+      if (version !== loadVersion.current || !runtimeCurrent()) return;
       setPlaylist(current);
       setRenameValue(current?.name ?? "");
       setIsEditingName(false);
+      setPlaylistLoaded(true);
+    };
+    try {
+      publish(await getPlaylistById(playlistId, { onCached: publish }));
     } catch (error) {
+      if (version !== loadVersion.current || !runtimeCurrent()) return;
       reportMobileActionFailure(error, {
         operation: "podcast.playlist.load",
       });
@@ -135,12 +149,34 @@ export default function PodcastPlaylistDetailScreen() {
       setPlaylist(null);
       setPlaylistLoadFailed(true);
     } finally {
-      setPlaylistLoaded(true);
+      if (version === loadVersion.current && runtimeCurrent())
+        setPlaylistLoaded(true);
     }
   }, [playlistId]);
 
   useEffect(() => {
     void loadPlaylist();
+    const cache = getMobileClientCache();
+    const scope = cache.getScope();
+    const unsubscribe = cache.subscribe((event) => {
+      if (
+        event.kind === "scope" ||
+        event.scope !== scope ||
+        event.mode === "refresh" ||
+        event.mode === "repair"
+      )
+        return;
+      if (event.domains && !event.domains.includes("podcast-catalog")) return;
+      loadVersion.current += 1;
+      setPlaylist(null);
+      setItems([]);
+      setPlaylistLoaded(true);
+      setPlaylistLoadFailed(true);
+    });
+    return () => {
+      loadVersion.current += 1;
+      unsubscribe();
+    };
   }, [loadPlaylist]);
 
   useEffect(
@@ -153,6 +189,13 @@ export default function PodcastPlaylistDetailScreen() {
   );
 
   useEffect(() => {
+    const controller = new AbortController();
+    const version = loadVersion.current;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      isCurrentRuntime() &&
+      version === loadVersion.current;
     const loadItems = async () => {
       if (!playlist || episodeIds.length === 0) {
         loadedEpisodeDataKeyRef.current = episodeDataKey;
@@ -175,54 +218,46 @@ export default function PodcastPlaylistDetailScreen() {
       setItemsLoading(true);
       setItemsLoadFailed(false);
       try {
-        const data = (await podcastApi.getEpisodesBatch(
-          episodeIds,
-        )) as EpisodeBatchItem[];
-
-        const existingIds = data.map((item) => item.episode.id);
-        const { playlist: prunedPlaylist, removedCount } =
-          await pruneMissingEpisodesFromPlaylist(playlist.id, existingIds);
-        const orderedEpisodeIds = prunedPlaylist.items.map(
-          (item) => item.episodeId,
-        );
+        const result = await readMobilePodcastLibraryEpisodes(episodeIds, {
+          signal: controller.signal,
+          onCached: (cached) => {
+            if (!isCurrent()) return;
+            setItems(sortEpisodeBatchItems(cached.data, episodeIds));
+            setItemsLoading(false);
+          },
+        });
+        if (!isCurrent()) return;
+        const data = result.data;
+        // Missing local metadata does not remove an intentional membership.
+        const orderedEpisodeIds = playlist.items.map((item) => item.episodeId);
         loadedEpisodeDataKeyRef.current =
           getEpisodeMembershipKey(orderedEpisodeIds);
-        if (removedCount > 0) {
-          setPlaylist(prunedPlaylist);
-          showNativeNotice({
-            title: describeMessage("podcast:playlists.detail.updatedTitle"),
-            message: describeMessage(
-              "podcast:playlists.detail.unavailableRemoved",
-              {
-                count: removedCount,
-                formattedCount: removedCount,
-              },
-            ),
-            tone: "info",
-          });
-        }
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error) {
+        if (!isCurrent()) return;
         reportMobileActionFailure(error, {
           operation: "podcast.playlist.episodes_load",
         });
         setItemsLoadFailed(true);
       } finally {
-        setItemsLoading(false);
+        if (isCurrent()) setItemsLoading(false);
       }
     };
 
     void loadItems();
+    return () => controller.abort();
   }, [episodeDataKey, episodeIdsKey, itemsLoadAttempt, playlist?.id]);
 
   const handleRemove = useCallback(
     async (episodeId: number) => {
       if (!playlist || reorderInFlightRef.current) return;
+      const current = authService.captureRuntimeGuard();
       try {
         const updatedPlaylist = await removeEpisodeFromPlaylist(
           playlist.id,
           episodeId,
         );
+        playMobileHaptic("selection", current);
         loadedEpisodeDataKeyRef.current = getEpisodeMembershipKey(
           updatedPlaylist.items.map((item) => item.episodeId),
         );
@@ -260,9 +295,11 @@ export default function PodcastPlaylistDetailScreen() {
       return;
     }
 
+    const current = authService.captureRuntimeGuard();
     setIsRenaming(true);
     try {
       const renamedPlaylist = await renamePlaylist(playlist.id, name);
+      playMobileHaptic("selection", current);
       setPlaylist(renamedPlaylist);
       setRenameValue(renamedPlaylist.name);
       setIsEditingName(false);
@@ -414,17 +451,43 @@ export default function PodcastPlaylistDetailScreen() {
   const handlePlayFromItem = useCallback(
     async (item: EpisodeBatchItem, startPosition?: number) => {
       if (!playlist) return;
-      await audioService.playEpisode(item.episode, startPosition, "normal", {
-        mode: "playlist",
-        playlistId: playlist.id,
-        playlistName: playlist.name,
-        sourceName: playlist.name,
-        queue: items.map((entry) => entry.episode),
-      });
-      router.push({
-        pathname: "/podcast/player",
-        params: { episodeId: item.episode.id.toString() },
-      });
+      const isCurrent = authService.captureRuntimeGuard();
+      try {
+        const episode = await resolvePodcastReadAction(item.episode.id, {
+          allowDownloadedAudio: true,
+          signal: new AbortController().signal,
+          expectedScope: getMobileClientCache().getScope(),
+        });
+        if (!isCurrent()) return;
+        await audioService.playEpisode(episode, startPosition, "normal", {
+          mode: "playlist",
+          playlistId: playlist.id,
+          playlistName: playlist.name,
+          sourceName: playlist.name,
+          queue: items.map((entry) => entry.episode),
+        });
+        if (!isCurrent()) return;
+        router.push({
+          pathname: "/podcast/player",
+          params: { episodeId: item.episode.id.toString() },
+        });
+      } catch (error) {
+        if (!isCurrent()) return;
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:playlists.playFailedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.playFailedMessage",
+              ),
+            },
+            { operation: "podcast.playlist.play" },
+          ),
+        );
+      }
     },
     [items, playlist, router],
   );
@@ -659,6 +722,7 @@ export default function PodcastPlaylistDetailScreen() {
       ) : (
         <ScrollView
           ref={scrollViewRef}
+          showsVerticalScrollIndicator={false}
           contentContainerStyle={themedStyles.listContent}
           keyboardShouldPersistTaps="handled"
           style={themedStyles.scroll}

@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  ScrollView,
+  FlatList,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -28,7 +29,6 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
-import { rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
@@ -37,11 +37,18 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { AudioCurrentListRow } from "./AudioCurrentListRow";
+import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import { resolvePodcastEpisodeArtworkImageUrls } from "./podcastHomeHelpers";
+import { resolveAssetUrl } from "../../utils/navHelpers";
 
 const playingIndicatorStyles = createThemedStyles(({ colors }) => ({
   indicator: {
+    position: "absolute",
+    bottom: 2,
+    end: 2,
     alignItems: "center",
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
+    backgroundColor: colors.action.primaryBg,
     borderRadius: 9,
     flexDirection: "row",
     gap: 2,
@@ -50,7 +57,7 @@ const playingIndicatorStyles = createThemedStyles(({ colors }) => ({
     width: 18,
   },
   bar: {
-    backgroundColor: colors.action.primaryBg,
+    backgroundColor: colors.action.primaryFg,
     borderRadius: 2,
     height: 10,
     transformOrigin: "bottom",
@@ -126,6 +133,66 @@ function CurrentPlayingBarsIcon() {
     </View>
   );
 }
+
+const currentListStyles = StyleSheet.create({
+  content: { paddingBottom: 4 },
+  separator: { borderBottomWidth: StyleSheet.hairlineWidth },
+  artwork: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    borderCurve: "continuous",
+  },
+});
+
+function CurrentListSeparator() {
+  const { STYLE_BORDER_BOTTOM_DEFAULT } = usePodcastStyles();
+  return (
+    <View style={[currentListStyles.separator, STYLE_BORDER_BOTTOM_DEFAULT]} />
+  );
+}
+
+const CurrentListRow = memo(function CurrentListRow({
+  item,
+  isCurrent,
+  onSelect,
+}: {
+  item: PodcastCurrentListItem;
+  isCurrent: boolean;
+  onSelect: (item: PodcastCurrentListItem) => void;
+}) {
+  const artworkUris = useMemo(
+    () =>
+      resolvePodcastEpisodeArtworkImageUrls(
+        item.episode,
+        item.feed,
+        resolveAssetUrl,
+      ),
+    [item.episode, item.feed],
+  );
+  return (
+    <AudioCurrentListRow
+      title={item.episode.title}
+      subtitle={item.feed.title}
+      selected={isCurrent}
+      variant="plain"
+      onSelect={() => onSelect(item)}
+      leading={
+        <View style={currentListStyles.artwork}>
+          <PodcastArtworkImage
+            uris={artworkUris}
+            style={currentListStyles.artwork}
+            fallbackIconSize={20}
+          />
+          {isCurrent ? <CurrentPlayingBarsIcon /> : null}
+        </View>
+      }
+    />
+  );
+});
+
+const currentListKey = (item: PodcastCurrentListItem) =>
+  String(item.episode.id);
 
 export function buildPodcastPlaybackContextFromCurrentList(
   list: PodcastCurrentListResponse,
@@ -273,28 +340,42 @@ export function PodcastCurrentListModal({
       ? t("podcast:currentList.singleEpisode")
       : t("podcast:currentList.title");
 
-  const handleSelect = (item: PodcastCurrentListItem) => {
-    if (!currentList) return;
+  const handleSelect = useCallback(
+    (item: PodcastCurrentListItem) => {
+      if (!currentList) return;
 
-    // Commit the sheet dismissal before audio startup. Starting a different
-    // Media3 item publishes several store updates and removes the old native
-    // session; doing that in the press event can delay the Modal commit even
-    // when onClose() is called first.
-    onClose();
-    const selectItem = () => {
-      void onSelectItem(item, currentList);
-    };
-    const deferSelection = () => {
-      setTimeout(selectItem, 0);
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(deferSelection);
-      });
-    } else {
-      setTimeout(selectItem, 32);
-    }
-  };
+      // Commit the sheet dismissal before audio startup. Starting a different
+      // Media3 item publishes several store updates and removes the old native
+      // session; doing that in the press event can delay the Modal commit even
+      // when onClose() is called first.
+      onClose();
+      const selectItem = () => {
+        void onSelectItem(item, currentList);
+      };
+      const deferSelection = () => {
+        setTimeout(selectItem, 0);
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(deferSelection);
+        });
+      } else {
+        setTimeout(selectItem, 32);
+      }
+    },
+    [currentList, onClose, onSelectItem],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: PodcastCurrentListItem }) => (
+      <CurrentListRow
+        item={item}
+        isCurrent={item.episode.id === currentEpisodeId}
+        onSelect={handleSelect}
+      />
+    ),
+    [currentEpisodeId, handleSelect],
+  );
 
   return (
     <NativeBottomSheet
@@ -363,45 +444,21 @@ export function PodcastCurrentListModal({
             </TouchableOpacity>
           </View>
         ) : items.length > 0 ? (
-          <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
-            <View className="gap-2 pb-1">
-              {items.map((item) => {
-                const isCurrent = item.episode.id === currentEpisodeId;
-                return (
-                  <TouchableOpacity
-                    key={item.episode.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isCurrent }}
-                    onPress={() => {
-                      void handleSelect(item);
-                    }}
-                    className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
-                    style={STYLE_BORDER_DEFAULT}
-                  >
-                    {isCurrent ? (
-                      <CurrentPlayingBarsIcon />
-                    ) : (
-                      <ListMusic size={17} color={colors.text.muted} />
-                    )}
-                    <View className="ml-3 flex-1">
-                      <Text
-                        className="text-text-primary text-sm font-semibold"
-                        numberOfLines={1}
-                      >
-                        {item.episode.title}
-                      </Text>
-                      <Text
-                        className="text-text-muted mt-0.5 text-xs"
-                        numberOfLines={1}
-                      >
-                        {item.feed.title}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </ScrollView>
+          <FlatList
+            testID="current-list-items"
+            className="max-h-96"
+            data={items}
+            renderItem={renderItem}
+            keyExtractor={currentListKey}
+            extraData={currentEpisodeId}
+            contentContainerStyle={currentListStyles.content}
+            ItemSeparatorComponent={CurrentListSeparator}
+            initialNumToRender={8}
+            maxToRenderPerBatch={4}
+            windowSize={3}
+            removeClippedSubviews={false}
+            showsVerticalScrollIndicator={false}
+          />
         ) : (
           <View
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"

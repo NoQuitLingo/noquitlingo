@@ -1,29 +1,56 @@
-import { useEffect, useState } from "react";
-import { useSegments } from "expo-router";
-import { useCurrentUser } from "@lumoralingo/store";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { getActiveMobilePersistenceScope } from "./persistenceScope";
+import { getMobileClientCache } from "./mobileClientCache";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
+
+// The admission object changes on every runtime transition, including A→B→A.
+// Reuse only a scope already verified in this exact runtime, never by account ID.
+const verifiedScopes = new WeakMap<object, string>();
 
 export function useActiveMobilePersistenceScopeKey() {
-  const currentUser = useCurrentUser();
-  const segments = useSegments();
-  const segmentKey = segments.join("/");
-  const [scopeKey, setScopeKey] = useState<string | null>(null);
+  const cache = getMobileClientCache();
+  const admission = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    useCallback(() => cache.getAdmission(), [cache]),
+  );
+  const { scope: cacheScope, epoch } = admission;
+  const [resolved, setResolved] = useState<{
+    cacheScope: string;
+    epoch: number;
+    scopeKey: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setScopeKey(null);
+    if (!cacheScope || verifiedScopes.has(admission)) return;
 
     void (async () => {
-      const scope = await getActiveMobilePersistenceScope();
-      if (!cancelled) {
-        setScopeKey(scope.scopeId);
+      try {
+        const scope = await getActiveMobilePersistenceScope();
+        if (
+          !cancelled &&
+          cache.getAdmission() === admission &&
+          scope.accountId &&
+          scope.backendBaseUrl &&
+          createCacheScope(scope.backendBaseUrl, scope.accountId) === cacheScope
+        ) {
+          verifiedScopes.set(admission, scope.scopeId);
+          setResolved({ cacheScope, epoch, scopeKey: scope.scopeId });
+        }
+      } catch {
+        // An unavailable/malformed registry must not expose a legacy global scope.
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [currentUser?.email, currentUser?.id, segmentKey]);
+  }, [admission, cache, cacheScope, epoch]);
 
-  return scopeKey;
+  return (
+    verifiedScopes.get(admission) ??
+    (resolved?.cacheScope === cacheScope && resolved.epoch === epoch
+      ? resolved.scopeKey
+      : null)
+  );
 }

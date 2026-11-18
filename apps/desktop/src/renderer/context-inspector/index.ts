@@ -197,6 +197,7 @@ function syncWindowLayoutMode(): void {
       ? "compact"
       : "narration";
   clampStageToViewport();
+  syncSurfaceRegions();
 }
 
 function hideBubble(): void {
@@ -426,6 +427,24 @@ function setExpanded(next: boolean): void {
 }
 
 const interactiveElements = [panel, bubble, lumen];
+let lastSurfaceRegions = "";
+
+function syncSurfaceRegions(): void {
+  const regions = interactiveElements
+    .filter((element) => !element.hidden && element.getClientRects().length > 0)
+    .map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+  const signature = JSON.stringify(regions);
+  if (signature === lastSurfaceRegions) return;
+  lastSurfaceRegions = signature;
+  api.setSurfaceRegions(regions);
+}
+
+const surfaceObserver = new ResizeObserver(syncSurfaceRegions);
+for (const element of interactiveElements) surfaceObserver.observe(element);
+
 const hoveredInteractiveElements = new Set<HTMLElement>();
 const windowDragSurfaces = Array.from(
   document.querySelectorAll<HTMLElement>("[data-window-drag]"),
@@ -433,9 +452,11 @@ const windowDragSurfaces = Array.from(
 
 function syncPointerMode(): void {
   api.setPointerMode(
-    activeWindowDrag || hoveredInteractiveElements.size > 0
-      ? "interactive"
-      : "passthrough",
+    activeWindowDrag
+      ? "dragging"
+      : hoveredInteractiveElements.size > 0
+        ? "interactive"
+        : "passthrough",
   );
 }
 
@@ -493,6 +514,7 @@ function updateWindowDrag(
     WINDOW_DRAG_MARGIN_PX,
     maximumBottom,
   )}px`;
+  syncSurfaceRegions();
 }
 
 async function pollWindowDrag(drag: WindowDragState): Promise<void> {
@@ -521,6 +543,7 @@ function finishWindowDrag(event?: MouseEvent): void {
   drag.surface.classList.remove("is-window-dragging");
   stage.classList.remove("is-window-dragging");
   activeWindowDrag = undefined;
+  syncSurfaceRegions();
   refreshHoveredInteractiveElements();
   syncPointerMode();
 }
@@ -574,7 +597,12 @@ for (const surface of windowDragSurfaces) {
 }
 
 window.addEventListener("mouseup", (event) => finishWindowDrag(event));
-window.addEventListener("resize", clampStageToViewport);
+window.addEventListener("blur", () => finishWindowDrag());
+window.addEventListener("pointercancel", () => finishWindowDrag());
+window.addEventListener("resize", () => {
+  clampStageToViewport();
+  syncSurfaceRegions();
+});
 
 lumen.addEventListener("click", () => setExpanded(!expanded));
 byId<HTMLButtonElement>("close").addEventListener("click", () => api.close());
@@ -599,6 +627,7 @@ window.addEventListener(
   "beforeunload",
   () => {
     unsubscribe();
+    surfaceObserver.disconnect();
     hideBubble();
   },
   { once: true },

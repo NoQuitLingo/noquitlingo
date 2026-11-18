@@ -118,13 +118,23 @@ export default function EpisodeSwipeCard({
     <div
       className={`group relative rounded-xl transition-all duration-300 overflow-hidden touch-pan-y ${className}`}
       onPointerDown={(e) => {
+        if (e.pointerType === "mouse") {
+          gestureStartXRef.current = null;
+          return;
+        }
         if (isExpanded) {
           // 如果已展开，点击内容区域应该收起
           setExpanded(null);
         }
         handleCardGestureStart(e.clientX);
       }}
-      onPointerUp={(e) => handleCardGestureEnd(e.clientX)}
+      onPointerUp={(e) => {
+        if (e.pointerType === "mouse") {
+          gestureStartXRef.current = null;
+          return;
+        }
+        handleCardGestureEnd(e.clientX);
+      }}
       onPointerCancel={() => {
         gestureStartXRef.current = null;
       }}
@@ -159,7 +169,7 @@ export default function EpisodeSwipeCard({
         <button
           type="button"
           onClick={() => setExpanded(null)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted hover:bg-surface-card hover:text-text-primary active:scale-95"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted hover:bg-surface-cardHover hover:text-text-primary active:scale-95"
           title={t("common:actions.close")}
         >
           <svg
@@ -200,7 +210,7 @@ export default function EpisodeSwipeCard({
       <div
         className={`relative z-10 transition-transform duration-200 ${
           isExpanded
-            ? "ltr:-translate-x-[var(--episode-swipe-rail-width)] rtl:translate-x-[var(--episode-swipe-rail-width)] sm:translate-x-0"
+            ? "ltr:-translate-x-[var(--episode-swipe-rail-width)] rtl:translate-x-[var(--episode-swipe-rail-width)] sm:ltr:translate-x-0 sm:rtl:translate-x-0"
             : "translate-x-0"
         }`}
         style={swipeContentStyle}

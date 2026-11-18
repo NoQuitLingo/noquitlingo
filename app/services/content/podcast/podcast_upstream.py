@@ -25,6 +25,9 @@ import httpx
 from fastapi import HTTPException
 
 from app.config import settings
+from app.services.content.podcast.podcast_audio_policy import (
+    assert_secure_podcast_audio_url,
+)
 from app.services.content.podcast.podcast_http_client import (
     create_podcast_http_client,
 )
@@ -382,7 +385,10 @@ async def send_upstream_request_with_retry(
     audio_url: str,
     headers: dict[str, str],
     episode_id: int,
+    require_secure_audio: bool = False,
 ) -> tuple[httpx.AsyncClient, httpx.Response]:
+    if require_secure_audio:
+        assert_secure_podcast_audio_url(audio_url)
     attempts = len(PODCAST_RETRY_DELAYS) + 1
     range_header = headers.get("Range")
     first_byte_deadline = time.monotonic() + PODCAST_FIRST_BYTE_DEADLINE_SECONDS
@@ -403,6 +409,8 @@ async def send_upstream_request_with_retry(
         started_at = time.monotonic()
         try:
             for redirect_count in range(_AUDIO_MAX_REDIRECTS + 1):
+                if require_secure_audio:
+                    assert_secure_podcast_audio_url(current_url)
                 remaining_first_byte_seconds = first_byte_deadline - time.monotonic()
                 if remaining_first_byte_seconds <= 0:
                     raise TimeoutError
@@ -418,6 +426,7 @@ async def send_upstream_request_with_retry(
                         current_url,
                         headers=headers,
                         proxy_url=proxy_url,
+                        trusted_dns_cidrs=settings.PODCAST_TRUSTED_DNS_CIDRS,
                         request_extensions={"trace": trace_timings},
                     ),
                     timeout=remaining_first_byte_seconds,

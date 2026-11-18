@@ -6,12 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioPlayerActions, AudioPlayerState } from "@lumoralingo/shared";
 
 let virtuosoRenderCount = 0;
+const virtuosoScrollToIndex = vi.fn();
 
 vi.mock("react-virtuoso", async () => {
   const ReactModule = await import("react");
   return {
     Virtuoso: ReactModule.forwardRef(
-      (props: { itemContent: (index: number) => React.ReactNode }, _ref) => {
+      (props: { itemContent: (index: number) => React.ReactNode }, ref) => {
+        ReactModule.useImperativeHandle(ref, () => ({
+          scrollToIndex: virtuosoScrollToIndex,
+        }));
         virtuosoRenderCount += 1;
         return <div data-testid="mock-transcript">{props.itemContent(0)}</div>;
       },
@@ -27,6 +31,7 @@ afterEach(() => {
 
 beforeEach(() => {
   virtuosoRenderCount = 0;
+  virtuosoScrollToIndex.mockClear();
 });
 
 const actions: AudioPlayerActions = {
@@ -93,6 +98,89 @@ describe("AudioPlayerUI transcript render isolation", () => {
     expect(virtuosoRenderCount).toBe(1);
   });
 
+  it("does not rebuild transcript rows when the live player replaces its actions", () => {
+    const bundle = {
+      id: "podcast-live-actions",
+      source_type: "podcast" as const,
+      title: "Live controls",
+      blocks: [],
+    };
+    const segments = [
+      {
+        index: 0,
+        text: "Stable row.",
+        sentences: ["Stable row."],
+        startTime: 0,
+        endTime: 180,
+      },
+    ];
+    const onAudioSegmentReplay = vi.fn();
+    const { rerender } = render(
+      <AudioPlayerUI
+        bundle={bundle}
+        segments={segments}
+        state={state(1)}
+        actions={actions}
+        onAudioSegmentReplay={onAudioSegmentReplay}
+      />,
+    );
+    const latest = {
+      ...actions,
+      seekToSegment: vi.fn(),
+      play: vi.fn(),
+      skip: vi.fn(),
+    };
+    rerender(
+      <AudioPlayerUI
+        bundle={bundle}
+        segments={segments}
+        state={{ ...state(61), playbackRate: 0.75 }}
+        actions={latest}
+        onAudioSegmentReplay={onAudioSegmentReplay}
+      />,
+    );
+
+    expect(virtuosoRenderCount).toBe(1);
+    expect(screen.getByRole("button", { name: "0.75x" }).textContent).toBe(
+      "0.75x",
+    );
+    fireEvent.click(document.querySelector("[data-audio-segment-index]")!);
+    expect(latest.seekToSegment).toHaveBeenCalledExactlyOnceWith(0);
+    expect(latest.play).toHaveBeenCalledOnce();
+    expect(onAudioSegmentReplay).toHaveBeenCalledOnce();
+  });
+
+  it("does not scroll the transcript when only visibility changes", () => {
+    const sharedProps = {
+      bundle: {
+        id: "podcast-visibility-anchor",
+        source_type: "podcast" as const,
+        title: "Visibility anchor",
+        blocks: [],
+      },
+      segments: [
+        {
+          index: 0,
+          text: "Keep this active line anchored.",
+          sentences: ["Keep this active line anchored."],
+          startTime: 5,
+          endTime: 10,
+        },
+      ],
+      state: state(7),
+      actions,
+    };
+
+    const { rerender } = render(
+      <AudioPlayerUI {...sharedProps} transcriptVisibility="show" />,
+    );
+    virtuosoScrollToIndex.mockClear();
+
+    rerender(<AudioPlayerUI {...sharedProps} transcriptVisibility="mask" />);
+
+    expect(virtuosoScrollToIndex).not.toHaveBeenCalled();
+  });
+
   it("uses the playback controls' native tooltip style for bookmarks", () => {
     const onToggleSentenceBookmark = vi.fn();
     const segment = {
@@ -154,7 +242,65 @@ describe("AudioPlayerUI transcript render isolation", () => {
     ).toBe("Remove (B)");
   });
 
-  it("masks transcript rows without timestamps and remasks a manual peek after playback advances", () => {
+  it("preserves the timeline and sentence nodes while blurring them in Mask", () => {
+    const segment = {
+      index: 0,
+      text: "Keep the transcript row at the same height.",
+      sentences: ["Keep the transcript row at the same height."],
+      startTime: 5,
+      endTime: 10,
+    };
+    const sharedProps = {
+      bundle: {
+        id: "podcast-stable-timeline-slot",
+        source_type: "podcast" as const,
+        title: "Stable timeline slot",
+        blocks: [],
+      },
+      segments: [segment],
+      state: state(7),
+      actions,
+    };
+
+    const { container, rerender } = render(
+      <AudioPlayerUI {...sharedProps} transcriptVisibility="show" />,
+    );
+    const shownSlot = container.querySelector<HTMLElement>(
+      "[data-audio-segment-timeline-slot]",
+    );
+    expect(shownSlot).not.toBeNull();
+    const shownTime = shownSlot?.querySelector("[data-audio-segment-time]");
+    const shownIndicator = shownSlot?.querySelector(
+      "[data-audio-segment-playback-indicator]",
+    );
+    expect(shownIndicator?.className).not.toContain("invisible");
+    const shownWord = container.querySelector(
+      "[data-audio-segment-text] [data-word]",
+    );
+    expect(shownWord).not.toBeNull();
+
+    rerender(<AudioPlayerUI {...sharedProps} transcriptVisibility="mask" />);
+
+    const maskedSlot = container.querySelector<HTMLElement>(
+      "[data-audio-segment-timeline-slot]",
+    );
+    expect(maskedSlot).toBe(shownSlot);
+    const maskedTime = maskedSlot?.querySelector("[data-audio-segment-time]");
+    expect(maskedTime).toBe(shownTime);
+    expect(maskedTime?.textContent).toBe("0:05");
+    expect(maskedTime?.className).toContain("blur-[3px]");
+    expect(maskedTime?.getAttribute("aria-hidden")).toBe("true");
+    const maskedIndicator = maskedSlot?.querySelector(
+      "[data-audio-segment-playback-indicator]",
+    );
+    expect(maskedIndicator).toBe(shownIndicator);
+    expect(maskedIndicator?.className).toContain("invisible");
+    expect(
+      container.querySelector("[data-audio-segment-text] [data-word]"),
+    ).toBe(shownWord);
+  });
+
+  it("keeps a manually revealed sentence visible until Mask is explicitly re-enabled", () => {
     const segment = {
       index: 0,
       text: "Listen before reading this sentence.",
@@ -183,15 +329,27 @@ describe("AudioPlayerUI transcript render isolation", () => {
       '[data-audio-segment-index="0"]',
     );
     expect(row?.getAttribute("data-audio-segment-visible")).toBe("false");
-    expect(row?.textContent).not.toContain("0:05");
-    expect(row?.querySelector('[aria-hidden="true"]')?.className).toContain(
-      "blur-[3px]",
-    );
+    expect(row?.textContent).toContain("0:05");
+    expect(
+      row?.querySelector('[data-audio-segment-text="true"]')?.className,
+    ).toContain("blur-[3px]");
 
     fireEvent.click(row!);
 
     expect(row?.getAttribute("data-audio-segment-visible")).toBe("true");
-    expect(row?.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(
+      row
+        ?.querySelector('[data-audio-segment-text="true"]')
+        ?.getAttribute("aria-hidden"),
+    ).toBeNull();
+    expect(
+      row?.querySelector("[data-audio-segment-text]")?.hasAttribute("inert"),
+    ).toBe(false);
+    expect(row?.getAttribute("data-audio-segment-masked")).toBe("true");
+    expect(actions.seekToSegment).not.toHaveBeenCalled();
+    const revealedTime = row?.querySelector("[data-audio-segment-time]");
+    expect(revealedTime?.className).not.toContain("blur-[3px]");
+    expect(revealedTime?.getAttribute("aria-hidden")).toBeNull();
 
     rerender(
       <AudioPlayerUI
@@ -200,14 +358,31 @@ describe("AudioPlayerUI transcript render isolation", () => {
       />,
     );
 
-    expect(
-      container
-        .querySelector('[data-audio-segment-index="0"]')
-        ?.getAttribute("data-audio-segment-visible"),
-    ).toBe("false");
+    expect(row?.getAttribute("data-audio-segment-visible")).toBe("true");
+
+    rerender(
+      <AudioPlayerUI
+        {...sharedProps}
+        state={maskedState}
+        transcriptVisibility="show"
+      />,
+    );
+    rerender(<AudioPlayerUI {...sharedProps} state={maskedState} />);
+
+    const remaskedRow = container.querySelector(
+      '[data-audio-segment-index="0"]',
+    );
+    expect(remaskedRow?.getAttribute("data-audio-segment-visible")).toBe(
+      "false",
+    );
+    const remaskedTime = remaskedRow?.querySelector(
+      "[data-audio-segment-time]",
+    );
+    expect(remaskedTime?.className).toContain("blur-[3px]");
+    expect(remaskedTime?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("keeps replay-window context readable in Mask without exposing its timestamp", () => {
+  it("reveals both replay-window text and its timestamp in Mask", () => {
     const { container } = render(
       <AudioPlayerUI
         bundle={{
@@ -238,6 +413,9 @@ describe("AudioPlayerUI transcript render isolation", () => {
     expect(row?.getAttribute("data-audio-segment-visible")).toBe("true");
     expect(row?.getAttribute("data-audio-segment-replay-context")).toBe("true");
     expect(row?.textContent).toContain("Only this replay window is revealed.");
-    expect(row?.textContent).not.toContain("1:05");
+    const time = row?.querySelector("[data-audio-segment-time]");
+    expect(time?.textContent).toBe("1:05");
+    expect(time?.className).not.toContain("blur-[3px]");
+    expect(time?.getAttribute("aria-hidden")).toBeNull();
   });
 });

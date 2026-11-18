@@ -7,12 +7,14 @@ import {
   type PointerEvent,
 } from "react";
 
-import { putPdfProgress } from "../../api/pdf";
-
 export type PdfReaderMode = "page" | "scroll";
 
 type UsePdfContinuousNavigationOptions = {
   sourceId: string | null;
+  scopeKey: string | null;
+  thumbnailsReady: boolean;
+  progressReady?: boolean;
+  saveProgress: (pageIndex: number) => Promise<unknown>;
   documentRevision: string | null;
   pageCount: number;
   pageIndex: number;
@@ -28,6 +30,13 @@ const PDF_GUTTER_MIN_SPACE = 96;
 const PDF_GUTTER_DRAG_THRESHOLD = 12;
 const PDF_SCROLL_RENDER_RADIUS = 3;
 const PDF_THUMBNAIL_RENDER_RADIUS = 4;
+const PDF_THUMBNAIL_LOAD_LIMIT = 2;
+type ThumbnailStatus = "pending" | "loading" | "settled";
+const createThumbnailQueue = (identity: string) => ({
+  identity,
+  owner: {},
+  pages: new Map<number, ThumbnailStatus>(),
+});
 const PDF_READER_MODE_STORAGE_KEY = "lumoralingo.pdf.readerMode";
 
 const readStoredPdfReaderMode = (): PdfReaderMode => {
@@ -44,6 +53,10 @@ const clampPageIndex = (value: number, pageCount: number) => {
 
 export const usePdfContinuousNavigation = ({
   sourceId,
+  scopeKey,
+  thumbnailsReady,
+  progressReady = true,
+  saveProgress,
   documentRevision,
   pageCount,
   pageIndex,
@@ -65,21 +78,29 @@ export const usePdfContinuousNavigation = ({
   const initialScrollAlignmentKeyRef = useRef<string | null>(null);
   const scrollSyncFrameRef = useRef<number | null>(null);
   const pageIndexRef = useRef(pageIndex);
+  const pendingPageRef = useRef<number | null>(null);
   const [savingProgress, setSavingProgress] = useState(false);
   const [readerMode, setReaderMode] = useState<PdfReaderMode>(() =>
     readStoredPdfReaderMode(),
   );
-  const [loadedThumbnailIndexes, setLoadedThumbnailIndexes] = useState<
-    Set<number>
-  >(() => new Set());
+  const thumbnailIdentity = JSON.stringify([
+    scopeKey,
+    sourceId,
+    documentRevision,
+    pageCount,
+  ]);
+  const [thumbnailQueue, setThumbnailQueue] = useState(() =>
+    createThumbnailQueue(thumbnailIdentity),
+  );
+  // Reset before commit: an old admitted index must never get a new scope's src.
+  if (thumbnailQueue.identity !== thumbnailIdentity) {
+    setThumbnailQueue(createThumbnailQueue(thumbnailIdentity));
+  }
+  const thumbnailOwner = thumbnailQueue.owner;
 
   useEffect(() => {
     pageIndexRef.current = pageIndex;
   }, [pageIndex]);
-
-  useEffect(() => {
-    setLoadedThumbnailIndexes(new Set());
-  }, [sourceId]);
 
   const goToPage = useCallback(
     async (nextIndex: number) => {
@@ -88,17 +109,37 @@ export const usePdfContinuousNavigation = ({
       if (boundedIndex === pageIndexRef.current) return;
       pageIndexRef.current = boundedIndex;
       onPageIndexChange(boundedIndex);
+      if (!progressReady) {
+        pendingPageRef.current = boundedIndex;
+        return;
+      }
       setSavingProgress(true);
       try {
-        await putPdfProgress(sourceId, boundedIndex, documentRevision);
+        await saveProgress(boundedIndex);
       } catch {
         // Reading can continue if the progress write fails; the next page turn retries.
       } finally {
         setSavingProgress(false);
       }
     },
-    [documentRevision, onPageIndexChange, pageCount, sourceId],
+    [
+      documentRevision,
+      onPageIndexChange,
+      pageCount,
+      sourceId,
+      progressReady,
+      saveProgress,
+    ],
   );
+
+  useEffect(() => {
+    if (!progressReady || pendingPageRef.current === null) return;
+    const pendingPage = pendingPageRef.current;
+    pendingPageRef.current = null;
+    void saveProgress(pendingPage).catch(() => {
+      /* Reader exposes local-save recovery. */
+    });
+  }, [progressReady, saveProgress]);
 
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),
@@ -106,8 +147,28 @@ export const usePdfContinuousNavigation = ({
   );
 
   const shouldRenderThumbnailImage = useCallback(
-    (thumbnailIndex: number) => loadedThumbnailIndexes.has(thumbnailIndex),
-    [loadedThumbnailIndexes],
+    (thumbnailIndex: number) =>
+      thumbnailQueue.identity === thumbnailIdentity &&
+      (thumbnailQueue.pages.get(thumbnailIndex) === "loading" ||
+        thumbnailQueue.pages.get(thumbnailIndex) === "settled"),
+    [thumbnailIdentity, thumbnailQueue],
+  );
+
+  const settleThumbnailImage = useCallback(
+    (thumbnailIndex: number) => {
+      setThumbnailQueue((previous) => {
+        if (
+          previous.owner !== thumbnailOwner ||
+          previous.pages.get(thumbnailIndex) !== "loading"
+        )
+          return previous;
+        const pages = new Map(previous.pages);
+        // Errors settle too; retain the img and never retry it automatically.
+        pages.set(thumbnailIndex, "settled");
+        return { ...previous, pages };
+      });
+    },
+    [thumbnailOwner],
   );
 
   const shouldMountScrollPage = useCallback(
@@ -116,31 +177,73 @@ export const usePdfContinuousNavigation = ({
     [pageIndex],
   );
 
-  useEffect(() => {
-    if (pageCount <= 0) {
-      setLoadedThumbnailIndexes((previous) =>
-        previous.size === 0 ? previous : new Set(),
-      );
-      return;
-    }
-
-    const start = Math.max(0, pageIndex - PDF_THUMBNAIL_RENDER_RADIUS);
-    const end = Math.min(
-      pageCount - 1,
-      pageIndex + PDF_THUMBNAIL_RENDER_RADIUS,
-    );
-    setLoadedThumbnailIndexes((previous) => {
-      let changed = false;
-      const next = new Set(previous);
-      for (let index = start; index <= end; index += 1) {
-        if (!next.has(index)) {
-          next.add(index);
-          changed = true;
+  const requestThumbnailWindows = useCallback(
+    (indexes: number[]) => {
+      setThumbnailQueue((previous) => {
+        if (previous.owner !== thumbnailOwner) return previous;
+        const pages = new Map(previous.pages);
+        for (const thumbnailIndex of indexes) {
+          if (
+            !Number.isInteger(thumbnailIndex) ||
+            thumbnailIndex < 0 ||
+            thumbnailIndex >= pageCount
+          )
+            continue;
+          const start = Math.max(
+            0,
+            thumbnailIndex - PDF_THUMBNAIL_RENDER_RADIUS,
+          );
+          const end = Math.min(
+            pageCount - 1,
+            thumbnailIndex + PDF_THUMBNAIL_RENDER_RADIUS,
+          );
+          for (let index = start; index <= end; index += 1) {
+            if (!pages.has(index)) pages.set(index, "pending");
+          }
         }
-      }
-      return changed ? next : previous;
+        return pages.size === previous.pages.size
+          ? previous
+          : { ...previous, pages };
+      });
+    },
+    [pageCount, thumbnailOwner],
+  );
+
+  useEffect(() => {
+    requestThumbnailWindows([pageIndex]);
+  }, [pageIndex, requestThumbnailWindows]);
+
+  useEffect(() => {
+    if (!thumbnailsReady || !scopeKey || !sourceId || !documentRevision) return;
+    setThumbnailQueue((previous) => {
+      if (previous.owner !== thumbnailOwner) return previous;
+      let available = PDF_THUMBNAIL_LOAD_LIMIT;
+      previous.pages.forEach((status) => {
+        if (status === "loading") available -= 1;
+      });
+      if (available <= 0) return previous;
+      const pending = [...previous.pages.keys()]
+        .filter((index) => previous.pages.get(index) === "pending")
+        .sort(
+          (left, right) =>
+            Math.abs(left - pageIndex) - Math.abs(right - pageIndex),
+        );
+      if (pending.length === 0) return previous;
+      const pages = new Map(previous.pages);
+      pending
+        .slice(0, available)
+        .forEach((index) => pages.set(index, "loading"));
+      return { ...previous, pages };
     });
-  }, [pageCount, pageIndex, sourceId]);
+  }, [
+    documentRevision,
+    pageIndex,
+    scopeKey,
+    sourceId,
+    thumbnailOwner,
+    thumbnailQueue,
+    thumbnailsReady,
+  ]);
 
   const syncScrollPageFromLayout = useCallback(() => {
     const root = readerViewportRef.current;
@@ -293,27 +396,7 @@ export const usePdfContinuousNavigation = ({
         });
         if (visibleIndexes.length === 0) return;
 
-        setLoadedThumbnailIndexes((previous) => {
-          let changed = false;
-          const next = new Set(previous);
-          visibleIndexes.forEach((thumbnailIndex) => {
-            const start = Math.max(
-              0,
-              thumbnailIndex - PDF_THUMBNAIL_RENDER_RADIUS,
-            );
-            const end = Math.min(
-              pageCount - 1,
-              thumbnailIndex + PDF_THUMBNAIL_RENDER_RADIUS,
-            );
-            for (let index = start; index <= end; index += 1) {
-              if (!next.has(index)) {
-                next.add(index);
-                changed = true;
-              }
-            }
-          });
-          return changed ? next : previous;
-        });
+        requestThumbnailWindows(visibleIndexes);
       },
       {
         root,
@@ -325,7 +408,7 @@ export const usePdfContinuousNavigation = ({
       observer.observe(element),
     );
     return () => observer.disconnect();
-  }, [pageCount, sourceId]);
+  }, [pageCount, requestThumbnailWindows]);
 
   useEffect(() => {
     thumbnailElementsRef.current
@@ -490,6 +573,7 @@ export const usePdfContinuousNavigation = ({
       jumpToPageFromPanel,
       selectReaderMode,
       shouldRenderThumbnailImage,
+      settleThumbnailImage,
       shouldMountScrollPage,
       handleGutterPointerDown,
       handleGutterPointerUp,

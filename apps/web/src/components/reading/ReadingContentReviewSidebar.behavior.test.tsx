@@ -5,6 +5,35 @@ import { describe, expect, it, vi } from "vitest";
 import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
 
 describe("ReadingContentReviewSidebar behavior", () => {
+  it.each([22, null])(
+    "shows saved lookups and gates completion on session %s",
+    (reviewSessionId) => {
+      render(
+        <ReadingContentReviewSidebar
+          isMobileOpen
+          isReviewSessionLoading={false}
+          isReviewSubmitting={false}
+          reviewSessionId={reviewSessionId}
+          savedLookupCount={2}
+          title="Chapter One"
+          targets={[]}
+          onComplete={vi.fn()}
+          onJumpToSentence={vi.fn()}
+          onMobileOpenChange={vi.fn()}
+        />,
+      );
+      if (reviewSessionId !== null) {
+        expect(screen.getByText(/2 lookups saved this session/)).toBeVisible();
+      } else {
+        expect(screen.getByText(/Session unavailable/)).toBeVisible();
+      }
+      expect(screen.getByText(/saved immediately/)).toBeVisible();
+      const complete = screen.getByRole("button", { name: "Complete & Next" });
+      if (reviewSessionId === null) expect(complete).toBeDisabled();
+      else expect(complete).toBeEnabled();
+    },
+  );
+
   it("jumps to the previous and next review highlights from the footer", async () => {
     const user = userEvent.setup();
     const onJumpToSentence = vi.fn();

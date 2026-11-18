@@ -181,7 +181,10 @@ const ExplanationCard = ({
           className={`font-serif text-base md:text-lg leading-relaxed ${config.color} selection:bg-surface-raised/20 selection:text-text-primary min-h-[60px] md:min-h-[100px]`}
         >
           {hasLoadError ? (
-            <div className="flex flex-col items-center justify-center py-6 gap-4 text-center">
+            <div
+              role="alert"
+              className="flex flex-col items-center justify-center py-6 gap-4 text-center"
+            >
               <p className="text-sm text-status-error-fg">{errorMessage}</p>
               <button
                 type="button"
@@ -192,7 +195,8 @@ const ExplanationCard = ({
                 <span>{t("learning:study.retry")}</span>
               </button>
             </div>
-          ) : simplifiedText ? (
+          ) : null}
+          {simplifiedText ? (
             <div className="animate-in fade-in duration-300">
               <ReactMarkdown components={markdownComponents}>
                 {simplifiedText}
@@ -244,7 +248,7 @@ const ExplanationCard = ({
               onClick={() => onSimplifiedResponse(false)}
               className={`w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 border transition-all rounded-lg font-bold uppercase text-xs sm:text-sm tracking-wide active:scale-95 ${
                 simplifyStage < 4
-                  ? "border-border-default bg-surface-raised text-text-secondary hover:bg-surface-card hover:text-text-primary shadow-sm"
+                  ? "border-border-default bg-surface-raised text-text-secondary hover:bg-surface-cardHover hover:text-text-primary shadow-sm"
                   : "border-border text-text-muted bg-surface-card cursor-not-allowed opacity-50"
               }`}
               disabled={simplifyStage >= 4}

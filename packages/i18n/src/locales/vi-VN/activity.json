@@ -188,6 +188,8 @@
       "itemOpenedWithTitle": "Đã mở “{{title}}”"
     },
     "media": {
+      "subtitleRevealed": "Đã hiện một dòng phụ đề",
+      "subtitleRevealedNumbered": "Đã hiện dòng phụ đề {{segment}}",
       "segmentReplayed": "Đã phát lại một đoạn",
       "segmentReplayedNumbered": "Đã phát lại đoạn {{segment}}",
       "segmentRepeated": "Đã phát lại cùng một đoạn {{count}} lần trong vòng {{window}} giây",

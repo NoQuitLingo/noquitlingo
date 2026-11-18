@@ -90,13 +90,13 @@ export const ActiveDownloadRows = {
           title="Downloading: Connected Speech Practice"
           progress={0.64}
           status="downloading"
+          onRetry={noop}
           onCancel={noop}
         />
         <PodcastHomeActiveDownloadRow
           title="Network Interrupted During Interview Episode"
           progress={0.28}
           status="error"
-          errorMessage="Connection lost. Retry when online."
           onRetry={noop}
           onCancel={noop}
         />
@@ -112,6 +112,7 @@ export const ActiveDownloadRows = {
           artworkUris={[localArtworkDataUri]}
           isFinished
           isFavorite
+          transcriptStatus="completed"
           onPress={noop}
           onToggleFavorite={noop}
           onAddToPlaylist={noop}
@@ -140,16 +141,36 @@ export const FavoriteEpisodeRows = {
         onToggleDownload={noop}
       />
       <PodcastHomeFavoriteEpisodeRow
-        title="Favorite Episode Already Saved For Offline Review"
+        title="Favorite With Transcript Saved For Offline Review"
         feedTitle="Slow English Lab"
         artworkUris={[localArtworkDataUri]}
         isCurrent
         isCurrentAndPlaying
         isOffline
+        transcriptStatus="completed"
         onPress={noop}
         onRemoveFavorite={noop}
         onAddToPlaylist={noop}
         onOpenIntensive={noop}
+        onToggleDownload={noop}
+      />
+      <PodcastHomeFavoriteEpisodeRow
+        title="Preparing a favorite download"
+        feedTitle="Clear Speech Lab"
+        downloadStatus="pending"
+        onToggleDownload={noop}
+      />
+      <PodcastHomeFavoriteEpisodeRow
+        title="Downloading a favorite episode"
+        feedTitle="Clear Speech Lab"
+        downloadStatus="downloading"
+        downloadProgress={0.42}
+        onToggleDownload={noop}
+      />
+      <PodcastHomeFavoriteEpisodeRow
+        title="A favorite download ready to retry"
+        feedTitle="Clear Speech Lab"
+        downloadStatus="error"
         onToggleDownload={noop}
       />
     </View>

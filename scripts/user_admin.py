@@ -76,7 +76,7 @@ def create_user(email: str, password: str, username: str, role: str):
                     username=username,
                     role=role,
                 )
-                console.print("[green]✓[/green] User created successfully!")
+                console.print("[green]OK[/green] User created successfully!")
                 console.print(f"  ID: {user.id}")
                 console.print(f"  Email: {user.email}")
                 console.print(f"  Username: {user.username or '(none)'}")
@@ -125,7 +125,7 @@ def list_users(include_deleted: bool):
                     user.email,
                     user.username or "-",
                     user.role,
-                    "✓" if user.is_active else "✗",
+                    "yes" if user.is_active else "no",
                     user.last_login_at.strftime("%Y-%m-%d %H:%M")
                     if user.last_login_at
                     else "-",
@@ -220,7 +220,7 @@ def migrate_data(from_user: str, to_user_id: int, dry_run: bool):
                             .where(model.user_id == from_user)
                             .values(user_id=new_user_id_str)
                         )
-                        table.add_row(name, str(count), "[green]✓ Migrated[/green]")
+                        table.add_row(name, str(count), "[green]OK Migrated[/green]")
                     total_migrated += count
                 else:
                     table.add_row(name, "0", "[dim]No data[/dim]")
@@ -235,7 +235,7 @@ def migrate_data(from_user: str, to_user_id: int, dry_run: bool):
             else:
                 await db.commit()
                 console.print(
-                    f"\n[green]✓[/green] Successfully migrated {total_migrated} records to user {target_user.email}."
+                    f"\n[green]OK[/green] Successfully migrated {total_migrated} records to user {target_user.email}."
                 )
 
             return True
@@ -266,7 +266,7 @@ def set_password(user_id: int, password: str):
             )
             await db.commit()
 
-            console.print(f"[green]✓[/green] Password updated for {user.email}")
+            console.print(f"[green]OK[/green] Password updated for {user.email}")
             return True
 
     asyncio.run(_set())
@@ -293,7 +293,7 @@ def deactivate_user(user_id: int):
             )
             await db.commit()
 
-            console.print(f"[green]✓[/green] User {user.email} has been deactivated.")
+            console.print(f"[green]OK[/green] User {user.email} has been deactivated.")
             return True
 
     asyncio.run(_deactivate())
@@ -320,7 +320,7 @@ def activate_user(user_id: int):
             )
             await db.commit()
 
-            console.print(f"[green]✓[/green] User {user.email} has been activated.")
+            console.print(f"[green]OK[/green] User {user.email} has been activated.")
             return True
 
     asyncio.run(_activate())

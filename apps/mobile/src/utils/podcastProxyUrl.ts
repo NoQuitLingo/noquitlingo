@@ -1,4 +1,8 @@
 import { authService, podcastApi } from "@lumoralingo/api";
+import {
+  InsecurePodcastAudioError,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
 
 const PLAYBACK_TOKEN_BATCH_SIZE = 32;
 
@@ -29,6 +33,11 @@ export async function buildPodcastBackendProxyPlaybackUri(
     const response = await authService.authFetch(
       `/api/podcast/episode/${episodeId}/playback-token`,
     );
+    if (
+      !response.ok &&
+      isInsecurePodcastAudioError(await response.json().catch(() => null))
+    )
+      throw new InsecurePodcastAudioError();
     if (response.ok) {
       const data = (await response.json().catch(() => null)) as {
         media_token?: unknown;
@@ -39,7 +48,8 @@ export async function buildPodcastBackendProxyPlaybackUri(
         return appendMediaToken(url, mediaToken);
       }
     }
-  } catch {
+  } catch (error) {
+    if (isInsecurePodcastAudioError(error)) throw error;
     // Fall back to the legacy access-token URL so playback still attempts to start.
   }
 

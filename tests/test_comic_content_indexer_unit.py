@@ -2,12 +2,18 @@ from io import BytesIO
 from zipfile import ZipFile
 
 import pytest
+from app.services.content.core.content_payloads import (
+    source_item_content_options,
+)
 from PIL import Image
 from sqlalchemy import func, select
 
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.comic import comic_content_indexer, comic_cover_service
-from app.services.content.comic.comic_content_indexer import index_comic_content
+from app.services.content.comic.comic_content_indexer import (
+    index_comic_content,
+    scan_comic_content,
+)
 from app.services.content.core.resource_paths import ContentResourcePaths
 from app.services.content.subscription import source_summary_service
 from app.services.content_providers.comic import library_repository
@@ -91,14 +97,18 @@ async def test_index_comic_content_creates_source_items_and_page_units(
         ],
     )
 
-    stats = await index_comic_content(db_session, generation=1)
+    stats = await index_comic_content(
+        db_session, generation=1, books=await scan_comic_content()
+    )
 
     source = await db_session.scalar(
         select(ContentSource).where(
             ContentSource.source_id == "builtin:visual-reading:local"
         )
     )
-    item = await db_session.scalar(select(SourceItem))
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
     unit = await db_session.scalar(select(SourceItemUnit))
     assert stats["indexed_items"] == 1
     assert stats["indexed_units"] == 1
@@ -124,7 +134,16 @@ async def test_real_image_page_epub_indexes_only_into_visual_reading(
     monkeypatch.setattr(library_repository, "content_paths", content_paths)
     monkeypatch.setattr(comic_cover_service, "content_paths", content_paths)
 
-    stats = await index_comic_content(db_session, generation=1)
+    stats = await index_comic_content(
+        db_session, generation=1, books=await scan_comic_content()
+    )
+    unassigned = await source_summary_service._build_content_source_summary(
+        db_session, user_id="reader", collection="visual-reading"
+    )
+    assert unassigned.collections["visual-reading"].count == 0
+    item_id = await db_session.scalar(select(SourceItem.id))
+    db_session.add(LibraryEntry(user_id="reader", source_item_id=item_id))
+    await db_session.flush()
     visual_summary = await source_summary_service._build_content_source_summary(
         db_session,
         user_id="reader",
@@ -167,9 +186,13 @@ async def test_index_comic_content_records_unreadable_archives_without_unit(
         ],
     )
 
-    stats = await index_comic_content(db_session, generation=1)
+    stats = await index_comic_content(
+        db_session, generation=1, books=await scan_comic_content()
+    )
 
-    item = await db_session.scalar(select(SourceItem))
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
     unit_count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
     assert stats["indexed_items"] == 1
     assert stats["indexed_units"] == 0
@@ -195,14 +218,20 @@ async def test_index_comic_content_rerun_is_idempotent(db_session, monkeypatch):
     ]
     _patch_provider(monkeypatch, books)
 
-    await index_comic_content(db_session, generation=1)
+    await index_comic_content(
+        db_session, generation=1, books=await scan_comic_content()
+    )
     books[0]["title"] = "Comic Updated"
     books[0]["page_count"] = 5
-    await index_comic_content(db_session, generation=2)
+    await index_comic_content(
+        db_session, generation=2, books=await scan_comic_content()
+    )
 
     item_count = await db_session.scalar(select(func.count(SourceItem.id)))
     unit_count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
-    item = await db_session.scalar(select(SourceItem))
+    item = await db_session.scalar(
+        select(SourceItem).options(source_item_content_options())
+    )
     unit = await db_session.scalar(select(SourceItemUnit))
     assert item_count == 1
     assert unit_count == 1

@@ -80,7 +80,8 @@ try {
   const workspacePackageJson = JSON.parse(
     readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
   );
-  assert.equal(workspacePackageJson.engines.node, ">=22.12.0");
+  // ESLint 10 excludes Node 22.12 and the unsupported Node 23 release line.
+  assert.equal(workspacePackageJson.engines.node, "^22.13.0 || >=24");
   assert.equal(desktopPackageJson.scripts.postinstall, undefined);
 
   const readyRoot = createPackageRoot("ready");

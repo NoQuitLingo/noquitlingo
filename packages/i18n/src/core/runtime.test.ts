@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { message } from "./messageDescriptor";
 import { getTextDirection, SUPPORTED_UI_LOCALES } from "./locale";
-import { createI18nRuntime } from "./runtime";
+import { createI18nRuntime, getI18nextInstance } from "./runtime";
 
 describe("i18n runtime", () => {
   it.each(SUPPORTED_UI_LOCALES)(
@@ -57,6 +57,29 @@ describe("i18n runtime", () => {
     expect(runtime.formatMessage(descriptor)).toBe(
       "收藏了 Podcast《The Daily English Brief》",
     );
+  });
+
+  it("initializes only the selected catalog and English fallback", async () => {
+    const english = await createI18nRuntime({ locale: "en-US" });
+    expect(Object.keys(getI18nextInstance(english).store.data)).toEqual([
+      "en-US",
+    ]);
+    const chinese = await createI18nRuntime({ locale: "zh-CN" });
+    expect(Object.keys(getI18nextInstance(chinese).store.data).sort()).toEqual([
+      "en-US",
+      "zh-CN",
+    ]);
+    await english.changeLocale("ar-SA");
+    expect(english.direction).toBe("rtl");
+    expect(english.t("common:actions.retry")).not.toBe("Try again");
+    expect(Object.keys(getI18nextInstance(english).store.data).sort()).toEqual([
+      "ar-SA",
+      "en-US",
+    ]);
+    expect(Object.keys(getI18nextInstance(chinese).store.data).sort()).toEqual([
+      "en-US",
+      "zh-CN",
+    ]);
   });
 
   it("keeps runtime instances isolated", async () => {

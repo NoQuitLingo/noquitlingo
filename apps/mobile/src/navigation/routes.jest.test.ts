@@ -11,8 +11,67 @@ import {
 } from "./authGuard";
 
 describe("mobile podcast routes under Jest", () => {
+  it("admits only the exact capability-scoped device dictionary settings route without remote auth", () => {
+    const input = { hasUser: false, deviceDictionarySettingsAvailable: true };
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "device-dictionaries"],
+      }),
+    ).toBeNull();
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "dictionaries"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "account"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        deviceDictionarySettingsAvailable: false,
+        segments: ["settings", "device-dictionaries"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "device-dictionaries", "account"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+  });
+  it("keeps verification-only accounts out of learning, without redirecting the verification screen", () => {
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        requiresVerification: true,
+        segments: ["reading", "book"],
+      }),
+    ).toBe("/auth/verify-email");
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        requiresVerification: true,
+        segments: ["auth", "verify-email"],
+      }),
+    ).toBeNull();
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        requiresVerification: false,
+        segments: ["auth", "verify-email"],
+      }),
+    ).toBe(mobileRoutes.tabHome());
+  });
   it("builds native visual reading routes", () => {
-    expect(mobileRoutes.visualReadingLibrary()).toBe("/comic");
+    expect(mobileRoutes.visualReadingLibrary()).toBe(
+      "/(tabs)/library?category=comics",
+    );
     expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
     expect(mobileRoutes.pdfReader("pdf id")).toBe("/pdf/pdf%20id");
     expect(mobileRoutes.visualPdfReader("pdf id")).toBe("/pdf-visual/pdf%20id");
@@ -32,12 +91,31 @@ describe("mobile podcast routes under Jest", () => {
     expect(mobileRoutes.unifiedPlayer("audiobook", "book id")).toBe(
       "/player/audiobook/book%20id",
     );
+    expect(mobileRoutes.audiobookDetail("book id")).toBe(
+      "/audiobook/book%20id",
+    );
+    expect(mobileRoutes.audiobookNowPlaying("book id")).toBe(
+      "/audiobook/listen/book%20id",
+    );
   });
 
-  it("opens nav podcast sources through the public podcast route", () => {
-    expect(mobileRoutes.podcastFromNavSource()).toBe(
-      "/podcast?from=nav&collection=podcast",
+  it("builds canonical Library category routes without Sources aliases", () => {
+    expect(mobileRoutes.tabLibrary()).toBe("/(tabs)/library");
+    expect(mobileRoutes.tabLibrary({ category: "audiobooks" })).toBe(
+      "/(tabs)/library?category=audiobooks",
     );
+    expect(mobileRoutes.tabLibrary({ category: "comics" })).toBe(
+      "/(tabs)/library?category=comics",
+    );
+    expect(mobileRoutes.audiobookLibrary()).toBe(
+      "/(tabs)/library?category=audiobooks",
+    );
+    expect(mobileRoutes.podcastRoot()).toBe("/podcast");
+    expect(mobileRoutes.visualReadingLibrary()).toBe(
+      "/(tabs)/library?category=comics",
+    );
+    expect("tabSources" in mobileRoutes).toBe(false);
+    expect("sources" in mobileRoutes).toBe(false);
   });
 
   it("builds the development design system route", () => {
@@ -63,18 +141,26 @@ describe("mobile podcast routes under Jest", () => {
     expect("podcastIntensive" in mobileRoutes).toBe(false);
   });
 
-  it("hides the global mini player on unified player routes", () => {
+  it("hides the global mini player on immersive routes while keeping the review hub available", () => {
     expect(shouldHideGlobalPlayerBar("/player/podcast/42")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/audiobook/listen/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/audiobook/book-1")).toBe(false);
     expect(shouldHideGlobalPlayerBar("/comic/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf-visual/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/debug/design-system")).toBe(true);
+    expect(
+      shouldHideGlobalPlayerBar(mobileRoutes.studyDetail("source-1")),
+    ).toBe(true);
+    expect(shouldHideGlobalPlayerBar(mobileRoutes.sentenceStudy())).toBe(false);
+    expect(shouldHideGlobalPlayerBar("/")).toBe(false);
   });
 
-  it("does not lift the global mini player for stack podcast sources", () => {
-    expect(isTabNavigatorPath("/podcast", ["podcast"])).toBe(false);
+  it("treats only the Podcast hub as a top-level tab route", () => {
+    expect(isTabNavigatorPath("/podcast", ["podcast"])).toBe(true);
     expect(isTabNavigatorPath("/podcast", ["(tabs)", "podcast"])).toBe(true);
+    expect(isTabNavigatorPath("/podcast/7", ["podcast", "[id]"])).toBe(false);
   });
 
   it("falls back to the podcast root when collapse has no reliable history", () => {
@@ -87,6 +173,129 @@ describe("mobile podcast routes under Jest", () => {
 });
 
 describe("mobile auth guard under Jest", () => {
+  it("admits standalone guest lookup without widening any nested route", () => {
+    for (const hasUser of [false, true]) {
+      expect(
+        getMobileAuthGuardRedirect({
+          hasUser,
+          requiresVerification: true,
+          segments: ["dictionary"],
+        }),
+      ).toBeNull();
+    }
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: false,
+        segments: ["dictionary", "account"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+  });
+  it.each(
+    [
+      [],
+      ["(tabs)", "home"],
+      ["library"],
+      ["podcast"],
+      ["podcast", "playlist", "one"],
+      ["podcast", "preview"],
+      ["podcast", "player"],
+      ["reading", "one"],
+      ["study", "one"],
+      ["review", "podcast", "one"],
+      ["settings", "account"],
+      ["audiobook", "one"],
+      ["comic", "one"],
+      ["pdf", "one"],
+      ["pdf-visual", "one"],
+      ["books", "one"],
+      ["performance", "analytics-debug"],
+      ["debug", "design-system"],
+      ["player", "podcast", "one"],
+      ["player", "audiobook", "one"],
+      ["unknown", "nested"],
+    ].map((segments) => ({ segments })),
+  )(
+    "guards the protected family $segments in both account states",
+    ({ segments }) => {
+      expect(getMobileAuthGuardRedirect({ hasUser: false, segments })).toBe(
+        mobileRoutes.authLogin(),
+      );
+      expect(
+        getMobileAuthGuardRedirect({ hasUser: true, segments }),
+      ).toBeNull();
+    },
+  );
+
+  it("handles ordinary auth, query-array add-account mode and redirect identities", () => {
+    for (const segments of [
+      ["auth", "login"],
+      ["auth", "register"],
+    ]) {
+      expect(
+        getMobileAuthGuardRedirect({ hasUser: false, segments }),
+      ).toBeNull();
+      expect(getMobileAuthGuardRedirect({ hasUser: true, segments })).toBe(
+        mobileRoutes.tabHome(),
+      );
+    }
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "login"],
+        mode: ["normal", "add-account"],
+      }),
+    ).toBeNull();
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "register"],
+        mode: "add-account",
+      }),
+    ).toBe(mobileRoutes.tabHome());
+    expect(getMobileLoginSuccessRedirect({ mode: ["add-account"] })).toBe(
+      mobileRoutes.tabSettings(),
+    );
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "login"],
+        mode: "reauthenticate",
+      }),
+    ).toBeNull();
+    expect(mobileRoutes.authReauthenticate("/settings/account")).toBe(
+      "/auth/login?mode=reauthenticate&returnTo=%2Fsettings%2Faccount",
+    );
+    expect(
+      getMobileLoginSuccessRedirect({
+        mode: "reauthenticate",
+        returnTo: "/settings/account",
+      }),
+    ).toBe("/settings/account");
+    expect(
+      getMobileLoginSuccessRedirect({
+        mode: "reauthenticate",
+        returnTo: "https://example.test",
+      }),
+    ).toBe(mobileRoutes.tabHome());
+    const base = {
+      hasUser: false,
+      segments: ["auth", "login"],
+      mode: "normal",
+      redirectTarget: mobileRoutes.authLogin(),
+    };
+    const key = getMobileAuthGuardRedirectRequestKey(base);
+    for (const change of [
+      { hasUser: true },
+      { mode: ["normal", "add-account"] },
+      { redirectTarget: mobileRoutes.tabHome() },
+    ])
+      expect(
+        getMobileAuthGuardRedirectRequestKey({ ...base, ...change }),
+      ).not.toBe(key);
+    expect(
+      getMobileAuthGuardRedirectRequestKey({ ...base, mode: ["normal"] }),
+    ).toBe(key);
+  });
   it("builds a stable add-account route without query timing", () => {
     expect(mobileRoutes.authAddAccount()).toBe("/auth/add-account");
   });

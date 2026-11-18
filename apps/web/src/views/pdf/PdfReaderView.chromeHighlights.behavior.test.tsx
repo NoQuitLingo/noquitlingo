@@ -59,18 +59,42 @@ const clipboardMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
-vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+// Canvas/thumbnail scheduling is the subject; media persistence has its own gates.
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
+  ...mediaUrlMocks,
+}));
 
 vi.mock("../../api/client", () => apiClientMocks);
 
-vi.mock("../../api/auth", () => authApiMocks);
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  ...authApiMocks,
+}));
 
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
-vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...contentAnnotationMocks,
+  ...(
+    await import("./pdfAnnotationApiTestAdapter")
+  ).createPdfAnnotationApiTestAdapter(contentAnnotationMocks),
+  subscribeContentAnnotations: () => () => {},
+  newPdfAnnotationClientId: () => crypto.randomUUID(),
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -366,7 +390,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION, "pdf:sample-pdf:0"),
     );
     expect(screen.queryByText("important passage")).toBeNull();
   });
@@ -433,7 +457,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION, "pdf:sample-pdf:0"),
     );
 
     await user.click(screen.getByRole("link", { name: "Open next PDF" }));
@@ -452,6 +476,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       "pdf",
       "pdf:next-pdf:0",
       PDF_DOCUMENT_REVISION,
+      { signal: expect.any(AbortSignal), localOnly: false },
     );
   });
 
@@ -515,8 +540,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
 
     expect(highlightsRail).toHaveClass("pointer-events-none");
     expect(highlightsRail).toHaveClass("absolute");
-    expect(highlightsRail).toHaveClass("top-[57px]");
-    expect(highlightsRail).toHaveClass("sm:top-[65px]");
+    expect(highlightsRail).toHaveClass("top-[var(--reader-chrome-height,0px)]");
     expect(highlightsRail).toHaveClass(
       "bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]",
     );
@@ -634,7 +658,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
         PDF_DOCUMENT_REVISION,
       ),
     );
-    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+    expect(await screen.findByLabelText("PDF page 2 canvas")).toBeVisible();
 
     fireEvent.keyDown(window, { key: "ArrowLeft" });
 
@@ -645,7 +669,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
         PDF_DOCUMENT_REVISION,
       ),
     );
-    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
   });
 
   it("does not turn PDF pages from keyboard shortcuts while text is selected", async () => {

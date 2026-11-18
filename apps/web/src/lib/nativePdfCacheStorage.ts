@@ -1,0 +1,177 @@
+import {
+  isPdfReaderSessionAdmitted,
+  unwrapPdfReaderMessage,
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "@lumoralingo/shared/pdf-reader";
+import {
+  PDF_CACHE_BRIDGE_DEADLINE_MS,
+  PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
+  PDF_CACHE_BRIDGE_MAX_PENDING,
+  type CacheInvalidation,
+  type ClientCacheStorage,
+  type PdfCacheHostMessage,
+} from "@lumoralingo/shared/client-cache";
+import {
+  getNativePdfSession,
+  isNativePdfSessionActive,
+  subscribeNativePdfSession,
+} from "./nativePdfSession";
+
+/** Transport only. Native owns storage, quotas and validation. A missing bridge
+ * fails closed to online reads, never to WebView IndexedDB or cookie auth. */
+export function createNativePdfCacheStorage(
+  session: PdfReaderSession,
+): ClientCacheStorage & { dispose(): void } {
+  let serial = 0;
+  let retired = false;
+  const listeners = new Set<(change: CacheInvalidation) => void>();
+  const pending = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: () => void; timer: number }
+  >();
+  const unavailable = () => new Error("Native PDF cache unavailable");
+  const current = () => {
+    const active = getNativePdfSession();
+    return (
+      !retired &&
+      isNativePdfSessionActive() &&
+      isPdfReaderSessionAdmitted(session) &&
+      active?.id === session.id &&
+      active.scope === session.scope &&
+      active.sourceId === session.sourceId &&
+      active.baseUrl === session.baseUrl &&
+      active.version === session.version &&
+      active.displayUntil === session.displayUntil
+    );
+  };
+  const handleMessage = (event: MessageEvent) => {
+    if (
+      !current() ||
+      (typeof event.data === "string" &&
+        event.data.length > PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS)
+    )
+      return;
+    const message = unwrapPdfReaderMessage(
+      event.data,
+      session,
+    ) as PdfCacheHostMessage | null;
+    if (message?.type === "PDF_CACHE_INVALIDATED") {
+      const change = message.change;
+      if (
+        change?.scope !== session.scope ||
+        (change.mode !== undefined &&
+          change.mode !== "refresh" &&
+          change.mode !== "repair") ||
+        (change.reason !== undefined &&
+          ![
+            "unauthorized",
+            "forbidden",
+            "not-found",
+            "revision-changed",
+          ].includes(change.reason))
+      )
+        return;
+      // The bridge never represents other domains, even for an account-wide clear.
+      listeners.forEach((listener) =>
+        listener({
+          scope: session.scope,
+          domains: ["visual-content"],
+          reason: change.reason,
+          ...(!change.reason && change.mode ? { mode: change.mode } : {}),
+        }),
+      );
+    } else if (message?.type === "PDF_CACHE_RESULT") {
+      const operation = pending.get(message.requestId);
+      if (!operation) return;
+      pending.delete(message.requestId);
+      window.clearTimeout(operation.timer);
+      if (message.ok) operation.resolve(message.result);
+      else operation.reject();
+    }
+  };
+  const dispose = () => {
+    if (retired) return;
+    retired = true;
+    for (const operation of pending.values()) {
+      window.clearTimeout(operation.timer);
+      operation.reject();
+    }
+    pending.clear();
+    listeners.clear();
+    window.removeEventListener("message", handleMessage);
+    window.removeEventListener("pagehide", dispose);
+    unsubscribeSession();
+  };
+  const unsubscribeSession = subscribeNativePdfSession(() => {
+    if (!isNativePdfSessionActive()) dispose();
+  });
+  window.addEventListener("message", handleMessage);
+  window.addEventListener("pagehide", dispose);
+  const request = <T>(
+    scope: string,
+    fields: Record<string, unknown>,
+  ): Promise<T> => {
+    if (
+      !current() ||
+      scope !== session.scope ||
+      pending.size >= PDF_CACHE_BRIDGE_MAX_PENDING
+    )
+      return Promise.reject(unavailable());
+    return new Promise<T>((resolve, reject) => {
+      const requestId = ++serial;
+      const packet = wrapPdfReaderMessage(session, {
+        ...fields,
+        type: "PDF_CACHE_REQUEST",
+        requestId,
+        expiresAt: Date.now() + PDF_CACHE_BRIDGE_DEADLINE_MS,
+      });
+      if (
+        packet.length > PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS ||
+        !window.ReactNativeWebView
+      ) {
+        reject(unavailable());
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        pending.delete(requestId);
+        reject(unavailable());
+      }, PDF_CACHE_BRIDGE_DEADLINE_MS);
+      pending.set(requestId, {
+        resolve: (value) => resolve(value as T),
+        reject: () => reject(unavailable()),
+        timer,
+      });
+      try {
+        window.ReactNativeWebView.postMessage(packet);
+      } catch {
+        pending.delete(requestId);
+        window.clearTimeout(timer);
+        reject(unavailable());
+      }
+    });
+  };
+  return {
+    dispose,
+    read: (scope, key) => request(scope, { operation: "read", key }),
+    commit: (entry, generation) =>
+      request(entry.scope, { operation: "commit", entry, generation }),
+    async invalidate(scope, domains, reason, mode) {
+      if (domains && !domains.includes("visual-content")) return;
+      await request(scope, {
+        operation: "invalidate",
+        reason,
+        ...(mode ? { mode } : {}),
+      });
+    },
+    usage: async () => {
+      throw unavailable();
+    }, // Native Settings owns global diagnostics.
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}

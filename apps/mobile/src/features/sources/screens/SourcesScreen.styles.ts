@@ -12,11 +12,6 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   foregroundLayer: {
     flex: 1,
   },
-  detailOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.surface.canvas,
-    zIndex: 10,
-  },
   glassCard: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderRadius: 16,
@@ -31,61 +26,6 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   },
   sourceSelectorSection: {
     marginBottom: 14,
-  },
-  collectionFilterSection: {
-    marginBottom: 14,
-  },
-  collectionFilterContent: {
-    alignItems: "center",
-    gap: 8,
-    paddingEnd: 16,
-  },
-  collectionFilterChip: {
-    alignItems: "center",
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    minHeight: 34,
-    paddingHorizontal: 12,
-  },
-  collectionFilterChipActive: {
-    backgroundColor: colors.action.primaryBg,
-    borderColor: colors.action.primaryBg,
-  },
-  collectionFilterChipInactive: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-  },
-  librarySearchSection: {
-    marginBottom: 14,
-  },
-  librarySearchShell: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-    borderColor: colors.border.default,
-    borderRadius: 16,
-    borderWidth: 1,
-    flexDirection: "row",
-    minHeight: 44,
-    paddingHorizontal: 13,
-    ...shadows.soft,
-  },
-  librarySearchInput: {
-    color: colors.text.primary,
-    flex: 1,
-    fontSize: 14,
-    minHeight: 42,
-    paddingHorizontal: 10,
-    paddingVertical: 0,
-  },
-  librarySearchClearButton: {
-    alignItems: "center",
-    backgroundColor: colors.surface.raised,
-    borderRadius: 999,
-    height: 28,
-    justifyContent: "center",
-    width: 28,
   },
   sourceSegmentedControl: {
     flexDirection: "row",
@@ -113,6 +53,13 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   sourceSegmentButtonInactive: {
     backgroundColor: "transparent",
   },
+  sourceSegmentCountSlot: {
+    minWidth: 26,
+    alignItems: "center",
+  },
+  sourceSegmentCountPending: {
+    opacity: 0,
+  },
   sourceSegmentCountActive: {
     borderRadius: 999,
     paddingHorizontal: 6,
@@ -124,20 +71,6 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
     paddingHorizontal: 6,
     paddingVertical: 2,
     backgroundColor: colors.surface.canvas,
-  },
-  refreshIconButton: {
-    width: 42,
-    height: 42,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
-    backgroundColor: colors.text.primary,
-    ...shadows.accent,
-  },
-  disabledControl: {
-    opacity: 0.5,
   },
   libraryListContent: {
     paddingBottom: 140,
@@ -163,6 +96,26 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   libraryItemShell: {
     overflow: "visible",
   },
+  libraryItemPlaceholder: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.surface.canvas,
+  },
+  libraryItemMetadata: {
+    marginTop: 12,
+  },
+  libraryItemTitle: {
+    color: colors.text.primary,
+    fontSize: 14,
+    fontWeight: "600",
+    lineHeight: 20,
+    minHeight: 40,
+  },
+  libraryItemTime: {
+    color: colors.text.muted,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 4,
+  },
   libraryItemCover: {
     borderColor: colors.border.default,
     width: "100%",
@@ -185,6 +138,10 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
     end: 8,
     top: 8,
     zIndex: 20,
+  },
+  libraryStatusBadgeWithMenu: {
+    top: "auto",
+    bottom: 8,
   },
   libraryStatusBadgeInfo: {
     borderColor: rgbaToken(colors.status.infoRgb, 0.45),

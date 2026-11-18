@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import TypeVar
 from urllib.parse import quote
 
 import httpx
+from pydantic import BaseModel
 
+from app.services.core.observability import log_event
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryLookupResponse,
     DictionarySourceListResponse,
@@ -16,6 +19,21 @@ logger = logging.getLogger(__name__)
 
 class DictionaryServiceClientError(RuntimeError):
     pass
+
+
+_ResponseModel = TypeVar("_ResponseModel", bound=BaseModel)
+
+
+def validate_remote_dictionary_response(
+    model: type[_ResponseModel], payload: object
+) -> _ResponseModel:
+    try:
+        return model.model_validate(payload)
+    except Exception:
+        # Validation errors can embed the entire selection-bearing payload.
+        raise DictionaryServiceClientError(
+            "Invalid dictionary service response"
+        ) from None
 
 
 class RemoteDictionaryQueryService:
@@ -32,7 +50,9 @@ class RemoteDictionaryQueryService:
 
     async def list_sources(self) -> DictionarySourceListResponse:
         payload = await self._fetch_path("/api/dictionary/sources")
-        return DictionarySourceListResponse.model_validate(payload)
+        return validate_remote_dictionary_response(
+            DictionarySourceListResponse, payload
+        )
 
     async def lookup_source(
         self,
@@ -42,7 +62,7 @@ class RemoteDictionaryQueryService:
         payload = await self._fetch_path(
             f"/api/dictionary/sources/{source_id}/lookup/{quote(word, safe='')}"
         )
-        return DictionaryLookupResponse.model_validate(payload)
+        return validate_remote_dictionary_response(DictionaryLookupResponse, payload)
 
     async def lookup_sources(
         self,
@@ -88,11 +108,12 @@ class RemoteDictionaryQueryService:
     ) -> DictionaryLookupResponse:
         try:
             return await self.lookup_source(source_id, word)
-        except Exception:
-            logger.exception(
-                "dictionary_source_lookup_error source=%s word=%s remote=true",
-                source_id,
-                word,
+        except Exception as exc:
+            log_event(
+                logger,
+                "dictionary.source_lookup_failed",
+                level=logging.ERROR,
+                fields={"source_id": source_id, "error_type": type(exc).__name__},
             )
             return DictionaryLookupResponse(source_id=source_id, word=word, found=False)
 
@@ -105,8 +126,20 @@ class RemoteDictionaryQueryService:
             )
             response.raise_for_status()
             return response.json()
-        except Exception:
-            logger.exception("dictionary_service_request_failed path=%s", path)
+        except Exception as exc:
+            log_event(
+                logger,
+                "dictionary.remote_request_failed",
+                level=logging.ERROR,
+                fields={
+                    "error_type": type(exc).__name__,
+                    "status_code": (
+                        exc.response.status_code
+                        if isinstance(exc, httpx.HTTPStatusError)
+                        else None
+                    ),
+                },
+            )
             raise DictionaryServiceClientError(
-                f"Dictionary service request failed for path={path}"
+                "Dictionary service request failed"
             ) from None

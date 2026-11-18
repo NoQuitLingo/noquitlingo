@@ -600,7 +600,10 @@ for (const audit of domainAudits) {
       );
     }
   }
-  if (!audit.text.includes("publishDomainActivityFact")) {
+  if (
+    audit.facts.length > 0 &&
+    !audit.text.includes("publishDomainActivityFact")
+  ) {
     hardGaps.push(`${audit.domain} Domain 没有通过共享 Fact publisher。`);
   }
 }

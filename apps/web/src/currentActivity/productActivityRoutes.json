@@ -30,12 +30,12 @@
       "detailSourceId": "web:nav-dashboard"
     },
     {
-      "id": "library.sources",
-      "path": "/sources",
+      "id": "library.books",
+      "path": "/library",
       "domain": "library",
       "activity": "browsing",
-      "journey": "browse_and_open_sources",
-      "title": "Source library",
+      "journey": "browse_and_open_books",
+      "title": "Books library",
       "priority": 25,
       "detailSourceId": "web:source-library"
     },
@@ -117,14 +117,24 @@
       "detailSourceId": "web:review-hub"
     },
     {
-      "id": "review.sentences",
-      "path": "/review/sentences",
-      "domain": "review",
+      "id": "review.chapter",
+      "path": "/review/chapter",
+      "domain": "reading",
       "activity": "reviewing",
-      "journey": "review_sentence",
-      "title": "Sentence review",
+      "journey": "review_reading",
+      "title": "Reading review",
       "priority": 25,
-      "detailSourceId": "web:sentence-review"
+      "searchParams": ["source_id", "review_task"],
+      "detailSourceId": "web:reading-mode"
+    },
+    {
+      "id": "settings.device_dictionaries",
+      "path": "/settings/device-dictionaries",
+      "domain": "settings",
+      "activity": "configuring",
+      "journey": "manage_device_dictionaries",
+      "title": "Device dictionaries",
+      "priority": 20
     },
     {
       "id": "settings.manage",
@@ -190,6 +200,16 @@
       "resourceParam": "itemId",
       "resourceType": "review_set",
       "detailSourceId": "web:podcast-review"
+    },
+    {
+      "id": "podcast.clip_review",
+      "path": "/review/podcast-clips",
+      "domain": "review",
+      "activity": "reviewing_podcast_clips",
+      "journey": "review_podcast_clips",
+      "title": "Podcast clip review",
+      "priority": 25,
+      "searchParams": ["queue"]
     },
     {
       "id": "podcast.downloads",

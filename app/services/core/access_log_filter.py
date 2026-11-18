@@ -1,14 +1,24 @@
 from __future__ import annotations
 
 import logging
+import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 _DISCOVERY_ARTWORK_PATH = "/api/podcast/discovery/artwork"
 _FILTER_MARKER = "_lumoralingo_sensitive_query_filter"
+_DICTIONARY_SELECTION_PATH = re.compile(
+    r"^(/api/dictionary/sources/(?:lookup|[^/]+/(?:lookup|html)))/"
+)
 
 
 def redact_sensitive_access_path(path_with_query: str) -> str:
-    """Redact capability values from Uvicorn's logged request target."""
+    """Redact capabilities and selected text from application request logs."""
+
+    # Match before URL parsing: a decoded ASGI word may itself contain '?' or
+    # '#'. Drop the complete remainder, including optional query parameters.
+    selection = _DICTIONARY_SELECTION_PATH.match(path_with_query)
+    if selection:
+        return f"{selection.group(1)}/<redacted>"
 
     try:
         parts = urlsplit(path_with_query)

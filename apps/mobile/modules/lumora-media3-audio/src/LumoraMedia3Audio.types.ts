@@ -35,13 +35,26 @@ export type LumoraMedia3AudioStats = {
   unsupportedPacketCount: number;
 };
 
+export type LumoraMedia3AudioMediaKind =
+  "podcast_episode" | "audiobook_chapter";
+
 export type LumoraMedia3AudioQueueItem = {
   artist?: string;
   artworkUrl?: string;
+  bookId?: string;
   durationSeconds?: number;
-  episodeId: string;
+  endTimeSeconds?: number;
+  /** @deprecated Podcast compatibility alias. Prefer mediaId. */
+  episodeId?: string;
+  mediaId?: string;
+  mediaKind?: LumoraMedia3AudioMediaKind;
+  mediaRevision?: string;
+  origin?: "local" | "remote";
   startPositionSeconds?: number;
+  startTimeSeconds?: number;
   title?: string;
+  trackId?: string;
+  trackIndex?: number;
   uri: string;
 };
 
@@ -84,7 +97,58 @@ export type LumoraMedia3PlaybackLedgerEvent = {
   type: string;
 };
 
+export type LumoraMedia3AudiobookProgressSnapshot = {
+  bookId: string;
+  durationSeconds?: number;
+  eventId: string;
+  isFinished: boolean;
+  lastMode: "listen";
+  mediaRevision?: string;
+  nativeRunId: string;
+  origin: "local" | "remote";
+  positionSeconds: number;
+  reason:
+    | "playing_checkpoint"
+    | "pause"
+    | "seek"
+    | "release"
+    | "auto_transition"
+    | "item_completed"
+    | "playlist_ended";
+  snapshotSeq: number;
+  sourceGeneration: number;
+  syncScopeId: string;
+  trackId: string;
+  trackIndex: number;
+  updatedAtMs: number;
+};
+
+export type LumoraMedia3AudiobookProgressAck = {
+  bookId: string;
+  snapshotSeq: number;
+  syncScopeId: string;
+};
+
+export type LumoraMedia3AudiobookProgressAckResult =
+  LumoraMedia3AudiobookProgressAck & {
+    status: "acked" | "already_absent" | "kept_newer" | "failed";
+    currentSnapshotSeq?: number;
+    error?: string;
+  };
+
+export type LumoraMedia3ActualPlayingSnapshot = {
+  epoch: string;
+  sampledAtMs: number;
+  actualPlayingMs: number;
+};
+
+export type LumoraMedia3StartReceipt = {
+  epoch: string;
+  sourceGeneration: number;
+};
+
 export type LumoraMedia3AudioPlaybackStatusEvent = {
+  actualPlayingSnapshot?: LumoraMedia3ActualPlayingSnapshot | null;
   currentTime: number;
   didJustFinish: boolean;
   duration: number;
@@ -93,6 +157,7 @@ export type LumoraMedia3AudioPlaybackStatusEvent = {
   isLoaded: true;
   mediaId?: string;
   mediaItemIndex?: number;
+  mediaKind?: LumoraMedia3AudioMediaKind;
   playbackState: number;
   playing: boolean;
   positionMillis: number;
@@ -116,6 +181,7 @@ export type LumoraMedia3PodcastProgressAckResult =
   };
 
 export type LumoraMedia3PodcastProgressFact = {
+  activityVersion?: 2 | 3;
   fact: "progress";
   syncScopeId: string;
   episodeId: number;
@@ -133,6 +199,7 @@ export type LumoraMedia3PodcastProgressFact = {
 };
 
 export type LumoraMedia3PodcastCompletionFact = {
+  activityVersion?: 2 | 3;
   fact: "completion";
   syncScopeId: string;
   episodeId: number;
@@ -180,11 +247,23 @@ export type LumoraMedia3CurrentMetadataUpdateResult = {
 };
 
 export type LumoraMedia3AudioStartOptions = {
+  /** Full credential-free backend/basepath/account scope; never a token/URI. */
+  cacheOwnerScope?: string | null;
+  /** Native-issued, process-local fence. Not part of persistent cache identity. */
+  cacheOwnerGeneration?: number;
   artist?: string;
   artworkUrl?: string;
+  bookId?: string;
   durationSeconds?: number;
   emitPcm?: boolean;
+  localActivityTracking?: boolean;
+  endTimeSeconds?: number;
+  /** @deprecated Podcast compatibility alias. Prefer mediaId. */
   episodeId?: string;
+  mediaId?: string;
+  mediaKind?: LumoraMedia3AudioMediaKind;
+  mediaRevision?: string;
+  origin?: "local" | "remote";
   initialFallbackUri?: string;
   isPlaying?: boolean;
   playbackRate?: number;
@@ -193,8 +272,11 @@ export type LumoraMedia3AudioStartOptions = {
   replayRunId?: string;
   startPositionSeconds?: number;
   startedFromFinished?: boolean;
+  startTimeSeconds?: number;
   syncScopeId?: string;
   title?: string;
+  trackId?: string;
+  trackIndex?: number;
   uri: string;
 };
 
@@ -214,15 +296,37 @@ export type LumoraPodcastClipExportResult = {
   uri: string;
 };
 
+export type LumoraMedia3PodcastActivity = {
+  eventId: string;
+  scope: string;
+  episodeId: number;
+  endedAtMs: number;
+  seconds: number;
+  timezone: string;
+};
+
 export type LumoraMedia3AudioNativeModuleContract = {
+  getPendingPodcastActivity: (
+    scope: string,
+  ) => Promise<LumoraMedia3PodcastActivity[]>;
+  ackPodcastActivity: (scope: string, ids: string[]) => Promise<void>;
+  ackMedia3AudiobookProgressSnapshots: (options: {
+    acks: LumoraMedia3AudiobookProgressAck[];
+  }) => Promise<LumoraMedia3AudiobookProgressAckResult[]>;
   ackMedia3PodcastProgressSnapshots: (options: {
     acks: LumoraMedia3PodcastProgressAck[];
   }) => Promise<LumoraMedia3PodcastProgressAckResult[]>;
   ackPlaybackLedgerEvents: (maxSeq: number) => Promise<void>;
   appendQueue: (options: {
     queue: LumoraMedia3AudioQueueItem[];
+    cacheOwnerScope?: string | null;
+    cacheOwnerGeneration?: number;
   }) => Promise<LumoraMedia3AudioAppendQueueResult>;
+  bindCacheOwner: (options: { scope: string | null }) => number;
   clearPlaybackCache: () => Promise<LumoraMedia3AudioPlaybackCacheInfo>;
+  getPendingMedia3AudiobookProgressSnapshots: () => Promise<
+    LumoraMedia3AudiobookProgressSnapshot[]
+  >;
   getPendingMedia3PodcastProgressSnapshots: () => Promise<
     LumoraMedia3PodcastProgressSnapshot[]
   >;
@@ -231,6 +335,7 @@ export type LumoraMedia3AudioNativeModuleContract = {
     lastSeq: number,
   ) => Promise<LumoraMedia3PlaybackLedgerEvent[]>;
   getStats: () => LumoraMedia3AudioStats;
+  getActualPlayingSnapshot: () => LumoraMedia3ActualPlayingSnapshot | null;
   exportPodcastClip: (
     options: LumoraPodcastClipExportOptions,
   ) => Promise<LumoraPodcastClipExportResult>;
@@ -243,7 +348,10 @@ export type LumoraMedia3AudioNativeModuleContract = {
   updateCurrentMetadata: (
     metadata: LumoraMedia3CurrentMetadata,
   ) => Promise<LumoraMedia3CurrentMetadataUpdateResult>;
-  start: (options: LumoraMedia3AudioStartOptions) => Promise<void>;
+  /** Older installed binaries return void and cannot provide timing receipts. */
+  start: (
+    options: LumoraMedia3AudioStartOptions,
+  ) => Promise<LumoraMedia3StartReceipt | void>;
   stop: () => Promise<void>;
 };
 

@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -9,11 +10,16 @@ import {
 } from "react";
 import { Loader2, Mic, RefreshCw, Send, Square } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import {
+  getActionFailureFeedback,
+  type ContextualLookupConversationViewModel,
+} from "@lumoralingo/shared";
+import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { useRealtimeDictation } from "../../contextualLookup/useRealtimeDictation";
 import { useToast } from "../ui/Toast";
 import { StreamingMarkdown } from "./StreamingMarkdown";
+import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const MAX_QUESTION_CHARS = 1000;
@@ -50,9 +56,15 @@ export interface ContextualLookupConversationHandle {
 
 export const ContextualLookupConversation = forwardRef<
   ContextualLookupConversationHandle,
-  ConversationProps
->(function ContextualLookupConversation({ conversation }, ref) {
-  const { t } = useI18n();
+  ConversationProps & {
+    onBeforeResponse?: (eventId: string) => Promise<boolean>;
+    disclosureIdentity?: string;
+  }
+>(function ContextualLookupConversation(
+  { conversation, onBeforeResponse, disclosureIdentity },
+  ref,
+) {
+  const { t, formatMessage } = useI18n();
   const { messages, status, error, maxTurns } = conversation.data;
   const { addToast } = useToast();
   const previousStatusRef = useRef(status);
@@ -139,13 +151,23 @@ export const ContextualLookupConversation = forwardRef<
             >
               {message.role === "assistant" ? (
                 message.content ? (
-                  <StreamingMarkdown
-                    components={messageMarkdownComponents}
-                    isStreaming={message.status === "streaming"}
-                    revealKey={message.id}
+                  <ReviewHelpDisclosure
+                    identity={JSON.stringify([
+                      disclosureIdentity,
+                      "follow_up",
+                      message.id,
+                    ])}
+                    available={Boolean(message.content.trim())}
+                    onExpose={onBeforeResponse}
                   >
-                    {message.content}
-                  </StreamingMarkdown>
+                    <StreamingMarkdown
+                      components={messageMarkdownComponents}
+                      isStreaming={message.status === "streaming"}
+                      revealKey={message.id}
+                    >
+                      {message.content}
+                    </StreamingMarkdown>
+                  </ReviewHelpDisclosure>
                 ) : message.status === "streaming" ? (
                   <span className="inline-flex items-center gap-2 text-text-muted">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
@@ -170,7 +192,14 @@ export const ContextualLookupConversation = forwardRef<
                   role="alert"
                   className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg"
                 >
-                  <p>{t("dictionary:conversation.answerFailed")}</p>
+                  <p>
+                    {isUsageErrorCode(message.error?.code)
+                      ? formatMessage(
+                          getActionFailureFeedback(message.error)
+                            .messageDescriptor,
+                        )
+                      : t("dictionary:conversation.answerFailed")}
+                  </p>
                   {message.error?.retryable ? (
                     <button
                       type="button"
@@ -190,7 +219,9 @@ export const ContextualLookupConversation = forwardRef<
 
       {error && messages.length === 0 ? (
         <p role="alert" className="text-xs text-status-error-fg">
-          {t("dictionary:conversation.startFailed")}
+          {isUsageErrorCode(error.code)
+            ? formatMessage(getActionFailureFeedback(error).messageDescriptor)
+            : t("dictionary:conversation.startFailed")}
         </p>
       ) : null}
     </section>
@@ -201,18 +232,26 @@ ContextualLookupConversation.displayName = "ContextualLookupConversation";
 
 interface ComposerProps extends ConversationProps {
   sessionKey: string;
+  placeholder?: string;
+  enableDictation?: boolean;
 }
 
 export function ContextualLookupComposer({
   conversation,
   sessionKey,
+  placeholder,
+  enableDictation = true,
 }: ComposerProps) {
   const { t, formatter } = useI18n();
   const [question, setQuestion] = useState("");
+  const currentSession = useRef(sessionKey);
+  useLayoutEffect(() => {
+    currentSession.current = sessionKey;
+  }, [sessionKey]);
   useEffect(() => setQuestion(""), [sessionKey]);
 
   const dictation = useRealtimeDictation({
-    disabled: !conversation.data.canSubmit,
+    disabled: !enableDictation || !conversation.data.canSubmit,
     maxChars: MAX_QUESTION_CHARS,
     onChange: setQuestion,
     sessionKey,
@@ -229,8 +268,19 @@ export function ContextualLookupComposer({
 
   const submit = () => {
     if (!canSend) return;
-    conversation.actions.submit(normalizedQuestion);
-    setQuestion("");
+    const accepted = conversation.actions.submitAccepted
+      ? conversation.actions.submitAccepted(normalizedQuestion)
+      : conversation.actions.submit(normalizedQuestion);
+    if (accepted) {
+      void accepted
+        .then((ok) => {
+          if (ok && currentSession.current === sessionKey)
+            setQuestion((draft) =>
+              draft.trim() === normalizedQuestion ? "" : draft,
+            );
+        })
+        .catch(() => undefined);
+    } else setQuestion("");
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -250,7 +300,9 @@ export function ContextualLookupComposer({
       <div className="flex items-end gap-2 rounded-xl border border-border-default bg-surface-card px-3 py-1.5 focus-within:border-action-primary-bg">
         <textarea
           aria-label={t("dictionary:conversation.askLabel")}
-          placeholder={t("dictionary:conversation.askPlaceholder")}
+          placeholder={
+            placeholder ?? t("dictionary:conversation.askPlaceholder")
+          }
           rows={1}
           maxLength={MAX_QUESTION_CHARS}
           value={question}
@@ -259,7 +311,7 @@ export function ContextualLookupComposer({
           readOnly={dictation.isActive}
           className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-muted"
         />
-        {dictation.available ? (
+        {enableDictation && dictation.available ? (
           <button
             type="button"
             aria-label={
@@ -283,7 +335,7 @@ export function ContextualLookupComposer({
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               dictation.phase === "listening"
                 ? "border-status-error-fg/40 bg-status-error-fg/10 text-status-error-fg"
-                : "border-border-subtle text-text-secondary hover:bg-surface-raised"
+                : "border-border-subtle text-text-secondary hover:bg-surface-raisedHover"
             }`}
           >
             {dictation.phase === "connecting" ||
@@ -323,7 +375,7 @@ export function ContextualLookupComposer({
                 : dictation.phase === "finalizing"
                   ? t("dictionary:conversation.finishingTranscription")
                   : dictation.error
-                    ? t("dictionary:conversation.voiceError")
+                    ? dictation.error
                     : conversation.data.status === "streaming"
                       ? t("dictionary:conversation.answering")
                       : null}

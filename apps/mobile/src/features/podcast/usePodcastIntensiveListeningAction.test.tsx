@@ -46,7 +46,8 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   podcastApi: {
     getCurrentTranscriptionJob: mocks.getCurrentTranscriptionJob,
     getTranscriptionJob: mocks.getTranscriptionJob,
@@ -112,6 +113,35 @@ const openEpisode = async (hook: ReturnType<typeof renderAction>) => {
 };
 
 describe("usePodcastIntensiveListeningAction", () => {
+  it("does not navigate or start a job after the action's account becomes inactive", async () => {
+    let active = true;
+    let finish!: (value: null) => void;
+    mocks.getCurrentTranscriptionJob.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const hook = renderHook(() =>
+      usePodcastIntensiveListeningAction({
+        feedId: 7,
+        podcastScopeKey: "scope-1",
+        isStillActive: () => active,
+      }),
+    );
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = hook.result.current.openIntensiveListening(episode);
+    });
+    active = false;
+    await act(async () => {
+      finish(null);
+      await pending;
+    });
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.fileUris.length = 0;
@@ -169,13 +199,45 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     await openEpisode(hook);
 
-    expect(mocks.showNativeAlert).toHaveBeenCalledWith({
+    expect(mocks.showNativeNotice).toHaveBeenCalledTimes(1);
+    expect(mocks.showNativeNotice).toHaveBeenCalledWith({
       title: { id: "errors:transcription.unavailableTitle" },
       message: { id: "errors:transcription.unavailableMessage" },
+      tone: "warning",
       dedupeKey: "podcast-transcription-failed:42:start",
     });
+    expect(mocks.showNativeAlert).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+
+  it("does not fabricate a failed task when admission rejects the start", async () => {
+    mocks.startMobileTranscriptionJob.mockRejectedValueOnce({
+      code: "usage.quota_exhausted",
+      status: 429,
+    });
+    const upsert = vi.fn();
+    const hook = renderHook(() =>
+      usePodcastIntensiveListeningAction({
+        feedId: 7,
+        podcastScopeKey: "scope-1",
+        upsertEpisodeTranscriptStatus: upsert,
+      }),
+    );
+    await act(async () => {
+      await hook.result.current.openIntensiveListening(episode);
+    });
+    expect(upsert).not.toHaveBeenCalledWith(42, "pending");
+    expect(upsert).not.toHaveBeenCalledWith(42, "failed");
+    expect(mocks.transcriptionStarted).not.toHaveBeenCalled();
+    expect(mocks.transcriptionFailed).not.toHaveBeenCalled();
+    expect(mocks.showNativeNotice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: { id: "errors:usage.quotaExhausted" },
+        tone: "warning",
+      }),
+    );
+    expect(mocks.showNativeAlert).not.toHaveBeenCalled();
   });
 
   it("surfaces a missing transcription runtime reported by a queued job", async () => {
@@ -191,9 +253,10 @@ describe("usePodcastIntensiveListeningAction", () => {
     await openEpisode(hook);
 
     await waitFor(() => {
-      expect(mocks.showNativeAlert).toHaveBeenCalledWith({
+      expect(mocks.showNativeNotice).toHaveBeenCalledWith({
         title: { id: "errors:transcription.unavailableTitle" },
         message: { id: "errors:transcription.unavailableMessage" },
+        tone: "warning",
         dedupeKey: "podcast-transcription-failed:42:job-42",
       });
     });

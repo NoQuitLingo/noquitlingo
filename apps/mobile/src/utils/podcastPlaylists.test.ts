@@ -1,4 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+let cache: ClientReadCache;
+vi.mock("../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => cache,
+}));
+afterEach(() => cache?.dispose());
 
 const mobileStorageAsync = vi.hoisted(() => ({
   getItem: vi.fn(),
@@ -37,6 +46,8 @@ import {
 describe("podcastPlaylists", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("account-a");
     persistenceScope.resolveScopedPersistenceKey.mockResolvedValue(
       "scoped:mobile:podcast:playlists:v1",
     );

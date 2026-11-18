@@ -4,17 +4,25 @@ import {
   fulfillDictionaryRoute,
   fulfillJson,
   installAuthenticatedSession,
+  enableBetaFeatures,
   installDeterministicAudio,
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  fulfillPlayerCore,
+  retentionHeaders,
+  fulfillActivityReceipt,
+  fulfillIdleInteractionRoute,
+} from "./helpers/interactionLocalData";
 
 const audiobookId = "critical-audio";
 const comicItemId = "critical-comic";
 const comicSourceId = `comic:${comicItemId}:0`;
+const comicDocumentRevision = `sha256:${"e".repeat(64)}`;
 const pdfItemId = "critical-pdf";
 const pdfSourceId = `pdf:${pdfItemId}:0`;
-const pdfDocumentRevision = "critical-pdf-revision";
+const pdfDocumentRevision = `sha256:${"c".repeat(64)}`;
 
 const transparentPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lpT0VQAAAABJRU5ErkJggg==",
@@ -34,6 +42,7 @@ function buildAudiobookBundle(track = 0) {
     title: "Critical Audio Book",
     audio_url: `/api/content/audiobook/${audiobookId}/audio?track=${track}`,
     metadata: {
+      subtitle_revision: "d".repeat(64),
       track_count: 2,
       tracks: [
         { index: 0, title: "Chapter 1", start_time: 0 },
@@ -59,6 +68,57 @@ function buildAudiobookBundle(track = 0) {
   };
 }
 
+function buildAudiobookBook() {
+  return {
+    id: audiobookId,
+    title: "Critical Audio Book",
+    author: "Lumora Audio",
+    publisher: null,
+    description: "A deterministic two-chapter audiobook fixture.",
+    language: "en",
+    cover_image_url: null,
+    track_count: 2,
+    has_subtitles: true,
+    transcript_status: "completed",
+    canonical_id: audiobookId,
+    managed: false,
+    subscribed: false,
+    provenance_label: "Remote server",
+    feed_id: null,
+    source_kind: "operator",
+    chapters: [
+      {
+        track_id: "critical-track-1",
+        track_index: 0,
+        display_order: 0,
+        title: "Chapter 1",
+        duration_seconds: 12,
+        start_time_seconds: 0,
+        end_time_seconds: 12,
+        file_size_bytes: null,
+        mime_type: "audio/mpeg",
+        availability: "available",
+        transcript_status: "ready",
+        media_revision: "a".repeat(64),
+      },
+      {
+        track_id: "critical-track-2",
+        track_index: 1,
+        display_order: 1,
+        title: "Chapter 2",
+        duration_seconds: 12,
+        start_time_seconds: 0,
+        end_time_seconds: 12,
+        file_size_bytes: null,
+        mime_type: "audio/mpeg",
+        availability: "available",
+        transcript_status: "ready",
+        media_revision: "b".repeat(64),
+      },
+    ],
+  };
+}
+
 function buildPdfBundle() {
   return {
     id: pdfSourceId,
@@ -67,7 +127,7 @@ function buildPdfBundle() {
     blocks: [0, 1, 2].map((index) => ({
       type: "image",
       page_index: index,
-      image_path: `pages/${index}.png`,
+      image_path: `pages/${index}`,
       image_width: 800,
       image_height: 1000,
       alt: `Critical PDF Page ${index + 1}`,
@@ -75,6 +135,12 @@ function buildPdfBundle() {
     metadata: {
       page_count: 3,
       document_revision: pdfDocumentRevision,
+      page_refs: [0, 1, 2].map((index) => ({
+        index,
+        asset_path: `pages/${index}`,
+        width: 800,
+        height: 1000,
+      })),
       capabilities: {
         pdf_text_layer: { available: true },
       },
@@ -110,28 +176,69 @@ async function mockAudiobookApis(page: Page) {
 
   await installAuthenticatedSession(page);
   await installDeterministicAudio(page);
+  // Normal audiobook playback uses an app-owned <audio>, not window.Audio.
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, "load", {
+      configurable: true,
+      value() {
+        const audio = this;
+        window.setTimeout(() => {
+          audio.dispatchEvent(new Event("loadedmetadata"));
+          audio.dispatchEvent(new Event("canplay"));
+        }, 0);
+      },
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "play", {
+      configurable: true,
+      value() {
+        this.dispatchEvent(new Event("play"));
+        this.dispatchEvent(new Event("playing"));
+        return Promise.resolve();
+      },
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "pause", {
+      configurable: true,
+      value() {
+        this.dispatchEvent(new Event("pause"));
+      },
+    });
+  });
   await installStrictApiMock(page, "critical audiobook", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     if (await fulfillDictionaryRoute(route, url)) return true;
 
     switch (url.pathname) {
-      case "/api/content/audiobook/":
-        await fulfillJson(route, [
-          {
-            id: audiobookId,
-            title: "Critical Audio Book",
-            author: "Lumora Audio",
-            has_subtitles: true,
-            track_count: 2,
-            transcript_status: "completed",
-          },
-        ]);
+      case "/api/content/local-source-library":
+        await fulfillJson(route, { schema_version: "1.0", sources: [] });
         return true;
-      case `/api/content/audiobook/${audiobookId}`: {
-        const track = Number(url.searchParams.get("track") || "0");
-        await fulfillJson(route, buildAudiobookBundle(track));
+      case "/api/content/audiobook/library": {
+        expect(route.request().method()).toBe("GET");
+        expect(url.searchParams.get("limit")).toBe("50");
+        expect(url.searchParams.get("offset")).toBe("0");
+        const { chapters: _chapters, ...item } = buildAudiobookBook();
+        await fulfillJson(route, {
+          items: [item],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        });
         return true;
       }
+      case `/api/content/audiobook/books/${audiobookId}`:
+        await fulfillJson(route, buildAudiobookBook());
+        return true;
+      case `/api/content/player/audiobook/${audiobookId}`:
+      case `/api/content/audiobook/${audiobookId}`: {
+        const track = Number(url.searchParams.get("track") || "0");
+        await fulfillPlayerCore(route, buildAudiobookBundle(track));
+        return true;
+      }
+      case `/api/content/audiobook/${audiobookId}/transcription`:
+        await fulfillJson(route, {
+          subtitle_revision: "d".repeat(64),
+          job: null,
+        });
+        return true;
       case `/api/content/audiobook/${audiobookId}/progress`:
         if (route.request().method() === "PUT") {
           progressWrites.push(await readJsonBody(route));
@@ -142,6 +249,13 @@ async function mockAudiobookApis(page: Page) {
           duration_seconds: 12,
           is_finished: false,
           last_mode: "casual",
+        });
+        return true;
+      case `/api/content/audiobook/${audiobookId}/media-access`:
+        await fulfillJson(route, {
+          audio_url: `/api/content/audiobook/${audiobookId}/audio?track=${url.searchParams.get("track") || "0"}`,
+          cover_url: null,
+          expires_in: 300,
         });
         return true;
       case `/api/content/audiobook/${audiobookId}/audio`:
@@ -161,7 +275,7 @@ async function mockAudiobookApis(page: Page) {
         return true;
       }
       default:
-        return false;
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 
@@ -172,25 +286,68 @@ async function mockPdfApis(page: Page) {
   const progressWrites: Array<Record<string, unknown>> = [];
   const deletedHighlights: number[] = [];
   const ocrScans: Array<Record<string, unknown>> = [];
+  let completedOcr: Record<string, unknown> | null = null;
+  const savedHighlight = {
+    id: 7701,
+    user_id: "e2e-user",
+    client_id: null,
+    deleted_at: null,
+    source_type: "pdf",
+    source_id: pdfSourceId,
+    annotation_type: "highlight",
+    document_revision: pdfDocumentRevision,
+    page_index: 1,
+    text: "Saved PDF context highlight",
+    rects: [{ left: 0.12, top: 0.14, width: 0.32, height: 0.05 }],
+    color: "yellow",
+    coordinate_space: "page_normalized_top_left_v1",
+    page_box: "cropBox",
+    page_width: 800,
+    page_height: 1000,
+    page_rotation: 0,
+    selector: { kind: "pdf-text-range", exact: "Saved PDF context highlight" },
+    created_at: "2026-06-28T00:00:00Z",
+    updated_at: "2026-06-28T00:00:00Z",
+  };
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical pdf", async (route, url) => {
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    // This scenario acquires a real annotation; the shared idle snapshot must
+    // not shadow its source/revision-attested foreground acquisition.
+    if (
+      url.pathname !== "/api/content/annotations/local" &&
+      (await fulfillCommonAuthenticatedRoute(route, url))
+    )
+      return true;
 
     switch (url.pathname) {
+      case "/api/content/local-manifest":
       case "/api/content/bundle":
+        expect(route.request().method()).toBe("GET");
         expect(url.searchParams.get("source_id")).toBe(pdfSourceId);
-        await fulfillJson(route, buildPdfBundle());
+        await route.fulfill({
+          headers: retentionHeaders(
+            `visual-manifest/${encodeURIComponent(pdfSourceId)}/v1`,
+            pdfDocumentRevision,
+          ),
+          json: buildPdfBundle(),
+        });
         return true;
       case "/api/content/progress":
-        if (route.request().method() === "PUT") {
+      case "/api/content/progress/sync":
+        if (route.request().method() === "POST") {
           progressWrites.push(await readJsonBody(route));
           await fulfillJson(route, {
             source_type: "pdf",
             source_id: pdfSourceId,
-            anchor: { kind: "page", index: 2 },
+            document_revision: pdfDocumentRevision,
+            anchor: progressWrites.at(-1)!.anchor,
+            progress_version: String(progressWrites.length + 1).padStart(
+              64,
+              "0",
+            ),
             updated_at: "2026-06-29T00:00:00.000Z",
-            is_completed: false,
+            is_completed: progressWrites.at(-1)!.is_completed,
           });
           return true;
         }
@@ -200,35 +357,52 @@ async function mockPdfApis(page: Page) {
         await fulfillJson(route, {
           source_type: "pdf",
           source_id: pdfSourceId,
-          anchor: { kind: "page", index: 1 },
+          document_revision: pdfDocumentRevision,
+          anchor: progressWrites.at(-1)?.anchor ?? { kind: "page", index: 1 },
+          progress_version: String(progressWrites.length + 1).padStart(64, "0"),
           updated_at: "2026-06-28T00:00:00.000Z",
-          is_completed: false,
+          is_completed: progressWrites.at(-1)?.is_completed ?? false,
         });
         return true;
       case "/api/content/ocr": {
         expect(url.searchParams.get("source_id")).toBe(pdfSourceId);
-        await fulfillJson(route, {
-          status: "missing",
-          source_id: pdfSourceId,
-          result: null,
-        });
+        await fulfillJson(
+          route,
+          completedOcr ?? {
+            status: "missing",
+            source_id: pdfSourceId,
+            target: {
+              kind: "page",
+              id: url.searchParams.get("target_id"),
+              index: Number(url.searchParams.get("target_id")),
+            },
+            result: null,
+          },
+        );
         return true;
       }
       case "/api/content/ocr/scan": {
         const body = await readJsonBody(route);
         ocrScans.push(body);
-        await fulfillJson(route, {
+        completedOcr = {
           status: "ready",
           source_id: pdfSourceId,
+          target: { kind: "page", id: "2", index: 2 },
           result: {
+            source_type: "pdf",
             source_id: pdfSourceId,
             document_revision: pdfDocumentRevision,
             target: { kind: "page", id: "2", index: 2 },
             status: "ready",
+            schema_version: "content-ocr-v1",
+            engine_signature: "critical-ocr:v1",
+            normalization_signature: "content-ocr-normalizer:v1",
+            generated_at: "2026-09-08T00:00:00+00:00",
             image_width: 800,
             image_height: 1000,
             coordinate_space: "original_image_pixels",
             coordinate_unit: "pixel",
+            coordinate_origin: "top_left",
             geometry_backprojected: true,
             regions: [
               {
@@ -243,11 +417,12 @@ async function mockPdfApis(page: Page) {
               },
             ],
           },
-        });
+        };
+        await fulfillJson(route, completedOcr);
         return true;
       }
-      case "/api/content/annotations":
-        expect(url.searchParams.get("source_type")).toBe("pdf");
+      case "/api/content/annotations/local":
+        expect(route.request().method()).toBe("GET");
         expect(url.searchParams.get("source_id")).toBe(pdfSourceId);
         expect(url.searchParams.get("document_revision")).toBe(
           pdfDocumentRevision,
@@ -255,31 +430,43 @@ async function mockPdfApis(page: Page) {
         await fulfillJson(route, {
           items: [
             {
-              id: 7701,
-              user_id: "e2e-user",
-              source_type: "pdf",
-              source_id: pdfSourceId,
-              annotation_type: "highlight",
-              document_revision: pdfDocumentRevision,
-              page_index: 1,
-              text: "Saved PDF context highlight",
-              rects: [{ left: 0.12, top: 0.14, width: 0.32, height: 0.05 }],
-              color: "yellow",
-              coordinate_space: "page_normalized_top_left_v1",
-              page_box: "cropBox",
-              page_width: 800,
-              page_height: 1000,
-              page_rotation: 0,
-              selector: {
-                kind: "pdf-text-range",
-                exact: "Saved PDF context highlight",
-              },
-              created_at: "2026-06-28T00:00:00.000Z",
-              updated_at: "2026-06-28T00:00:00.000Z",
+              ...savedHighlight,
+              deleted_at: deletedHighlights.length
+                ? "2026-06-29T00:00:00Z"
+                : null,
             },
           ],
+          next_id: null,
         });
         return true;
+      case "/api/content/annotations/local/replay": {
+        expect(route.request().method()).toBe("POST");
+        const body = await readJsonBody<{
+          version: number;
+          operation_id: string;
+          command: {
+            action: string;
+            annotation_id: number;
+            source_id: string;
+            document_revision: string;
+          };
+        }>(route);
+        expect(body.version).toBe(1);
+        expect(body.operation_id).toBeTruthy();
+        expect(body.command).toMatchObject({
+          action: "delete",
+          annotation_id: 7701,
+          source_id: pdfSourceId,
+          document_revision: pdfDocumentRevision,
+        });
+        deletedHighlights.push(body.command!.annotation_id);
+        await fulfillJson(route, {
+          version: 1,
+          operation_id: body.operation_id,
+          annotation: { ...savedHighlight, deleted_at: "2026-06-29T00:00:00Z" },
+        });
+        return true;
+      }
       case "/api/content/asset":
         await route.fulfill({
           status: 200,
@@ -287,21 +474,9 @@ async function mockPdfApis(page: Page) {
           body: transparentPng,
         });
         return true;
-      default: {
-        const deleteMatch = url.pathname.match(
-          /^\/api\/content\/annotations\/(\d+)$/,
-        );
-        if (deleteMatch && route.request().method() === "DELETE") {
-          expect(url.searchParams.get("document_revision")).toBe(
-            pdfDocumentRevision,
-          );
-          deletedHighlights.push(Number(deleteMatch[1]));
-          await fulfillJson(route, { status: "deleted" });
-          return true;
-        }
-
-        return false;
-      }
+      // Old DELETE /annotations/:id is not a local command receipt.
+      default:
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 
@@ -313,10 +488,18 @@ async function mockComicApis(page: Page) {
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical comic", async (route, url) => {
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (
+      await fulfillCommonAuthenticatedRoute(route, url, {
+        betaFeaturesEnabled: true,
+      })
+    )
+      return true;
     if (await fulfillDictionaryRoute(route, url)) return true;
 
     switch (url.pathname) {
+      case "/api/content/local-source-library":
+        await fulfillJson(route, { schema_version: "1.0", sources: [] });
+        return true;
       case "/api/content/catalog/comic":
         await fulfillJson(route, {
           source_type: "comic",
@@ -341,54 +524,80 @@ async function mockComicApis(page: Page) {
           ],
         });
         return true;
+      case "/api/content/local-manifest":
       case "/api/content/bundle":
-        if (url.searchParams.get("source_id") !== comicSourceId) return false;
-        await fulfillJson(route, {
-          id: comicSourceId,
-          source_type: "comic",
-          title: "Critical Comic",
-          blocks: [
-            {
-              type: "image",
-              page_index: 0,
-              image_path: "pages/0.png",
-              image_width: 800,
-              image_height: 1200,
-              alt: "Critical Comic Page 1",
+        if (
+          route.request().method() !== "GET" ||
+          url.searchParams.get("source_id") !== comicSourceId
+        )
+          return false;
+        await route.fulfill({
+          headers: retentionHeaders(
+            `visual-manifest/${encodeURIComponent(comicSourceId)}/v1`,
+            comicDocumentRevision,
+          ),
+          json: {
+            id: comicSourceId,
+            source_type: "comic",
+            title: "Critical Comic",
+            blocks: [
+              {
+                type: "image",
+                page_index: 0,
+                image_path: "pages/0",
+                image_width: 800,
+                image_height: 1200,
+                alt: "Critical Comic Page 1",
+              },
+              {
+                type: "image",
+                page_index: 1,
+                image_path: "pages/1",
+                image_width: 800,
+                image_height: 1200,
+                alt: "Critical Comic Page 2",
+              },
+              {
+                type: "image",
+                page_index: 2,
+                image_path: "pages/2",
+                image_width: 800,
+                image_height: 1200,
+                alt: "Critical Comic Page 3",
+              },
+            ],
+            metadata: {
+              page_count: 3,
+              document_revision: comicDocumentRevision,
+              page_refs: [0, 1, 2].map((index) => ({
+                index,
+                asset_path: `pages/${index}`,
+                width: 800,
+                height: 1200,
+              })),
             },
-            {
-              type: "image",
-              page_index: 1,
-              image_path: "pages/1.png",
-              image_width: 800,
-              image_height: 1200,
-              alt: "Critical Comic Page 2",
-            },
-            {
-              type: "image",
-              page_index: 2,
-              image_path: "pages/2.png",
-              image_width: 800,
-              image_height: 1200,
-              alt: "Critical Comic Page 3",
-            },
-          ],
-          metadata: { page_count: 3 },
+          },
         });
         return true;
       case "/api/content/progress":
-        if (route.request().method() === "PUT") {
+      case "/api/content/progress/sync":
+        if (route.request().method() === "POST") {
           progressWrites.push(await readJsonBody(route));
         }
         await fulfillJson(route, {
           source_type: "comic",
           source_id: comicSourceId,
-          anchor: { kind: "page", index: 1 },
+          document_revision: comicDocumentRevision,
+          anchor: progressWrites.at(-1)?.anchor ?? { kind: "page", index: 1 },
+          progress_version: String(progressWrites.length + 1).padStart(64, "0"),
           updated_at: "2026-06-28T00:00:00.000Z",
-          is_completed: false,
+          is_completed: progressWrites.at(-1)?.is_completed ?? false,
         });
         return true;
       case "/api/content/ocr":
+        expect(url.searchParams.get("document_revision")).toBe(
+          comicDocumentRevision,
+        );
         await fulfillJson(route, {
           status: "missing",
           source_id: comicSourceId,
@@ -396,9 +605,12 @@ async function mockComicApis(page: Page) {
         });
         return true;
       case "/api/content/activity":
-        await fulfillJson(route, { status: "ok" });
+        await fulfillActivityReceipt(route);
         return true;
       case "/api/content/asset":
+        expect(url.searchParams.get("document_revision")).toBe(
+          comicDocumentRevision,
+        );
         await route.fulfill({
           status: 200,
           contentType: "image/png",
@@ -406,7 +618,7 @@ async function mockComicApis(page: Page) {
         });
         return true;
       default:
-        return false;
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 
@@ -416,28 +628,38 @@ async function mockComicApis(page: Page) {
 test("audiobook library opens a book and switches chapters", async ({
   page,
 }) => {
-  const { progressWrites } = await mockAudiobookApis(page);
+  await mockAudiobookApis(page);
 
   await page.goto("/audiobook");
 
-  await expect(page.getByRole("heading", { name: "Audiobooks" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Audiobooks", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", {
-      name: "Open Remote server audiobook Critical Audio Book",
+      name: "Play Remote server audiobook Critical Audio Book",
     })
+    .first()
     .click();
 
-  await expect(page).toHaveURL(/\/audiobook\/critical-audio/);
-  await expect(page.getByText("First chapter audio context")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Chapter 2/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/audiobook$/);
+  await expect(page.getByText("Chapter 1", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("app-audiobook-audio")).toHaveAttribute(
+    "src",
+    /track=0/,
+  );
+  await page.getByRole("button", { name: "Chapters" }).first().click();
+  await expect(
+    page.getByRole("button", { name: /2 · Chapter 2/ }),
+  ).toBeVisible();
 
-  await page.getByRole("button", { name: /Chapter 2/ }).click();
+  await page.getByRole("button", { name: /2 · Chapter 2/ }).click();
 
-  await expect(page).toHaveURL(/track=1/);
-  await expect(page.getByText("Second chapter line confirms")).toBeVisible();
-  await expect
-    .poll(() => progressWrites.some((write) => write.last_mode === "casual"))
-    .toBe(true);
+  await expect(page.getByTestId("app-audiobook-audio")).toHaveAttribute(
+    "src",
+    /track=1/,
+  );
+  await expect(page.getByText("Chapter 2", { exact: true })).toBeVisible();
 });
 
 test("pdf reader restores progress, manages highlights, and scans OCR", async ({
@@ -452,7 +674,7 @@ test("pdf reader restores progress, manages highlights, and scans OCR", async ({
     page.getByRole("heading", { name: "Critical PDF" }),
   ).toBeVisible();
   await expect(page.getByText("Page 2 of 3")).toBeVisible();
-  await expect(page.getByAltText("Critical PDF Page 2")).toBeVisible();
+  await expect(page.getByAltText("Page 2", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Highlights" }).click();
   await expect(
@@ -471,7 +693,7 @@ test("pdf reader restores progress, manages highlights, and scans OCR", async ({
   await page.getByRole("button", { name: "Next page", exact: true }).click();
 
   await expect(page.getByText("Page 3 of 3")).toBeVisible();
-  await expect(page.getByAltText("Critical PDF Page 3")).toBeVisible();
+  await expect(page.getByAltText("Page 3", { exact: true })).toBeVisible();
   await expect
     .poll(() =>
       progressWrites.some(
@@ -512,11 +734,10 @@ test("comic library opens a visual reader and restores page progress", async ({
 }) => {
   const { progressWrites } = await mockComicApis(page);
 
+  await enableBetaFeatures(page);
   await page.goto("/comic");
 
-  await expect(
-    page.getByRole("heading", { name: "Local comics" }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Comics (Beta)" })).toBeVisible();
   await expect(page.getByText("Critical Comic")).toBeVisible();
   await page.getByText("Critical Comic").click();
 
@@ -533,6 +754,7 @@ test("comic library opens a visual reader and restores page progress", async ({
         (write) =>
           write.source_type === "comic" &&
           write.source_id === comicSourceId &&
+          write.document_revision === comicDocumentRevision &&
           typeof write.anchor === "object" &&
           write.anchor !== null &&
           "index" in write.anchor &&

@@ -1,4 +1,10 @@
 {
+  "nanoSpeech": {
+    "input": "英文文本",
+    "speak": "朗读",
+    "stop": "停止",
+    "share": "分享最近的 WAV"
+  },
   "index": {
     "backHome": "返回首页",
     "eyebrow": "开发工具",

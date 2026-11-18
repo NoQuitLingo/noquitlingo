@@ -586,5 +586,6 @@ def _html_record_hash(word: str, html_payload: bytes) -> str:
 
 
 def _file_fingerprint(path: Path) -> str:
-    stat = path.stat()
-    return f"size:{stat.st_size}:mtime_ns:{stat.st_mtime_ns}"
+    from lumoralingo_dictionary.compilers.build_utils import sha256_file
+
+    return "sha256:" + sha256_file(path)

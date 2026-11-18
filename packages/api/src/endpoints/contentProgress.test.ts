@@ -51,6 +51,27 @@ describe("contentProgressApi", () => {
     );
   });
 
+  it("resolves an old reading anchor without issuing a write or caching the answer", async () => {
+    const signal = new AbortController().signal;
+    apiGetMock.mockRejectedValueOnce({ status: 409 });
+    await expect(
+      contentProgressApi.resolveReadingProgress(
+        {
+          source_type: "epub",
+          source_id: "epub:book@u2:4",
+          anchor: { kind: "sentence", index: 70 },
+        },
+        { signal },
+      ),
+    ).rejects.toEqual({ status: 409 });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/progress/resolve?source_type=epub&source_id=epub%3Abook%40u2%3A4&anchor_kind=sentence&anchor_index=70",
+      { signal, cache: "no-store" },
+    );
+    expect(apiPutMock).not.toHaveBeenCalled();
+    expect(apiPostMock).not.toHaveBeenCalled();
+  });
+
   it("puts anchor progress to the content progress endpoint", async () => {
     const payload = {
       source_type: "epub",
@@ -64,7 +85,43 @@ describe("contentProgressApi", () => {
 
     await contentProgressApi.putProgress(payload);
 
-    expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", payload);
+    expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", payload, {
+      contentProgressMutation: {
+        sourceType: payload.source_type,
+        sourceId: payload.source_id,
+        documentRevision: null,
+      },
+    });
+  });
+
+  it("replays original coordinates with a frozen basis and propagates conflicts", async () => {
+    const request = {
+      source_type: "epub" as const,
+      source_id: "epub:book@u2:4",
+      anchor: { kind: "sentence" as const, index: 70 },
+      content_version: "a".repeat(64),
+      progress_version: "b".repeat(64),
+    };
+    const signal = new AbortController().signal;
+    apiPostMock.mockRejectedValueOnce({ status: 409 });
+    await expect(
+      contentProgressApi.replayReadingProgress(request, { signal }),
+    ).rejects.toEqual({ status: 409 });
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/content/progress/replay",
+      request,
+      {
+        signal,
+        cache: "no-store",
+        contentProgressMutation: {
+          sourceType: request.source_type,
+          sourceId: request.source_id,
+          documentRevision: null,
+        },
+      },
+    );
+    expect(apiGetMock).not.toHaveBeenCalled();
+    expect(apiPutMock).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -92,7 +149,39 @@ describe("contentProgressApi", () => {
       expect(apiPostMock).toHaveBeenCalledWith(
         "/api/content/activity",
         payload,
+        undefined,
       );
     },
   );
+
+  it("forwards cancellation to progress and activity writes", async () => {
+    const signal = new AbortController().signal;
+    const progress = {
+      source_type: "epub",
+      source_id: "epub:book:2",
+      anchor: { kind: "sentence" as const, index: 8 },
+    };
+    const activity = {
+      source_type: "epub",
+      source_id: "epub:book:2",
+      mode: "reading" as const,
+      local_date: "2026-09-08",
+      active_seconds_delta: 4,
+    };
+    await contentProgressApi.putProgress(progress, { signal });
+    await contentProgressApi.postActivity(activity, { signal });
+    expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", progress, {
+      signal,
+      contentProgressMutation: {
+        sourceType: progress.source_type,
+        sourceId: progress.source_id,
+        documentRevision: null,
+      },
+    });
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/content/activity",
+      activity,
+      { signal },
+    );
+  });
 });

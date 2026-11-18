@@ -343,6 +343,34 @@ def test_epub_compare_requires_model_bump_for_durable_identity_change(
     assert bumped_version["summary"]["regression_book_count"] == 0
 
 
+def test_epub_compare_matches_heading_splits_by_physical_range(epub_compare_module):
+    import copy
+
+    units = [
+        {
+            "source_id": f"epub:book@u8:{index}",
+            "detail_json": {
+                "document_path": "chapter.xhtml",
+                "physical_sentence_start": index * 10,
+                "physical_sentence_end": (index + 1) * 10,
+                "unit_model_version": 8,
+            },
+        }
+        for index in range(3)
+    ]
+    unchanged = epub_compare_module._compare_units(units, copy.deepcopy(units))
+    assert unchanged["unchanged_count"] == 3
+    assert not unchanged["durable_identity_changed"]
+    changed = copy.deepcopy(units)
+    changed[1]["detail_json"]["physical_sentence_end"] = 21
+    assert epub_compare_module._compare_units(units, changed)[
+        "durable_identity_changed"
+    ]
+    changed = copy.deepcopy(units)
+    changed[1]["source_id"] = "epub:different@u8:1"
+    assert epub_compare_module._compare_units(units, changed)["source_id_changed"]
+
+
 def test_epub_reference_summary_surfaces_quality_and_zero_index_books(
     epub_reference_module,
 ):

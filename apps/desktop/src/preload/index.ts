@@ -1,8 +1,14 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type {
+  CacheInvalidation,
+  MediaInvalidation,
+} from "@lumoralingo/shared/client-cache";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
+import type { LocalChange } from "@lumoralingo/shared/local-data";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
+  DesktopDirectoryPage,
   DesktopPathStat,
   DesktopTaskInput,
   DesktopTaskRecord,
@@ -19,6 +25,12 @@ import type {
   DownloadPodcastEpisodeToPathRequest,
   CancelPodcastEpisodeDownloadToPathRequest,
   PodcastDownloadProgressPayload,
+  StoreDesktopAudiobookDownloadRequest,
+  DesktopAudiobookDownloadProgressPayload,
+  DesktopAudiobookDownloadResult,
+  CancelDesktopAudiobookDownloadRequest,
+  DesktopAudiobookDownloadStorageRequest,
+  DesktopAudiobookOwnerRequest,
   WriteTextFileRequest,
   EnsureLocalProfileRequest,
   DesktopLocalProfile,
@@ -30,7 +42,139 @@ import type {
 import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
 contextBridge.exposeInMainWorld("lumoraDesktop", {
+  localDictionaries: {
+    runtime: {
+      available:
+        process.argv?.includes("--lumoralingo-dictionary-runtime=1") === true,
+      request: (request) =>
+        ipcRenderer.invoke(IPC_CHANNELS.dictionaryRuntimeRequest, request),
+      subscribe: (listener) => {
+        const handler = (
+          _event: Electron.IpcRendererEvent,
+          value: import("@lumoralingo/shared/local-dictionaries").DictionaryRuntimeEvent,
+        ) => listener(value);
+        ipcRenderer.on(IPC_CHANNELS.dictionaryRuntimeEvent, handler);
+        return () =>
+          ipcRenderer.removeListener(
+            IPC_CHANNELS.dictionaryRuntimeEvent,
+            handler,
+          );
+      },
+    },
+    available:
+      process.argv?.includes("--lumoralingo-linked-dictionaries=1") === true,
+    request: (request) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDictionariesRequest, request),
+    subscribe: (listener) => {
+      const handler = () => listener();
+      ipcRenderer.on(IPC_CHANNELS.localDictionariesChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.localDictionariesChanged,
+          handler,
+        );
+    },
+  },
+  mediaCache: {
+    read: (scope, key) =>
+      ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRead, scope, key),
+    commit: (entry, bytes, generation) =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.mediaCacheCommit,
+        entry,
+        bytes,
+        generation,
+      ),
+    revalidate: (entry, generation) =>
+      ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRevalidate, entry, generation),
+    invalidate: (scope, key, reason) =>
+      ipcRenderer.invoke(IPC_CHANNELS.mediaCacheInvalidate, scope, key, reason),
+    subscribe: (listener) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        change: MediaInvalidation,
+      ) => {
+        // Main validates this fixed payload before publishing. Sandboxed preload
+        // must not require workspace packages at runtime (only Electron is allowed).
+        if (change && typeof change.scope === "string") listener(change);
+      };
+      ipcRenderer.on(IPC_CHANNELS.mediaCacheInvalidated, handler);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.mediaCacheInvalidated, handler);
+      };
+    },
+    usage: (scope) => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheUsage, scope),
+    repair: () => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRepair),
+  },
+  localData: {
+    admit: (scope) => ipcRenderer.invoke(IPC_CHANNELS.localDataAdmit, scope),
+    generation: (scope) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataGeneration, scope),
+    query: (scope, query) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataQuery, scope, query),
+    checkpoint: (scope, id) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataCheckpoint, scope, id),
+    apply: (scope, generation, batch) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataApply, scope, generation, batch),
+    operations: (scope, limit) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataOperations, scope, limit),
+    quarantine: (scope, id, state) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataQuarantine, scope, id, state),
+    restrict: (scope) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataRestrict, scope),
+    purge: (scope) => ipcRenderer.invoke(IPC_CHANNELS.localDataPurge, scope),
+    subscribe: (listener) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        change: LocalChange,
+      ) => {
+        if (
+          change &&
+          typeof change.scope === "string" &&
+          Number.isSafeInteger(change.generation)
+        )
+          listener(change);
+      };
+      ipcRenderer.on(IPC_CHANNELS.localDataChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.localDataChanged, handler);
+    },
+  },
+  clientCache: {
+    read: (scope, key, options) =>
+      ipcRenderer.invoke(IPC_CHANNELS.clientCacheRead, scope, key, options),
+    commit: (entry, generation) =>
+      ipcRenderer.invoke(IPC_CHANNELS.clientCacheCommit, entry, generation),
+    invalidate: (scope, domains, reason, mode) =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.clientCacheInvalidate,
+        scope,
+        domains,
+        reason,
+        ...(mode ? [mode] : []),
+      ),
+    usage: (scope, domains) =>
+      ipcRenderer.invoke(IPC_CHANNELS.clientCacheUsage, scope, domains),
+    subscribe: (listener) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        change: CacheInvalidation,
+      ) => {
+        if (change && typeof change.scope === "string") listener(change);
+      };
+      ipcRenderer.on(IPC_CHANNELS.clientCacheInvalidated, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.clientCacheInvalidated,
+          handler,
+        );
+    },
+  },
   platform: process.platform,
+  createLocalRecoveryArchive: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.createLocalRecoveryArchive),
+  restoreLocalRecoveryArchive: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.restoreLocalRecoveryArchive),
   retryLoad: () => {
     ipcRenderer.send(IPC_CHANNELS.retryLoad);
   },
@@ -176,6 +320,72 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     );
     return Boolean(result);
   },
+  storeAudiobookDownload: async (
+    request: StoreDesktopAudiobookDownloadRequest,
+    onProgress?: (payload: DesktopAudiobookDownloadProgressPayload) => void,
+  ) => {
+    const progressHandler = (
+      _event: Electron.IpcRendererEvent,
+      payload: unknown,
+    ) => {
+      if (!onProgress || !payload || typeof payload !== "object") return;
+      const progress = payload as DesktopAudiobookDownloadProgressPayload;
+      if (progress.transferId === request.transferId) onProgress(progress);
+    };
+    ipcRenderer.on(IPC_CHANNELS.audiobookDownloadProgress, progressHandler);
+    try {
+      const result = await ipcRenderer.invoke(
+        IPC_CHANNELS.audiobookDownloadStore,
+        request,
+      );
+      if (!result || typeof result !== "object") {
+        return {
+          ok: false,
+          errorCode: "write_failed",
+        } satisfies DesktopAudiobookDownloadResult;
+      }
+      return result as DesktopAudiobookDownloadResult;
+    } finally {
+      ipcRenderer.removeListener(
+        IPC_CHANNELS.audiobookDownloadProgress,
+        progressHandler,
+      );
+    }
+  },
+  cancelAudiobookDownload: async (
+    request: CancelDesktopAudiobookDownloadRequest,
+  ) =>
+    Boolean(
+      await ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadCancel, request),
+    ),
+  removeAudiobookDownload: async (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) =>
+    Boolean(
+      await ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadRemove, request),
+    ),
+  hasAudiobookDownload: async (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) =>
+    Boolean(
+      await ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadExists, request),
+    ),
+  admitAudiobookDownloadOwner: async (request: DesktopAudiobookOwnerRequest) =>
+    Boolean(
+      await ipcRenderer.invoke(
+        IPC_CHANNELS.audiobookDownloadAdmitOwner,
+        request,
+      ),
+    ),
+  purgeAudiobookDownloadOwner: (request: DesktopAudiobookOwnerRequest) =>
+    ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadPurgeOwner, request),
+  revokeAudiobookDownloadOwner: async (request: DesktopAudiobookOwnerRequest) =>
+    Boolean(
+      await ipcRenderer.invoke(
+        IPC_CHANNELS.audiobookDownloadRevokeOwner,
+        request,
+      ),
+    ),
   getSettingsSnapshot: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.getSettingsSnapshot);
     if (!result || typeof result !== "object") {
@@ -252,6 +462,24 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     }
     return result as ReadBinaryFilePayload;
   },
+  onPodcastMediaFailure: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: unknown) => {
+      if (!payload || typeof payload !== "object") return;
+      const failure = payload as { mediaUrl?: unknown; errorCode?: unknown };
+      if (
+        typeof failure.mediaUrl === "string" &&
+        failure.errorCode === "insecure_audio_source"
+      )
+        listener({ mediaUrl: failure.mediaUrl, errorCode: failure.errorCode });
+    };
+    ipcRenderer.on(IPC_CHANNELS.podcastMediaFailure, handler);
+    return () =>
+      ipcRenderer.removeListener(IPC_CHANNELS.podcastMediaFailure, handler);
+  },
+  createPodcastMediaUrl: (url: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.createPodcastMediaUrl, url),
+  releasePodcastMediaUrl: (url: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.releasePodcastMediaUrl, url),
   createLocalMediaUrl: async (filePath: string) => {
     const result = await ipcRenderer.invoke(
       IPC_CHANNELS.createLocalMediaUrl,
@@ -290,6 +518,62 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       return [] as DesktopDirectoryEntry[];
     }
     return result as DesktopDirectoryEntry[];
+  },
+  listDirectoryPage: async (
+    directoryPath: string,
+    after?: string,
+  ): Promise<DesktopDirectoryPage> => {
+    const unavailable: DesktopDirectoryPage = {
+      status: "unavailable",
+      entries: [],
+      nextCursor: null,
+    };
+    try {
+      const result = await ipcRenderer.invoke(
+        IPC_CHANNELS.listDirectoryPage,
+        directoryPath,
+        after,
+      );
+      if (
+        !result ||
+        typeof result !== "object" ||
+        !Array.isArray(result.entries) ||
+        result.entries.length > 2000 ||
+        !result.entries.every(
+          (entry: DesktopDirectoryEntry) =>
+            entry &&
+            typeof entry.name === "string" &&
+            entry.name.length > 0 &&
+            entry.name.length <= 255 &&
+            entry.name !== "." &&
+            entry.name !== ".." &&
+            !/[\\/\0]/.test(entry.name) &&
+            typeof entry.path === "string" &&
+            entry.path.length > 0 &&
+            typeof entry.isDirectory === "boolean" &&
+            Number.isSafeInteger(entry.size) &&
+            entry.size >= 0 &&
+            Number.isFinite(entry.mtimeMs),
+        ) ||
+        !(
+          (result.status === "complete" && result.nextCursor === null) ||
+          (result.status === "unavailable" &&
+            result.nextCursor === null &&
+            result.entries.length === 0) ||
+          (result.status === "partial" &&
+            typeof result.nextCursor === "string" &&
+            result.nextCursor.length > 0 &&
+            result.nextCursor.length <= 255 &&
+            result.nextCursor !== "." &&
+            result.nextCursor !== ".." &&
+            !/[\\/\0]/.test(result.nextCursor))
+        )
+      )
+        return unavailable;
+      return result as DesktopDirectoryPage;
+    } catch {
+      return unavailable;
+    }
   },
   minimizeWindow: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowMinimize);

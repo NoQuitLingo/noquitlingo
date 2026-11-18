@@ -2,10 +2,11 @@ import tokens from "../../../../packages/ui-tokens/generated/js/index.js";
 
 function colorToken(path: string): string {
   const token = tokens.find((item) => item.path.join(".") === path);
-  if (!token || typeof token.resolvedValue !== "string") {
+  const value = token?.resolvedValuesByTarget.web.light;
+  if (typeof value !== "string") {
     throw new Error(`Missing generated color token: ${path}`);
   }
-  return token.resolvedValue;
+  return value;
 }
 
 function rgbChannels(hex: string): string {
@@ -29,7 +30,12 @@ export const desktopColorTokens = {
   statusErrorFgRgb: rgbChannels(colorToken("color.status.error.fg")),
   surfaceCanvas: colorToken("color.surface.canvas"),
   surfaceCanvasRgb: rgbChannels(colorToken("color.surface.canvas")),
+  surfaceDesktopCanvas: colorToken("color.surface.desktopCanvas"),
+  surfaceDesktopCanvasRgb: rgbChannels(
+    colorToken("color.surface.desktopCanvas"),
+  ),
   surfaceRaised: colorToken("color.surface.raised"),
+  surfaceRaisedHover: colorToken("color.surface.raisedHover"),
   textMuted: colorToken("color.text.muted"),
   textPrimary: colorToken("color.text.primary"),
   textPrimaryRgb: rgbChannels(colorToken("color.text.primary")),

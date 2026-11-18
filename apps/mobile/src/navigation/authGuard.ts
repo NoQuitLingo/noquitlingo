@@ -4,12 +4,21 @@ type RouteMode = string | string[] | undefined;
 
 type AuthGuardInput = {
   hasUser: boolean;
+  requiresVerification?: boolean;
   segments: readonly string[];
   mode?: RouteMode;
+  deviceDictionarySettingsAvailable?: boolean;
 };
 
 const ADD_ACCOUNT_MODE = "add-account";
+const REAUTHENTICATE_MODE = "reauthenticate";
 const SEGMENT_KEY_SEPARATOR = "\u001f";
+
+export function isMobileStandaloneLookupRoute(
+  segments: readonly string[],
+): boolean {
+  return segments.length === 1 && segments[0] === "dictionary";
+}
 
 function isAddAccountMode(mode: RouteMode): boolean {
   return Array.isArray(mode)
@@ -17,10 +26,14 @@ function isAddAccountMode(mode: RouteMode): boolean {
     : mode === ADD_ACCOUNT_MODE;
 }
 
-function normalizeRouteMode(mode: RouteMode): string {
+function isReauthenticationMode(mode: RouteMode): boolean {
   return Array.isArray(mode)
-    ? mode.join(SEGMENT_KEY_SEPARATOR)
-    : mode ?? "";
+    ? mode.includes(REAUTHENTICATE_MODE)
+    : mode === REAUTHENTICATE_MODE;
+}
+
+function normalizeRouteMode(mode: RouteMode): string {
+  return Array.isArray(mode) ? mode.join(SEGMENT_KEY_SEPARATOR) : (mode ?? "");
 }
 
 export function getMobileAuthGuardRedirectRequestKey({
@@ -39,9 +52,19 @@ export function getMobileAuthGuardRedirectRequestKey({
 
 export function getMobileAuthGuardRedirect({
   hasUser,
+  requiresVerification = false,
   segments,
   mode,
+  deviceDictionarySettingsAvailable = false,
 }: AuthGuardInput): string | null {
+  if (isMobileStandaloneLookupRoute(segments)) return null;
+  if (
+    deviceDictionarySettingsAvailable &&
+    segments.length === 2 &&
+    segments[0] === "settings" &&
+    segments[1] === "device-dictionaries"
+  )
+    return null;
   const inAuthGroup = segments[0] === "auth";
   const isLoginRoute = segments[1] === "login";
   const isDedicatedAddAccountRoute = segments[1] === "add-account";
@@ -49,10 +72,22 @@ export function getMobileAuthGuardRedirect({
     return mobileRoutes.authLogin();
   }
 
+  if (hasUser && requiresVerification) {
+    if (
+      inAuthGroup &&
+      (segments[1] === "verify-email" ||
+        isDedicatedAddAccountRoute ||
+        (isLoginRoute &&
+          (isAddAccountMode(mode) || isReauthenticationMode(mode))))
+    )
+      return null;
+    return "/auth/verify-email";
+  }
+
   if (hasUser && inAuthGroup) {
     if (
       isDedicatedAddAccountRoute ||
-      (isLoginRoute && isAddAccountMode(mode))
+      (isLoginRoute && (isAddAccountMode(mode) || isReauthenticationMode(mode)))
     ) {
       return null;
     }
@@ -65,8 +100,17 @@ export function getMobileAuthGuardRedirect({
 
 export function getMobileLoginSuccessRedirect({
   mode,
+  returnTo,
 }: {
   mode?: RouteMode;
+  returnTo?: RouteMode;
 }): string | null {
+  if (isReauthenticationMode(mode)) {
+    const destination = Array.isArray(returnTo) ? returnTo[0] : returnTo;
+    return destination === "/settings/account" ||
+      destination === mobileRoutes.tabSettings()
+      ? destination
+      : mobileRoutes.tabHome();
+  }
   return isAddAccountMode(mode) ? mobileRoutes.tabSettings() : null;
 }

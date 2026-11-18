@@ -140,7 +140,7 @@ export default function PracticeToday({
                 autoStartedRef.current = false;
                 setStartRetryKey((value) => value + 1);
               }}
-              className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
+              className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raisedHover"
             >
               {t("learning:practice.actions.retry")}
             </button>

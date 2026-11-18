@@ -1,5 +1,9 @@
 import type { PodcastEpisode } from "@lumoralingo/api";
 import type { DownloadedEpisode } from "@lumoralingo/store";
+import {
+  assertSecurePodcastAudioUrl,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
 import { getInfoAsync } from "expo-file-system/legacy";
 
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
@@ -114,11 +118,22 @@ export async function resolvePodcastPlaybackSource({
     return { kind: "local", localAudioUri, uri: localAudioUri };
   }
 
+  if (episode.audio_url) assertSecurePodcastAudioUrl(episode.audio_url);
+
   if (proxyPlaybackEnabled) {
     let proxyUri = proxyPlaybackUriMap.get(episode.id);
     if (!proxyUri && proxyPrefetchEpisodes) {
       const fetchedProxyUris = await dependencies.buildProxyUriMap(
-        getUniqueEpisodeIds(proxyPrefetchEpisodes),
+        getUniqueEpisodeIds(
+          proxyPrefetchEpisodes.filter((item) => {
+            try {
+              assertSecurePodcastAudioUrl(item.audio_url);
+              return true;
+            } catch {
+              return false;
+            }
+          }),
+        ),
       );
       mergeProxyUris(proxyPlaybackUriMap, fetchedProxyUris);
       proxyUri = proxyPlaybackUriMap.get(episode.id);
@@ -156,6 +171,13 @@ export async function resolvePodcastPlaybackSourceMap({
     if (localAudioUri) {
       uris.set(episode.id, localAudioUri);
       continue;
+    }
+
+    try {
+      if (episode.audio_url) assertSecurePodcastAudioUrl(episode.audio_url);
+    } catch (error) {
+      if (isInsecurePodcastAudioError(error)) continue;
+      throw error;
     }
 
     if (proxyPlaybackEnabled) {

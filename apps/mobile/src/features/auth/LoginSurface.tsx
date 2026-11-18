@@ -35,7 +35,7 @@ import {
   ForwardArrowIcon,
 } from "../../components/ui/DirectionalIcons";
 
-export type LoginSurfaceMode = "normal" | "add-account";
+export type LoginSurfaceMode = "normal" | "add-account" | "reauthenticate";
 
 export type LoginSurfaceAccount = {
   backendBaseUrl: string;
@@ -519,6 +519,8 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
   const isAddAccountMode = state.mode === "add-account";
+  const isReauthenticationMode = state.mode === "reauthenticate";
+  const hasBackNavigation = isAddAccountMode || isReauthenticationMode;
   const emailMissing = validationAttempted && !state.email.trim();
   const passwordMissing = validationAttempted && !state.password;
   const validationAnnouncement = [
@@ -530,15 +532,20 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
   usePoliteAnnouncement(validationAnnouncement || state.error);
 
-  const androidSafeAreaContentStyle =
-    Platform.OS === "android"
+  const safeAreaContentStyle = hasBackNavigation
+    ? {
+        // Balance the 64-point navigation row when centering the form.
+        paddingBottom: safeAreaInsets.bottom + 80,
+        paddingLeft: safeAreaInsets.left + 24,
+        paddingRight: safeAreaInsets.right + 24,
+        paddingTop: 16,
+      }
+    : Platform.OS === "android"
       ? {
           paddingBottom: Math.max(32, safeAreaInsets.bottom + 16),
           paddingLeft: Math.max(24, safeAreaInsets.left + 24),
           paddingRight: Math.max(24, safeAreaInsets.right + 24),
-          paddingTop: isAddAccountMode
-            ? Math.max(64, safeAreaInsets.top + 32)
-            : Math.max(32, safeAreaInsets.top + 16),
+          paddingTop: Math.max(32, safeAreaInsets.top + 16),
         }
       : null;
 
@@ -569,6 +576,34 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   return (
     <View style={[surfaces.page, themedStyles.page]}>
       <StatusBar style={state.advancedOpen ? "light" : "dark"} />
+      {hasBackNavigation ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            themedStyles.navigationRow,
+            {
+              paddingLeft: safeAreaInsets.left + 24,
+              paddingRight: safeAreaInsets.right + 24,
+              paddingTop: safeAreaInsets.top + 8,
+            },
+          ]}
+        >
+          <Pressable
+            accessibilityLabel={t(
+              isReauthenticationMode
+                ? "common:actions.back"
+                : "auth:login.actions.backToAccounts",
+            )}
+            accessibilityRole="button"
+            android_ripple={{ color: colors.border.default }}
+            onPress={actions.openAccountManager}
+            style={themedStyles.backButton}
+            testID="login-back-button"
+          >
+            <BackChevronIcon color={colors.text.secondary} size={23} />
+          </Pressable>
+        </View>
+      ) : null}
       <KeyboardAvoidingView
         behavior="padding"
         style={themedStyles.keyboardAvoider}
@@ -579,10 +614,10 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             isAddAccountMode
               ? themedStyles.scrollContentTopAligned
               : themedStyles.scrollContentCentered,
-            androidSafeAreaContentStyle,
+            safeAreaContentStyle,
           ]}
           contentInset={
-            Platform.OS === "ios"
+            Platform.OS === "ios" && !hasBackNavigation
               ? {
                   bottom: safeAreaInsets.bottom,
                   left: safeAreaInsets.left,
@@ -596,7 +631,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           scrollIndicatorInsets={
-            Platform.OS === "ios"
+            Platform.OS === "ios" && !hasBackNavigation
               ? {
                   bottom: safeAreaInsets.bottom,
                   left: safeAreaInsets.left,
@@ -608,33 +643,23 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
           style={themedStyles.scrollView}
         >
           <View style={themedStyles.contentWrap}>
-            {isAddAccountMode ? (
-              <View style={themedStyles.navigationRow}>
-                <Pressable
-                  accessibilityLabel={t("auth:login.actions.backToAccounts")}
-                  accessibilityRole="button"
-                  android_ripple={{ color: colors.border.default }}
-                  onPress={actions.openAccountManager}
-                  style={themedStyles.backButton}
-                >
-                  <BackChevronIcon color={colors.text.secondary} size={23} />
-                </Pressable>
-              </View>
-            ) : null}
-
             <View style={themedStyles.header}>
               <Text style={themedStyles.titleText}>
                 {t(
-                  isAddAccountMode
-                    ? "auth:login.title.addAccount"
-                    : "auth:login.title.returning",
+                  isReauthenticationMode
+                    ? "auth:session.signInAgain"
+                    : isAddAccountMode
+                      ? "auth:login.title.addAccount"
+                      : "auth:login.title.returning",
                 )}
               </Text>
               <Text style={themedStyles.subtitleText}>
                 {t(
-                  isAddAccountMode
-                    ? "auth:login.subtitle.addAccount"
-                    : "auth:login.subtitle.returning",
+                  isReauthenticationMode
+                    ? "auth:session.localAccessKept"
+                    : isAddAccountMode
+                      ? "auth:login.subtitle.addAccount"
+                      : "auth:login.subtitle.returning",
                 )}
               </Text>
             </View>
@@ -660,6 +685,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                       autoComplete="email"
                       autoCorrect={false}
                       keyboardType="email-address"
+                      editable={!isReauthenticationMode}
                       onBlur={() => setEmailFocused(false)}
                       onChangeText={actions.changeEmail}
                       onFocus={() => setEmailFocused(true)}
@@ -748,7 +774,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   <View style={themedStyles.errorDot} />
                   <View style={themedStyles.errorCopy}>
                     <Text style={themedStyles.errorText}>{state.error}</Text>
-                    {state.reviewOptionsForError ? (
+                    {state.reviewOptionsForError && !isReauthenticationMode ? (
                       <Pressable
                         accessibilityRole="button"
                         android_ripple={{ color: colors.border.default }}
@@ -793,57 +819,61 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
               </Pressable>
             </View>
 
-            <View style={themedStyles.secondaryActions}>
-              <Pressable
-                accessibilityRole="button"
-                android_ripple={{ color: colors.border.default }}
-                onPress={actions.openRegistration}
-                style={themedStyles.registerLink}
-              >
-                <Text style={themedStyles.registerText}>
-                  {t(
-                    isAddAccountMode
-                      ? "auth:login.newAccount.addAccount"
-                      : "auth:login.newAccount.normal",
-                  )}{" "}
-                  <Text style={themedStyles.registerAction}>
-                    {t("auth:login.actions.createAccount")}
-                  </Text>
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityHint={t("auth:login.options.description")}
-                accessibilityLabel={
-                  configuredServerHost
-                    ? t("auth:login.options.openSelfHostedAccessibility", {
-                        server: configuredServerHost,
-                      })
-                    : t("auth:login.options.openDefaultAccessibility")
-                }
-                accessibilityRole="button"
-                android_ripple={{ color: colors.border.default }}
-                onPress={actions.openAdvanced}
-                style={themedStyles.advancedLink}
-              >
-                <Settings2 color={colors.text.muted} size={16} />
-                <Text style={themedStyles.advancedLinkText}>
-                  {t("auth:login.actions.openOptions")}
-                </Text>
-                {configuredServerHost ? (
-                  <View style={themedStyles.customServerStatus}>
-                    <View style={themedStyles.customServerDot} />
-                    <Text style={themedStyles.customServerStatusText}>
-                      {configuredServerHost}
+            {!isReauthenticationMode ? (
+              <View style={themedStyles.secondaryActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  android_ripple={{ color: colors.border.default }}
+                  onPress={actions.openRegistration}
+                  style={themedStyles.registerLink}
+                >
+                  <Text style={themedStyles.registerText}>
+                    {t(
+                      isAddAccountMode
+                        ? "auth:login.newAccount.addAccount"
+                        : "auth:login.newAccount.normal",
+                    )}{" "}
+                    <Text style={themedStyles.registerAction}>
+                      {t("auth:login.actions.createAccount")}
                     </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            </View>
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityHint={t("auth:login.options.description")}
+                  accessibilityLabel={
+                    configuredServerHost
+                      ? t("auth:login.options.openSelfHostedAccessibility", {
+                          server: configuredServerHost,
+                        })
+                      : t("auth:login.options.openDefaultAccessibility")
+                  }
+                  accessibilityRole="button"
+                  android_ripple={{ color: colors.border.default }}
+                  onPress={actions.openAdvanced}
+                  style={themedStyles.advancedLink}
+                >
+                  <Settings2 color={colors.text.muted} size={16} />
+                  <Text style={themedStyles.advancedLinkText}>
+                    {t("auth:login.actions.openOptions")}
+                  </Text>
+                  {configuredServerHost ? (
+                    <View style={themedStyles.customServerStatus}>
+                      <View style={themedStyles.customServerDot} />
+                      <Text style={themedStyles.customServerStatusText}>
+                        {configuredServerHost}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-      <AdvancedSignInModal actions={actions} state={state} />
+      {!isReauthenticationMode ? (
+        <AdvancedSignInModal actions={actions} state={state} />
+      ) : null}
     </View>
   );
 }
@@ -869,7 +899,6 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   scrollContentTopAligned: {
     justifyContent: "flex-start",
-    paddingTop: 64,
   },
   contentWrap: {
     alignSelf: "center",
@@ -879,8 +908,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   navigationRow: {
     alignItems: "flex-start",
-    marginBottom: -8,
-    minHeight: 48,
+    paddingBottom: 8,
   },
   backButton: {
     alignItems: "center",
@@ -888,7 +916,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderRadius: 24,
     height: 48,
     justifyContent: "center",
-    marginLeft: -10,
+    marginStart: -10,
     width: 48,
   },
   header: {

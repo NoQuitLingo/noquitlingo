@@ -1,7 +1,7 @@
 {
   "tabs": {
     "home": "ホーム",
-    "sources": "ソース",
+    "library": "ライブラリ",
     "review": "復習",
     "stats": "統計",
     "settings": "設定",
@@ -15,26 +15,47 @@
     "openAccountMenu": "アカウントメニューを開く",
     "openAccountMenuFor": "{{name}} のアカウントメニューを開く"
   },
-  "account": { "learnerFallback": "学習者" },
+  "account": {
+    "learnerFallback": "学習者"
+  },
   "dashboard": {
+    "setup": {
+      "title": "セットアップガイド",
+      "progress": "2 ステップ中 {{completed}} ステップ完了",
+      "addContent": "最初のコンテンツを追加",
+      "choose": "読みたい本を追加するか、聴きたいポッドキャストをフォローしましょう。どちらか一つで始められます。",
+      "addBook": "本を追加",
+      "findPodcast": "ポッドキャストを探す",
+      "openContent": "ライブラリから開く",
+      "ready": "コンテンツの準備ができました。項目を選んで読み始めるか聴き始めると、セットアップが完了します。",
+      "locked": "コンテンツを追加すると利用できます。",
+      "openLibrary": "ライブラリを開く",
+      "later": "後で行う",
+      "show": "セットアップガイドを表示",
+      "collapse": "セットアップガイドを折りたたむ",
+      "expand": "セットアップガイドを展開",
+      "dismiss": "セットアップガイドを閉じる",
+      "bookHelp": "サーバーのコンテンツディレクトリ内の書籍フォルダーに EPUB または PDF を配置してください。インデックス作成後、ホームを更新してください。",
+      "hostHelp": "ホスティングサービスのサーバーをお使いの場合は、管理者に書籍の追加を依頼してください。ポッドキャストのフォローから始めることもできます。"
+    },
     "collections": {
       "reading": {
-        "title": "リーディングソース",
+        "title": "書籍",
         "subtitle": "EPUB と PDF の書籍",
         "description": "EPUB または PDF を選択し、リーディング学習を開きます。"
       },
       "podcast": {
-        "title": "Podcast ソース",
+        "title": "Podcast",
         "subtitle": "購読中のチャンネル",
         "description": "チャンネルのフィードを開き、トランスクリプトを使った集中セッションを始めます。"
       },
       "audiobook": {
-        "title": "オーディオブックソース",
+        "title": "オーディオブック",
         "subtitle": "朗読された書籍",
-        "description": "ひとつのソースで気軽なリスニングとタイムライン学習を利用できます。"
+        "description": "1冊のオーディオブックで気軽なリスニングとタイムライン学習を行えます。"
       },
       "visualReading": {
-        "title": "ビジュアルリーディング",
+        "title": "コミック",
         "subtitle": "コミックと画像ストーリー",
         "description": "ページの進捗を保存できる画像ベースのストーリーとコミックです。"
       }
@@ -42,9 +63,9 @@
     "empty": {
       "reading": {
         "description": "リーディングと文の学習には EPUB、固定レイアウトで読むには PDF を追加してください。",
-        "setup": "ソースを開く",
-        "browse": "すべてのリーディングソースを表示",
-        "hero": "リーディングソースを選択"
+        "setup": "ライブラリを開く",
+        "browse": "すべての本を表示",
+        "hero": "本を選択"
       },
       "podcast": {
         "description": "通常または集中リスニング用の Podcast チャンネルを探します。",
@@ -54,38 +75,38 @@
       },
       "audiobook": {
         "description": "気軽に聴いたり字幕で学習したりするオーディオブックを追加してください。",
-        "setup": "ソースを開く",
+        "setup": "オーディオブックを追加",
         "browse": "すべてのオーディオブックを表示",
         "hero": "オーディオブックを選択"
       },
       "visualReading": {
         "description": "ビジュアルリーディング用のコミックまたは画像ページ EPUB を追加してください。",
-        "setup": "ビジュアルリーディングを開く",
-        "browse": "ビジュアルリーディングを開く",
-        "hero": "ビジュアルリーディングを開く"
+        "setup": "コミックを開く",
+        "browse": "コミックを開く",
+        "hero": "コミックを開く"
       }
     },
     "home": {
       "continueTitle": "前回の続きから始めましょう。",
-      "allEmptyTitle": "ソースを追加して学習を始める",
-      "allEmptyDescription": "リーディングソース、Podcast、オーディオブック、コミックを選択してください。開始したセッションはここに表示されます。",
+      "allEmptyTitle": "コンテンツを追加して学習を始める",
+      "allEmptyDescription": "本、Podcast、オーディオブック、コミックから選んでください。開始したセッションはここに表示されます。",
       "firstSessionTitle": "最初の5分間セッションを始める",
-      "firstSessionDescription": "ソースを選ぶと、LumoraLingo が進捗をここに記録します。",
+      "firstSessionDescription": "項目を選ぶと、LumoraLingo が進捗をここに記録します。",
       "oneTapDescription": "1回タップすると学習ワークスペースが開きます。",
       "quickActions": "クイックアクション"
     },
     "actions": {
       "findPodcasts": "Podcast を探す",
-      "openSources": "ソースを開く",
-      "openVisualReading": "ビジュアルリーディングを開く",
+      "openSources": "ライブラリを開く",
+      "openVisualReading": "コミックを開く",
       "browse": "表示",
       "startSetup": "設定を始める",
       "startReading": "リーディングを始める",
       "startPodcast": "Podcast を始める",
       "startAudiobook": "オーディオブックを始める",
-      "retrySources": "ソースを再読み込み",
-      "loadMoreSources": "さらにソースを読み込む",
-      "retryLoadingSources": "ソースの読み込みを再試行"
+      "retrySources": "ライブラリを再読み込み",
+      "loadMoreSources": "さらに項目を読み込む",
+      "retryLoadingSources": "項目の読み込みを再試行"
     },
     "a11y": {
       "openCollection": "{{title}} を開く",
@@ -95,13 +116,13 @@
       "enterCollection": "{{title}} に入る",
       "showFailureReason": "{{title}} の失敗理由を表示"
     },
-    "sourceCount_other": "{{formattedCount}} 件のソース",
-    "sourceAvailable_other": "{{formattedCount}} 件のソースを利用できます。",
+    "sourceCount_other": "{{formattedCount}} 件",
+    "sourceAvailable_other": "{{formattedCount}} 件を利用できます。",
     "modeCount_other": "{{formattedCount}} 個のモード",
     "episodeCount_other": "{{formattedCount}} 件のエピソード",
     "activityProgress": "{{studied}}/{{total}} 件が進行中",
     "openingPodcast": {
-      "title": "Podcast ソースを開いています",
+      "title": "Podcast を開いています",
       "message": "Podcast ワークスペースを準備しています…"
     },
     "errors": {
@@ -109,8 +130,8 @@
       "homeMessage": "ホーム画面を読み込めませんでした。もう一度お試しください。",
       "dashboardTitle": "ダッシュボードを利用できません",
       "dashboardMessage": "ダッシュボードを読み込めませんでした。再試行してください。",
-      "sourcesTitle": "ソースを利用できません",
-      "sourcesMessage": "ソースを読み込めませんでした。もう一度お試しください。",
+      "sourcesTitle": "ライブラリを利用できません",
+      "sourcesMessage": "ライブラリを読み込めませんでした。もう一度お試しください。",
       "sourceNotFoundTitle": "ソースが見つかりません",
       "sourceNotFoundMessage": "このソースは削除されたか、現在のコレクションでは利用できない可能性があります。",
       "sourceUnavailable": "ソースを利用できません",
@@ -129,7 +150,6 @@
     "source": {
       "collection": "コレクション",
       "backToCollections": "コレクションに戻る",
-      "backToSources": "ソースに戻る",
       "studyModes": "学習モード",
       "chooseBookMode": "この本の学習方法を選択してください。",
       "chooseSourceMode": "このソースの学習方法を選択してください。",

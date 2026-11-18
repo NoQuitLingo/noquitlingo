@@ -4,6 +4,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -13,6 +14,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 import pytest
 
+from scripts import self_host_migration_gate
 from scripts.self_host_migration_gate import validate_path
 
 
@@ -58,6 +60,8 @@ with Path(os.environ["FAKE_UV_LOG"]).open("a", encoding="utf-8") as stream:
 
 if arguments == ["run", "alembic", "heads"]:
     print(os.environ["FAKE_ALEMBIC_HEAD"] + " (head)")
+elif arguments[:2] == ["run", "python"] and Path(arguments[2]).name == "self_host_docker.py":
+    raise SystemExit(int(os.environ.get("FAKE_DOCKER_PREFLIGHT_EXIT_CODE", "0")))
 elif arguments[:2] != ["run", "python"]:
     print(f"Unexpected fake uv command: {arguments}", file=sys.stderr)
     raise SystemExit(2)
@@ -82,6 +86,32 @@ def _install_fake_cli(fake_bin: Path, name: str, source: str) -> None:
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+
+
+def _normalize_powershell_diagnostic(diagnostic: str) -> str:
+    # PowerShell 7 decorates and wraps stderr without changing the diagnostic.
+    plain = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", diagnostic)
+    plain = re.sub(r"(?m)^\s*(?:\d+\s*)?\|\s*", "", plain)
+    return " ".join(plain.split())
+
+
+@pytest.mark.parametrize(
+    "diagnostic",
+    [
+        "PostgreSQL major upgrades are not supported.",
+        "     | PostgreSQL major upgrades\n     | are not supported.\n",
+        "\x1b[31;1m     | PostgreSQL major upgrades\x1b[0m\n"
+        "\x1b[36;1m     | \x1b[31;1mare not supported.\x1b[0m\n",
+    ],
+)
+def test_powershell_diagnostic_normalization_preserves_rejection(diagnostic):
+    assert _normalize_powershell_diagnostic(diagnostic) == (
+        "PostgreSQL major upgrades are not supported."
+    )
+    assert (
+        _normalize_powershell_diagnostic(diagnostic.replace("major", "minor"))
+        == "PostgreSQL minor upgrades are not supported."
+    )
 
 
 def _current_alembic_revision_pair() -> tuple[str, str]:
@@ -142,6 +172,105 @@ def test_self_host_migration_gate_rejects_a_noop_path() -> None:
         validate_path(alembic_revision, alembic_revision)
 
 
+def test_migration_gate_password_stays_out_of_commands_and_failure_output(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    password = "migration-password-sentinel"
+    monkeypatch.setattr(
+        self_host_migration_gate.secrets, "token_urlsafe", lambda _: password
+    )
+
+    def fail_start(command: list[str], **kwargs: object):
+        if command[:2] == ["docker", "run"]:
+            assert kwargs["env"]["POSTGRES_PASSWORD"] == password
+            assert "POSTGRES_PASSWORD" in command
+            assert all(password not in argument for argument in command)
+            raise subprocess.CalledProcessError(1, command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(self_host_migration_gate.subprocess, "run", fail_start)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        self_host_migration_gate.round_trip("previous", "candidate")
+
+    captured = capsys.readouterr()
+    assert password not in captured.out + captured.err + str(error.value)
+
+
+def test_self_host_migration_gate_removes_its_anonymous_volume(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def record_run(command: list[str], **kwargs: object) -> None:
+        calls.append((command, kwargs))
+
+    monkeypatch.setattr(self_host_migration_gate.subprocess, "run", record_run)
+
+    self_host_migration_gate._remove_container_and_anonymous_volumes(
+        "lumora-migration-gate-test"
+    )
+
+    assert calls == [
+        (
+            [
+                "docker",
+                "rm",
+                "-f",
+                "--volumes",
+                "lumora-migration-gate-test",
+            ],
+            {"capture_output": True, "text": True, "check": False},
+        )
+    ]
+
+
+@pytest.mark.parametrize("check_only", [False, True])
+def test_migration_gate_checks_readiness_before_round_trip_but_not_graph_only(
+    monkeypatch: pytest.MonkeyPatch,
+    check_only: bool,
+) -> None:
+    steps = []
+    arguments = ["gate", "--from-revision", "previous", "--to-revision", "candidate"]
+    if check_only:
+        arguments.append("--check-only")
+    monkeypatch.setattr(sys, "argv", arguments)
+    monkeypatch.setattr(
+        self_host_migration_gate, "validate_path", lambda *args: steps.append("graph")
+    )
+    monkeypatch.setattr(
+        self_host_migration_gate, "ensure_docker_ready", lambda: steps.append("docker")
+    )
+    monkeypatch.setattr(
+        self_host_migration_gate, "round_trip", lambda *args: steps.append("round-trip")
+    )
+    assert self_host_migration_gate.main() == 0
+    assert steps == (["graph"] if check_only else ["graph", "docker", "round-trip"])
+
+
+def test_migration_gate_stops_before_container_creation_when_docker_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["gate", "--from-revision", "previous", "--to-revision", "candidate"],
+    )
+    monkeypatch.setattr(self_host_migration_gate, "validate_path", lambda *args: None)
+
+    def fail_readiness():
+        raise RuntimeError("Docker Desktop could not start")
+
+    monkeypatch.setattr(self_host_migration_gate, "ensure_docker_ready", fail_readiness)
+    monkeypatch.setattr(
+        self_host_migration_gate,
+        "round_trip",
+        lambda *args: pytest.fail("must not create a container"),
+    )
+    assert self_host_migration_gate.main() == 1
+    assert "Docker Desktop could not start" in capsys.readouterr().err
+
+
 def test_active_self_host_baseline_is_pg17_only() -> None:
     builder = BUILD_SCRIPT.read_text(encoding="utf-8")
     migration_gate = (REPO_ROOT / "scripts/self_host_migration_gate.py").read_text(
@@ -165,8 +294,10 @@ def test_active_self_host_baseline_is_pg17_only() -> None:
     POWERSHELL is None,
     reason="The single-host image builder requires PowerShell.",
 )
+@pytest.mark.parametrize("reuse_gateway", [False, True])
 def test_self_host_builder_produces_manifest_and_one_image_archive(
     tmp_path: Path,
+    reuse_gateway: bool,
 ) -> None:
     version = "v0.2.0"
     release_name = f"lumoralingo-self-host-{version}-linux-amd64"
@@ -202,6 +333,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
             str(output_root),
             "-PreviousManifest",
             str(previous_manifest),
+            *(["-ReuseGateway"] if reuse_gateway else []),
         ],
         cwd=REPO_ROOT,
         env=environment,
@@ -254,20 +386,32 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
         json.loads(line) for line in docker_log.read_text(encoding="utf-8").splitlines()
     ]
     build_calls = [call for call in docker_calls if call[:2] == ["buildx", "build"]]
-    assert [call[call.index("--target") + 1] for call in build_calls] == [
-        "app",
-        "gateway",
-    ]
+    assert [call[call.index("--target") + 1] for call in build_calls] == (
+        ["app"] if reuse_gateway else ["app", "gateway"]
+    )
     save_call = next(call for call in docker_calls if call[:1] == ["save"])
     assert "lumoralingo/app:v0.2.0-amd64" in save_call
-    assert "lumoralingo/gateway:v0.2.0-amd64" in save_call
+    if reuse_gateway:
+        assert not any("gateway" in argument for argument in save_call)
+        assert manifest["images"]["gateway"] == {
+            "ref": "lumoralingo/gateway:v0.1.0-amd64",
+            "image_id": "sha256:" + "2" * 64,
+        }
+    else:
+        assert "lumoralingo/gateway:v0.2.0-amd64" in save_call
     assert not any("postgres" in argument for argument in save_call)
 
     uv_calls = [
         json.loads(line) for line in uv_log.read_text(encoding="utf-8").splitlines()
     ]
     assert uv_calls[0] == ["run", "alembic", "heads"]
-    migration_call = next(call for call in uv_calls if call[:2] == ["run", "python"])
+    assert Path(uv_calls[1][2]).name == "self_host_docker.py"
+    migration_call = next(
+        call
+        for call in uv_calls
+        if call[:2] == ["run", "python"]
+        and Path(call[2]).name == "self_host_migration_gate.py"
+    )
     assert (
         Path(migration_call[2]).resolve()
         == (REPO_ROOT / "scripts" / "self_host_migration_gate.py").resolve()
@@ -351,6 +495,66 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
     ] in docker_calls
     save_call = next(call for call in docker_calls if call[:1] == ["save"])
     assert postgres_ref in save_call
+    uv_calls = [
+        json.loads(line)
+        for line in Path(environment["FAKE_UV_LOG"])
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert Path(uv_calls[1][2]).name == "self_host_docker.py"
+
+
+@pytest.mark.skipif(
+    POWERSHELL is None,
+    reason="The single-host image builder requires PowerShell.",
+)
+def test_self_host_builder_stops_before_docker_operations_when_readiness_fails(
+    tmp_path: Path,
+) -> None:
+    _, alembic_revision = _current_alembic_revision_pair()
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
+    _install_fake_cli(fake_bin, "uv", FAKE_UV)
+    docker_log = tmp_path / "docker.jsonl"
+    output_root = tmp_path / "output"
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
+            "FAKE_DOCKER_LOG": str(docker_log),
+            "FAKE_UV_LOG": str(tmp_path / "uv.jsonl"),
+            "FAKE_ALEMBIC_HEAD": alembic_revision,
+            "FAKE_DOCKER_PREFLIGHT_EXIT_CODE": "1",
+        }
+    )
+    result = subprocess.run(
+        [
+            str(POWERSHELL),
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(BUILD_SCRIPT),
+            "-Version",
+            "v0.2.0",
+            "-OutputRoot",
+            str(output_root),
+            "-InitialBaseline",
+        ],
+        cwd=REPO_ROOT,
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "Local Docker readiness check failed" in _normalize_powershell_diagnostic(
+        result.stderr
+    )
+    assert not docker_log.exists()
+    assert not output_root.exists()
 
 
 @pytest.mark.skipif(
@@ -402,7 +606,8 @@ def test_self_host_builder_rejects_pg16_previous_manifest(tmp_path: Path) -> Non
     )
 
     assert result.returncode != 0
-    assert "PostgreSQL major upgrades are not supported" in result.stderr
+    diagnostic = _normalize_powershell_diagnostic(result.stderr)
+    assert "PostgreSQL major upgrades are not supported." in diagnostic
     docker_log = Path(environment["FAKE_DOCKER_LOG"])
     assert not docker_log.exists() or "buildx" not in docker_log.read_text(
         encoding="utf-8"

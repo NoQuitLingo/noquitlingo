@@ -1,14 +1,41 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./auth", () => ({
+// Both the Web adapter and shared endpoint transport use these primitives.
+vi.mock("../../../../packages/api/src/auth", async (original) => ({
+  ...(await original<typeof import("../../../../packages/api/src/auth")>()),
   apiDelete: vi.fn(),
   apiGet: vi.fn(),
   apiPatch: vi.fn(),
   apiPost: vi.fn(),
-  authFetch: vi.fn(),
 }));
+vi.mock("./auth", async (original) => {
+  const { apiDelete, apiGet, apiPatch, apiPost } =
+    await import("@lumoralingo/api");
+  return {
+    ...(await original<typeof import("./auth")>()),
+    apiDelete,
+    apiGet,
+    apiPatch,
+    apiPost,
+    authFetch: vi.fn(),
+  };
+});
+vi.mock("../lib/webClientCache", async () => {
+  const {
+    ClientReadCache,
+    createMemoryCacheStorage,
+    createClientReadQueryClient,
+  } = await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  const queries = createClientReadQueryClient(cache);
+  return {
+    getWebClientCache: () => cache,
+    getWebClientReadQueryClient: () => queries.client,
+  };
+});
 
-import { apiDelete, apiGet, apiPatch, apiPost } from "./auth";
+import { apiDelete, apiGet, apiPatch, apiPost, authFetch } from "./auth";
+import { authService, subscribeApiMutations } from "@lumoralingo/api";
 import {
   createPodcastPlaylist,
   deletePodcastPlaylist,
@@ -28,6 +55,7 @@ import {
   startListeningSessionV2,
   getTrendingPodcasts,
   searchPodcasts,
+  importOPMLStreaming,
 } from "./podcast";
 import type { PodcastPlaybackSourceOrder } from "./podcast";
 
@@ -47,6 +75,30 @@ function createDeferred<T>() {
 }
 
 describe("podcast API request dedupe", () => {
+  afterEach(() => authService.setSessionScope(null));
+  it("does not join an obsolete batch after A to B to A or delete the newer flight", async () => {
+    authService.setSessionScope("account-a");
+    const old = createDeferred<unknown[]>();
+    const current = createDeferred<unknown[]>();
+    mockedApiPost
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    const first = getEpisodesBatch([42]);
+    const rejected = expect(first).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    authService.setSessionScope("account-b");
+    authService.setSessionScope("account-a");
+    const second = getEpisodesBatch([42]);
+    expect(mockedApiPost).toHaveBeenCalledTimes(2);
+    old.resolve([{ episode: { id: 42, title: "Obsolete" } }]);
+    await rejected;
+    const third = getEpisodesBatch([42]);
+    expect(mockedApiPost).toHaveBeenCalledTimes(2);
+    const fresh = [{ episode: { id: 42, title: "Current" } }];
+    current.resolve(fresh);
+    await expect(Promise.all([second, third])).resolves.toEqual([fresh, fresh]);
+  });
   beforeEach(() => {
     mockedApiDelete.mockReset();
     mockedApiGet.mockReset();
@@ -97,22 +149,19 @@ describe("podcast API request dedupe", () => {
     expect(mockedApiGet).toHaveBeenCalledTimes(2);
   });
 
-  it("deduplicates concurrent favorite ID fetches", async () => {
+  it("normalizes favorite IDs through the direct endpoint owner", async () => {
     const response = { episode_ids: [42] };
     const deferred = createDeferred<typeof response>();
-    mockedApiGet.mockReturnValueOnce(deferred.promise);
+    mockedApiGet.mockReturnValue(deferred.promise);
 
     const first = getFavoriteEpisodeIds();
     const second = getFavoriteEpisodeIds();
 
-    expect(mockedApiGet).toHaveBeenCalledTimes(1);
+    expect(mockedApiGet).toHaveBeenCalledTimes(2);
     expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/favorites/ids");
 
     deferred.resolve(response);
-    await expect(Promise.all([first, second])).resolves.toEqual([
-      response,
-      response,
-    ]);
+    await expect(Promise.all([first, second])).resolves.toEqual([[42], [42]]);
   });
 
   it("deduplicates concurrent episode batch fetches with the same IDs", async () => {
@@ -124,15 +173,64 @@ describe("podcast API request dedupe", () => {
     const second = getEpisodesBatch([42, 43]);
 
     expect(mockedApiPost).toHaveBeenCalledTimes(1);
-    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/episodes/batch", {
-      episode_ids: [42, 43],
-    });
+    expect(mockedApiPost).toHaveBeenCalledWith(
+      "/api/podcast/episodes/batch",
+      { episode_ids: [42, 43] },
+      undefined,
+    );
 
     deferred.resolve(response);
     await expect(Promise.all([first, second])).resolves.toEqual([
       response,
       response,
     ]);
+  });
+
+  it("delegates large metadata collections to the shared chunked endpoint", async () => {
+    const ids = Array.from({ length: 201 }, (_, index) => index + 1);
+    mockedApiPost.mockImplementation(async (_path, payload) =>
+      (payload as { episode_ids: number[] }).episode_ids.map((id) => ({
+        episode: { id, title: `Episode ${id}` },
+        feed: { id: 7, title: "Shared feed" },
+      })),
+    );
+
+    const items = await getEpisodesBatch(ids);
+
+    expect(items.map((item) => item.episode.id)).toEqual(ids);
+    expect(items[200].episode.feed_title).toBe("Shared feed");
+    expect(
+      mockedApiPost.mock.calls.map(
+        (call) => (call[1] as { episode_ids: number[] }).episode_ids.length,
+      ),
+    ).toEqual([200, 1]);
+  });
+
+  it("forwards cancellation without joining or retiring a default batch flight", async () => {
+    const ordinary = createDeferred<unknown[]>();
+    const cancellable = createDeferred<unknown[]>();
+    mockedApiPost
+      .mockReturnValueOnce(ordinary.promise)
+      .mockReturnValueOnce(cancellable.promise);
+    const first = getEpisodesBatch([42]);
+    const controller = new AbortController();
+    const second = getEpisodesBatch([42], { signal: controller.signal });
+    const rejected = expect(second).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(mockedApiPost).toHaveBeenCalledTimes(2);
+    expect(mockedApiPost).toHaveBeenLastCalledWith(
+      "/api/podcast/episodes/batch",
+      { episode_ids: [42] },
+      { signal: controller.signal },
+    );
+
+    controller.abort();
+    cancellable.resolve([]);
+    await rejected;
+    const fresh = [{ episode: { id: 42, title: "Current" } }];
+    ordinary.resolve(fresh);
+    await expect(first).resolves.toEqual(fresh);
   });
 
   it("deduplicates concurrent transcription job batch fetches", async () => {
@@ -171,10 +269,13 @@ describe("podcast API request dedupe", () => {
     await expect(
       searchPodcasts("science", { category: "education", limit: 3 }),
     ).resolves.toEqual([{ title: "Search result" }]);
-    expect(mockedApiGet).toHaveBeenNthCalledWith(1, "/api/podcast/categories");
+    expect(mockedApiGet).toHaveBeenNthCalledWith(1, "/api/podcast/categories", {
+      signal: expect.any(AbortSignal),
+    });
     expect(mockedApiGet).toHaveBeenNthCalledWith(
       2,
       "/api/podcast/trending?limit=4&country=US&category=education",
+      { signal: expect.any(AbortSignal) },
     );
     expect(mockedApiGet).toHaveBeenNthCalledWith(
       3,
@@ -379,5 +480,62 @@ describe("podcast API request dedupe", () => {
     ).resolves.toEqual(response);
 
     expect(mockedApiPost.mock.calls[0][1]).not.toHaveProperty("source_order");
+  });
+});
+
+describe("OPML completion cache invalidation", () => {
+  it("waits for complete, publishes once and retains the importing account scope", async () => {
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        stream = controller;
+      },
+    });
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+    );
+    const scope = vi
+      .spyOn(authService, "getSessionScope")
+      .mockReturnValue("import-account");
+    const notified = vi.fn();
+    const remove = subscribeApiMutations(notified);
+    try {
+      const pending = importOPMLStreaming(
+        new File(["<opml/>"], "subscriptions.opml"),
+      );
+      await Promise.resolve();
+      expect(notified).not.toHaveBeenCalled();
+      scope.mockReturnValue("new-account");
+      const complete = 'data: {"type":"complete","imported":1,"total":1}\n\n';
+      stream.enqueue(new TextEncoder().encode(complete + complete));
+      stream.close();
+      await expect(pending).resolves.toMatchObject({ imported: 1 });
+      expect(notified).toHaveBeenCalledExactlyOnceWith({
+        scope: "import-account",
+        method: "POST",
+        path: "/api/podcast/opml/import/stream",
+      });
+    } finally {
+      remove();
+      scope.mockRestore();
+    }
+  });
+
+  it("does not report success or completed invalidation on an interrupted stream", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      new Response('data: {"type":"start"}\n\n', {
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+    const notified = vi.fn();
+    const remove = subscribeApiMutations(notified);
+    try {
+      await expect(
+        importOPMLStreaming(new File(["<opml/>"], "subscriptions.opml")),
+      ).rejects.toThrow();
+      expect(notified).not.toHaveBeenCalled();
+    } finally {
+      remove();
+    }
   });
 });

@@ -6,10 +6,6 @@ const {
 
 const PLAYBACK_SERVICE_NAME = "expo.modules.audio.service.AudioControlsService";
 
-function shouldAllowCleartextTraffic() {
-  return process.env.EAS_BUILD_PROFILE !== "production";
-}
-
 function withExpoAudioPlayback(config) {
   config = withInfoPlist(config, (pluginConfig) => {
     const modes = pluginConfig.modResults.UIBackgroundModes;
@@ -19,6 +15,16 @@ function withExpoAudioPlayback(config) {
     if (!pluginConfig.modResults.UIBackgroundModes.includes("audio")) {
       pluginConfig.modResults.UIBackgroundModes.push("audio");
     }
+    // Public media requires HTTPS. Keep local development networking separate.
+    const transportSecurity = {
+      ...pluginConfig.modResults.NSAppTransportSecurity,
+      NSAllowsArbitraryLoads: false,
+      NSAllowsLocalNetworking: true,
+    };
+    // Retire broad media/web exemptions from earlier native builds.
+    delete transportSecurity.NSAllowsArbitraryLoadsForMedia;
+    delete transportSecurity.NSAllowsArbitraryLoadsInWebContent;
+    pluginConfig.modResults.NSAppTransportSecurity = transportSecurity;
     return pluginConfig;
   });
 
@@ -33,11 +39,7 @@ function withExpoAudioPlayback(config) {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
       pluginConfig.modResults,
     );
-    if (shouldAllowCleartextTraffic()) {
-      application.$["android:usesCleartextTraffic"] = "true";
-    } else {
-      delete application.$["android:usesCleartextTraffic"];
-    }
+    application.$["android:usesCleartextTraffic"] = "false";
 
     const services = application.service || [];
     const existing = services.find(

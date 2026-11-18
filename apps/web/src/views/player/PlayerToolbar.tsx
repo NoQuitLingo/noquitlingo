@@ -17,7 +17,6 @@ interface PlayerToolbarProps {
   onToggleHotkeyHelp: () => void;
   keymapMode: KeymapMode;
   onSetKeymapMode: (mode: KeymapMode) => void;
-  focusReplayNotice: string | null;
 }
 
 const toolbarLabelClass =
@@ -28,7 +27,7 @@ const toolbarFocusClass =
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-canvas";
 const toolbarSegmentButtonClass = `h-7 whitespace-nowrap rounded px-2.5 text-[10px] leading-none transition-colors ${toolbarFocusClass}`;
 const toolbarModeSegmentButtonClass = `h-7 min-w-0 flex-1 whitespace-nowrap rounded px-2.5 text-[10px] leading-none transition-colors ${toolbarFocusClass}`;
-const toolbarSubtitleButtonClass = `h-7 whitespace-nowrap rounded px-2 text-[10px] leading-none text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary ${toolbarFocusClass}`;
+const toolbarSubtitleButtonClass = `h-7 whitespace-nowrap rounded px-2 text-[10px] leading-none text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${toolbarFocusClass}`;
 const mobileToolbarModeButtonClass = `h-7 min-w-0 flex-1 whitespace-nowrap rounded px-1.5 font-mono text-[10px] uppercase leading-none tracking-wide transition-colors ${toolbarFocusClass}`;
 
 function SubtitleOffsetControls({
@@ -142,7 +141,6 @@ export default function PlayerToolbar({
   onToggleHotkeyHelp,
   keymapMode,
   onSetKeymapMode,
-  focusReplayNotice,
 }: PlayerToolbarProps) {
   const { t } = useI18n();
   const isPodcast = sourceType === "podcast";
@@ -204,7 +202,7 @@ export default function PlayerToolbar({
               className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${toolbarFocusClass} ${
                 showSessionSettings
                   ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-                  : "border-border bg-surface-canvas/70 text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+                  : "border-border bg-surface-canvas/70 text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
               }`}
               title={t("player:session.controls")}
               aria-label={t("player:session.controls")}
@@ -298,12 +296,6 @@ export default function PlayerToolbar({
             </div>
           ) : null}
         </div>
-
-        {isPodcast && focusReplayNotice ? (
-          <div className="font-mono text-[11px] uppercase tracking-wider text-action-primary-bg">
-            {focusReplayNotice}
-          </div>
-        ) : null}
       </div>
     </section>
   );

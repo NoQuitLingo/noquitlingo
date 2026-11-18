@@ -8,7 +8,7 @@ import EpisodeSwipeCard from "./EpisodeSwipeCard";
 const noop = () => {};
 
 describe("EpisodeSwipeCard pointer gestures", () => {
-  it("opens and closes the mobile swipe rail with mouse drag gestures", () => {
+  it("ignores mouse drags used on desktop", () => {
     render(
       <EpisodeSwipeCard
         episodeId="episode-1"
@@ -29,11 +29,6 @@ describe("EpisodeSwipeCard pointer gestures", () => {
 
     fireEvent.pointerDown(card!, { clientX: 220, pointerType: "mouse" });
     fireEvent.pointerUp(card!, { clientX: 120, pointerType: "mouse" });
-
-    expect(rail?.className).toContain("translate-x-0");
-
-    fireEvent.pointerDown(card!, { clientX: 120, pointerType: "mouse" });
-    fireEvent.pointerUp(card!, { clientX: 190, pointerType: "mouse" });
 
     expect(rail?.className).toContain("translate-x-full");
   });
@@ -60,8 +55,8 @@ describe("EpisodeSwipeCard pointer gestures", () => {
     expect(card).toBeTruthy();
     expect(rail).toHaveClass("end-0", "rtl:-translate-x-full");
 
-    fireEvent.pointerDown(card!, { clientX: 120, pointerType: "mouse" });
-    fireEvent.pointerUp(card!, { clientX: 220, pointerType: "mouse" });
+    fireEvent.pointerDown(card!, { clientX: 120, pointerType: "touch" });
+    fireEvent.pointerUp(card!, { clientX: 220, pointerType: "touch" });
 
     expect(rail).toHaveClass("translate-x-0");
   });

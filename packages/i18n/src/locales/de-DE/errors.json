@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "Die Transkription dieser Episode konnte nicht gestartet werden. Versuche es erneut.",
     "audiobookNotStartedMessage": "Die Transkription dieses Hörbuchs konnte nicht gestartet werden. Versuche es erneut.",
     "recordingNotStartedMessage": "Diese Aufnahme konnte nicht transkribiert werden. Versuche es erneut."
+  },
+  "usage": {
+    "title": "KI nicht verfügbar",
+    "rateLimited": "Zu viele KI-Anfragen. Warte kurz und versuche es erneut.",
+    "concurrencyLimited": "Beende einen aktiven KI-Vorgang, bevor du einen weiteren startest.",
+    "quotaExhausted": "Das verfügbare Kontingent reicht für diese Aktion nicht aus.",
+    "quotaResets": "Das verfügbare Kontingent reicht nicht aus. Es wird am {{resetAt, datetime(dateStyle: medium; timeStyle: short)}} zurückgesetzt.",
+    "temporarilyUnavailable": "KI ist vorübergehend nicht verfügbar. Lesen und vorhandene Inhalte bleiben verfügbar.",
+    "operationConflict": "Diese Aktion ist bereits vorhanden. Prüfe ihren Status, bevor du eine neue startest.",
+    "emailVerificationRequired": "Bestätige deine Konto-E-Mail, bevor du diese Funktion nutzt."
   }
 }

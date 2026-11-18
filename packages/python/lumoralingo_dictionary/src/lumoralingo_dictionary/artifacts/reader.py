@@ -13,7 +13,7 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryLookupResponse,
     DictionaryResourceLookupResponse,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION, DictionaryEntry
 
 
 class DictionaryArtifactReader:
@@ -21,23 +21,29 @@ class DictionaryArtifactReader:
         self.manifest = manifest
         self.db_path = Path(db_path)
 
+    def _connection(self) -> aiosqlite.Connection:
+        # query_only cannot prevent the default read/write open from creating a
+        # missing artifact. Escape the complete absolute path before adding the
+        # SQLite URI option so filenames containing #, %, or ? remain literal.
+        return aiosqlite.connect(
+            f"{self.db_path.resolve().as_uri()}?mode=ro",
+            uri=True,
+            check_same_thread=False,
+        )
+
     async def lookup(self, word: str) -> DictionaryLookupResponse:
         normalized = " ".join((word or "").strip().split())
         if not normalized:
             return self._miss(word)
 
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
-            entry_row = await self._lookup_entry_row(conn, normalized)
+            entry_row = await self._resolve_entry_row(conn, normalized)
             if entry_row is None:
                 return self._miss(normalized)
 
-            entry_id, redirect_to, entry_hash = entry_row
-            if redirect_to:
-                redirected = await self._lookup_entry_row(conn, redirect_to)
-                if redirected is not None:
-                    entry_id, _redirect_to, entry_hash = redirected
+            entry_id, _redirect_to, entry_hash = entry_row
 
             payload_row = await self._lookup_payload_row(conn, entry_id)
             if payload_row is None:
@@ -66,18 +72,14 @@ class DictionaryArtifactReader:
         if not normalized:
             return self._miss(word).model_dump_json().encode("utf-8")
 
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
-            entry_row = await self._lookup_entry_row(conn, normalized)
+            entry_row = await self._resolve_entry_row(conn, normalized)
             if entry_row is None:
                 return self._miss(normalized).model_dump_json().encode("utf-8")
 
-            entry_id, redirect_to, entry_hash = entry_row
-            if redirect_to:
-                redirected = await self._lookup_entry_row(conn, redirect_to)
-                if redirected is not None:
-                    entry_id, _redirect_to, entry_hash = redirected
+            entry_id, _redirect_to, entry_hash = entry_row
 
             payload_row = await self._lookup_payload_row(conn, entry_id)
             if payload_row is None:
@@ -98,18 +100,14 @@ class DictionaryArtifactReader:
         if not normalized:
             return self._html_miss(word)
 
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
-            entry_row = await self._lookup_entry_row(conn, normalized)
+            entry_row = await self._resolve_entry_row(conn, normalized)
             if entry_row is None:
                 return self._html_miss(normalized)
 
-            entry_id, redirect_to, entry_hash = entry_row
-            if redirect_to:
-                redirected = await self._lookup_entry_row(conn, redirect_to)
-                if redirected is not None:
-                    entry_id, _redirect_to, entry_hash = redirected
+            entry_id, _redirect_to, entry_hash = entry_row
 
             html_row = await self._lookup_html_row(conn, entry_id)
             if html_row is None:
@@ -130,7 +128,7 @@ class DictionaryArtifactReader:
 
     async def lookup_resource(self, path: str) -> DictionaryResourceLookupResponse:
         normalized = normalize_resource_path(path)
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
             resource_row = await self._lookup_resource_row(conn, normalized)
@@ -139,7 +137,9 @@ class DictionaryArtifactReader:
             return self._resource_miss(normalized)
 
         content, media_type, content_hash = resource_row
-        content_bytes = content if isinstance(content, bytes) else content.encode("utf-8")
+        content_bytes = (
+            content if isinstance(content, bytes) else content.encode("utf-8")
+        )
         return DictionaryResourceLookupResponse(
             source_id=self.manifest.source_id,
             path=normalized,
@@ -149,6 +149,19 @@ class DictionaryArtifactReader:
             content_hash=content_hash,
             content_size_bytes=len(content_bytes),
         )
+
+    async def _resolve_entry_row(
+        self, conn: aiosqlite.Connection, word: str
+    ) -> tuple[int, str | None, str | None] | None:
+        seen: set[int] = set()
+        while True:
+            row = await self._lookup_entry_row(conn, word)
+            if row is None or row[0] in seen:
+                return None
+            if not row[1]:
+                return row
+            seen.add(row[0])
+            word = row[1]
 
     async def _lookup_entry_row(
         self, conn: aiosqlite.Connection, word: str
@@ -166,7 +179,7 @@ class DictionaryArtifactReader:
                 WHEN 'headword' THEN 1
                 WHEN 'alias' THEN 2
                 ELSE 3
-            END, entries.id
+            END, CASE WHEN entries.redirect_to IS NULL THEN 0 ELSE 1 END, entries.id
             LIMIT 1
             """,
             (key_lower, word),
@@ -180,7 +193,8 @@ class DictionaryArtifactReader:
             SELECT id, redirect_to, source_record_hash
             FROM entries
             WHERE word_lower = ?
-            ORDER BY CASE WHEN word = ? THEN 0 ELSE 1 END, id
+            ORDER BY CASE WHEN word = ? THEN 0 ELSE 1 END,
+                     CASE WHEN redirect_to IS NULL THEN 0 ELSE 1 END, id
             LIMIT 1
             """,
             (key_lower, word),
@@ -195,7 +209,8 @@ class DictionaryArtifactReader:
     ) -> tuple[bytes | str, int, str | None, str | None] | None:
         async with conn.execute(
             """
-            SELECT payload_json, payload_size_bytes, source_record_hash, coverage_json
+            SELECT payload_json, payload_size_bytes, source_record_hash, coverage_json,
+                   schema_version
             FROM materialized_entries
             WHERE entry_id = ?
             LIMIT 1
@@ -205,6 +220,8 @@ class DictionaryArtifactReader:
             row = await cursor.fetchone()
             if row is None:
                 return None
+            if row[4] != ENTRY_SCHEMA_VERSION:
+                raise ValueError(f"unsupported dictionary entry schema: {row[4]}")
             return row[0], row[1], row[2], row[3]
 
     async def _lookup_html_row(

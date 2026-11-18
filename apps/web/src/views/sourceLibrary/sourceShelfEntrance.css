@@ -1,0 +1,17 @@
+/* Artwork settles independently; available metadata is never staged. */
+.source-shelf-cover-image,
+.source-shelf-cover-decoration {
+  transition: opacity var(--motion-duration-standard, 220ms) ease-out;
+}
+
+.source-shelf-cover:has(img[data-client-media-state="loading"])
+  .source-shelf-cover-decoration {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source-shelf-cover-image,
+  .source-shelf-cover-decoration {
+    transition: none;
+  }
+}

@@ -10,6 +10,7 @@ from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.core.language_schemas import ExplanationLocale, LearningLanguage
+from app.models.learning.reading_target_review_schemas import TargetUUID
 
 
 # ============================================================
@@ -94,7 +95,7 @@ class SentenceReviewEvidenceRequest(BaseModel):
 
 
 class SentenceReviewEvidenceResponse(BaseModel):
-    id: int
+    id: TargetUUID
     due_at: datetime
 
 
@@ -108,7 +109,7 @@ class SimplifyRequest(BaseModel):
 
     sentence: str
     simplify_type: str  # vocabulary (words), grammar (structure), meaning (context), both (everything)
-    workflow: Literal["sentence_study", "reading"]
+    workflow: Literal["sentence_study", "reading", "review"]
     stage: int = Field(default=1, ge=1, le=4)
     learning_language: LearningLanguage
     explanation_locale: ExplanationLocale
@@ -120,6 +121,14 @@ class SimplifyRequest(BaseModel):
     def validate_workflow_stage(self):
         if self.workflow == "reading" and self.stage > 3:
             raise ValueError("reading sentence assistance supports stages 1-3")
+        if self.workflow == "review":
+            if not self.sentence.strip() or any(
+                len(text or "") > 1200
+                for text in (self.sentence, self.prev_sentence, self.next_sentence)
+            ):
+                raise ValueError(
+                    "review assistance requires a sentence and bounded context"
+                )
         return self
 
 

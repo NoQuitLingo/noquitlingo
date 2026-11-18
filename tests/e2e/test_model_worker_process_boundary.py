@@ -13,13 +13,6 @@ import httpx
 import pytest
 
 
-@pytest.fixture(scope="session")
-def base_url() -> str:
-    """Keep pytest-base-url from starting the unrelated legacy Web E2E stack."""
-
-    return "http://127.0.0.1"
-
-
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "Posez une question sur cet extrait…",
+    "saved": "Enregistré",
+    "pending": "Enregistré sur cet appareil. Envoi en attente.",
+    "saveFailed": "Impossible d’enregistrer cet extrait. Réessayez.",
+    "action": "Transcrire les 15 dernières secondes",
+    "title": "15 dernières secondes",
+    "loading": "Transcription en cours…",
+    "notReady": "Écoutez au moins 15 secondes sans interruption, puis réessayez.",
+    "shakeNotReady": "Moins de 15 s de lecture",
+    "empty": "Aucune parole reconnue. Réessayez pendant un passage parlé.",
+    "unavailable": "La transcription d’extraits n’est pas disponible pour cette source audio ou ce service."
+  },
+  "alignment": {
+    "action": "Aligner les sous-titres",
+    "busy": "Alignement…",
+    "aligned": "Sous-titres alignés.",
+    "notReady": "Poursuivez la lecture, puis réessayez.",
+    "noMatch": "Aucune correspondance claire. Réessayez pendant un passage parlé.",
+    "unavailable": "Impossible d’aligner pour le moment. Réessayez plus tard."
+  },
   "status": {
     "loadingContent": "Chargement du contenu…",
     "contentUnavailable": "Contenu indisponible",
@@ -42,7 +63,9 @@
     "skipBack": "Reculer de 15 secondes",
     "skipForward": "Avancer de 15 secondes",
     "playAudio": "Lire l’audio",
-    "pauseAudio": "Mettre l’audio en pause"
+    "pauseAudio": "Mettre l’audio en pause",
+    "backToPlaying": "Revenir à la phrase en cours",
+    "seekAudio": "Modifier la position de lecture"
   },
   "state": {
     "on": "Activé",
@@ -78,7 +101,10 @@
     "pauseAudio": "Impossible de mettre l’audio en pause. Il est peut-être toujours en cours de lecture. Réessayez.",
     "playAudio": "Impossible de lire l’audio. Il reste en pause. Réessayez.",
     "seekAudio": "Impossible de déplacer la lecture. La position précédente a été restaurée. Réessayez.",
-    "playbackRate": "La vitesse de lecture n’a pas été modifiée. Réessayez."
+    "playbackRate": "La vitesse de lecture n’a pas été modifiée. Réessayez.",
+    "refreshContentMessage": "Impossible de mettre à jour la transcription ou les informations du contenu. Le contenu actuel reste disponible. Réessayez.",
+    "transcriptLoadMessage": "Impossible de charger la transcription. Vous pouvez continuer à écouter. Réessayez.",
+    "progressLoadMessage": "Impossible de restaurer votre position d’écoute. Vous pouvez continuer à écouter. Réessayez."
   },
   "notices": {
     "selectionAdded": "Sélection ajoutée à la file de révision.",
@@ -93,6 +119,7 @@
   },
   "transcript": {
     "visibility": "Visibilité de la transcription",
+    "revealSentence": "Afficher la phrase",
     "show": "Afficher",
     "mask": "Masquer",
     "showA11y": "Afficher la transcription",
@@ -114,11 +141,8 @@
     "replayCountA11y_one": "Relire pour un total de {{count}} lecture",
     "replayCountA11y_many": "Relire pour un total de {{count}} lectures",
     "replayCountA11y_other": "Relire pour un total de {{count}} lectures",
-    "countHint": "Ce nombre correspond au total de lectures, et non aux répétitions supplémentaires.",
     "revealFinal": "Afficher le contexte à la dernière relecture",
-    "revealFinalHint": "Seule la fenêtre de relecture la plus récente est affichée.",
     "subtitleOffset": "Décalage des sous-titres",
-    "subtitleOffsetHint": "Ajustez précisément la synchronisation de la transcription.",
     "decreaseOffset": "Réduire le décalage des sous-titres",
     "resetOffset": "Réinitialiser le décalage des sous-titres",
     "increaseOffset": "Augmenter le décalage des sous-titres",
@@ -149,7 +173,6 @@
   "basket": {
     "title": "Panier d’étude",
     "shortTitle": "Panier",
-    "description": "Collectez l’historique des recherches, les lignes enregistrées et les marques peu claires pendant votre étude.",
     "noContextSentence": "(Aucune phrase de contexte)",
     "noTranscriptText": "(Aucun texte de transcription)",
     "lookups": "Recherches",
@@ -172,7 +195,6 @@
     "saveHint": "Enregistrez une phrase sélectionnée pour la conserver lors de votre prochaine visite.",
     "backToPrevious": "Retour à la position précédente",
     "desktopMarkHint": "Appuyez sur M sur ordinateur ou touchez Marquer pour signaler les passages peu clairs (retour de {{seconds}} s).",
-    "summary": "Recherches : {{lookups}} | Phrases : {{sentences}} | Peu claires : {{unclear}}",
     "open": "Ouvrir le panier d’étude",
     "close": "Fermer le panier d’étude",
     "expand": "Développer le panier d’étude",
@@ -217,6 +239,7 @@
     "mode": "Mode :",
     "playPause": "Lecture/Pause",
     "space": "Espace",
+    "shortcutHint": "{{action}} (raccourci : {{shortcut}})",
     "prevNextSentence": "Phrase précédente/suivante",
     "prevNextBasket": "Élément précédent/suivant du panier (lecteur)",
     "seek": "Reculer/avancer de 2 s",

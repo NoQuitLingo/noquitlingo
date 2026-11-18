@@ -13,7 +13,13 @@ import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
 import { ScaffoldPanel } from "./ScaffoldPanel";
 import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
-import type { ExplanationLocale } from "@lumoralingo/shared";
+import {
+  useSavedVoiceHistory,
+  getActionFailureFeedback,
+  type ExplanationLocale,
+} from "@lumoralingo/shared";
+import { openVoiceHistory } from "@lumoralingo/shared/local-data";
+import { authService, isUsageErrorCode } from "@lumoralingo/api";
 import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -136,10 +142,12 @@ function getStepMessageId(step: StepType): MessageKey {
  */
 const VoicePracticeInterface = () => {
   const { formatMessage, formatter, t } = useI18n();
+
   const {
     state: { settings },
   } = useGlobalState();
   const [sessionId, setSessionId] = useState(createSessionId);
+  const contentHistorySequence = useRef(0);
   const [currentText, setCurrentText] = useState(
     "The ubiquity of smartphones has changed how we communicate.",
   );
@@ -158,6 +166,7 @@ const VoicePracticeInterface = () => {
   const [translation, setTranslation] = useState("");
   const [contextScenario, setContextScenario] = useState("");
   const [isContextLoading, setIsContextLoading] = useState(false);
+  const automaticContextDenied = useRef(false);
 
   // Scaffold visibility
   const [showDefinition, setShowDefinition] = useState(false);
@@ -166,6 +175,30 @@ const VoicePracticeInterface = () => {
   // Step history for back navigation
   const [stepHistory, setStepHistory] = useState<StepSnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const savedHistory = useSavedVoiceHistory("practice");
+  useEffect(() => {
+    if (hasStarted || !savedHistory.data?.length) return;
+    const rows = savedHistory.data.map((row) => ({
+      text: row.text,
+      step: row.step ?? "original",
+      sourceWord: row.sourceWord ?? "",
+      definition: row.definition ?? "",
+      translation: row.translation ?? "",
+      senseIndex: 0,
+      exampleIndex: 0,
+    }));
+    const latest = rows[rows.length - 1];
+    setStepHistory(rows);
+    setHistoryIndex(rows.length - 1);
+    setCurrentText(latest.text);
+    setStep(latest.step);
+    setSourceWord(latest.sourceWord);
+    setDefinition(latest.definition);
+    setTranslation(latest.translation);
+    setNeedsContext(true);
+    setIsTextVisible(true);
+    setHasStarted(true);
+  }, [hasStarted, savedHistory.data]);
 
   // Multi-example navigation
   const [wordExamples, setWordExamples] = useState<WordExampleSet | null>(null); // WordExampleSet from API
@@ -330,7 +363,7 @@ const VoicePracticeInterface = () => {
 
       // Just speak the content - don't call /interact yet
       // The first /interact call will happen when user clicks HUH? or CONTINUE
-      speak(content.text);
+      speak(content.text, "en", "auto");
       setStep("original");
       setNeedsContext(true); // First interaction needs to pass context
 
@@ -351,12 +384,15 @@ const VoicePracticeInterface = () => {
         describeMessage("voice:legacyPractice.feedback.startFailed"),
       );
       // Keep the starter example available instead of clearing the session.
-      speak(currentText);
+      speak(currentText, "en", "auto");
     }
     setIsLoading(false);
   };
 
   const handleInteraction = async (intention: string) => {
+    const current = authService.captureRuntimeGuard();
+    const saved = await openVoiceHistory("practice").catch(() => null);
+    if (!current()) return;
     setIsLoading(true);
     setActionFeedback(null);
     try {
@@ -398,6 +434,23 @@ const VoicePracticeInterface = () => {
         "/api/voice-practice/interact",
         requestBody,
       )) as InteractionResponse;
+      if (!current()) return;
+      void saved
+        ?.save({
+          id: `${sessionId}:${historyIndex + 1}`,
+          role: "assistant",
+          text: data.audio_text,
+          step: data.next_step,
+          sourceWord,
+          definition,
+          translation,
+        })
+        .catch((error) =>
+          reportWebActionFailure(error, {
+            operation: "voice.history.save",
+            severity: "warning",
+          }),
+        );
       voicePracticeActivity.responseRecorded({
         sourceId: "web:voice-practice",
         resource: {
@@ -416,11 +469,17 @@ const VoicePracticeInterface = () => {
       });
       handleResponse(data);
     } catch (error) {
+      if (!current()) return;
+
       reportWebActionFailure(error, {
         operation: "voice.practice.interaction",
       });
       setActionFeedback(
-        describeMessage("voice:legacyPractice.feedback.responseNotUpdated"),
+        getActionFailureFeedback(error, {
+          messageDescriptor: describeMessage(
+            "voice:legacyPractice.feedback.responseNotUpdated",
+          ),
+        }).messageDescriptor,
       );
     }
     setIsLoading(false);
@@ -461,7 +520,7 @@ const VoicePracticeInterface = () => {
     setCurrentText(data.audio_text);
     setStep(data.next_step);
 
-    speak(data.audio_text);
+    speak(data.audio_text, "en", "auto");
 
     if (data.next_step === "original") {
       setIsTextVisible(false);
@@ -584,10 +643,30 @@ const VoicePracticeInterface = () => {
     customIndices: CustomIndices | null = null,
   ) => {
     setActionFeedback(null);
+    const current = authService.captureRuntimeGuard();
+    const saved = await openVoiceHistory("practice").catch(() => null);
+    if (!current()) return;
     try {
       const data = (await apiGet(
         getContentUrl(excludeWord, customIndices),
       )) as ContentResponse;
+      if (!current()) return;
+      void saved
+        ?.save({
+          id: `${sessionId}:content:${++contentHistorySequence.current}`,
+          role: "assistant",
+          text: data.text,
+          step: "original",
+          sourceWord: data.source_word,
+          definition: data.definition,
+          translation: data.translation,
+        })
+        .catch((error) =>
+          reportWebActionFailure(error, {
+            operation: "voice.history.save",
+            severity: "warning",
+          }),
+        );
       setCurrentText(data.text);
       setSourceWord(data.source_word || "");
       setDefinition(data.definition || "");
@@ -614,7 +693,7 @@ const VoicePracticeInterface = () => {
       }
 
       // Speak the new content
-      speak(data.text);
+      speak(data.text, "en", "auto");
 
       // Trigger context generation
       setContextScenario(""); // Clear previous
@@ -637,7 +716,8 @@ const VoicePracticeInterface = () => {
     def: string,
     sentence: string,
   ) => {
-    if (!word || !def || !sentence) return;
+    if (!word || !def || !sentence || automaticContextDenied.current) return;
+    const current = authService.captureRuntimeGuard();
 
     setIsContextLoading(true);
     try {
@@ -647,8 +727,13 @@ const VoicePracticeInterface = () => {
         target_sentence: sentence,
         learning_language: settings.learningLanguage,
       });
+      if (!current()) return;
       setContextScenario(data.scenario);
     } catch (error) {
+      if (!current()) return;
+
+      if (isUsageErrorCode((error as { code?: unknown })?.code))
+        automaticContextDenied.current = true;
       reportWebActionFailure(error, {
         operation: "voice.practice.context_load",
         severity: "warning",
@@ -1084,7 +1169,7 @@ const VoicePracticeInterface = () => {
           className={`relative p-8 rounded-3xl border transition-all duration-500 ${
             isSpeaking
               ? "border-action-primary-bg/50 bg-action-primary-bg/5 shadow-accent"
-              : "border-border-subtle bg-surface-card/70 hover:bg-surface-raised shadow-card"
+              : "border-border-subtle bg-surface-card/70 hover:bg-surface-raisedHover shadow-card"
           } backdrop-blur-xl`}
         >
           {/* Sentence Text */}
@@ -1176,7 +1261,7 @@ const VoicePracticeInterface = () => {
               <button
                 onClick={handleGoBack}
                 disabled={historyIndex <= 0}
-                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all disabled:opacity-30"
+                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-all disabled:opacity-30"
                 title={t("voice:legacyPractice.previousStep")}
                 aria-label={t("voice:legacyPractice.previousStep")}
               >
@@ -1188,7 +1273,7 @@ const VoicePracticeInterface = () => {
             {canGoForward && (
               <button
                 onClick={handleGoForward}
-                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all"
+                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-all"
                 title={t("voice:legacyPractice.nextStep")}
                 aria-label={t("voice:legacyPractice.nextStep")}
               >
@@ -1203,7 +1288,7 @@ const VoicePracticeInterface = () => {
               className={`flex items-center gap-2 px-5 py-2.5 rounded-full font-mono text-sm transition-all ${
                 isSpeaking
                   ? "bg-status-warning-fg text-text-inverse"
-                  : "bg-surface-card text-text-secondary hover:bg-surface-raised"
+                  : "bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
             >
               <Volume2

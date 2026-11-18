@@ -83,19 +83,22 @@
       "backToLibrary": "Volver a la biblioteca",
       "clear": "Comprendido",
       "unclear": "Poco claro",
-      "returnToSources": "Volver a Fuentes"
+      "returnToSources": "Volver a la Biblioteca"
     },
     "actions": {
-      "goToSources": "Ir a Fuentes",
+      "goToSources": "Ir a la Biblioteca",
       "tryAgain": "Intentar de nuevo",
       "dismiss": "Descartar"
     },
-    "success": { "markedKnown": "Se marcó “{{word}}” como conocida" },
+    "success": {
+      "markedKnown": "Se marcó “{{word}}” como conocida"
+    },
     "errors": {
       "articlesUnavailableTitle": "Artículos no disponibles",
       "articlesUnavailableMessage": "No pudimos cargar los artículos de este libro. Inténtalo de nuevo.",
       "unavailableTitle": "Estudio de oraciones no disponible",
       "unavailableMessage": "No pudimos cargar Estudio de oraciones. Inténtalo de nuevo.",
+      "summaryUnavailableMessage": "No se pudo cargar el resumen de estudio. Inténtalo de nuevo.",
       "sessionUnavailableMessage": "No pudimos cargar esta sesión de Estudio de oraciones. Inténtalo de nuevo.",
       "contentUnavailableMessage": "Este contenido no se puede abrir en Estudio de oraciones.",
       "notSupportedMessage": "Este contenido no está disponible para Estudio de oraciones. Ábrelo en Lectura.",
@@ -110,7 +113,7 @@
       "statusNotSavedTitle": "El estado no se guardó",
       "statusNotSavedMessage": "No pudimos guardar esta palabra como conocida. Inténtalo de nuevo.",
       "missingArticleTitle": "Falta el ID del artículo",
-      "missingArticleMessage": "No se pudo cargar el artículo. Inténtalo de nuevo desde Fuentes.",
+      "missingArticleMessage": "No se pudo cargar el artículo. Inténtalo de nuevo desde la Biblioteca.",
       "wordNotUpdatedTitle": "La palabra no se actualizó",
       "wordNotUpdatedMessage": "La palabra no cambió. Inténtalo de nuevo.",
       "wordNotAddedTitle": "La palabra no se agregó",
@@ -118,7 +121,8 @@
       "responseNotSavedTitle": "La respuesta no se guardó",
       "responseNotSavedMessage": "Tu respuesta no se guardó. Quédate aquí e inténtalo de nuevo.",
       "invalidHelpResponse": "La ayuda de la oración devolvió una respuesta no válida. Inténtalo de nuevo.",
-      "helpUnavailable": "No se pudo cargar la ayuda de la oración. Revisa tu conexión e inténtalo de nuevo."
+      "helpUnavailable": "No se pudo cargar la ayuda de la oración. Revisa tu conexión e inténtalo de nuevo.",
+      "refreshFailed": "No pudimos actualizar tus datos de estudio. Puedes seguir estudiando. Inténtalo de nuevo."
     }
   },
   "sentenceReview": {
@@ -153,6 +157,7 @@
     "emptyMessage": "Completaste tu cola de repaso por ahora. ¡Excelente trabajo!",
     "randomReview": "Repaso aleatorio",
     "errors": {
+      "contextUnavailable": "No pudimos cargar las oraciones de alrededor. Inténtalo de nuevo.",
       "audio": "No se pudo reproducir el audio. Inténtalo de nuevo.",
       "action": "Falló la acción de repaso. Inténtalo de nuevo.",
       "answerNotSavedTitle": "La respuesta no se guardó",
@@ -172,7 +177,11 @@
   "performance": {
     "title": "Estadísticas de aprendizaje",
     "activityTitle": "Estadísticas de aprendizaje",
-    "granularity": { "day": "Día", "week": "Semana", "month": "Mes" },
+    "granularity": {
+      "day": "Día",
+      "week": "Semana",
+      "month": "Mes"
+    },
     "actions": {
       "refresh": "Actualizar estadísticas",
       "retry": "Intentar de nuevo",
@@ -184,11 +193,13 @@
       "export": "Exportar tendencias"
     },
     "errors": {
+      "sectionUnavailable": "No disponible por ahora.",
       "detailsTitle": "Algunas tendencias no están disponibles",
       "detailsMessage": "No pudimos cargar las tendencias detalladas de tiempo de estudio. El resumen sigue disponible.",
       "unavailableTitle": "Estadísticas no disponibles",
       "unavailableMessage": "No pudimos cargar tus estadísticas. Revisa tu conexión e inténtalo de nuevo.",
-      "previousShown": "Se siguen mostrando tus estadísticas anteriores."
+      "previousShown": "Se siguen mostrando tus estadísticas anteriores.",
+      "savedCoverage": "Última sincronización: {{date}}. Se muestran el historial guardado y la actividad en este dispositivo; los datos del período pueden estar incompletos."
     },
     "export": {
       "dialogTitle": "Exportar tendencias de aprendizaje",
@@ -203,7 +214,7 @@
       "totalTime": "Tiempo total",
       "wordsRead": "Palabras leídas",
       "articles": "Artículos",
-      "clearRate": "Tasa de comprensión"
+      "activeDays": "Días activos"
     },
     "sections": {
       "trends": "Tendencias de aprendizaje",
@@ -296,7 +307,10 @@
       "context": "Contexto",
       "preferences": "Preferencias"
     },
-    "actions": { "retry": "Intentar de nuevo", "dismiss": "Descartar" },
+    "actions": {
+      "retry": "Intentar de nuevo",
+      "dismiss": "Descartar"
+    },
     "loading": "Cargando práctica…",
     "restoring": "Restaurando sesión de práctica…",
     "settingsUnavailable": "La configuración de práctica no está disponible temporalmente.",
@@ -410,6 +424,47 @@
       "notConnected": "{{action}} usará tu intento actual cuando estén conectadas todas las acciones del tutor."
     }
   },
+  "reviewWorkspace": {
+    "unresolvedTitle": "Evidencia histórica",
+    "unresolvedMessage": "Esta evidencia histórica se conserva, pero no se puede localizar su contexto original en la fuente canónica, por lo que no se puede repasar.",
+    "complete": "Completar",
+    "reading": "Lectura",
+    "podcast": "Podcasts",
+    "context": "Contexto",
+    "compact": "Compacto",
+    "search": "Buscar contenido de repaso",
+    "allSources": "Todas las fuentes",
+    "chooseSource": "Elegir fuente",
+    "review": "Repasar",
+    "entries_one": "{{count}} elemento",
+    "entries_many": "{{count}} elementos",
+    "entries_other": "{{count}} elementos",
+    "empty": "No hay coincidencias",
+    "agenda": "Tareas del capítulo",
+    "agendaForChapter": "Tareas del capítulo · {{title}}",
+    "overview": "Vista del libro",
+    "sentenceTask": "Repaso de oraciones",
+    "articleTask": "Repaso de texto",
+    "selectedSentence": "Oración seleccionada",
+    "help": "Ayuda con la oración",
+    "stage1": "Pistas de vocabulario",
+    "stage2": "Estructura de la oración",
+    "stage3": "Expresión sencilla",
+    "stage4": "Comprensión completa",
+    "finished": "Completaste este capítulo",
+    "locatorUnavailable": "No se puede ubicar con precisión la oración guardada en esta edición.",
+    "readOnly": "Aún no corresponde · solo lectura",
+    "loadMore": "Cargar más",
+    "back": "Volver a la lista",
+    "openSource": "Abrir fuente",
+    "prepareBatch": "Preparar el siguiente grupo",
+    "scopeConflict": "Este repaso está activo en otra sesión. Inténtalo de nuevo para restaurarla.",
+    "scopeConflictSaved": "Este repaso cambió mientras se guardaban respuestas en este dispositivo. Tus respuestas se conservan. Vuelve a la lista para repasar otros elementos.",
+    "selectionUnavailable": "Este elemento de repaso ya no está disponible. Vuelve a la lista y elige otro.",
+    "reviewScope": "Repasar esta selección",
+    "chapters": "Capítulos",
+    "episodes": "Episodios"
+  },
   "reviewHub": {
     "activityTitle": "Repaso",
     "reviewModes": "Modos de repaso",
@@ -513,7 +568,11 @@
       "recentShort": "Recientes",
       "count": "Más vistos"
     },
-    "stats": { "words": "Palabras", "phrases": "Frases", "inQueue": "En cola" },
+    "stats": {
+      "words": "Palabras",
+      "phrases": "Frases",
+      "inQueue": "En cola"
+    },
     "loading": "Cargando…",
     "building": "Creando tu mapa de puntos débiles…",
     "loadedSummary": "{{loaded}} cargados / {{total}} elementos desconocidos",

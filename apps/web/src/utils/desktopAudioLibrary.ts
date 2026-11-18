@@ -1,5 +1,7 @@
+import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 import {
   getDesktopSystemPath,
+  deleteDesktopPath,
   isDesktopRuntime,
   listDesktopDirectory,
   statDesktopPath,
@@ -9,13 +11,8 @@ import {
   readDesktopJsonFile,
   writeDesktopJsonFile,
 } from "./desktopFileSystem";
-import {
-  buildScopedStorageKey,
-  getPodcastOfflineScope,
-} from "./podcastOfflineScope";
-
-const STORAGE_KEY_BASE = "desktop_exported_audio_map";
-const DESKTOP_AUDIO_MAP_FILE_BASE = "desktop_exported_audio_map";
+const STORAGE_KEY_BASE = "desktop_exported_audio_map_v2";
+const DESKTOP_AUDIO_MAP_FILE_BASE = "desktop_exported_audio_map_v2";
 
 export type DesktopAudioRepair = {
   sourcePath: string;
@@ -23,9 +20,7 @@ export type DesktopAudioRepair = {
   sourceDurationSeconds: number;
   repairedDurationSeconds: number;
   reason:
-    | "decode_error"
-    | "duration_mismatch"
-    | "decode_error_and_duration_mismatch";
+    "decode_error" | "duration_mismatch" | "decode_error_and_duration_mismatch";
   sourceSizeBytes: number;
   repairedSizeBytes: number;
 };
@@ -36,17 +31,54 @@ export type DesktopAudioRecord = {
   mtimeMs: number;
   updatedAt: string;
   sourceTitle?: string;
+  /** Linked files are not owned by the app and must be retained on removal. */
+  ownsFile?: boolean;
   repair?: DesktopAudioRepair;
 };
 
-type LegacyDesktopAudioMap = Record<string, string | DesktopAudioRecord>;
 type DesktopAudioMap = Record<string, DesktopAudioRecord>;
+type DesktopAudioIndex = {
+  version: 2;
+  scope: string;
+  records: DesktopAudioMap;
+};
 
 type UserSettingsSnapshot = {
   desktopContentDownloadDir?: string;
 };
 
 const cachedDesktopMapFilePathByScope = new Map<string, string | null>();
+const pendingIndexWrites = new Map<string, Promise<void>>();
+function captureIndexRuntime() {
+  const isCurrent = authService.captureRuntimeGuard();
+  const scope = authService.getSessionScope();
+  return () => {
+    if (!scope || !isCurrent()) throw new AuthRuntimeChangedError();
+  };
+}
+
+function getIndexScope(): string {
+  const scope = authService.getSessionScope();
+  if (!scope) throw new AuthRuntimeChangedError();
+  return scope;
+}
+
+function getIndexStorageKey(scope = getIndexScope()): string {
+  return `${STORAGE_KEY_BASE}::${encodeURIComponent(scope)}`;
+}
+
+export async function getDesktopAudioScopeDigest(): Promise<string> {
+  const assertCurrent = captureIndexRuntime();
+  const scope = getIndexScope();
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(scope),
+  );
+  assertCurrent();
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
 const PODCAST_AUDIO_FILE_EXTENSIONS = new Set([
   "aac",
   "flac",
@@ -61,18 +93,16 @@ const PODCAST_AUDIO_FILE_EXTENSIONS = new Set([
   "webm",
 ]);
 
-async function getDesktopMapFilePath(
-  scopeHash: string,
-): Promise<string | null> {
-  if (cachedDesktopMapFilePathByScope.has(scopeHash)) {
-    return cachedDesktopMapFilePathByScope.get(scopeHash) ?? null;
+async function getDesktopMapFilePath(scope: string): Promise<string | null> {
+  if (cachedDesktopMapFilePathByScope.has(scope)) {
+    return cachedDesktopMapFilePathByScope.get(scope) ?? null;
   }
-
+  const scopeHash = await getDesktopAudioScopeDigest();
   const filePath = await getDesktopAppDataFilePath(
     `${DESKTOP_AUDIO_MAP_FILE_BASE}_${scopeHash}.json`,
     "lumoralingo",
   );
-  cachedDesktopMapFilePathByScope.set(scopeHash, filePath);
+  if (filePath) cachedDesktopMapFilePathByScope.set(scope, filePath);
   return filePath;
 }
 
@@ -124,19 +154,6 @@ function normalizeRepair(value: unknown): DesktopAudioRepair | undefined {
 }
 
 function normalizeRecord(value: unknown): DesktopAudioRecord | null {
-  if (typeof value === "string") {
-    const path = value.trim();
-    if (!path) {
-      return null;
-    }
-    return {
-      path,
-      size: 0,
-      mtimeMs: 0,
-      updatedAt: new Date().toISOString(),
-    };
-  }
-
   if (!value || typeof value !== "object") {
     return null;
   }
@@ -165,6 +182,7 @@ function normalizeRecord(value: unknown): DesktopAudioRecord | null {
       typeof raw.sourceTitle === "string" && raw.sourceTitle.trim()
         ? raw.sourceTitle.trim()
         : undefined,
+    ownsFile: raw.ownsFile === true,
     repair: normalizeRepair(raw.repair),
   };
 }
@@ -174,9 +192,14 @@ function normalizeMap(input: unknown): DesktopAudioMap {
     return {};
   }
 
-  const raw = input as LegacyDesktopAudioMap;
+  const raw = input as Record<string, unknown>;
   const normalized: DesktopAudioMap = {};
   for (const [episodeId, value] of Object.entries(raw)) {
+    if (
+      !/^[1-9]\d*$/.test(episodeId) ||
+      !Number.isSafeInteger(Number(episodeId))
+    )
+      continue;
     const record = normalizeRecord(value);
     if (!record) {
       continue;
@@ -186,37 +209,76 @@ function normalizeMap(input: unknown): DesktopAudioMap {
   return normalized;
 }
 
-function readMap(): DesktopAudioMap {
-  const storageKey = buildScopedStorageKey(STORAGE_KEY_BASE);
+function readStoredMap(): DesktopAudioMap | null {
   try {
+    const scope = getIndexScope();
+    const storageKey = getIndexStorageKey(scope);
     const raw = localStorage.getItem(storageKey);
     if (!raw) {
-      return {};
+      return null;
     }
     const parsed = JSON.parse(raw) as unknown;
-    return normalizeMap(parsed);
+    return readScopedIndex(parsed, scope);
   } catch {
-    return {};
+    return null;
   }
+}
+
+function readMap(): DesktopAudioMap {
+  return readStoredMap() ?? {};
 }
 
 function writeMap(map: DesktopAudioMap): void {
-  const storageKey = buildScopedStorageKey(STORAGE_KEY_BASE);
-  localStorage.setItem(storageKey, JSON.stringify(map));
+  const scope = getIndexScope();
+  localStorage.setItem(
+    getIndexStorageKey(scope),
+    JSON.stringify({
+      version: 2,
+      scope,
+      records: map,
+    } satisfies DesktopAudioIndex),
+  );
 }
 
-async function persistDesktopMap(map: DesktopAudioMap): Promise<void> {
-  if (!isDesktopRuntime()) {
-    return;
-  }
+function readScopedIndex(
+  value: unknown,
+  scope: string,
+): DesktopAudioMap | null {
+  if (!value || typeof value !== "object") return null;
+  const index = value as Partial<DesktopAudioIndex>;
+  return index.version === 2 && index.scope === scope
+    ? normalizeMap(index.records)
+    : null;
+}
 
-  const { scopeHash } = getPodcastOfflineScope();
-  const filePath = await getDesktopMapFilePath(scopeHash);
-  if (!filePath) {
-    return;
-  }
-
-  await writeDesktopJsonFile(filePath, map);
+function persistDesktopMap(map: DesktopAudioMap): Promise<void> {
+  if (!isDesktopRuntime()) return Promise.resolve();
+  const assertCurrent = captureIndexRuntime();
+  const scope = getIndexScope();
+  const previous = pendingIndexWrites.get(scope) ?? Promise.resolve();
+  const task = previous
+    .catch(() => undefined)
+    .then(async () => {
+      assertCurrent();
+      const filePath = await getDesktopMapFilePath(scope);
+      assertCurrent();
+      if (!filePath) return;
+      const saved = await writeDesktopJsonFile(filePath, {
+        version: 2,
+        scope,
+        records: map,
+      } satisfies DesktopAudioIndex);
+      assertCurrent();
+      if (!saved) throw new Error("Podcast audio index could not be saved");
+    });
+  pendingIndexWrites.set(scope, task);
+  void task
+    .finally(() => {
+      if (pendingIndexWrites.get(scope) === task)
+        pendingIndexWrites.delete(scope);
+    })
+    .catch(() => undefined);
+  return task;
 }
 
 async function loadDesktopMap(): Promise<DesktopAudioMap | null> {
@@ -224,23 +286,33 @@ async function loadDesktopMap(): Promise<DesktopAudioMap | null> {
     return null;
   }
 
-  const { scopeHash } = getPodcastOfflineScope();
-  const filePath = await getDesktopMapFilePath(scopeHash);
+  const scope = getIndexScope();
+  const filePath = await getDesktopMapFilePath(scope);
   if (!filePath) {
     return null;
   }
 
-  const parsed = await readDesktopJsonFile<LegacyDesktopAudioMap>(filePath);
+  const parsed = await readDesktopJsonFile<unknown>(filePath);
   if (!parsed) {
     return null;
   }
 
-  return normalizeMap(parsed);
+  return readScopedIndex(parsed, scope);
 }
 
 async function getMergedDesktopMap(): Promise<DesktopAudioMap> {
+  const assertCurrent = captureIndexRuntime();
+  // The renderer's valid write-through map is newer than disk, including when
+  // the last disk save failed. Hydrate only an absent/invalid local envelope.
+  const localMap = readStoredMap();
+  if (localMap) return localMap;
   const desktopMap = await loadDesktopMap();
-  const source = desktopMap || readMap();
+  assertCurrent();
+  // Another hydration or mutation may have completed while the disk read waited.
+  const source = readStoredMap() ?? desktopMap;
+  // A missing/unreadable disk response is not an authoritative empty index.
+  // Leave it unhydrated so the next read can retry once storage is available.
+  if (!source) return {};
   writeMap(source);
   return source;
 }
@@ -284,11 +356,16 @@ function parsePodcastEpisodeIdFromFileName(fileName: string): number | null {
 }
 
 function hasPodcastAudioExtension(fileName: string): boolean {
-  const match = fileName.trim().toLowerCase().match(/\.([a-z0-9]+)$/);
+  const match = fileName
+    .trim()
+    .toLowerCase()
+    .match(/\.([a-z0-9]+)$/);
   return Boolean(match?.[1] && PODCAST_AUDIO_FILE_EXTENSIONS.has(match[1]));
 }
 
-export function normalizePodcastDownloadTitleForFileName(title: string): string {
+export function normalizePodcastDownloadTitleForFileName(
+  title: string,
+): string {
   return title
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/\s+/g, " ")
@@ -306,7 +383,12 @@ export function isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
     return false;
   }
   const expectedPrefix = `${episodeId}_${safeTitle}`.toLowerCase();
-  return fileName.trim().toLowerCase().startsWith(expectedPrefix);
+  const normalized = fileName.trim().toLowerCase();
+  const suffix = normalized.slice(expectedPrefix.length);
+  return (
+    normalized.startsWith(expectedPrefix) &&
+    /^\.(?:lumora-[a-f0-9]{64}\.)?[a-z0-9]+$/.test(suffix)
+  );
 }
 
 function readConfiguredPodcastDirectoryFromSettings(): string | null {
@@ -351,7 +433,7 @@ async function listPodcastSearchDirectories(): Promise<string[]> {
   return Array.from(dirs);
 }
 
-export function setDesktopExportedAudioPath(
+export async function setDesktopExportedAudioPath(
   episodeId: number,
   filePath: string,
   metadata?: {
@@ -359,8 +441,12 @@ export function setDesktopExportedAudioPath(
     mtimeMs?: number;
     sourceTitle?: string;
     repair?: DesktopAudioRepair;
+    ownsFile?: boolean;
   },
 ): Promise<void> {
+  const assertCurrent = captureIndexRuntime();
+  if (!readStoredMap()) await getMergedDesktopMap();
+  assertCurrent();
   const map = readMap();
   map[String(episodeId)] = {
     path: filePath,
@@ -369,6 +455,7 @@ export function setDesktopExportedAudioPath(
     updatedAt: new Date().toISOString(),
     sourceTitle: metadata?.sourceTitle?.trim() || undefined,
     repair: metadata?.repair,
+    ownsFile: metadata?.ownsFile !== false,
   };
   writeMap(map);
   return persistDesktopMap(map);
@@ -388,12 +475,14 @@ export function getDesktopExportedAudioPath(episodeId: number): string | null {
 export async function getDesktopExportedAudioRecordAsync(
   episodeId: number,
 ): Promise<DesktopAudioRecord | null> {
+  const assertCurrent = captureIndexRuntime();
   const inMemory = getDesktopExportedAudioRecord(episodeId);
   if (inMemory) {
     return inMemory;
   }
 
   const desktopMap = await getMergedDesktopMap();
+  assertCurrent();
   return desktopMap[String(episodeId)] || null;
 }
 
@@ -406,16 +495,22 @@ export async function getDesktopExportedAudioPathAsync(
 
 function normalizePathForComparison(filePath: string): string {
   const normalized = filePath.trim().replace(/\\/g, "/").replace(/\/+$/g, "");
-  return /^[A-Za-z]:\//.test(normalized) ? normalized.toLowerCase() : normalized;
+  return /^[A-Za-z]:\//.test(normalized)
+    ? normalized.toLowerCase()
+    : normalized;
 }
 
 export async function registerDesktopRepairedAudio(
   episodeId: number,
   repair: DesktopAudioRepair,
 ): Promise<void> {
+  const assertCurrent = captureIndexRuntime();
   const current = await getDesktopExportedAudioRecordAsync(episodeId);
+  assertCurrent();
   if (!current) {
-    throw new Error("Cannot register repaired audio without an indexed source.");
+    throw new Error(
+      "Cannot register repaired audio without an indexed source.",
+    );
   }
 
   const currentPath = normalizePathForComparison(current.path);
@@ -432,6 +527,9 @@ export async function registerDesktopRepairedAudio(
   }
 
   const stat = await statDesktopPath(repair.repairedPath);
+  assertCurrent();
+  if (getDesktopExportedAudioRecord(episodeId)?.path !== current.path)
+    throw new Error("Podcast audio source changed during repair");
   if (!stat?.exists || stat.isDirectory || stat.size <= 0) {
     throw new Error("Repaired audio file is unavailable.");
   }
@@ -441,7 +539,9 @@ export async function registerDesktopRepairedAudio(
     repairedSize > 0 &&
     repair.repairedSizeBytes !== repairedSize
   ) {
-    throw new Error("Repaired audio file size does not match the repair result.");
+    throw new Error(
+      "Repaired audio file size does not match the repair result.",
+    );
   }
 
   await setDesktopExportedAudioPath(episodeId, repair.repairedPath, {
@@ -449,13 +549,17 @@ export async function registerDesktopRepairedAudio(
     mtimeMs: stat.mtimeMs,
     sourceTitle: current.sourceTitle,
     repair,
+    ownsFile: current.ownsFile,
   });
 }
 
 export function getDesktopAudioPathsForRemoval(
   record: DesktopAudioRecord,
 ): string[] {
-  const paths = [record.path, record.repair?.sourcePath].filter(
+  if (record.ownsFile !== true) return [];
+  // Keep the indexed playback asset until retained sources have been removed.
+  // A partial failure then leaves a usable record for a safe removal retry.
+  const paths = [record.repair?.sourcePath, record.path].filter(
     (value): value is string => Boolean(value?.trim()),
   );
   return paths.filter(
@@ -495,27 +599,35 @@ export async function listDesktopExportedAudioRecordsAsync(): Promise<
 }
 
 type RestoreDesktopAudioOptions = {
-  resolveExpectedTitles?: (episodeIds: number[]) => Promise<Map<number, string>>;
+  resolveExpectedTitles?: (
+    episodeIds: number[],
+  ) => Promise<Map<number, string>>;
 };
 
 export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
   options: RestoreDesktopAudioOptions = {},
 ): Promise<number[]> {
+  const assertCurrent = captureIndexRuntime();
   if (!isDesktopRuntime()) {
     return [];
   }
 
   const map = await getMergedDesktopMap();
+  assertCurrent();
   const searchDirs = await listPodcastSearchDirectories();
+  assertCurrent();
   if (searchDirs.length === 0) {
     return [];
   }
 
-  const candidates = new Map<string, DesktopAudioRecord>();
+  const candidates = new Map<string, DesktopAudioRecord[]>();
+  const scopeDigest = await getDesktopAudioScopeDigest();
+  assertCurrent();
   const updatedAt = new Date().toISOString();
 
   for (const directoryPath of searchDirs) {
     const entries = await listDesktopDirectory(directoryPath);
+    assertCurrent();
     for (const entry of entries) {
       if (entry.isDirectory || entry.size <= 0) {
         continue;
@@ -523,6 +635,10 @@ export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
       if (!hasPodcastAudioExtension(entry.name)) {
         continue;
       }
+      const fileScope = entry.name
+        .match(/\.lumora-([a-f0-9]{64})\.[a-z0-9]+$/i)?.[1]
+        ?.toLowerCase();
+      if (fileScope !== scopeDigest) continue;
 
       const episodeId = parsePodcastEpisodeIdFromFileName(entry.name);
       if (!episodeId) {
@@ -539,14 +655,11 @@ export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
         size: normalizeStatNumber(entry.size),
         mtimeMs: normalizeStatNumber(entry.mtimeMs),
         updatedAt,
+        ownsFile: fileScope === scopeDigest,
       };
-      const existingCandidate = candidates.get(key);
-      if (
-        !existingCandidate ||
-        nextRecord.mtimeMs > existingCandidate.mtimeMs
-      ) {
-        candidates.set(key, nextRecord);
-      }
+      const episodeCandidates = candidates.get(key) ?? [];
+      episodeCandidates.push(nextRecord);
+      candidates.set(key, episodeCandidates);
     }
   }
 
@@ -559,44 +672,58 @@ export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
     return [];
   }
 
-  const expectedTitleByEpisodeId = await options.resolveExpectedTitles(
-    candidateIds,
-  );
-  const restoredIds = candidateIds.filter((episodeId) => {
-    const record = candidates.get(String(episodeId));
+  const expectedTitleByEpisodeId =
+    await options.resolveExpectedTitles(candidateIds);
+  assertCurrent();
+  const matched = new Map<number, DesktopAudioRecord>();
+  for (const episodeId of candidateIds) {
     const expectedTitle = expectedTitleByEpisodeId.get(episodeId);
-    if (!record || !expectedTitle) {
-      return false;
+    if (!expectedTitle) continue;
+    // Validate before choosing the newest file. A repaired sibling or a file
+    // from a different backend may share the ID without matching this episode.
+    for (const record of candidates.get(String(episodeId)) ?? []) {
+      const fileName = record.path.split(/[\\/]/).pop() || record.path;
+      if (
+        !isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
+          fileName,
+          episodeId,
+          expectedTitle,
+        )
+      )
+        continue;
+      const previous = matched.get(episodeId);
+      if (!previous || record.mtimeMs > previous.mtimeMs) {
+        matched.set(episodeId, record);
+      }
     }
-    const fileName = record.path.split(/[\\/]/).pop() || record.path;
-    return isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
-      fileName,
-      episodeId,
-      expectedTitle,
-    );
-  });
+  }
 
-  if (restoredIds.length === 0) {
+  if (matched.size === 0) {
     return [];
   }
 
-  for (const episodeId of restoredIds) {
-    const record = candidates.get(String(episodeId));
-    if (record) {
-      record.sourceTitle = expectedTitleByEpisodeId.get(episodeId);
-      map[String(episodeId)] = record;
+  const latestMap = readMap();
+  const committedIds: number[] = [];
+  for (const [episodeId, record] of matched) {
+    record.sourceTitle = expectedTitleByEpisodeId.get(episodeId);
+    if (!latestMap[String(episodeId)]) {
+      latestMap[String(episodeId)] = record;
+      committedIds.push(episodeId);
     }
   }
 
-  writeMap(map);
-  await persistDesktopMap(map);
-  return restoredIds;
+  writeMap(latestMap);
+  await persistDesktopMap(latestMap);
+  assertCurrent();
+  return committedIds;
 }
 
 export async function getValidatedDesktopExportedAudioPath(
   episodeId: number,
 ): Promise<string | null> {
+  const assertCurrent = captureIndexRuntime();
   const record = await getDesktopExportedAudioRecordAsync(episodeId);
+  assertCurrent();
   if (!record) {
     return null;
   }
@@ -608,7 +735,18 @@ export async function getValidatedDesktopExportedAudioPath(
   }
 
   const stat = await statDesktopPath(record.path);
-  if (!stat || !stat.exists || stat.isDirectory) {
+  assertCurrent();
+  const latest = getDesktopExportedAudioRecord(episodeId);
+  if (
+    latest?.path !== record.path ||
+    latest.size !== record.size ||
+    latest.mtimeMs !== record.mtimeMs
+  )
+    return null;
+  // An unavailable bridge, denied root, or transient I/O error is not proof of
+  // deletion. Playback may fall back, but the durable association must survive.
+  if (!stat) return null;
+  if (!stat.exists || stat.isDirectory || stat.size <= 0) {
     await removeDesktopExportedAudioPath(episodeId);
     return null;
   }
@@ -631,93 +769,94 @@ export async function getValidatedDesktopExportedAudioPath(
       mtimeMs: statMtimeMs,
       sourceTitle: record.sourceTitle,
       repair: record.repair,
+      ownsFile: record.ownsFile,
     });
   }
 
+  assertCurrent();
   return record.path;
 }
 
 export async function resolveDesktopExportedAudioPathForPlayback(
   episodeId: number,
 ): Promise<string | null> {
-  if (!Number.isFinite(episodeId) || episodeId <= 0) {
-    return null;
-  }
-
-  const indexedPath = await getValidatedDesktopExportedAudioPath(episodeId);
-  if (indexedPath) {
-    return indexedPath;
-  }
-
-  if (!isDesktopRuntime()) {
-    return null;
-  }
-
-  const searchDirs = await listPodcastSearchDirectories();
-  if (searchDirs.length === 0) {
-    return null;
-  }
-
-  const namePrefix = `${episodeId}_`;
-  for (const directoryPath of searchDirs) {
-    const entries = await listDesktopDirectory(directoryPath);
-    const candidates = entries
-      .filter(
-        (entry) =>
-          !entry.isDirectory &&
-          entry.name.startsWith(namePrefix) &&
-          hasPodcastAudioExtension(entry.name),
-      )
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
-
-    const match = candidates[0];
-    if (!match) {
-      continue;
-    }
-
-    await setDesktopExportedAudioPath(episodeId, match.path, {
-      size: match.size,
-      mtimeMs: match.mtimeMs,
-    });
-    return match.path;
-  }
-
-  return null;
+  if (!Number.isSafeInteger(episodeId) || episodeId <= 0) return null;
+  // Discovery/recovery has a separate owner that confirms current metadata.
+  // An arbitrary 42_*.mp3 in a shared directory is not account-scoped evidence.
+  return getValidatedDesktopExportedAudioPath(episodeId);
 }
 
 export async function pruneInvalidDesktopExportedAudioRecords(): Promise<
   number[]
 > {
+  const assertCurrent = captureIndexRuntime();
   const map = await getMergedDesktopMap();
+  assertCurrent();
   const removed: number[] = [];
 
   for (const [episodeId, record] of Object.entries(map)) {
     const numericId = Number.parseInt(episodeId, 10);
     const stat = await statDesktopPath(record.path);
-    const invalid = !stat || !stat.exists || stat.isDirectory;
+    assertCurrent();
+    const invalid = stat && (!stat.exists || stat.isDirectory);
     if (invalid) {
-      delete map[episodeId];
       if (Number.isFinite(numericId) && numericId > 0) {
         removed.push(numericId);
       }
     }
   }
 
-  if (removed.length > 0) {
-    writeMap(map);
-    await persistDesktopMap(map);
+  const latest = readMap();
+  const unchangedRemoved = removed.filter(
+    (id) =>
+      latest[id]?.path === map[id]?.path &&
+      latest[id]?.updatedAt === map[id]?.updatedAt,
+  );
+  if (unchangedRemoved.length > 0) {
+    unchangedRemoved.forEach((id) => delete latest[id]);
+    writeMap(latest);
+    await persistDesktopMap(latest);
   }
-
-  return removed;
+  assertCurrent();
+  return unchangedRemoved;
 }
 
 export async function removeDesktopExportedAudioPath(
   episodeId: number,
 ): Promise<void> {
-  const map = await getMergedDesktopMap();
+  const assertCurrent = captureIndexRuntime();
+  await getMergedDesktopMap();
+  assertCurrent();
+  const map = readMap();
   delete map[String(episodeId)];
   writeMap(map);
   await persistDesktopMap(map);
+}
+
+/** Forget private indexing metadata, never user-selected exported/linked files. */
+export async function purgeDesktopExportedAudioIndex(
+  scope: string,
+): Promise<void> {
+  await pendingIndexWrites.get(scope)?.catch(() => undefined);
+  if (isDesktopRuntime()) {
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(scope),
+    );
+    const hash = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const path = await getDesktopAppDataFilePath(
+      `${DESKTOP_AUDIO_MAP_FILE_BASE}_${hash}.json`,
+      "lumoralingo",
+    );
+    if (!path) throw new Error("Audio index cleanup unavailable");
+    const info = await statDesktopPath(path);
+    if (!info || (info.exists && !(await deleteDesktopPath(path))))
+      throw new Error("Audio index cleanup failed");
+  }
+  localStorage.removeItem(getIndexStorageKey(scope));
+  cachedDesktopMapFilePathByScope.delete(scope);
 }
 
 export async function clearDesktopExportedAudioPaths(): Promise<void> {

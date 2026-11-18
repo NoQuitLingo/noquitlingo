@@ -1,6 +1,8 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
+    "NSMicrophoneUsageDescription": "Izinkan LumoraLingo menggunakan mikrofon untuk input suara dan latihan.",
+    "NSSpeechRecognitionUsageDescription": "Izinkan LumoraLingo mengubah ucapan Anda menjadi teks untuk pertanyaan di kamus.",
     "NSPhotoLibraryUsageDescription": "Izinkan LumoraLingo memilih foto profil."
   },
   "android": {

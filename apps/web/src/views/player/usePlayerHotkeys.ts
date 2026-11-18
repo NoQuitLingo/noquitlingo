@@ -67,6 +67,7 @@ interface UsePlayerHotkeysParams {
   playbackRate: number;
   onPlaybackRateChange: (rate: number) => void;
   onToggleSegmentLoop: () => void;
+  onReturnToPlaying?: () => void;
   onKeyboardSeek?: (event: KeyboardSeekEvent) => void;
   onPlaybackToggleHotkey?: (event: KeyboardPlaybackToggleEvent) => void;
   onSubtitleOffsetHotkey?: (event: KeyboardSubtitleOffsetEvent) => void;
@@ -191,6 +192,7 @@ export function usePlayerHotkeys({
   playbackRate,
   onPlaybackRateChange,
   onToggleSegmentLoop,
+  onReturnToPlaying,
   onKeyboardSeek,
   onPlaybackToggleHotkey,
   onSubtitleOffsetHotkey,
@@ -336,6 +338,18 @@ export function usePlayerHotkeys({
       }
 
       const hasCommandModifier = event.ctrlKey || event.altKey || event.metaKey;
+
+      if (
+        event.key.toLowerCase() === "f" &&
+        !hasCommandModifier &&
+        onReturnToPlaying
+      ) {
+        if (event.repeat) return;
+        event.preventDefault();
+        suppressFocusedShortcutControlFocusRing();
+        onReturnToPlaying();
+        return;
+      }
 
       if (
         event.key.toLowerCase() === "c" &&
@@ -501,6 +515,7 @@ export function usePlayerHotkeys({
     playbackRate,
     onPlaybackRateChange,
     onToggleSegmentLoop,
+    onReturnToPlaying,
     onKeyboardSeek,
     onPlaybackToggleHotkey,
     onSubtitleOffsetHotkey,

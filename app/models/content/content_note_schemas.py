@@ -227,3 +227,50 @@ class ContentNoteDeleteResponse(BaseModel):
     id: UUID
     version: int
     deleted_at: datetime
+
+
+class ContentNoteSyncRow(BaseModel):
+    id: UUID
+    source_type: ContentNoteSourceType
+    source_id: str
+    version: int
+    note: ContentNoteResponse | None = None
+    deleted_at: datetime | None = None
+
+
+class ContentNoteSyncPage(BaseModel):
+    items: list[ContentNoteSyncRow]
+    next_id: str | None = None
+
+
+class LocalNoteCreate(_StrictContentNoteModel):
+    action: Literal["create"]
+    value: ContentNoteCreateRequest
+
+
+class LocalNoteUpdate(_StrictContentNoteModel):
+    action: Literal["update"]
+    note_id: UUID
+    value: ContentNoteUpdateRequest
+
+
+class LocalNoteDelete(_StrictContentNoteModel):
+    action: Literal["delete"]
+    note_id: UUID
+    expected_version: int = Field(ge=1)
+
+
+class LocalNoteCommand(_StrictContentNoteModel):
+    operation_id: str = Field(
+        min_length=1, max_length=200, pattern=r"^[a-zA-Z0-9:_-]+$"
+    )
+    command: Annotated[
+        LocalNoteCreate | LocalNoteUpdate | LocalNoteDelete,
+        Field(discriminator="action"),
+    ]
+
+
+class LocalNoteReceipt(BaseModel):
+    operation_id: str
+    note: ContentNoteResponse | None = None
+    tombstone: ContentNoteDeleteResponse | None = None

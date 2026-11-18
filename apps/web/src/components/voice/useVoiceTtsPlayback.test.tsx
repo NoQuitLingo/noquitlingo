@@ -3,8 +3,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requestAudioMock } = vi.hoisted(() => ({
+const { requestAudioMock, audioPlayMock } = vi.hoisted(() => ({
   requestAudioMock: vi.fn(),
+  audioPlayMock: vi.fn(async () => undefined),
 }));
 
 vi.mock("../../utils/ttsAudio", () => ({
@@ -40,9 +41,28 @@ describe("useVoiceTtsPlayback", () => {
         onended: (() => void) | null = null;
         onerror: ((event: Event) => void) | null = null;
         pause = vi.fn();
-        play = vi.fn(async () => undefined);
+        play = audioPlayMock;
       },
     });
+  });
+
+  it("keeps cached playback and lets the backend reject new synthesis without blocking a later user action", async () => {
+    requestAudioMock
+      .mockResolvedValueOnce(new Blob(["audio"]))
+      .mockRejectedValueOnce({ code: "usage.quota_exhausted" })
+      .mockResolvedValueOnce(new Blob(["new audio"]));
+    const { result } = renderHook(() => useVoiceTtsPlayback());
+    await act(async () => result.current.speak("already generated"));
+    await act(async () => result.current.speak("new paid request"));
+    expect(result.current.playbackError?.id).toBe(
+      "errors:usage.quotaExhausted",
+    );
+    await act(async () => result.current.speak("already generated"));
+    expect(requestAudioMock).toHaveBeenCalledTimes(2);
+    expect(audioPlayMock).toHaveBeenCalledTimes(2);
+    await act(async () => result.current.speak("new paid request"));
+    expect(requestAudioMock).toHaveBeenCalledTimes(3);
+    expect(result.current.playbackError).toBeNull();
   });
 
   it("aborts and ignores a stale synthesis request", async () => {

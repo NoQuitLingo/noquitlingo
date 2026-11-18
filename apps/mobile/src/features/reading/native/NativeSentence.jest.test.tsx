@@ -16,6 +16,189 @@ const touchEvent = (pageX: number, pageY: number) => ({
 });
 
 describe("NativeSentence", () => {
+  it("keeps source indentation as inert first-line layout during lightweight rendering", () => {
+    render(
+      <NativeSentence
+        text="A clear view."
+        sentenceIndex={0}
+        firstLineIndentEm={2}
+        textAlign="justify"
+        lightweight
+      />,
+    );
+    const indent = screen.getByTestId("native-first-line-indent-0", {
+      includeHiddenElements: true,
+    });
+    expect(indent.props.accessible).toBe(false);
+    expect(indent.props.pointerEvents).toBe("none");
+    expect(flattenStyle(indent.props.style).height).toBe(1);
+    expect(
+      flattenStyle(screen.getByTestId("native-token-row-0").props.style)
+        .justifyContent,
+    ).toBe("flex-start");
+    expect(screen.getByText("clear").props.children).toBe("clear");
+  });
+
+  it.each([false, true])(
+    "does not flash word backgrounds or change text hosts on press (emphasized: %s)",
+    (emphasized) => {
+      render(
+        <NativeSentence
+          text="A clear clear view."
+          sentenceIndex={0}
+          studyWordSet={emphasized ? new Set(["clear"]) : undefined}
+          emphasizedStudyWordSet={emphasized ? new Set(["clear"]) : undefined}
+          onWordPress={jest.fn()}
+        />,
+      );
+      const [first, second] = screen.getAllByTestId("token-0-clear");
+      const original = flattenStyle(first.props.style);
+      fireEvent(first, "pressIn", touchEvent(10, 20));
+      expect(screen.getAllByTestId("token-0-clear")[0]).toBe(first);
+      expect(flattenStyle(first.props.style).backgroundColor).toBe(
+        original.backgroundColor,
+      );
+      expect(flattenStyle(second.props.style).backgroundColor).toBe(
+        original.backgroundColor,
+      );
+      expect(flattenStyle(first.props.style)).toMatchObject({
+        fontSize: original.fontSize,
+        lineHeight: original.lineHeight,
+        paddingHorizontal: original.paddingHorizontal,
+      });
+      fireEvent(first, "pressOut", touchEvent(10, 35));
+      expect(flattenStyle(first.props.style).backgroundColor).toBe(
+        original.backgroundColor,
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "does not flash a phrase or its spaces on press (detected collocation: %s)",
+    (detectedCollocation) => {
+      render(
+        <NativeSentence
+          text="It is a big deal."
+          sentenceIndex={0}
+          studyPhraseSet={
+            detectedCollocation ? undefined : new Set(["big deal"])
+          }
+          collocations={
+            detectedCollocation
+              ? [
+                  {
+                    text: "big deal",
+                    key_word: "deal",
+                    start_word_idx: 3,
+                    end_word_idx: 4,
+                  },
+                ]
+              : undefined
+          }
+          onWordPress={jest.fn()}
+        />,
+      );
+      const phrase = screen.getAllByTestId("token-0-big deal");
+      const before = phrase.map((node) => flattenStyle(node.props.style));
+      fireEvent(phrase[0], "pressIn", touchEvent(10, 20));
+      phrase.forEach((node, index) => {
+        expect(screen.getAllByTestId("token-0-big deal")[index]).toBe(node);
+        expect(flattenStyle(node.props.style).backgroundColor).toBe(
+          before[index].backgroundColor,
+        );
+      });
+      fireEvent(phrase[0], "pressOut", touchEvent(10, 35));
+      phrase.forEach((node, index) =>
+        expect(flattenStyle(node.props.style).backgroundColor).toBe(
+          before[index].backgroundColor,
+        ),
+      );
+    },
+  );
+
+  it.each(["clear", "big deal"])(
+    "keeps %s backgrounds unchanged during a held-finger drag without opening lookup",
+    (lookupText) => {
+      jest.useFakeTimers();
+      try {
+        const onWordPress = jest.fn();
+        render(
+          <NativeSentence
+            text="A clear view is a big deal."
+            sentenceIndex={0}
+            studyPhraseSet={new Set(["big deal"])}
+            onWordPress={onWordPress}
+          />,
+        );
+        const tokens = screen.getAllByTestId(`token-0-${lookupText}`);
+        const backgrounds = tokens.map(
+          (token) => flattenStyle(token.props.style).backgroundColor,
+        );
+        fireEvent(tokens[0], "pressIn", touchEvent(10, 20));
+        fireEvent(tokens[0], "touchMove", touchEvent(11, 22));
+        tokens.forEach((token, index) => {
+          expect(flattenStyle(token.props.style).backgroundColor).toBe(
+            backgrounds[index],
+          );
+        });
+
+        fireEvent(tokens[0], "touchMove", touchEvent(10, 35));
+        tokens.forEach((token, index) => {
+          expect(screen.getAllByTestId(`token-0-${lookupText}`)[index]).toBe(
+            token,
+          );
+          expect(flattenStyle(token.props.style).backgroundColor).toBe(
+            backgrounds[index],
+          );
+        });
+
+        // Returning to the starting point must not turn the drag into a tap.
+        fireEvent(tokens[0], "touchMove", touchEvent(10, 20));
+        fireEvent(tokens[0], "pressOut", touchEvent(10, 20));
+        fireEvent.press(tokens[0]);
+        act(() => jest.advanceTimersByTime(100));
+        expect(onWordPress).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "cancels lookup when native scrolling cancels the touch (press-out first: %s)",
+    (pressOutFirst) => {
+      jest.useFakeTimers();
+      try {
+        const onWordPress = jest.fn();
+        render(
+          <NativeSentence
+            text="A clear view."
+            sentenceIndex={0}
+            onWordPress={onWordPress}
+          />,
+        );
+        const token = screen.getByTestId("token-0-clear");
+        const background = flattenStyle(token.props.style).backgroundColor;
+        fireEvent(token, "pressIn", touchEvent(10, 20));
+        if (pressOutFirst) {
+          fireEvent(token, "pressOut", touchEvent(10, 20));
+        }
+        fireEvent(token, "touchCancel", touchEvent(10, 20));
+        expect(flattenStyle(token.props.style).backgroundColor).toBe(
+          background,
+        );
+        if (!pressOutFirst) {
+          fireEvent(token, "pressOut", touchEvent(10, 20));
+        }
+        fireEvent.press(token);
+        act(() => jest.advanceTimersByTime(100));
+        expect(onWordPress).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it("keeps CJK border highlights in the flex-safe token row", () => {
     const text =
       "这也是全世界国际企业欲进军亚洲时，选择在新加坡成立第一家海外公司的关键因素；拜此之赐，也顺便化解了当地的失业浪潮。";
@@ -73,7 +256,38 @@ describe("NativeSentence", () => {
 
     fireEvent.press(screen.getByText("ChatGPT"));
 
-    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+    expect(onWordPress).toHaveBeenCalledWith("ChatGPT", text, 0, undefined);
+  });
+
+  it.each(["US", "us", "A", "a"])(
+    "preserves the visible %s dictionary query separately from learning keys",
+    (word) => {
+      const onWordPress = jest.fn();
+      render(
+        <NativeSentence
+          text={word}
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+        />,
+      );
+      fireEvent.press(screen.getByText(word));
+      expect(onWordPress).toHaveBeenCalledWith(word, word, 0, undefined);
+    },
+  );
+
+  it("preserves the surface of a phrase without changing its normalized highlight", () => {
+    const text = "A Big Deal.";
+    const onWordPress = jest.fn();
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        studyPhraseSet={new Set(["big deal"])}
+        onWordPress={onWordPress}
+      />,
+    );
+    fireEvent.press(screen.getByText("Deal"));
+    expect(onWordPress).toHaveBeenCalledWith("Big Deal", text, 0, undefined);
   });
 
   it("queries only visible highlights in highlighted lookup scope", () => {
@@ -192,7 +406,7 @@ describe("NativeSentence", () => {
 
     fireEvent.press(screen.getByText("ChatGPT"));
 
-    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+    expect(onWordPress).toHaveBeenCalledWith("ChatGPT", text, 0, undefined);
   });
 
   it("falls back to the Latin token when a late lookup target contains Han", () => {
@@ -210,7 +424,7 @@ describe("NativeSentence", () => {
     fireEvent.press(screen.getByTestId("token-0-chatgpt"));
 
     expect(onWordPress).toHaveBeenCalledWith(
-      "chatgpt",
+      "ChatGPT",
       "ChatGPT works.",
       0,
       undefined,
@@ -335,7 +549,7 @@ describe("NativeSentence", () => {
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
-        "focus",
+        "Focus",
         "Focus on clarity.",
         0,
         undefined,

@@ -1,13 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
-  fulfillDictionaryRoute,
   fulfillJson,
   installAuthenticatedSession,
   installDeterministicAudio,
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  learningProtocol,
+  fulfillPlayerCore,
+} from "./helpers/interactionLocalData";
 
 async function mockVoicePracticeApis(page: Page) {
   const sessionStarts: Array<Record<string, unknown>> = [];
@@ -20,25 +23,6 @@ async function mockVoicePracticeApis(page: Page) {
 
   await installAuthenticatedSession(page);
   await installDeterministicAudio(page);
-  await page.addInitScript(() => {
-    const speechSynthesis = {
-      cancel() {},
-      getVoices() {
-        return [];
-      },
-      onvoiceschanged: null,
-      speak(utterance: SpeechSynthesisUtterance) {
-        utterance.onstart?.(new Event("start") as SpeechSynthesisEvent);
-        utterance.onend?.(new Event("end") as SpeechSynthesisEvent);
-      },
-    };
-
-    Object.defineProperty(window, "speechSynthesis", {
-      configurable: true,
-      value: speechSynthesis,
-    });
-  });
-
   await installStrictApiMock(
     page,
     "critical voice practice",
@@ -258,10 +242,37 @@ async function mockPodcastReviewDetailApis(page: Page) {
     },
   ];
 
+  const protocol = learningProtocol([
+    {
+      domain: "podcast",
+      target: "93001",
+      data: {
+        eligible: true,
+        item: reviewItem,
+        signals: reviewSignals,
+        session_id: null,
+        progress_state: null,
+      },
+      commands: ["podcast.start", "podcast.progress", "podcast.complete"],
+      onEvidence: ({ command }) => {
+        if (command.type === "podcast.start") {
+          sessionStarts.push(command);
+          return { session_id: 94001 };
+        }
+        if (command.type === "podcast.progress")
+          progressWrites.push({ progress_state: command.value });
+        if (command.type === "podcast.complete") {
+          completions.push(command);
+          return { signal_count: 1 };
+        }
+      },
+    },
+  ]);
   await installStrictApiMock(
     page,
     "critical podcast review detail",
     async (route, url) => {
+      if (await protocol.handler(route, url)) return true;
       if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
 
       switch (url.pathname) {
@@ -272,12 +283,12 @@ async function mockPodcastReviewDetailApis(page: Page) {
           await fulfillJson(route, reviewSignals);
           return true;
         case "/api/content/player/podcast/9301":
-          await fulfillJson(route, {
+          await fulfillPlayerCore(route, {
             id: "podcast:9301",
             source_type: "podcast",
             title: "Podcast Review Episode",
             audio_url: "/api/podcast/episode/9301/audio",
-            metadata: { episode_id: 9301 },
+            metadata: { episode_id: 9301, transcript_revision: "legacy" },
             blocks: reviewSignals.map((signal) => ({
               type: "audio_segment",
               text: signal.sentence_text,
@@ -285,6 +296,26 @@ async function mockPodcastReviewDetailApis(page: Page) {
               start_time: signal.start_time_seconds,
               end_time: signal.end_time_seconds,
             })),
+          });
+          return true;
+        case "/api/podcast/episodes/batch":
+          await fulfillJson(route, [
+            {
+              episode: {
+                id: 9301,
+                title: "Podcast Review Episode",
+                guid: "review-9301",
+                audio_url: "/api/podcast/episode/9301/audio",
+                duration_seconds: 8,
+              },
+              feed: { id: 1, title: "Review feed" },
+            },
+          ]);
+          return true;
+        case "/api/podcast/transcription-jobs/batch":
+          await fulfillJson(route, {
+            jobs: {},
+            transcripts: { 9301: { revision: "legacy", available: true } },
           });
           return true;
         case "/api/podcast/episode/9301/playback-token":
@@ -298,26 +329,24 @@ async function mockPodcastReviewDetailApis(page: Page) {
             body: "",
           });
           return true;
-        case "/api/content-review/items/93001/sessions":
-          sessionStarts.push(await readJsonBody(route));
+        // Live session/start/progress/complete endpoints are retired here.
+        // The real local owner commits commands, then replays exact receipts.
+        case "/api/review-workspace/sources":
+        case "/api/review-workspace/units":
+          expect(route.request().method()).toBe("GET");
+          expect(["reading", "podcast"]).toContain(
+            url.searchParams.get("category"),
+          );
           await fulfillJson(route, {
-            review_session_id: 94001,
-            progress_state: null,
+            items: [],
+            total_count: 0,
+            entry_count: 0,
+            eligible_task_count: 0,
+            next_cursor: null,
+            version: `empty-${url.searchParams.get("category")}`,
+            complete: true,
+            initials: {},
           });
-          return true;
-        case "/api/content-review/items/93001/sessions/94001/progress":
-          progressWrites.push(await readJsonBody(route));
-          await fulfillJson(route, { ok: true });
-          return true;
-        case "/api/content-review/items/93001/complete":
-          completions.push(await readJsonBody(route));
-          await fulfillJson(route, { ok: true });
-          return true;
-        case "/api/review/queue":
-          await fulfillJson(route, { count: 0, items: [] });
-          return true;
-        case "/api/reading-review/queue":
-          await fulfillJson(route, { due_count: 0, total_count: 0, items: [] });
           return true;
         case "/api/content-review/podcast/queue":
           await fulfillJson(route, { due_count: 0, total_count: 0, items: [] });
@@ -339,119 +368,7 @@ async function mockPodcastReviewDetailApis(page: Page) {
     },
   );
 
-  return { completions, progressWrites, sessionStarts };
-}
-
-async function mockReviewApis(page: Page) {
-  const completions: Array<Record<string, unknown>> = [];
-  const corrections: Array<Record<string, unknown>> = [];
-  let completed = false;
-  const reviewItem = {
-    id: 501,
-    source_id: "epub:review-book:0",
-    sentence_index: 7,
-    difficulty_type: "manual",
-    sentence_text: "A careful learner checks context before answering.",
-    highlighted_items: ["context"],
-    due_at: "2026-06-28T00:00:00.000Z",
-    enrolled_at: "2026-06-20T00:00:00.000Z",
-    is_first_review: false,
-    source_title: "Review Book",
-    chapter_title: "Review Chapter",
-  };
-
-  await installAuthenticatedSession(page);
-  await installStrictApiMock(page, "critical review", async (route, url) => {
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
-    if (await fulfillDictionaryRoute(route, url)) return true;
-
-    switch (url.pathname) {
-      case "/api/review/queue": {
-        const limit = url.searchParams.get("limit");
-        if (limit === "4") {
-          await fulfillJson(route, {
-            count: completed ? 0 : 1,
-            items: completed ? [] : [reviewItem],
-          });
-          return true;
-        }
-        await fulfillJson(route, {
-          items: completed ? [] : [reviewItem],
-        });
-        return true;
-      }
-      case "/api/reading-review/queue":
-      case "/api/content-review/podcast/queue":
-        await fulfillJson(route, {
-          due_count: 0,
-          total_count: 0,
-          items: [],
-        });
-        return true;
-      case "/api/podcast-review/inventory":
-        await fulfillJson(route, {
-          due_count: 0,
-          new_count: 0,
-          pending_sync_count: 0,
-          upload_failed_count: 0,
-          next_due_at: null,
-          first_due_clip: null,
-          first_new_clip: null,
-        });
-        return true;
-      case "/api/review/stats":
-        await fulfillJson(route, {
-          total_items: 1,
-          due_items: completed ? 0 : 1,
-          total_reviews: completed ? 1 : 0,
-        });
-        return true;
-      case "/api/sentence-study/detect-collocations-batch": {
-        const body = await readJsonBody<{ sentences: string[] }>(route);
-        await fulfillJson(route, {
-          results: Object.fromEntries(
-            (body.sentences || []).map((s) => [s, []]),
-          ),
-        });
-        return true;
-      }
-      case "/api/review/complete":
-        {
-          const body = await readJsonBody<{ action: string }>(route);
-          completions.push(body);
-          completed = true;
-          await fulfillJson(route, {
-            item_id: 501,
-            transition_id: 9501,
-            action: body.action,
-            rating: body.action === "easy" ? "Easy" : "Good",
-            answered_at: "2026-06-28T00:00:00.000Z",
-            next_due_at: "2026-07-03T00:00:00.000Z",
-            corrected_at: null,
-          });
-        }
-        return true;
-      case "/api/review/correct":
-        {
-          const body = await readJsonBody<{ action: string }>(route);
-          corrections.push(body);
-          await fulfillJson(route, {
-            item_id: 501,
-            transition_id: 9501,
-            action: body.action,
-            rating: body.action === "easy" ? "Easy" : "Good",
-            answered_at: "2026-06-28T00:00:00.000Z",
-            next_due_at: "2026-07-08T00:00:00.000Z",
-            corrected_at: "2026-06-28T00:00:05.000Z",
-          });
-        }
-        return true;
-      default:
-        return false;
-    }
-  });
-
-  return { completions, corrections };
+  return { completions, progressWrites, sessionStarts, protocol };
 }
 
 test("voice practice starts a session and submits scaffolded interactions", async ({
@@ -565,7 +482,7 @@ test("voice practice starts a session and submits scaffolded interactions", asyn
 test("podcast review detail starts a session, saves progress, and completes", async ({
   page,
 }) => {
-  const { completions, progressWrites, sessionStarts } =
+  const { completions, progressWrites, sessionStarts, protocol } =
     await mockPodcastReviewDetailApis(page);
 
   await page.goto("/review/podcast/93001");
@@ -574,7 +491,8 @@ test("podcast review detail starts a session, saves progress, and completes", as
     page.getByRole("heading", { name: "Podcast Review Episode" }),
   ).toBeVisible();
   await expect(page.getByText("1 / 2")).toBeVisible();
-  await expect.poll(() => sessionStarts).toEqual([{}]);
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect.poll(() => sessionStarts).toEqual([{ type: "podcast.start" }]);
 
   await page.getByRole("button", { name: "Still unclear" }).click();
   await page.getByRole("button", { name: "Still unclear" }).click();
@@ -604,54 +522,18 @@ test("podcast review detail starts a session, saves progress, and completes", as
 
   await expect.poll(() => completions).toHaveLength(1);
   expect(completions[0]).toMatchObject({
-    review_session_id: 94001,
-    signal_count: 1,
+    type: "podcast.complete",
+    session: protocol.events.find(
+      (event) => event.command.type === "podcast.start",
+    )?.operation_id,
+    signals: [expect.objectContaining({ sentence_index: 0 })],
     result_summary: {
       high_difficulty_count: 1,
       reviewed_sentence_count: 2,
     },
   });
   await expect(page).toHaveURL(/\/review\?tab=podcast/);
-});
-
-test("review hub keeps the answered sentence available for correction before next", async ({
-  page,
-}) => {
-  const { completions, corrections } = await mockReviewApis(page);
-
-  await page.goto("/review");
-
   await expect(
-    page.getByRole("heading", { name: "Sentence Review" }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: /Continue sentence review/ }).click();
-
-  await expect(page).toHaveURL(/\/review\/sentences/);
-  await expect(
-    page.getByText("A careful learner checks context before answering."),
-  ).toBeVisible();
-
-  await page.getByRole("button", { name: /Remembered/ }).click();
-
-  await expect.poll(() => completions).toHaveLength(1);
-  expect(completions[0]).toMatchObject({
-    item_id: 501,
-    action: "remembered",
-  });
-  await expect(
-    page.getByText("A careful learner checks context before answering."),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
-
-  await page.getByRole("button", { name: /Easy/ }).click();
-  await expect.poll(() => corrections).toHaveLength(1);
-  expect(corrections[0]).toMatchObject({
-    item_id: 501,
-    transition_id: 9501,
-    action: "easy",
-  });
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(
-    page.getByRole("heading", { name: "All Caught Up" }),
+    page.getByRole("tab", { name: "Podcasts", exact: true, selected: true }),
   ).toBeVisible();
 });

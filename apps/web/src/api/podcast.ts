@@ -4,15 +4,25 @@
 
 import {
   resolveClientTimezone,
+  podcastApi as sharedPodcastApi,
+  type PodcastSessionIdentity,
+  type ListeningSnapshotIngestV2Response as SharedListeningSnapshotResponse,
+  authService,
+  AuthRuntimeChangedError,
+  publishApiMutation,
   type FeedDetailResponse,
   type PodcastCategory,
   type PodcastDiscoveryEntry,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
-import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
+import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
+import { readPodcastPreview } from "../lib/podcastPreviewRead";
 
 const BASE_URL = "/api/podcast";
-const inFlightReadRequests = new Map<string, Promise<unknown>>();
+const inFlightReadRequests = new Map<
+  string,
+  { promise: Promise<unknown>; isCurrent: () => boolean }
+>();
 
 interface SearchPodcastsOptions {
   limit?: number;
@@ -50,8 +60,8 @@ interface PositionSyncData {
 }
 
 export interface ListeningSessionStartV2Response {
-  session_id: number;
-  session_token: string;
+  session_id: PodcastSessionIdentity;
+  session_token: string | null;
   tracking_version: number;
   started_at: string;
 }
@@ -73,8 +83,8 @@ function isPodcastEpisodeProgressFilter(
 }
 
 export interface ListeningSnapshotIngestV2Request {
-  session_id: number;
-  session_token?: string;
+  session_id: PodcastSessionIdentity;
+  session_token?: string | null;
   seq: number;
   client_ts_ms: number;
   position_seconds: number;
@@ -179,6 +189,7 @@ export interface PodcastTranscriptionJob {
 
 export interface PodcastTranscriptionJobsBatchResponse {
   jobs: Record<number, PodcastTranscriptionJob>;
+  transcripts: Record<number, { revision: string; available: boolean }>;
 }
 
 export interface StartPodcastTranscriptionJobResponse {
@@ -210,56 +221,7 @@ function normalizePodcastPlaybackSourceOrder(
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
-function toSessionPlaybackPayload(
-  episodeId: number,
-  playbackContext: PodcastPlaybackContext,
-) {
-  if (playbackContext.mode === "playlist") {
-    const sourceOrder = normalizePodcastPlaybackSourceOrder(
-      playbackContext.sourceOrder,
-    );
-    return {
-      playback_mode: "playlist",
-      playlist_id: playbackContext.playlistId,
-      source_type: "playlist",
-      source_id: playbackContext.playlistId,
-      source_name:
-        playbackContext.sourceName ?? playbackContext.playlistName ?? null,
-      order_mode: playbackContext.orderMode ?? "ordered",
-      ...(sourceOrder ? { source_order: sourceOrder } : {}),
-    };
-  }
-  if (playbackContext.mode === "channel") {
-    const sourceOrder = normalizePodcastPlaybackSourceOrder(
-      playbackContext.sourceOrder,
-    );
-    return {
-      playback_mode: "channel",
-      playlist_id: null,
-      source_type: "channel",
-      source_id: String(playbackContext.feedId),
-      source_name:
-        playbackContext.sourceName ?? playbackContext.feedTitle ?? null,
-      order_mode: playbackContext.orderMode ?? "ordered",
-      ...(sourceOrder ? { source_order: sourceOrder } : {}),
-    };
-  }
-  return {
-    playback_mode: "single",
-    playlist_id: null,
-    source_type: "single",
-    source_id: String(episodeId),
-    source_name: playbackContext.sourceName ?? null,
-    order_mode: playbackContext.orderMode ?? "ordered",
-  };
-}
-
-export interface ListeningSnapshotIngestV2Response {
-  accepted: boolean;
-  applied_delta_seconds: number;
-  server_total_active_seconds: number;
-  last_seq: number;
-}
+export type ListeningSnapshotIngestV2Response = SharedListeningSnapshotResponse;
 
 const createPodcastApiError = (code: string, status?: number): Error =>
   Object.assign(new Error(code), {
@@ -271,13 +233,25 @@ function dedupeInFlightRead<T>(
   key: string,
   loader: () => Promise<T>,
 ): Promise<T> {
-  const existing = inFlightReadRequests.get(key);
-  if (existing) return existing as Promise<T>;
+  const scopedKey = JSON.stringify([
+    authService.getBaseUrl(),
+    authService.getSessionScope(),
+    key,
+  ]);
+  const existing = inFlightReadRequests.get(scopedKey);
+  if (existing?.isCurrent()) return existing.promise as Promise<T>;
 
-  const promise = loader().finally(() => {
-    inFlightReadRequests.delete(key);
-  });
-  inFlightReadRequests.set(key, promise);
+  const isCurrent = authService.captureRuntimeGuard();
+  const promise = loader()
+    .then((value) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return value;
+    })
+    .finally(() => {
+      if (inFlightReadRequests.get(scopedKey)?.promise === promise)
+        inFlightReadRequests.delete(scopedKey);
+    });
+  inFlightReadRequests.set(scopedKey, { promise, isCurrent });
   return promise;
 }
 
@@ -301,11 +275,21 @@ export async function getTrendingPodcasts({
 }: SearchPodcastsOptions = {}): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({ limit: String(limit), country });
   if (category) params.append("category", category);
-  return apiGet(`${BASE_URL}/trending?${params}`);
+  return readPodcastPreview(
+    ["trending", limit, country, category],
+    "podcast-catalog",
+    (signal) => apiGet(`${BASE_URL}/trending?${params}`, { signal }),
+    5 * 60_000,
+  );
 }
 
 export async function getCategories(): Promise<PodcastCategory[]> {
-  return apiGet(`${BASE_URL}/categories`);
+  return readPodcastPreview(
+    ["categories"],
+    "podcast-catalog",
+    (signal) => apiGet(`${BASE_URL}/categories`, { signal }),
+    60 * 60_000,
+  );
 }
 
 export async function previewPodcast(
@@ -376,8 +360,8 @@ export async function getFeedDetail(
   return apiGet(`${BASE_URL}/feed/${feedId}?${params.toString()}`);
 }
 
-export async function refreshFeed(feedId: number) {
-  return apiPost(`${BASE_URL}/feed/${feedId}/refresh`);
+export async function refreshFeed(feedId: number, options?: RequestInit) {
+  return apiPost(`${BASE_URL}/feed/${feedId}/refresh`, undefined, options);
 }
 
 export async function importOPML(file: File) {
@@ -407,6 +391,8 @@ export async function importOPMLStreaming(
   file: File,
   onProgress?: (progress: ImportOPMLProgress) => void,
 ): Promise<ImportOPMLResult> {
+  const mutationScope = authService.getSessionScope();
+  let completionPublished = false;
   const formData = new FormData();
   formData.append("file", file);
 
@@ -459,6 +445,14 @@ export async function importOPMLStreaming(
             failed: typeof data.failed === "number" ? data.failed : 0,
             total: typeof data.total === "number" ? data.total : 0,
           };
+          if (!completionPublished) {
+            completionPublished = true;
+            publishApiMutation(
+              mutationScope,
+              "POST",
+              `${BASE_URL}/opml/import/stream`,
+            );
+          }
         }
       } catch {
         throw createPodcastApiError("podcast_import_stream_invalid");
@@ -466,6 +460,9 @@ export async function importOPMLStreaming(
     }
   }
 
+  if (!completionPublished) {
+    throw createPodcastApiError("podcast_import_stream_invalid");
+  }
   podcastActivity.subscriptionsImported({
     sourceId: "web:podcast-opml",
     resource: {
@@ -491,13 +488,21 @@ export async function startListeningSessionV2(
   playbackContext: PodcastPlaybackContext = { mode: "single" },
   timezone = resolveClientTimezone(),
 ): Promise<ListeningSessionStartV2Response> {
-  const contextPayload = toSessionPlaybackPayload(episodeId, playbackContext);
-  return apiPost(`${BASE_URL}/session/start-v2`, {
-    episode_id: episodeId,
-    listening_mode: listeningMode,
+  const context =
+    playbackContext.mode === "single"
+      ? playbackContext
+      : {
+          ...playbackContext,
+          sourceOrder: normalizePodcastPlaybackSourceOrder(
+            playbackContext.sourceOrder,
+          ),
+        };
+  return sharedPodcastApi.session.startV2(
+    episodeId,
+    listeningMode,
+    context,
     timezone,
-    ...contextPayload,
-  });
+  );
 }
 
 export async function getCurrentPodcastListNext(
@@ -518,17 +523,20 @@ export async function getCurrentPodcastList(
 export async function ingestListeningSessionV2(
   payload: ListeningSnapshotIngestV2Request,
 ): Promise<ListeningSnapshotIngestV2Response> {
-  return apiPost(`${BASE_URL}/session/ingest-v2`, payload);
+  return sharedPodcastApi.session.ingestV2(payload);
 }
 
 export async function endListeningSessionV2(
   payload: ListeningSnapshotIngestV2Request,
 ): Promise<ListeningSnapshotIngestV2Response> {
-  return apiPost(`${BASE_URL}/session/end-v2`, payload);
+  return sharedPodcastApi.session.endV2(payload);
 }
 
-export async function getEpisodePosition(episodeId: number) {
-  return apiGet(`${BASE_URL}/episode/${episodeId}/position`);
+export async function getEpisodePosition(
+  episodeId: number,
+  options?: RequestInit,
+) {
+  return apiGet(`${BASE_URL}/episode/${episodeId}/position`, options);
 }
 
 export async function syncPosition(episodeId: number, data: PositionSyncData) {
@@ -637,48 +645,23 @@ export function resetPodcastApiRequestCacheForTest() {
   inFlightReadRequests.clear();
 }
 
-export async function getFavoriteEpisodeIds() {
-  const url = `${BASE_URL}/favorites/ids`;
-  return dedupeInFlightRead(`GET:${url}`, () => apiGet(url));
-}
-
-export async function getFavorites(limit = 100, offset = 0) {
-  return apiGet(`${BASE_URL}/favorites?limit=${limit}&offset=${offset}`);
-}
-
-export async function addFavoriteEpisode(episodeId: number) {
-  return apiPost(`${BASE_URL}/episode/${episodeId}/favorite`);
-}
-
-export async function removeFavoriteEpisode(episodeId: number) {
-  return apiDelete(`${BASE_URL}/episode/${episodeId}/favorite`);
-}
-
-export async function getPodcastPlaylists() {
-  return apiGet(`${BASE_URL}/playlists`) as Promise<PodcastPlaylistResponse[]>;
-}
-
-export async function getPodcastPlaylist(playlistId: string) {
-  return apiGet(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`,
-  ) as Promise<PodcastPlaylistResponse>;
-}
-
-export async function createPodcastPlaylist(name: string) {
-  return apiPost(`${BASE_URL}/playlists`, {
-    name,
-  }) as Promise<PodcastPlaylistResponse>;
-}
-
-export async function renamePodcastPlaylist(playlistId: string, name: string) {
-  return apiPatch(`${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`, {
-    name,
-  }) as Promise<PodcastPlaylistResponse>;
-}
-
-export async function deletePodcastPlaylist(playlistId: string) {
-  return apiDelete(`${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`);
-}
+export const getFavoriteEpisodeIds = () =>
+  sharedPodcastApi.getFavoriteEpisodeIds();
+export const getFavorites = (limit = 100, offset = 0) =>
+  sharedPodcastApi.getFavorites(limit, offset);
+export const addFavoriteEpisode = (episodeId: number) =>
+  sharedPodcastApi.addFavoriteEpisode(episodeId);
+export const removeFavoriteEpisode = (episodeId: number) =>
+  sharedPodcastApi.removeFavoriteEpisode(episodeId);
+export const getPodcastPlaylists = () => sharedPodcastApi.getPlaylists();
+export const getPodcastPlaylist = (playlistId: string) =>
+  sharedPodcastApi.getPlaylist(playlistId);
+export const createPodcastPlaylist = (name: string) =>
+  sharedPodcastApi.createPlaylist(name);
+export const renamePodcastPlaylist = (playlistId: string, name: string) =>
+  sharedPodcastApi.renamePlaylist(playlistId, name);
+export const deletePodcastPlaylist = (playlistId: string) =>
+  sharedPodcastApi.deletePlaylist(playlistId);
 
 export async function importPodcastPlaylists(
   playlists: PodcastPlaylistResponse[],
@@ -692,18 +675,14 @@ export async function addEpisodeToPodcastPlaylist(
   playlistId: string,
   episodeId: number,
 ) {
-  return apiPost(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
-  ) as Promise<PodcastPlaylistResponse>;
+  return sharedPodcastApi.addEpisodeToPlaylist(playlistId, episodeId);
 }
 
 export async function removeEpisodeFromPodcastPlaylist(
   playlistId: string,
   episodeId: number,
 ) {
-  return apiDelete(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
-  ) as Promise<PodcastPlaylistResponse>;
+  return sharedPodcastApi.removeEpisodeFromPlaylist(playlistId, episodeId);
 }
 
 export async function moveEpisodeInPodcastPlaylist(
@@ -711,10 +690,11 @@ export async function moveEpisodeInPodcastPlaylist(
   episodeId: number,
   direction: "up" | "down",
 ) {
-  return apiPost(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}/move`,
-    { direction },
-  ) as Promise<PodcastPlaylistResponse>;
+  return sharedPodcastApi.moveEpisodeInPlaylist(
+    playlistId,
+    episodeId,
+    direction,
+  );
 }
 
 export async function checkEpisodeSizes(episodeIds: number[]) {
@@ -735,11 +715,15 @@ export async function getEpisodeDetail(episodeId: number) {
   return apiGet(`${BASE_URL}/episode/${episodeId}`);
 }
 
-export async function getEpisodesBatch(episodeIds: number[]) {
+export async function getEpisodesBatch(
+  episodeIds: number[],
+  options?: RequestInit,
+) {
+  const load = () => sharedPodcastApi.getEpisodesBatch(episodeIds, options);
+  // Explicit request lifetimes must not cancel or join another caller's flight.
+  if (options) return load();
   const url = `${BASE_URL}/episodes/batch`;
-  return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, () =>
-    apiPost(url, { episode_ids: episodeIds }),
-  );
+  return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, load);
 }
 
 export async function resolvePosition(

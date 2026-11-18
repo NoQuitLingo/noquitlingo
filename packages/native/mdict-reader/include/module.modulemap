@@ -1,0 +1,4 @@
+module MdictReader {
+  header "MdictReader.h"
+  export *
+}

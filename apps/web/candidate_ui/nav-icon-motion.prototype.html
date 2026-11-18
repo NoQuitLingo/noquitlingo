@@ -1,0 +1,2335 @@
+<!doctype html>
+<!--
+  THROWAWAY DESIGN PROTOTYPE — not application code.
+  Question: How should the existing AppTopNav icons acknowledge a route selection?
+  One small, destination-specific gesture; the navigation layout stays unchanged.
+  Iteration 09 compares seven Stats rhythms. Every candidate pins the bottom
+  endpoints and animates only the tops, with staggered starts. No jumping bars.
+  Home, Library, Podcasts, Review, and Settings retain their existing motions.
+
+  Context: src/components/layout/AppTopNav.tsx, appTopNavConfig.ts,
+  NavDashboard.tsx, and the shared Neutral design tokens.
+  Standalone HTML requested for review. Inline SVG/CSS/JS; no dependencies,
+  network requests, account data, persistence, or real navigation.
+  Open this file directly in a browser. No build or server is needed.
+-->
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>LumoraLingo · Navigation in motion</title>
+    <style>
+      :root {
+        color-scheme: light;
+        /* Snapshot of the shared Neutral palette, only for this portable demo. */
+        --canvas: #ffffff;
+        --paper: #fafafa;
+        --raised: #f5f5f5;
+        --ink: #0c0c0f;
+        --muted: #737373;
+        --line: #e5e5e5;
+        --primary: #171717;
+        --inverse: #fafafa;
+        --focus: #737373;
+        --shadow: 0 16px 48px -32px rgb(0 0 0 / 24%);
+        font-family: "Avenir Next", "Segoe UI", "Noto Sans", sans-serif;
+        font-synthesis: none;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --canvas: #0c0c0f;
+        --paper: #171717;
+        --raised: #262626;
+        --ink: #fafafa;
+        --muted: #a1a1a1;
+        --line: rgb(255 255 255 / 10%);
+        --primary: #e5e5e5;
+        --inverse: #171717;
+        --focus: #a1a1a1;
+        --shadow: 0 16px 48px -32px rgb(0 0 0 / 70%);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      button {
+        color: inherit;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 4px;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.45;
+      }
+      button svg {
+        flex-shrink: 0;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure {
+        margin: 0;
+      }
+      .sheet {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 32px 40px 30px;
+      }
+      .masthead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .wordmark {
+        font-size: 13px;
+        font-weight: 650;
+        letter-spacing: -0.2px;
+      }
+      .wordmark span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .masthead-right {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .draft-label {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .theme-button {
+        display: inline-flex;
+        gap: 7px;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--canvas);
+        padding: 7px 11px;
+        font-size: 11px;
+      }
+      .theme-button:hover {
+        background: var(--raised);
+      }
+      .intro {
+        padding: 46px 0 28px;
+      }
+      .eyebrow {
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: 1.8px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        margin-top: 12px;
+        font-size: clamp(28px, 3.2vw, 40px);
+        line-height: 1.2;
+        font-weight: 550;
+        letter-spacing: -1.4px;
+      }
+      .intro > p:last-child {
+        margin-top: 12px;
+        font-size: 14px;
+        line-height: 1.7;
+        color: var(--muted);
+      }
+      .preview-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 2px 12px;
+      }
+      .preview-label span {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .preview-label strong {
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .app-preview {
+        background: var(--canvas);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+      }
+      .app-header {
+        min-height: 74px;
+        display: grid;
+        grid-template-columns: 40px minmax(0, 1fr) 40px;
+        align-items: center;
+        gap: 10px;
+        padding: 15px 20px;
+      }
+      .brand-button {
+        display: flex;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        border-radius: 11px;
+      }
+      .brand {
+        display: block;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+      }
+      .tabs {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+      }
+      .nav-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        padding: 9px 14px;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        color: var(--muted);
+        transition: color 140ms ease;
+      }
+      /* Keep hover and press identical. Never animate the tab background. */
+      .nav-button:hover,
+      .nav-button:active {
+        background: var(--raised);
+        color: var(--ink);
+      }
+      .nav-button[aria-current="page"] {
+        color: var(--primary);
+      }
+      .glyph {
+        display: block;
+        width: 16px;
+        height: 16px;
+        overflow: visible;
+        flex-shrink: 0;
+      }
+      .glyph [data-part] {
+        transform-box: view-box;
+        transform-origin: 12px 12px;
+      }
+      .glyph .bar {
+        transform-origin: 12px 20px;
+      }
+      .glyph [data-part="book-body"],
+      .glyph [data-part="home-body"] {
+        transform-origin: 12px 20px;
+      }
+      .turning-page,
+      .icon-detail {
+        opacity: 0;
+      }
+      .icon-wash {
+        fill: currentColor;
+        stroke: none;
+        opacity: 0;
+      }
+      .nav-button[aria-current="page"] .icon-wash,
+      .inspector-glyph .icon-wash {
+        opacity: 0.09;
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        margin-left: auto;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: var(--inverse);
+      }
+      .avatar svg {
+        width: 15px;
+        height: 15px;
+      }
+      .preview-main {
+        min-height: 354px;
+        padding: 28px 44px 30px;
+        border-top: 1px solid var(--line);
+      }
+      .content-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+      .content-heading h2 {
+        font-size: 27px;
+        line-height: 1.2;
+        letter-spacing: -0.8px;
+        font-weight: 650;
+      }
+      .content-heading > span,
+      .quiet-copy {
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+      .media-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 24px;
+        max-width: 840px;
+      }
+      .media-card {
+        min-width: 0;
+      }
+      .cover {
+        width: 112px;
+        height: 148px;
+        border-radius: 4px 10px 10px 4px;
+        position: relative;
+        overflow: hidden;
+        padding: 17px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-shadow:
+          inset 4px 0 0 rgb(0 0 0 / 6%),
+          0 5px 12px rgb(0 0 0 / 5%);
+      }
+      .cover b {
+        position: relative;
+        z-index: 1;
+        font-family: Georgia, serif;
+        font-size: 21px;
+        line-height: 1.06;
+        font-weight: 400;
+      }
+      .cover small {
+        position: relative;
+        z-index: 1;
+        font-size: 7px;
+        letter-spacing: 1.3px;
+        text-transform: uppercase;
+      }
+      .cover-river {
+        background: #dfe7dd;
+        color: #334e42;
+      }
+      .cover-river::after {
+        content: "";
+        position: absolute;
+        width: 170px;
+        height: 90px;
+        border: 1px solid #81988b;
+        border-radius: 50%;
+        left: -28px;
+        top: 88px;
+        transform: rotate(-35deg);
+        box-shadow:
+          0 -9px 0 #dfe7dd,
+          0 -10px 0 #a0afa0,
+          0 -19px 0 #dfe7dd,
+          0 -20px 0 #a0afa0;
+      }
+      .cover-field {
+        background: #e7cfa5;
+        color: #56422a;
+      }
+      .cover-field::after {
+        content: "";
+        position: absolute;
+        width: 64px;
+        height: 64px;
+        border: 1px solid #ad8855;
+        border-radius: 50%;
+        bottom: -9px;
+        right: -13px;
+        box-shadow:
+          0 0 0 10px #e7cfa5,
+          0 0 0 11px #c2a475,
+          0 0 0 21px #e7cfa5,
+          0 0 0 22px #c2a475;
+      }
+      .cover-night {
+        background: #343f50;
+        color: #f2e6ce;
+      }
+      .cover-night::after {
+        content: "";
+        position: absolute;
+        width: 75px;
+        height: 75px;
+        border: 1px solid #a5aeb9;
+        border-radius: 50%;
+        bottom: -20px;
+        right: -12px;
+      }
+      .cover-podcast {
+        background: #e5ddd1;
+        color: #4e463b;
+        border-radius: 10px;
+        width: 148px;
+        box-shadow: none;
+      }
+      .cover-podcast b {
+        font-family: inherit;
+        font-size: 24px;
+        font-weight: 650;
+        letter-spacing: -1px;
+      }
+      .wave-art {
+        height: 28px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .wave-art i {
+        display: block;
+        width: 3px;
+        height: 12px;
+        border-radius: 3px;
+        background: currentColor;
+        opacity: 0.65;
+      }
+      .wave-art i:nth-child(2n) {
+        height: 24px;
+      }
+      .wave-art i:nth-child(3n) {
+        height: 18px;
+      }
+      .media-card figcaption {
+        font-size: 12px;
+        font-weight: 650;
+        margin-top: 12px;
+        line-height: 1.4;
+      }
+      .media-card > p {
+        font-size: 10px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .subnav {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 24px;
+        margin: -6px 0 22px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .subnav strong {
+        color: var(--ink);
+        position: relative;
+        font-weight: 600;
+      }
+      .subnav strong::after {
+        content: "";
+        position: absolute;
+        bottom: -13px;
+        height: 2px;
+        background: currentColor;
+        left: 0;
+        right: 0;
+      }
+      .library-summary {
+        margin-bottom: 20px;
+      }
+      .review-layout {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 32px;
+        max-width: 790px;
+      }
+      .review-card {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 24px;
+      }
+      .review-card .number {
+        font-size: 48px;
+        font-weight: 500;
+        line-height: 1.1;
+        letter-spacing: -2px;
+      }
+      .review-card > p {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .sample-label {
+        display: inline-block;
+        margin-top: 20px;
+        padding: 8px 12px;
+        background: var(--raised);
+        border-radius: 7px;
+        font-size: 11px;
+      }
+      .word-list {
+        padding: 2px 0;
+      }
+      .word-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .word-row small {
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 28px;
+        max-width: 700px;
+      }
+      .metric {
+        border-left: 1px solid var(--line);
+        padding-left: 18px;
+      }
+      .metric:first-child {
+        border-left: 0;
+        padding-left: 0;
+      }
+      .metric strong {
+        display: block;
+        font-size: 28px;
+        font-weight: 550;
+        letter-spacing: -0.8px;
+        margin-top: 6px;
+      }
+      .metric span {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .chart {
+        display: flex;
+        align-items: flex-end;
+        gap: 12px;
+        height: 114px;
+        max-width: 700px;
+        margin-top: 24px;
+        border-bottom: 1px solid var(--line);
+        padding: 0 8px;
+      }
+      .chart div {
+        flex: 1;
+        background: var(--raised);
+        height: var(--h);
+        border-radius: 4px 4px 0 0;
+      }
+      .chart div:last-child {
+        background: var(--primary);
+      }
+      .chart-caption {
+        display: flex;
+        justify-content: space-between;
+        max-width: 700px;
+        color: var(--muted);
+        font-size: 10px;
+        padding-top: 9px;
+      }
+      .settings-list {
+        max-width: 740px;
+      }
+      .setting-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        border-bottom: 1px solid var(--line);
+        padding: 17px 0;
+        font-size: 13px;
+      }
+      .setting-row:first-child {
+        padding-top: 4px;
+      }
+      .setting-row p {
+        margin-top: 5px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .setting-row > span {
+        font-size: 11px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .preview-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 12px 22px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .route-indicator {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+      }
+      .route-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--ink);
+      }
+      #route-path {
+        font-family: "SFMono-Regular", Consolas, monospace;
+        font-size: 10px;
+      }
+      .inspector {
+        display: grid;
+        grid-template-columns: 80px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 22px;
+        padding: 27px 2px 25px;
+      }
+      .inspector-glyph {
+        width: 80px;
+        height: 80px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: var(--canvas);
+      }
+      .inspector-glyph .glyph {
+        width: 40px;
+        height: 40px;
+        color: var(--primary);
+      }
+      .motion-kicker {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        margin-bottom: 8px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .motion-kicker span + span::before {
+        content: "/";
+        padding-right: 9px;
+        opacity: 0.5;
+      }
+      .motion-title {
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.35px;
+      }
+      .motion-description {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.7;
+        max-width: 490px;
+        margin-top: 6px;
+      }
+      .controls {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 15px;
+      }
+      .button-row {
+        display: flex;
+        gap: 8px;
+      }
+      .control-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        font-size: 11px;
+        font-weight: 550;
+        padding: 9px 13px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--canvas);
+      }
+      .control-button:hover {
+        background: var(--raised);
+      }
+      .control-button.primary {
+        background: var(--primary);
+        color: var(--inverse);
+        border-color: transparent;
+      }
+      .control-button.primary:hover:not(:disabled) {
+        opacity: 0.85;
+      }
+      .check-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      .check-control {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 10px;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .check-control input {
+        accent-color: var(--primary);
+        margin: 0;
+        width: 13px;
+        height: 13px;
+      }
+      .motion-comparison {
+        margin-bottom: 28px;
+      }
+      .domain-switch {
+        display: inline-flex;
+        flex-wrap: wrap;
+        max-width: 100%;
+        gap: 5px;
+        margin-bottom: 20px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--canvas);
+      }
+      .domain-switch button {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 16px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .domain-switch button[aria-pressed="true"] {
+        background: var(--primary);
+        color: var(--inverse);
+      }
+      .domain-switch button span {
+        font-size: 10px;
+        font-weight: 400;
+      }
+      .comparison-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 14px;
+      }
+      .comparison-heading h2 {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .comparison-heading p {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 5px;
+        line-height: 1.6;
+      }
+      .comparison-heading .control-button {
+        flex-shrink: 0;
+      }
+      .comparison-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+      .comparison-actions [hidden] {
+        display: none;
+      }
+      .variant-grid {
+        display: grid;
+        grid-template-columns: repeat(
+          var(--variant-columns, 4),
+          minmax(0, 1fr)
+        );
+        gap: 12px;
+      }
+      .variant-grid[data-single="true"] {
+        max-width: 440px;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .variant-card {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: var(--canvas);
+        text-align: left;
+      }
+      .variant-card:hover {
+        border-color: var(--muted);
+      }
+      .variant-card[aria-pressed="true"] {
+        border-color: var(--primary);
+        box-shadow: inset 0 0 0 1px var(--primary);
+      }
+      .variant-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .variant-letter {
+        font-weight: 650;
+        color: var(--ink);
+      }
+      .variant-new {
+        margin-left: 8px;
+        font-size: 9px;
+        font-weight: 500;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .variant-body {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      .variant-glyph {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+      }
+      .variant-glyph .glyph {
+        width: 32px;
+        height: 32px;
+      }
+      .variant-copy strong {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .variant-summary {
+        display: block;
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.6;
+        margin-top: 5px;
+      }
+      .variant-action {
+        font-size: 10px;
+        color: var(--muted);
+        margin-top: auto;
+      }
+      .variant-card[aria-pressed="true"] .variant-action {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .design-notes {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 28px;
+        border-top: 1px solid var(--line);
+        padding-top: 22px;
+      }
+      .design-note {
+        display: flex;
+        gap: 12px;
+      }
+      .note-index {
+        font-family: Consolas, monospace;
+        font-size: 10px;
+        color: var(--muted);
+        padding-top: 2px;
+      }
+      .design-note h3 {
+        font-size: 11px;
+        font-weight: 600;
+        margin-bottom: 5px;
+      }
+      .design-note p {
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+      .closing-note {
+        margin-top: 28px;
+        font-size: 10px;
+        color: var(--muted);
+        text-align: center;
+        line-height: 1.7;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      @media (max-width: 1060px) {
+        .sheet {
+          padding: 26px 24px;
+        }
+        .nav-button {
+          padding: 9px 10px;
+          font-size: 12px;
+          gap: 7px;
+        }
+        .preview-main {
+          padding: 26px 30px;
+        }
+        .inspector {
+          grid-template-columns: 72px minmax(0, 1fr);
+          gap: 18px;
+        }
+        .inspector-glyph {
+          width: 72px;
+          height: 72px;
+        }
+        .controls {
+          grid-column: 2;
+          align-items: flex-start;
+          flex-direction: row;
+          align-items: center;
+          gap: 18px;
+        }
+        .variant-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 760px) {
+        .sheet {
+          padding: 22px 16px;
+        }
+        .draft-label {
+          display: none;
+        }
+        .intro {
+          padding: 36px 0 24px;
+        }
+        .intro > p:last-child {
+          font-size: 12px;
+          max-width: 380px;
+        }
+        .app-header {
+          grid-template-columns: 1fr 1fr;
+          padding: 14px 14px 10px;
+          gap: 16px;
+        }
+        .brand-button {
+          width: fit-content;
+        }
+        .tabs {
+          grid-column: 1 / -1;
+          grid-row: 2;
+          display: grid;
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 3px;
+        }
+        .nav-button {
+          flex-direction: column;
+          gap: 6px;
+          padding: 9px 2px;
+          font-size: 10px;
+          border-radius: 10px;
+        }
+        .nav-button[aria-current="page"] {
+          background: var(--primary);
+          color: var(--inverse);
+        }
+        .avatar {
+          grid-row: 1;
+          grid-column: 2;
+        }
+        .preview-main {
+          min-height: 350px;
+          padding: 24px;
+        }
+        .media-grid {
+          gap: 20px 14px;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .cover {
+          width: 100px;
+          height: 124px;
+        }
+        .cover-podcast {
+          width: 124px;
+          max-width: 100%;
+        }
+        .cover b {
+          font-size: 18px;
+        }
+        .media-card figcaption {
+          font-size: 11px;
+        }
+        .content-heading h2 {
+          font-size: 23px;
+        }
+        .content-heading > span {
+          font-size: 9px;
+        }
+        .content-heading {
+          margin-bottom: 20px;
+        }
+        .subnav {
+          gap: 18px;
+          font-size: 10px;
+        }
+        .review-layout {
+          gap: 18px;
+        }
+        .review-card {
+          padding: 18px;
+        }
+        .review-card .number {
+          font-size: 40px;
+        }
+        .word-row {
+          font-size: 11px;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .metrics {
+          gap: 10px;
+        }
+        .metric {
+          padding-left: 10px;
+        }
+        .metric strong {
+          font-size: 24px;
+        }
+        .metric span {
+          font-size: 9px;
+        }
+        .setting-row {
+          align-items: flex-start;
+          font-size: 12px;
+        }
+        .preview-footer {
+          padding: 12px 16px;
+        }
+        .preview-footer > span {
+          font-size: 9px;
+        }
+        .inspector {
+          gap: 16px;
+          padding-top: 24px;
+        }
+        .motion-title {
+          font-size: 16px;
+        }
+        .motion-description {
+          font-size: 11px;
+        }
+        .controls {
+          grid-column: 1 / -1;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          row-gap: 16px;
+        }
+        .design-notes {
+          gap: 18px;
+        }
+        .design-note {
+          display: block;
+        }
+        .note-index {
+          display: block;
+          padding: 0 0 7px;
+        }
+        .design-note h3,
+        .design-note p {
+          font-size: 10px;
+        }
+        .closing-note {
+          text-align: left;
+        }
+        .variant-grid {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        .variant-card {
+          padding: 12px 16px;
+          gap: 8px;
+        }
+        .variant-body {
+          gap: 12px;
+        }
+        .comparison-heading {
+          align-items: flex-start;
+          flex-wrap: wrap;
+        }
+        .comparison-actions {
+          justify-content: flex-start;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+      :root[data-reduced="true"] * {
+        transition: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sheet">
+      <header class="masthead">
+        <p class="wordmark">LumoraLingo <span>/ interaction study</span></p>
+        <div class="masthead-right">
+          <span class="draft-label">Iteration 09 · Seven Stats candidates</span>
+          <button
+            class="theme-button"
+            id="theme-toggle"
+            type="button"
+            aria-pressed="false"
+          >
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
+            </svg>
+            <span>Dark preview</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="intro" aria-labelledby="study-title">
+        <p class="eyebrow">Navigation in motion · Round 09</p>
+        <h1 id="study-title">Seven rhythms. Fixed bottoms.</h1>
+        <p>
+          Only the top endpoints move, with staggered left-to-right starts.
+          Compare the pace, easing, and settling—not different effects. Home and
+          Library stay unchanged.
+        </p>
+      </section>
+
+      <section class="motion-comparison" aria-labelledby="comparison-title">
+        <div
+          class="domain-switch"
+          id="icon-domains"
+          role="group"
+          aria-label="Choose an icon to compare"
+        >
+          <button type="button" data-domain="library" aria-pressed="false">
+            Library <span>7 options</span>
+          </button>
+          <button type="button" data-domain="home" aria-pressed="false">
+            Home <span>5 options</span>
+          </button>
+          <button type="button" data-domain="stats" aria-pressed="true">
+            Stats <span>7 candidates</span>
+          </button>
+        </div>
+        <div class="comparison-heading">
+          <div>
+            <h2 id="comparison-title">Stats: 7 animation options</h2>
+            <p>
+              A keeps the current version for reference. Click a candidate to
+              try it in the navigation, or play all seven.
+            </p>
+          </div>
+          <div class="comparison-actions">
+            <button
+              class="control-button primary"
+              id="compare-new"
+              type="button"
+            >
+              Play new 6
+            </button>
+            <button class="control-button" id="compare-all" type="button">
+              Play all 7
+            </button>
+          </div>
+        </div>
+        <div
+          class="variant-grid"
+          id="motion-variants"
+          role="group"
+          aria-label="Stats animation choices"
+        ></div>
+      </section>
+
+      <div class="preview-label">
+        <strong>09 &nbsp; The navigation, in context</strong>
+        <span>Each icon keeps its own selected option.</span>
+      </div>
+      <section
+        class="app-preview"
+        aria-label="Interactive navigation design preview"
+      >
+        <header class="app-header">
+          <button
+            class="brand-button"
+            id="brand-home"
+            type="button"
+            aria-label="Go to Home in the preview"
+          >
+            <svg
+              class="brand"
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 1024 1024"
+              aria-hidden="true"
+            >
+              <rect width="1024" height="1024" rx="228" fill="#f7f7f5" />
+              <g transform="translate(242 169) scale(4.7)" fill="#111318">
+                <path
+                  d="M0 0H52V67.7C52 79.9 47.2 90.8 38.2 99.2C31.8 105.1 23.9 112.2 12.2 123C4.7 113.1 0 100.7 0 87V0Z"
+                />
+                <path
+                  d="M20 127C26.7 117.1 34.6 107.5 44.7 99.4C51 94.3 58.5 91 66.8 91H115V146H57.5C43.5 146 30.2 140.2 20.4 131.1C18.5 129.3 18.5 128.6 20 127Z"
+                />
+              </g>
+            </svg>
+          </button>
+          <nav class="tabs" id="tabs" aria-label="Preview destinations"></nav>
+          <div class="avatar" aria-label="Sample user avatar" role="img">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="8" r="4" />
+              <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+            </svg>
+          </div>
+        </header>
+        <main
+          class="preview-main"
+          id="route-content"
+          aria-label="Sample destination content"
+        ></main>
+        <footer class="preview-footer">
+          <div class="route-indicator">
+            <span class="route-dot" aria-hidden="true"></span
+            ><span id="route-label">Stats</span
+            ><code id="route-path">/performance</code>
+          </div>
+          <span>Illustrative content · No live data</span>
+        </footer>
+      </section>
+
+      <section class="inspector" aria-labelledby="motion-title">
+        <div
+          class="inspector-glyph"
+          id="inspector-glyph"
+          aria-hidden="true"
+        ></div>
+        <div>
+          <p class="motion-kicker">
+            <span id="motion-route">Stats · A</span
+            ><span id="motion-duration">580 ms</span><span>2.5× detail</span>
+          </p>
+          <h2 class="motion-title" id="motion-title">A · Current reference.</h2>
+          <p class="motion-description" id="motion-description"></p>
+        </div>
+        <div class="controls">
+          <div class="button-row">
+            <button class="control-button" id="reset-home" type="button">
+              Back to Home
+            </button>
+            <button class="control-button primary" id="replay" type="button">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6" />
+              </svg>
+              Replay
+            </button>
+          </div>
+          <div class="check-row">
+            <label class="check-control"
+              ><input type="checkbox" id="slow-motion" /> 0.5× speed</label
+            >
+            <label
+              class="check-control"
+              title="Your system reduced-motion preference is also respected."
+              ><input type="checkbox" id="reduce-motion" /> Reduce motion</label
+            >
+          </div>
+        </div>
+      </section>
+
+      <section class="design-notes" aria-label="Motion design principles">
+        <div class="design-note">
+          <span class="note-index">01</span>
+          <div>
+            <h3>A gesture, not a performance</h3>
+            <p>
+              In the navigation, only the selected icon moves. No loops,
+              bouncing labels, or animated tab backgrounds.
+            </p>
+          </div>
+        </div>
+        <div class="design-note">
+          <span class="note-index">02</span>
+          <div>
+            <h3>Arrive without waiting</h3>
+            <p>
+              The destination changes immediately. Motion acknowledges the
+              choice; it never delays it.
+            </p>
+          </div>
+        </div>
+        <div class="design-note">
+          <span class="note-index">03</span>
+          <div>
+            <h3>Quiet when you need it</h3>
+            <p>
+              Reduced motion keeps the selected icon clear, without movement.
+            </p>
+          </div>
+        </div>
+      </section>
+      <p class="closing-note">
+        Choose an icon, then an option to try it at real size. Use the
+        comparison buttons to replay the new alternatives or every option. The
+        cards and enlarged detail are review tools, not changes to the app
+        layout.
+      </p>
+      <p class="sr-only" id="announcement" role="status" aria-live="polite"></p>
+      <noscript
+        ><p>
+          Please enable JavaScript to try the route selections and icon
+          animations in this offline prototype.
+        </p></noscript
+      >
+    </div>
+
+    <script>
+      const libraryVariants = {
+        A: {
+          name: "Page turns",
+          duration: 400,
+          summary: "Two separate turns. No overlapping pages.",
+          title: "A · Two clean page turns.",
+          description:
+            "Two quick right-to-left turns, strictly one at a time. The cover and spine stay still, without the overlapping page fan from the previous version.",
+        },
+        B: {
+          name: "Book opens",
+          duration: 360,
+          summary: "The pages open around a fixed spine.",
+          title: "B · Open the book.",
+          description:
+            "The two sides gently open once around a fixed spine. No page crosses through the middle, and nothing bounces back. The stroke stays even throughout.",
+        },
+        C: {
+          name: "Outline draws",
+          duration: 340,
+          summary: "Trace the book. No moving pages.",
+          title: "C · Draw the outline.",
+          description:
+            "The left and right page outlines draw in with a short stagger. The book never changes shape or position; this is the simplest, stroke-only direction.",
+        },
+        D: {
+          name: "Bookmark drops",
+          duration: 360,
+          isNew: true,
+          summary: "A little ribbon slips between the pages.",
+          title: "D · Save your place.",
+          description:
+            "A thin bookmark outline drops into the right page, pauses briefly, then disappears. The book itself stays completely still; there are no filled shapes.",
+        },
+        E: {
+          name: "Book settles",
+          duration: 280,
+          isNew: true,
+          summary: "A slight lean settles upright once.",
+          title: "E · Settle into a good book.",
+          description:
+            "The whole book eases from a five-degree lean back to its normal position. One quick, quiet movement with no page turning, scaling, or rebound.",
+        },
+        F: {
+          name: "Corner folds",
+          duration: 400,
+          isNew: true,
+          summary: "One page corner folds and releases.",
+          title: "F · A tiny dog-ear.",
+          description:
+            "Only the top-right corner of the page folds inward and unfolds again. A small outline crease follows the corner; the spine and left page stay still.",
+        },
+        G: {
+          name: "Reading marks",
+          duration: 576,
+          isNew: true,
+          summary: "Left, then right—with time to read.",
+          title: "G · A hint of a story.",
+          description:
+            "The left-page lines draw first, followed by the right about 69 ms later. Each pair stays fully visible for about 276 ms, then fades gently instead of blinking away.",
+        },
+      };
+      const homeVariants = {
+        A: {
+          name: "Outline draws",
+          duration: 320,
+          summary: "The existing roof-and-doorway reveal.",
+          title: "Drawn, not moved.",
+          description:
+            "The roof traces from left to right, followed by the doorway. The walls stay visible and still. No door swing, shape changes, gray fill, or bounce.",
+        },
+        B: {
+          name: "Gentle nod",
+          duration: 280,
+          isNew: true,
+          summary: "The house leans slightly, then settles.",
+          title: "B · A small nod home.",
+          description:
+            "The whole house eases upright from a five-degree lean, anchored near its base. No bouncing, scaling, door movement, or background fill.",
+        },
+        C: {
+          name: "Roof settles",
+          duration: 260,
+          isNew: true,
+          summary: "The roof lowers softly into place.",
+          title: "C · Everything in its place.",
+          description:
+            "Only the roof settles down a tiny distance onto the stationary walls. One smooth arrival, without overshoot or repeating motion.",
+        },
+        D: {
+          name: "Window hello",
+          duration: 380,
+          isNew: true,
+          summary: "A small round window draws in briefly.",
+          title: "D · A little hello from home.",
+          description:
+            "A small round window traces itself above the door, then fades. The house does not move, and the window stays an outline—never a gray patch or light flash.",
+        },
+        E: {
+          name: "Ink emphasis",
+          duration: 300,
+          isNew: true,
+          summary: "The outline gains a little weight.",
+          title: "E · A quiet emphasis.",
+          description:
+            "The house outline briefly becomes a touch stronger, then returns to its usual weight. No moving parts, resizing, added shapes, or fill—just a restrained selection cue.",
+        },
+      };
+      const statsBars = [
+        { part: "bar-one", x: 6, height: 6 },
+        { part: "bar-two", x: 12, height: 16 },
+        { part: "bar-three", x: 18, height: 10 },
+      ];
+      const statsEasing = {
+        smoothstep: (t) => t * t * (3 - 2 * t),
+        sine: (t) => (1 - Math.cos(Math.PI * t)) / 2,
+        quintic: (t) => t * t * t * (t * (6 * t - 15) + 10),
+      };
+      const statsVariants = {
+        A: {
+          name: "Current reference",
+          summary: "The current stagger, kept for comparison.",
+          title: "A · Current reference.",
+          description:
+            "The existing short-to-tall rise with a small settle. This is the baseline for comparing the other six candidates; the bottom endpoints stay fixed.",
+          motion: {
+            from: 0.48,
+            peak: 1.035,
+            riseMs: 302.4,
+            holdMs: 0,
+            settleMs: 117.6,
+            staggerMs: 80,
+            easing: "smoothstep",
+          },
+        },
+        B: {
+          name: "Soft wave",
+          isNew: true,
+          summary: "A slower, rounded wave across the bars.",
+          title: "B · Soft wave.",
+          description:
+            "A gentler start and a longer, rounded return. Each top follows a sine-eased rise and settle, with 120 ms between starts. More breathing room, without moving the bases.",
+          motion: {
+            from: 0.55,
+            peak: 1.08,
+            riseMs: 300,
+            holdMs: 0,
+            settleMs: 180,
+            staggerMs: 120,
+            easing: "sine",
+          },
+        },
+        C: {
+          name: "One at a time",
+          isNew: true,
+          summary: "Each bar finishes before the next starts.",
+          title: "C · Strictly one at a time.",
+          description:
+            "Left rises and settles, then middle, then right. No overlap at all: each bar gets its own 280 ms turn, so the sequence is especially clear.",
+          motion: {
+            from: 0.45,
+            peak: 1.08,
+            riseMs: 190,
+            holdMs: 0,
+            settleMs: 90,
+            staggerMs: 280,
+            easing: "smoothstep",
+          },
+        },
+        D: {
+          name: "Quick cascade",
+          isNew: true,
+          summary: "A brisk wave with closely spaced starts.",
+          title: "D · Quick cascade.",
+          description:
+            "A larger upward change with just 60 ms between starts. A smooth curve eases both velocity and acceleration at the ends, keeping the short motion from snapping at the peak.",
+          motion: {
+            from: 0.4,
+            peak: 1.06,
+            riseMs: 210,
+            holdMs: 0,
+            settleMs: 90,
+            staggerMs: 60,
+            easing: "quintic",
+          },
+        },
+        E: {
+          name: "Even rising pace",
+          isNew: true,
+          summary: "Taller bars get more time to rise.",
+          title: "E · Even rising pace.",
+          description:
+            "Travel time follows each bar's height, rather than forcing the tall middle bar to rush through a longer distance. Starts remain left to right, with the same rise-speed profile for each top.",
+          motion: {
+            from: 0.5,
+            peak: 1.08,
+            risePerUnit: 20,
+            holdMs: 0,
+            settleMs: 160,
+            staggerMs: 160,
+            easing: "sine",
+          },
+        },
+        F: {
+          name: "No initial dip",
+          isNew: true,
+          summary: "Start at normal height, rise, and return.",
+          title: "F · No initial dip.",
+          description:
+            "The bars never shorten when selected. Each top rises three units above its normal height and eases back, while the base stays pinned. This removes the initial shortened pose entirely.",
+          motion: {
+            from: 1,
+            lift: 3,
+            riseMs: 160,
+            holdMs: 0,
+            settleMs: 200,
+            staggerMs: 110,
+            easing: "quintic",
+          },
+        },
+        G: {
+          name: "Pause and settle",
+          isNew: true,
+          summary: "Rise, pause briefly, then ease down.",
+          title: "G · Pause and settle.",
+          description:
+            "Each top rises, holds its peak for 100 ms, then returns gently. The small pause separates the upward movement from the settling, instead of immediately reversing direction.",
+          motion: {
+            from: 0.5,
+            peak: 1.1,
+            riseMs: 260,
+            holdMs: 100,
+            settleMs: 180,
+            staggerMs: 100,
+            easing: "quintic",
+          },
+        },
+      };
+      // Derive the displayed duration from the same timing used by the motion.
+      for (const option of Object.values(statsVariants)) {
+        const motion = option.motion;
+        option.duration = Math.round(
+          Math.max(
+            ...statsBars.map((bar, index) => {
+              const riseMs = motion.risePerUnit
+                ? bar.height * motion.risePerUnit
+                : motion.riseMs;
+              return (
+                index * motion.staggerMs +
+                riseMs +
+                motion.holdMs +
+                motion.settleMs
+              );
+            }),
+          ),
+        );
+      }
+      const motionVariants = {
+        library: libraryVariants,
+        home: homeVariants,
+        stats: statsVariants,
+      };
+      const routes = {
+        home: { label: "Home", path: "/nav" },
+        library: { label: "Library", path: "/library" },
+        podcast: {
+          label: "Podcasts",
+          path: "/podcast",
+          duration: 520,
+          title: "One little signal.",
+          description:
+            "The center gives a small pulse, followed by the inner and outer radio waves. One broadcast, then stillness—not a loading indicator.",
+        },
+        review: {
+          label: "Review",
+          path: "/review",
+          duration: 440,
+          title: "A satisfying pair of checks.",
+          description:
+            "The two checkmarks draw in, one after the other, while the list stays still. Selection feedback, not a claim that a review is complete.",
+        },
+        stats: { label: "Stats", path: "/performance" },
+        settings: {
+          label: "Settings",
+          path: "/settings",
+          duration: 420,
+          title: "One click into place.",
+          description:
+            "A cleaner, balanced gear advances one tooth and stops. The motion goes forward only—no rewind, wobble, or full spin. Its center stays anchored.",
+        },
+      };
+
+      // Six identical teeth make a 60-degree advance the same resting silhouette.
+      // This lets the one-way gesture finish without a visible transform reset.
+      const gearOutline = Array.from({ length: 6 }, (_, tooth) =>
+        [
+          [-30, 7.1],
+          [-17, 7.1],
+          [-11, 9.5],
+          [11, 9.5],
+          [17, 7.1],
+          [30, 7.1],
+        ]
+          .map(([offset, radius]) => {
+            const angle = ((tooth * 60 + offset - 90) * Math.PI) / 180;
+            return `${(12 + Math.cos(angle) * radius).toFixed(3)} ${(12 + Math.sin(angle) * radius).toFixed(3)}`;
+          })
+          .join(" L "),
+      ).join(" L ");
+
+      // Lucide-style 24×24 strokes, split into just the parts that need to move.
+      const drawings = {
+        home: `<g data-part="home-body">
+          <path d="M21 10v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10" />
+          <path data-part="home-roof" pathLength="1" d="M3 10L12 3L21 10" />
+          <path data-part="home-door" pathLength="1" d="M9 21V13H15V21" />
+          <circle class="icon-detail" data-part="home-window" pathLength="1" cx="12" cy="9.5" r="1.35" />
+          </g>`,
+        library: `<g data-part="book-body">
+          <path data-part="book-left" pathLength="1" d="M12 7C9 4 6 4 2 4v15c4 0 7 0 10 3" />
+          <path data-part="book-right" pathLength="1" d="M12 7c3-3 6-3 10-3v15c-4 0-7 0-10 3" />
+          <path class="turning-page" data-part="turning-page" d="M12 7C15 4 18 4 22 4L22 19C18 19 15 19 12 22" />
+          <path d="M12 7v15" />
+          <path class="icon-detail" data-part="bookmark" stroke-width="1.4" d="M16.5 6V12L18 10.5L19.5 12V6" />
+          <path class="icon-detail" data-part="corner-crease" d="M22 4L22 4L22 4" />
+          <g stroke-width="1.4">
+            <path class="icon-detail" data-part="reading-marks-left" pathLength="1" d="M5 10h4M5 13h3" />
+            <path class="icon-detail" data-part="reading-marks-right" pathLength="1" d="M15 10h4M15 13h3" />
+          </g>
+          </g>`,
+        podcast: `<g data-part="signal-outer"><path d="M4.93 4.93a10 10 0 0 0 0 14.14M19.07 4.93a10 10 0 0 1 0 14.14" /></g>
+          <g data-part="signal-inner"><path d="M7.76 7.76a6 6 0 0 0 0 8.48M16.24 7.76a6 6 0 0 1 0 8.48" /></g>
+          <g data-part="signal-dot"><circle class="icon-wash" cx="12" cy="12" r="2" /><circle cx="12" cy="12" r="2" /></g>`,
+        review: `<path data-part="check-one" pathLength="1" d="m3 6 2 2 4-4" />
+          <path data-part="check-two" pathLength="1" d="m3 16 2 2 4-4" />
+          <path d="M13 6h8M13 16h8" />`,
+        stats: `<path class="bar" data-part="bar-one" d="M6 20v-6" />
+          <path class="bar" data-part="bar-two" d="M12 20V4" />
+          <path class="bar" data-part="bar-three" d="M18 20V10" />`,
+        settings: `<g data-part="gear"><path d="M ${gearOutline} Z" /></g>
+          <circle class="icon-wash" cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="3" />`,
+      };
+      const icon = (id) =>
+        `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${drawings[id]}</svg>`;
+      const wave = `<div class="wave-art" aria-hidden="true">${"<i></i>".repeat(9)}</div>`;
+      const book = (cover, title, caption, detail) =>
+        `<figure class="media-card"><div class="cover ${cover}" aria-hidden="true"><small>Lumora library</small><b>${title}</b><small>A reading collection</small></div><figcaption>${caption}</figcaption><p>${detail}</p></figure>`;
+      const podcast = (title, detail, style = "") =>
+        `<figure class="media-card"><div class="cover cover-podcast" style="${style}" aria-hidden="true"><small>Listen & discover</small><b>${title}</b>${wave}</div><figcaption>${title.replaceAll("<br>", " ")}</figcaption><p>${detail}</p></figure>`;
+      const heading = (title, detail) =>
+        `<div class="content-heading"><h2>${title}</h2><span>${detail}</span></div>`;
+      const screens = {
+        home: () => `${heading("Continue", "A little practice, every day.")}<div class="media-grid">
+          ${book("cover-river", "The quiet<br>hours", "The Quiet Hours", "Reading · Chapter 4")}
+          ${podcast("Small<br>Talk", "Listening · 12 min left")}
+          ${book("cover-field", "A field<br>of ideas", "A Field of Ideas", "Sentence Study · Chapter 2")}
+          ${book("cover-night", "After<br>the rain", "After the Rain", "Audiobook · Chapter 7")}
+        </div>`,
+        library:
+          () => `<h2 class="sr-only">Books</h2><div class="subnav" aria-label="Illustrative Library categories"><strong>Books</strong><span>Audiobooks</span><span>Comics</span></div><p class="quiet-copy library-summary">Your collection &nbsp; / &nbsp; 4 books</p><div class="media-grid">
+          ${book("cover-river", "The quiet<br>hours", "The Quiet Hours", "Chapter 4 of 12")}
+          ${book("cover-field", "A field<br>of ideas", "A Field of Ideas", "Chapter 2 of 9")}
+          ${book("cover-night", "After<br>the rain", "After the Rain", "Chapter 7 of 18")}
+          ${book("cover-river", "Ways of<br>seeing", "Ways of Seeing", "Ready to read")}
+        </div>`,
+        podcast:
+          () => `<h2 class="sr-only">Podcasts</h2><div class="subnav" aria-label="Illustrative Podcast subnavigation"><strong>Library</strong><span>Search</span><span>Downloads</span><span>Favorites</span><span>Playlists</span></div><p class="quiet-copy library-summary">Your subscriptions &nbsp; / &nbsp; 3 shows</p><div class="media-grid">
+          ${podcast("Small<br>Talk", "Everyday conversations")}
+          ${podcast("Open<br>World", "Stories from everywhere", "background:#dfe7dd;color:#334e42")}
+          ${podcast("The<br>Margin", "Ideas worth listening to", "background:#343f50;color:#f2e6ce")}
+        </div>`,
+        review: () =>
+          `${heading("Review", "A little recall goes a long way.")}<div class="review-layout"><div class="review-card"><div class="number">12</div><p>items ready for a little practice</p><span class="sample-label">Your daily queue</span></div><div class="word-list"><div class="word-row"><span>in the meantime</span><small>Phrase</small></div><div class="word-row"><span>thoughtful</span><small>Word</small></div><div class="word-row"><span>make the most of</span><small>Phrase</small></div></div></div>`,
+        stats: () =>
+          `${heading("Your learning, lately.", "This week")}<div class="metrics"><div class="metric"><span>Study time</span><strong>2h 24m</strong></div><div class="metric"><span>Active days</span><strong>5 / 7</strong></div><div class="metric"><span>Words reviewed</span><strong>84</strong></div></div><div class="chart" role="img" aria-label="Illustrative weekly study chart"><div style="--h:38%"></div><div style="--h:62%"></div><div style="--h:48%"></div><div style="--h:78%"></div><div style="--h:56%"></div><div style="--h:10%"></div><div style="--h:90%"></div></div><div class="chart-caption"><span>Monday</span><span>Sunday</span></div>`,
+        settings: () =>
+          `${heading("Settings", "Make yourself at home.")}<div class="settings-list"><div class="setting-row"><div>Appearance<p>A comfortable space for your daily practice.</p></div><span>System</span></div><div class="setting-row"><div>Interface language<p>The language used throughout the app.</p></div><span>English</span></div><div class="setting-row"><div>Learning preferences<p>Your pace, your routine.</p></div><span>Personalize</span></div><div class="setting-row"><div>Account<p>Your profile and connected services.</p></div><span>Learner</span></div></div>`,
+      };
+
+      const tabs = document.getElementById("tabs");
+      const content = document.getElementById("route-content");
+      const inspector = document.getElementById("inspector-glyph");
+      const slow = document.getElementById("slow-motion");
+      const reduce = document.getElementById("reduce-motion");
+      const replay = document.getElementById("replay");
+      const variantChoices = document.getElementById("motion-variants");
+      const domainChoices = document.getElementById("icon-domains");
+      const compareAll = document.getElementById("compare-all");
+      const compareNew = document.getElementById("compare-new");
+      const systemMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      );
+      const selectedVariants = { library: "A", home: "A", stats: "A" };
+      let comparisonRoute = "stats";
+      let selected = null;
+      let animations = [];
+
+      tabs.innerHTML = Object.entries(routes)
+        .map(
+          ([id, route]) =>
+            `<button class="nav-button" type="button" data-route="${id}">${icon(id)}<span>${route.label}</span></button>`,
+        )
+        .join("");
+      function renderVariantChoices() {
+        const variants = motionVariants[comparisonRoute];
+        const label = routes[comparisonRoute].label;
+        const activeKey = selectedVariants[comparisonRoute];
+        const count = Object.keys(variants).length;
+        const newCount = Object.values(variants).filter(
+          (variant) => variant.isNew,
+        ).length;
+        document.getElementById("comparison-title").textContent =
+          count === 1
+            ? `${label}: rise and return`
+            : `${label}: ${count} animation options`;
+        compareAll.textContent = `Play all ${count}`;
+        compareAll.hidden = count === 1;
+        compareNew.textContent = `Play new ${newCount}`;
+        compareNew.hidden = newCount === 0;
+        variantChoices.dataset.single = String(count === 1);
+        variantChoices.style.setProperty(
+          "--variant-columns",
+          String(Math.min(4, count)),
+        );
+        variantChoices.setAttribute("aria-label", `${label} animation choices`);
+        domainChoices.querySelectorAll("[data-domain]").forEach((button) => {
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.domain === comparisonRoute),
+          );
+        });
+        variantChoices.innerHTML = Object.entries(variants)
+          .map(
+            ([key, variant]) => `
+          <button class="variant-card" type="button" data-variant="${key}" aria-pressed="${key === activeKey}" aria-label="Preview ${label} option ${key}: ${variant.name}${variant.isNew ? ", new" : ""}">
+            <span class="variant-top"><span class="variant-letter">${count === 1 ? "CURRENT MOTION" : `OPTION ${key}`}${variant.isNew ? '<span class="variant-new">New</span>' : ""}</span><span class="variant-time">${variant.duration} ms</span></span>
+            <span class="variant-body"><span class="variant-glyph">${icon(comparisonRoute)}</span><span class="variant-copy"><strong>${variant.name}</strong><span class="variant-summary">${variant.summary}</span></span></span>
+            <span class="variant-action">${key === activeKey ? "Selected · Click to replay" : "Try in navigation →"}</span>
+          </button>
+        `,
+          )
+          .join("");
+      }
+      renderVariantChoices();
+
+      const prefersStill = () => systemMotion.matches || reduce.checked;
+      function stopMotion() {
+        animations.forEach((animation) => animation.cancel());
+        animations = [];
+      }
+      function updateMotionReadout() {
+        const still = prefersStill();
+        const speed = slow.checked ? 0.5 : 1;
+        const motion =
+          motionVariants[selected]?.[selectedVariants[selected]] ??
+          routes[selected];
+        document.documentElement.dataset.reduced = String(still);
+        replay.disabled = still;
+        compareAll.disabled = still;
+        compareNew.disabled = still;
+        replay.title = still
+          ? "Motion is disabled by your preference."
+          : "Replay the selected icon's animation";
+        const hasChoices =
+          Object.keys(motionVariants[selected] ?? {}).length > 1;
+        document.getElementById("motion-route").textContent = hasChoices
+          ? `${routes[selected].label} · ${selectedVariants[selected]}`
+          : routes[selected].label;
+        document.getElementById("motion-title").textContent = motion.title;
+        document.getElementById("motion-description").textContent =
+          motion.description;
+        document.getElementById("motion-duration").textContent = still
+          ? systemMotion.matches
+            ? "Motion off · system preference"
+            : "Motion off"
+          : `${motion.duration / speed} ms${slow.checked ? " · slowed" : ""}`;
+        variantChoices.querySelectorAll("[data-variant]").forEach((card) => {
+          card.querySelector(".variant-time").textContent = still
+            ? "Motion off"
+            : `${motionVariants[comparisonRoute][card.dataset.variant].duration / speed} ms`;
+        });
+      }
+
+      // Path-based variants move their geometry instead of scaling an SVG group,
+      // preserving an even stroke. A native animation supplies the clock so
+      // replay, speed, and cancellation share the existing controls.
+      function animateStrokePath(element, duration, draw, delay = 0) {
+        const restingPath = element.getAttribute("d");
+        const restingOpacity = element.style.opacity;
+        const clock = element.animate([{}, {}], { duration, delay });
+        clock.playbackRate = slow.checked ? 0.5 : 1;
+        let frameId = 0;
+        const restore = () => {
+          element.setAttribute("d", restingPath);
+          element.style.opacity = restingOpacity;
+        };
+        const paint = (progress) => {
+          const pose = draw(progress);
+          element.setAttribute("d", pose.d);
+          if (pose.opacity !== undefined)
+            element.style.opacity = String(pose.opacity);
+        };
+        const tick = () => {
+          const elapsed = Math.max(0, (clock.currentTime ?? 0) - delay);
+          const progress = Math.min(1, elapsed / duration);
+          if (progress >= 1) {
+            restore();
+            return;
+          }
+          paint(progress);
+          frameId = requestAnimationFrame(tick);
+        };
+        animations.push({
+          cancel() {
+            cancelAnimationFrame(frameId);
+            clock.cancel();
+            restore();
+          },
+          updatePlaybackRate(rate) {
+            clock.updatePlaybackRate(rate);
+          },
+        });
+        paint(0);
+        frameId = requestAnimationFrame(tick);
+      }
+
+      function animateIcon(svg, id, variant = selectedVariants[id]) {
+        const part = (name) => svg.querySelector(`[data-part="${name}"]`);
+        const move = (
+          element,
+          frames,
+          duration,
+          delay = 0,
+          easing = "cubic-bezier(.22, 1, .36, 1)",
+        ) => {
+          const animation = element.animate(frames, {
+            duration,
+            delay,
+            easing,
+            fill: "backwards",
+          });
+          animation.playbackRate = slow.checked ? 0.5 : 1;
+          animations.push(animation);
+        };
+        if (id === "home") {
+          if (variant === "A") {
+            // Preserve the existing roof-and-doorway reveal.
+            move(
+              part("home-roof"),
+              [
+                { strokeDasharray: "1", strokeDashoffset: "1", opacity: 0.4 },
+                { strokeDasharray: "1", strokeDashoffset: "0", opacity: 1 },
+              ],
+              240,
+              0,
+              "cubic-bezier(.3, 0, .2, 1)",
+            );
+            move(
+              part("home-door"),
+              [
+                { strokeDasharray: "1", strokeDashoffset: "1", opacity: 0.4 },
+                { strokeDasharray: "1", strokeDashoffset: "0", opacity: 1 },
+              ],
+              200,
+              120,
+              "cubic-bezier(.3, 0, .2, 1)",
+            );
+          } else if (variant === "B") {
+            move(
+              part("home-body"),
+              [{ transform: "rotate(-5deg)" }, { transform: "rotate(0deg)" }],
+              homeVariants.B.duration,
+            );
+          } else if (variant === "C") {
+            move(
+              part("home-roof"),
+              [
+                { transform: "translateY(-1.8px)", opacity: 0.65 },
+                { transform: "translateY(0)", opacity: 1 },
+              ],
+              homeVariants.C.duration,
+            );
+          } else if (variant === "D") {
+            move(
+              part("home-window"),
+              [
+                { strokeDasharray: "1", strokeDashoffset: "1", opacity: 0 },
+                {
+                  strokeDasharray: "1",
+                  strokeDashoffset: "0",
+                  opacity: 1,
+                  offset: 0.6,
+                },
+                { strokeDasharray: "1", strokeDashoffset: "0", opacity: 0 },
+              ],
+              homeVariants.D.duration,
+              0,
+              "cubic-bezier(.3, 0, .2, 1)",
+            );
+          } else if (variant === "E") {
+            move(
+              part("home-body"),
+              [
+                { strokeWidth: "1.8px" },
+                { strokeWidth: "2.25px", offset: 0.4 },
+                { strokeWidth: "1.8px" },
+              ],
+              homeVariants.E.duration,
+              0,
+              "ease-in-out",
+            );
+          }
+        } else if (id === "library") {
+          if (variant === "A") {
+            // Reuse a single outline for two sequential turns: no overlapping fan.
+            animateStrokePath(
+              part("turning-page"),
+              libraryVariants.A.duration,
+              (progress) => {
+                const turn = (progress * 2) % 1;
+                const spread = Math.cos(Math.PI * turn);
+                const curl = Math.sin(Math.PI * turn);
+                const x = (distance) => 12 + distance * spread;
+                return {
+                  d: `M12 7C${x(3)} ${4 - 0.4 * curl} ${x(6)} ${4 - 0.8 * curl} ${x(10)} ${4 - curl}L${x(10)} ${19 - 0.6 * curl}C${x(6)} ${19 - 0.4 * curl} ${x(3)} 19 12 22`,
+                  opacity: Math.min(1, turn / 0.15, (1 - turn) / 0.15),
+                };
+              },
+            );
+          } else if (variant === "B") {
+            // Open both leaves once; move their geometry, not their stroke widths.
+            [
+              ["book-left", -1],
+              ["book-right", 1],
+            ].forEach(([name, direction]) => {
+              animateStrokePath(
+                part(name),
+                libraryVariants.B.duration,
+                (progress) => {
+                  const openness = 0.3 + 0.7 * (1 - (1 - progress) ** 3);
+                  const x = (distance) => 12 + direction * distance * openness;
+                  const top = 7 - 3 * openness;
+                  const bottom = 22 - 3 * openness;
+                  return {
+                    d: `M12 7C${x(3)} ${top} ${x(6)} ${top} ${x(10)} ${top}L${x(10)} ${bottom}C${x(6)} ${bottom} ${x(3)} ${bottom} 12 22`,
+                  };
+                },
+              );
+            });
+          } else if (variant === "C") {
+            // A different visual language: reveal the outline without moving it.
+            ["book-left", "book-right"].forEach((name, index) => {
+              move(
+                part(name),
+                [
+                  {
+                    strokeDasharray: "1",
+                    strokeDashoffset: "1",
+                    opacity: 0.35,
+                  },
+                  { strokeDasharray: "1", strokeDashoffset: "0", opacity: 1 },
+                ],
+                260,
+                index * 80,
+                "cubic-bezier(.3, 0, .2, 1)",
+              );
+            });
+          } else if (variant === "D") {
+            move(
+              part("bookmark"),
+              [
+                { transform: "translateY(-2px)", opacity: 0 },
+                { transform: "translateY(0)", opacity: 1, offset: 0.4 },
+                { transform: "translateY(0)", opacity: 1, offset: 0.7 },
+                { transform: "translateY(0)", opacity: 0 },
+              ],
+              libraryVariants.D.duration,
+              0,
+              "ease-in-out",
+            );
+          } else if (variant === "E") {
+            move(
+              part("book-body"),
+              [{ transform: "rotate(-5deg)" }, { transform: "rotate(0deg)" }],
+              libraryVariants.E.duration,
+            );
+          } else if (variant === "F") {
+            animateStrokePath(
+              part("book-right"),
+              libraryVariants.F.duration,
+              (progress) => {
+                const fold = 2.8 * Math.sin(Math.PI * progress) ** 2;
+                return {
+                  d: `M12 7C15 4 18 4 ${22 - fold} 4L22 ${4 + fold}L22 19C18 19 15 19 12 22`,
+                };
+              },
+            );
+            animateStrokePath(
+              part("corner-crease"),
+              libraryVariants.F.duration,
+              (progress) => {
+                const fold = 2.8 * Math.sin(Math.PI * progress) ** 2;
+                return {
+                  d: `M${22 - fold} 4L${22 - fold} ${4 + fold}L22 ${4 + fold}`,
+                  opacity: Math.min(1, fold / 1.2),
+                };
+              },
+            );
+          } else if (variant === "G") {
+            const stagger = 69.12;
+            const pageDuration = libraryVariants.G.duration - stagger;
+            const drawDuration = 92.16;
+            const holdDuration = 276.48;
+            ["reading-marks-left", "reading-marks-right"].forEach(
+              (name, index) => {
+                move(
+                  part(name),
+                  [
+                    {
+                      strokeDasharray: "1",
+                      strokeDashoffset: "1",
+                      opacity: 0,
+                      offset: 0,
+                      easing: "ease-out",
+                    },
+                    {
+                      strokeDasharray: "1",
+                      strokeDashoffset: "0",
+                      opacity: 1,
+                      offset: drawDuration / pageDuration,
+                    },
+                    {
+                      strokeDasharray: "1",
+                      strokeDashoffset: "0",
+                      opacity: 1,
+                      offset: (drawDuration + holdDuration) / pageDuration,
+                      easing: "ease-in-out",
+                    },
+                    {
+                      strokeDasharray: "1",
+                      strokeDashoffset: "0",
+                      opacity: 0,
+                      offset: 1,
+                    },
+                  ],
+                  pageDuration,
+                  index * stagger,
+                  "linear",
+                );
+              },
+            );
+          }
+        } else if (id === "podcast") {
+          move(
+            part("signal-dot"),
+            [
+              { transform: "scale(.85)" },
+              { transform: "scale(1.16)", offset: 0.4 },
+              { transform: "scale(1)" },
+            ],
+            300,
+          );
+          move(
+            part("signal-inner"),
+            [
+              { opacity: 0.25, transform: "scale(.91)" },
+              { opacity: 1, transform: "scale(1.02)", offset: 0.6 },
+              { opacity: 1, transform: "scale(1)" },
+            ],
+            380,
+            40,
+          );
+          move(
+            part("signal-outer"),
+            [
+              { opacity: 0.2, transform: "scale(.9)" },
+              { opacity: 1, transform: "scale(1.015)", offset: 0.65 },
+              { opacity: 1, transform: "scale(1)" },
+            ],
+            400,
+            120,
+          );
+        } else if (id === "review") {
+          ["check-one", "check-two"].forEach((name, index) => {
+            move(
+              part(name),
+              [
+                { strokeDasharray: "1", strokeDashoffset: "1", opacity: 0.35 },
+                { strokeDasharray: "1", strokeDashoffset: "0", opacity: 1 },
+              ],
+              320,
+              index * 120,
+              "cubic-bezier(.3, 0, .2, 1)",
+            );
+          });
+        } else if (id === "stats") {
+          const motion = statsVariants[variant].motion;
+          const ease = statsEasing[motion.easing];
+          statsBars.forEach((bar, index) => {
+            const riseMs = motion.risePerUnit
+              ? bar.height * motion.risePerUnit
+              : motion.riseMs;
+            const settleStart = riseMs + motion.holdMs;
+            const barDuration = settleStart + motion.settleMs;
+            const startHeight = bar.height * motion.from;
+            const peakHeight =
+              motion.lift !== undefined
+                ? bar.height + motion.lift
+                : bar.height * motion.peak;
+            animateStrokePath(
+              part(bar.part),
+              barDuration,
+              (progress) => {
+                const elapsed = progress * barDuration;
+                let height;
+                if (elapsed < riseMs) {
+                  height =
+                    startHeight +
+                    (peakHeight - startHeight) * ease(elapsed / riseMs);
+                } else if (elapsed < settleStart) {
+                  height = peakHeight;
+                } else {
+                  const phase = Math.min(
+                    1,
+                    (elapsed - settleStart) / motion.settleMs,
+                  );
+                  height = peakHeight + (bar.height - peakHeight) * ease(phase);
+                }
+                // Every candidate shares this invariant: x and the bottom y=20
+                // never change. Only the top endpoint moves; no bar translation.
+                return { d: `M${bar.x} 20V${20 - height}` };
+              },
+              index * motion.staggerMs,
+            );
+          });
+        } else if (id === "settings") {
+          move(
+            part("gear"),
+            [{ transform: "rotate(0deg)" }, { transform: "rotate(60deg)" }],
+            420,
+            0,
+            "cubic-bezier(.25, .1, .25, 1)",
+          );
+        }
+      }
+
+      function playSelection() {
+        stopMotion();
+        updateMotionReadout();
+        if (prefersStill()) return;
+        // The navigation still animates only the destination. The matching
+        // comparison card and inspector are enlarged copies for design review.
+        const navIcon = tabs.querySelector(`[data-route="${selected}"] .glyph`);
+        animateIcon(navIcon, selected);
+        animateIcon(inspector.querySelector(".glyph"), selected);
+        if (motionVariants[selected] && selected === comparisonRoute) {
+          const key = selectedVariants[selected];
+          animateIcon(
+            variantChoices.querySelector(`[data-variant="${key}"] .glyph`),
+            selected,
+            key,
+          );
+        }
+      }
+
+      function chooseRoute(id, { play = true } = {}) {
+        if (id === selected) return;
+        stopMotion();
+        selected = id;
+        const route = routes[id];
+        if (motionVariants[id] && comparisonRoute !== id) {
+          comparisonRoute = id;
+          renderVariantChoices();
+        }
+        tabs.querySelectorAll("[data-route]").forEach((button) => {
+          if (button.dataset.route === id)
+            button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
+        });
+        // Immediate, local-only destination change. No timed navigation or fetch.
+        content.innerHTML = screens[id]();
+        inspector.innerHTML = icon(id);
+        document.getElementById("route-label").textContent = route.label;
+        document.getElementById("route-path").textContent = route.path;
+        document.getElementById("announcement").textContent =
+          `${route.label} selected in the preview.`;
+        updateMotionReadout();
+        if (play) playSelection();
+      }
+
+      variantChoices.addEventListener("click", (event) => {
+        const card = event.target.closest("[data-variant]");
+        if (!card) return;
+        stopMotion();
+        const key = card.dataset.variant;
+        selectedVariants[comparisonRoute] = key;
+        variantChoices.querySelectorAll("[data-variant]").forEach((choice) => {
+          const active = choice.dataset.variant === key;
+          choice.setAttribute("aria-pressed", String(active));
+          choice.querySelector(".variant-action").textContent = active
+            ? "Selected · Click to replay"
+            : "Try in navigation →";
+        });
+        chooseRoute(comparisonRoute, { play: false });
+        playSelection();
+        document.getElementById("announcement").textContent =
+          `${routes[comparisonRoute].label} option ${key}: ${motionVariants[comparisonRoute][key].name}.`;
+      });
+      domainChoices.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-domain]");
+        if (!button) return;
+        chooseRoute(button.dataset.domain, { play: false });
+        playSelection();
+      });
+      function playComparison(onlyNew) {
+        chooseRoute(comparisonRoute, { play: false });
+        stopMotion();
+        updateMotionReadout();
+        if (prefersStill()) return;
+        const variants = motionVariants[comparisonRoute];
+        const key = selectedVariants[comparisonRoute];
+        variantChoices.querySelectorAll("[data-variant]").forEach((card) => {
+          if (!onlyNew || variants[card.dataset.variant].isNew) {
+            animateIcon(
+              card.querySelector(".glyph"),
+              comparisonRoute,
+              card.dataset.variant,
+            );
+          }
+        });
+        if (!onlyNew || variants[key].isNew) {
+          animateIcon(
+            tabs.querySelector(`[data-route="${comparisonRoute}"] .glyph`),
+            comparisonRoute,
+            key,
+          );
+          animateIcon(inspector.querySelector(".glyph"), comparisonRoute, key);
+        }
+        const playedCount = Object.values(variants).filter(
+          (variant) => !onlyNew || variant.isNew,
+        ).length;
+        document.getElementById("announcement").textContent =
+          `Playing ${playedCount} ${onlyNew ? "new " : ""}${routes[comparisonRoute].label} options for comparison.`;
+      }
+      compareAll.addEventListener("click", () => playComparison(false));
+      compareNew.addEventListener("click", () => playComparison(true));
+
+      tabs.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-route]");
+        if (button) chooseRoute(button.dataset.route);
+      });
+      document
+        .getElementById("brand-home")
+        .addEventListener("click", () => chooseRoute("home"));
+      document
+        .getElementById("reset-home")
+        .addEventListener("click", () => chooseRoute("home"));
+      replay.addEventListener("click", playSelection);
+      slow.addEventListener("change", () => {
+        animations.forEach((animation) =>
+          animation.updatePlaybackRate(slow.checked ? 0.5 : 1),
+        );
+        updateMotionReadout();
+      });
+      const applyMotionPreference = () => {
+        stopMotion();
+        updateMotionReadout();
+      };
+      reduce.addEventListener("change", applyMotionPreference);
+      systemMotion.addEventListener("change", applyMotionPreference);
+      document
+        .getElementById("theme-toggle")
+        .addEventListener("click", (event) => {
+          const dark = document.documentElement.dataset.theme !== "dark";
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+          event.currentTarget.setAttribute("aria-pressed", String(dark));
+          event.currentTarget.querySelector("span").textContent = dark
+            ? "Light preview"
+            : "Dark preview";
+        });
+      // Start on Stats for this comparison, but do not auto-play any motion.
+      chooseRoute("stats", { play: false });
+    </script>
+  </body>
+</html>

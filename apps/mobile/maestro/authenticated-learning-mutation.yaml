@@ -1,0 +1,41 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
+
+- openLink: "lumoralingo://sentence-study"
+- extendedWaitUntil:
+    visible: "Sentence Study"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      text: "Mobile E2E Reading Fixture"
+    timeout: 30000
+- tapOn:
+    text: "Mobile E2E Reading Fixture"
+
+- extendedWaitUntil:
+    visible:
+      id: "sentence-study-screen"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "sentence-study-clear"
+    timeout: 60000
+- assertVisible:
+    id: "sentence-study-position"
+- assertVisible:
+    text: "Sentence 1 / [0-9]+"
+- tapOn:
+    id: "sentence-study-clear"
+
+- extendedWaitUntil:
+    visible:
+      text: "Sentence 2 / [0-9]+"
+    timeout: 30000
+- assertVisible:
+    id: "sentence-study-position"
+- assertVisible:
+    id: "sentence-study-clear"

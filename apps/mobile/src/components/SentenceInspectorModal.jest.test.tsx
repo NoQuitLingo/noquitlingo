@@ -81,6 +81,34 @@ describe("SentenceInspectorModalContent", () => {
     expect(view.getByText("已到最深入讲解阶段")).toBeTruthy();
   });
 
+  it("keeps partial explanation with separate quota feedback and retries the same stage", () => {
+    const onRetry = jest.fn(),
+      onSelectStage = jest.fn();
+    const view = render(
+      <SentenceInspectorModalContent
+        visible
+        onClose={jest.fn()}
+        sentence="A sentence."
+        currentStage={3}
+        onSelectStage={onSelectStage}
+        explanations={{ 3: "Useful partial explanation" }}
+        isLoading={false}
+        error={null}
+        errorDescriptor={{ id: "errors:usage.quotaExhausted" }}
+        onRetry={onRetry}
+      />,
+    );
+    expect(view.getByText("Useful partial explanation")).toBeTruthy();
+    expect(
+      view.getByText(
+        "There isn\u0027t enough allowance to complete this action.",
+      ),
+    ).toBeTruthy();
+    fireEvent.press(view.getByText("Try again"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onSelectStage).not.toHaveBeenCalled();
+  });
+
   it("reports semantic stage selection and go-deeper transitions", () => {
     const onSelectStage = jest.fn();
     const view = render(

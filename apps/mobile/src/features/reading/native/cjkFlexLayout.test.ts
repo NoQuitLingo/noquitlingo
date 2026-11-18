@@ -8,6 +8,23 @@ const unitText = (
 ) => unit.spans.map((span) => span.text).join("");
 
 describe("buildNativeCjkFlexLayoutUnits", () => {
+  it("keeps Latin quotation punctuation attached without changing lexical spans", () => {
+    const text =
+      "he said, “Well, John, are you satisfied with being a farmer?”";
+    const spans = buildNativeSentenceTokenSpans({
+      text,
+      preserveWordBoundaries: true,
+    });
+    const units = buildNativeCjkFlexLayoutUnits(spans);
+    const renderedUnits = units.map(unitText);
+
+    expect(renderedUnits.join("")).toBe(text);
+    expect(renderedUnits).toEqual(
+      expect.arrayContaining(["said,", "“Well,", "John,", "farmer?”"]),
+    );
+    expect(units.flatMap((unit) => unit.spans)).toEqual(spans);
+  });
+
   it("adds bounded CJK wrap opportunities without orphaning closing punctuation", () => {
     const text =
       "这也是全世界国际企业欲进军亚洲时，选择在新加坡成立第一家海外公司的关键因素；拜此之赐，也顺便化解了当地的失业浪潮。";

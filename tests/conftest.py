@@ -6,7 +6,6 @@ from typing import AsyncGenerator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # FORCE an isolated test database before app imports. A process-specific file keeps
@@ -15,6 +14,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+# Signup tests explicitly opt into mocked Turnstile; never inherit live credentials.
+os.environ["AUTH_TURNSTILE_REQUIRED"] = "false"
+os.environ["TURNSTILE_SECRET_KEY"] = ""
+# No ordinary fixture registration may send real mail or inherit hosted gates.
+# Email-specific tests opt in with an explicitly controlled sender.
+os.environ["AUTH_EMAIL_VERIFICATION_ENABLED"] = "false"
+os.environ["RESEND_API_KEY"] = ""
+# Ordinary tests must not inherit real error-reporting credentials from .env.
+# Sentry tests use an in-memory SDK transport and explicit synthetic settings.
+os.environ["SENTRY_ENABLED"] = "false"
+os.environ["SENTRY_DSN"] = ""
+os.environ["SENTRY_PSEUDONYM_KEY"] = ""
+# Fleet-health tests supply their own isolated database/configuration.
+os.environ["OPERATIONS_READ_KEY"] = ""
+os.environ["OPERATIONS_EXPECTED_PRODUCERS"] = "0"
 
 _PROVIDER_CREDENTIAL_ENV_NAMES = (
     "DEEPSEEK_API_KEY",
@@ -45,6 +59,13 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     for name in _PROVIDER_CREDENTIAL_ENV_NAMES:
         os.environ[name] = ""
+    # Clear complete endpoint groups: clearing only keys would leave partial
+    # settings when the developer's .env configures generic upstreams.
+    for role in ("PRIMARY", "FALLBACK"):
+        for field in ("API_KEY", "BASE_URL", "MODEL"):
+            os.environ[f"LLM_{role}_{field}"] = ""
+        os.environ[f"LLM_{role}_EXTRA_BODY"] = "{}"
+        os.environ[f"LLM_{role}_PROVIDER"] = "openai"
 
 
 @pytest.fixture
@@ -64,20 +85,22 @@ async def db_engine():
     """Create async engine and tables once per session."""
     from app.core import db as app_db
     import app.models.orm  # noqa: F401
+    from app.db.pragmas import build_engine_connect_args, install_sqlite_pragmas
 
     Base = app_db.Base
 
-    # SQLite-specific args
-    connect_args = {"check_same_thread": False} if "sqlite" in TEST_DATABASE_URL else {}
-
     engine = create_async_engine(
-        TEST_DATABASE_URL, echo=False, connect_args=connect_args
+        TEST_DATABASE_URL,
+        echo=False,
+        connect_args=build_engine_connect_args(TEST_DATABASE_URL),
+        # The externally owned rollback transaction must not reserve the writer
+        # before an independently owned API session runs. Production IMMEDIATE
+        # and pool-size-one behavior has separate real concurrency coverage.
+        execution_options={"lumora_sqlite_begin_mode": "DEFERRED"},
     )
+    install_sqlite_pragmas(engine, database_url=TEST_DATABASE_URL)
 
     async with engine.begin() as conn:
-        # Enable WAL mode for SQLite (allows concurrent access)
-        if "sqlite" in TEST_DATABASE_URL:
-            await conn.execute(text("PRAGMA journal_mode=WAL"))
         # Reset DB state: Drop all and Create all
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
@@ -97,16 +120,8 @@ async def db_session(db_engine) -> AsyncGenerator[AsyncSession, None]:
     Rolls back the transaction at the end to ensure isolation.
     """
     connection = await db_engine.connect()
-    if db_engine.url.get_backend_name() == "sqlite":
-        # SQLite defers BEGIN until the first write. A nested SAVEPOINT can
-        # otherwise become the outer transaction and commit test data when it
-        # is released. Start the transaction explicitly so fixture rollback
-        # remains authoritative for services that use begin_nested().
-        await connection.exec_driver_sql("BEGIN")
-        transaction = connection.get_transaction()
-        assert transaction is not None
-    else:
-        transaction = await connection.begin()
+    # The shared begin hook makes SELECT/DDL/SAVEPOINT part of this transaction.
+    transaction = await connection.begin()
 
     session_factory = async_sessionmaker(
         bind=connection, class_=AsyncSession, expire_on_commit=False, autoflush=False
@@ -152,3 +167,38 @@ async def client(db_session) -> AsyncGenerator[AsyncClient, None]:
         yield ac
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def audiobook_transcription_service(tmp_path):
+    """Independent short sessions, including commits and competing job workers."""
+    from app.db.pragmas import install_sqlite_pragmas
+    from app.models.content.audiobook_orm import AudiobookTranscriptionJob
+    from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
+    from app.models.content.library_entry_orm import LibraryEntry
+    from app.models.content.content_upload_orm import ContentUploadAsset
+    from app.services.content.audiobook.audiobook_transcription_service import (
+        AudiobookTranscriptionService,
+    )
+    from app.services.transcription.job_limiter import BoundedJobLimiter
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'audiobook-jobs.db').as_posix()}"
+    engine = create_async_engine(url)
+    install_sqlite_pragmas(engine, database_url=url)
+    async with engine.begin() as conn:
+        for model in (
+            ContentSource,
+            SourceItem,
+            SourceItemUnit,
+            LibraryEntry,
+            ContentUploadAsset,
+            AudiobookTranscriptionJob,
+        ):
+            await conn.run_sync(model.__table__.create)
+    try:
+        yield AudiobookTranscriptionService(
+            async_sessionmaker(engine, expire_on_commit=False),
+            BoundedJobLimiter(max_concurrent=1, max_queued=1),
+        )
+    finally:
+        await engine.dispose()

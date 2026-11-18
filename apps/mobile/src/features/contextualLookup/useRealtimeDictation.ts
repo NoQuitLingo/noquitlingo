@@ -1,3 +1,4 @@
+import { suppressMobileHaptics } from "../../lib/mobileHaptics";
 import {
   useRealtimeDictationViewModel,
   type RealtimeCaptionClientCallbacks,
@@ -75,6 +76,7 @@ const waitForAppActive = () => {
   });
 };
 
+/** Backend lookup adapter for Android/Web; iOS explicitly uses Apple recognition. */
 export function useRealtimeDictation({
   disabled = false,
   maxChars,
@@ -154,6 +156,7 @@ export function useRealtimeDictation({
     onBuffer: handleAudioBuffer,
     sampleRate: 16_000,
   });
+  const captureHapticsRef = useRef<(() => void) | null>(null);
   const audioStreamRef = useRef(audioStream);
   audioStreamRef.current = audioStream;
 
@@ -163,12 +166,17 @@ export function useRealtimeDictation({
       recordDiagnostic("capture.start", {
         dimensions: { capture_state: "starting" },
       });
+      const releaseHaptics = suppressMobileHaptics();
+      captureHapticsRef.current = releaseHaptics;
       try {
         await audioStreamRef.current.start();
         recordDiagnostic("capture.started", {
           dimensions: { capture_state: "started" },
         });
       } catch (error) {
+        releaseHaptics();
+        if (captureHapticsRef.current === releaseHaptics)
+          captureHapticsRef.current = null;
         audioSinkRef.current = null;
         recordDiagnostic("capture.error", {
           dimensions: {
@@ -183,6 +191,8 @@ export function useRealtimeDictation({
   );
   const stopCapture = useCallback(
     async ({ flush }: { flush: boolean }) => {
+      const releaseHaptics = captureHapticsRef.current;
+      captureHapticsRef.current = null;
       try {
         await audioStreamRef.current.stop();
       } catch (error) {
@@ -190,6 +200,7 @@ export function useRealtimeDictation({
           dimensions: { error_kind: errorKind(error) },
         });
       } finally {
+        releaseHaptics?.();
         audioSinkRef.current = null;
         recordDiagnostic("capture.stopped", {
           dimensions: { capture_state: "stopped" },
@@ -206,7 +217,10 @@ export function useRealtimeDictation({
   const capture = useMemo<RealtimeDictationCaptureAdapter>(
     () => ({
       available: Platform.OS !== "web",
-      prepare: () => permissionGate.prepare(),
+      prepare: async () => {
+        await permissionGate.prepare();
+        await waitForAppActive();
+      },
       start: startCapture,
       stop: stopCapture,
     }),
@@ -295,7 +309,10 @@ export function useRealtimeDictation({
     const subscription = AppState.addEventListener(
       "change",
       (state: AppStateStatus) => {
-        const shouldCancel = permissionGate.shouldCancelForAppState(state);
+        // Permission/system UI may briefly make iOS inactive without backgrounding it.
+        const shouldCancel =
+          state === "background" &&
+          permissionGate.shouldCancelForAppState(state);
         recordDiagnostic("dictation.app_state", {
           dimensions: { app_state: state },
           measurements: { cancellation_required: shouldCancel },

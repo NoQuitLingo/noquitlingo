@@ -5,7 +5,7 @@ import {
   type ActionFailureDiagnostics,
   type ActionFailureFallback,
   type ActionFailureFeedback,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/feedback";
 
 import { getWebI18nRuntime } from "../i18n/webI18n";
 

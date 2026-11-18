@@ -1,20 +1,16 @@
 import { View } from "react-native";
-import type {
-  LocalSourceLibrarySource,
-  SourceShelfItem,
-} from "@lumoralingo/api";
+import type { SourceShelfItem } from "@lumoralingo/api";
 
-import { SourceSelectorCard } from "../../features/sources/screens/SourceSelectorCard";
+import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { SourceShelfGrid } from "../../features/sources/screens/SourceShelfGrid";
 import {
   EmptySourcesPrompt,
   LoadingSourcesCard,
   SourcesMessageBanner,
-  SourcesPageTitle,
 } from "../../features/sources/screens/SourcesScreenParts";
 
 const meta = {
-  title: "Patterns/Mobile/Local Library Sources",
+  title: "Patterns/Mobile/Books Library",
 };
 
 export default meta;
@@ -56,7 +52,10 @@ const shelfItems = [
     source_format: "epub",
     index_status: "failed",
     index_error: "DRM protected content cannot be indexed",
-    mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+    mode_capabilities: {
+      reading: "unsupported",
+      sentence_study: "unsupported",
+    },
     updated_at: "2026-06-13T18:00:00Z",
   },
   {
@@ -72,75 +71,53 @@ const shelfItems = [
   },
 ] as unknown as SourceShelfItem[];
 
-const sources = [
-  {
-    source_id: "builtin:reading:local",
-    source_type: "reading",
-    title: "Local Books",
-    item_count: 1280,
-    items: shelfItems,
-  },
-  {
-    source_id: "builtin:visual-reading:local",
-    source_type: "visual-reading",
-    title: "Comics",
-    item_count: 42,
-    items: [
-      {
-        item_db_id: 201,
-        source_type: "visual-reading",
-        title: "Quiet City Frames",
-        mode_capabilities: { visual_reading: "native" },
-      },
-    ],
-  },
-  {
-    source_id: "builtin:audiobook:local",
-    source_type: "audiobook",
-    title: "Audiobooks",
-    item_count: 7,
-    items: [
-      {
-        item_db_id: 301,
-        source_type: "audiobook",
-        title: "Slow Conversations",
-        mode_capabilities: { audiobook_casual: "native", audiobook_timeline: "native" },
-      },
-    ],
-  },
-] as unknown as LocalSourceLibrarySource[];
-
-export const SourceSelectorStates = {
-  render: () => (
-    <View className="gap-4">
-      <SourceSelectorCard
-        activeSource={sources[0]}
-        sources={sources}
-        onSelectSource={noop}
-      />
-      <SourceSelectorCard activeSource={null} sources={sources} onSelectSource={noop} />
-    </View>
-  ),
-};
-
-export const ShelfGridStates = {
-  render: () => (
+function BooksShelf({
+  isLoading = false,
+  message,
+}: {
+  isLoading?: boolean;
+  message?: string;
+}) {
+  return (
     <View className="h-[720px]">
       <SourceShelfGrid
         activeSourceType="reading"
         imageAuthToken={null}
-        isLoading={false}
-        items={shelfItems}
+        isLoading={isLoading}
+        items={isLoading ? [] : shelfItems}
+        shelfIdentity="builtin:reading:local"
         ListHeaderComponent={
           <View className="px-4 pt-4">
-            <SourcesPageTitle isRefreshPending={false} onRefresh={noop} />
-            <SourcesMessageBanner message="Indexing is running in the background for one local book." />
+            <MobileLibraryToolbar
+              addAction={{ accessibilityLabel: "Add files", onPress: noop }}
+              search={{ noun: "books", onChange: noop, query: "" }}
+              onRefresh={noop}
+            />
+            {message ? <SourcesMessageBanner message={message} /> : null}
           </View>
         }
         onSelectItem={noop}
       />
     </View>
-  ),
+  );
+}
+
+export const BooksShelfGrid = {
+  render: () => <BooksShelf />,
+};
+
+export const BooksShelfGridDark = {
+  ...BooksShelfGrid,
+  parameters: { theme: "dark" },
+};
+
+export const ColdStartNavigation = {
+  render: () => <BooksShelf isLoading />,
+};
+
+export const ColdStartNavigationDark = {
+  ...ColdStartNavigation,
+  parameters: { theme: "dark" },
 };
 
 export const LoadingAndEmptyStates = {
@@ -156,9 +133,51 @@ export const LoadingAndEmptyStates = {
           imageAuthToken={null}
           isLoading
           items={[]}
+          shelfIdentity="storybook:loading"
           onSelectItem={noop}
         />
       </View>
     </View>
   ),
+};
+
+export const RetainedShelfRefreshing = {
+  render: () => (
+    <View className="h-[720px]">
+      <SourceShelfGrid
+        activeSourceType="reading"
+        imageAuthToken={null}
+        isLoading={false}
+        items={shelfItems}
+        shelfIdentity="storybook:refreshing"
+        ListHeaderComponent={
+          <View className="px-4 pt-4">
+            <MobileLibraryToolbar
+              addAction={{ accessibilityLabel: "Add files", onPress: noop }}
+              search={{ noun: "books", onChange: noop, query: "" }}
+              isRefreshPending
+              onRefresh={noop}
+            />
+          </View>
+        }
+        onSelectItem={noop}
+      />
+    </View>
+  ),
+};
+
+export const RetainedShelfRefreshFailed = {
+  render: () => (
+    <BooksShelf message="The latest library update could not be loaded. Previously saved books are still shown." />
+  ),
+};
+
+export const RetainedShelfRefreshingDark = {
+  ...RetainedShelfRefreshing,
+  parameters: { theme: "dark" },
+};
+
+export const RetainedShelfRefreshFailedDark = {
+  ...RetainedShelfRefreshFailed,
+  parameters: { theme: "dark" },
 };

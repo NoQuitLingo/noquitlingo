@@ -192,6 +192,8 @@
       "itemOpenedWithTitle": "« {{title}} » ouvert"
     },
     "media": {
+      "subtitleRevealed": "Un sous-titre a été révélé",
+      "subtitleRevealedNumbered": "Le sous-titre {{segment}} a été révélé",
       "segmentReplayed": "Segment relu",
       "segmentReplayedNumbered": "Segment {{segment}} relu",
       "segmentRepeated": "Même segment relu {{count}} fois en {{window}} secondes",

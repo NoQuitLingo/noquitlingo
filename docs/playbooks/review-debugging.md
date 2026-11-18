@@ -62,6 +62,24 @@ For a production migration, follow `docs/playbooks/database-management.md`:
 rehearse every revision on the latest production backup, record before/after
 invariants, test downgrade, re-upgrade, and the real review workflow.
 
+## Context And Mobile Presentation
+
+- Sentence context resolves the exact active EPUB unit to its indexed filename and
+  active artifact key. Never send a bare book ID directly to the provider: a cold
+  identity lookup can scan the library, and omitting the active key bypasses
+  indexed artifact reads. Missing/inactive units must not fall back to a different
+  parser generation or chapter by ordinal.
+- `review_context_service.py` owns the short database snapshot and closes it before
+  loading chapter content. Context extraction verifies sentence identity before
+  selecting neighbors; provider failures remain retryable rather than cached as
+  empty success.
+- Shared review context reads have a deadline, cancel on card/session change or
+  unmount, and ignore obsolete results. The mobile card offers direct retry and
+  keeps source labels without fetching decorative cover artwork.
+- Mobile review word/phrase decorations reuse the native Reading token styles.
+  Keep tokens as standalone text hosts with word boundaries so native borders
+  render and long highlighted phrases can wrap; only highlights open lookup.
+
 ## Removed Interfaces
 
 The SM-2 debug/memory-curve routes and persistent `/undo` endpoint no longer

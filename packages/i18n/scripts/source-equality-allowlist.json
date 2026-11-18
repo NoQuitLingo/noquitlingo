@@ -1,5 +1,6 @@
 {
   "ar-SA": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -11,6 +12,7 @@
     "auth:login.options.serverPlaceholder": "https://your-domain.com",
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -87,6 +89,8 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "de-DE": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -108,6 +112,7 @@
     "common:appName": "LumoraLingo",
     "content:comic.defaultFormat": "Comic",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:comic.title": "Comics",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
@@ -140,7 +145,7 @@
     "navigation:dashboard.continue.badges.playlist": "PLAYLIST",
     "navigation:dashboard.continue.types.pdf": "PDF",
     "navigation:dashboard.continue.types.podcast": "Podcast",
-    "navigation:tabs.podcast": "Podcast",
+    "navigation:tabs.podcast": "Podcasts",
     "player:actions.clip": "Clip",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.escape": "Escape",
@@ -238,6 +243,8 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "es-419": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -263,6 +270,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -298,7 +306,6 @@
     "navigation:dashboard.continue.types.pdf": "PDF",
     "navigation:dashboard.continue.types.podcast": "Podcast",
     "navigation:dashboard.visualReading.ocrProgress": "OCR {{percent}}%",
-    "navigation:tabs.podcast": "Podcast",
     "player:actions.clip": "Clip",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.escape": "Escape",
@@ -380,6 +387,8 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "fr-FR": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
+    "learning:reviewWorkspace.compact": "Compact",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -404,6 +413,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:comic.pageCount_many": "{{formattedCount}} pages",
     "content:comic.pageCount_one": "{{formattedCount}} page",
@@ -477,11 +487,7 @@
     "navigation:dashboard.source.pageCount_many": "{{formattedCount}} pages",
     "navigation:dashboard.source.pageCount_one": "{{formattedCount}} page",
     "navigation:dashboard.source.pageCount_other": "{{formattedCount}} pages",
-    "navigation:dashboard.sourceCount_many": "{{formattedCount}} sources",
-    "navigation:dashboard.sourceCount_one": "{{formattedCount}} source",
-    "navigation:dashboard.sourceCount_other": "{{formattedCount}} sources",
-    "navigation:tabs.podcast": "Podcast",
-    "navigation:tabs.sources": "Sources",
+    "navigation:tabs.podcast": "Podcasts",
     "player:actions.focus": "Focus",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.standard": "Standard",
@@ -591,6 +597,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "hi-IN": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -610,6 +617,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -694,6 +702,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "id-ID": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -717,6 +726,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -749,7 +759,6 @@
     "navigation:dashboard.continue.types.pdf": "PDF",
     "navigation:dashboard.continue.types.podcast": "Podcast",
     "navigation:dashboard.visualReading.ocrProgress": "OCR {{percent}}%",
-    "navigation:tabs.podcast": "Podcast",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.enterShiftK": "Enter / Shift+K",
     "player:hotkeys.escape": "Escape",
@@ -856,6 +865,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -877,7 +887,6 @@
     "navigation:dashboard.continue.types.pdf": "PDF",
     "navigation:dashboard.continue.types.podcast": "Podcast",
     "navigation:dashboard.visualReading.ocrProgress": "OCR {{percent}}%",
-    "navigation:tabs.podcast": "Podcast",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.arrows": "ArrowLeft / ArrowRight",
     "player:hotkeys.enterShiftK": "Enter / Shift+K",
@@ -931,6 +940,7 @@
     "voice:legacyPractice.source.epub": "EPUB"
   },
   "ko-KR": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -945,6 +955,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -1030,6 +1041,10 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "pt-BR": {
+    "learning:reviewWorkspace.podcast": "Podcasts",
+    "learning:reviewWorkspace.entries_one": "{{count}} item",
+    "sources:organizer.counts.book_one": "{{formattedCount}} item",
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1056,6 +1071,7 @@
     "common:appName": "LumoraLingo",
     "content:comic.itemCount_one": "{{formattedCount}} item",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -1094,7 +1110,7 @@
     "navigation:dashboard.continue.types.pdf": "PDF",
     "navigation:dashboard.continue.types.podcast": "Podcast",
     "navigation:dashboard.visualReading.ocrProgress": "OCR {{percent}}%",
-    "navigation:tabs.podcast": "Podcast",
+    "navigation:tabs.podcast": "Podcasts",
     "player:actions.clip": "Clip",
     "player:basket.itemCount_one": "{{formattedCount}} item",
     "player:basket.rate": "{{rate}}×",
@@ -1186,6 +1202,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "ru-RU": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1200,6 +1217,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -1278,6 +1296,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "th-TH": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1297,6 +1316,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -1383,6 +1403,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "vi-VN": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1407,6 +1428,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -1431,7 +1453,6 @@
     "navigation:dashboard.continue.types.pdf": "PDF",
     "navigation:dashboard.continue.types.podcast": "Podcast",
     "navigation:dashboard.visualReading.ocrProgress": "OCR {{percent}}%",
-    "navigation:tabs.podcast": "Podcast",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.enterShiftK": "Enter / Shift+K",
     "player:hotkeys.escape": "Escape",
@@ -1518,6 +1539,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -1600,6 +1622,7 @@
     "common:appMetadata.title": "LumoraLingo",
     "common:appName": "LumoraLingo",
     "content:comic.ocrProgress": "OCR {{progress}}",
+    "content:audiobook.rss.urlPlaceholder": "https://example.com/audiobook.xml",
     "content:comic.ocrWorking": "OCR…",
     "content:pdf.pagePosition": "{{page}} / {{total}}",
     "content:pdf.title": "PDF",
@@ -1616,7 +1639,6 @@
     "navigation:dashboard.continue.types.pdf": "PDF",
     "navigation:dashboard.continue.types.podcast": "Podcast",
     "navigation:dashboard.visualReading.ocrProgress": "OCR {{percent}}%",
-    "navigation:tabs.podcast": "Podcast",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.arrows": "ArrowLeft / ArrowRight",
     "player:hotkeys.enterShiftK": "Enter / Shift+K",

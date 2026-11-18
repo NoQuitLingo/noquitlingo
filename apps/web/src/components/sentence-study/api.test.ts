@@ -9,7 +9,16 @@ const {
   desktopBridgeMock,
   dictionaryApiMock,
   readingAdapterMock,
+  readingApiMock,
+  sharedStudyMock,
 } = vi.hoisted(() => ({
+  readingApiMock: { getArticlesWithStatus: vi.fn() },
+  sharedStudyMock: {
+    recordLearning: vi.fn(),
+    recordReviewEvidence: vi.fn(),
+    getProgress: vi.fn(),
+    getStudyHighlights: vi.fn(),
+  },
   apiGetMock: vi.fn(),
   apiPostMock: vi.fn(),
   apiPutMock: vi.fn(),
@@ -42,6 +51,12 @@ vi.mock("../../api/auth", () => ({
   apiGet: apiGetMock,
   apiPost: apiPostMock,
   apiPut: apiPutMock,
+}));
+
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  sentenceStudyApi: sharedStudyMock,
+  readingApi: readingApiMock,
 }));
 
 vi.mock("../../api/dictionary", () => ({
@@ -135,16 +150,16 @@ describe("sentenceStudyApi content progress", () => {
     );
   });
 
-  it("requests remote article units through a query item id", async () => {
-    apiGetMock.mockResolvedValue({ units: [] });
+  it("uses the retained unit owner without switching to lightweight Reading mode", async () => {
+    const units = { units: [{ source_id: "epub:book:2" }] };
+    readingApiMock.getArticlesWithStatus.mockResolvedValue(units);
 
-    await sentenceStudyApi.getArticles(
-      "01_economist/te_2026.02.28/TheEconomist.2026.02.28.epub",
-    );
+    await expect(sentenceStudyApi.getArticles("book")).resolves.toBe(units);
 
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/content/units/epub?item_id=01_economist%2Fte_2026.02.28%2FTheEconomist.2026.02.28.epub&include_status=true",
-    );
+    expect(readingApiMock.getArticlesWithStatus).toHaveBeenCalledWith("book", {
+      mode: "sentence_study",
+    });
+    expect(apiGetMock).not.toHaveBeenCalled();
   });
 
   it("uses desktop-local content and progress adapters in Local-Only mode", async () => {
@@ -228,56 +243,67 @@ describe("sentenceStudyApi content progress", () => {
     expect(apiGetMock).not.toHaveBeenCalled();
   });
 
-  it("records Local-Only sentence study learning and highlights through sidecar APIs", async () => {
+  it("delegates Local-Only learning and highlights to the shared scoped owner", async () => {
     const settings = { desktopRuntimeMode: "local-only" as const };
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
-    apiPostMock.mockResolvedValue({
+    sharedStudyMock.recordLearning.mockResolvedValue({
       status: "recorded",
       source_id: "plain_text:item-1:0",
       sentence_index: 0,
     });
-    apiGetMock
-      .mockResolvedValueOnce({
-        studied_count: 1,
-        clear_count: 0,
-        unclear_count: 1,
-        current_index: 1,
-      })
-      .mockResolvedValueOnce({
-        word_clicks: ["offline"],
-        phrase_clicks: ["works offline"],
-        unclear_sentences: [{ sentence_index: 0, unclear_choice: "meaning" }],
-        studied_count: 1,
-        clear_count: 0,
-        unclear_count: 1,
-        is_complete: true,
-      });
+    sharedStudyMock.getProgress.mockResolvedValueOnce({
+      studied_count: 1,
+      clear_count: 0,
+      unclear_count: 1,
+      current_index: 1,
+    });
+    sharedStudyMock.getStudyHighlights.mockResolvedValueOnce({
+      word_clicks: ["offline"],
+      phrase_clicks: ["works offline"],
+      unclear_sentences: [{ sentence_index: 0, unclear_choice: "meaning" }],
+      studied_count: 1,
+      clear_count: 0,
+      unclear_count: 1,
+      is_complete: true,
+    });
 
-    await sentenceStudyApi.recordLearning({
+    const record = {
       source_id: "plain_text:item-1:0",
-      sentence_index: "0",
+      source_type: "plain_text",
+      content_revision: "revision-1",
+      sentence_index: 0,
       sentence_text: "Works offline.",
       initial_response: "unclear",
-      word_clicks: [" offline ", 42],
+      word_clicks: ["offline"],
       phrase_clicks: ["works offline"],
-    });
+    };
+    await sentenceStudyApi.recordLearning(record);
     await sentenceStudyApi.getProgress("plain_text:item-1:0");
     await sentenceStudyApi.getStudyHighlights("plain_text:item-1:0", 1);
 
-    expect(apiPostMock).toHaveBeenCalledWith("/api/sentence-study/record", {
-      source_id: "plain_text:item-1:0",
-      sentence_index: "0",
-      sentence_text: "Works offline.",
-      initial_response: "unclear",
-      word_clicks: [" offline ", 42],
-      phrase_clicks: ["works offline"],
-    });
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/sentence-study/plain_text%3Aitem-1%3A0/progress",
+    expect(sharedStudyMock.recordLearning).toHaveBeenCalledWith(record);
+    expect(sharedStudyMock.getProgress).toHaveBeenCalledWith(
+      "plain_text:item-1:0",
     );
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/sentence-study/plain_text%3Aitem-1%3A0/study-highlights?total_sentences=1",
+    expect(sharedStudyMock.getStudyHighlights).toHaveBeenCalledWith(
+      "plain_text:item-1:0",
+      1,
+    );
+    expect(apiPostMock).not.toHaveBeenCalled();
+  });
+
+  it("does not turn a failed live summary into an empty result", async () => {
+    const signal = new AbortController().signal;
+    const failure = { status: 403 };
+    sharedStudyMock.getStudyHighlights.mockRejectedValueOnce(failure);
+    await expect(
+      sentenceStudyApi.getStudyHighlights("plain_text:item-1:0", 1, { signal }),
+    ).rejects.toBe(failure);
+    expect(sharedStudyMock.getStudyHighlights).toHaveBeenCalledWith(
+      "plain_text:item-1:0",
+      1,
+      { signal },
     );
   });
 
@@ -311,29 +337,34 @@ describe("sentenceStudyApi content progress", () => {
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
     authFetchMock.mockResolvedValue(
-      new Response("data: {\"type\":\"done\"}\n\n", {
+      new Response('data: {"type":"done"}\n\n', {
         status: 200,
         headers: { "Content-Type": "text/event-stream" },
       }),
     );
     apiPostMock.mockResolvedValueOnce({ simplified: "One clear sentence." });
-    apiPostMock.mockResolvedValueOnce({ collocations: [{ text: "one sentence" }] });
+    apiPostMock.mockResolvedValueOnce({
+      collocations: [{ text: "one sentence" }],
+    });
 
-    const simplified = await sentenceStudyApi.simplify({ sentence: "One sentence." });
+    const simplified = await sentenceStudyApi.simplify({
+      sentence: "One sentence.",
+    });
     const simplifyStream = await sentenceStudyApi.simplifyStreaming({
       sentence: "One sentence.",
       stage: 2,
     });
-    const collocations = await sentenceStudyApi.detectCollocations(
-      "One sentence.",
-    );
+    const collocations =
+      await sentenceStudyApi.detectCollocations("One sentence.");
     const explanation = await sentenceStudyApi.streamExplainWord({
       word: "one",
       sentence: "One sentence.",
     });
 
     expect(simplified).toEqual({ simplified: "One clear sentence." });
-    expect(simplifyStream.headers.get("content-type")).toContain("text/event-stream");
+    expect(simplifyStream.headers.get("content-type")).toContain(
+      "text/event-stream",
+    );
     expect(explanation.ok).toBe(true);
     expect(collocations).toEqual({ collocations: [{ text: "one sentence" }] });
     expect(apiPostMock).toHaveBeenCalledWith("/api/sentence-study/simplify", {

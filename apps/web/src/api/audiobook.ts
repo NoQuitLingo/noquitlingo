@@ -1,4 +1,12 @@
-import { apiGet, apiPost, apiPut } from "./auth";
+import type {
+  AudiobookBook,
+  AudiobookChapter,
+  AudiobookFeedPreview,
+  AudiobookMediaAccess,
+  AudiobookTrackMediaAccess,
+  AudiobookTrackTranscript,
+} from "@lumoralingo/api";
+import { apiDelete, apiGet, apiPost, apiPut } from "./auth";
 import {
   desktopLocalAudiobookSharesActiveBackend,
   tryGetDesktopLocalAudiobookBundle,
@@ -6,18 +14,28 @@ import {
 } from "./audiobookLocalContent";
 
 export type AudiobookAvailability = "local" | "remote";
+
+export type RssAudiobookChapter = AudiobookChapter;
+export type RssAudiobookFeedPreview = AudiobookFeedPreview;
+export type RssAudiobookBook = AudiobookBook;
 export type AudiobookContentOrigin = AudiobookAvailability | "auto";
 
 export interface AudiobookLibraryItem {
   id: string;
   title: string;
   author?: string;
+  narrator?: string;
   description?: string;
   has_subtitles?: boolean;
   track_count?: number;
   transcript_status?: string;
   track_statuses?: Record<number, string>;
   cover_image_url?: string | null;
+  publisher?: string;
+  subscribed?: boolean;
+  feed_id?: number;
+  source_kind?: "operator" | "managed" | "rss";
+  provenance_label?: string;
   /** Explicit cross-plane identity from metadata.json. */
   canonical_id?: string;
   /** Stable key for rendering entries whose book IDs collide across planes. */
@@ -77,15 +95,25 @@ function normalizeCatalog(
   });
 }
 
-function normalizeSharedActiveBackendCatalog(
+export function normalizeSharedActiveBackendCatalog(
   payload: unknown,
 ): AudiobookLibraryItem[] {
-  return normalizeCatalog(payload, "local").map((item) => ({
-    ...item,
-    // There is only one adapter in Local-Only mode. Retain the legacy progress
-    // identity while still presenting the media as device-local.
-    origin: "auto",
-  }));
+  return normalizeCatalog(payload, "local").map((item) => {
+    if (
+      item.managed !== true &&
+      item.source_kind !== "managed" &&
+      item.source_kind !== "rss"
+    )
+      return { ...item, origin: "auto" };
+    // Managed uploads and RSS subscriptions require authenticated chapter/media
+    // access even when the active backend is the local sidecar.
+    return {
+      ...item,
+      catalog_key: catalogKey("remote", item.id),
+      availability: ["remote"],
+      origin: "remote",
+    };
+  });
 }
 
 export interface DesktopLocalAudiobookCatalog {
@@ -93,9 +121,12 @@ export interface DesktopLocalAudiobookCatalog {
   sharesActiveBackend: boolean;
 }
 
-export async function listDesktopLocalAudiobooks(): Promise<DesktopLocalAudiobookCatalog | null> {
+export async function listDesktopLocalAudiobooks(
+  options?: RequestInit,
+): Promise<DesktopLocalAudiobookCatalog | null> {
   const snapshot = await tryGetDesktopLocalAudiobookCatalogSnapshot(
     "/api/content/audiobook/",
+    options,
   );
   if (!snapshot || !Array.isArray(snapshot.catalog)) {
     return null;
@@ -276,18 +307,26 @@ export const getAudiobook = async (
  * Either plane may fail without hiding a successful result from the other.
  */
 export const listAudiobooks = async (): Promise<AudiobookLibraryItem[]> => {
-  const path = "/api/content/audiobook/";
+  const path = "/api/content/audiobook/library?limit=200&offset=0";
 
   if (await desktopLocalAudiobookSharesActiveBackend()) {
-    const sharedCatalog = await listDesktopLocalAudiobooks();
-    if (sharedCatalog) {
-      return sharedCatalog.items;
+    try {
+      // Prefer the authenticated catalog: the unauthenticated loopback plane
+      // intentionally excludes user-managed uploads.
+      const payload = (await apiGet(path)) as { items?: unknown };
+      return normalizeSharedActiveBackendCatalog(payload?.items);
+    } catch (error) {
+      const sharedCatalog = await listDesktopLocalAudiobooks();
+      if (sharedCatalog) return sharedCatalog.items;
+      throw error;
     }
-    return normalizeSharedActiveBackendCatalog(await apiGet(path));
   }
 
   const remotePromise: Promise<RemoteCatalogResult> = apiGet(path).then(
-    (payload) => ({ ok: true, payload }),
+    (payload) => ({
+      ok: true,
+      payload: (payload as { items?: unknown } | null)?.items,
+    }),
     (error: unknown) => ({ ok: false, error }),
   );
 
@@ -297,7 +336,9 @@ export const listAudiobooks = async (): Promise<AudiobookLibraryItem[]> => {
   ]);
 
   if (localCatalog?.sharesActiveBackend) {
-    return localCatalog.items;
+    return remoteResult.ok
+      ? normalizeSharedActiveBackendCatalog(remoteResult.payload)
+      : localCatalog.items;
   }
 
   if (!remoteResult.ok) {
@@ -313,21 +354,154 @@ export const listAudiobooks = async (): Promise<AudiobookLibraryItem[]> => {
   );
 };
 
+export async function previewAudiobookFeed(feedUrl: string) {
+  return apiPost("/api/content/audiobook/feeds/preview", {
+    feed_url: feedUrl,
+  }) as Promise<RssAudiobookFeedPreview>;
+}
+
+export async function subscribeAudiobookFeed(
+  feedUrl: string,
+  preview: RssAudiobookFeedPreview,
+) {
+  return apiPost("/api/content/audiobook/subscriptions", {
+    feed_url: feedUrl,
+    preview_revision: preview.preview_revision,
+    preview_token: preview.preview_token,
+  }) as Promise<{
+    status: "subscribed" | "already_subscribed";
+    feed_id: number;
+    book: RssAudiobookBook;
+  }>;
+}
+
+export async function unsubscribeAudiobookFeed(feedId: number) {
+  return apiDelete(
+    `/api/content/audiobook/subscriptions/${Math.max(1, Math.trunc(feedId))}`,
+  );
+}
+
+export async function getAudiobookBookDetails(
+  bookId: string,
+  origin: AudiobookContentOrigin = "auto",
+  options?: RequestInit,
+): Promise<AudiobookBook> {
+  const path = `/api/content/audiobook/books/${encodeURIComponent(bookId)}`;
+  if (origin !== "remote" && !bookId.startsWith("rss-")) {
+    const local = await tryGetDesktopLocalAudiobookBundle<AudiobookBook>(
+      path,
+      options,
+    );
+    if (local) return local;
+    if (origin === "local") throw new Error("Local audiobook is unavailable");
+  }
+  if (origin === "local") throw new Error("Local audiobook is unavailable");
+  return apiGet(path, options) as Promise<AudiobookBook>;
+}
+
+export async function getAudiobookChapterMediaAccess(
+  book: AudiobookBook,
+  chapter: AudiobookChapter,
+  origin: AudiobookContentOrigin,
+  options?: RequestInit,
+): Promise<{
+  audio_url: string;
+  expires_in: number | null;
+  media_revision?: string | null;
+}> {
+  if (origin !== "remote" && book.source_kind !== "rss") {
+    const local = await tryGetDesktopLocalAudiobookBundle<{
+      audio_url?: string;
+    }>(
+      `/api/content/audiobook/${encodeURIComponent(book.id)}?track=${chapter.track_index}`,
+      options,
+    );
+    if (local?.audio_url)
+      return { audio_url: local.audio_url, expires_in: null };
+    if (origin === "local") throw new Error("Local audiobook is unavailable");
+  }
+  if (origin === "local") throw new Error("Local audiobook is unavailable");
+  if (book.source_kind === "rss" || book.id.startsWith("rss-")) {
+    return getRssAudiobookMediaAccess(book.id, chapter.track_id, options);
+  }
+  return apiGet(
+    `/api/content/audiobook/${encodeURIComponent(book.id)}/media-access?track=${chapter.track_index}`,
+    options,
+  ) as Promise<AudiobookMediaAccess>;
+}
+
+export async function getRssAudiobookBook(bookId: string) {
+  return apiGet(
+    `/api/content/audiobook/books/${encodeURIComponent(bookId)}`,
+  ) as Promise<RssAudiobookBook>;
+}
+
+export async function refreshRssAudiobookChapterMedia(
+  bookId: string,
+  trackId: string,
+  options?: RequestInit,
+) {
+  return apiPost(
+    `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/refresh-media`,
+    {},
+    options,
+  ) as Promise<AudiobookTrackMediaAccess>;
+}
+
+export async function getRssAudiobookMediaAccess(
+  bookId: string,
+  trackId: string,
+  options?: RequestInit,
+) {
+  return apiGet(
+    `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/media-access`,
+    options,
+  ) as Promise<AudiobookTrackMediaAccess>;
+}
+
+export async function getRssAudiobookTranscript(
+  bookId: string,
+  trackId: string,
+  options?: RequestInit,
+) {
+  return apiGet(
+    `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/transcription`,
+    options,
+  ) as Promise<AudiobookTrackTranscript>;
+}
+
+export async function transcribeRssAudiobookTrack(
+  bookId: string,
+  trackId: string,
+  force = false,
+) {
+  return apiPost(
+    `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/transcribe`,
+    { force },
+  );
+}
+
 export interface AudiobookProgressPayload {
   track_index?: number;
+  track_id?: string;
+  media_revision?: string;
   position_seconds?: number;
   duration_seconds?: number;
   is_finished?: boolean;
-  last_mode?: "casual" | "timeline";
+  last_mode?: "casual" | "timeline" | "listen" | "intensive";
+  progress_event_id?: string;
+  if_updated_at?: string;
 }
 
 export const getAudiobookProgress = async (
   bookId: string,
   origin: AudiobookContentOrigin = "auto",
+  options?: RequestInit,
 ) => {
   const params = new URLSearchParams({ origin: progressOrigin(origin) });
   return apiGet(
     `/api/content/audiobook/${encodeURIComponent(bookId)}/progress?${params.toString()}`,
+    options,
   );
 };
 

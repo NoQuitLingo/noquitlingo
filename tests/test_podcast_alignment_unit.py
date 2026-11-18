@@ -1,0 +1,417 @@
+import asyncio
+import base64
+from dataclasses import asdict
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+import pytest
+from sqlalchemy import select, text, update
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.api.deps.auth import get_current_user_id
+from app.api.routers.content_interfaces import podcast_alignment_routes as routes
+from app.models.content.podcast_alignment_schemas import PodcastAlignmentRequest
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.services.content.podcast.alignment import TimedText, estimate_alignment
+from app.services.content.podcast.alignment_service import (
+    AlignmentBusy,
+    PodcastAlignmentService,
+)
+from app.services.voice.realtime_caption.models import (
+    CaptionProviderTerminal,
+    CaptionTranscriptFinal,
+    CaptionWord,
+)
+from app.services.voice.realtime_caption.providers.fun_asr_words import (
+    project_final_words,
+)
+from app.services.voice.shared.errors import ProviderProtocolError
+
+
+TEXT = "Today we explore how careful listening helps people learn unfamiliar words."
+WORDS = TEXT.split()
+REFERENCE = [
+    TimedText(" ".join(WORDS[:6]), 100, 105.5),
+    TimedText(" ".join(WORDS[6:]), 106, 110.5),
+]
+
+
+def recognized(shift=0):
+    return [TimedText(word, i + shift, i + shift + 0.5) for i, word in enumerate(WORDS)]
+
+
+def test_alignment_uses_words_and_maps_playback_speed():
+    result = estimate_alignment(REFERENCE, recognized(), media_start=137)
+    assert result.status == "matched"
+    assert result.offset_seconds == 37
+    fast = [
+        TimedText(w.text, w.start_time / 1.5, w.end_time / 1.5) for w in recognized()
+    ]
+    assert (
+        estimate_alignment(
+            REFERENCE, fast, media_start=77, media_seconds_per_audio_second=1.5
+        ).offset_seconds
+        == -23
+    )
+
+
+def test_overlapping_repetitions_remain_ambiguous():
+    phrase = "we enjoy learning new words every single day"
+    reference = [TimedText(phrase, 100 + i * 4, 104 + i * 4) for i in range(3)]
+    observed = [
+        TimedText(word, i * 0.5, (i + 1) * 0.5)
+        for i, word in enumerate((phrase + " " + phrase).split())
+    ]
+    assert (
+        estimate_alignment(reference, observed, media_start=137).status
+        == "ambiguous_text"
+    )
+
+
+def test_crossing_ad_and_duplicate_passages_never_return_an_offset():
+    crossing = [
+        TimedText(
+            w.text,
+            w.start_time + (8 if i >= 6 else 0),
+            w.end_time + (8 if i >= 6 else 0),
+        )
+        for i, w in enumerate(recognized())
+    ]
+    result = estimate_alignment(REFERENCE, crossing, media_start=100)
+    assert result.status == "inconsistent_timing"
+    assert result.offset_seconds is None
+    duplicate = REFERENCE + [
+        TimedText(s.text, s.start_time + 60, s.end_time + 60) for s in REFERENCE
+    ]
+    assert (
+        estimate_alignment(duplicate, recognized(), media_start=100).status
+        == "ambiguous_text"
+    )
+
+
+@pytest.mark.parametrize(
+    "observed,status",
+    [
+        ([], "insufficient_speech"),
+        (
+            [
+                TimedText(
+                    "This unrelated advertisement describes a wonderful holiday in another country tomorrow",
+                    0,
+                    10,
+                )
+            ],
+            "no_match",
+        ),
+    ],
+)
+def test_unusable_speech_is_not_a_correction(observed, status):
+    assert estimate_alignment(REFERENCE, observed, media_start=100).status == status
+
+
+def test_fun_native_words_keep_contractions_and_digits_but_reject_mismatch():
+    raw = [
+        {"text": word, "begin_time": i * 100, "end_time": (i + 1) * 100}
+        for i, word in enumerate(["they", "re", "2", "0", "2", "8"])
+    ]
+    assert project_final_words({"text": "they're 2028.", "words": raw}) == (
+        CaptionWord("they're", 0, 0.2),
+        CaptionWord("2028.", 0.2, 0.6),
+    )
+    with pytest.raises(ProviderProtocolError):
+        project_final_words({"text": "they're 2029.", "words": raw})
+    raw[1]["begin_time"] = -1
+    with pytest.raises(ProviderProtocolError):
+        project_final_words({"text": "they're 2028.", "words": raw})
+
+
+def payload(**overrides):
+    return dict(
+        transcript_revision="r1",
+        pcm_base64=base64.b64encode(b"\0" * 480_000).decode(),
+        media_start_seconds=137,
+        media_end_seconds=152,
+        **overrides,
+    )
+
+
+def config():
+    return SimpleNamespace(
+        PODCAST_ALIGNMENT_ENABLED=True,
+        REALTIME_CAPTION_ENABLED_PROVIDERS=["fun_asr"],
+        DASHSCOPE_API_KEY="test",
+        FUN_ASR_REALTIME_MODEL="fun-asr-realtime",
+        FUN_ASR_REALTIME_FORMAT="pcm",
+        FUN_ASR_REALTIME_SAMPLE_RATE=16000,
+        REALTIME_CAPTION_USE_PROXY=False,
+        TRANSCRIPTION_FFMPEG_PATH="",
+    )
+
+
+@pytest.mark.asyncio
+async def test_recognizer_uses_final_native_times_and_always_closes():
+    class Session:
+        closed = False
+        finished = False
+        chunks = []
+
+        async def send_audio(self, chunk):
+            self.chunks.append(chunk)
+
+        async def finish_input(self):
+            self.finished = True
+
+        async def events(self):
+            yield CaptionTranscriptFinal(
+                TEXT,
+                tuple(
+                    CaptionWord(w.text, w.start_time, w.end_time) for w in recognized()
+                ),
+            )
+            yield CaptionProviderTerminal()
+
+        async def close(self):
+            self.closed = True
+
+    session = Session()
+
+    class Adapter:
+        async def open(self, settings, metadata):
+            assert settings.sample_rate_hz == 16000
+            return session
+
+    service = PodcastAlignmentService(config=config(), adapter=Adapter())
+    assert await service._recognize(b"\0" * 480_000, 15) == recognized()
+    assert session.closed and session.finished
+    assert len(session.chunks) == 150
+
+
+@pytest.mark.asyncio
+async def test_provider_wait_releases_sql_and_revision_change_refuses_result(
+    tmp_path, monkeypatch
+):
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'alignment.db'}",
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0.25,
+    )
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        for table in (PodcastFeed.__table__, PodcastEpisode.__table__):
+            await connection.run_sync(table.create)
+    async with factory() as db:
+        db.add(PodcastFeed(id=1, rss_url="https://example.test/feed", title="Feed"))
+        db.add(
+            PodcastEpisode(
+                id=1,
+                feed_id=1,
+                guid="test",
+                title="Test",
+                audio_url="https://example.test/audio",
+                transcript_revision="r1",
+                transcript_segments=[asdict(s) for s in REFERENCE],
+            )
+        )
+        await db.commit()
+    service = PodcastAlignmentService(config=config())
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def recognize(*_args):
+        entered.set()
+        await release.wait()
+        return recognized()
+
+    monkeypatch.setattr(service, "_recognize", recognize)
+    request = PodcastAlignmentRequest(**payload())
+    task = asyncio.create_task(
+        service.align(
+            user_id="u", episode_id=1, request=request, session_factory=factory
+        )
+    )
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        assert engine.pool.checkedout() == 0
+        with pytest.raises(AlignmentBusy):
+            await service.align(
+                user_id="u", episode_id=1, request=request, session_factory=factory
+            )
+        async with factory() as db:
+            assert await db.scalar(text("SELECT 1")) == 1
+            await db.execute(
+                update(PodcastEpisode)
+                .where(PodcastEpisode.id == 1)
+                .values(transcript_revision="r2")
+            )
+            await db.commit()
+        release.set()
+        result = await task
+        assert result.status == "transcript_changed"
+        assert result.offset_seconds is None
+        assert not service._active_users
+        current = request.model_copy(update={"transcript_revision": "r2"})
+        matched = await service.align(
+            user_id="u", episode_id=1, request=current, session_factory=factory
+        )
+        assert matched.status == "matched"
+        assert matched.offset_seconds == 37
+        # Cancellation must release admission, even during a provider wait.
+        entered.clear()
+        release.clear()
+        task = asyncio.create_task(
+            service.align(
+                user_id="u", episode_id=1, request=current, session_factory=factory
+            )
+        )
+        await asyncio.wait_for(entered.wait(), 2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not service._active_users
+        async with factory() as db:
+            assert await db.scalar(select(PodcastEpisode.transcript_segments)) == [
+                asdict(s) for s in REFERENCE
+            ]
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_http_bounds_and_safe_failure_without_echoing_audio(monkeypatch):
+    service = PodcastAlignmentService(config=config())
+    monkeypatch.setattr(routes, "podcast_alignment_service", service)
+    app = FastAPI()
+    app.include_router(routes.router, prefix="/api/podcast")
+    app.dependency_overrides[get_current_user_id] = lambda: "u"
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        path = "/api/podcast/episode/1/align-transcript"
+        with service.admission("u"):
+            response = await client.post(path, content=b"not-even-valid-json")
+            assert response.status_code == 429
+        response = await client.post(path, json={"pcm_base64": "private-audio"})
+        assert response.status_code == 400
+        assert "private-audio" not in response.text
+        monkeypatch.setattr(routes, "MAX_BODY_BYTES", 100)
+        response = await client.post(path, content=b"x" * 101)
+        assert response.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_recent_transcription_preserves_text_without_existing_subtitles(
+    tmp_path, monkeypatch
+):
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'recent.db'}", pool_size=1, max_overflow=0
+    )
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        for table in (PodcastFeed.__table__, PodcastEpisode.__table__):
+            await connection.run_sync(table.create)
+    async with factory() as db:
+        db.add(PodcastFeed(id=1, rss_url="https://example.test/feed", title="Feed"))
+        db.add(
+            PodcastEpisode(
+                id=1,
+                feed_id=1,
+                guid="recent",
+                title="Recent",
+                audio_url="https://example.test/audio",
+            )
+        )
+        await db.commit()
+
+    class Session:
+        closed = False
+        received = bytearray()
+
+        async def send_audio(self, chunk):
+            self.received.extend(chunk)
+
+        async def finish_input(self):
+            pass
+
+        async def events(self):
+            assert engine.pool.checkedout() == 0
+            # Standalone transcription must not require word timing or normalize
+            # away the provider's final punctuation and contractions.
+            yield CaptionTranscriptFinal("I'd listen again.")
+            yield CaptionTranscriptFinal("Wouldn't you?")
+            yield CaptionProviderTerminal()
+
+        async def close(self):
+            self.closed = True
+
+    session = Session()
+
+    class Adapter:
+        async def open(self, settings, metadata):
+            return session
+
+    service = PodcastAlignmentService(config=config(), adapter=Adapter())
+    monkeypatch.setattr(routes, "podcast_alignment_service", service)
+    app = FastAPI()
+    app.include_router(routes.router, prefix="/api/podcast")
+    app.dependency_overrides[get_current_user_id] = lambda: "u"
+    app.dependency_overrides[routes.get_async_session_factory] = lambda: factory
+    request = payload()
+    request.pop("transcript_revision")
+    path = "/api/podcast/episode/1/transcribe-recent"
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            with service.admission("u"):
+                assert (await client.post(path, json=request)).status_code == 429
+            response = await client.post(path, json=request)
+            assert response.status_code == 200
+            assert response.headers["cache-control"] == "private, no-store"
+            assert response.json() == {
+                "text": "I'd listen again. Wouldn't you?",
+                "media_start_seconds": 137,
+                "media_end_seconds": 152,
+            }
+            assert session.closed and not service._active_users
+            session.received.clear()
+            prepared = await client.post(
+                path,
+                json={
+                    **request,
+                    "prepare_audio": True,
+                    "capture_stage": "pre_speed",
+                    "capture_playback_rate": 1.5,
+                },
+            )
+            assert prepared.status_code == 200
+            audio = prepared.json()["prepared_audio"]
+            assert audio["pcm_base64"] == request["pcm_base64"]
+            assert base64.b64decode(audio["pcm_base64"]) == bytes(session.received)
+            assert audio["duration_seconds"] == 15
+            assert prepared.json()["text"] == response.json()["text"]
+            assert (
+                await client.post(path, json={**request, "audio_url": "private"})
+            ).status_code == 400
+            assert (
+                await client.post(path, json={**request, "media_end_seconds": 167})
+            ).status_code == 400
+            assert (
+                await client.post(path.replace("/1/", "/999/"), json=request)
+            ).status_code == 404
+        async with factory() as db:
+            row = (
+                await db.execute(
+                    select(
+                        PodcastEpisode.transcript_segments,
+                        PodcastEpisode.transcript_revision,
+                    )
+                )
+            ).one()
+            assert not row.transcript_segments
+            assert row.transcript_revision == "missing"
+    finally:
+        await engine.dispose()

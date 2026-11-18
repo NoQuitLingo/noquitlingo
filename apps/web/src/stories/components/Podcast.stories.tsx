@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { ChevronDown, Download, Heart, ListPlus } from "lucide-react";
 import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -16,6 +16,7 @@ import {
 import PodcastEpisodeListItem from "../../views/podcast/PodcastEpisodeListItem";
 import type { PodcastCurrentListItem } from "../../api/podcast";
 import { StorySection } from "../storybook-layout";
+import { Button, ToastProvider, useToast } from "../../components/ui";
 
 const meta = {
   title: "Components/Web/Podcast",
@@ -134,7 +135,7 @@ function PodcastFavoriteGroupedRowsFixture() {
                   return next;
                 })
               }
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-start text-sm text-text-primary transition hover:bg-surface-raised"
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-start text-sm text-text-primary transition hover:bg-surface-raisedHover"
             >
               <span className="min-w-0 flex items-center gap-2">
                 {collapsed ? (
@@ -260,6 +261,154 @@ const discoveryApi = {
   subscribeToPodcast: async () => ({ ok: true }),
 };
 
+type DiscoveryScenario =
+  | "trending-loading"
+  | "search-loading"
+  | "trending-empty"
+  | "search-empty"
+  | "trending-failure"
+  | "search-failure"
+  | "categories-failure"
+  | "feed-loading"
+  | "feed-failure"
+  | "subscription-loading"
+  | "subscription-failure"
+  | "preview-failure";
+
+function createDiscoveryFixture(scenario: DiscoveryScenario) {
+  let recovered = false;
+  const pending: Array<() => void> = [];
+  const respond = async <T,>(operation: string, value: T): Promise<T> => {
+    if (!recovered && scenario === `${operation}-loading`) {
+      return new Promise<T>((resolve) => pending.push(() => resolve(value)));
+    }
+    if (!recovered && scenario === `${operation}-failure`) {
+      throw new Error("Storybook podcast request failed");
+    }
+    return value;
+  };
+
+  return {
+    api: {
+      ...discoveryApi,
+      getCategories: async () =>
+        respond("categories", await discoveryApi.getCategories()),
+      getTrendingPodcasts: () =>
+        respond(
+          "trending",
+          scenario === "trending-empty" && !recovered
+            ? []
+            : trendingChannelFixtures,
+        ),
+      searchPodcasts: () =>
+        respond(
+          "search",
+          scenario === "search-empty" && !recovered
+            ? []
+            : searchChannelFixtures.slice(0, 2),
+        ),
+      subscribeToPodcast: () => respond("subscription", { ok: true }),
+    },
+    openFeed: () => respond("feed", undefined),
+    preview: () => respond("preview", undefined),
+    recover: () => {
+      recovered = true;
+      pending.splice(0).forEach((finish) => finish());
+    },
+  };
+}
+
+function DiscoverySession({
+  scenario,
+  onReset,
+}: {
+  scenario: DiscoveryScenario;
+  onReset: () => void;
+}) {
+  const [fixture] = useState(() => createDiscoveryFixture(scenario));
+  const [recovered, setRecovered] = useState(false);
+  const [lastNotice, setLastNotice] = useState<{
+    message: string;
+    type: "success" | "error" | "info";
+  } | null>(null);
+  const { addToast } = useToast();
+  const notify = (message: string, type: "success" | "error" | "info") => {
+    setLastNotice({ message, type });
+    // An actionable production toast stays mounted until explicitly dismissed.
+    // The fixture action holds feedback for review without changing app timeouts.
+    addToast(message, type, undefined, {
+      label: "Reset preview",
+      onClick: onReset,
+    });
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5 p-5 pb-48">
+      <div className="flex flex-wrap gap-2" aria-label="Fixture controls">
+        <Button variant="secondary" size="sm" onClick={onReset}>
+          Reset preview
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={recovered}
+          onClick={() => {
+            fixture.recover();
+            setRecovered(true);
+          }}
+        >
+          Enable local recovery
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!lastNotice}
+          onClick={() => {
+            if (lastNotice) notify(lastNotice.message, lastNotice.type);
+          }}
+        >
+          Replay feedback
+        </Button>
+      </div>
+      <p className="text-sm text-text-secondary">
+        Requests stay in the selected state until you enable local recovery.
+        Then submit the search or select the channel action again. Pending
+        requests finish immediately. Reset restores the original responses.
+      </p>
+      <PodcastChannelDiscovery
+        key={scenario === "categories-failure" ? String(recovered) : undefined}
+        api={fixture.api}
+        initialQuery={
+          scenario.startsWith("search-")
+            ? "speech"
+            : scenario.startsWith("feed-")
+              ? "https://example.test/clear-speech.xml"
+              : ""
+        }
+        onNotify={notify}
+        onPreview={fixture.preview}
+        onFeedUrlSubmit={fixture.openFeed}
+      />
+    </div>
+  );
+}
+
+function ChannelDiscoveryFixture({
+  scenario,
+}: {
+  scenario: DiscoveryScenario;
+}) {
+  const [revision, setRevision] = useState(0);
+  return (
+    <ToastProvider key={`${scenario}-${revision}`}>
+      <DiscoverySession
+        scenario={scenario}
+        onReset={() => setRevision((current) => current + 1)}
+      />
+    </ToastProvider>
+  );
+}
+
 export const CoverPlayButtonStates: Story = {
   render: () => (
     <div className="min-h-screen bg-surface-canvas p-6">
@@ -368,29 +517,12 @@ export const EpisodeSwipeActions: Story = {
     <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="EpisodeSwipeCard"
-        description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Drag left/right with mouse or touch to test it."
+        description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Use a touch gesture to test it."
       >
         <SwipeCardFixture />
       </StorySection>
     </div>
   ),
-};
-
-const transcriptReady = {
-  label: describeMessage("podcast:feed.transcript.ready"),
-  className:
-    "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg",
-};
-
-const transcriptQueued = {
-  label: describeMessage("podcast:feed.transcript.transcribing"),
-  className:
-    "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg",
-};
-
-const transcriptMissing = {
-  label: describeMessage("podcast:feed.transcript.none"),
-  className: "border-border bg-surface-raised text-text-muted",
 };
 
 const iconButtonClass =
@@ -451,8 +583,6 @@ function EpisodeListFixtures() {
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint
         showTranscriptActionHint
-        transcriptStatusIconKind="check"
-        transcriptBadgeMeta={transcriptReady}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -496,8 +626,6 @@ function EpisodeListFixtures() {
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
         showTranscriptActionHint={false}
-        transcriptStatusIconKind="loader"
-        transcriptBadgeMeta={transcriptQueued}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -531,8 +659,6 @@ function EpisodeListFixtures() {
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
         showTranscriptActionHint={false}
-        transcriptStatusIconKind="minus"
-        transcriptBadgeMeta={transcriptMissing}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -818,9 +944,112 @@ export const ChannelDiscoverySubscribed: Story = {
       title="Subscribed Channel State"
       description="Subscribed items render with the disabled Added state."
     >
-      <PodcastChannelDiscovery api={discoveryApi} initialQuery="news" />
+      <PodcastChannelDiscovery
+        api={{
+          ...discoveryApi,
+          searchPodcasts: async () => [searchChannelFixtures[2]],
+        }}
+        initialQuery="news"
+      />
     </StorySection>
   ),
+};
+
+export const ChannelDiscoveryTrendingLoading: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="trending-loading" />,
+};
+
+export const ChannelDiscoverySearchLoading: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="search-loading" />,
+};
+
+export const ChannelDiscoveryTrendingEmpty: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="trending-empty" />,
+};
+
+export const ChannelDiscoverySearchEmpty: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="search-empty" />,
+};
+
+export const ChannelDiscoveryLoadFailure: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="trending-failure" />,
+};
+
+export const ChannelDiscoverySearchFailure: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="search-failure" />,
+};
+
+export const ChannelDiscoveryCategoriesFailure: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="categories-failure" />,
+};
+
+export const ChannelDiscoveryFeedOpening: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="feed-loading" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const submit = canvas.getByRole("button", {
+      name: "Search or open podcast",
+    });
+    await userEvent.click(submit);
+    await expect(await canvas.findByRole("status")).toHaveTextContent(
+      "Opening podcast…",
+    );
+    await expect(submit).toBeDisabled();
+  },
+};
+
+export const ChannelDiscoveryFeedFailure: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="feed-failure" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Search or open podcast" }),
+    );
+    await expect(
+      await within(
+        canvas.getByRole("region", { name: "Notifications" }),
+      ).findByRole("alert"),
+    ).toHaveTextContent("We couldn't open this podcast feed.");
+  },
+};
+
+export const ChannelDiscoverySubscribing: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="subscription-loading" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const subscribe = await canvas.findByRole("button", {
+      name: "Subscribe to Clear Speech Daily",
+    });
+    await userEvent.click(subscribe);
+    await waitFor(() => expect(subscribe).toHaveAttribute("aria-busy", "true"));
+    await expect(subscribe).toBeDisabled();
+  },
+};
+
+export const ChannelDiscoverySubscriptionFailure: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="subscription-failure" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", {
+        name: "Subscribe to Clear Speech Daily",
+      }),
+    );
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "We couldn't subscribe to this podcast. Try again.",
+    );
+  },
+};
+
+export const ChannelDiscoveryPreviewFailure: Story = {
+  render: () => <ChannelDiscoveryFixture scenario="preview-failure" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText("Clear Speech Daily"));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "We couldn't preview this podcast. Try again.",
+    );
+  },
 };
 
 export const ChannelDiscoveryCompactSourceMode: Story = {

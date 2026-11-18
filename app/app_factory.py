@@ -6,7 +6,7 @@ import socket
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from fastapi import FastAPI, Request
 from fastapi import status as http_status
@@ -22,8 +22,17 @@ from starlette.requests import ClientDisconnect
 from app.api.router import api_router
 from app.config import settings
 from app.models.core.schemas import ErrorResponse, RemoteLog
-from app.services.core.access_log_filter import redact_sensitive_validation_errors
+from app.services.core.access_log_filter import (
+    redact_sensitive_access_path,
+    redact_sensitive_validation_errors,
+)
 from app.services.core.auth import authenticate_token
+from app.services.core.deployment_runtime import (
+    DeploymentMiddleware,
+    current as current_deployment,
+    deployment_lifespan,
+    producer_sleep,
+)
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.dictionary.managed_service import (
     create_managed_dictionary_service_controller,
@@ -35,6 +44,14 @@ from app.services.core.log_collector import (
     LogSource,
     detect_category,
     log_collector,
+)
+from app.services.core.backend_sentry import (
+    BackendSentryMiddleware,
+    backend_sentry_lifespan,
+)
+from app.services.core.operations_health import (
+    OperationsAuthMiddleware,
+    operations_lifespan,
 )
 from app.services.core.observability import (
     ApplicationError,
@@ -51,6 +68,9 @@ request_duration_logger = logging.getLogger("app.request_duration")
 REQUEST_DURATION_EXCLUDED_PATHS = {"/health", "/api/verify/health"}
 DIAGNOSTIC_EXPOSE_HEADERS = [
     "X-App-Process-Time-Ms",
+    "X-Lumora-Local-Retention",
+    "X-Lumora-Content-Key",
+    "X-Lumora-Content-Revision",
     "Content-Length",
     "Content-Range",
     "Accept-Ranges",
@@ -86,7 +106,10 @@ def _database_target_label() -> str:
 
     scheme = parsed.scheme or "unknown"
     if scheme.startswith("sqlite"):
-        return f"{scheme}:{parsed.path or ':memory:'}"
+        memory = parsed.path.lstrip("/") in {"", ":memory:", "file::memory:"} or (
+            parse_qs(parsed.query).get("mode") == ["memory"]
+        )
+        return f"{scheme}:<{'memory' if memory else 'file'}>"
 
     host = parsed.hostname or "<host>"
     if ":" in host and not host.startswith("["):
@@ -104,10 +127,8 @@ def _database_target_label() -> str:
 
 
 def _format_startup_exception(exc: Exception) -> str:
-    message = str(exc).strip()
-    if len(message) > 300:
-        message = f"{message[:297]}..."
-    return f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+    # Driver messages may contain paths, credentials or statement parameters.
+    return type(exc).__name__
 
 
 async def _check_startup_database_ready() -> bool:
@@ -120,12 +141,22 @@ async def _check_startup_database_ready() -> bool:
         async with AsyncSessionLocal() as db:
             await db.execute(text("SELECT 1"))
     except Exception as exc:
-        logger.warning(
-            "Database is not reachable at %s. DB-backed startup tasks are disabled "
-            "for this process. Start PostgreSQL or update DATABASE_URL, run "
-            "`uv run alembic upgrade head`, then restart the backend. Error: %s",
-            target,
-            _format_startup_exception(exc),
+        guidance = (
+            "Check local data directory permissions and available disk space, "
+            "then restart the backend."
+            if target.startswith("sqlite")
+            else "Start PostgreSQL or update DATABASE_URL, run "
+            "`uv run alembic upgrade head`, then restart the backend."
+        )
+        log_event(
+            logger,
+            "database.startup.unavailable",
+            level=logging.WARNING,
+            message=(
+                f"Database is not reachable at {target}. DB-backed startup tasks "
+                f"are disabled for this process. {guidance} "
+                f"Error: {_format_startup_exception(exc)}"
+            ),
         )
         return False
 
@@ -141,6 +172,31 @@ async def _reconcile_stale_podcast_transcription_jobs() -> int:
 
     async with AsyncSessionLocal() as db:
         return await mark_stale_transcription_jobs_interrupted(db=db)
+
+
+async def _create_content_runtime():
+    from app.core.db import AsyncSessionLocal
+    from app.services.content.runtime import ContentRuntime
+
+    return await ContentRuntime.create(settings, AsyncSessionLocal)
+
+
+async def _start_content_upload_recovery(runtime):
+    # The same owner serves subsequent requests, including session mutation locks.
+    # A recovery failure leaves HTTP upload admission disabled for this startup.
+    module = runtime.uploads
+    deployment = current_deployment()
+    if deployment is not None and deployment.overlap:
+        # Live predecessor work remains authoritative. Do not reset journals,
+        # truncate receiving files or reschedule its jobs during overlap.
+        runtime.start_maintenance()
+        return module, 0
+    if deployment is None:
+        resumed_uploads = await runtime.recover()
+    else:
+        with deployment.own_work():
+            resumed_uploads = await runtime.recover()
+    return module, resumed_uploads
 
 
 async def _ensure_startup_local_schema() -> bool:
@@ -166,11 +222,15 @@ async def _ensure_startup_local_schema() -> bool:
             schema_marker=settings.DESKTOP_LOCAL_SCHEMA_MARKER,
         )
     except Exception as exc:
-        logger.warning(
-            "Desktop local SQLite schema initialization failed for %s. "
-            "DB-backed startup tasks are disabled for this process. Error: %s",
-            _database_target_label(),
-            _format_startup_exception(exc),
+        log_event(
+            logger,
+            "database.local_schema.startup_failed",
+            level=logging.WARNING,
+            message=(
+                "Desktop local SQLite schema initialization failed for "
+                f"{_database_target_label()}. DB-backed startup tasks are disabled "
+                f"for this process. Error: {_format_startup_exception(exc)}"
+            ),
         )
         return False
 
@@ -234,13 +294,74 @@ async def _run_cache_sweep_periodically(
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.warning("Cache sweep failed: %s", exc)
+            report_exception(logger, "cache.sweep_failed", exc)
+
+
+def _report_background_task_failure(task: asyncio.Task) -> None:
+    if not task.cancelled():
+        exc = task.exception()
+        if exc is not None:
+            report_exception(logger, "background.task_failed", exc)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    async with (
+        deployment_lifespan(settings) as deployment,
+        backend_sentry_lifespan(settings),
+    ):
+        try:
+            async with _owned_application_lifespan(app), operations_lifespan(settings):
+                if deployment is not None:
+                    if (
+                        not app.state.database_ready
+                        or app.state.content_upload_module is None
+                    ):
+                        raise RuntimeError("Managed App failed application readiness")
+                    deployment.serving()
+                yield
+        except Exception as exc:
+            report_exception(logger, "application.lifecycle_failed", exc)
+            raise
+
+
+@asynccontextmanager
+async def _owned_application_lifespan(app: FastAPI):
+    # An outer owner also runs when later startup fails or shutdown is canceled.
+    # In particular, SDK clients must outlive canceled native preparation jobs.
+    app.state.content_upload_module = None
+    app.state.content_runtime = None
+    runtime = await _create_content_runtime()
+    app.state.content_runtime = runtime
+    deployment = current_deployment()
+    if deployment is not None:
+        deployment.work_providers.append(runtime.deployment_work)
+    try:
+        async with _application_lifespan(app):
+            yield
+    finally:
+        app.state.content_upload_module = None
+        app.state.content_runtime = None
+        try:
+            await runtime.aclose()
+        finally:
+            from app.services.transcription import shutdown_engine
+
+            await asyncio.to_thread(shutdown_engine)
+
+
+@asynccontextmanager
+async def _application_lifespan(app: FastAPI):
     background_tasks: list[tuple[str, asyncio.Task]] = []
+    deployment = current_deployment()
+
+    def background_task(name, factory):
+        if deployment is not None:
+            return deployment.start_background(name, factory)
+        return asyncio.create_task(factory())
+
     managed_dictionary_controller = None
+    content_upload_module = None
     input_listener_started = False
     aui_input_service = None
 
@@ -259,7 +380,17 @@ async def lifespan(app: FastAPI):
         database_ready = await _ensure_startup_local_schema()
     app.state.database_ready = database_ready
 
-    if database_ready:
+    if database_ready and settings.USAGE_ENFORCEMENT == "on":
+        from app.services.usage.recovery import run_recovery
+
+        background_tasks.append(
+            (
+                "hosted_usage_recovery",
+                background_task("hosted_usage_recovery", run_recovery),
+            )
+        )
+
+    if database_ready and not (deployment is not None and deployment.overlap):
         try:
             interrupted_jobs = await _reconcile_stale_podcast_transcription_jobs()
             if interrupted_jobs:
@@ -268,9 +399,37 @@ async def lifespan(app: FastAPI):
                     interrupted_jobs,
                 )
         except Exception as exc:
-            logger.warning(
-                "Podcast transcription stale-job reconciliation failed: %s",
-                _format_startup_exception(exc),
+            log_event(
+                logger,
+                "podcast.transcription.startup_reconciliation_failed",
+                level=logging.WARNING,
+                message=(
+                    "Podcast transcription stale-job reconciliation failed: "
+                    f"{_format_startup_exception(exc)}"
+                ),
+            )
+
+    if database_ready:
+        try:
+            (
+                content_upload_module,
+                resumed_uploads,
+            ) = await _start_content_upload_recovery(app.state.content_runtime)
+            app.state.content_upload_module = content_upload_module
+            if resumed_uploads:
+                logger.info(
+                    "Resumed %s managed content upload operation(s) during startup.",
+                    resumed_uploads,
+                )
+        except Exception as exc:
+            log_event(
+                logger,
+                "content.upload.startup_reconciliation_failed",
+                level=logging.WARNING,
+                message=(
+                    "Managed content upload startup reconciliation failed: "
+                    f"{_format_startup_exception(exc)}"
+                ),
             )
 
     if settings.AUI_ENABLED:
@@ -298,8 +457,9 @@ async def lifespan(app: FastAPI):
         cleanup_comic_page_cache,
     )
 
-    podcast_refresher_task = asyncio.create_task(
-        podcast_service.start_cache_refresher(initial_delay=3600)
+    podcast_refresher_task = background_task(
+        "podcast_cache_refresher",
+        lambda: podcast_service.start_cache_refresher(initial_delay=3600),
     )
     background_tasks.append(("podcast_cache_refresher", podcast_refresher_task))
 
@@ -308,13 +468,14 @@ async def lifespan(app: FastAPI):
     )
     if settings.PODCAST_AUTO_REFRESH_ENABLED and podcast_auto_refresh_interval > 0:
         if database_ready:
-            podcast_auto_refresh_task = asyncio.create_task(
-                podcast_service.start_subscribed_feed_auto_refresher(
+            podcast_auto_refresh_task = background_task(
+                "podcast_subscribed_feed_auto_refresh",
+                lambda: podcast_service.start_subscribed_feed_auto_refresher(
                     interval_seconds=podcast_auto_refresh_interval,
                     initial_delay=int(
                         settings.PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
                     ),
-                )
+                ),
             )
             background_tasks.append(
                 ("podcast_subscribed_feed_auto_refresh", podcast_auto_refresh_task)
@@ -324,24 +485,52 @@ async def lifespan(app: FastAPI):
                 "Skipping subscribed podcast feed auto-refresh because the database was unavailable at startup."
             )
 
-    content_index_scan_interval = int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0)
-    if database_ready:
-        from app.services.content.index.content_index_service import (
-            run_content_index_startup_prewarm,
-            run_periodic_content_index_scan,
-        )
+    audiobook_refresh_interval = int(
+        settings.AUDIOBOOK_RSS_AUTO_REFRESH_INTERVAL_SECONDS or 0
+    )
+    if settings.AUDIOBOOK_RSS_AUTO_REFRESH_ENABLED and audiobook_refresh_interval > 0:
+        if database_ready:
+            from app.core.db import AsyncSessionLocal
+            from app.services.content.audiobook.feed_module import (
+                AudiobookFeedModule,
+            )
 
+            audiobook_feed_module = AudiobookFeedModule(AsyncSessionLocal)
+            audiobook_refresh_task = background_task(
+                "audiobook_rss_auto_refresh",
+                lambda: audiobook_feed_module.start_auto_refresher(
+                    interval_seconds=audiobook_refresh_interval,
+                    initial_delay_seconds=int(
+                        settings.AUDIOBOOK_RSS_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
+                    ),
+                ),
+            )
+            background_tasks.append(
+                ("audiobook_rss_auto_refresh", audiobook_refresh_task)
+            )
+        else:
+            logger.info(
+                "Skipping RSS audiobook auto-refresh because the database was unavailable at startup."
+            )
+
+    content_index_scan_interval = int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0)
+    index_service = getattr(app.state.content_runtime, "content_index", None)
+    if (
+        database_ready
+        and content_upload_module is not None
+        and index_service is not None
+    ):
         if settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED:
-            content_index_prewarm_task = asyncio.create_task(
-                run_content_index_startup_prewarm()
+            content_index_prewarm_task = background_task(
+                "content_index_prewarm", index_service.startup_prewarm
             )
             background_tasks.append(
                 ("content_index_prewarm", content_index_prewarm_task)
             )
 
         if content_index_scan_interval > 0:
-            content_index_periodic_task = asyncio.create_task(
-                run_periodic_content_index_scan()
+            content_index_periodic_task = background_task(
+                "content_index_periodic", index_service.periodic_scan
             )
             background_tasks.append(
                 ("content_index_periodic", content_index_periodic_task)
@@ -351,7 +540,7 @@ async def lifespan(app: FastAPI):
         or content_index_scan_interval > 0
     ):
         logger.info(
-            "Skipping content index background scans because the database was unavailable at startup."
+            "Skipping managed build maintenance because content startup is not ready."
         )
 
     if database_ready:
@@ -372,7 +561,7 @@ async def lifespan(app: FastAPI):
                         approx_mb,
                     )
             except Exception as e:
-                logger.warning("Failed to read context explanation cache status: %s", e)
+                report_exception(logger, "cache.context_status_failed", e)
 
             if not settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
                 logger.info(
@@ -388,6 +577,16 @@ async def lifespan(app: FastAPI):
 
     cache_sweep_task = asyncio.create_task(_run_cache_sweep_periodically())
     background_tasks.append(("cache_sweep", cache_sweep_task))
+
+    if settings.TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED:
+        from app.services.transcription import run_idle_model_cleanup
+
+        background_tasks.append(
+            (
+                "transcription_idle_cleanup",
+                asyncio.create_task(run_idle_model_cleanup()),
+            )
+        )
 
     from app.services.core.runtime_diagnostics import (
         log_runtime_census,
@@ -413,6 +612,22 @@ async def lifespan(app: FastAPI):
     )
     background_tasks.append(("event_loop_lag_monitor", event_loop_lag_task))
 
+    if database_ready:
+        from app.core.db import engine
+        from app.db.pragmas import is_sqlite_memory_url
+
+        if engine.dialect.name == "sqlite" and not is_sqlite_memory_url(
+            settings.DATABASE_URL
+        ):
+            from app.db.sqlite_maintenance import run_sqlite_maintenance
+
+            background_tasks.append(
+                (
+                    "sqlite_maintenance",
+                    asyncio.create_task(run_sqlite_maintenance(engine)),
+                )
+            )
+
     comic_page_cache_cleanup_interval = int(
         settings.COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS or 0
     )
@@ -423,13 +638,22 @@ async def lifespan(app: FastAPI):
 
         async def run_comic_page_cache_cleanup():
             if settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED:
-                await asyncio.sleep(120)
+                await producer_sleep(120)
             elif comic_page_cache_cleanup_interval > 0:
-                await asyncio.sleep(comic_page_cache_cleanup_interval)
+                await producer_sleep(comic_page_cache_cleanup_interval)
 
             while True:
                 try:
-                    stats = await asyncio.to_thread(cleanup_comic_page_cache)
+                    from app.services.core.storage_work import drain_task
+
+                    cleanup = asyncio.create_task(
+                        asyncio.to_thread(cleanup_comic_page_cache)
+                    )
+                    try:
+                        stats = await asyncio.shield(cleanup)
+                    except asyncio.CancelledError:
+                        await drain_task(cleanup)
+                        raise
                     if stats.deleted_files or stats.deleted_bytes:
                         logger.info(
                             "Comic page cache cleanup finished: scanned=%s deleted=%s bytes=%s retained_bytes=%s",
@@ -441,14 +665,14 @@ async def lifespan(app: FastAPI):
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logger.warning("Comic page cache cleanup failed: %s", e)
+                    report_exception(logger, "cache.comic_cleanup_failed", e)
 
                 if comic_page_cache_cleanup_interval <= 0:
                     break
-                await asyncio.sleep(comic_page_cache_cleanup_interval)
+                await producer_sleep(comic_page_cache_cleanup_interval)
 
-        comic_page_cache_cleanup_task = asyncio.create_task(
-            run_comic_page_cache_cleanup()
+        comic_page_cache_cleanup_task = background_task(
+            "comic_page_cache_cleanup", run_comic_page_cache_cleanup
         )
         background_tasks.append(
             ("comic_page_cache_cleanup", comic_page_cache_cleanup_task)
@@ -465,13 +689,22 @@ async def lifespan(app: FastAPI):
 
         async def run_podcast_artwork_cache_cleanup():
             if settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED:
-                await asyncio.sleep(120)
+                await producer_sleep(120)
             elif podcast_artwork_cache_cleanup_interval > 0:
-                await asyncio.sleep(podcast_artwork_cache_cleanup_interval)
+                await producer_sleep(podcast_artwork_cache_cleanup_interval)
 
             while True:
                 try:
-                    stats = await asyncio.to_thread(cleanup_podcast_artwork_cache)
+                    from app.services.core.storage_work import drain_task
+
+                    cleanup = asyncio.create_task(
+                        asyncio.to_thread(cleanup_podcast_artwork_cache)
+                    )
+                    try:
+                        stats = await asyncio.shield(cleanup)
+                    except asyncio.CancelledError:
+                        await drain_task(cleanup)
+                        raise
                     if stats.deleted_files or stats.deleted_bytes:
                         logger.info(
                             "Podcast artwork cache cleanup finished: scanned=%s deleted=%s bytes=%s retained_bytes=%s",
@@ -483,14 +716,14 @@ async def lifespan(app: FastAPI):
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logger.warning("Podcast artwork cache cleanup failed: %s", e)
+                    report_exception(logger, "cache.podcast_artwork_cleanup_failed", e)
 
                 if podcast_artwork_cache_cleanup_interval <= 0:
                     break
-                await asyncio.sleep(podcast_artwork_cache_cleanup_interval)
+                await producer_sleep(podcast_artwork_cache_cleanup_interval)
 
-        podcast_artwork_cache_cleanup_task = asyncio.create_task(
-            run_podcast_artwork_cache_cleanup()
+        podcast_artwork_cache_cleanup_task = background_task(
+            "podcast_artwork_cache_cleanup", run_podcast_artwork_cache_cleanup
         )
         background_tasks.append(
             (
@@ -510,7 +743,7 @@ async def lifespan(app: FastAPI):
         )
 
         async def run_context_explain_cache_cleanup():
-            await asyncio.sleep(300)
+            await producer_sleep(300)
             interval_seconds = interval_days * 24 * 60 * 60
             while True:
                 try:
@@ -527,12 +760,12 @@ async def lifespan(app: FastAPI):
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logger.warning("Context explanation cache cleanup failed: %s", e)
+                    report_exception(logger, "cache.context_cleanup_failed", e)
 
-                await asyncio.sleep(interval_seconds)
+                await producer_sleep(interval_seconds)
 
-        explain_cache_cleanup_task = asyncio.create_task(
-            run_context_explain_cache_cleanup()
+        explain_cache_cleanup_task = background_task(
+            "context_explain_cache_cleanup", run_context_explain_cache_cleanup
         )
         background_tasks.append(
             ("context_explain_cache_cleanup", explain_cache_cleanup_task)
@@ -541,6 +774,9 @@ async def lifespan(app: FastAPI):
         logger.info(
             "Skipping context explanation cache auto-cleanup because the database was unavailable at startup."
         )
+
+    for _task_name, task in background_tasks:
+        task.add_done_callback(_report_background_task_failure)
 
     yield
 
@@ -557,7 +793,9 @@ async def lifespan(app: FastAPI):
         except (asyncio.CancelledError, asyncio.TimeoutError):
             logger.info(f"Background task cancelled during shutdown: {task_name}")
         except Exception as e:
-            logger.warning(f"Background task error during shutdown ({task_name}): {e}")
+            report_exception(
+                logger, "background.shutdown_failed", e, fields={"task": task_name}
+            )
 
     try:
         await log_runtime_census(
@@ -566,7 +804,7 @@ async def lifespan(app: FastAPI):
             reason="shutdown",
         )
     except Exception as exc:
-        logger.warning("Shutdown runtime census failed: %s", exc)
+        report_exception(logger, "runtime.shutdown_census_failed", exc)
 
     if input_listener_started and aui_input_service is not None:
         await aui_input_service.stop_listener()
@@ -744,7 +982,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             context_token = bind_request_context(
                 request_id=request_id,
                 method=request.method,
-                path=request.url.path,
+                path=redact_sensitive_access_path(request.url.path),
                 scope=request.scope,
             )
         try:
@@ -847,7 +1085,8 @@ def configure_cors(app: FastAPI) -> None:
         CORSMiddleware,
         allow_origins=cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+        # Native PDF WebViews probe authenticated assets before Range reads.
+        allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
         allow_headers=["*"],
         expose_headers=DIAGNOSTIC_EXPOSE_HEADERS,
     )
@@ -855,6 +1094,9 @@ def configure_cors(app: FastAPI) -> None:
 
 def register_request_duration_middleware(app: FastAPI) -> None:
     app.add_middleware(RequestDurationMiddleware)
+    from app.services.core.account_write_guard import AccountWriteContextMiddleware
+
+    app.add_middleware(AccountWriteContextMiddleware)
 
 
 class RequestDurationMiddleware:
@@ -872,7 +1114,7 @@ class RequestDurationMiddleware:
         context_token = bind_request_context(
             request_id=request_id,
             method=scope.get("method", ""),
-            path=scope.get("path", ""),
+            path=redact_sensitive_access_path(scope.get("path", "")),
             scope=scope,
         )
         start = time.perf_counter()
@@ -957,6 +1199,7 @@ def _log_request_duration(
 ) -> None:
     if path in REQUEST_DURATION_EXCLUDED_PATHS or not path.startswith("/api/"):
         return
+    path = redact_sensitive_access_path(path)
 
     level = (
         logging.WARNING if status_code >= 500 or duration_ms >= 1000 else logging.INFO
@@ -1152,7 +1395,7 @@ def mount_frontend(app: FastAPI) -> None:
         name="assets",
     )
 
-    @app.get("/{full_path:path}")
+    @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
@@ -1169,7 +1412,13 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     configure_cors(app)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    from app.services.usage.runtime import UsageContextMiddleware
+
+    app.add_middleware(UsageContextMiddleware)
     register_request_duration_middleware(app)
+    app.add_middleware(BackendSentryMiddleware)
+    app.add_middleware(OperationsAuthMiddleware)
+    app.add_middleware(DeploymentMiddleware)
     include_routers(app)
     register_remote_log_route(app)
     mount_frontend(app)

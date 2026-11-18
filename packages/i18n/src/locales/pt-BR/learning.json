@@ -83,10 +83,10 @@
       "backToLibrary": "Voltar à biblioteca",
       "clear": "Claro",
       "unclear": "Pouco claro",
-      "returnToSources": "Voltar a Fontes"
+      "returnToSources": "Voltar à Biblioteca"
     },
     "actions": {
-      "goToSources": "Ir para Fontes",
+      "goToSources": "Ir para a Biblioteca",
       "tryAgain": "Tentar novamente",
       "dismiss": "Dispensar"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Não foi possível carregar os artigos deste livro. Tente novamente.",
       "unavailableTitle": "Estudo de frases indisponível",
       "unavailableMessage": "Não foi possível carregar o Estudo de frases. Tente novamente.",
+      "summaryUnavailableMessage": "Não foi possível carregar o resumo do estudo. Tente novamente.",
       "sessionUnavailableMessage": "Não foi possível carregar esta sessão do Estudo de frases. Tente novamente.",
       "contentUnavailableMessage": "Este conteúdo não pode ser aberto no Estudo de frases.",
       "notSupportedMessage": "Este conteúdo não está disponível para o Estudo de frases. Abra-o na Leitura.",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "Status não salvo",
       "statusNotSavedMessage": "Não foi possível salvar esta palavra como conhecida. Tente novamente.",
       "missingArticleTitle": "ID do artigo ausente",
-      "missingArticleMessage": "Não foi possível carregar o artigo. Tente novamente em Fontes.",
+      "missingArticleMessage": "Não foi possível carregar o artigo. Tente novamente na Biblioteca.",
       "wordNotUpdatedTitle": "Palavra não atualizada",
       "wordNotUpdatedMessage": "A palavra não foi alterada. Tente novamente.",
       "wordNotAddedTitle": "Palavra não adicionada",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "Resposta não salva",
       "responseNotSavedMessage": "Sua resposta não foi salva. Permaneça aqui e tente novamente.",
       "invalidHelpResponse": "A ajuda da frase retornou uma resposta inválida. Tente novamente.",
-      "helpUnavailable": "Não foi possível carregar a ajuda da frase. Verifique sua conexão e tente novamente."
+      "helpUnavailable": "Não foi possível carregar a ajuda da frase. Verifique sua conexão e tente novamente.",
+      "refreshFailed": "Não foi possível atualizar seus dados de estudo. Você pode continuar estudando. Tente novamente."
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "Você concluiu sua fila de revisão por enquanto. Excelente trabalho!",
     "randomReview": "Revisão aleatória",
     "errors": {
+      "contextUnavailable": "Não foi possível carregar as frases ao redor. Tente novamente.",
       "audio": "Não foi possível reproduzir o áudio. Tente novamente.",
       "action": "A ação de revisão falhou. Tente novamente.",
       "answerNotSavedTitle": "Resposta não salva",
@@ -190,11 +193,13 @@
       "export": "Exportar tendências de aprendizagem"
     },
     "errors": {
+      "sectionUnavailable": "Indisponível no momento.",
       "detailsTitle": "Algumas tendências estão indisponíveis",
       "detailsMessage": "Não foi possível carregar as tendências detalhadas do tempo de estudo. Seu resumo continua disponível.",
       "unavailableTitle": "Estatísticas de aprendizagem indisponíveis",
       "unavailableMessage": "Não foi possível carregar suas estatísticas de aprendizagem. Verifique sua conexão e tente novamente.",
-      "previousShown": "Suas estatísticas anteriores continuam visíveis."
+      "previousShown": "Suas estatísticas anteriores continuam visíveis.",
+      "savedCoverage": "Última sincronização: {{date}}. Mostramos o histórico salvo e a atividade neste dispositivo; os dados deste período podem estar incompletos."
     },
     "export": {
       "dialogTitle": "Exportar tendências de aprendizagem",
@@ -209,7 +214,7 @@
       "totalTime": "Tempo total",
       "wordsRead": "Palavras lidas",
       "articles": "Artigos",
-      "clearRate": "Taxa de compreensão"
+      "activeDays": "Dias ativos"
     },
     "sections": {
       "trends": "Tendências de aprendizagem",
@@ -418,6 +423,47 @@
       },
       "notConnected": "{{action}} usará sua tentativa atual quando todas as ações do orientador estiverem conectadas."
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "Evidência histórica",
+    "unresolvedMessage": "Esta evidência histórica foi preservada, mas seu contexto original não pode ser localizado na fonte canônica e, por isso, não pode ser revisada.",
+    "complete": "Concluir",
+    "reading": "Leitura",
+    "podcast": "Podcasts",
+    "context": "Contexto",
+    "compact": "Compacto",
+    "search": "Buscar conteúdo de revisão",
+    "allSources": "Todas as fontes",
+    "chooseSource": "Escolher fonte",
+    "review": "Revisar",
+    "entries_one": "{{count}} item",
+    "entries_many": "{{count}} itens",
+    "entries_other": "{{count}} itens",
+    "empty": "Nenhum item encontrado",
+    "agenda": "Tarefas do capítulo",
+    "agendaForChapter": "Tarefas do capítulo · {{title}}",
+    "overview": "Visão do livro",
+    "sentenceTask": "Revisão de frases",
+    "articleTask": "Revisão de texto",
+    "selectedSentence": "Frase selecionada",
+    "help": "Ajuda com a frase",
+    "stage1": "Dicas de vocabulário",
+    "stage2": "Estrutura da frase",
+    "stage3": "Expressão simples",
+    "stage4": "Compreensão completa",
+    "finished": "Este capítulo foi concluído",
+    "locatorUnavailable": "Não foi possível localizar com precisão a frase salva nesta edição.",
+    "readOnly": "Ainda não está na hora · só leitura",
+    "loadMore": "Carregar mais",
+    "back": "Voltar à lista",
+    "openSource": "Abrir fonte",
+    "prepareBatch": "Preparar próximo grupo",
+    "scopeConflict": "Esta revisão está ativa em outra sessão. Tente novamente para restaurá-la.",
+    "scopeConflictSaved": "Esta revisão mudou enquanto as respostas eram salvas neste dispositivo. Suas respostas foram preservadas. Volte à lista para revisar outros itens.",
+    "selectionUnavailable": "Este item de revisão não está mais disponível. Volte à lista e escolha outro item.",
+    "reviewScope": "Revisar esta seleção",
+    "chapters": "Capítulos",
+    "episodes": "Episódios"
   },
   "reviewHub": {
     "activityTitle": "Revisão",

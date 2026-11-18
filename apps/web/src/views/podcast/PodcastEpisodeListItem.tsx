@@ -1,15 +1,6 @@
 import type { MouseEvent, ReactNode, Ref } from "react";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  CloudOff,
-  Heart,
-  ListPlus,
-  Loader2,
-} from "lucide-react";
+import { Clock, CheckCheck, Heart, ListPlus } from "lucide-react";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
@@ -24,7 +15,6 @@ import {
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import type { SwipeAction } from "../../components/podcast/episodeSwipeShared";
-import type { TranscriptIconKind } from "../../components/podcast/transcriptStatus";
 import {
   formatDate,
   formatDuration,
@@ -61,6 +51,7 @@ interface PodcastEpisodeListItemProps {
   isCurrentEpisode: boolean;
   isPlaying: boolean;
   isLoading: boolean;
+  isResolving?: boolean;
   isFinished: boolean;
   isOffline: boolean;
   position: number;
@@ -74,9 +65,6 @@ interface PodcastEpisodeListItemProps {
   onSwipedEpisodeChange: (id: number | string | null) => void;
   showSwipeHint: boolean;
   showTranscriptActionHint: boolean;
-  showTranscriptBadge?: boolean;
-  transcriptStatusIconKind: TranscriptIconKind;
-  transcriptBadgeMeta: { label: MessageDescriptor; className: string };
   onPlay: () => void;
   onToggleFavorite: () => void;
   onOpenPlaylist: () => void;
@@ -92,6 +80,7 @@ export default function PodcastEpisodeListItem({
   isCurrentEpisode,
   isPlaying,
   isLoading,
+  isResolving = false,
   isFinished,
   isOffline,
   position,
@@ -105,16 +94,13 @@ export default function PodcastEpisodeListItem({
   onSwipedEpisodeChange,
   showSwipeHint,
   showTranscriptActionHint,
-  showTranscriptBadge,
-  transcriptStatusIconKind,
-  transcriptBadgeMeta,
   onPlay,
   onToggleFavorite,
   onOpenPlaylist,
   intensiveListeningButton,
   downloadButton,
 }: PodcastEpisodeListItemProps) {
-  const { formatMessage, formatter, t } = useI18n();
+  const { formatter, t } = useI18n();
   const episodeImageSource =
     cleanOptionalString(episode.artwork?.image_url) ||
     cleanOptionalString(episode.image_url);
@@ -132,8 +118,6 @@ export default function PodcastEpisodeListItem({
       : undefined) ||
     resolveListCoverImageUrl(episode) ||
     resolveListCoverImageUrl({ image_url: feedImageUrl });
-  const shouldShowTranscriptBadge =
-    showTranscriptBadge ?? transcriptStatusIconKind !== "minus";
 
   return (
     <div ref={itemRef}>
@@ -157,7 +141,7 @@ export default function PodcastEpisodeListItem({
             imageUrl={imageUrl}
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisode && isPlaying}
-            isLoading={isCurrentEpisode && isLoading}
+            isLoading={isResolving || (isCurrentEpisode && isLoading)}
             isFinished={isFinished}
             onClick={onPlay}
             sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
@@ -178,7 +162,10 @@ export default function PodcastEpisodeListItem({
             >
               {episode.title}
               {isOffline && (
-                <CloudOff className="ms-1.5 inline-block h-3 w-3 text-status-success-fg" />
+                <CheckCheck
+                  aria-hidden="true"
+                  className="ms-1.5 inline-block h-3 w-3 text-status-success-fg"
+                />
               )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
@@ -207,20 +194,6 @@ export default function PodcastEpisodeListItem({
                       episode.chapters.length,
                     ),
                   })}
-                </span>
-              )}
-              {shouldShowTranscriptBadge && (
-                <span
-                  className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
-                >
-                  {transcriptStatusIconKind === "loader" ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : transcriptStatusIconKind === "alert" ? (
-                    <AlertCircle className="w-3 h-3" />
-                  ) : (
-                    <CheckCircle2 className="w-3 h-3" />
-                  )}
-                  {formatMessage(transcriptBadgeMeta.label)}
                 </span>
               )}
               {showTranscriptActionHint && (

@@ -11,6 +11,7 @@ import { CheckCircle, BookMarked, Trophy } from "lucide-react";
 import SentenceInspector from "../../reading/SentenceInspector";
 import { getGapTypeInfo, DIFFICULTY_CHOICES } from "../constants";
 import { usePodcast } from "../../../context/PodcastContext";
+import type { SentenceStudyHighlights } from "@lumoralingo/shared";
 
 interface Progress {
   studied_count: number;
@@ -19,13 +20,7 @@ interface Progress {
 
 interface UnclearSentenceInfo {
   sentence_index: number;
-  unclear_choice?: string;
-}
-
-interface StudyHighlights {
-  word_clicks: string[];
-  phrase_clicks: string[];
-  unclear_sentences: UnclearSentenceInfo[];
+  unclear_choice?: string | null;
 }
 
 interface ArticleData {
@@ -40,8 +35,8 @@ interface SentenceItem {
 interface CompletedViewProps {
   article: ArticleData | null;
   sentences?: Array<string | SentenceItem>;
-  studyHighlights?: StudyHighlights;
-  progress?: Progress;
+  studyHighlights: SentenceStudyHighlights;
+  progress: Progress;
   onBack: () => void;
   onWordClick?: (word: string, sentence: string) => void;
   onAssistanceRequested?: (
@@ -52,7 +47,7 @@ interface CompletedViewProps {
 }
 
 // Get border/bg class based on unclear type
-const getUnclearSentenceStyle = (unclearChoice?: string) => {
+const getUnclearSentenceStyle = (unclearChoice?: string | null) => {
   const gapInfo = getGapTypeInfo(unclearChoice || "both");
   // Use slightly more vibrant/visible styles for the dark theme
   return `border-s-2 ${gapInfo.cssClasses.border} bg-surface-card ps-4`;
@@ -106,12 +101,8 @@ const HighlightedText = ({
 const CompletedView = ({
   article,
   sentences = [],
-  studyHighlights = {
-    word_clicks: [],
-    phrase_clicks: [],
-    unclear_sentences: [],
-  },
-  progress = { studied_count: 0, clear_count: 0 },
+  studyHighlights,
+  progress,
   onBack,
   onWordClick,
   onAssistanceRequested,
@@ -167,7 +158,7 @@ const CompletedView = ({
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)`,
           backgroundSize: "80px 80px",
         }}
       />
@@ -176,7 +167,7 @@ const CompletedView = ({
       <header className="relative z-10 flex h-16 items-center justify-between border-b border-border-default bg-surface-canvas/90 px-6 backdrop-blur-xl md:px-8">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-card"
+          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-cardHover"
         >
           <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-wider">
@@ -272,7 +263,7 @@ const CompletedView = ({
                   const unclearInfo = unclearMap[idx];
                   const isUnclear = !!unclearInfo;
                   const sentenceClass = isUnclear
-                    ? `text-text-primary py-2 px-2 -mx-2 rounded transition-all cursor-pointer hover:bg-surface-raised ${getUnclearSentenceStyle(unclearInfo.unclear_choice)}`
+                    ? `text-text-primary py-2 px-2 -mx-2 rounded transition-all cursor-pointer hover:bg-surface-raisedHover ${getUnclearSentenceStyle(unclearInfo.unclear_choice)}`
                     : "text-text-secondary";
 
                   return (
@@ -319,7 +310,7 @@ const CompletedView = ({
             </button>
             <button
               onClick={onBack}
-              className="flex items-center justify-center gap-3 px-8 py-4 bg-surface-card border border-border text-text-primary font-bold uppercase tracking-widest text-sm rounded-xl hover:bg-surface-raised hover:border-border-hover transition-all active:scale-95"
+              className="flex items-center justify-center gap-3 px-8 py-4 bg-surface-card border border-border text-text-primary font-bold uppercase tracking-widest text-sm rounded-xl hover:bg-surface-raisedHover hover:border-border-hover transition-all active:scale-95"
             >
               {t("learning:sentenceStudy.completed.backToLibrary")}
             </button>
@@ -330,7 +321,15 @@ const CompletedView = ({
       {/* Sentence Inspector */}
       <SentenceInspector
         sentence={selectedSentence}
-        unclearInfo={selectedSentenceInfo}
+        unclearInfo={
+          selectedSentenceInfo
+            ? {
+                ...selectedSentenceInfo,
+                unclear_choice:
+                  selectedSentenceInfo.unclear_choice ?? undefined,
+              }
+            : null
+        }
         isOpen={!!selectedSentence}
         onClose={closeSentenceInspector}
         onAssistanceRequested={(stage, trigger) => {

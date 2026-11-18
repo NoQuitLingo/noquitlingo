@@ -42,6 +42,19 @@ class PreviewDiagnosticsStore:
     def root(self) -> Path:
         return self._root or (settings.home_dir / "diagnostics" / "preview-v1")
 
+    def erase_user(self, user_id: int) -> None:
+        import shutil
+
+        with self._lock:
+            root = self._user_dir(user_id)
+            if any(
+                part.is_symlink() or getattr(part, "is_junction", lambda: False)()
+                for part in (root, *root.parents)
+            ):
+                raise RuntimeError("Invalid diagnostic directory")
+            shutil.rmtree(root, ignore_errors=False) if root.exists() else None
+            self._uploads.pop(user_id, None)
+
     def _user_dir(self, user_id: int) -> Path:
         return self.root / str(int(user_id))
 
@@ -103,6 +116,13 @@ class PreviewDiagnosticsStore:
             raise PreviewDiagnosticsTooLargeError
 
         with self._lock:
+            from app.services.core.account_write_guard import (
+                is_erased_subject,
+                account_deleted_error,
+            )
+
+            if is_erased_subject(user_id):
+                raise account_deleted_error()
             self._check_rate_limit(user_id, now)
             path = self._path(user_id, snapshot.session_id)
             existing = self._load(path) if path.exists() else None

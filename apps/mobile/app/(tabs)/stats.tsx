@@ -1,19 +1,24 @@
 import {
-  ActivityIndicator,
-  ScrollView,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import Animated from "react-native-reanimated";
+import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
+import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
 import {
   usePerformanceStats,
+  useStudyTimeDetail,
+  useStatisticsCalendar,
   getPerformanceWindowDays,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
-import { apiGet } from "@lumoralingo/api";
+import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
+import { authFetch } from "@lumoralingo/api";
+import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -21,11 +26,18 @@ import {
   Clock,
   Download,
   FileText,
-  RefreshCw,
-  Target,
+  CalendarDays,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFocusEffect, useRouter } from "expo-router";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import {
   cacheDirectory,
   EncodingType,
@@ -33,7 +45,11 @@ import {
 } from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../src/components/ui/nativeNotice";
+import { useManualRefresh } from "../../src/hooks/useManualRefresh";
 import { mobileRoutes } from "../../src/navigation/routes";
 import {
   getMobileActionFailureFeedback,
@@ -44,13 +60,25 @@ import { trackScreenView } from "../../src/utils/analyticsTracker";
 import {
   DailyTrendChart,
   LearningActivityHeatmap,
-  PodcastRanking,
   SectionCard,
   type DailyStudyEntry,
   type PodcastChannelEntry,
 } from "../../src/features/performance/components/PerformanceWidgets";
-import { StatsLoadingSkeleton } from "../../src/features/performance/components/StatsLoadingSkeleton";
+import { StatsChartReveal } from "../../src/features/performance/components/StatsChartReveal";
+import { StatsMetricValue } from "../../src/features/performance/components/StatsMetricValue";
+import { StatsPodcastRanking } from "../../src/features/performance/components/StatsPodcastRanking";
+import { useStatsWidgetVisibility } from "../../src/features/performance/useStatsWidgetVisibility";
+import { PerformanceRefreshNotice } from "../../src/features/performance/components/PerformanceRefreshNotice";
 import { useLargestMeasuredHeight } from "../../src/features/performance/useLargestMeasuredHeight";
+import {
+  useStatsChartGestureExclusions,
+  type StatsChartRefs,
+} from "../../src/features/performance/useStatsChartGestureExclusions";
+import {
+  useStatsScrollContinuity,
+  useStatsPeriodScroll,
+  type StatsScrollContinuity,
+} from "../../src/features/performance/useStatsScrollContinuity";
 import { rgbaToken } from "../../src/styles/tokens";
 import {
   useMobileTheme,
@@ -63,27 +91,20 @@ interface StudyTimeDetailData {
   podcast_channels: PodcastChannelEntry[];
 }
 
-interface GranularStudyTimeDetail {
-  granularity: PerformanceGranularity;
-  data: StudyTimeDetailData;
-}
+const EMPTY_STUDY_DETAIL: StudyTimeDetailData = {
+  daily: [],
+  podcast_channels: [],
+};
 
-const styles = createThemedStyles(({ colors, shadows }) => ({
+const styles = createThemedStyles(({ colors }) => ({
+  reportScroll: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
   surfaceStrong: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
     borderColor: colors.border.subtle,
   },
-  controlSurface: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    ...shadows.soft,
-  },
-  trendLoadingContainer: {
+  pendingTrend: {
     minHeight: 244,
-    alignItems: "center",
-    justifyContent: "center",
     borderRadius: 12,
     backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.5),
     borderWidth: 1,
@@ -92,8 +113,145 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   kpiCard: {
     flexBasis: "48%",
     flexGrow: 1,
+    minHeight: 66,
   },
+  pendingActivity: { minHeight: 156 },
+  pendingRanking: { minHeight: 168 },
+  hiddenContent: { opacity: 0 },
 }));
+
+// The shared trend height settles after native layout. Its updates must not
+// rebuild twelve KPI cards while the first graph is animating.
+const StatsKpiStrip = memo(function StatsKpiStrip({
+  active,
+  minutes,
+  words,
+  articles,
+  activeDays,
+  entrance: metricEntrance,
+}: {
+  active: boolean;
+  minutes: number | null;
+  words: number | null;
+  articles: number | null;
+  activeDays: number | null;
+  entrance: ReturnType<typeof useStatsWidgetVisibility>;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View className="mb-6">
+      <View
+        ref={metricEntrance.ref}
+        onLayout={metricEntrance.onLayout}
+        collapsable={false}
+        testID="stats-kpi-strip"
+        className="flex-row flex-wrap gap-2"
+      >
+        <View
+          testID="stats-kpi-card"
+          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+        >
+          <Clock size={16} color={colors.text.primary} className="opacity-70" />
+          <View className="min-w-0 flex-1">
+            <StatsMetricValue
+              active={active}
+              kind="duration"
+              value={minutes === null ? null : minutes * 60}
+              entrance={metricEntrance}
+            />
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
+              {t("learning:performance.kpis.totalTime")}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          testID="stats-kpi-card"
+          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+        >
+          <BookOpen
+            size={16}
+            color={colors.text.primary}
+            className="opacity-80"
+          />
+          <View className="min-w-0 flex-1">
+            <StatsMetricValue
+              active={active}
+              kind="words"
+              value={words}
+              entrance={metricEntrance}
+            />
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
+              {t("learning:performance.kpis.wordsRead")}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          testID="stats-kpi-card"
+          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+        >
+          <FileText
+            size={16}
+            color={colors.text.primary}
+            className="opacity-80"
+          />
+          <View className="min-w-0 flex-1">
+            <StatsMetricValue
+              active={active}
+              kind="count"
+              value={articles}
+              entrance={metricEntrance}
+            />
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
+              {t("learning:performance.kpis.articles")}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          testID="stats-kpi-card"
+          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+        >
+          <CalendarDays
+            size={16}
+            color={colors.text.primary}
+            className="opacity-80"
+          />
+          <View className="min-w-0 flex-1">
+            <StatsMetricValue
+              active={active}
+              kind="count"
+              value={activeDays}
+              entrance={metricEntrance}
+            />
+            <Text
+              numberOfLines={1}
+              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+            >
+              {t("learning:performance.kpis.activeDays")}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+});
 
 type LearningTrendsCsvHeaders = readonly [
   period: string,
@@ -142,124 +300,294 @@ const buildLearningTrendsCsv = (
 };
 
 export default function StatsScreen() {
-  const { formatter, t } = useI18n();
-  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
-  const router = useRouter();
+  const { t, locale } = useI18n();
+  const focused = useIsFocused();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
-  const days = getPerformanceWindowDays(granularity);
-  const { stats, profile, isLoading, refetch } = usePerformanceStats(
-    days,
-    granularity,
+  const calendar = useStatisticsCalendar();
+  const cache = getMobileClientCache();
+  const runtime = useMemo(
+    () => ({ cache, request: authFetch, calendar, locale }),
+    [cache, calendar, locale],
   );
-  const [granularStudyTimeDetail, setGranularStudyTimeDetail] =
-    useState<GranularStudyTimeDetail | null>(null);
-  const [yearlyStudyDetail, setYearlyStudyDetail] =
-    useState<StudyTimeDetailData | null>(null);
-  const [studyDetailsFailed, setStudyDetailsFailed] = useState(false);
-  const [exportingTrends, setExportingTrends] = useState(false);
+  const yearResult = useStudyTimeDetail(365, "day", runtime);
+  // Query result wrappers change during fetch bookkeeping. Only propagate the
+  // fields the pages consume, so three retained reports don't rebuild for it.
+  const yearQuery = useMemo(
+    () => ({
+      data: yearResult.data,
+      error: yearResult.error,
+      isLoading: yearResult.isLoading,
+      refetch: yearResult.refetch,
+      revalidate: yearResult.revalidate,
+    }),
+    [
+      yearResult.data,
+      yearResult.error,
+      yearResult.isLoading,
+      yearResult.refetch,
+      yearResult.revalidate,
+    ],
+  );
   const [trendContentHeight, handleTrendContentLayout] =
     useLargestMeasuredHeight();
+  const { regions, onTouchesDown } = useStatsChartGestureExclusions();
+  const scrollContinuity = useStatsScrollContinuity(granularity);
+  const admission = getLocalDataRuntime(cache)?.getAdmission();
+  const activityIdentity = JSON.stringify([
+    admission?.scope,
+    admission?.epoch,
+    calendar.timezone,
+  ]);
+  const [activitySelection, setActivitySelection] = useState<{
+    identity: string;
+    date: string;
+  } | null>(null);
+  const selectedActivityDate =
+    activitySelection?.identity === activityIdentity
+      ? activitySelection.date
+      : null;
+  const onSelectActivityDate = useCallback(
+    (date: string) =>
+      setActivitySelection({ identity: activityIdentity, date }),
+    [activityIdentity],
+  );
+  const activeRefresh = useRef<(() => Promise<unknown>) | null>(null);
+  const registerRefresh = useCallback((refresh: () => Promise<unknown>) => {
+    activeRefresh.current = refresh;
+  }, []);
   const hasHandledInitialFocusRef = useRef(false);
-
-  const userTimezone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    [],
-  );
-
-  const fetchStudyDetails = useCallback(
-    async (windowDays: number, selectedGranularity: PerformanceGranularity) => {
-      setStudyDetailsFailed(false);
-      try {
-        const [detail, yearly] = await Promise.all([
-          apiGet(
-            `/api/performance/study-time?days=${windowDays}&granularity=${selectedGranularity}&tz=${encodeURIComponent(userTimezone)}`,
-          ),
-          apiGet(
-            `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
-          ),
-        ]);
-
-        const normalizedDetail = detail as Partial<StudyTimeDetailData>;
-        const normalizedYearly = yearly as Partial<StudyTimeDetailData>;
-
-        setGranularStudyTimeDetail({
-          granularity: selectedGranularity,
-          data: {
-            daily: Array.isArray(normalizedDetail.daily)
-              ? normalizedDetail.daily
-              : [],
-            podcast_channels: Array.isArray(normalizedDetail.podcast_channels)
-              ? normalizedDetail.podcast_channels
-              : [],
-          },
-        });
-        setYearlyStudyDetail({
-          daily: Array.isArray(normalizedYearly.daily)
-            ? normalizedYearly.daily
-            : [],
-          podcast_channels: Array.isArray(normalizedYearly.podcast_channels)
-            ? normalizedYearly.podcast_channels
-            : [],
-        });
-      } catch (error) {
-        reportMobileActionFailure(error, {
-          operation: "performance.study_time_details.load",
-          severity: "warning",
-        });
-        setStudyDetailsFailed(true);
-        setGranularStudyTimeDetail({
-          granularity: selectedGranularity,
-          data: { daily: [], podcast_channels: [] },
-        });
-        setYearlyStudyDetail({ daily: [], podcast_channels: [] });
-      }
-    },
-    [userTimezone],
-  );
-
-  useEffect(() => {
-    trackScreenView("stats", { window_days: days, granularity });
-  }, [days, granularity]);
-
-  useEffect(() => {
-    void fetchStudyDetails(days, granularity);
-  }, [days, fetchStudyDetails, granularity]);
-
   useFocusEffect(
     useCallback(() => {
       if (!hasHandledInitialFocusRef.current) {
         hasHandledInitialFocusRef.current = true;
         return;
       }
+      void activeRefresh.current?.().catch(() => undefined);
+    }, []),
+  );
+  const tabs = useMemo(
+    () =>
+      PERFORMANCE_GRANULARITY_OPTIONS.map(({ value }) => ({
+        key: value,
+        label: t(GRANULARITY_LABEL_KEYS[value]),
+        testID: `stats-granularity-${value}`,
+      })),
+    [t],
+  );
+  const renderPage = useCallback(
+    (key: string) => {
+      const period = key as PerformanceGranularity;
+      return (
+        <StatsPeriodPage
+          granularity={period}
+          active={period === granularity}
+          revealActive={period === granularity && focused}
+          runtime={runtime}
+          yearQuery={yearQuery}
+          chartRefs={regions[period]}
+          scrollContinuity={scrollContinuity}
+          trendContentHeight={trendContentHeight}
+          handleTrendContentLayout={handleTrendContentLayout}
+          selectedActivityDate={selectedActivityDate}
+          onSelectActivityDate={onSelectActivityDate}
+          registerRefresh={registerRefresh}
+        />
+      );
+    },
+    [
+      granularity,
+      focused,
+      runtime,
+      yearQuery,
+      regions,
+      scrollContinuity,
+      trendContentHeight,
+      handleTrendContentLayout,
+      selectedActivityDate,
+      onSelectActivityDate,
+      registerRefresh,
+    ],
+  );
+  return (
+    <MobileTabScreen testID="stats-screen">
+      <MobileTopTabPager
+        tabs={tabs}
+        activeTab={granularity}
+        mountAllPages={Platform.OS !== "android"}
+        mountAdjacentPages={Platform.OS !== "android"}
+        onTabChange={(key) => setGranularity(key as PerformanceGranularity)}
+        renderPage={renderPage}
+        onTouchesDown={onTouchesDown}
+        testIDPrefix="stats"
+      />
+    </MobileTabScreen>
+  );
+}
 
-      void Promise.all([refetch(), fetchStudyDetails(days, granularity)]);
-    }, [days, fetchStudyDetails, granularity, refetch]),
+const StatsPeriodPage = memo(function StatsPeriodPage({
+  granularity,
+  active,
+  revealActive,
+  runtime,
+  yearQuery,
+  chartRefs,
+  scrollContinuity,
+  trendContentHeight,
+  handleTrendContentLayout,
+  selectedActivityDate,
+  onSelectActivityDate,
+  registerRefresh,
+}: {
+  granularity: PerformanceGranularity;
+  active: boolean;
+  revealActive: boolean;
+  runtime: Parameters<typeof usePerformanceStats>[2];
+  yearQuery: Pick<
+    ReturnType<typeof useStudyTimeDetail>,
+    "data" | "error" | "isLoading" | "refetch" | "revalidate"
+  >;
+  chartRefs: StatsChartRefs;
+  scrollContinuity: StatsScrollContinuity;
+  trendContentHeight: ReturnType<typeof useLargestMeasuredHeight>[0];
+  handleTrendContentLayout: ReturnType<typeof useLargestMeasuredHeight>[1];
+  selectedActivityDate: string | null;
+  onSelectActivityDate: (date: string) => void;
+  registerRefresh: (refresh: () => Promise<unknown>) => void;
+}) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const router = useRouter();
+  const { calendar } = runtime;
+  const scroll = useStatsPeriodScroll(granularity, active, scrollContinuity);
+  const days = getPerformanceWindowDays(granularity);
+  const {
+    stats,
+    activeDays,
+    isLoading,
+    error: statsError,
+    refetch,
+    revalidate,
+  } = usePerformanceStats(days, granularity, runtime);
+  const [exportingTrends, setExportingTrends] = useState(false);
+  const detailQuery = useStudyTimeDetail(days, granularity, runtime);
+  const refetchDetail = detailQuery.refetch;
+  const refetchYear = yearQuery.refetch;
+  const fetchStudyDetails = useCallback(
+    () =>
+      Promise.all([
+        refetchDetail({ cancelRefetch: false }),
+        refetchYear({ cancelRefetch: false }),
+      ]),
+    [refetchDetail, refetchYear],
+  );
+  const hasData = Boolean(stats || detailQuery.data || yearQuery.data);
+  const metricEntrance = useStatsWidgetVisibility({
+    ready: Boolean(stats),
+    active: revealActive,
+    viewportRef: scroll.ref,
+    scrollPosition: scrollContinuity.position,
+  });
+  const missingSummary = Boolean(statsError && !stats);
+  const missingDetails = Boolean(
+    (detailQuery.error && !detailQuery.data) ||
+    (yearQuery.error && !yearQuery.data),
+  );
+  const refreshSources = useCallback(
+    () => Promise.all([refetch(), fetchStudyDetails()]),
+    [refetch, fetchStudyDetails],
+  );
+  const revalidateDetail = detailQuery.revalidate;
+  const revalidateYear = yearQuery.revalidate;
+  const revalidateSources = useCallback(
+    () => Promise.all([revalidate(), revalidateDetail(), revalidateYear()]),
+    [revalidate, revalidateDetail, revalidateYear],
+  );
+  const reportRefreshFailure = useCallback(
+    () => showRefreshNotice(message("common:refreshFailures.statistics")),
+    [],
+  );
+  const manualRefresh = useManualRefresh(
+    refreshSources,
+    `${getMobileClientCache().getScope()}:${granularity}`,
+    reportRefreshFailure,
   );
 
-  if (isLoading || !stats) {
-    return (
-      <SafeAreaView
-        edges={["top", "left", "right"]}
-        className="flex-1 bg-surface-canvas"
-        style={surfaces.page}
-      >
-        <StatsLoadingSkeleton />
-      </SafeAreaView>
-    );
-  }
+  useEffect(() => {
+    const error = detailQuery.error || yearQuery.error;
+    if (active && error) {
+      reportMobileActionFailure(error, {
+        operation: "performance.study_time_details.load",
+        severity: "warning",
+      });
+    }
+  }, [active, detailQuery.error, yearQuery.error]);
 
-  const { study_time, reading_stats } = stats;
-  const studyTimeDetail =
-    granularStudyTimeDetail?.granularity === granularity
-      ? granularStudyTimeDetail.data
+  useEffect(() => {
+    if (active) trackScreenView("stats", { window_days: days, granularity });
+  }, [active, days, granularity]);
+
+  useLayoutEffect(() => {
+    if (active) {
+      registerRefresh(revalidateSources);
+    }
+  }, [active, revalidateSources, registerRefresh]);
+
+  // Pending reads keep the real widget shells mounted, including after an
+  // account switch. Missing values stay unknown; never borrow another scope.
+  const isInitialLoading =
+    !hasData &&
+    Boolean(isLoading || detailQuery.isLoading || yearQuery.isLoading);
+
+  const study_time = stats?.study_time;
+  const reading_stats = stats?.reading_stats;
+  const isStudyTimeDetailLoading = !detailQuery.data && detailQuery.isLoading;
+  const admission = getLocalDataRuntime(runtime.cache)?.getAdmission();
+  const detailIdentity = admission
+    ? JSON.stringify([
+        admission.scope,
+        admission.epoch,
+        calendar.timezone,
+        calendar.dateKey,
+      ])
+    : null;
+  const committedDetail = useRef<{
+    identity: string;
+    granularity: PerformanceGranularity;
+    data: StudyTimeDetailData;
+  } | null>(null);
+  // Retain only a hidden, noninteractive tree while the next local range reads.
+  // This is not placeholder Query data and never authorizes display or export.
+  const retainedDetail =
+    isStudyTimeDetailLoading &&
+    detailIdentity !== null &&
+    committedDetail.current?.identity === detailIdentity
+      ? committedDetail.current
       : null;
-  const isStudyTimeDetailLoading = studyTimeDetail === null;
-  const dayData = studyTimeDetail?.daily || [];
-  const yearlyDayData = yearlyStudyDetail?.daily || [];
-  const podcastChannels = studyTimeDetail?.podcast_channels || [];
+  const mountedDetail = detailQuery.data ?? retainedDetail?.data;
+  const mountedGranularity = detailQuery.data
+    ? granularity
+    : (retainedDetail?.granularity ?? granularity);
+  useLayoutEffect(() => {
+    if (detailIdentity && detailQuery.data) {
+      committedDetail.current = {
+        identity: detailIdentity,
+        granularity,
+        data: detailQuery.data,
+      };
+    } else if (
+      !isStudyTimeDetailLoading ||
+      committedDetail.current?.identity !== detailIdentity
+    ) {
+      committedDetail.current = null;
+    }
+  }, [detailIdentity, detailQuery.data, granularity, isStudyTimeDetailLoading]);
+  const dayData = detailQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
+  const yearlyDayData = yearQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
+  const contentScope = runtime.cache.getScope();
+  const refresh = manualRefresh.refresh;
 
-  const handleExportLearningTrends = async () => {
+  const handleExportLearningTrends = useCallback(async () => {
     setExportingTrends(true);
     try {
       const csv = buildLearningTrendsCsv(dayData, [
@@ -312,58 +640,29 @@ export default function StatsScreen() {
     } finally {
       setExportingTrends(false);
     }
-  };
+  }, [dayData, granularity, t]);
 
-  return (
-    <SafeAreaView
-      edges={["top", "left", "right"]}
-      className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
-    >
-      <ScrollView
-        className="flex-1 px-4 pt-4"
+  // Query synchronization flags can change several times during cold restore.
+  // Reconcile the retained native report only when its displayed inputs change,
+  // not for bookkeeping from either of its shared-resource observers.
+  return useMemo(
+    () => (
+      <Animated.ScrollView
+        ref={scroll.ref}
+        onScroll={scroll.onScroll}
+        scrollEventThrottle={16}
+        onLayout={scroll.restore}
+        onContentSizeChange={scroll.restore}
+        testID={`stats-report-${granularity}`}
+        style={themedStyles.reportScroll}
         contentContainerStyle={{ paddingBottom: 120 }}
       >
         <View className="mb-8">
-          <View className="flex-row items-center justify-between">
-            <View
-              className="flex-row rounded-xl bg-surface-raised p-1"
-              style={themedStyles.controlSurface}
-            >
-              {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
-                <TouchableOpacity
-                  key={option.value}
-                  onPress={() => setGranularity(option.value)}
-                  className={`px-4 py-2 rounded-lg ${granularity === option.value ? "bg-action-primary-bg" : "bg-transparent"}`}
-                >
-                  <Text
-                    className={`text-xs font-mono font-bold ${granularity === option.value ? "text-text-inverse" : "text-text-muted"}`}
-                  >
-                    {t(GRANULARITY_LABEL_KEYS[option.value])}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TouchableOpacity
-              className="w-9 h-9 rounded-lg bg-surface-card border border-border-default items-center justify-center"
-              style={nativeWindFallbacks.borderDefault}
-              accessibilityLabel={t("learning:performance.actions.refresh")}
-              onPress={() => {
-                void Promise.all([
-                  refetch(),
-                  fetchStudyDetails(days, granularity),
-                ]);
-              }}
-            >
-              <RefreshCw size={15} color={colors.text.muted} />
-            </TouchableOpacity>
-          </View>
-
           {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
             <View className="mt-3 flex-row gap-3">
               <TouchableOpacity
                 onPress={() => router.push("/performance/analytics-debug")}
+                testID="stats-debug-events"
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
                   {t("learning:performance.actions.events")}
@@ -393,200 +692,228 @@ export default function StatsScreen() {
           ) : null}
         </View>
 
-        {studyDetailsFailed ? (
-          <View
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            className="mb-6 rounded-xl border border-border-default bg-surface-card p-4"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="font-semibold text-text-primary">
-              {t("learning:performance.errors.detailsTitle")}
-            </Text>
-            <Text className="mt-1 text-sm leading-5 text-text-muted">
-              {t("learning:performance.errors.detailsMessage")}
-            </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              className="mt-3 self-start rounded-lg bg-action-primary-bg px-4 py-2"
-              onPress={() => void fetchStudyDetails(days, granularity)}
-            >
-              <Text className="text-sm font-semibold text-text-inverse">
-                {t("learning:performance.actions.retry")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        <View
-          testID="stats-kpi-strip"
-          className="flex-row flex-wrap gap-2 mb-6"
-        >
-          <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <Clock
-              size={16}
-              color={colors.text.primary}
-              className="opacity-70"
+        {!isInitialLoading && !hasData && (missingDetails || missingSummary) ? (
+          <PerformanceRefreshNotice
+            kind={missingSummary ? "summary" : "details"}
+            showingSavedData={false}
+            onRetry={() => void refresh()}
+          />
+        ) : (
+          <>
+            <StatsKpiStrip
+              active={revealActive}
+              minutes={study_time?.total_minutes ?? null}
+              words={reading_stats?.total_words ?? null}
+              articles={reading_stats?.articles_count ?? null}
+              activeDays={activeDays}
+              entrance={metricEntrance}
             />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
+
+            <View
+              ref={chartRefs.trends}
+              onLayout={scroll.onTrendsLayout}
+              collapsable={false}
+              testID="stats-learning-trends-gesture-region"
+            >
+              <SectionCard
+                title={t("learning:performance.sections.trends")}
+                action={
+                  <TouchableOpacity
+                    testID="stats-learning-trends-export"
+                    onPress={handleExportLearningTrends}
+                    disabled={exportingTrends || !detailQuery.data}
+                    className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
+                    style={nativeWindFallbacks.borderDefault}
+                    accessibilityLabel={t(
+                      "learning:performance.actions.export",
+                    )}
+                  >
+                    <Download size={14} color={colors.text.muted} />
+                  </TouchableOpacity>
+                }
               >
-                {formatter.formatDuration(
-                  (study_time?.total_minutes || 0) * 60,
-                  { maxUnits: 2, unitDisplay: "narrow" },
+                <View>
+                  {mountedDetail ? (
+                    <View
+                      testID="stats-learning-trends-content"
+                      onLayout={handleTrendContentLayout}
+                      style={
+                        isStudyTimeDetailLoading
+                          ? themedStyles.hiddenContent
+                          : undefined
+                      }
+                      pointerEvents={detailQuery.data ? "auto" : "none"}
+                      accessibilityElementsHidden={!detailQuery.data}
+                      importantForAccessibility={
+                        detailQuery.data ? "auto" : "no-hide-descendants"
+                      }
+                    >
+                      <StatsChartReveal
+                        testID="stats-learning-trends-reveal"
+                        ready={Boolean(detailQuery.data)}
+                        active={revealActive}
+                        viewportRef={scroll.ref}
+                        scrollPosition={scrollContinuity.position}
+                      >
+                        <DailyTrendChart
+                          key={detailIdentity}
+                          rangeKey={mountedGranularity}
+                          dailyData={mountedDetail.daily}
+                        />
+                      </StatsChartReveal>
+                    </View>
+                  ) : null}
+                  {isStudyTimeDetailLoading ? (
+                    <View
+                      testID="stats-learning-trends-pending"
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                      style={[
+                        themedStyles.pendingTrend,
+                        trendContentHeight === null
+                          ? null
+                          : { minHeight: trendContentHeight },
+                        mountedDetail ? StyleSheet.absoluteFill : undefined,
+                      ]}
+                    />
+                  ) : !detailQuery.data ? (
+                    <Text className="p-4 text-text-muted">
+                      {t("learning:performance.errors.sectionUnavailable")}
+                    </Text>
+                  ) : null}
+                </View>
+              </SectionCard>
+            </View>
+
+            <View
+              ref={chartRefs.activity}
+              onLayout={scroll.onActivityLayout}
+              collapsable={false}
+              testID="stats-learning-activity-gesture-region"
+            >
+              <SectionCard title={t("learning:performance.sections.activity")}>
+                {yearQuery.data ? (
+                  <StatsChartReveal
+                    testID="stats-learning-activity-reveal"
+                    ready
+                    active={revealActive}
+                    viewportRef={scroll.ref}
+                    scrollPosition={scrollContinuity.position}
+                  >
+                    <LearningActivityHeatmap
+                      key={`${contentScope}:${calendar.timezone}`}
+                      dailyData={yearlyDayData}
+                      selectedDate={selectedActivityDate}
+                      onSelectDate={onSelectActivityDate}
+                    />
+                  </StatsChartReveal>
+                ) : yearQuery.error ? (
+                  <Text className="p-4 text-text-muted">
+                    {t("learning:performance.errors.sectionUnavailable")}
+                  </Text>
+                ) : (
+                  <View
+                    testID="stats-learning-activity-pending"
+                    style={themedStyles.pendingActivity}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  />
                 )}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.totalTime")}
-              </Text>
+              </SectionCard>
             </View>
-          </View>
 
-          <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <BookOpen
-              size={16}
-              color={colors.text.primary}
-              className="opacity-80"
-            />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
-              >
-                {formatter.formatNumber(reading_stats?.total_words || 0, {
-                  notation: "compact",
-                  maximumFractionDigits: 1,
-                })}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.wordsRead")}
-              </Text>
-            </View>
-          </View>
-
-          <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <FileText
-              size={16}
-              color={colors.text.primary}
-              className="opacity-80"
-            />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
-              >
-                {formatter.formatNumber(reading_stats?.articles_count || 0)}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.articles")}
-              </Text>
-            </View>
-          </View>
-
-          <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <Target
-              size={16}
-              color={colors.text.primary}
-              className="opacity-80"
-            />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
-              >
-                {formatter.formatNumber(profile?.clear_rate || 0, {
-                  style: "percent",
-                  maximumFractionDigits: 0,
-                })}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.clearRate")}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <SectionCard
-          title={t("learning:performance.sections.trends")}
-          action={
-            <TouchableOpacity
-              testID="stats-learning-trends-export"
-              onPress={handleExportLearningTrends}
-              disabled={exportingTrends || isStudyTimeDetailLoading}
-              className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
-              style={nativeWindFallbacks.borderDefault}
-              accessibilityLabel={t("learning:performance.actions.export")}
+            <SectionCard
+              title={t("learning:performance.sections.podcastRanking")}
             >
-              <Download size={14} color={colors.text.muted} />
-            </TouchableOpacity>
-          }
-        >
-          {isStudyTimeDetailLoading ? (
-            <View
-              testID="stats-learning-trends-loading"
-              style={[
-                themedStyles.trendLoadingContainer,
-                trendContentHeight === null
-                  ? null
-                  : { minHeight: trendContentHeight },
-              ]}
-            >
-              <ActivityIndicator
-                size="small"
-                color={colors.data.studyTimeReading}
-              />
-              <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                {t("learning:performance.loading.trends")}
-              </Text>
-            </View>
-          ) : (
-            <View
-              testID="stats-learning-trends-content"
-              onLayout={handleTrendContentLayout}
-            >
-              <DailyTrendChart dailyData={dayData} />
-            </View>
-          )}
-        </SectionCard>
-
-        <SectionCard title={t("learning:performance.sections.activity")}>
-          <LearningActivityHeatmap dailyData={yearlyDayData} />
-        </SectionCard>
-
-        <SectionCard title={t("learning:performance.sections.podcastRanking")}>
-          <PodcastRanking channels={podcastChannels} />
-        </SectionCard>
-      </ScrollView>
-    </SafeAreaView>
+              <View>
+                {mountedDetail ? (
+                  <View
+                    style={
+                      isStudyTimeDetailLoading
+                        ? themedStyles.hiddenContent
+                        : undefined
+                    }
+                    pointerEvents={detailQuery.data ? "auto" : "none"}
+                    accessibilityElementsHidden={!detailQuery.data}
+                    importantForAccessibility={
+                      detailQuery.data ? "auto" : "no-hide-descendants"
+                    }
+                  >
+                    <StatsPodcastRanking
+                      key={detailIdentity}
+                      channels={mountedDetail.podcast_channels}
+                      ready={Boolean(detailQuery.data)}
+                      active={revealActive}
+                      viewportRef={scroll.ref}
+                      scrollPosition={scrollContinuity.position}
+                    />
+                  </View>
+                ) : null}
+                {!detailQuery.data ? (
+                  detailQuery.error ? (
+                    <Text
+                      className="p-4 text-text-muted"
+                      style={
+                        mountedDetail ? StyleSheet.absoluteFill : undefined
+                      }
+                    >
+                      {t("learning:performance.errors.sectionUnavailable")}
+                    </Text>
+                  ) : (
+                    <View
+                      testID="stats-podcast-ranking-pending"
+                      style={[
+                        themedStyles.pendingRanking,
+                        mountedDetail ? StyleSheet.absoluteFill : undefined,
+                      ]}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    />
+                  )
+                ) : null}
+              </View>
+            </SectionCard>
+          </>
+        )}
+      </Animated.ScrollView>
+    ),
+    [
+      scroll,
+      router,
+      t,
+      themedStyles,
+      metricEntrance,
+      colors,
+      nativeWindFallbacks,
+      granularity,
+      isInitialLoading,
+      hasData,
+      missingDetails,
+      missingSummary,
+      refresh,
+      study_time,
+      reading_stats,
+      activeDays,
+      chartRefs,
+      handleExportLearningTrends,
+      exportingTrends,
+      detailQuery.data,
+      detailQuery.error,
+      mountedDetail,
+      isStudyTimeDetailLoading,
+      handleTrendContentLayout,
+      detailIdentity,
+      revealActive,
+      scrollContinuity.position,
+      mountedGranularity,
+      trendContentHeight,
+      yearQuery.data,
+      yearQuery.error,
+      yearlyDayData,
+      contentScope,
+      calendar.timezone,
+      selectedActivityDate,
+      onSelectActivityDate,
+    ],
   );
-}
+});

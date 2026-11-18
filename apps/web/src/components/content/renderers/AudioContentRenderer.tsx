@@ -1,6 +1,13 @@
 // apps/web/src/components/content/renderers/AudioContentRenderer.tsx
 
-import React, { memo, useCallback, useMemo, useRef, useEffect } from "react";
+import React, {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+} from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import {
@@ -40,9 +47,8 @@ import {
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 import { getSegmentSentences } from "../../../views/player/segmentText";
 import {
-  PodcastReplayNotice,
   PodcastTranscriptActionDock,
-  type PodcastReplayStatus,
+  type PodcastKeymapMode,
   type PodcastTranscriptVisibility,
 } from "../../podcast/PodcastIntensiveControls";
 import { reportWebActionFailure } from "../../../utils/actionFailureReporting";
@@ -87,13 +93,15 @@ interface AudioContextCallbacks {
 // Audio Segment Block Component
 // ============================================================
 
+export type AudioTranscriptRevealTrigger = "pointer" | "keyboard";
+
 interface AudioSegmentBlockProps {
   segment: AudioSegment;
   isActive: boolean;
   transcriptVisibility: PodcastTranscriptVisibility;
   replayContextRevealed: boolean;
   manuallyRevealed: boolean;
-  onMaskedPeek: (index: number) => void;
+  onMaskedPeek: (index: number, trigger: AudioTranscriptRevealTrigger) => void;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -142,7 +150,9 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   const transcriptMasked = transcriptVisibility === "mask";
   const transcriptVisible =
     !transcriptMasked || replayContextRevealed || manuallyRevealed;
-  const maskedPeekAvailable = transcriptMasked && !replayContextRevealed;
+  const timestampVisible = transcriptVisible;
+  const maskedPeekAvailable = !transcriptVisible;
+  const canLookupWords = transcriptVisible && (isActive || transcriptMasked);
   const segmentSentences = getSegmentSentences(segment);
   const bookmarkActionLabel = t(
     bookmarked
@@ -155,18 +165,21 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
 
   const handleClick = useCallback(
     (event: React.MouseEvent) => {
-      if (transcriptMasked) {
+      if (maskedPeekAvailable) {
         event.preventDefault();
-        if (maskedPeekAvailable) onMaskedPeek(segment.index);
+        onMaskedPeek(segment.index, "pointer");
         return;
       }
 
-      const target = event.target as HTMLElement;
-      const word = target.dataset?.word;
-      const sentence = target.dataset?.sentence;
-      const keyWord = target.dataset?.keyWord;
+      const target =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>("[data-word]")
+          : null;
+      const word = target?.dataset.word;
+      const sentence = target?.dataset.sentence;
+      const keyWord = target?.dataset.keyWord;
 
-      if (isActive && word && onWordClick) {
+      if (canLookupWords && word && onWordClick) {
         event.stopPropagation();
         onWordClick(
           word.toLowerCase(),
@@ -174,12 +187,12 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
           keyWord || undefined,
           segment.index,
         );
-      } else {
+      } else if (!transcriptMasked) {
         onSelectSegment?.(segment.index);
       }
     },
     [
-      isActive,
+      canLookupWords,
       onMaskedPeek,
       onSelectSegment,
       onWordClick,
@@ -193,12 +206,13 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
     (event: React.KeyboardEvent) => {
       if (
         !maskedPeekAvailable ||
+        event.target !== event.currentTarget ||
         (event.key !== "Enter" && event.key !== " ")
       ) {
         return;
       }
       event.preventDefault();
-      onMaskedPeek(segment.index);
+      onMaskedPeek(segment.index, "keyboard");
     },
     [maskedPeekAvailable, onMaskedPeek, segment.index],
   );
@@ -210,46 +224,62 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
       role={maskedPeekAvailable ? "button" : undefined}
       tabIndex={maskedPeekAvailable ? 0 : undefined}
       aria-label={
-        maskedPeekAvailable
-          ? transcriptVisible
-            ? "Temporarily revealed transcript"
-            : "Temporarily reveal transcript"
-          : undefined
+        maskedPeekAvailable ? t("player:transcript.revealSentence") : undefined
       }
       dir="ltr"
       data-audio-segment-index={segment.index}
       data-audio-segment-active={isActive ? "true" : undefined}
       data-audio-segment-visible={transcriptVisible ? "true" : "false"}
+      data-audio-segment-masked={transcriptMasked ? "true" : undefined}
       data-audio-segment-replay-context={
         replayContextRevealed ? "true" : undefined
       }
       className={`
-        px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-all duration-300 group
+        px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-colors duration-100 group outline-none
+        ${maskedPeekAvailable ? "focus-visible:ring-2 focus-visible:ring-action-primary-bg/60" : ""}
         ${
           isActive
             ? "bg-surface-card border-s-4 border-action-primary-bg shadow-soft opacity-100 sm:scale-[1.01]"
             : replayContextRevealed
               ? "bg-surface-card/75 border-s-4 border-transparent opacity-100"
-              : "hover:bg-surface-raised border-s-4 border-transparent opacity-70 hover:opacity-100"
+              : "hover:bg-surface-raisedHover border-s-4 border-transparent opacity-70 hover:opacity-100"
         }
       `}
     >
-      {!transcriptMasked ? (
-        <div className="mb-0.5 flex items-center justify-between gap-2">
+      <div
+        data-audio-segment-timeline-slot="true"
+        className="relative mb-0.5 flex items-center justify-between gap-2"
+      >
+        <div
+          data-audio-segment-timeline-content="true"
+          className="flex w-full items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2">
             <span
-              className={`font-mono text-xs tracking-wide ${isActive ? "font-bold text-action-primary-bg" : "text-text-muted group-hover:text-text-secondary"}`}
+              data-audio-segment-time="true"
+              aria-hidden={!timestampVisible || undefined}
+              className={`font-mono text-xs tracking-wide ${isActive ? "font-bold text-action-primary-bg" : "text-text-muted group-hover:text-text-secondary"} ${!timestampVisible ? "select-none blur-[3px]" : ""}`}
             >
               {formatTime(segment.startTime)}
             </span>
             {isActive ? (
-              <span className="relative flex h-1.5 w-1.5">
+              <span
+                data-audio-segment-playback-indicator="true"
+                aria-hidden="true"
+                className={`relative flex h-1.5 w-1.5 ${transcriptMasked ? "invisible" : ""}`}
+              >
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-action-primary-bg opacity-75" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
               </span>
             ) : null}
           </div>
           <div className="flex items-center gap-1">
+            {transcriptMasked && replayContextRevealed && isActive ? (
+              <span className="inline-flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                <Eye aria-hidden="true" className="h-3 w-3" />
+                {t("content:audio.replayContext")}
+              </span>
+            ) : null}
             {onToggleBookmark ? (
               <button
                 type="button"
@@ -297,7 +327,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                   isClipped
                     ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
-                    : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    : "border-border bg-surface-card text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                 }`}
               >
                 <Scissors aria-hidden="true" className="h-3.5 w-3.5" />
@@ -305,56 +335,30 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
             ) : null}
           </div>
         </div>
-      ) : replayContextRevealed && isActive ? (
-        <div className="mb-1 flex justify-end">
-          <span className="inline-flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-text-muted">
-            <Eye className="h-3 w-3" />
-            {t("content:audio.replayContext")}
-          </span>
-        </div>
-      ) : null}
+      </div>
 
       <div
         data-audio-segment-text="true"
-        className={`space-y-0.5 font-sans text-base leading-snug sm:text-lg ${isActive ? "text-text-primary" : "text-text-secondary"}`}
+        aria-hidden={!transcriptVisible || undefined}
+        inert={!transcriptVisible || undefined}
+        className={`space-y-0.5 font-sans text-base leading-snug sm:text-lg ${isActive ? "text-text-primary" : "text-text-secondary"} ${!transcriptVisible ? "pointer-events-none select-none opacity-80 blur-[3px]" : ""}`}
       >
-        {!transcriptMasked
-          ? segmentSentences.map((sentence: string, index: number) => {
-              const collocations = getCollocations?.(sentence) || [];
-              return (
-                <SentenceBlock
-                  key={index}
-                  text={sentence}
-                  highlightSet={highlightSet}
-                  studyWordSet={studyWordSet}
-                  studyPhraseSet={studyPhraseSet}
-                  wordbookPhraseSet={wordbookPhraseSet}
-                  knownWords={knownWords}
-                  showHighlights={showHighlights}
-                  collocations={collocations}
-                  interactiveWords={isActive}
-                />
-              );
-            })
-          : transcriptVisible
-            ? segmentSentences.map((sentence: string, index: number) => (
-                <span key={index} className="block">
-                  {sentence}
-                </span>
-              ))
-            : segmentSentences.map((sentence: string, index: number) => (
-                <span key={index} className="block">
-                  <span
-                    aria-hidden="true"
-                    className="block select-none opacity-80 blur-[3px]"
-                  >
-                    {sentence}
-                  </span>
-                  <span className="sr-only">
-                    {t("content:audio.transcriptMasked")}
-                  </span>
-                </span>
-              ))}
+        {/* Mask changes paint only: plain-text replacements wrap differently
+            from SentenceBlock and invalidate the virtual list's row heights. */}
+        {segmentSentences.map((sentence: string, index: number) => (
+          <SentenceBlock
+            key={index}
+            text={sentence}
+            highlightSet={highlightSet}
+            studyWordSet={studyWordSet}
+            studyPhraseSet={studyPhraseSet}
+            wordbookPhraseSet={wordbookPhraseSet}
+            knownWords={knownWords}
+            showHighlights={showHighlights}
+            collocations={getCollocations?.(sentence)}
+            interactiveWords={canLookupWords}
+          />
+        ))}
       </div>
     </div>
   );
@@ -370,8 +374,8 @@ interface TranscriptViewportProps {
   onSelectSegment: (index: number) => void;
   transcriptVisibility: PodcastTranscriptVisibility;
   replayRevealedSegmentIndexes: ReadonlySet<number>;
-  manualPeekSegmentIndex: number | null;
-  onMaskedPeek: (index: number) => void;
+  manuallyRevealedSegmentIndexes: ReadonlySet<number>;
+  onMaskedPeek: (index: number, trigger: AudioTranscriptRevealTrigger) => void;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -403,7 +407,7 @@ const TranscriptViewport = memo(function TranscriptViewport({
   onSelectSegment,
   transcriptVisibility,
   replayRevealedSegmentIndexes,
-  manualPeekSegmentIndex,
+  manuallyRevealedSegmentIndexes,
   onMaskedPeek,
   highlightSet,
   studyWordSet,
@@ -458,7 +462,9 @@ const TranscriptViewport = memo(function TranscriptViewport({
               replayContextRevealed={replayRevealedSegmentIndexes.has(
                 segment.index,
               )}
-              manuallyRevealed={manualPeekSegmentIndex === segment.index}
+              manuallyRevealed={manuallyRevealedSegmentIndexes.has(
+                segment.index,
+              )}
               onMaskedPeek={onMaskedPeek}
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
@@ -495,6 +501,7 @@ interface SpeedMenuProps {
   onRateChange: (rate: number) => void;
   isOpen: boolean;
   onToggle: () => void;
+  title: string;
 }
 
 function SpeedMenu({
@@ -502,12 +509,14 @@ function SpeedMenu({
   onRateChange,
   isOpen,
   onToggle,
+  title,
 }: SpeedMenuProps) {
   return (
     <div className="relative z-40">
       <button
         onClick={onToggle}
-        className="flex items-center gap-1 px-2 py-1 text-xs bg-surface-card rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-raised border border-border"
+        title={title}
+        className="flex items-center gap-1 px-2 py-1 text-xs bg-surface-card rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover border border-border"
       >
         <Gauge className="w-3 h-3" />
         <span>{currentRate}x</span>
@@ -523,7 +532,7 @@ function SpeedMenu({
                 onToggle();
               }}
               className={`
-                block w-full px-4 py-2 text-sm text-left hover:bg-surface-raised transition-colors
+                block w-full px-4 py-2 text-sm text-left hover:bg-surface-raisedHover transition-colors
                 ${rate === currentRate ? "text-action-primary-bg bg-action-primary-bg/10" : "text-text-primary"}
               `}
             >
@@ -561,6 +570,8 @@ interface PlayerControlsProps {
   onSetABEnd: () => void;
   onClearABLoop: () => void;
   onToggleABLoop: () => void;
+  showShortcutHints: boolean;
+  keymapMode: PodcastKeymapMode;
 }
 
 function PlayerControls({
@@ -584,11 +595,24 @@ function PlayerControls({
   onSetABEnd,
   onClearABLoop,
   onToggleABLoop,
+  showShortcutHints,
+  keymapMode,
 }: PlayerControlsProps) {
   const { t } = useI18n();
   const [speedMenuOpen, setSpeedMenuOpen] = React.useState(false);
-  const progressBarRef = useRef<HTMLDivElement>(null);
   const [isHovering, setIsHovering] = React.useState(false);
+  const [scrubTime, setScrubTime] = React.useState<number | null>(null);
+  const isScrubbingRef = useRef(false);
+  const seekDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const displayedTime = scrubTime ?? currentTime;
+  const displayedProgress =
+    scrubTime != null && seekDuration > 0
+      ? (scrubTime / seekDuration) * 100
+      : progress;
+  const cancelScrub = () => {
+    isScrubbingRef.current = false;
+    setScrubTime(null);
+  };
   const loopModeLabel = t(
     loopMode === "segment"
       ? "player:loop.line"
@@ -596,42 +620,73 @@ function PlayerControls({
         ? "player:loop.ab"
         : "player:loop.off",
   );
-
-  // Handle progress bar click
-  const handleProgressClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (!progressBarRef.current || !duration) return;
-      const rect = progressBarRef.current.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const percentage = clickX / rect.width;
-      onSeek(percentage * duration);
-    },
-    [duration, onSeek],
+  const withShortcut = (label: string, shortcut: string) =>
+    showShortcutHints
+      ? t("player:hotkeys.shortcutHint", { action: label, shortcut })
+      : label;
+  const playPauseLabel = t(
+    isPlaying ? "player:actions.pauseAudio" : "player:actions.playAudio",
   );
+  const previousSentenceShortcut = keymapMode === "vim" ? "k" : "ArrowUp";
+  const nextSentenceShortcut = keymapMode === "vim" ? "j" : "ArrowDown";
 
   return (
     <div className="shrink-0 border-t border-border bg-surface-card/95 backdrop-blur-2xl z-30 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-3">
       {/* Progress Bar Container */}
       <div
+        dir="ltr"
         className="group relative h-4 -mt-2 cursor-pointer flex items-center"
         onMouseEnter={() => setIsHovering(true)}
         onMouseLeave={() => setIsHovering(false)}
-        onClick={handleProgressClick}
-        ref={progressBarRef}
       >
         {/* Track Background */}
         <div className="absolute left-0 right-0 h-1 bg-border/60 group-hover:h-1.5 transition-all duration-200" />
 
         {/* Buffered/Progress Track */}
         <div
-          className="absolute left-0 h-1 bg-action-primary-bg group-hover:h-1.5 transition-all duration-200 shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
-          style={{ width: `${progress}%` }}
+          className="absolute left-0 h-1 bg-action-primary-bg group-hover:h-1.5 transition-[height] duration-200 shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
+          style={{ width: `${displayedProgress}%` }}
         />
 
-        {/* Thumb (Only visible on hover) */}
+        {/* A native range owns click, drag and keyboard seeking. Paint the
+            existing track/thumb above it without intercepting its gestures. */}
         <div
-          className={`absolute h-3 w-3 bg-action-primary-bg rounded-full shadow-soft transform -translate-x-1/2 transition-opacity duration-200 ${isHovering ? "opacity-100" : "opacity-0"}`}
-          style={{ left: `${progress}%` }}
+          aria-hidden="true"
+          className={`pointer-events-none absolute h-3 w-3 bg-action-primary-bg rounded-full shadow-soft transform -translate-x-1/2 transition-opacity duration-200 group-focus-within:opacity-100 ${isHovering || scrubTime != null ? "opacity-100" : "opacity-0"}`}
+          style={{ left: `${displayedProgress}%` }}
+        />
+        <input
+          type="range"
+          aria-label={t("player:actions.seekAudio")}
+          aria-valuetext={formatTime(displayedTime)}
+          min={0}
+          max={seekDuration}
+          step={0.1}
+          value={Math.max(0, Math.min(seekDuration, displayedTime))}
+          disabled={seekDuration === 0}
+          className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+          onPointerDown={(event) => {
+            if (event.button > 0) return;
+            isScrubbingRef.current = true;
+            setScrubTime(Number(event.currentTarget.value));
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+          }}
+          onChange={(event) => {
+            const time = Number(event.currentTarget.value);
+            if (isScrubbingRef.current) {
+              setScrubTime(time);
+            } else {
+              onSeek(time);
+            }
+          }}
+          onPointerUp={(event) => {
+            if (!isScrubbingRef.current) return;
+            onSeek(Number(event.currentTarget.value));
+            cancelScrub();
+          }}
+          onPointerCancel={cancelScrub}
+          onLostPointerCapture={cancelScrub}
+          onBlur={cancelScrub}
         />
       </div>
 
@@ -640,7 +695,7 @@ function PlayerControls({
         className="flex w-full justify-between px-12 sm:px-24 mt-0.5 mb-0.5"
       >
         <span className="text-[10px] font-mono text-text-muted tabular-nums">
-          {formatTime(currentTime)}
+          {formatTime(displayedTime)}
         </span>
         <span className="text-[10px] font-mono text-text-muted tabular-nums">
           {formatTime(duration)}
@@ -658,7 +713,7 @@ function PlayerControls({
           <button
             onClick={() => onSkip(-30)}
             aria-label={t("content:audio.jumpBack30")}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95 border border-border"
             title={t("content:audio.jumpBack30")}
           >
             -30s
@@ -668,8 +723,11 @@ function PlayerControls({
           <button
             onClick={onPrevSegment}
             aria-label={t("content:audio.previousSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
-            title={t("content:audio.previousSentence")}
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
+            title={withShortcut(
+              t("content:audio.previousSentence"),
+              previousSentenceShortcut,
+            )}
           >
             <SkipBack className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -678,11 +736,8 @@ function PlayerControls({
           <button
             onClick={onTogglePlay}
             disabled={isLoading}
-            aria-label={t(
-              isPlaying
-                ? "player:actions.pauseAudio"
-                : "player:actions.playAudio",
-            )}
+            aria-label={playPauseLabel}
+            title={withShortcut(playPauseLabel, t("player:hotkeys.space"))}
             className="p-3 sm:p-4 bg-action-primary-bg text-text-inverse rounded-full hover:bg-action-primary-bg/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-action-primary-bg-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
           >
             {isLoading ? (
@@ -698,8 +753,11 @@ function PlayerControls({
           <button
             onClick={onNextSegment}
             aria-label={t("content:audio.nextSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
-            title={t("content:audio.nextSentence")}
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
+            title={withShortcut(
+              t("content:audio.nextSentence"),
+              nextSentenceShortcut,
+            )}
           >
             <SkipForward className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -708,7 +766,7 @@ function PlayerControls({
           <button
             onClick={() => onSkip(30)}
             aria-label={t("content:audio.jumpForward30")}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95 border border-border"
             title={t("content:audio.jumpForward30")}
           >
             +30s
@@ -730,9 +788,9 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopMode === "segment"
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
+                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
               }`}
-              title={t("player:loop.currentSegment")}
+              title={withShortcut(t("player:loop.currentSegment"), "L")}
             >
               <Repeat className="h-3 w-3" />
               <span data-audio-loop-mobile-label className="sm:hidden">
@@ -749,7 +807,7 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopStart != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
+                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
               title={t("player:loop.setA")}
             >
@@ -763,7 +821,7 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopEnd != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
+                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
               title={t("player:loop.setB")}
             >
@@ -780,7 +838,7 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
                 loopMode === "ab"
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
+                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
               }`}
               title={t("player:loop.toggleAb")}
             >
@@ -793,6 +851,7 @@ function PlayerControls({
               onRateChange={onRateChange}
               isOpen={speedMenuOpen}
               onToggle={() => setSpeedMenuOpen(!speedMenuOpen)}
+              title={withShortcut(t("player:hotkeys.playbackSpeed"), "- / +")}
             />
           </div>
 
@@ -833,15 +892,22 @@ function PlayerControls({
 
 const EMPTY_SEGMENT_INDEX_SET: ReadonlySet<number> = new Set<number>();
 
+export interface AudioTranscriptControls {
+  followSegment: (segmentIndex: number) => void;
+  returnToPlaying: () => void;
+}
+
 interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
   transcriptVisibility?: PodcastTranscriptVisibility;
   replayRevealedSegmentIndexes?: ReadonlySet<number>;
-  podcastReplayStatus?: PodcastReplayStatus | null;
-  podcastReplayNotice?: string | null;
+  manuallyRevealedSegmentIndexes?: ReadonlySet<number>;
+  onMaskedPeek?: (index: number, trigger: AudioTranscriptRevealTrigger) => void;
+  transcriptControlsRef?: React.Ref<AudioTranscriptControls>;
   showPodcastIntensiveControls?: boolean;
+  podcastKeymapMode?: PodcastKeymapMode;
   podcastUnclearCount?: number;
   onPodcastMark?: () => void;
   onTranscribe?: () => Promise<void>;
@@ -863,9 +929,11 @@ export function AudioPlayerUI({
   actions,
   transcriptVisibility = "show",
   replayRevealedSegmentIndexes = EMPTY_SEGMENT_INDEX_SET,
-  podcastReplayStatus = null,
-  podcastReplayNotice = null,
+  manuallyRevealedSegmentIndexes: controlledRevealedSegmentIndexes,
+  onMaskedPeek,
+  transcriptControlsRef,
   showPodcastIntensiveControls = false,
+  podcastKeymapMode = "standard",
   podcastUnclearCount = 0,
   onPodcastMark,
   highlightSet,
@@ -900,49 +968,49 @@ export function AudioPlayerUI({
   const transcriptScrollerRef = useRef<HTMLElement | null>(null);
   const previousActiveSegmentIndexRef = useRef(state.activeSegmentIndex);
   const cancelActiveSegmentStabilizerRef = useRef<(() => void) | null>(null);
-  const manualPeekTimerRef = useRef<number | null>(null);
-  const [manualPeekSegmentIndex, setManualPeekSegmentIndex] = React.useState<
-    number | null
-  >(null);
+  const followingTranscriptRef = useRef(true);
+  const [localRevealedSegmentIndexes, setLocalRevealedSegmentIndexes] =
+    React.useState<ReadonlySet<number>>(EMPTY_SEGMENT_INDEX_SET);
+  const manuallyRevealedSegmentIndexes =
+    controlledRevealedSegmentIndexes ?? localRevealedSegmentIndexes;
   const [visibleRange, setVisibleRange] = React.useState<SegmentRange | null>(
     initialVisibleRange,
   );
 
-  const cancelManualPeekTimer = useCallback(() => {
-    if (manualPeekTimerRef.current != null) {
-      window.clearTimeout(manualPeekTimerRef.current);
-      manualPeekTimerRef.current = null;
-    }
-  }, []);
-
-  const clearManualPeek = useCallback(() => {
-    cancelManualPeekTimer();
-    setManualPeekSegmentIndex(null);
-  }, [cancelManualPeekTimer]);
-
   const handleMaskedPeek = useCallback(
-    (index: number) => {
-      if (replayRevealedSegmentIndexes.has(index)) return;
-      clearManualPeek();
-      setManualPeekSegmentIndex(index);
-      manualPeekTimerRef.current = window.setTimeout(() => {
-        manualPeekTimerRef.current = null;
-        setManualPeekSegmentIndex(null);
-      }, 3200);
+    (index: number, trigger: AudioTranscriptRevealTrigger) => {
+      if (onMaskedPeek) {
+        onMaskedPeek(index, trigger);
+        return;
+      }
+      setLocalRevealedSegmentIndexes((previous) =>
+        previous.has(index) ? previous : new Set([...previous, index]),
+      );
     },
-    [clearManualPeek, replayRevealedSegmentIndexes],
+    [onMaskedPeek],
   );
 
-  useEffect(() => () => cancelManualPeekTimer(), [cancelManualPeekTimer]);
+  useEffect(() => {
+    setLocalRevealedSegmentIndexes(EMPTY_SEGMENT_INDEX_SET);
+  }, [bundle?.id, transcriptVisibility]);
 
   useEffect(() => {
-    clearManualPeek();
-  }, [
-    bundle?.id,
-    clearManualPeek,
-    state.activeSegmentIndex,
-    transcriptVisibility,
-  ]);
+    followingTranscriptRef.current = true;
+  }, [bundle?.id]);
+
+  const pauseTranscriptFollow = useCallback(() => {
+    // Other audio surfaces do not have the Podcast return-to-playing dock.
+    if (
+      !showPodcastIntensiveControls ||
+      !onPodcastMark ||
+      !onToggleSentenceBookmark
+    ) {
+      return;
+    }
+    followingTranscriptRef.current = false;
+    cancelActiveSegmentStabilizerRef.current?.();
+    cancelActiveSegmentStabilizerRef.current = null;
+  }, [showPodcastIntensiveControls, onPodcastMark, onToggleSentenceBookmark]);
 
   useEffect(() => {
     if (segments.length <= 0) {
@@ -967,51 +1035,69 @@ export function AudioPlayerUI({
     state.activeSegmentIndex,
   ]);
 
+  const centerSegment = useCallback(
+    (segmentIndex: number, stabilize: boolean) => {
+      cancelActiveSegmentStabilizerRef.current?.();
+      cancelActiveSegmentStabilizerRef.current = null;
+      if (segmentIndex < 0 || segmentIndex >= segments.length) {
+        return;
+      }
+      scrollActiveSegmentIntoView(virtuosoRef.current, segmentIndex);
+      if (!stabilize) return;
+      cancelActiveSegmentStabilizerRef.current = stabilizeActiveSegmentCenter({
+        isCentered: () =>
+          isActiveSegmentCenteredInScroller(
+            transcriptScrollerRef.current,
+            segmentIndex,
+          ),
+        scroll: () =>
+          scrollActiveSegmentIntoView(virtuosoRef.current, segmentIndex),
+        requestFrame: (callback) => window.requestAnimationFrame(callback),
+        cancelFrame: (handle) => window.cancelAnimationFrame(handle),
+      });
+    },
+    [segments.length],
+  );
+
+  const followSegment = useCallback(
+    (segmentIndex: number) => {
+      // Explicit sentence playback exits manual browsing, including a replay
+      // where the active index does not change to trigger the follow effect.
+      followingTranscriptRef.current = true;
+      centerSegment(segmentIndex, true);
+    },
+    [centerSegment],
+  );
+
+  const returnToPlayingSegment = useCallback(() => {
+    followSegment(state.activeSegmentIndex);
+  }, [followSegment, state.activeSegmentIndex]);
+
+  // The keyboard owner issues the same explicit viewport commands as the dock.
+  // Keep DOM focus and private scroll/follow mechanics inside this renderer.
+  React.useImperativeHandle(
+    transcriptControlsRef,
+    () => ({ followSegment, returnToPlaying: returnToPlayingSegment }),
+    [followSegment, returnToPlayingSegment],
+  );
+
   useEffect(() => {
-    cancelActiveSegmentStabilizerRef.current?.();
-    cancelActiveSegmentStabilizerRef.current = null;
-
-    if (
-      state.activeSegmentIndex < 0 ||
-      state.activeSegmentIndex >= segments.length
-    ) {
-      return;
-    }
-
     const previousActiveSegmentIndex = previousActiveSegmentIndexRef.current;
     previousActiveSegmentIndexRef.current = state.activeSegmentIndex;
-
-    scrollActiveSegmentIntoView(virtuosoRef.current, state.activeSegmentIndex);
-
-    if (
-      !shouldStabilizeActiveSegmentCenter(
-        previousActiveSegmentIndex,
+    if (followingTranscriptRef.current) {
+      centerSegment(
         state.activeSegmentIndex,
-      )
-    ) {
-      return;
+        shouldStabilizeActiveSegmentCenter(
+          previousActiveSegmentIndex,
+          state.activeSegmentIndex,
+        ),
+      );
     }
-
-    cancelActiveSegmentStabilizerRef.current = stabilizeActiveSegmentCenter({
-      isCentered: () =>
-        isActiveSegmentCenteredInScroller(
-          transcriptScrollerRef.current,
-          state.activeSegmentIndex,
-        ),
-      scroll: () =>
-        scrollActiveSegmentIntoView(
-          virtuosoRef.current,
-          state.activeSegmentIndex,
-        ),
-      requestFrame: (callback) => window.requestAnimationFrame(callback),
-      cancelFrame: (handle) => window.cancelAnimationFrame(handle),
-    });
-
     return () => {
       cancelActiveSegmentStabilizerRef.current?.();
       cancelActiveSegmentStabilizerRef.current = null;
     };
-  }, [segments.length, state.activeSegmentIndex]);
+  }, [bundle?.id, centerSegment, state.activeSegmentIndex]);
 
   useEffect(() => {
     onVisibleSegmentRangeChange?.(visibleRange);
@@ -1061,23 +1147,38 @@ export function AudioPlayerUI({
     [onAudioSegmentReplay, segments],
   );
 
-  // Handle segment click to seek
-  const handleSegmentClick = useCallback(
-    (index: number) => {
-      if (index === state.activeSegmentIndex) {
-        reportReplay(index, "button", "active_segment");
-        actions.seekToSegment(index);
-        void actions.play();
-        return;
-      }
+  // Playback ticks replace the actions object. Rows need a stable interaction
+  // delegate, not new props on every speed/position update. Publish only committed
+  // state so clicks still use the latest player and replay authority.
+  const segmentInteractionRef = useRef({
+    actions,
+    followSegment,
+    reportReplay,
+    state,
+  });
+  useLayoutEffect(() => {
+    segmentInteractionRef.current = {
+      actions,
+      followSegment,
+      reportReplay,
+      state,
+    };
+  }, [actions, followSegment, reportReplay, state]);
+  const handleSegmentClick = useCallback((index: number) => {
+    const current = segmentInteractionRef.current;
+    current.followSegment(index);
+    if (index === current.state.activeSegmentIndex) {
+      current.reportReplay(index, "button", "active_segment");
+      current.actions.seekToSegment(index);
+      void current.actions.play();
+      return;
+    }
 
-      actions.seekToSegment(index);
-      if (!state.isPlaying) {
-        actions.play();
-      }
-    },
-    [actions, reportReplay, state.activeSegmentIndex, state.isPlaying],
-  );
+    current.actions.seekToSegment(index);
+    if (!current.state.isPlaying) {
+      void current.actions.play();
+    }
+  }, []);
 
   const handlePrevSegment = useCallback(() => {
     const currentIndex = Math.max(0, state.activeSegmentIndex);
@@ -1096,6 +1197,7 @@ export function AudioPlayerUI({
       }
     }
 
+    followSegment(target);
     actions.seekToSegment(target);
     reportReplay(target, "button", "previous_segment");
     if (!state.isPlaying) {
@@ -1103,6 +1205,7 @@ export function AudioPlayerUI({
     }
   }, [
     actions,
+    followSegment,
     reportReplay,
     segments,
     state.activeSegmentIndex,
@@ -1128,11 +1231,18 @@ export function AudioPlayerUI({
       }
     }
 
+    followSegment(target);
     actions.seekToSegment(target);
     if (!state.isPlaying) {
       actions.play();
     }
-  }, [actions, segments, state.activeSegmentIndex, state.isPlaying]);
+  }, [
+    actions,
+    followSegment,
+    segments,
+    state.activeSegmentIndex,
+    state.isPlaying,
+  ]);
 
   const handleSeek = useCallback(
     (time: number) => {
@@ -1209,7 +1319,25 @@ export function AudioPlayerUI({
       <div className="flex-1 min-h-0">
         {segments.length > 0 ? (
           <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-canvas">
-            <div className="min-h-0 flex-1">
+            <div
+              className="min-h-0 flex-1"
+              onWheelCapture={pauseTranscriptFollow}
+              onTouchMoveCapture={pauseTranscriptFollow}
+              onPointerDownCapture={(event) => {
+                // Native scrollbar/background gestures, not sentence clicks.
+                if (
+                  event.target instanceof Element &&
+                  !event.target.closest("[data-audio-segment-index]")
+                ) {
+                  pauseTranscriptFollow();
+                }
+              }}
+              onKeyDownCapture={(event) => {
+                if (["PageUp", "PageDown", "Home", "End"].includes(event.key)) {
+                  pauseTranscriptFollow();
+                }
+              }}
+            >
               <TranscriptViewport
                 virtuosoRef={virtuosoRef}
                 transcriptScrollerRef={transcriptScrollerRef}
@@ -1220,7 +1348,7 @@ export function AudioPlayerUI({
                 onSelectSegment={handleSegmentClick}
                 transcriptVisibility={transcriptVisibility}
                 replayRevealedSegmentIndexes={replayRevealedSegmentIndexes}
-                manualPeekSegmentIndex={manualPeekSegmentIndex}
+                manuallyRevealedSegmentIndexes={manuallyRevealedSegmentIndexes}
                 onMaskedPeek={handleMaskedPeek}
                 highlightSet={highlightSet}
                 studyWordSet={studyWordSet}
@@ -1259,12 +1387,7 @@ export function AudioPlayerUI({
                 onMark={onPodcastMark}
                 onToggleBookmark={() => onToggleSentenceBookmark(activeSegment)}
                 onToggleClip={onClipCurrentMoment}
-              />
-            ) : null}
-            {showPodcastIntensiveControls ? (
-              <PodcastReplayNotice
-                notice={podcastReplayNotice}
-                replayStatus={podcastReplayStatus}
+                onReturnToPlaying={returnToPlayingSegment}
               />
             ) : null}
           </div>
@@ -1283,7 +1406,7 @@ export function AudioPlayerUI({
                 disabled={isTranscribing}
                 className="
                     inline-flex items-center gap-2 px-4 py-2
-                    bg-surface-card hover:bg-surface-raised active:bg-border/40
+                    bg-surface-card hover:bg-surface-raisedHover active:bg-border/40
                     border border-border rounded-full
                     text-sm font-medium text-text-secondary transition-all
                     disabled:opacity-50 disabled:cursor-not-allowed
@@ -1353,6 +1476,8 @@ export function AudioPlayerUI({
         onSetABEnd={actions.setABEnd}
         onClearABLoop={actions.clearABLoop}
         onToggleABLoop={actions.toggleABLoop}
+        showShortcutHints={showPodcastIntensiveControls}
+        keymapMode={podcastKeymapMode}
       />
     </div>
   );

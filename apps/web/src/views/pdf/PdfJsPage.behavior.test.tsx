@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -173,14 +179,22 @@ describe("PdfJsPage", () => {
       />,
     );
 
-    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    const canvas = await screen.findByLabelText("PDF page 1 canvas");
+    expect(canvas).toBeVisible();
+    expect(canvas).toHaveClass("select-none");
+    expect(
+      Reflect.get((canvas as HTMLCanvasElement).style, "WebkitTouchCallout"),
+    ).toBe("none");
     await waitFor(() => expect(renderMock).toHaveBeenCalled());
     expect(page.getViewport).toHaveBeenCalledWith({ scale: 1.25 });
 
     const textLayerText = await screen.findByText("opaque");
     const textLayer = textLayerText.closest(".textLayer");
     expect(textLayer).not.toBeNull();
-    expect(textLayer).toHaveClass("lumora-pdf-text-layer");
+    expect(textLayer).toHaveClass("lumora-pdf-text-layer", "select-text");
+    // A selectable PDF.js island must not share native paragraph selection with
+    // reader chrome or preceding pages (WebKit otherwise anchors outside it).
+    expect(textLayer?.parentElement).toHaveClass("select-none");
     expect(textLayer).not.toHaveClass("text-transparent");
 
     mockRangeRect({ left: 40, top: 50, width: 80, height: 14 });
@@ -819,6 +833,215 @@ describe("PdfJsPage", () => {
     expect(renderMock).toHaveBeenCalledTimes(1);
   });
 
+  it("updates late structured text and study highlights without clearing the canvas", async () => {
+    const renderCanvas = vi.fn(() => ({
+      promise: Promise.resolve(),
+      cancel: vi.fn(),
+    }));
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: renderCanvas,
+      getTextContent: vi
+        .fn()
+        .mockResolvedValue({ items: [{ str: "original" }] }),
+    };
+    const props = {
+      pdfDocument: { getPage: vi.fn().mockResolvedValue(page) },
+      pageNumber: 1,
+      scale: 1,
+      studyWords: new Set<string>(),
+      onTextSelection: vi.fn(),
+      onCanvasRenderSuccess: vi.fn(),
+      onRenderSuccess: vi.fn(),
+    };
+    const { rerender } = render(<PdfJsPage {...props} />);
+    await waitFor(() => expect(props.onRenderSuccess).toHaveBeenCalledOnce());
+    const canvas = screen.getByLabelText("PDF page 1 canvas");
+    const widthSetter = vi.spyOn(HTMLCanvasElement.prototype, "width", "set");
+    const fallbackTextPage = {
+      page_index: 0,
+      coordinate_space: { width: 300, height: 100 },
+      spans: [
+        {
+          id: "span",
+          text: "updated",
+          tokens: [
+            {
+              id: "token",
+              text: "updated",
+              bbox: { x: 20, y: 20, width: 80, height: 14 },
+            },
+          ],
+        },
+      ],
+    };
+    rerender(<PdfJsPage {...props} fallbackTextPage={fallbackTextPage} />);
+    await waitFor(() => expect(props.onRenderSuccess).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("updated")).toBeInTheDocument();
+    expect(screen.queryByText("original")).not.toBeInTheDocument();
+    mockRangeRect({ left: 20, top: 20, width: 80, height: 14 });
+    rerender(
+      <PdfJsPage
+        {...props}
+        fallbackTextPage={fallbackTextPage}
+        studyWords={new Set(["updated"])}
+      />,
+    );
+    await waitFor(() => expect(props.onRenderSuccess).toHaveBeenCalledTimes(3));
+    expect(
+      document.querySelector('[data-pdf-highlight-text="updated"]'),
+    ).not.toBeNull();
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBe(canvas);
+    expect(widthSetter).not.toHaveBeenCalled();
+    expect(renderCanvas).toHaveBeenCalledOnce();
+    expect(props.onCanvasRenderSuccess).toHaveBeenCalledOnce();
+    expect(props.pdfDocument.getPage).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an in-flight canvas when text arrives and applies only the latest text after paint", async () => {
+    let finishCanvas!: () => void;
+    const cancel = vi.fn();
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({
+        promise: new Promise<void>((resolve) => {
+          finishCanvas = resolve;
+        }),
+        cancel,
+      })),
+      getTextContent: vi.fn(),
+    };
+    const props = {
+      pdfDocument: { getPage: vi.fn().mockResolvedValue(page) },
+      pageNumber: 1,
+      scale: 1,
+      studyWords: new Set<string>(),
+      onTextSelection: vi.fn(),
+      onCanvasRenderSuccess: vi.fn(),
+      onRenderSuccess: vi.fn(),
+    };
+    const { rerender } = render(<PdfJsPage {...props} />);
+    await waitFor(() => expect(page.render).toHaveBeenCalledOnce());
+    const fallbackTextPage = {
+      page_index: 0,
+      spans: [
+        {
+          id: "s",
+          text: "latest",
+          tokens: [
+            {
+              id: "t",
+              text: "latest",
+              bbox: { x: 10, y: 10, width: 40, height: 14 },
+            },
+          ],
+        },
+      ],
+    };
+    rerender(<PdfJsPage {...props} fallbackTextPage={fallbackTextPage} />);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(screen.queryByText("latest")).not.toBeInTheDocument();
+    await act(async () => finishCanvas());
+    await waitFor(() => expect(props.onRenderSuccess).toHaveBeenCalledOnce());
+    expect(screen.getByText("latest")).toBeInTheDocument();
+    expect(page.getTextContent).not.toHaveBeenCalled();
+    expect(page.render).toHaveBeenCalledOnce();
+    expect(props.onCanvasRenderSuccess).toHaveBeenCalledOnce();
+  });
+
+  it("cancels and observes a text task handed back after unmount", async () => {
+    let handBackTask!: (task: {
+      promise: Promise<void>;
+      cancel: () => void;
+    }) => void;
+    pdfTextLayerMocks.renderPdfTextLayer.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          handBackTask = resolve;
+        }),
+    );
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi
+        .fn()
+        .mockResolvedValue({ items: [{ str: "retired" }] }),
+    };
+    const onRenderError = vi.fn();
+    const onRenderSuccess = vi.fn();
+    const { unmount } = render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={vi.fn()}
+        onRenderError={onRenderError}
+        onRenderSuccess={onRenderSuccess}
+      />,
+    );
+    await waitFor(() =>
+      expect(pdfTextLayerMocks.renderPdfTextLayer).toHaveBeenCalledOnce(),
+    );
+    unmount();
+    let rejectTask!: (error: Error) => void;
+    const promise = new Promise<void>((_resolve, reject) => {
+      rejectTask = reject;
+    });
+    const cancel = vi.fn(() => rejectTask(new Error("Text layer cancelled")));
+    await act(async () => handBackTask({ promise, cancel }));
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(onRenderError).not.toHaveBeenCalled();
+    expect(onRenderSuccess).not.toHaveBeenCalled();
+  });
+
+  it.each(["document", "page", "scale"])(
+    "repaints a changed %s and ignores old pending text",
+    async (changed) => {
+      let resolveOldText!: (value: { items: { str: string }[] }) => void;
+      const cancel = vi.fn();
+      const page = {
+        getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+        render: vi.fn(() => ({ promise: Promise.resolve(), cancel })),
+        getTextContent: vi
+          .fn()
+          .mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                resolveOldText = resolve;
+              }),
+          )
+          .mockResolvedValue({ items: [{ str: "current" }] }),
+      };
+      const props = {
+        pdfDocument: { getPage: vi.fn().mockResolvedValue(page) },
+        pageNumber: 1,
+        scale: 1,
+        studyWords: new Set<string>(),
+        onTextSelection: vi.fn(),
+        onCanvasRenderSuccess: vi.fn(),
+        onRenderSuccess: vi.fn(),
+      };
+      const { rerender, unmount } = render(<PdfJsPage {...props} />);
+      await waitFor(() => expect(page.getTextContent).toHaveBeenCalledOnce());
+      const nextProps = { ...props };
+      if (changed === "document")
+        nextProps.pdfDocument = { getPage: vi.fn().mockResolvedValue(page) };
+      if (changed === "page") nextProps.pageNumber = 2;
+      if (changed === "scale") nextProps.scale = 1.5;
+      rerender(<PdfJsPage {...nextProps} />);
+      await waitFor(() => expect(props.onRenderSuccess).toHaveBeenCalledOnce());
+      await act(async () => resolveOldText({ items: [{ str: "stale" }] }));
+      expect(screen.getByText("current")).toBeInTheDocument();
+      expect(screen.queryByText("stale")).not.toBeInTheDocument();
+      expect(page.render).toHaveBeenCalledTimes(2);
+      expect(props.onCanvasRenderSuccess).toHaveBeenCalledTimes(2);
+      expect(cancel).toHaveBeenCalledOnce();
+      unmount();
+      expect(cancel).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("lets only rendered PDF text receive mouse targeting", async () => {
     const page = {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
@@ -853,7 +1076,9 @@ describe("PdfJsPage", () => {
     expect(textLayerText).toHaveClass("pointer-events-auto");
   });
 
-  it("does not draw automatic study highlights on the PDF.js text layer", async () => {
+  it("does not highlight words outside the explicit study set", async () => {
+    mockRangeRect({ left: 20, top: 20, width: 80, height: 14 });
+    const onRenderSuccess = vi.fn();
     const page = {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
@@ -875,12 +1100,16 @@ describe("PdfJsPage", () => {
         pdfDocument={documentProxy}
         pageNumber={1}
         scale={1}
-        studyWords={new Set(["happen"])}
+        studyWords={new Set(["unrelated"])}
         onTextSelection={vi.fn()}
+        onRenderSuccess={onRenderSuccess}
       />,
     );
 
-    await screen.findByText("language learning can happen quickly");
+    await waitFor(() => expect(onRenderSuccess).toHaveBeenCalledOnce());
+    expect(
+      screen.getByText("language learning can happen quickly"),
+    ).toBeInTheDocument();
 
     expect(
       document.querySelector(

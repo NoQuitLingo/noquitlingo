@@ -1,9 +1,10 @@
 from datetime import datetime
 from typing import Any, Dict, Optional
-from sqlalchemy import String, Integer, Boolean, TIMESTAMP, JSON, Index
+from sqlalchemy import String, Integer, Boolean, JSON, Index
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.db.types import AppDateTime
 
 
 class AUIInputRecord(Base):
@@ -19,14 +20,10 @@ class AUIInputRecord(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    session_id: Mapped[str] = mapped_column(String, index=True)
+    session_id: Mapped[str] = mapped_column(String)
     action: Mapped[str] = mapped_column(String)
     payload: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
 
     processed: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    processed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
+    processed_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)

@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import ast
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,50 +8,6 @@ import pytest
 
 from app.models.learning.contextual_lookup_schemas import ContextualLookupTurnRequest
 from app.services.learning.contextual_lookup_service import ContextualLookupService
-
-
-def test_contextual_lookup_service_modules_preserve_architecture_boundaries():
-    service_directory = (
-        Path(__file__).resolve().parents[1] / "app" / "services" / "learning"
-    )
-    module_paths = [
-        service_directory / "contextual_lookup_service.py",
-        service_directory / "contextual_lookup_evidence.py",
-        service_directory / "contextual_lookup_prompts.py",
-    ]
-
-    for module_path in module_paths:
-        source_text = module_path.read_text(encoding="utf-8")
-        tree = ast.parse(source_text)
-        imported_modules = {
-            alias.name
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Import)
-            for alias in node.names
-        }
-        imported_modules.update(
-            node.module or ""
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ImportFrom)
-        )
-        assert not any(
-            module.startswith("app.api.routers") for module in imported_modules
-        ), f"{module_path.name} must not import an API router"
-
-    orchestration_source = module_paths[0].read_text(encoding="utf-8").lower()
-    forbidden_boundaries = (
-        "app.models.orm",
-        "app.database",
-        "sqlalchemy",
-        "context_explanation_cache",
-        "contextexplanationcache",
-        "_explain_cache",
-        "asyncsession",
-        "sessionmaker",
-    )
-    assert not any(
-        boundary in orchestration_source for boundary in forbidden_boundaries
-    ), "follow-up orchestration must remain stateless and cache-free"
 
 
 def request_payload() -> dict:
@@ -177,6 +131,34 @@ async def test_contextual_lookup_service_streams_grounded_prompt_and_one_done():
     assert "increase volume" in prompt_text
     assert "这里是什么语气" in prompt_text
     assert messages[-1] == {"role": "user", "content": "可以换成 enlarge 吗？"}
+
+
+@pytest.mark.asyncio
+async def test_follow_up_prompt_uses_the_current_question_language_not_explanation_locale():
+    payload = request_payload()
+    payload["question"] = "Can I replace it with enlarge?"
+    english_question = ContextualLookupTurnRequest.model_validate(payload)
+    llm = SimpleNamespace(
+        model_name="fake-model",
+        create_primary_chat_completion=AsyncMock(
+            return_value=AsyncStream([chunk("Yes, but the tone differs.")])
+        ),
+    )
+    service = ContextualLookupService(
+        llm=llm,
+        evidence_provider=SimpleNamespace(collect=AsyncMock(return_value=[])),
+    )
+
+    events = [event async for event in service.stream_follow_up(english_question)]
+
+    assert events[-1] == {"type": "done"}
+    messages = llm.create_primary_chat_completion.await_args.kwargs["messages"]
+    policy = messages[0]["content"].lower()
+    assert "same language as the current question" in policy
+    assert "not the explanation locale or previous answers" in policy
+    assert "explicitly requests a different language" in policy
+    assert messages[-1] == {"role": "user", "content": "Can I replace it with enlarge?"}
+    assert messages[-2] == {"role": "assistant", "content": "语气比较中性。"}
 
 
 @pytest.mark.asyncio

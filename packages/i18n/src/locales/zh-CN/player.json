@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "针对这段内容提问…",
+    "saved": "已保存",
+    "pending": "已存到此设备，等待上传。",
+    "saveFailed": "无法保存此片段，请重试。",
+    "action": "转录刚听过的 15 秒",
+    "title": "最近 15 秒",
+    "loading": "正在转录…",
+    "notReady": "请连续播放至少 15 秒后再试。",
+    "shakeNotReady": "播放时间不足 15 秒",
+    "empty": "未识别到语音，请在有人声时再试。",
+    "unavailable": "当前音源或服务暂不支持片段转录。"
+  },
+  "alignment": {
+    "action": "对齐字幕",
+    "busy": "正在对齐…",
+    "aligned": "字幕已对齐。",
+    "notReady": "继续播放一会儿，再试一次。",
+    "noMatch": "未找到明确匹配，请在有人说话时重试。",
+    "unavailable": "暂时无法对齐，请稍后重试。"
+  },
   "status": {
     "loadingContent": "正在加载内容…",
     "contentUnavailable": "内容不可用",
@@ -42,7 +63,9 @@
     "skipBack": "后退 15 秒",
     "skipForward": "前进 15 秒",
     "playAudio": "播放音频",
-    "pauseAudio": "暂停音频"
+    "pauseAudio": "暂停音频",
+    "backToPlaying": "回到正在播放的句子",
+    "seekAudio": "调整播放进度"
   },
   "state": {
     "on": "开启",
@@ -77,7 +100,10 @@
     "pauseAudio": "无法暂停音频，音频可能仍在播放，请重试。",
     "playAudio": "无法播放音频，音频仍处于暂停状态，请重试。",
     "seekAudio": "无法调整播放位置，已恢复到之前的位置，请重试。",
-    "playbackRate": "未更改播放速度，请重试。"
+    "playbackRate": "未更改播放速度，请重试。",
+    "refreshContentMessage": "无法更新字幕或内容信息。当前内容仍可使用，请重试。",
+    "transcriptLoadMessage": "无法加载字幕。你仍可继续收听，请重试。",
+    "progressLoadMessage": "无法恢复收听位置。你仍可继续收听，请重试。"
   },
   "notices": {
     "selectionAdded": "已将所选内容加入复习队列。",
@@ -91,6 +117,7 @@
   },
   "transcript": {
     "visibility": "转写显示",
+    "revealSentence": "显示句子",
     "show": "显示",
     "mask": "遮挡",
     "showA11y": "显示转写",
@@ -111,11 +138,8 @@
     "replayCount": "重播次数",
     "replayCountA11y_one": "共播放 {{count}} 次",
     "replayCountA11y_other": "共播放 {{count}} 次",
-    "countHint": "这里是总播放次数，不是额外重复次数。",
     "revealFinal": "最后一次重播时显示上下文",
-    "revealFinalHint": "仅最后一次重播窗口不会被遮挡。",
     "subtitleOffset": "字幕偏移",
-    "subtitleOffsetHint": "微调字幕时间。",
     "decreaseOffset": "减小字幕偏移",
     "resetOffset": "重置字幕偏移",
     "increaseOffset": "增大字幕偏移",
@@ -146,7 +170,6 @@
   "basket": {
     "title": "学习篮",
     "shortTitle": "学习篮",
-    "description": "学习时收集查询记录、保存的句子和未听清标记。",
     "noContextSentence": "（无上下文句子）",
     "noTranscriptText": "（无转写文本）",
     "lookups": "查询记录",
@@ -168,7 +191,6 @@
     "saveHint": "保存所选句子，以便再次进入时继续使用。",
     "backToPrevious": "返回之前的位置",
     "desktopMarkHint": "在桌面端按 M，或轻触“标记”，即可标记未听清的时刻（回退 {{seconds}} 秒）。",
-    "summary": "查询：{{lookups}} | 句子：{{sentences}} | 未听清：{{unclear}}",
     "open": "打开学习篮",
     "close": "关闭学习篮",
     "expand": "展开学习篮",
@@ -213,6 +235,7 @@
     "mode": "模式：",
     "playPause": "播放/暂停",
     "space": "空格",
+    "shortcutHint": "{{action}}（快捷键：{{shortcut}}）",
     "prevNextSentence": "上一句/下一句",
     "prevNextBasket": "上一个/下一个学习篮项目（播放器）",
     "seek": "前后跳转 2 秒",

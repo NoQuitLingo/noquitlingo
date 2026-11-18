@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Audioverbindung nicht unterstützt",
+    "status": "Die Audioverbindung ist nicht sicher",
+    "message": "Diese Folge verwendet eine unverschlüsselte Audioverbindung, die diese App nicht unterstützt. Wähle eine andere Folge."
+  },
   "title": "Podcast",
   "subtitle": "Audio-Lernen",
   "tabs": {
@@ -134,6 +139,7 @@
     "emptyMessage": "Aus dieser Quelle ist nur die aktuelle Folge zur Wiedergabe bereit."
   },
   "downloads": {
+    "failedNotSaved": "Episoden mit fehlgeschlagenem Download sind nicht auf diesem Gerät gespeichert.",
     "activityTitle": "Podcast-Downloads",
     "unavailableTitle": "Downloads nicht verfügbar",
     "unavailableMessage": "Ihre Downloads konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
@@ -361,6 +367,8 @@
     "failedMessage": "Ihre Abonnements konnten nicht exportiert werden. Versuchen Sie es erneut, wenn Sie bereit sind."
   },
   "player": {
+    "episodeUnavailableTitle": "Folge nicht verfügbar",
+    "episodeUnavailableMessage": "Diese Folge konnte nicht geladen werden. Deine gespeicherte Wiedergabeposition ist unverändert. Prüfe deine Verbindung und versuche es erneut.",
     "episode": "Podcast-Folge",
     "episodeTitleA11y": "Titel der Podcast-Folge",
     "activityTitle": "Podcast-Player",
@@ -390,6 +398,7 @@
     "list": "Liste",
     "openList": "Aktuelle Podcast-Liste öffnen",
     "openPlayer": "Podcast-Player öffnen",
+    "expandMiniPlayer": "Miniplayer erweitern: {{title}}",
     "closeMiniPlayer": "Podcast-Mini-Player schließen",
     "seek": "Podcast durchsuchen",
     "nextUnavailableTitle": "Nächste Folge nicht verfügbar",
@@ -488,17 +497,12 @@
   "intensive": {
     "backToEpisode": "Zurück zur Folge",
     "sessionTools": "Sitzungswerkzeuge",
-    "settingsSavedHint": "Das Markierungsverhalten wird in den Einstellungen gespeichert.",
-    "saved": "Gespeichert",
     "replayAfterMark": "Nach dem Markieren wiederholen",
-    "replayDescription": "Zum Anfang des aktuellen Fensters zurückspulen und so oft wie insgesamt ausgewählt abspielen.",
     "replayCount": "Anzahl der Wiederholungen",
     "totalPlays": "Gesamte Wiedergaben",
     "revealFinal": "Bei der letzten Wiederholung einblenden",
     "revealFinalA11y": "Kontext bei der letzten Wiederholung einblenden",
-    "revealDescription": "Nur Untertitel einblenden, die das Wiederholungsfenster überlappen. Eingeblendete Bereiche bleiben sichtbar, bis Anzeigen → Ausblenden sie zurücksetzt.",
     "subtitleTiming": "Untertitelabgleich",
-    "subtitleTimingStep": "In Schritten von 0,25 s anpassen.",
     "decreaseSubtitleOffset": "Untertitelversatz verringern",
     "resetSubtitleOffset": "Untertitelversatz zurücksetzen",
     "increaseSubtitleOffset": "Untertitelversatz erhöhen",
@@ -511,6 +515,10 @@
     "visibility": {
       "show": "Anzeigen",
       "mask": "Ausblenden"
+    },
+    "visibilityAction": {
+      "show": "Transkript anzeigen",
+      "mask": "Transkript ausblenden"
     },
     "replayStatus": "Wiederholung {{round}} von {{total}}",
     "replayContextStatus": "{{replay}} · Kontext eingeblendet",
@@ -726,7 +734,7 @@
     "replay": "Erneut abspielen",
     "slowerReplay": "Langsamer abspielen",
     "completeTitle": "Wiederholung abgeschlossen",
-    "completeMessage": "Ihre Antworten wurden für die nächste Wiederholung eingeplant.",
+    "completeMessage": "Deine Antworten zur Wiederholung wurden gespeichert.",
     "savingAnswer": "Antwort wird gespeichert…",
     "queues": {
       "new": "Neue Clips",

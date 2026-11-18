@@ -1,0 +1,72 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
+
+- openLink: "lumoralingo://settings/preferences"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-preferences"
+    timeout: 30000
+- tapOn:
+    id: "settings-ui-locale-picker"
+- swipe:
+    start: "80%, 85%"
+    end: "80%, 35%"
+    duration: 800
+- extendedWaitUntil:
+    visible: "العربية"
+    timeout: 10000
+- tapOn:
+    text: "العربية"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-tab-home"
+    timeout: 60000
+- assertVisible:
+    text: "الرئيسية"
+
+- openLink: "lumoralingo://settings/preferences"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-preferences"
+    timeout: 30000
+- assertVisible:
+    text: "التفضيلات"
+- assertVisible:
+    text: "لغة التطبيق"
+- assertVisible:
+    text: "العربية"
+- assertVisible:
+    text: "المظهر"
+- assertVisible:
+    text: "النطق التلقائي"
+- assertVisible:
+    text: "سرعة الكلام"
+- assertVisible:
+    text: "تذكير يومي"
+
+- tapOn:
+    id: "settings-ui-locale-picker"
+- extendedWaitUntil:
+    visible: "اتباع لغة النظام"
+    timeout: 10000
+- tapOn:
+    text: "اتباع لغة النظام"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-tab-home"
+    timeout: 60000
+- assertVisible:
+    text: "Home"
+- openLink: "lumoralingo://settings/preferences"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-preferences"
+    timeout: 30000
+- assertVisible:
+    text: "Preferences"
+- assertVisible:
+    text: "Follow system"

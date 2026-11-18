@@ -1,0 +1,67 @@
+diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
+index 2db064ce01b7c96533c14fb869af6f4183f4c09a..43d4a5dbc92ac09787ac3d8afa552ecf4390b320 100644
+--- a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
++++ b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
+@@ -46,7 +46,6 @@ jsi::Value AnimatedPropsRegistry::getUpdatesOlderThanTimestamp(
+     const double timestamp,
+     const double cleanupTimestamp) {
+   react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+-  removeUpdatesOlderThanTimestamp(cleanupTimestamp);
+ 
+   std::vector<std::pair<Tag, std::reference_wrapper<const folly::dynamic>>> updates;
+ 
+@@ -66,6 +65,10 @@ jsi::Value AnimatedPropsRegistry::getUpdatesOlderThanTimestamp(
+     array.setValueAtIndex(rt, i++, item);
+   }
+ 
++  // Deliver the last values before retiring them. If the JS timer was paused
++  // past the cleanup threshold (for example in the background), dropping them
++  // first leaves React holding stale settled props that a later mount restores.
++  removeUpdatesOlderThanTimestamp(cleanupTimestamp);
+   return jsi::Value(rt, array);
+ }
+ 
+diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+index cf531e8cb9295880fcd8ac00116e083c13e93185..c45b9e20f2931d3e3f8b78f160827033c91616b2 100644
+--- a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
++++ b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+@@ -793,6 +793,10 @@ void ReanimatedModuleProxy::performOperations() {
+     }
+   }
+ 
++  // Synchronous updates consume non-layout entries from the batch, but a
++  // pending React mount can still overwrite them with its earlier snapshot.
++  // Remember that work before partitioning so the mount requests a registry flush.
++  const bool hadUpdates = !updatesBatch.empty();
+   if constexpr (shouldUseSynchronousUpdatesInPerformOperations()) {
+     applySynchronousUpdates(updatesBatch, false);
+   }
+@@ -803,7 +807,7 @@ void ReanimatedModuleProxy::performOperations() {
+     // In this case, we should skip the commit here and let React Native do
+     // it. The commit will include the current values from the updates manager
+     // which will be applied in ReanimatedCommitHook.
+-    if (!updatesBatch.empty()) {
++    if (hadUpdates) {
+       updatesRegistryManager_->pleaseCommitAfterPause();
+     }
+     return;
+diff --git a/android/src/main/java/com/swmansion/reanimated/NativeProxy.kt b/android/src/main/java/com/swmansion/reanimated/NativeProxy.kt
+--- a/android/src/main/java/com/swmansion/reanimated/NativeProxy.kt
++++ b/android/src/main/java/com/swmansion/reanimated/NativeProxy.kt
+@@ -253,7 +253,16 @@
+         SynchronousPropsBufferParser.parse(intBuffer, doubleBuffer) { viewTag, props ->
+             if (BuildConfig.IS_REACT_NATIVE_86_OR_NEWER) {
+                 try {
++                    // This bypass does not queue updates for unmounted views like
++                    // FabricUIManager's public API. Recycling or a pending mount can
++                    // leave a tag without a surface during draw/gesture callbacks.
++                    // Keep the props registry intact and skip only the direct write.
++                    if (mFabricUIManager.resolveView(viewTag) == null) return@parse
+                     updatePropsSynchronouslyMethod.invoke(mountingManager, viewTag, props)
++                } catch (_: IllegalViewOperationException) {
++                    // A ViewState can exist before its native view is created, as in
++                    // preserveMountedTags. A later mount/animation applies the props.
++                    return@parse
+                 } catch (e: Exception) {
+                     Log.w("Reanimated", "synchronouslyUpdateUIProps failed for tag $viewTag", e)
+                 }

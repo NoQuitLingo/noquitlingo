@@ -1,3 +1,5 @@
+import { ApiError, isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+
 export interface SSEHandlers {
   onChunk?: (content: string) => void;
   onDone?: (data: any) => void;
@@ -28,7 +30,7 @@ export async function parseJSONSSEStream(
   let reader: ReadableStreamDefaultReader | null = null;
   let decoder: TextDecoder | null = null;
   let buffer = "";
-  let hasProcessedDone = false;
+  let failed = false;
 
   // Check if getReader is available (browser)
   if (response.body && typeof response.body.getReader === "function") {
@@ -46,9 +48,6 @@ export async function parseJSONSSEStream(
       const lines = fullText.split("\n");
       for (const line of lines) {
         processLine(line);
-      }
-      if (!hasProcessedDone) {
-        onDone?.({});
       }
       return;
     } catch (error) {
@@ -96,13 +95,22 @@ export async function parseJSONSSEStream(
       try {
         const data = JSON.parse(line.slice(6));
 
+        if (failed) return;
         if (data.type === "chunk") {
           onChunk?.(data.content);
         } else if (data.type === "done") {
-          hasProcessedDone = true;
           onDone?.(data);
         } else if (data.type === "error") {
-          onError?.(new Error(data.message || "Stream error"));
+          failed = true;
+          onError?.(
+            isUsageErrorCode(data.code)
+              ? new ApiError(429, "AI unavailable", undefined, {
+                  code: data.code,
+                  params: safeUsageParams(data.params),
+                  retryable: false,
+                })
+              : new Error("Stream error"),
+          );
         } else {
           onEvent?.(data.type, data);
         }

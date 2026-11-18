@@ -1,4 +1,4 @@
-import type { components } from "@lumoralingo/api";
+import type { components, UsageErrorCode } from "@lumoralingo/api";
 import type { ActivitySceneKind } from "../currentActivity";
 
 export type ContextualLookupSceneKind = ActivitySceneKind;
@@ -104,10 +104,22 @@ export interface ContextualLookupHistoryMessage {
   content: string;
 }
 
-export type ContextualLookupTurnRequest =
+type GeneratedTurnRequest =
   components["schemas"]["ContextualLookupTurnRequest"];
+/** Defaulted lexical discriminator stays optional for existing callers. */
+export type ContextualLookupTurnRequest = Omit<
+  GeneratedTurnRequest,
+  "context"
+> & {
+  context: Omit<GeneratedTurnRequest["context"], "target"> & {
+    target: Omit<GeneratedTurnRequest["context"]["target"], "kind"> & {
+      kind?: "lexical" | "sentence";
+    };
+  };
+};
 
 export type ContextualLookupErrorCode =
+  | UsageErrorCode
   | "provider_unavailable"
   | "provider_timeout"
   | "upstream_error"
@@ -124,12 +136,14 @@ export type ContextualLookupSseEvent =
       code: ContextualLookupErrorCode;
       message: string;
       retryable: boolean;
+      params?: Record<string, unknown>;
     }
   | { type: "done" };
 
 export interface ContextualLookupTransportError {
   code: ContextualLookupErrorCode;
   retryable: boolean;
+  params?: Record<string, unknown>;
 }
 
 export interface ContextualLookupStreamHandlers {

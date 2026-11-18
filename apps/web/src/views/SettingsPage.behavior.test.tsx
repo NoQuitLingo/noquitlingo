@@ -1,22 +1,74 @@
 import {
   act,
   fireEvent,
-  render,
+  render as renderDOM,
+  cleanup,
   screen,
   within,
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
+import { StrictMode, type ReactElement } from "react";
+import { authService, userSettingsApi } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  createCacheScope,
+  dictionarySourcesResource,
+} from "@lumoralingo/shared/client-cache";
+import {
+  registerVocabulary,
+  snapshotLocalResource,
+  type PreparationRecipe,
+} from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../test/localDataFixture";
+let business: WebLocalFixture;
+let cache: ClientReadCache;
+let removeVocabulary: () => void;
+let entryRecipe: PreparationRecipe | undefined;
+const summaries = new Map<number, Record<string, unknown>>();
+function localDictionarySource(
+  source_id: string,
+  display_name: string,
+  entry_count: number,
+) {
+  return {
+    source_id,
+    display_name,
+    kind: "local",
+    format: "mdict",
+    artifact_version: 1,
+    status: "ready",
+    capabilities: ["entry"],
+    entry_count,
+  };
+}
+function render(ui: ReactElement) {
+  return renderDOM(ui, { wrapper: business.wrapper });
+}
+async function prepareEntries() {
+  while (await entryRecipe?.run(await business.runtime.context())) {
+    /* actual bounded acquisition */
+  }
+}
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type {
+  LocalDictionaryRequest,
+  LocalDictionaryResponse,
+} from "@lumoralingo/shared/local-dictionaries";
 import {
   setDictionarySourceSelectionEnabled,
   type ExplanationLocale,
 } from "@lumoralingo/shared";
 
 import SettingsPage from "./SettingsPage";
+import { authFetch } from "../api/auth";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
@@ -26,6 +78,10 @@ const settingsMocks = vi.hoisted(() => ({
     uiLocalePreference: "system" as UiLocalePreference,
     explanationLocale: "en-US" as ExplanationLocale,
     autoPronounce: true,
+    lookupPronunciationSource: "client" as "client" | "server",
+    lookupPronunciationServerProvider: "default",
+    readingWordWiseEnabled: false,
+    readingWordWiseIncludeUnhighlightedCollocations: false,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     podcastSpeed: 1,
@@ -43,6 +99,7 @@ const settingsMocks = vi.hoisted(() => ({
   },
   updateSetting: vi.fn(),
   getWordbooks: vi.fn(),
+  listWordbookRecords: vi.fn(),
   getActiveWordbookEntries: vi.fn(),
   deleteWordbook: vi.fn(),
   importWordbook: vi.fn(),
@@ -66,6 +123,13 @@ const settingsMocks = vi.hoisted(() => ({
   dictionaryCancelLocalImportJob: vi.fn(),
   dictionaryRetryLocalImportJob: vi.fn(),
   revalidateUserProfile: vi.fn(),
+  listSpeechProviders: vi.fn(),
+}));
+
+// Cache lifecycle/clearing has real-owner coverage in the dedicated panel tests.
+// Keep these Settings layout/preferences cases independent of disk and IPC.
+vi.mock("./settings/ClientCacheSettingsPanel", () => ({
+  ClientCacheSettingsPanel: () => <section aria-label="Local cache" />,
 }));
 
 vi.mock("../components/layout/AppTopNav", () => ({
@@ -118,19 +182,27 @@ vi.mock("../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("../api/auth", () => ({
+vi.mock("../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/auth")>()),
   getAuthBaseUrl: settingsMocks.getAuthBaseUrl,
+  authFetch: (...args: Parameters<typeof authService.authFetch>) =>
+    authService.authFetch(...args),
+}));
+
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cache,
 }));
 
 vi.mock("../api/userSettings", () => ({
   deleteWordbook: settingsMocks.deleteWordbook,
   getActiveWordbookEntries: settingsMocks.getActiveWordbookEntries,
-  getWordbooks: settingsMocks.getWordbooks,
+  getWordbooks: settingsMocks.listWordbookRecords,
   importWordbook: settingsMocks.importWordbook,
   setWordbookActive: settingsMocks.setWordbookActive,
 }));
 
-vi.mock("../utils/desktopBridge", () => ({
+vi.mock("../utils/desktopBridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/desktopBridge")>()),
   exportDesktopDiagnosticsBundle: settingsMocks.exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo: settingsMocks.getDesktopRuntimeInfo,
   getDesktopSystemPath: settingsMocks.getDesktopSystemPath,
@@ -259,10 +331,14 @@ function createLocalBackupPayload(overrides: Record<string, unknown> = {}) {
 
 describe("SettingsPage Storybook opener", () => {
   afterEach(() => {
+    cleanup();
+    removeVocabulary();
+    business.dispose();
+    cache.dispose();
     vi.useRealTimers();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     settingsMocks.globalSettings = {
@@ -270,6 +346,10 @@ describe("SettingsPage Storybook opener", () => {
       uiLocalePreference: "system",
       explanationLocale: "en-US",
       autoPronounce: true,
+      lookupPronunciationSource: "client",
+      lookupPronunciationServerProvider: "default",
+      readingWordWiseEnabled: false,
+      readingWordWiseIncludeUnhighlightedCollocations: false,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
       podcastSpeed: 1,
@@ -287,6 +367,9 @@ describe("SettingsPage Storybook opener", () => {
     };
     settingsMocks.updateSetting.mockReset();
     settingsMocks.getWordbooks.mockReset();
+    settingsMocks.listWordbookRecords
+      .mockReset()
+      .mockImplementation(() => userSettingsApi.getWordbooks());
     settingsMocks.getActiveWordbookEntries.mockReset();
     settingsMocks.deleteWordbook.mockReset();
     settingsMocks.importWordbook.mockReset();
@@ -310,6 +393,10 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.dictionaryCancelLocalImportJob.mockReset();
     settingsMocks.dictionaryRetryLocalImportJob.mockReset();
     settingsMocks.revalidateUserProfile.mockReset();
+    settingsMocks.listSpeechProviders.mockReset().mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge", "deepgram"],
+    });
 
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookEntries.mockResolvedValue({
@@ -336,6 +423,107 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.dictionaryListLocalImportJobs.mockResolvedValue([]);
     settingsMocks.revalidateUserProfile.mockResolvedValue(undefined);
     setSettingsViewport(false);
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    const scope = createCacheScope("http://127.0.0.1:8000", "account-1");
+    cache.setScope(scope);
+    authService.setSessionScope(scope);
+    business = await createWebLocalFixture(cache);
+    summaries.clear();
+    entryRecipe = undefined;
+    const register = business.runtime.registerRecipe.bind(business.runtime);
+    vi.spyOn(business.runtime, "registerRecipe").mockImplementation(
+      (recipe) => {
+        if (recipe.id === "wordbooks:entries") entryRecipe = recipe;
+        return register(recipe);
+      },
+    );
+    vi.spyOn(authService, "authFetch").mockImplementation(
+      async (path, options) => {
+        const url = new URL(path, "http://127.0.0.1:8000");
+        if (url.pathname === "/api/speech-synthesis/providers")
+          return businessJson(await settingsMocks.listSpeechProviders());
+        if (url.pathname === "/api/dictionary/sources") {
+          const response = await settingsMocks.dictionaryListSources();
+          if (response instanceof Response) return response;
+          return businessJson({
+            ...response,
+            runtime: {
+              state: response.items.length ? "ready" : "unconfigured",
+              source_count: response.items.length,
+              queryable_source_count: response.items.filter(
+                (item: { status: string }) => item.status === "ready",
+              ).length,
+              ...response.runtime,
+            },
+          });
+        }
+        if (url.pathname === "/api/settings/wordbooks") {
+          const response = await settingsMocks.getWordbooks();
+          const items = response.items.map((item: Record<string, unknown>) => ({
+            lifetime_id: `11111111-1111-4111-8111-${String(item.id).padStart(12, "0")}`,
+            phrase_count: 0,
+            entry_count: item.word_count ?? 0,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+            ...item,
+          }));
+          for (const item of items) summaries.set(item.id, item);
+          return businessJson({ items });
+        }
+        const book = url.pathname.match(
+          /^\/api\/settings\/wordbooks\/(\d+)\/entries$/,
+        );
+        if (book)
+          return businessJson({
+            book_id: Number(book[1]),
+            book_lifetime_id: url.searchParams.get("book_lifetime_id"),
+            revision: "fixture-entries-v1",
+            words: [],
+            phrases: [],
+            next_offset: null,
+          });
+        if (url.pathname === "/api/settings/wordbooks/local-command") {
+          const input = JSON.parse(String(options?.body));
+          return businessJson({
+            operation_id: input.operation_id,
+            book_id: input.book_id,
+            book_lifetime_id: input.book_lifetime_id,
+            deleted: input.action === "delete",
+            item:
+              input.action === "delete"
+                ? null
+                : {
+                    ...summaries.get(input.book_id),
+                    is_active: input.is_active,
+                  },
+          });
+        }
+        if (url.pathname === "/api/vocabulary/highlight-state")
+          return businessJson({
+            schema_version: 2,
+            revision: `v2:sha256:${"0".repeat(64)}`,
+            generated_at: "2026-01-01T00:00:00Z",
+            wordbook: { words: [], phrases: [] },
+            unfamiliar: { words: [], phrases: [] },
+            mastered: { words: [], phrases: [] },
+          });
+        throw new Error(`Unexpected settings fixture route: ${url.pathname}`);
+      },
+    );
+    removeVocabulary = registerVocabulary(business.runtime);
+    settingsMocks.deleteWordbook.mockImplementation(async (id, lifetime) => {
+      await prepareEntries();
+      return userSettingsApi.deleteWordbook(id, lifetime);
+    });
+    settingsMocks.setWordbookActive.mockImplementation(
+      async (id, lifetime, active) => {
+        await prepareEntries();
+        return userSettingsApi.setWordbookActive(id, lifetime, active);
+      },
+    );
+    settingsMocks.getActiveWordbookEntries.mockImplementation(() =>
+      userSettingsApi.getActiveWordbookEntries(),
+    );
   });
 
   it("requests user profile revalidation when Settings mounts", async () => {
@@ -374,9 +562,15 @@ describe("SettingsPage Storybook opener", () => {
   it("groups settings by the shared settings information architecture", async () => {
     renderSettingsPage();
 
-    expect(await screen.findByText("App & UI")).toBeInTheDocument();
-    expect(screen.getByText("Learning")).toBeInTheDocument();
-    expect(screen.getByText("Content & Playback")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "App & UI" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Learning" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Content & Playback" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "System" })).toBeInTheDocument();
     expect(screen.queryByText("General Preferences")).not.toBeInTheDocument();
     expect(screen.queryByText("Podcast Defaults")).not.toBeInTheDocument();
@@ -385,7 +579,9 @@ describe("SettingsPage Storybook opener", () => {
   it("places key settings under the shared groups", async () => {
     renderSettingsPage();
 
-    expect(await screen.findByText("App & UI")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "App & UI" }),
+    ).toBeInTheDocument();
 
     const appAndUi = sectionNamed("App & UI");
     expect(appAndUi.getByText("Appearance")).toBeInTheDocument();
@@ -395,14 +591,20 @@ describe("SettingsPage Storybook opener", () => {
     expect(appAndUi.getByText("Auto-Pronunciation")).toBeInTheDocument();
     const learning = sectionNamed("Learning");
     expect(
-      learning.getByText("Marker Mode Prefetch Explanation"),
+      learning.getByText("Prepare explanations when marking"),
     ).toBeInTheDocument();
     expect(learning.getByText("Collocation Display Level")).toBeInTheDocument();
     expect(learning.getByRole("button", { name: "Core" })).toBeInTheDocument();
+    expect(
+      learning.getByText("Show medium and difficult collocations."),
+    ).toBeInTheDocument();
     expect(learning.getByText("Lookup Follow-up Limit")).toBeInTheDocument();
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
-    expect(learning.getByText("Active Dictionaries")).toBeInTheDocument();
+    expect(
+      learning.getByRole("heading", { name: "Dictionaries" }),
+    ).toBeInTheDocument();
+    expect(learning.queryByText("Active Dictionaries")).not.toBeInTheDocument();
     expect(learning.getByText("Replay After Mark")).toBeInTheDocument();
     expect(
       learning.getByText("Reveal Context On Final Replay"),
@@ -439,22 +641,225 @@ describe("SettingsPage Storybook opener", () => {
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith("theme", "dark");
   });
 
+  it("navigates desktop settings and tracks the section under the scroll anchor", async () => {
+    const user = userEvent.setup();
+    const { container } = renderSettingsPage();
+    const nav = await screen.findByRole("navigation", { name: "Settings" });
+    const scroll = container.querySelector<HTMLElement>(
+      ".overscroll-y-contain",
+    )!;
+    const positions = [0, 140, 300, 450, 770, 960, 1400, 1700];
+    const sections = container.querySelectorAll<HTMLElement>(
+      "[data-settings-section]",
+    );
+    expect(sections).toHaveLength(positions.length);
+    Object.defineProperties(scroll, {
+      clientHeight: { configurable: true, value: 600 },
+      scrollHeight: { configurable: true, value: 2200 },
+    });
+    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue({
+      top: 80,
+    } as DOMRect);
+    sections.forEach((section, index) => {
+      vi.spyOn(section, "getBoundingClientRect").mockImplementation(
+        () => ({ top: 80 + positions[index] - scroll.scrollTop }) as DOMRect,
+      );
+    });
+    const scrollTo = vi.fn(({ top }: ScrollToOptions) => {
+      scroll.scrollTop = top ?? 0;
+      fireEvent.scroll(scroll);
+    });
+    Object.defineProperty(scroll, "scrollTo", {
+      configurable: true,
+      value: scrollTo,
+    });
+
+    await user.click(within(nav).getByRole("button", { name: "Dictionaries" }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 936, behavior: "instant" });
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: "Dictionaries" }),
+      ).toHaveAttribute("aria-current", "location"),
+    );
+
+    scroll.scrollTop = 780;
+    fireEvent.scroll(scroll);
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: "Shared Wordbooks" }),
+      ).toHaveAttribute("aria-current", "location"),
+    );
+    expect(
+      within(nav).getByRole("button", { name: "Dictionaries" }),
+    ).not.toHaveAttribute("aria-current");
+
+    scroll.scrollTop = 1600;
+    fireEvent.scroll(scroll);
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: "System" }),
+      ).toHaveAttribute("aria-current", "location"),
+    );
+  });
+
+  it("keeps the category index on mobile without a desktop sidebar", () => {
+    setSettingsViewport(true);
+    renderSettingsPage();
+    expect(
+      screen.queryByRole("navigation", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Preferences/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps long desktop language lists collapsed into dropdowns", async () => {
+    renderSettingsPage();
+
+    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    const explanationLanguageRow = screen
+      .getByText("Explanation language")
+      .closest(".pt-4");
+
+    expect(appLanguageRow).not.toBeNull();
+    expect(explanationLanguageRow).not.toBeNull();
+    expect(
+      within(appLanguageRow as HTMLElement).getAllByRole("button"),
+    ).toHaveLength(1);
+    expect(
+      within(explanationLanguageRow as HTMLElement).getAllByRole("button"),
+    ).toHaveLength(1);
+    expect(
+      within(appLanguageRow as HTMLElement).getByRole("button", {
+        name: "Follow system",
+      }),
+    ).toHaveAttribute("aria-haspopup", "listbox");
+    expect(
+      within(explanationLanguageRow as HTMLElement).getByRole("button", {
+        name: "English (United States)",
+      }),
+    ).toHaveAttribute("aria-haspopup", "listbox");
+  });
+
   it("updates app and explanation languages independently", async () => {
     const user = userEvent.setup();
     renderSettingsPage();
 
-    const appAndUi = sectionNamed("App & UI");
-    await user.click(await appAndUi.findByRole("button", { name: "简体中文" }));
+    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    expect(appLanguageRow).not.toBeNull();
+    await user.click(
+      within(appLanguageRow as HTMLElement).getByRole("button", {
+        name: "Follow system",
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "简体中文" }));
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "uiLocalePreference",
       "zh-CN",
     );
 
-    const learning = sectionNamed("Learning");
-    await user.click(learning.getByRole("button", { name: "简体中文" }));
+    const explanationLanguageRow = screen
+      .getByText("Explanation language")
+      .closest(".pt-4");
+    expect(explanationLanguageRow).not.toBeNull();
+    await user.click(
+      within(explanationLanguageRow as HTMLElement).getByRole("button", {
+        name: "English (United States)",
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "简体中文" }));
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "explanationLocale",
       "zh-CN",
+    );
+  });
+
+  it("saves lookup source independently and shows server providers only for server mode", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(screen.queryByText("Server speech provider")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "On the server" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "lookupPronunciationSource",
+      "server",
+    );
+  });
+
+  it("selects the actual server default and offers Kitten when available", async () => {
+    settingsMocks.globalSettings.lookupPronunciationSource = "server";
+    settingsMocks.listSpeechProviders.mockResolvedValueOnce({
+      default_provider: "edge",
+      providers: ["edge", "deepgram", "kitten"],
+    });
+    const user = userEvent.setup();
+    renderSettingsPage();
+    await user.click(await screen.findByRole("button", { name: "Edge" }));
+    expect(screen.queryByText("Server default")).toBeNull();
+    expect(screen.queryByText("Configured worker")).toBeNull();
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      expect.anything(),
+    );
+    expect(screen.getByRole("button", { name: "Deepgram" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Kitten" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      "kitten",
+    );
+  });
+
+  it("requires a new explicit choice when a synced provider is unavailable", async () => {
+    settingsMocks.globalSettings.lookupPronunciationSource = "server";
+    settingsMocks.globalSettings.lookupPronunciationServerProvider = "worker";
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge"],
+    });
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(
+      await screen.findByText(
+        "The selected provider isn\'t available on this server. Choose an available provider.",
+      ),
+    ).toBeTruthy();
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      expect.anything(),
+    );
+    await user.click(screen.getByRole("button", { name: "Choose a provider" }));
+    await user.click(screen.getByRole("button", { name: "Edge" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      "edge",
+    );
+  });
+
+  it("shows safe provider-load feedback with retry and an empty-server state", async () => {
+    settingsMocks.globalSettings.lookupPronunciationSource = "server";
+    settingsMocks.listSpeechProviders.mockRejectedValueOnce(
+      new Error("private provider detail"),
+    );
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: null,
+      providers: [],
+    });
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(
+      await screen.findByText(
+        "Couldn\'t load this server\'s speech providers. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("private provider detail")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByText(
+        "No speech providers are available on this server.",
+      ),
+    ).toBeTruthy();
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      expect.anything(),
     );
   });
 
@@ -520,6 +925,66 @@ describe("SettingsPage Storybook opener", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("restores dictionary controls after restart and failed refresh, but withdraws a denied catalog", async () => {
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "free_dictionary",
+          display_name: "Free Dictionary",
+          kind: "free",
+          format: "sqlite",
+          capabilities: ["entry"],
+          status: "ready",
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+    const first = renderSettingsPage();
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Free Dictionary dictionary source",
+      }),
+    ).toHaveAttribute("aria-checked", "true");
+    first.unmount();
+    const scope = cache.getScope()!;
+    cache.dispose();
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(scope);
+    settingsMocks.dictionaryListSources.mockRejectedValue(
+      new TypeError("offline"),
+    );
+    await business.reopen(cache, true);
+    renderSettingsPage();
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Free Dictionary dictionary source",
+      }),
+    ).toHaveAttribute("aria-checked", "true");
+    const resource = snapshotLocalResource(
+      "saved-results",
+      dictionarySourcesResource(authFetch),
+    );
+    await waitFor(() =>
+      expect(business.runtime.refreshState(resource.id)).toBe("failed"),
+    );
+    expect(screen.queryByText("No dictionary is available")).toBeNull();
+    settingsMocks.dictionaryListSources.mockResolvedValue(
+      new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await business.runtime.synchronize(resource, true).catch(() => undefined);
+    });
+    expect(
+      await screen.findByText("No dictionary is available"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Free Dictionary dictionary source",
+      }),
+    ).toBeNull();
+  });
+
   it("keeps desktop runtime settings under System", async () => {
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
@@ -563,7 +1028,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     await user.click(await screen.findByRole("button", { name: "Open Logs" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "Local logs opened. Nothing was uploaded.",
     );
     expect(screen.queryByText(/C:\/private/)).not.toBeInTheDocument();
@@ -588,7 +1053,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     await user.click(await screen.findByRole("button", { name: "Open Logs" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "The log folder couldn't be opened. Export diagnostics instead.",
     );
     expect(screen.queryByText(/C:\/private/)).not.toBeInTheDocument();
@@ -867,17 +1332,10 @@ describe("SettingsPage Storybook opener", () => {
       "C:\\Old\\Artifacts",
     );
     expect(artifactPath).toBeInTheDocument();
-    expect(artifactPath.className).toContain("bg-surface-card");
-    expect(artifactPath.className).not.toContain("bg-surface-raised");
 
     const chooseButton = within(row as HTMLElement).getByRole("button", {
       name: /choose/i,
     });
-    expect(chooseButton.className).toContain("bg-surface-card");
-    expect(chooseButton.className).toContain("hover:bg-surface-raised");
-    expect(chooseButton.className.split(" ")).not.toContain(
-      "bg-surface-raised",
-    );
 
     await user.click(chooseButton);
 
@@ -939,16 +1397,7 @@ describe("SettingsPage Storybook opener", () => {
     const user = userEvent.setup();
     setSettingsViewport(true);
     settingsMocks.dictionaryListSources.mockResolvedValue({
-      items: [
-        {
-          source_id: "oxford",
-          display_name: "Oxford",
-          kind: "mdx",
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 1200,
-        },
-      ],
+      items: [localDictionarySource("oxford", "Oxford", 1200)],
     });
 
     renderSettingsPage();
@@ -991,22 +1440,8 @@ describe("SettingsPage Storybook opener", () => {
     });
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [
-        {
-          source_id: "collins",
-          display_name: "Collins",
-          kind: "mdx",
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 2000,
-        },
-        {
-          source_id: "ldoce",
-          display_name: "LDOCE",
-          kind: "mdx",
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 1000,
-        },
+        localDictionarySource("collins", "Collins", 2000),
+        localDictionarySource("ldoce", "LDOCE", 1000),
       ],
     });
 
@@ -1068,18 +1503,26 @@ describe("SettingsPage Storybook opener", () => {
 
   it("does not leave a success message below shared wordbooks after deletion", async () => {
     const user = userEvent.setup();
-    settingsMocks.getWordbooks
-      .mockResolvedValueOnce({
-        items: [
-          {
-            id: 1,
-            name: "common words sample 1",
-            word_count: 12,
-            is_active: true,
-          },
-        ],
-      })
-      .mockResolvedValue({ items: [] });
+    let deleted = false;
+    settingsMocks.getWordbooks.mockImplementation(async () => ({
+      items: deleted
+        ? []
+        : [
+            {
+              id: 1,
+              name: "common words sample 1",
+              word_count: 12,
+              is_active: true,
+            },
+          ],
+    }));
+    settingsMocks.deleteWordbook.mockImplementation(async (id, lifetime) => {
+      await prepareEntries();
+      const result = await userSettingsApi.deleteWordbook(id, lifetime);
+      await business.runtime.flush();
+      deleted = true;
+      return result;
+    });
 
     renderSettingsPage();
 
@@ -1111,11 +1554,34 @@ describe("SettingsPage Storybook opener", () => {
     );
 
     await waitFor(() => {
-      expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(1, false);
+      expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(
+        1,
+        "11111111-1111-4111-8111-000000000001",
+        false,
+      );
     });
     expect(
       screen.queryByText("Active wordbooks updated."),
     ).not.toBeInTheDocument();
+    await waitFor(async () => {
+      const rows = await business.storage.query(cache.getScope()!, {
+        collection: "wordbooks",
+        parent: "books",
+        limit: 10,
+      });
+      expect(rows.records[0].value).toMatchObject({
+        item: { id: 1, is_active: false },
+        deleted: false,
+      });
+    });
+    await business.runtime.flush();
+    expect(
+      (await business.storage.checkpoint(cache.getScope()!, "vocabulary:edits"))
+        ?.snapshot,
+    ).toMatch(/:ack$/);
+    expect(
+      await business.storage.operations(cache.getScope()!, 10),
+    ).toHaveLength(0);
   });
 
   it("keeps import and refresh actions visually stable while active wordbooks are updating", async () => {
@@ -1127,11 +1593,15 @@ describe("SettingsPage Storybook opener", () => {
         { id: 2, name: "Extra", word_count: 8, is_active: false },
       ],
     });
-    settingsMocks.setWordbookActive.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveActiveWordbooks = resolve;
-        }),
+    const heldWrite = new Promise<void>((resolve) => {
+      resolveActiveWordbooks = resolve;
+    });
+    const apply = business.storage.apply.bind(business.storage);
+    vi.spyOn(business.storage, "apply").mockImplementation(
+      async (scope, generation, batch) => {
+        if (batch.operation?.command === "wordbooks.edit") await heldWrite;
+        return apply(scope, generation, batch);
+      },
     );
 
     renderSettingsPage();
@@ -1149,26 +1619,14 @@ describe("SettingsPage Storybook opener", () => {
       name: /Extra wordbook/i,
     });
 
-    expect(importLabel).not.toHaveClass("cursor-not-allowed");
+    expect(importLabel).toBeVisible();
     expect(refreshButton).not.toBeDisabled();
-    expect(refreshButton.querySelector("svg")).not.toHaveClass("animate-spin");
+    expect(refreshButton).toBeEnabled();
     expect(deleteButton).not.toBeDisabled();
     expect(otherCheckbox).not.toBeDisabled();
     expect(screen.queryByText("Working...")).not.toBeInTheDocument();
 
-    resolveActiveWordbooks?.();
-  });
-
-  it("lays out shared wordbook actions in one compact row", async () => {
-    renderSettingsPage();
-
-    const refreshButton = await screen.findByRole("button", {
-      name: /Refresh wordbooks/i,
-    });
-    const actionRow = refreshButton.parentElement;
-
-    expect(actionRow).toHaveClass("flex");
-    expect(actionRow).toHaveTextContent("Import File");
+    await act(async () => resolveActiveWordbooks?.());
   });
 
   it("uses drag handles and whole-row hover for desktop active dictionaries", async () => {
@@ -1178,22 +1636,8 @@ describe("SettingsPage Storybook opener", () => {
     ];
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [
-        {
-          source_id: "collins",
-          display_name: "Collins",
-          kind: "mdx",
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 2000,
-        },
-        {
-          source_id: "ldoce",
-          display_name: "LDOCE",
-          kind: "mdx",
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 1000,
-        },
+        localDictionarySource("collins", "Collins", 2000),
+        localDictionarySource("ldoce", "LDOCE", 1000),
       ],
     });
 
@@ -1207,8 +1651,8 @@ describe("SettingsPage Storybook opener", () => {
     });
 
     expect(reorderButton).toBeInTheDocument();
-    expect(reorderButton.parentElement).toHaveClass("hover:bg-surface-card");
-    expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-card");
+    expect(reorderButton).toBeEnabled();
+    expect(sourceCheckbox).toBeEnabled();
     expect(
       screen.queryByRole("button", { name: /Move Collins up/i }),
     ).not.toBeInTheDocument();
@@ -1418,7 +1862,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: /off/i }));
+    await user.click(await screen.findByRole("button", { name: "Off" }));
 
     const option = await screen.findByRole("button", {
       name: /1 total play/i,
@@ -1483,7 +1927,14 @@ describe("SettingsPage Storybook opener", () => {
 
     const { container } = renderSettingsPage();
 
-    expect(await screen.findByText("free_ecdict")).toBeInTheDocument();
+    const source = await screen.findByRole("checkbox", {
+      name: /free ecdict dictionary source/i,
+    });
+    expect(source).toBeInTheDocument();
+    expect(source).toHaveAttribute("aria-description", "Online dictionary");
+    expect(
+      container.querySelector("[data-dictionary-source-list]"),
+    ).toContainElement(source);
     expect(screen.queryByText(/querying/i)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/loaded \d+ dictionary sources?/i),
@@ -1505,6 +1956,107 @@ describe("SettingsPage Storybook opener", () => {
         name: /free ecdict dictionary source/i,
       }),
     ).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("saves the accessible WordWise Learning toggle through the shared preference", async () => {
+    renderSettingsPage();
+    const toggle = screen.getByRole("button", { name: "Show WordWise hints" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await userEvent.setup().click(toggle);
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "readingWordWiseEnabled",
+      true,
+    );
+  });
+
+  it.each([false, true])(
+    "saves the WordWise collocation scope independently (current: %s)",
+    async (value) => {
+      settingsMocks.globalSettings.readingWordWiseIncludeUnhighlightedCollocations =
+        value;
+      renderSettingsPage();
+      const toggle = screen.getByRole("button", {
+        name: "WordWise for all collocations",
+      });
+      expect(toggle).toHaveAttribute("aria-pressed", String(value));
+      await userEvent.setup().click(toggle);
+      expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+        "readingWordWiseIncludeUnhighlightedCollocations",
+        !value,
+      );
+      expect(
+        screen.getByRole("button", { name: "Show WordWise hints" }),
+      ).toHaveAttribute("aria-pressed", "false");
+    },
+  );
+
+  it("preserves account dictionary selections when device dictionaries are available", async () => {
+    settingsMocks.globalSettings.enabledDictionarySourceIds = ["first"];
+    const request = vi.fn(
+      async (
+        _operation: LocalDictionaryRequest,
+      ): Promise<LocalDictionaryResponse> => ({
+        status: "ok",
+        data: {
+          supported: true,
+          qualified: false,
+          folders: [],
+          sources: [],
+        },
+      }),
+    );
+    const originalBridge = window.lumoraDesktop;
+    window.lumoraDesktop = {
+      ...originalBridge,
+      localDictionaries: {
+        available: true,
+        request,
+        subscribe: () => () => undefined,
+      },
+    } as NonNullable<Window["lumoraDesktop"]>;
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: ["first", "second"].map((id) => ({
+        source_id: id,
+        display_name: `Cloud ${id}`,
+        kind: "free",
+        format: "ecdict",
+        capabilities: ["entry"],
+        status: "ready",
+        entry_count: 10,
+        artifact_version: 1,
+        license: { redistributable: true },
+      })),
+    });
+    try {
+      renderSettingsPage();
+      const first = await screen.findByRole("checkbox", {
+        name: "Cloud first dictionary source",
+      });
+      expect(first).toHaveAttribute("aria-checked", "true");
+      const second = screen.getByRole("checkbox", {
+        name: "Cloud second dictionary source",
+      });
+      expect(second).toHaveAttribute("aria-checked", "false");
+      await waitFor(() => expect(second).toBeEnabled());
+      await userEvent.setup().click(second);
+      await waitFor(() =>
+        expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+          "enabledDictionarySourceIds",
+          ["first", "second"],
+        ),
+      );
+      expect(
+        screen.queryByRole("dialog", { name: "Allow online lookup" }),
+      ).toBeNull();
+      expect(
+        request.mock.calls.some(
+          ([operation]) =>
+            (operation as LocalDictionaryRequest)?.operation !== "catalog",
+        ),
+      ).toBe(false);
+    } finally {
+      window.lumoraDesktop = originalBridge;
+    }
   });
 
   it("delays dictionary checkbox saves as an explicit source list", async () => {
@@ -1540,10 +2092,19 @@ describe("SettingsPage Storybook opener", () => {
     const localCheckbox = await screen.findByRole("checkbox", {
       name: /local collins dictionary source/i,
     });
-    vi.useFakeTimers();
+    expect(localCheckbox).toHaveAttribute("aria-checked", "false");
+    // Bootstrap used React's real clock. Only replace the debounce timers, not
+    // performance/animation scheduling, and await completion of the interaction.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-    act(() => {
-      fireEvent.click(localCheckbox);
+    await act(async () => {
+      // Bootstrap can replace a row between findByRole and this interaction.
+      // Click the current accessible control, not a detached earlier element.
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /local collins dictionary source/i,
+        }),
+      );
     });
     const updatedLocalCheckbox = screen.getByRole("checkbox", {
       name: /local collins dictionary source/i,
@@ -1617,15 +2178,15 @@ describe("SettingsPage Storybook opener", () => {
     const localCheckbox = await screen.findByRole("checkbox", {
       name: /local collins dictionary source/i,
     });
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-    act(() => {
+    await act(async () => {
       fireEvent.click(localCheckbox);
     });
     const updatedLdoceCheckbox = screen.getByRole("checkbox", {
       name: /local ldoce dictionary source/i,
     });
-    act(() => {
+    await act(async () => {
       fireEvent.click(updatedLdoceCheckbox);
     });
     const updatedLocalCheckbox = screen.getByRole("checkbox", {

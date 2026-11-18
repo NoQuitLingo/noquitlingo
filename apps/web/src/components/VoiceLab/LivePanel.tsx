@@ -4,6 +4,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+
 import { Card, Button, Tag } from "../ui";
 import { Radio, Activity, XCircle, Terminal } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
@@ -35,7 +36,7 @@ interface RealtimeConversationClient {
   disconnect: () => void;
   onDisconnect?: () => void;
   onTranscript?: (text: string, isUser: boolean) => void;
-  onError?: (err: string) => void;
+  onError?: (err: unknown) => void;
 }
 
 interface LivePanelProps {
@@ -45,6 +46,7 @@ interface LivePanelProps {
 
 const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
   const { formatMessage, formatter, t } = useI18n();
+
   const [provider, setProvider] = useState(fixedProvider || "deepgram");
   const [isConnected, setIsConnected] = useState(false);
   const [logs, setLogs] = useState<LiveLog[]>([]);
@@ -92,6 +94,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
 
       if (provider === "google") {
         // Use Real Gemini Live Client
+        let failureReported = false;
         try {
           const module = await import("../../api/realtime-conversation");
           const client =
@@ -125,9 +128,10 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
           };
 
           client.onError = (errorMessage) => {
+            failureReported = true;
             appendLog(
               getVoiceLabFailureDescriptor(
-                { message: errorMessage },
+                errorMessage,
                 "voice_lab.live_conversation.stream",
                 describeMessage(
                   "voice:lab.failure.liveConversationInterrupted",
@@ -149,13 +153,14 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
             describeMessage("voice:lab.events.liveConversationConnected"),
           );
         } catch (error) {
-          appendLog(
-            getVoiceLabFailureDescriptor(
-              error,
-              "voice_lab.live_conversation.connect",
-              describeMessage("voice:lab.failure.liveConversationConnect"),
-            ),
-          );
+          if (!failureReported)
+            appendLog(
+              getVoiceLabFailureDescriptor(
+                error,
+                "voice_lab.live_conversation.connect",
+                describeMessage("voice:lab.failure.liveConversationConnect"),
+              ),
+            );
           setIsConnected(false);
           setStatus(describeMessage("voice:lab.states.unavailable"));
         }

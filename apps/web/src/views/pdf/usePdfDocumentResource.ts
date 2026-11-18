@@ -7,29 +7,52 @@ import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type UsePdfDocumentResourceOptions = {
   sourceId: string | null;
+  scopeKey?: string | null;
   documentAssetPath: string | null | undefined;
   documentRevision?: string | null;
+  deliveryUrl?: string | null;
   loadPolicy?: PdfLoadPolicy | null;
+  onAccessDenied?: (
+    reason: "unauthorized" | "forbidden" | "not-found",
+  ) => void | Promise<void>;
 };
 
 export const usePdfDocumentResource = ({
   sourceId,
+  scopeKey,
   documentAssetPath,
   documentRevision,
+  deliveryUrl,
   loadPolicy,
+  onAccessDenied,
 }: UsePdfDocumentResourceOptions) => {
+  const loadPolicyJson = JSON.stringify(loadPolicy ?? null);
+  const identity = JSON.stringify([
+    scopeKey,
+    sourceId,
+    documentAssetPath,
+    documentRevision,
+    deliveryUrl,
+    loadPolicyJson,
+  ]);
+  const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
+  const [failureIdentity, setFailureIdentity] = useState<string | null>(null);
   const [pdfDocument, setPdfDocument] = useState<PdfDocumentProxyLike | null>(
     null,
   );
   const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
 
-  const reportPdfRenderError = useCallback((renderError: unknown) => {
-    reportWebActionFailure(renderError, {
-      operation: "pdf.page.render",
-      severity: "warning",
-    });
-    setPdfLoadError("PDF rendering unavailable.");
-  }, []);
+  const reportPdfRenderError = useCallback(
+    (renderError: unknown) => {
+      reportWebActionFailure(renderError, {
+        operation: "pdf.page.render",
+        severity: "warning",
+      });
+      setPdfLoadError("PDF rendering unavailable.");
+      setFailureIdentity(identity);
+    },
+    [identity],
+  );
 
   useEffect(() => {
     if (!sourceId || !documentAssetPath) return;
@@ -43,7 +66,8 @@ export const usePdfDocumentResource = ({
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
       documentRevision,
-      loadPolicy,
+      deliveryUrl,
+      loadPolicy: JSON.parse(loadPolicyJson) as PdfLoadPolicy | null,
     })
       .then((documentProxy) => {
         const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
@@ -56,11 +80,29 @@ export const usePdfDocumentResource = ({
           return;
         }
         setPdfDocument(nextDocument);
+        setLoadedIdentity(identity);
       })
       .catch((loadError) => {
         if (!cancelled && !abortController.signal.aborted) {
           setPdfDocument(null);
           setPdfLoadError("PDF rendering unavailable.");
+          setFailureIdentity(identity);
+          const status = (loadError as { status?: unknown } | null)?.status;
+          const denial =
+            status === 401
+              ? "unauthorized"
+              : status === 403
+                ? "forbidden"
+                : status === 404 || status === 410
+                  ? "not-found"
+                  : null;
+          if (denial && onAccessDenied)
+            void Promise.resolve()
+              .then(() => {
+                if (!cancelled && !abortController.signal.aborted)
+                  return onAccessDenied(denial);
+              })
+              .catch(() => undefined);
           reportWebActionFailure(loadError, {
             operation: "pdf.document.render_load",
             severity: "warning",
@@ -82,7 +124,20 @@ export const usePdfDocumentResource = ({
           });
         });
     };
-  }, [documentAssetPath, documentRevision, loadPolicy, sourceId]);
+  }, [
+    documentAssetPath,
+    documentRevision,
+    deliveryUrl,
+    loadPolicyJson,
+    sourceId,
+    identity,
+    onAccessDenied,
+  ]);
 
-  return { pdfDocument, pdfLoadError, reportPdfRenderError };
+  return {
+    pdfDocument:
+      loadedIdentity === identity && documentAssetPath ? pdfDocument : null,
+    pdfLoadError: failureIdentity === identity ? pdfLoadError : null,
+    reportPdfRenderError,
+  };
 };

@@ -13,7 +13,7 @@ Use this playbook to verify Android podcast playback through the custom `LumoraM
 
 ## CDP Capture Timing (Important)
 
-`GET /api/podcast/current-list` is issued as soon as the play button is tapped, before native Media3 initialization completes. If you need to capture this network request (e.g., to verify `limit` parameter or response structure), **start the CDP capture before tapping play**:
+Current-list timing depends on the start path. A normal downloaded episode with no explicit queued context starts Media3 with the selected local item first, then builds/repairs and appends upcoming items. Explicit queued contexts, near-completion resumes and other source/backends retain their pre-start preparation. To capture both the initial request and post-start enrichment (e.g., verify `limit` or response structure), **start the CDP capture before tapping play**:
 
 ```powershell
 # Start CDP capture FIRST, then tap play
@@ -91,6 +91,13 @@ adb shell cat /sdcard/window.xml
 adb shell rm /sdcard/window.xml
 ```
 
+Require the dump command's explicit `dumped to:` success before reading its file.
+UIAutomator can print `could not get idle state` during active playback yet leave
+an older hierarchy on disk. That old file is not current UI evidence. Use native
+MediaSession snapshots to verify progressing playback, then pause the owned test
+episode before inspecting stable controls; never infer a blank player from a
+failed dump.
+
 Typical safe path:
 
 ```powershell
@@ -132,7 +139,13 @@ Evidence to capture:
 ## Proxy Timeout And Recovery Evidence
 
 - Remote Media3 playback must construct `DefaultHttpDataSource.Factory` with 15-second connect and 45-second read-idle timeouts, then wrap it in the existing `CacheDataSource`/`SimpleCache` path.
-- The per-device cache key is `podcast_episode:{episodeId}`. Rotating `media_token` query values must not create a new L1 namespace.
+- The per-device L1 uses versioned keys derived from the complete authenticated
+  session scope (normalized backend including deployment path + account ID) and
+  episode ID. Rotating `media_token` values must not create a new namespace.
+  JS explicitly binds the native cache owner; start/append requests carry its
+  runtime generation so account changes, including A→B→A, reject late work.
+  Unbound/unknown identities bypass caching. Legacy unscoped keys are retained
+  but never automatically read or assigned; explicit downloads are separate.
 - One retriable native failure may emit `player_recovery_scheduled`, `player_recovery_started`, and `player_recovery_completed`. A second failure, a non-retriable failure, or a rebuild exception emits exactly one terminal `playback_failed`.
 - Terminal payload evidence includes `category`, `recoverable`, `positionMs`, `mediaId`, `errorCodeName`, and `sourceGeneration`. Network timeout/unavailable/HTTP failures are retryable; decoder and permanent source failures are not.
 - Notification/lock-screen Play after a recoverable terminal failure must rebuild from the native terminal snapshot even if React Native JS is suspended. The rebuild must reuse the live `MediaSession`; if synchronous player setup fails, restore the previous player/session binding so lock-screen controls remain attached. Non-recoverable decoder or permanent-source failures must reject Play instead of starting another rebuild. In-app Retry additionally refreshes the proxy token and preserves the terminal notice until a playing status confirms success.
@@ -154,6 +167,8 @@ cd apps/mobile/android
 ## Current-List And Lookahead
 
 The normal Media3 path requests current-list with current plus up to 10 lookahead items. The actual native queue can be shorter if the selected episode is near the tail of the returned current-list window.
+
+Eligible downloaded starts initially seed only the selected local item; inspect a subsequent `queue_appended` on the same player/session before judging lookahead readiness. Bootstrap shares the existing lookahead lane with status ticks and completion, preserves queued resume positions, and must not restart the current item. Queue discovery finishes before listening-session source publication so an initial `single` context cannot overwrite a discoverable channel/playlist. Auth, ownership, generation and context retirement discard stale work. Fetch/append failure must leave selected audio intact. Explicit queued contexts and resumes within the completion window retain pre-seeding. Backgrounding before asynchronous enrichment completes still leaves a short one-item native window; do not claim immediate multi-item screen-off readiness from the first start event.
 
 If `podcastApi` is reachable from the runtime, use CDP to query the same window:
 
@@ -189,6 +204,25 @@ Interpretation rule:
 - If `getCurrentList(11)` returns `[A, B, C, current, next1, next2]`, the native queue should be `[current, next1, next2]`, not all 6 items.
 - A queue shorter than 11 is expected when the selected item is near the tail of the current-list response.
 - A short queue is stale-code evidence only if the current item has more than 10 later items available but the native queue still seeds fewer.
+
+### System Previous/Next Availability
+
+Android derives Previous/Next from the native Media3 timeline, not from the
+in-app Current List. A list with later episodes can therefore still lose Next
+when its initial native queue window runs out. `AudioService` replenishes that
+window while playing or paused, once fewer than two successors remain. It appends
+to the live player; it must not wait for completion, restart playback, or mark
+an episode finished to expose Next. Status ticks share one top-up; unavailable
+successors and transient failures have a 30-second retry cooldown. Completion
+joins pending lookahead, and account/player generation changes discard late work.
+
+For diagnosis, compare current-list upcoming IDs with `dumpsys media_session`:
+`actions & 16` is Previous and `actions & 32` is Next. A missing Next on the true
+final item is correct; a missing Next at an exhausted native window while the
+source has a successor is not. Verify the action bit returns after `queue_appended`
+without a new player/session start, and test a real system Next command. The
+lookahead is JS-owned; it extends the native buffer while JS runs, not indefinitely
+while the process is suspended.
 
 ## Native-Only Transition Probe
 

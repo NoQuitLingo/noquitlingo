@@ -165,7 +165,7 @@ export function ConversationLoopSurface({
 
       <div className="space-y-6 lg:col-span-2">
         <div className="relative flex items-center justify-between overflow-hidden rounded-lg border border-border bg-surface-raised/50 px-4 py-8">
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(var(--color-border-default-rgb),0.12)_1px,transparent_1px),linear-gradient(to_bottom,rgba(var(--color-border-default-rgb),0.12)_1px,transparent_1px)] bg-[size:24px_24px] opacity-5" />
+          <div className="absolute inset-0 bg-[linear-gradient(to_right,color-mix(in_srgb,var(--color-border-default)_12%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_srgb,var(--color-border-default)_12%,transparent)_1px,transparent_1px)] bg-[size:24px_24px] opacity-5" />
 
           <FlowStep
             icon={Mic}

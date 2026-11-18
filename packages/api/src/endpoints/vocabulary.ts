@@ -1,10 +1,16 @@
 import { ApiError, apiGet, apiPost, authFetch } from "../auth";
+import {
+  getLocalLearningAccess,
+  type LocalLearningSaved,
+} from "./local-learning";
 
 export interface VocabularyLogRequest {
   word: string;
   source_type?: string;
   source_id?: string;
+  content_revision?: string;
   context_sentence?: string;
+  sentence_index?: number;
   source_title?: string;
   chapter_title?: string;
 }
@@ -64,10 +70,43 @@ export const vocabularyApi = {
   /**
    * Log a vocabulary lookup event
    */
-  async logLookup(data: VocabularyLogRequest) {
+  async logLookup(
+    data: VocabularyLogRequest,
+  ): Promise<{ status: string; id?: number } | LocalLearningSaved> {
+    const local = getLocalLearningAccess();
+    const { content_revision, ...value } = data;
+    const { source_type, source_id, sentence_index, context_sentence } = value;
+    if (
+      local &&
+      source_id &&
+      (source_type === "epub" || source_type === "plain_text")
+    ) {
+      if (
+        sentence_index == null ||
+        !Number.isSafeInteger(sentence_index) ||
+        sentence_index < 0 ||
+        !context_sentence
+      )
+        throw new ApiError(422, "learning_lookup_invalid");
+      return local.save(
+        "study",
+        source_id,
+        {
+          type: "reading.lookup",
+          value: {
+            ...value,
+            source_type,
+            source_id,
+            sentence_index,
+            context_sentence,
+          },
+        },
+        { content_revision: content_revision ?? "" },
+      );
+    }
     return apiPost("/api/vocabulary/log", {
       source_type: "sentence_study",
-      ...data,
+      ...value,
     });
   },
 

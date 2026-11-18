@@ -2,40 +2,84 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
+  cleanupAsync,
   fireEvent,
   render,
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { Platform, StyleSheet } from "react-native";
+import { Linking, Platform, StyleSheet } from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  createCacheScope,
+  dictionarySourcesResource,
+} from "@lumoralingo/shared/client-cache";
+import {
+  authFetch,
+  userSettingsApi,
+  type DictionaryRuntimeState,
+  type DictionarySourceSummary,
+  type WordbookSummary,
+} from "@lumoralingo/api";
+import {
+  registerVocabulary,
+  wordbooksLocalResource,
+  snapshotLocalResource,
+  type PreparationRecipe,
+} from "@lumoralingo/shared/local-data";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
 
-import { renderWithProviders } from "../../test/renderWithProviders";
+import { renderWithProviders as renderWithSafeArea } from "../../test/renderWithProviders";
 import {
   ExpoSettingsCheckbox,
   ExpoSettingsPicker,
   ExpoSettingsSwitch,
 } from "./ExpoSettingsControls";
 import { colorTokensByTheme } from "../../styles/tokens";
+import { getDocumentAsync } from "expo-document-picker";
+import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 
 const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
+  cache: null as ClientReadCache | null,
+  runtimeEpoch: 0,
+  tokenListeners: new Set<(token: string | null) => void>(),
+  getAccessToken: vi.fn(),
+  listSpeechProviders: vi.fn(),
+  isTokenExpired: vi.fn(),
+  refreshAccessToken: vi.fn(),
+  avatarFetch: vi.fn(),
+  avatarDecode: vi.fn(),
+  getInfoAsync: vi.fn(),
+  user: { email: "reader@test.com", avatar_url: null as string | null },
   logout: vi.fn(),
   refreshUser: vi.fn(),
+  detachActiveWordbookSnapshot: vi.fn(),
+  setActiveWordbookWords: vi.fn(),
+  setActiveWordbookPhrases: vi.fn(),
   requestMediaLibraryPermissionsAsync: vi.fn(),
   launchImageLibraryAsync: vi.fn(),
   uploadAvatar: vi.fn(),
   changePassword: vi.fn(),
+  deleteAccount: vi.fn(),
+  back: vi.fn(),
+  canGoBack: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
   readMobileAccountRegistry: vi.fn(),
   activateMobileAccountById: vi.fn(),
   removeMobileAccountById: vi.fn(),
-  deleteWordbook: vi.fn(),
+  apiPost: vi.fn(),
+  getWordbookPage: vi.fn(),
   getWordbooks: vi.fn(),
   getActiveWordbookEntries: vi.fn(),
-  setWordbookActive: vi.fn(),
   listSources: vi.fn(),
   getMedia3PodcastPlaybackCacheInfo: vi.fn(),
   setTheme: vi.fn(),
@@ -43,11 +87,16 @@ const settingsMocks = vi.hoisted(() => ({
   setExplanationLocale: vi.fn(),
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
+  setLookupPronunciationSource: vi.fn(),
+  setLookupPronunciationServerProvider: vi.fn(),
+  setReadingWordWiseIncludeUnhighlightedCollocations: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
   setContextualLookupMaxTurns: vi.fn(),
   setCollocationDisplayLevel: vi.fn(),
   setPodcastKeymapMode: vi.fn(),
   dictionarySectionProps: null as null | {
+    dictionarySources: DictionarySourceSummary[];
+    dictionaryRuntimeState?: DictionaryRuntimeState;
     enabledDictionarySourceIds: string[];
     onSetEnabledDictionarySourceIds: (
       sourceIds: string[],
@@ -56,6 +105,39 @@ const settingsMocks = vi.hoisted(() => ({
   confirmNativeDialog: vi.fn(),
   showNativeAlert: vi.fn(),
   showNativeNotice: vi.fn(),
+}));
+
+vi.mock("expo/fetch", () => ({ fetch: settingsMocks.avatarFetch }));
+vi.mock("@shopify/react-native-skia", () => ({
+  Canvas: "SkiaCanvas",
+  Image: "SkiaImage",
+  Skia: {
+    Data: { fromBytes: (bytes: Uint8Array) => bytes },
+    Image: { MakeImageFromEncoded: settingsMocks.avatarDecode },
+  },
+}));
+
+// The cache panel has real cache-owner/confirmation coverage in its Jest suite.
+// Settings composition below uses actual file-backed SQL business records.
+vi.mock("./ClientCacheSettingsPanel", () => ({
+  ClientCacheSettingsPanel: () => null,
+}));
+
+// Retain the real preparation controller/row without native speech I/O in
+// these Settings composition checks. Download/integrity behavior has shared tests.
+vi.mock("../../services/NanoSpeechService", async () => {
+  const { NanoPreparationController } =
+    await import("@lumoralingo/shared/speech/nano/preparation");
+  return {
+    nativeNanoPreparation: new NanoPreparationController(0, async () => ({
+      persistent: true,
+    })),
+  };
+});
+
+// Avatars use real admission epochs without opening a native SQLite database.
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => settingsMocks.cache,
 }));
 
 const focusEffects = vi.hoisted(() => ({
@@ -73,8 +155,18 @@ vi.mock("../../components/ui/nativeNotice", () => ({
 
 const expoUiMockState = vi.hoisted(() => ({
   hostStyles: [] as unknown[],
+  hostSafeAreaModes: [] as Array<string | undefined>,
   pickerStyles: [] as unknown[],
   pickerItemStyles: [] as unknown[],
+  swiftUIMenuProps: [] as {
+    label?: React.ReactElement;
+    modifiers?: unknown[];
+  }[],
+  swiftUIPickerProps: [] as {
+    label?: string;
+    selection?: string | number;
+    modifiers?: unknown[];
+  }[],
   pickerItemMounts: new Map<string, number>(),
   segmentedControlProps: [] as {
     values?: string[];
@@ -114,6 +206,7 @@ const expoUiMockState = vi.hoisted(() => ({
     modifiers?: unknown[];
   }[],
   switchProps: [] as {
+    label?: string;
     disabled?: boolean;
     modifiers?: unknown[];
     value?: boolean;
@@ -134,8 +227,13 @@ const storeMockState = vi.hoisted(() => ({
     podcastKeymapMode: "default",
     notificationsEnabled: false,
     reminderTime: "09:00",
+    betaFeaturesEnabled: false,
     autoPronounce: false,
+    lookupPronunciationSource: "client" as "client" | "server",
+    lookupPronunciationServerProvider: "default",
     markerModePrefetchExplanation: false,
+    readingWordWiseEnabled: false,
+    readingWordWiseIncludeUnhighlightedCollocations: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     focusListeningQuickMarkEnabled: false,
     focusListeningTranscriptRevealOnDemand: false,
@@ -160,11 +258,14 @@ const flushMicrotasks = async () => {
 };
 
 vi.mock("expo-router", () => ({
+  useIsFocused: () => true,
+  usePathname: () => "/settings",
   useFocusEffect: (callback: () => void | (() => void)) => {
     focusEffects.callbacks.push(callback);
   },
   useRouter: () => ({
-    back: vi.fn(),
+    back: settingsMocks.back,
+    canGoBack: settingsMocks.canGoBack,
     push: settingsMocks.push,
     replace: settingsMocks.replace,
   }),
@@ -183,20 +284,34 @@ vi.mock("lucide-react-native", () => ({
   ChevronLeft: () => null,
   ChevronRight: () => null,
   Clock: () => null,
+  Clock3: () => null,
+  CircleCheck: () => null,
   Cloud: () => null,
   Database: () => null,
+  Download: () => null,
   Gauge: () => null,
   Key: () => null,
   ListChecks: () => null,
   LogOut: () => null,
   Languages: () => null,
+  Mic: () => null,
   Plus: () => null,
   Palette: () => null,
   RefreshCw: () => null,
+  RotateCw: () => null,
   Trash2: () => null,
   Upload: () => null,
   User: () => null,
+  FlaskConical: () => null,
   Volume2: () => null,
+  WholeWord: () => null,
+  Highlighter: () => null,
+  Zap: () => null,
+  Link2: () => null,
+  MessagesSquare: () => null,
+  Keyboard: () => null,
+  Repeat2: () => null,
+  Eye: () => null,
   X: () => null,
 }));
 
@@ -205,33 +320,46 @@ vi.mock("@expo/ui", async () => {
 
   const Host = ({
     children,
+    ignoreSafeArea,
     style,
   }: {
     children?: React.ReactNode;
+    ignoreSafeArea?: string;
     style?: unknown;
   }) => {
     expoUiMockState.hostStyles.push(style);
+    expoUiMockState.hostSafeAreaModes.push(ignoreSafeArea);
     return <View>{children}</View>;
   };
   const Switch = ({
+    label,
     disabled,
     modifiers,
     onValueChange,
     value,
+    testID,
   }: {
+    label?: string;
     disabled?: boolean;
     modifiers?: unknown[];
     onValueChange?: (value: boolean) => void;
     value: boolean;
+    testID?: string;
   }) => {
     expoUiMockState.switchProps.push({
+      label,
       disabled,
       modifiers,
       onValueChange,
       value,
     });
     return (
-      <Text accessibilityRole="switch" onPress={() => onValueChange?.(!value)}>
+      <Text
+        testID={testID}
+        accessibilityRole="switch"
+        accessibilityLabel={label}
+        onPress={() => onValueChange?.(!value)}
+      >
         {value ? "On" : "Off"}
       </Text>
     );
@@ -257,10 +385,14 @@ vi.mock("@expo/ui", async () => {
       onValueChange,
       value,
     });
+    const accessibilityLabel = (
+      modifiers as { type: string; label?: string }[] | undefined
+    )?.find((modifier) => modifier.type === "accessibilityLabel")?.label;
     return (
       <Text
         accessibilityRole="checkbox"
-        onPress={() => onValueChange?.(!value)}
+        accessibilityLabel={accessibilityLabel}
+        onPress={() => !disabled && onValueChange?.(!value)}
       >
         {label ?? (value ? "Checked" : "Unchecked")}
       </Text>
@@ -422,6 +554,7 @@ vi.mock("@expo/ui/jetpack-compose", async () => {
 
 vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
   menuAnchor: () => ({ type: "menuAnchor" }),
+  semantics: (value: unknown) => ({ type: "semantics", value }),
   testID: (value: string) => ({ type: "testID", value }),
   width: (value: number) => ({ type: "width", value }),
 }));
@@ -433,7 +566,7 @@ vi.mock("expo-image-picker", () => ({
 }));
 
 vi.mock("expo-file-system/legacy", () => ({
-  getInfoAsync: vi.fn(),
+  getInfoAsync: settingsMocks.getInfoAsync,
 }));
 
 vi.mock("expo-file-system", () => ({
@@ -452,8 +585,98 @@ vi.mock("expo-file-system", () => ({
 }));
 
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
+  accessibilityLabel: (label: string) => ({
+    label,
+    type: "accessibilityLabel",
+  }),
+  disabled: (value: boolean) => ({ value, type: "disabled" }),
+  labelsHidden: () => ({ type: "labelsHidden" }),
+  font: (value: unknown) => ({ value, type: "font" }),
+  frame: (value: unknown) => ({ value, type: "frame" }),
+  lineLimit: (limit: number) => ({ limit, type: "lineLimit" }),
+  pickerStyle: (style: string) => ({ style, type: "pickerStyle" }),
+  tag: (value: string | number) => ({ tag: value, type: "tag" }),
   tint: (color: string) => ({ color, type: "tint" }),
 }));
+
+vi.mock("@expo/ui/swift-ui", async () => {
+  const ReactModule = await import("react");
+  const { Text, View } = await import("react-native");
+  type OptionProps = {
+    children?: React.ReactNode;
+    modifiers?: { type: string; tag?: string | number }[];
+    onSelect?: () => void;
+  };
+  const Picker = ({
+    children,
+    label,
+    selection,
+    modifiers,
+    onSelectionChange,
+    testID,
+  }: {
+    children?: React.ReactNode;
+    label?: string;
+    selection?: string | number;
+    modifiers?: { type: string; value?: boolean }[];
+    onSelectionChange?: (value: string | number) => void;
+    testID?: string;
+  }) => {
+    expoUiMockState.swiftUIPickerProps.push({ label, selection, modifiers });
+    const disabled = modifiers?.some(
+      (modifier) => modifier.type === "disabled" && modifier.value,
+    );
+    return (
+      <View testID={testID}>
+        <Text
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ disabled }}
+        />
+        {ReactModule.Children.map(children, (child) => {
+          if (!ReactModule.isValidElement<OptionProps>(child)) return child;
+          const value = child.props.modifiers?.find(
+            (modifier) => modifier.type === "tag",
+          )?.tag;
+          return ReactModule.cloneElement(child, {
+            onSelect: () => {
+              if (!disabled && value !== undefined) onSelectionChange?.(value);
+            },
+          });
+        })}
+      </View>
+    );
+  };
+  const SwiftUIText = ({ children, onSelect }: OptionProps) => {
+    const label = String(children);
+    ReactModule.useEffect(() => {
+      expoUiMockState.pickerItemMounts.set(
+        label,
+        (expoUiMockState.pickerItemMounts.get(label) || 0) + 1,
+      );
+    }, [label]);
+    return (
+      <Text accessibilityRole="button" onPress={onSelect}>
+        {children}
+      </Text>
+    );
+  };
+  const Menu = ({
+    label,
+    modifiers,
+    children,
+    testID,
+  }: {
+    label?: React.ReactElement;
+    modifiers?: unknown[];
+    children?: React.ReactNode;
+    testID?: string;
+  }) => {
+    expoUiMockState.swiftUIMenuProps.push({ label, modifiers });
+    return <View testID={testID}>{children}</View>;
+  };
+  return { Menu, Picker, Text: SwiftUIText };
+});
 
 vi.mock("@expo/ui/community/segmented-control", async () => {
   const { Text, View } = await import("react-native");
@@ -501,12 +724,14 @@ vi.mock("@expo/ui/community/picker", async () => {
     children,
     onValueChange,
     style,
+    testID,
   }: {
     children?: React.ReactNode;
     onValueChange?: (value: string | number) => void;
     style?: unknown;
+    testID?: string;
   }) => (
-    <View>
+    <View testID={testID}>
       {expoUiMockState.pickerStyles.push(style) ? null : null}
       {ReactModule.Children.map(children, (child) => {
         if (!ReactModule.isValidElement(child)) return child;
@@ -610,25 +835,79 @@ vi.mock("@expo/ui/community/menu", async () => {
   return { default: MenuView, MenuView };
 });
 
-vi.mock("@lumoralingo/api", () => ({
-  authService: {
-    uploadAvatar: settingsMocks.uploadAvatar,
-  },
-  dictionaryApi: {
-    listSources: settingsMocks.listSources,
-  },
-  userSettingsApi: {
-    deleteWordbook: settingsMocks.deleteWordbook,
-    getActiveWordbookEntries: settingsMocks.getActiveWordbookEntries,
-    getWordbooks: settingsMocks.getWordbooks,
-    importWordbook: vi.fn(),
-    setWordbookActive: settingsMocks.setWordbookActive,
-  },
-  MAX_AVATAR_FILE_BYTES: 5 * 1024 * 1024,
-}));
+vi.mock("@lumoralingo/api", async (original) => {
+  const actual = await original<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    apiGet: vi.fn(async (path: string, options?: { signal?: AbortSignal }) => {
+      if (path === "/api/settings/wordbooks")
+        return settingsMocks.getWordbooks(options);
+      if (/^\/api\/settings\/wordbooks\/\d+\/entries\?/.test(path))
+        return settingsMocks.getWordbookPage(path, options);
+      throw new Error(`Unexpected settings acquisition: ${path}`);
+    }),
+    apiPost: settingsMocks.apiPost,
+    speechSynthesisApi: {
+      ...actual.speechSynthesisApi,
+      listProviders: settingsMocks.listSpeechProviders,
+    },
+    authFetch: vi.fn(async (path: string) => {
+      if (path !== "/api/dictionary/sources") {
+        throw new Error(`Unexpected settings snapshot: ${path}`);
+      }
+      const response = await settingsMocks.listSources();
+      if (response instanceof Response) return response;
+      return new Response(
+        JSON.stringify({
+          ...response,
+          runtime: {
+            state: response.items.length ? "ready" : "unconfigured",
+            source_count: response.items.length,
+            queryable_source_count: response.items.filter(
+              (item: DictionarySourceSummary) =>
+                item.status === "ready" && item.capabilities.includes("entry"),
+            ).length,
+            issues: [],
+            ...response.runtime,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }),
+    authService: Object.assign(Object.create(actual.authService), {
+      getBaseUrl: () => "https://backend.test",
+      uploadAvatar: settingsMocks.uploadAvatar,
+      deleteAccount: settingsMocks.deleteAccount,
+      getSessionScope: () => settingsMocks.cache?.getScope() ?? null,
+      getAccessToken: settingsMocks.getAccessToken,
+      isTokenExpired: settingsMocks.isTokenExpired,
+      refreshAccessToken: settingsMocks.refreshAccessToken,
+      captureRuntimeGuard: () => {
+        const epoch = settingsMocks.runtimeEpoch;
+        return () => epoch === settingsMocks.runtimeEpoch;
+      },
+      captureLocalAdmissionGuard: () => {
+        const epoch = settingsMocks.runtimeEpoch;
+        const admission = settingsMocks.cache?.getAdmission();
+        return () =>
+          epoch === settingsMocks.runtimeEpoch &&
+          !!admission &&
+          admission === settingsMocks.cache?.getAdmission();
+      },
+      subscribeAccessToken: (listener: (token: string | null) => void) => {
+        settingsMocks.tokenListeners.add(listener);
+        return () => settingsMocks.tokenListeners.delete(listener);
+      },
+    }),
+    dictionaryApi: {
+      ...actual.dictionaryApi,
+      listSources: settingsMocks.listSources,
+    },
+  };
+});
 
 vi.mock("../../lib/activeWordbookSnapshot", () => ({
-  detachActiveWordbookSnapshot: vi.fn(),
+  detachActiveWordbookSnapshot: settingsMocks.detachActiveWordbookSnapshot,
   refreshActiveWordbookSnapshot: () => settingsMocks.getActiveWordbookEntries(),
 }));
 
@@ -637,7 +916,9 @@ vi.mock("@lumoralingo/store", async () => {
 
   const authState = {
     logout: settingsMocks.logout,
-    user: { email: "reader@test.com" },
+    get user() {
+      return settingsMocks.user;
+    },
     changePassword: settingsMocks.changePassword,
     isLoading: false,
     refreshUser: settingsMocks.refreshUser,
@@ -664,25 +945,66 @@ vi.mock("@lumoralingo/store", async () => {
     setPodcastKeymapMode: settingsMocks.setPodcastKeymapMode,
     setNotificationsEnabled: vi.fn(),
     setReminderTime: vi.fn(),
+    setBetaFeaturesEnabled: (betaFeaturesEnabled: boolean) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        betaFeaturesEnabled,
+      };
+      notifySettingsListeners();
+    },
     setAutoPronounce: (autoPronounce: boolean) => {
       settingsMocks.setAutoPronounce(autoPronounce);
       storeMockState.settings.autoPronounce = autoPronounce;
       notifySettingsListeners();
     },
+    setLookupPronunciationSource: (
+      lookupPronunciationSource: "client" | "server",
+    ) => {
+      settingsMocks.setLookupPronunciationSource(lookupPronunciationSource);
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        lookupPronunciationSource,
+      };
+      notifySettingsListeners();
+    },
+    setLookupPronunciationServerProvider: (
+      lookupPronunciationServerProvider: string,
+    ) => {
+      settingsMocks.setLookupPronunciationServerProvider(
+        lookupPronunciationServerProvider,
+      );
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        lookupPronunciationServerProvider,
+      };
+      notifySettingsListeners();
+    },
     setMarkerModePrefetchExplanation: vi.fn(),
+    setReadingWordWiseEnabled: vi.fn(),
+    setReadingWordWiseIncludeUnhighlightedCollocations: (value: boolean) => {
+      settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations(value);
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        readingWordWiseIncludeUnhighlightedCollocations: value,
+      };
+      notifySettingsListeners();
+    },
     setCollocationDisplayLevel: (
       collocationDisplayLevel: "basic" | "core" | "full",
     ) => {
       settingsMocks.setCollocationDisplayLevel(collocationDisplayLevel);
-      storeMockState.settings.collocationDisplayLevel = collocationDisplayLevel;
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        collocationDisplayLevel,
+      };
       notifySettingsListeners();
     },
     setFocusListeningQuickMarkEnabled: vi.fn(),
     setFocusListeningTranscriptRevealOnDemand: vi.fn(),
     setUnclearMarkAutoReplayCount: vi.fn(),
     setUnclearMarkRevealContextOnFinalReplay: vi.fn(),
-    setActiveWordbookWords: vi.fn(),
-    setActiveWordbookPhrases: vi.fn(),
+    setActiveWordbookWords: settingsMocks.setActiveWordbookWords,
+    setActiveWordbookPhrases: settingsMocks.setActiveWordbookPhrases,
     setBackendOverrideEnabled: vi.fn(),
     setBackendBaseUrl: vi.fn(),
     setEnabledDictionarySourceIds: (enabledDictionarySourceIds: string[]) => {
@@ -716,6 +1038,7 @@ vi.mock("@lumoralingo/store", async () => {
 });
 
 vi.mock("../../../src/lib/platform-init", () => ({
+  getApiBaseUrl: () => "https://backend.test",
   activateMobileAccountById: settingsMocks.activateMobileAccountById,
   readMobileAccountRegistry: settingsMocks.readMobileAccountRegistry,
   removeMobileAccountById: settingsMocks.removeMobileAccountById,
@@ -737,6 +1060,8 @@ vi.mock(
   "../../../src/features/settings/DictionarySourceSettingsSection",
   () => ({
     DictionarySourceSettingsSection: (props: {
+      dictionarySources: DictionarySourceSummary[];
+      dictionaryRuntimeState?: DictionaryRuntimeState;
       enabledDictionarySourceIds: string[];
       onSetEnabledDictionarySourceIds: (
         sourceIds: string[],
@@ -747,6 +1072,43 @@ vi.mock(
     },
   }),
 );
+
+// Native interactions have dedicated Jest coverage; keep the unified surface's
+// title and account-owned source slot in these Settings composition checks.
+vi.mock("./DeviceDictionarySettings", async () => {
+  const { Text } = await import("react-native");
+  const { useI18n } = await import("@lumoralingo/i18n/react");
+  return {
+    DeviceDictionarySettings: ({
+      onlineSources,
+    }: {
+      onlineSources?: {
+        content: (controls: {
+          allowed: boolean;
+          ready: boolean;
+          enable: (save: () => Promise<void> | void) => Promise<boolean>;
+          disable: () => Promise<boolean>;
+        }) => React.ReactNode;
+      };
+    }) => {
+      const { t } = useI18n();
+      return (
+        <>
+          <Text>{t("settings:dictionaries.title")}</Text>
+          {onlineSources?.content({
+            allowed: true,
+            ready: true,
+            enable: async (save) => {
+              await save();
+              return true;
+            },
+            disable: async () => true,
+          })}
+        </>
+      );
+    },
+  };
+});
 
 vi.mock("../../../src/features/settings/DesignSystemSettingsRow", () => ({
   DesignSystemSettingsRow: () => null,
@@ -764,10 +1126,71 @@ import SettingsScreen, {
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
+}
+
+const managedAvatarPath =
+  "/api/auth/avatars/1d4bf992-a10a-4564-970a-f32ef023b13a";
+const selectedAvatar = {
+  canceled: false,
+  assets: [{ fileSize: 1024, uri: "file:///cache/cropped-avatar.jpg" }],
+};
+class ExpoLikeFormData {
+  private readonly parts: [string, unknown][] = [];
+  append(name: string, value: unknown) {
+    this.parts.push([name, value]);
+  }
+  entries() {
+    return this.parts[Symbol.iterator]();
+  }
+}
+const accountScope = (account: string) =>
+  createCacheScope("https://backend.test", account);
+let local: MobileLocalFixture;
+let removeVocabulary: () => void;
+const recipes = new Map<string, PreparationRecipe>();
+function renderWithProviders(element: React.ReactElement) {
+  return renderWithSafeArea(element, { wrapper: local.wrapper });
+}
+const book = (
+  id: number,
+  name: string,
+  count: number,
+  active: boolean,
+): WordbookSummary => ({
+  id,
+  lifetime_id: `11111111-1111-4111-8111-${String(id).padStart(12, "0")}`,
+  name,
+  word_count: count,
+  phrase_count: 0,
+  entry_count: count,
+  is_active: active,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+});
+async function prepareWordbookEntries() {
+  await recipes.get("wordbooks:entries")!.run(await local.runtime.context());
+}
+async function reopenWordbooks() {
+  await cleanupAsync();
+  removeVocabulary();
+  const scope = settingsMocks.cache!.getScope();
+  settingsMocks.cache!.dispose();
+  const nextCache = new ClientReadCache(createMemoryCacheStorage());
+  nextCache.setScope(scope);
+  settingsMocks.cache = nextCache;
+  await local.reopen(nextCache);
+  removeVocabulary = registerVocabulary(local.runtime);
+  return wordbooksLocalResource().read(await local.runtime.context());
+}
+function switchAvatarAccount(scope: string | null) {
+  settingsMocks.runtimeEpoch += 1;
+  settingsMocks.cache!.setScope(scope === null ? null : accountScope(scope));
 }
 
 async function settleAsyncStateUpdates() {
@@ -778,17 +1201,61 @@ async function settleAsyncStateUpdates() {
 }
 
 describe("SettingsScreen saved accounts", () => {
-  afterEach(() => {
+  afterEach(async () => {
+    await cleanupAsync();
+    removeVocabulary?.();
+    local?.dispose();
+    settingsMocks.cache?.dispose();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    settingsMocks.canGoBack.mockReturnValue(true);
     settingsMocks.dictionarySectionProps = null;
     settingsMocks.expoFileUris = [];
+    settingsMocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    settingsMocks.cache.setScope(accountScope("account-a"));
+    settingsMocks.runtimeEpoch = 0;
+    settingsMocks.tokenListeners.clear();
+    settingsMocks.user = { email: "reader@test.com", avatar_url: null };
+    settingsMocks.getAccessToken.mockReset().mockResolvedValue("avatar-token");
+    settingsMocks.listSpeechProviders.mockReset().mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge", "deepgram"],
+    });
+    settingsMocks.isTokenExpired.mockReset().mockResolvedValue(false);
+    settingsMocks.refreshAccessToken.mockReset().mockResolvedValue(undefined);
+    settingsMocks.avatarFetch.mockReset().mockImplementation(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3]), {
+          headers: { "content-type": "image/webp", "content-length": "3" },
+        }),
+    );
+    settingsMocks.avatarDecode.mockReset().mockImplementation(() => ({
+      width: () => 512,
+      height: () => 512,
+      dispose: vi.fn(),
+    }));
+    settingsMocks.getInfoAsync
+      .mockReset()
+      .mockResolvedValue({ exists: true, size: 1024 });
+    settingsMocks.requestMediaLibraryPermissionsAsync
+      .mockReset()
+      .mockResolvedValue({ granted: true });
+    settingsMocks.launchImageLibraryAsync
+      .mockReset()
+      .mockResolvedValue(selectedAvatar);
+    settingsMocks.uploadAvatar.mockReset().mockResolvedValue({});
+    settingsMocks.showNativeAlert.mockResolvedValue(undefined);
+    vi.stubGlobal("FormData", ExpoLikeFormData);
     expoUiMockState.hostStyles = [];
+    expoUiMockState.hostSafeAreaModes = [];
     expoUiMockState.pickerStyles = [];
     expoUiMockState.pickerItemStyles = [];
+    expoUiMockState.swiftUIPickerProps = [];
+    expoUiMockState.swiftUIMenuProps = [];
     expoUiMockState.pickerItemMounts.clear();
     expoUiMockState.segmentedControlProps = [];
     expoUiMockState.checkboxProps = [];
@@ -807,6 +1274,10 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
+    storeMockState.settings.lookupPronunciationSource = "client";
+    storeMockState.settings.lookupPronunciationServerProvider = "default";
+    storeMockState.settings.readingWordWiseEnabled = false;
+    storeMockState.settings.readingWordWiseIncludeUnhighlightedCollocations = false;
     storeMockState.settings.collocationDisplayLevel = "core";
     storeMockState.settings.enabledDictionarySourceIds = [];
     storeMockState.settings.contextualLookupMaxTurns = 10;
@@ -823,22 +1294,40 @@ describe("SettingsScreen saved accounts", () => {
       sizeBytes: 0,
     });
     settingsMocks.confirmNativeDialog.mockResolvedValue(false);
+    settingsMocks.refreshUser.mockResolvedValue(undefined);
+    settingsMocks.apiPost
+      .mockReset()
+      .mockRejectedValue(new TypeError("offline"));
+    settingsMocks.getWordbookPage
+      .mockReset()
+      .mockImplementation(async (path: string) => ({
+        book_id: Number(path.split("/")[4]),
+        book_lifetime_id: new URL(
+          path,
+          "https://backend.test",
+        ).searchParams.get("book_lifetime_id"),
+        revision: "wordbook-revision-1",
+        next_offset: null,
+        words: Array.from({ length: 12 }, (_, index) => `word-${index}`),
+        phrases: [],
+      }));
+    local = await createMobileLocalFixture(settingsMocks.cache);
+    // Exercise foreground synchronization explicitly without starting recurring
+    // preparation timers or any native storage/service owner.
+    vi.spyOn(local.runtime, "wake").mockImplementation(() => undefined);
+    recipes.clear();
+    const register = local.runtime.registerRecipe.bind(local.runtime);
+    vi.spyOn(local.runtime, "registerRecipe").mockImplementation((recipe) => {
+      recipes.set(recipe.id, recipe);
+      return register(recipe);
+    });
+    removeVocabulary = registerVocabulary(local.runtime);
+    local.runtime.setAvailable(true);
+    vi.spyOn(userSettingsApi, "setWordbookActive");
+    vi.spyOn(userSettingsApi, "deleteWordbook");
   });
 
   it("uploads a cropped JPEG as an Expo file-backed form part", async () => {
-    class ExpoLikeFormData {
-      private readonly parts: [string, unknown][] = [];
-
-      append(name: string, value: unknown) {
-        this.parts.push([name, value]);
-      }
-
-      entries() {
-        return this.parts[Symbol.iterator]();
-      }
-    }
-
-    vi.stubGlobal("FormData", ExpoLikeFormData);
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -884,6 +1373,398 @@ describe("SettingsScreen saved accounts", () => {
       "file:///cache/cropped-avatar.jpg",
     ]);
     expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(settingsMocks.uploadAvatar.mock.calls[0][1].signal).toBeInstanceOf(
+      AbortSignal,
+    );
+  });
+
+  it.each([
+    { element: <SettingsScreen />, size: 48 },
+    { element: <AccountSettingsScreen />, size: 80 },
+  ])(
+    "renders the Settings and Account avatars through the admitted private leaf",
+    async ({ element, size }) => {
+      settingsMocks.user.avatar_url = managedAvatarPath;
+      renderWithProviders(element);
+      const image = await screen.findByTestId("settings-profile-picture");
+      expect(settingsMocks.avatarFetch).toHaveBeenCalledWith(
+        `https://backend.test${managedAvatarPath}`,
+        expect.objectContaining({
+          headers: {
+            Authorization: "Bearer avatar-token",
+            Accept: "image/webp",
+            "Cache-Control": "no-store",
+          },
+          credentials: "omit",
+          redirect: "error",
+        }),
+      );
+      expect(StyleSheet.flatten(image.props.style)).toMatchObject({
+        width: size,
+        height: size,
+      });
+      expect(screen.queryByText("R")).toBeNull();
+      await act(async () => switchAvatarAccount(null));
+      expect(screen.queryByTestId("settings-profile-picture")).toBeNull();
+      expect(screen.getByText("R")).toBeTruthy();
+    },
+  );
+
+  it("keeps the stored avatar intact across Account entry, return, and a fresh screen mount", async () => {
+    settingsMocks.user.avatar_url = managedAvatarPath;
+    const view = renderWithProviders(<SettingsScreen />);
+    const initial = await screen.findByTestId("settings-profile-picture");
+    const pixels = initial.findByType("SkiaImage" as never).props.image;
+
+    fireEvent.press(screen.getByTestId("settings-category-account"));
+    expect(settingsMocks.push).toHaveBeenCalledWith("/settings/account");
+
+    for (const element of [
+      <AccountSettingsScreen />,
+      <SettingsScreen />,
+      <SettingsScreen key="reopened" />,
+    ]) {
+      view.rerender(element);
+      const image = screen.getByTestId("settings-profile-picture");
+      expect(image.findByType("SkiaImage" as never).props.image).toBe(pixels);
+      expect(screen.queryByText("R")).toBeNull();
+    }
+
+    expect(settingsMocks.avatarFetch).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.user.avatar_url).toBe(managedAvatarPath);
+    expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
+    expect(
+      settingsMocks.requestMediaLibraryPermissionsAsync,
+    ).not.toHaveBeenCalled();
+    expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+  });
+
+  it("requires admission before opening a native permission prompt", async () => {
+    settingsMocks.cache!.setScope(null);
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    expect(
+      settingsMocks.requestMediaLibraryPermissionsAsync,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("claims the attempt before permission and blocks duplicate same-tick callbacks", async () => {
+    const permission = deferred<{ granted: boolean }>();
+    settingsMocks.requestMediaLibraryPermissionsAsync.mockReturnValueOnce(
+      permission.promise,
+    );
+    renderWithProviders(<AccountSettingsScreen />);
+    const press = (await screen.findByLabelText("Choose profile picture")).props
+      .onPress;
+    act(() => {
+      press();
+      press();
+    });
+    expect(
+      settingsMocks.requestMediaLibraryPermissionsAsync,
+    ).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      true,
+    );
+    await act(async () => permission.resolve({ granted: true }));
+    await waitFor(() =>
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1),
+    );
+    expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(1);
+  });
+
+  const avatarStages = [
+    "permission",
+    "dialog",
+    "picker",
+    "file-info",
+    "upload",
+    "refresh",
+  ] as const;
+  describe.each(["account round trip", "runtime", "unmount"])(
+    "avatar retirement on %s",
+    (retirement) => {
+      it.each(avatarStages)(
+        "discards the late %s result and all subsequent effects",
+        async (stage) => {
+          const waiting = deferred<unknown>();
+          const openSettings = vi.spyOn(Linking, "openSettings");
+          const stageMock = {
+            permission: settingsMocks.requestMediaLibraryPermissionsAsync,
+            dialog: settingsMocks.confirmNativeDialog,
+            picker: settingsMocks.launchImageLibraryAsync,
+            "file-info": settingsMocks.getInfoAsync,
+            upload: settingsMocks.uploadAvatar,
+            refresh: settingsMocks.refreshUser,
+          }[stage];
+          stageMock.mockReturnValueOnce(waiting.promise);
+          if (stage === "dialog")
+            settingsMocks.requestMediaLibraryPermissionsAsync.mockResolvedValue(
+              { granted: false },
+            );
+          if (stage === "file-info")
+            settingsMocks.launchImageLibraryAsync.mockResolvedValue({
+              canceled: false,
+              assets: [{ uri: "file:///private/late-avatar.jpg" }],
+            });
+          const view = renderWithProviders(<AccountSettingsScreen />);
+          fireEvent.press(
+            await screen.findByLabelText("Choose profile picture"),
+          );
+          await waitFor(() => expect(stageMock).toHaveBeenCalledTimes(1));
+          const signal: AbortSignal | undefined =
+            stage === "dialog"
+              ? stageMock.mock.calls[0][0].signal
+              : settingsMocks.uploadAvatar.mock.calls[0]?.[1].signal;
+
+          if (retirement === "unmount") view.unmount();
+          else
+            act(() => {
+              if (retirement === "runtime") {
+                settingsMocks.runtimeEpoch += 1;
+                // No cache event: guards must still reject the asynchronous result.
+              } else {
+                switchAvatarAccount("account-b");
+                switchAvatarAccount("account-a");
+              }
+            });
+          if (retirement !== "runtime" && signal)
+            expect(signal.aborted).toBe(true);
+          const result = {
+            permission: { granted: false },
+            dialog: true,
+            picker: selectedAvatar,
+            "file-info": { exists: true, size: 100 * 1024 * 1024 },
+            upload: {},
+            refresh: undefined,
+          }[stage];
+          await act(async () => {
+            waiting.resolve(result);
+            await flushMicrotasks();
+          });
+          expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(
+            stage === "upload" || stage === "refresh" ? 1 : 0,
+          );
+          expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(
+            stage === "refresh" ? 1 : 0,
+          );
+          expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledTimes(
+            stage === "dialog" ? 1 : 0,
+          );
+          expect(settingsMocks.launchImageLibraryAsync).toHaveBeenCalledTimes(
+            stage === "permission" || stage === "dialog" ? 0 : 1,
+          );
+          expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+          expect(settingsMocks.showNativeNotice).not.toHaveBeenCalled();
+          expect(openSettings).not.toHaveBeenCalled();
+          if (signal) expect(signal.aborted).toBe(true);
+        },
+      );
+    },
+  );
+
+  it.each(["resolve", "reject"])(
+    "does not let an old upload %s clear a newer attempt or publish an error",
+    async (settlement) => {
+      const old = deferred<unknown>();
+      const newer = deferred<unknown>();
+      settingsMocks.uploadAvatar
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(newer.promise);
+      renderWithProviders(<AccountSettingsScreen />);
+      const oldPress = (await screen.findByLabelText("Choose profile picture"))
+        .props.onPress;
+      act(() => oldPress());
+      await waitFor(() =>
+        expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(1),
+      );
+      const oldSignal = settingsMocks.uploadAvatar.mock.calls[0][1].signal;
+      await act(async () => {
+        switchAvatarAccount("account-b");
+        switchAvatarAccount("account-a");
+      });
+      expect(oldSignal.aborted).toBe(true);
+      act(() => oldPress());
+      expect(
+        settingsMocks.requestMediaLibraryPermissionsAsync,
+      ).toHaveBeenCalledTimes(1);
+      fireEvent.press(screen.getByLabelText("Choose profile picture"));
+      await waitFor(() =>
+        expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(2),
+      );
+      await act(async () => {
+        if (settlement === "resolve") old.resolve({});
+        else old.reject(new Error("account A /private/secret failed"));
+        await flushMicrotasks();
+      });
+      expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+      expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(true);
+      expect(settingsMocks.uploadAvatar.mock.calls[1][1].signal.aborted).toBe(
+        false,
+      );
+      await act(async () => {
+        newer.resolve({});
+        await flushMicrotasks();
+      });
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(false);
+    },
+  );
+
+  it("does not let a retired profile refresh release a newer upload", async () => {
+    const oldRefresh = deferred<void>();
+    const newer = deferred<unknown>();
+    settingsMocks.uploadAvatar
+      .mockResolvedValueOnce({})
+      .mockReturnValueOnce(newer.promise);
+    settingsMocks.refreshUser.mockReturnValueOnce(oldRefresh.promise);
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1),
+    );
+    await act(async () => {
+      switchAvatarAccount("account-b");
+      switchAvatarAccount("account-a");
+    });
+    fireEvent.press(screen.getByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(2),
+    );
+    await act(async () => oldRefresh.resolve());
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      true,
+    );
+    expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(settingsMocks.uploadAvatar.mock.calls[1][1].signal.aborted).toBe(
+      false,
+    );
+    await act(async () => {
+      newer.resolve({});
+      await flushMicrotasks();
+    });
+    expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      false,
+    );
+  });
+
+  it("offers settings for admitted permission denial and releases a cancelled picker", async () => {
+    const openSettings = vi.spyOn(Linking, "openSettings");
+    settingsMocks.requestMediaLibraryPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+    });
+    settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
+    settingsMocks.launchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: true,
+      assets: null,
+    });
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(false),
+    );
+    fireEvent.press(screen.getByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.launchImageLibraryAsync).toHaveBeenCalledTimes(1),
+    );
+    expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
+    expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      false,
+    );
+  });
+
+  it("retires an upload signal on a runtime token notification before admission catches up", async () => {
+    const upload = deferred<unknown>();
+    settingsMocks.uploadAvatar.mockReturnValueOnce(upload.promise);
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(1),
+    );
+    const signal = settingsMocks.uploadAvatar.mock.calls[0][1].signal;
+    act(() => {
+      settingsMocks.runtimeEpoch += 1;
+      for (const listener of settingsMocks.tokenListeners) listener(null);
+    });
+    expect(signal.aborted).toBe(true);
+    await act(async () => upload.resolve({}));
+    expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps safe localized upload errors and allows another attempt", async () => {
+    settingsMocks.uploadAvatar.mockRejectedValueOnce(
+      new Error("private/token/file"),
+    );
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.showNativeAlert).toHaveBeenCalledTimes(1),
+    );
+    expect(settingsMocks.showNativeAlert.mock.calls[0][0]).toMatchObject({
+      title: { id: "auth:account.errors.avatarTitle" },
+      message: { id: "auth:account.errors.avatarMessage" },
+    });
+    expect(
+      JSON.stringify(settingsMocks.showNativeAlert.mock.calls),
+    ).not.toContain("private/token/file");
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(false),
+    );
+    fireEvent.press(screen.getByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it("shows file-size guidance only for the admitted selection", async () => {
+    settingsMocks.launchImageLibraryAsync.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file:///cache/large.jpg" }],
+    });
+    settingsMocks.getInfoAsync.mockResolvedValue({
+      exists: true,
+      size: 100 * 1024 * 1024,
+    });
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.showNativeNotice).toHaveBeenCalledWith({
+        message: { id: "auth:account.avatar.tooLarge" },
+        tone: "warning",
+      }),
+    );
+    expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
+  });
+
+  it("returns from standalone settings to the previous screen", async () => {
+    renderWithProviders(<SettingsScreen backToPrevious />);
+
+    fireEvent.press(await screen.findByLabelText("Back"));
+
+    expect(settingsMocks.back).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("returns to Home when settings has no navigation history", async () => {
+    settingsMocks.canGoBack.mockReturnValue(false);
+    renderWithProviders(<SettingsScreen />);
+
+    fireEvent.press(await screen.findByLabelText("Back"));
+
+    expect(settingsMocks.replace).toHaveBeenCalledWith("/(tabs)/nav");
+    expect(settingsMocks.back).not.toHaveBeenCalled();
   });
 
   it("shows only settings categories on the first layer", async () => {
@@ -909,6 +1790,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByText("Preferences")).toBeTruthy();
     expect(screen.getByText("Learning & Intensive Player")).toBeTruthy();
     expect(screen.getByText("Shared Wordbooks")).toBeTruthy();
+    expect(screen.queryByText("Settings")).toBeNull();
     expect(screen.queryByText("Categories")).toBeNull();
     expect(screen.queryByText("Auto-Pronounce")).toBeNull();
     expect(screen.queryByText("Speech Speed")).toBeNull();
@@ -916,6 +1798,79 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getByText("Preferences"));
 
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/preferences");
+  });
+
+  it("exposes locale-independent settings category identifiers", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<SettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByTestId("settings-screen-index")).toBeTruthy();
+    });
+    for (const category of [
+      "account",
+      "preferences",
+      "learning",
+      "wordbooks",
+      "dictionaries",
+      "podcast",
+      "backend",
+    ]) {
+      expect(screen.getByTestId(`settings-category-${category}`)).toBeTruthy();
+    }
+  });
+
+  it("exposes a locale-independent app language control", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByTestId("settings-screen-preferences")).toBeTruthy();
+    });
+    expect(screen.getByTestId("settings-ui-locale-picker")).toBeTruthy();
+    expect(screen.getByTestId("settings-ui-locale-row").props.accessible).toBe(
+      false,
+    );
+    expect(screen.getByRole("button", { name: "App language" })).toBeTruthy();
+    expect(
+      screen.getByRole("switch", { name: "Auto-Pronunciation" }),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByText("English (United States)"));
+    expect(settingsMocks.setUiLocalePreference).toHaveBeenCalledWith("en-US");
+  });
+
+  it("preserves Android settings row accessibility while fixing native iOS grouping", async () => {
+    const originalPlatform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+      configurable: true,
+      value: "android",
+    });
+    try {
+      renderWithProviders(<PreferencesSettingsScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId("settings-ui-locale-row")).toBeTruthy();
+      });
+      expect(
+        screen.getByTestId("settings-ui-locale-row").props.accessible,
+      ).toBeUndefined();
+    } finally {
+      Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
   });
 
   it("summarizes the default ready dictionary selection when no explicit mobile preference is stored", async () => {
@@ -969,6 +1924,93 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(screen.getByText("2 enabled")).toBeTruthy();
     });
+  });
+
+  it("retains the dictionary catalog after failed refresh and SQL reopen, but withdraws a denial", async () => {
+    const source: DictionarySourceSummary = {
+      source_id: "free_dictionary",
+      display_name: "Free Dictionary",
+      kind: "free",
+      format: "sqlite",
+      capabilities: ["entry"],
+      status: "ready",
+      artifact_version: 1,
+    };
+    settingsMocks.listSources.mockResolvedValue({ items: [source] });
+    storeMockState.settings.enabledDictionarySourceIds = [source.source_id];
+    const resource = snapshotLocalResource(
+      "saved-results",
+      dictionarySourcesResource(authFetch),
+    );
+    renderWithProviders(<DictionariesSettingsScreen />);
+    await waitFor(() =>
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [source],
+        dictionaryRuntimeState: "ready",
+      }),
+    );
+    settingsMocks.listSources.mockRejectedValue(new TypeError("offline"));
+    await act(async () => {
+      await local.runtime.synchronize(resource, true).catch(() => undefined);
+    });
+    expect(settingsMocks.dictionarySectionProps).toMatchObject({
+      dictionarySources: [source],
+      dictionaryRuntimeState: "ready",
+    });
+
+    await reopenWordbooks();
+    local.runtime.setAvailable(true);
+    renderWithProviders(<DictionariesSettingsScreen />);
+    await waitFor(() => {
+      expect(local.runtime.refreshState(resource.id)).toBe("failed");
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [source],
+        dictionaryRuntimeState: "ready",
+      });
+    });
+    settingsMocks.listSources.mockResolvedValue(
+      new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await local.runtime.synchronize(resource, true).catch(() => undefined);
+    });
+    await waitFor(() =>
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [],
+        dictionaryRuntimeState: "unavailable",
+      }),
+    );
+  });
+
+  it("does not publish an old account's dictionary catalog into a new account", async () => {
+    const pending = deferred<{ items: DictionarySourceSummary[] }>();
+    settingsMocks.listSources
+      .mockReturnValueOnce(pending.promise)
+      .mockRejectedValue(new TypeError("offline"));
+    renderWithProviders(<DictionariesSettingsScreen />);
+    await waitFor(() => expect(settingsMocks.listSources).toHaveBeenCalled());
+    await act(async () => {
+      switchAvatarAccount("account-b");
+      pending.resolve({
+        items: [
+          {
+            source_id: "local_account_a",
+            display_name: "Account A dictionary",
+            kind: "local",
+            format: "sqlite",
+            capabilities: ["entry"],
+            status: "ready",
+            artifact_version: 1,
+          },
+        ],
+      });
+    });
+    await waitFor(() =>
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [],
+        dictionaryRuntimeState: "unavailable",
+      }),
+    );
   });
 
   it("saves dictionary source choices through account settings", async () => {
@@ -1028,7 +2070,7 @@ describe("SettingsScreen saved accounts", () => {
     },
   );
 
-  it("keeps non-duplicate second-level section headings", async () => {
+  it("uses one Learning heading above its settings", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -1042,7 +2084,33 @@ describe("SettingsScreen saved accounts", () => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
-    expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+    expect(screen.queryByText("Learning & Intensive Player")).toBeNull();
+    expect(screen.getByText("Lookup pronunciation")).toBeTruthy();
+  });
+
+  it("does not expose a haptic feedback preference", async () => {
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await act(async () => {});
+    expect(screen.queryByText("Haptic feedback")).toBeNull();
+    expect(screen.queryByTestId("settings-haptic-feedback-switch")).toBeNull();
+    expect(
+      screen.getByRole("switch", { name: "Auto-Pronunciation" }),
+    ).toBeTruthy();
+  });
+
+  it("lets the user enable and disable Beta features in preferences", async () => {
+    storeMockState.settings.betaFeaturesEnabled = false;
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await act(async () => {});
+    const control = screen.getByRole("switch", { name: "Try Beta features" });
+    fireEvent.press(control);
+    await waitFor(() =>
+      expect(storeMockState.settings.betaFeaturesEnabled).toBe(true),
+    );
+    fireEvent.press(screen.getByRole("switch", { name: "Try Beta features" }));
+    await waitFor(() =>
+      expect(storeMockState.settings.betaFeaturesEnabled).toBe(false),
+    );
   });
 
   it("updates the app to follow the system theme from preferences", async () => {
@@ -1090,6 +2158,104 @@ describe("SettingsScreen saved accounts", () => {
     expect(storeMockState.settings.uiLocalePreference).toBe("zh-CN");
   });
 
+  it("resolves the backend default and saves Kitten only when selected", async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = "ios";
+    settingsMocks.listSpeechProviders.mockResolvedValueOnce({
+      default_provider: "edge",
+      providers: ["edge", "deepgram", "kitten"],
+    });
+    try {
+      renderWithProviders(<LearningSettingsScreen />);
+      expect(screen.queryByText("Server speech provider")).toBeNull();
+      expect(settingsMocks.listSpeechProviders).not.toHaveBeenCalled();
+      fireEvent.press(await screen.findByText("On the server"));
+      expect(settingsMocks.setLookupPronunciationSource).toHaveBeenCalledWith(
+        "server",
+      );
+      await screen.findByText("Deepgram");
+      expect(
+        expoUiMockState.swiftUIPickerProps.findLast(
+          (props) => props.label === "Server speech provider",
+        )?.selection,
+      ).toBe("edge");
+      expect(screen.queryByText("Server default")).toBeNull();
+      expect(screen.queryByText("Configured worker")).toBeNull();
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByText("Kitten"));
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).toHaveBeenCalledWith("kitten");
+    } finally {
+      Platform.OS = originalPlatform;
+    }
+  });
+
+  it("asks for a valid provider instead of replacing an unavailable synced choice", async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = "ios";
+    storeMockState.settings.lookupPronunciationSource = "server";
+    storeMockState.settings.lookupPronunciationServerProvider = "worker";
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge"],
+    });
+    try {
+      renderWithProviders(<LearningSettingsScreen />);
+      expect(
+        await screen.findByText(
+          "The selected provider isn\'t available on this server. Choose an available provider.",
+        ),
+      ).toBeTruthy();
+      // The SwiftUI menu mock renders options only; verify the native trigger label.
+      expect(expoUiMockState.swiftUIMenuProps).toContainEqual(
+        expect.objectContaining({
+          label: expect.objectContaining({
+            props: expect.objectContaining({ children: "Choose a provider" }),
+          }),
+        }),
+      );
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByText("Edge"));
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).toHaveBeenCalledWith("edge");
+    } finally {
+      Platform.OS = originalPlatform;
+    }
+  });
+
+  it("allows retrying provider discovery without inventing a provider choice", async () => {
+    storeMockState.settings.lookupPronunciationSource = "server";
+    settingsMocks.listSpeechProviders.mockRejectedValueOnce(
+      new Error("private provider detail"),
+    );
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: null,
+      providers: [],
+    });
+    renderWithProviders(<LearningSettingsScreen />);
+    expect(
+      await screen.findByText(
+        "Couldn\'t load this server\'s speech providers. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("private provider detail")).toBeNull();
+    fireEvent.press(screen.getByText("Try again"));
+    expect(
+      await screen.findByText(
+        "No speech providers are available on this server.",
+      ),
+    ).toBeTruthy();
+    expect(
+      settingsMocks.setLookupPronunciationServerProvider,
+    ).not.toHaveBeenCalled();
+  });
+
   it("updates the explanation language independently", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1109,6 +2275,36 @@ describe("SettingsScreen saved accounts", () => {
     expect(storeMockState.settings.explanationLocale).toBe("zh-CN");
   });
 
+  it("defaults WordWise to highlights and lets the user opt in and out of all collocations", async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = "ios";
+    try {
+      renderWithProviders(<LearningSettingsScreen />);
+      const toggle = await screen.findByTestId(
+        "wordwise-unhighlighted-collocations-switch",
+      );
+      expect(toggle.props.children).toBe("Off");
+      fireEvent.press(toggle);
+      expect(
+        settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations,
+      ).toHaveBeenLastCalledWith(true);
+      expect(
+        screen.getByTestId("wordwise-unhighlighted-collocations-switch").props
+          .children,
+      ).toBe("On");
+      fireEvent.press(
+        screen.getByTestId("wordwise-unhighlighted-collocations-switch"),
+      );
+      expect(
+        settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations,
+      ).toHaveBeenLastCalledWith(false);
+      expect(storeMockState.settings.readingWordWiseEnabled).toBe(false);
+      expect(storeMockState.settings.collocationDisplayLevel).toBe("core");
+    } finally {
+      Platform.OS = originalPlatform;
+    }
+  });
+
   it("updates the global collocation display level", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1123,12 +2319,22 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("Collocation Display Level")).toBeTruthy();
     });
 
+    expect(
+      screen.getByText("Show medium and difficult collocations."),
+    ).toBeTruthy();
     fireEvent.press(screen.getByText("Basic"));
 
     expect(settingsMocks.setCollocationDisplayLevel).toHaveBeenCalledWith(
       "basic",
     );
     expect(storeMockState.settings.collocationDisplayLevel).toBe("basic");
+    expect(screen.getByText("Show difficult collocations only.")).toBeTruthy();
+    expect(
+      screen.queryByText("Show medium and difficult collocations."),
+    ).toBeNull();
+    fireEvent.press(screen.getByText("Full"));
+    expect(screen.getByText("Show all detected collocations.")).toBeTruthy();
+    expect(screen.queryByText("Show difficult collocations only.")).toBeNull();
     expect(
       expoUiMockState.segmentedControlProps.find((props) =>
         props.values?.includes("Basic"),
@@ -1277,6 +2483,59 @@ describe("SettingsScreen saved accounts", () => {
     });
   });
 
+  it("confirms permanent account deletion separately from device removal and sends the captured owner", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: "account-a",
+      migratedLegacy: true,
+      tokensByAccountId: {},
+      accounts: [
+        {
+          id: "account-a",
+          email: "reader@test.com",
+          backendBaseUrl: "https://backend.test",
+          status: "active",
+          createdAt: "2026-01-01T00:00:00Z",
+          lastUsedAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    });
+    settingsMocks.deleteAccount.mockResolvedValue({
+      user_id: "17",
+      request_id: "request",
+      status: "complete",
+    });
+    renderWithProviders(<AccountSettingsScreen />);
+    const action = await screen.findByText("Permanently delete online account");
+    fireEvent.press(action);
+    expect(screen.getByText("Permanently delete this account?")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Account: reader@test.com\nServer: https://backend.test",
+      ),
+    ).toBeTruthy();
+    expect(settingsMocks.deleteAccount).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Cancel"));
+    expect(screen.queryByText("Permanently delete this account?")).toBeNull();
+    fireEvent.press(action);
+    fireEvent.changeText(
+      screen.getByLabelText("Current password"),
+      "CurrentPass123",
+    );
+    fireEvent.press(
+      screen.getAllByText("Permanently delete online account").at(-1)!,
+    );
+    await waitFor(() =>
+      expect(settingsMocks.deleteAccount).toHaveBeenCalledWith(
+        "CurrentPass123",
+        accountScope("account-a"),
+        expect.any(Function),
+      ),
+    );
+    expect(settingsMocks.removeMobileAccountById).not.toHaveBeenCalled();
+    expect(settingsMocks.logout).not.toHaveBeenCalled();
+  });
+
   it("keeps the active account out of the saved accounts list", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1326,14 +2585,7 @@ describe("SettingsScreen saved accounts", () => {
     });
   });
 
-  it("confirms saved account removal with the shared native dialog", async () => {
-    const refreshedRegistry = deferred<{
-      version: number;
-      activeAccountId: string | null;
-      migratedLegacy: boolean;
-      accounts: unknown[];
-      tokensByAccountId: Record<string, unknown>;
-    }>();
+  it("confirms inactive account removal and updates locally without refreshing the offline active account", async () => {
     const removal = deferred<{
       version: number;
       activeAccountId: string | null;
@@ -1341,41 +2593,34 @@ describe("SettingsScreen saved accounts", () => {
       accounts: unknown[];
       tokensByAccountId: Record<string, unknown>;
     }>();
-    const refreshedWordbooks = deferred<{ items: unknown[] }>();
-    const refreshedActiveWords = deferred<{ words: string[] }>();
-    settingsMocks.readMobileAccountRegistry
-      .mockResolvedValueOnce({
-        version: 1,
-        activeAccountId: "acct_1",
-        migratedLegacy: true,
-        accounts: [
-          {
-            id: "acct_1",
-            email: "reader@test.com",
-            backendBaseUrl: "http://127.0.0.1:8000",
-            status: "active",
-            createdAt: "2026-06-30T00:00:00.000Z",
-            lastUsedAt: "2026-06-30T00:00:00.000Z",
-          },
-          {
-            id: "acct_2",
-            email: "second@test.com",
-            backendBaseUrl: "http://127.0.0.1:8000",
-            status: "active",
-            createdAt: "2026-06-30T00:00:00.000Z",
-            lastUsedAt: "2026-06-30T00:00:00.000Z",
-          },
-        ],
-        tokensByAccountId: {},
-      })
-      .mockReturnValueOnce(refreshedRegistry.promise);
+    settingsMocks.readMobileAccountRegistry.mockResolvedValueOnce({
+      version: 1,
+      activeAccountId: "acct_1",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct_1",
+          email: "reader@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+        {
+          id: "acct_2",
+          email: "second@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {},
+    });
     settingsMocks.removeMobileAccountById.mockReturnValue(removal.promise);
-    settingsMocks.getWordbooks
-      .mockResolvedValueOnce({ items: [] })
-      .mockReturnValueOnce(refreshedWordbooks.promise);
-    settingsMocks.getActiveWordbookEntries
-      .mockResolvedValueOnce({ words: [] })
-      .mockReturnValueOnce(refreshedActiveWords.promise);
+    settingsMocks.refreshUser.mockRejectedValue(
+      new TypeError("Network request failed"),
+    );
 
     renderWithProviders(<AccountSettingsScreen />);
 
@@ -1406,15 +2651,6 @@ describe("SettingsScreen saved accounts", () => {
         version: 1,
         activeAccountId: "acct_1",
         migratedLegacy: true,
-        accounts: [],
-        tokensByAccountId: {},
-      });
-      await removal.promise;
-      await flushMicrotasks();
-      refreshedRegistry.resolve({
-        version: 1,
-        activeAccountId: "acct_1",
-        migratedLegacy: true,
         accounts: [
           {
             id: "acct_1",
@@ -1427,14 +2663,7 @@ describe("SettingsScreen saved accounts", () => {
         ],
         tokensByAccountId: {},
       });
-      await refreshedRegistry.promise;
-      await flushMicrotasks();
-      refreshedWordbooks.resolve({ items: [] });
-      refreshedActiveWords.resolve({ words: [] });
-      await Promise.all([
-        refreshedWordbooks.promise,
-        refreshedActiveWords.promise,
-      ]);
+      await removal.promise;
       await flushMicrotasks();
     });
 
@@ -1443,6 +2672,17 @@ describe("SettingsScreen saved accounts", () => {
         "acct_2",
       );
     });
+    expect(screen.queryByText("second@test.com")).toBeNull();
+    expect(screen.getByText("reader@test.com")).toBeTruthy();
+    expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+    expect(settingsMocks.detachActiveWordbookSnapshot).not.toHaveBeenCalled();
+    expect(settingsMocks.setActiveWordbookWords).not.toHaveBeenCalled();
+    expect(settingsMocks.setActiveWordbookPhrases).not.toHaveBeenCalled();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(settingsMocks.replace).not.toHaveBeenCalled();
   });
 
   it("shows password validation inside the password form", async () => {
@@ -1516,12 +2756,15 @@ describe("SettingsScreen saved accounts", () => {
         tokensByAccountId: {},
       })
       .mockReturnValueOnce(refreshedRegistry.promise);
-    settingsMocks.activateMobileAccountById.mockReturnValue(activation.promise);
+    settingsMocks.activateMobileAccountById.mockImplementation(async () => {
+      const registry = await activation.promise;
+      switchAvatarAccount("acct_2");
+      await local.runtime.context();
+      return registry;
+    });
     settingsMocks.getWordbooks
       .mockResolvedValueOnce({
-        items: [
-          { id: 1, name: "Old Account Words", word_count: 3, is_active: true },
-        ],
+        items: [book(1, "Old Account Words", 3, true)],
       })
       .mockReturnValueOnce(refreshedWordbooks.promise);
     settingsMocks.getActiveWordbookEntries
@@ -1576,9 +2819,7 @@ describe("SettingsScreen saved accounts", () => {
       await refreshedRegistry.promise;
       await flushMicrotasks();
       refreshedWordbooks.resolve({
-        items: [
-          { id: 2, name: "New Account Words", word_count: 7, is_active: true },
-        ],
+        items: [book(2, "New Account Words", 7, true)],
       });
       refreshedActiveWords.resolve({ words: [] });
       await Promise.all([
@@ -1592,6 +2833,25 @@ describe("SettingsScreen saved accounts", () => {
       expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
     });
     expect(settingsMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2);
+    const current = await wordbooksLocalResource().read(
+      await local.runtime.context(),
+    );
+    expect(current.data?.items).toEqual([
+      book(2, "New Account Words", 7, true),
+    ]);
+    expect(
+      (
+        await local.storage.query(accountScope("account-a"), {
+          collection: "wordbooks",
+          parent: "books",
+          limit: 10,
+        })
+      ).records,
+    ).toEqual([
+      expect.objectContaining({
+        value: { item: book(1, "Old Account Words", 3, true), deleted: false },
+      }),
+    ]);
   });
 
   it("updates TTS speed from the native picker options", async () => {
@@ -1615,9 +2875,26 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.setTtsRate).toHaveBeenCalledWith(1.25);
   });
 
-  it("themes native picker backgrounds with settings surface colors", () => {
+  it("lets the RN screen own safe areas for inline iOS controls", () => {
+    render(
+      <>
+        <ExpoSettingsPicker
+          onValueChange={settingsMocks.setTtsRate}
+          options={[{ label: "1x", value: 1 }]}
+          value={1}
+        />
+        <ExpoSettingsSwitch onValueChange={() => {}} value={false} />
+        <ExpoSettingsCheckbox onValueChange={() => {}} value={false} />
+      </>,
+    );
+
+    expect(expoUiMockState.hostSafeAreaModes).toEqual(["all", "all", "all"]);
+  });
+
+  it("uses a themed iOS menu with typed numeric selection", () => {
     render(
       <ExpoSettingsPicker
+        accessibilityLabel="Speech Speed"
         onValueChange={settingsMocks.setTtsRate}
         options={[
           { label: "1x", value: 1 },
@@ -1627,7 +2904,7 @@ describe("SettingsScreen saved accounts", () => {
       />,
     );
 
-    expect(expoUiMockState.pickerStyles).toContainEqual(
+    expect(expoUiMockState.hostStyles).toContainEqual(
       expect.arrayContaining([
         expect.objectContaining({ maxWidth: "100%" }),
         expect.objectContaining({
@@ -1635,11 +2912,35 @@ describe("SettingsScreen saved accounts", () => {
         }),
       ]),
     );
-    expect(expoUiMockState.pickerItemStyles).toContainEqual(
+    expect(expoUiMockState.swiftUIPickerProps.at(-1)).toEqual(
       expect.objectContaining({
-        color: colorTokensByTheme.light.text.primary,
+        label: "Speech Speed",
+        selection: 1,
+        modifiers: expect.arrayContaining([
+          { type: "pickerStyle", style: "inline" },
+        ]),
       }),
     );
+    expect(expoUiMockState.swiftUIMenuProps.at(-1)).toEqual(
+      expect.objectContaining({
+        label: expect.objectContaining({
+          props: expect.objectContaining({
+            children: "1x",
+            modifiers: expect.arrayContaining([
+              { type: "lineLimit", limit: 1 },
+              { type: "frame", value: { minWidth: 44, minHeight: 44 } },
+            ]),
+          }),
+        }),
+        modifiers: expect.arrayContaining([
+          { type: "frame", value: { minWidth: 44, minHeight: 44 } },
+          { type: "tint", color: colorTokensByTheme.light.text.primary },
+          { type: "accessibilityLabel", label: "Speech Speed, 1x" },
+        ]),
+      }),
+    );
+    fireEvent.press(screen.getByText("1.25x"));
+    expect(settingsMocks.setTtsRate).toHaveBeenCalledWith(1.25);
   });
 
   it("themes android picker dropdown container backgrounds", () => {
@@ -1695,6 +2996,66 @@ describe("SettingsScreen saved accounts", () => {
     }
   });
 
+  it("keeps the iOS wordbook switch intrinsically sized and independently named", () => {
+    const onValueChange = vi.fn();
+    render(
+      <ExpoSettingsCheckbox
+        accessibilityLabel="Travel wordbook"
+        onValueChange={onValueChange}
+        value={true}
+      />,
+    );
+
+    const hostStyle = StyleSheet.flatten(
+      expoUiMockState.hostStyles.at(-1) as StyleProp<ViewStyle>,
+    );
+    expect(hostStyle).toEqual(
+      expect.objectContaining({ minWidth: 44, minHeight: 44, flexShrink: 0 }),
+    );
+    expect(hostStyle.width).toBeUndefined();
+    expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toEqual(
+      expect.arrayContaining([
+        { type: "labelsHidden" },
+        { type: "frame", value: { minWidth: 44, minHeight: 44 } },
+        { type: "accessibilityLabel", label: "Travel wordbook" },
+      ]),
+    );
+    fireEvent.press(screen.getByRole("checkbox", { name: "Travel wordbook" }));
+    expect(onValueChange).toHaveBeenCalledWith(false);
+  });
+
+  it("names the Android wordbook checkbox without changing its square host", () => {
+    const originalPlatform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+      configurable: true,
+      value: "android",
+    });
+    try {
+      render(
+        <ExpoSettingsCheckbox
+          accessibilityLabel="Travel wordbook"
+          onValueChange={vi.fn()}
+          testID="wordbook-toggle"
+          value={true}
+        />,
+      );
+      expect(expoUiMockState.composeCheckboxProps.at(-1)?.modifiers).toEqual([
+        { type: "semantics", value: { contentDescription: "Travel wordbook" } },
+        { type: "testID", value: "wordbook-toggle" },
+      ]);
+      expect(
+        StyleSheet.flatten(
+          expoUiMockState.hostStyles.at(-1) as StyleProp<ViewStyle>,
+        ),
+      ).toEqual(expect.objectContaining({ width: 44, height: 44 }));
+    } finally {
+      Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
+  });
+
   it("uses neutral active colors for settings native controls", () => {
     render(
       <>
@@ -1705,19 +3066,19 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(expoUiMockState.switchProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokensByTheme.light.text.primary,
+        color: colorTokensByTheme.light.action.primaryBg,
         type: "tint",
       }),
     );
     expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokensByTheme.light.text.primary,
+        color: colorTokensByTheme.light.action.primaryBg,
         type: "tint",
       }),
     );
   });
 
-  it("uses neutral active colors for android settings native controls", () => {
+  it("preserves labels and neutral active colors for android settings native controls", () => {
     const originalPlatform = Platform.OS;
     Object.defineProperty(Platform, "OS", {
       configurable: true,
@@ -1727,21 +3088,31 @@ describe("SettingsScreen saved accounts", () => {
     try {
       render(
         <>
-          <ExpoSettingsSwitch value={true} onValueChange={vi.fn()} />
+          <ExpoSettingsSwitch
+            label="Share usage analytics"
+            value={true}
+            onValueChange={vi.fn()}
+          />
           <ExpoSettingsCheckbox value={true} onValueChange={vi.fn()} />
         </>,
       );
 
+      expect(
+        expoUiMockState.composeSwitchProps.at(-1)?.modifiers,
+      ).toContainEqual({
+        type: "semantics",
+        value: { contentDescription: "Share usage analytics" },
+      });
       expect(expoUiMockState.composeSwitchProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedTrackColor: colorTokensByTheme.light.text.primary,
-          checkedThumbColor: colorTokensByTheme.light.surface.canvas,
+          checkedTrackColor: colorTokensByTheme.light.action.primaryBg,
+          checkedThumbColor: colorTokensByTheme.light.action.primaryFg,
         }),
       );
       expect(expoUiMockState.composeCheckboxProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedColor: colorTokensByTheme.light.text.primary,
-          checkmarkColor: colorTokensByTheme.light.surface.canvas,
+          checkedColor: colorTokensByTheme.light.action.primaryBg,
+          checkmarkColor: colorTokensByTheme.light.action.primaryFg,
         }),
       );
     } finally {
@@ -1769,7 +3140,7 @@ describe("SettingsScreen saved accounts", () => {
 
     const initialMounts = expoUiMockState.pickerItemMounts.get("1.25x");
 
-    fireEvent.press(screen.getAllByRole("switch")[0]);
+    fireEvent.press(screen.getByRole("switch", { name: "Auto-Pronunciation" }));
 
     await waitFor(() => {
       expect(settingsMocks.setAutoPronounce).toHaveBeenCalledWith(true);
@@ -1805,8 +3176,130 @@ describe("SettingsScreen saved accounts", () => {
     );
   });
 
+  it.each([
+    ["empty", []],
+    ["populated", [book(1, "Travel", 12, false)]],
+  ] as const)(
+    "waits for the first wordbook result before showing the %s list",
+    async (_state, items) => {
+      settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+        version: 1,
+        activeAccountId: null,
+        migratedLegacy: true,
+        accounts: [],
+        tokensByAccountId: {},
+      });
+      const result = deferred<{ items: readonly WordbookSummary[] }>();
+      settingsMocks.getWordbooks.mockReturnValue(result.promise);
+
+      renderWithProviders(<WordbooksSettingsScreen />);
+
+      expect(
+        screen.queryByText("No wordbooks yet. Import a file to create one."),
+      ).toBeNull();
+      await waitFor(() => {
+        expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(1);
+      });
+      await settleAsyncStateUpdates();
+      expect(
+        screen.getByRole("progressbar", { name: "Loading…" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByText("No wordbooks yet. Import a file to create one."),
+      ).toBeNull();
+
+      await act(async () => {
+        result.resolve({ items });
+        await result.promise;
+      });
+      expect(
+        await screen.findByText(
+          items.length > 0
+            ? "Travel"
+            : "No wordbooks yet. Import a file to create one.",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByRole("progressbar")).toBeNull();
+    },
+  );
+
+  it("shows a load failure instead of an empty wordbook list and recovers with refresh", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks.mockRejectedValueOnce(new TypeError("offline"));
+
+    renderWithProviders(<WordbooksSettingsScreen />);
+
+    expect(
+      await screen.findByText(
+        "We couldn't load your wordbooks. Try refreshing.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("No wordbooks yet. Import a file to create one."),
+    ).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Refresh"));
+
+    expect(
+      await screen.findByText("No wordbooks yet. Import a file to create one."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("We couldn't load your wordbooks. Try refreshing."),
+    ).toBeNull();
+  });
+
+  it("imports a picked wordbook with its native URI transport and refreshes the list", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    const imported = book(3, "Practice", 3, true);
+    vi.mocked(getDocumentAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: "content://documents/42",
+          name: "Practice.csv",
+          mimeType: "text/csv",
+          lastModified: 0,
+        },
+      ],
+    });
+    const importWordbook = vi
+      .spyOn(userSettingsApi, "importWordbook")
+      .mockImplementationOnce(async () => {
+        settingsMocks.getWordbooks.mockResolvedValue({ items: [imported] });
+        return {
+          item: imported,
+          created: true,
+          total_count: 3,
+          imported_count: 3,
+          duplicate_count: 0,
+          skipped_count: 0,
+        };
+      });
+    renderWithProviders(<WordbooksSettingsScreen />);
+    await screen.findByText("No wordbooks yet. Import a file to create one.");
+    fireEvent.press(screen.getByText("Import File"));
+    expect(await screen.findByText("Practice")).toBeTruthy();
+    expect(importWordbook).toHaveBeenCalledWith(
+      { uri: "content://documents/42", name: "Practice.csv", type: "text/csv" },
+      undefined,
+      { fetchImplementation: nativeMultipartFetch },
+    );
+  });
+
   it("toggles a wordbook from the native checkbox without waiting for refresh", async () => {
-    const activeWordbooks = deferred<unknown>();
     const refreshedActiveWords = deferred<{ words: string[] }>();
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1816,35 +3309,55 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
     settingsMocks.getWordbooks.mockResolvedValue({
-      items: [{ id: 1, name: "Travel", word_count: 12, is_active: false }],
+      items: [book(1, "Travel", 12, false)],
     });
     settingsMocks.getActiveWordbookEntries
       .mockResolvedValueOnce({ words: [] })
       .mockReturnValueOnce(refreshedActiveWords.promise);
-    settingsMocks.setWordbookActive.mockReturnValue(activeWordbooks.promise);
 
     renderWithProviders(<WordbooksSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("Travel")).toBeTruthy();
     });
+    await act(async () => prepareWordbookEntries());
+    local.runtime.setAvailable(false);
     await settleAsyncStateUpdates();
 
-    await act(async () => {
-      const onValueChange = expoUiMockState.checkboxProps.at(-1)
-        ?.onValueChange as
-        ((value: boolean) => Promise<void> | void) | undefined;
-      const togglePromise = onValueChange?.(true);
-      activeWordbooks.resolve({});
-      await activeWordbooks.promise;
-      await flushMicrotasks();
-      refreshedActiveWords.resolve({ words: [] });
-      await refreshedActiveWords.promise;
-      await togglePromise;
-      await flushMicrotasks();
+    expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toContainEqual({
+      type: "accessibilityLabel",
+      label: "Travel wordbook",
     });
-
-    expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(1, true);
+    const onValueChange = expoUiMockState.checkboxProps.at(-1)?.onValueChange;
+    act(() => {
+      onValueChange?.(true);
+      onValueChange?.(true);
+    });
+    await waitFor(() => {
+      expect(expoUiMockState.checkboxProps.at(-1)?.value).toBe(true);
+      expect(settingsMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2);
+    });
+    // Native highlight refresh is still held. SQL commit, row paint and the
+    // durable outgoing intent do not depend on it or an HTTP mutation ACK.
+    expect(userSettingsApi.setWordbookActive).toHaveBeenCalledTimes(1);
+    expect(userSettingsApi.setWordbookActive).toHaveBeenCalledWith(
+      1,
+      "11111111-1111-4111-8111-000000000001",
+      true,
+    );
+    expect(
+      await local.storage.operations(accountScope("account-a"), 10),
+    ).toEqual([
+      expect.objectContaining({
+        command: "wordbooks.edit",
+        payload: {
+          book_id: 1,
+          book_lifetime_id: "11111111-1111-4111-8111-000000000001",
+          action: "active",
+          is_active: true,
+        },
+      }),
+    ]);
     expect(expoUiMockState.checkboxProps.at(-1)?.value).toBe(true);
     expect(expoUiMockState.checkboxProps.at(-1)?.disabled).toBeFalsy();
     expect(screen.queryByText(/Import a txt\/csv word list/)).toBeNull();
@@ -1855,6 +3368,13 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(expoUiMockState.checkboxProps.at(-1)?.disabled).toBeFalsy();
     expect(screen.queryByText("Active wordbooks updated.")).toBeNull();
+    await act(async () => {
+      refreshedActiveWords.resolve({ words: [] });
+      await refreshedActiveWords.promise;
+    });
+    expect((await reopenWordbooks()).data?.items).toEqual([
+      book(1, "Travel", 12, true),
+    ]);
   });
 
   it("does not leave a success message after deleting a wordbook", async () => {
@@ -1866,28 +3386,92 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
     settingsMocks.getWordbooks
-      .mockResolvedValueOnce({
-        items: [
-          {
-            id: 1,
-            name: "Common Words",
-            entry_count: 12,
-            is_active: true,
-          },
-        ],
-      })
+      .mockResolvedValueOnce({ items: [book(1, "Common Words", 12, true)] })
       .mockResolvedValue({ items: [] });
     settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
-    settingsMocks.deleteWordbook.mockResolvedValueOnce(undefined);
 
     renderWithProviders(<WordbooksSettingsScreen />);
 
-    fireEvent.press(await screen.findByLabelText("Delete Common Words"));
+    const remove = await screen.findByLabelText("Delete Common Words");
+    await act(async () => prepareWordbookEntries());
+    local.runtime.setAvailable(false);
+    fireEvent.press(remove);
 
     expect(
       await screen.findByText("No wordbooks yet. Import a file to create one."),
     ).toBeTruthy();
     expect(screen.queryByText('Deleted "Common Words".')).toBeNull();
+    expect(userSettingsApi.deleteWordbook).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledWith({
+      title: {
+        id: "settings:wordbooks.deleteTitle",
+        values: { name: "Common Words" },
+      },
+      message: { id: "settings:wordbooks.deleteMessage" },
+      confirmLabel: { id: "common:actions.delete" },
+      role: "destructive",
+    });
+    expect(
+      await local.storage.operations(accountScope("account-a"), 10),
+    ).toEqual([
+      expect.objectContaining({
+        command: "wordbooks.edit",
+        payload: {
+          book_id: 1,
+          book_lifetime_id: "11111111-1111-4111-8111-000000000001",
+          action: "delete",
+          is_active: false,
+        },
+      }),
+    ]);
+    expect((await reopenWordbooks()).data?.items).toEqual([]);
+  });
+
+  it("retains committed wordbooks after an explicit refresh failure and retries without exposing unknown errors", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [book(1, "Travel", 12, false)],
+    });
+    renderWithProviders(<WordbooksSettingsScreen />);
+    expect(await screen.findByText("Travel")).toBeTruthy();
+    const refresh = deferred<{ items: WordbookSummary[] }>();
+    settingsMocks.getWordbooks.mockReturnValueOnce(refresh.promise);
+    fireEvent.press(screen.getByLabelText("Refresh"));
+    expect(screen.getByText("Travel")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(
+      screen.queryByText("No wordbooks yet. Import a file to create one."),
+    ).toBeNull();
+    await act(async () => {
+      refresh.reject(new TypeError("private/account/token/offline"));
+      await refresh.promise.catch(() => undefined);
+    });
+    expect(
+      await screen.findByText("We couldn't refresh your wordbooks. Try again."),
+    ).toBeTruthy();
+    expect(screen.getByText("Travel")).toBeTruthy();
+    expect(screen.queryByText(/private\/account\/token/)).toBeNull();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
+    expect(
+      (await wordbooksLocalResource().read(await local.runtime.context())).data
+        ?.items,
+    ).toEqual([book(1, "Travel", 12, false)]);
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [book(2, "Updated", 4, false)],
+    });
+    fireEvent.press(screen.getByLabelText("Refresh"));
+    expect(await screen.findByText("Updated")).toBeTruthy();
+    expect(screen.queryByText("Travel")).toBeNull();
+    expect(
+      screen.queryByText("We couldn't refresh your wordbooks. Try again."),
+    ).toBeNull();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(3);
   });
 
   it("refreshes the wordbook count when the settings index regains focus", async () => {
@@ -1899,16 +3483,7 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
     settingsMocks.getWordbooks
-      .mockResolvedValueOnce({
-        items: [
-          {
-            id: 1,
-            name: "Common Words",
-            entry_count: 12,
-            is_active: true,
-          },
-        ],
-      })
+      .mockResolvedValueOnce({ items: [book(1, "Common Words", 12, true)] })
       .mockResolvedValue({ items: [] });
 
     renderWithProviders(<SettingsScreen />);
@@ -1926,5 +3501,10 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("0 wordbooks")).toBeTruthy();
     });
     expect(screen.queryByText("1 wordbook")).toBeNull();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
+    expect(
+      (await wordbooksLocalResource().read(await local.runtime.context())).data
+        ?.items,
+    ).toEqual([]);
   });
 });

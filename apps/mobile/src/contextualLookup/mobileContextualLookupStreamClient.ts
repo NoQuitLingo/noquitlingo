@@ -5,6 +5,7 @@ import {
   type ContextualLookupTransportError,
   type ContextualLookupTurnRequest,
 } from "@lumoralingo/shared";
+import { authService, usageFailureFromPayload } from "@lumoralingo/api";
 import EventSource, {
   type ErrorEvent as NativeSseErrorEvent,
   type EventSourceOptions,
@@ -20,7 +21,7 @@ import { createBufferedMobileChunkDispatcher } from "./mobileSseChunkBuffer";
 const FOLLOW_UP_PATH = "/api/contextual-lookup/follow-up";
 
 export function buildContextualLookupSseOptions(
-  request: ContextualLookupTurnRequest,
+  request: unknown,
 ): EventSourceOptions {
   return {
     method: "POST",
@@ -84,23 +85,33 @@ export interface MobileContextualLookupStreamDependencies {
   ) => Promise<EventSourceOptions>;
 }
 
-export function createMobileContextualLookupStreamClient({
-  createEventSource = (url, options) => new EventSource(url, options),
-  getBaseUrl = getApiBaseUrl,
-  getCachedOptions = buildCachedAuthenticatedSseOptions,
-  authenticateOptions = buildAuthenticatedSseOptions,
-}: MobileContextualLookupStreamDependencies = {}): ContextualLookupStreamClient {
+export function createMobileContextualLookupStreamClient(
+  dependencies: MobileContextualLookupStreamDependencies = {},
+): ContextualLookupStreamClient {
+  return createMobileFollowUpStreamClient<ContextualLookupTurnRequest>(
+    FOLLOW_UP_PATH,
+    dependencies,
+  );
+}
+
+export function createMobileFollowUpStreamClient<TRequest>(
+  path: string,
+  {
+    createEventSource = (url, options) => new EventSource(url, options),
+    getBaseUrl = getApiBaseUrl,
+    getCachedOptions = buildCachedAuthenticatedSseOptions,
+    authenticateOptions = buildAuthenticatedSseOptions,
+  }: MobileContextualLookupStreamDependencies = {},
+) {
   return {
-    streamTurn(
-      request: ContextualLookupTurnRequest,
-      handlers: ContextualLookupStreamHandlers,
-    ) {
+    streamTurn(request: TRequest, handlers: ContextualLookupStreamHandlers) {
+      const runtimeCurrent = authService.captureRuntimeGuard();
       let closed = false;
       let finishing = false;
       let transportClosed = false;
       let source: NativeEventSourceLike | null = null;
       const chunkBuffer = createBufferedMobileChunkDispatcher({
-        isCurrent: () => !closed,
+        isCurrent: () => !closed && runtimeCurrent(),
         onChunk: (content) => handlers.onEvent({ type: "chunk", content }),
       });
 
@@ -128,12 +139,12 @@ export function createMobileContextualLookupStreamClient({
       };
 
       const connect = (options: EventSourceOptions) => {
-        if (closed) return;
+        if (closed || !runtimeCurrent()) {
+          cleanup();
+          return;
+        }
         try {
-          source = createEventSource(
-            `${getBaseUrl()}${FOLLOW_UP_PATH}`,
-            options,
-          );
+          source = createEventSource(`${getBaseUrl()}${path}`, options);
         } catch {
           failTransport({
             code: "network_error",
@@ -145,6 +156,10 @@ export function createMobileContextualLookupStreamClient({
         source.addEventListener(
           "message",
           (event: { data?: string | null }) => {
+            if (!runtimeCurrent()) {
+              cleanup();
+              return;
+            }
             if (closed || finishing || !event.data) return;
             try {
               const parsed = parseContextualLookupSseEvent(
@@ -182,7 +197,13 @@ export function createMobileContextualLookupStreamClient({
           if (closed || finishing) return;
           const status =
             typeof event?.xhrStatus === "number" ? event.xhrStatus : 0;
-          failTransport(statusError(status));
+          let failure: ReturnType<typeof usageFailureFromPayload> = null;
+          try {
+            failure = usageFailureFromPayload(JSON.parse(event?.message ?? ""));
+          } catch {
+            /* Native transport may omit the response body. */
+          }
+          failTransport(failure ?? statusError(status));
         });
 
         source.addEventListener("close", () => {

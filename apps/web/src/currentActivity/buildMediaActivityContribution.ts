@@ -3,6 +3,7 @@ import {
   type ActivityContributionV1,
   type LookupSelectionActivityState,
   type MediaActivityState,
+  type NormalizedMediaSegmentInput,
   type PlaybackActivityState,
   type StudyBasketItemActivityState,
 } from "@lumoralingo/shared/current-activity";
@@ -27,6 +28,9 @@ export interface BuildMediaActivityContributionInput {
   playback: PlaybackActivityState;
   activeSegmentIndex: number;
   segments: MediaSegmentInput[];
+  transcriptVisibility?: MediaActivityState["transcriptVisibility"];
+  manuallyRevealedSegmentIndexes?: ReadonlySet<number>;
+  replayRevealedSegmentIndexes?: ReadonlySet<number>;
   transcriptVisibleRange?: { start: number; end: number } | null;
   subtitleOffsetSeconds?: number;
   intensiveListening?: MediaActivityState["intensiveListening"];
@@ -39,6 +43,26 @@ function segmentText(segment: MediaSegmentInput): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+// The player supplies immutable segment snapshots. Keep the adapter's array
+// identity too, otherwise the shared normalizer's WeakMap is defeated every tick.
+const segmentSnapshots = new WeakMap<
+  MediaSegmentInput[],
+  NormalizedMediaSegmentInput[]
+>();
+function prepareSegments(
+  segments: MediaSegmentInput[],
+): NormalizedMediaSegmentInput[] {
+  const cached = segmentSnapshots.get(segments);
+  if (cached) return cached;
+  const prepared = segments.map((segment) => ({
+    index: segment.index,
+    text: segmentText(segment),
+    startSeconds: segment.startTime,
+    endSeconds: segment.endTime,
+  }));
+  segmentSnapshots.set(segments, prepared);
+  return prepared;
+}
 function resourceType(sourceType: string | undefined): string {
   if (sourceType === "podcast") return "podcast_episode";
   if (sourceType === "audiobook") return "audiobook_chapter";
@@ -47,8 +71,11 @@ function resourceType(sourceType: string | undefined): string {
 export function buildMediaActivityContribution(
   input: BuildMediaActivityContributionInput,
 ): ActivityContributionV1 | null {
+  const parentContentId = String(input.contentId || input.content?.id || "");
   const contentId = String(
-    input.content?.metadata?.episode_id ||
+    (input.sourceType === "audiobook"
+      ? input.content?.metadata?.track_id
+      : input.content?.metadata?.episode_id) ||
       input.content?.id ||
       input.contentId ||
       "",
@@ -70,17 +97,16 @@ export function buildMediaActivityContribution(
       type: resourceType(input.sourceType),
       id: contentId,
       title,
+      sourceId: input.sourceType === "audiobook" ? parentContentId : undefined,
       sourceTitle: feedTitle,
     },
     sourceType: input.sourceType,
     playback: input.playback,
     activeSegmentIndex: input.activeSegmentIndex,
-    segments: input.segments.map((segment) => ({
-      index: segment.index,
-      text: segmentText(segment),
-      startSeconds: segment.startTime,
-      endSeconds: segment.endTime,
-    })),
+    segments: prepareSegments(input.segments),
+    transcriptVisibility: input.transcriptVisibility,
+    manuallyRevealedSegmentIndexes: input.manuallyRevealedSegmentIndexes,
+    replayRevealedSegmentIndexes: input.replayRevealedSegmentIndexes,
     transcriptVisibleRange: input.transcriptVisibleRange,
     subtitleOffsetSeconds: input.subtitleOffsetSeconds,
     intensiveListening: input.intensiveListening,

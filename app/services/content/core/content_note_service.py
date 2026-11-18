@@ -21,6 +21,10 @@ from app.models.content.content_note_schemas import (
     ContentNoteSentenceLocator,
     ContentNoteTextRangeLocator,
     ContentNoteUpdateRequest,
+    LocalNoteCommand,
+    LocalNoteReceipt,
+    ContentNoteSyncPage,
+    ContentNoteSyncRow,
 )
 from app.models.orm import ContentNote
 from app.services.content.core import content_progress_service
@@ -115,6 +119,7 @@ async def _resolve_note_source(
     source_type: str,
     source_id: str,
     anchor_index: int | None,
+    prepared_epub: content_progress_service.PreparedEpubProgressMetadata | None = None,
 ) -> tuple[content_progress_service.ContentUnitProgressMetadata, int | None, str]:
     if source_type not in SUPPORTED_NOTE_SOURCE_TYPES:
         raise HTTPException(
@@ -127,6 +132,7 @@ async def _resolve_note_source(
         source_type=source_type,
         source_id=source_id,
         anchor_index=anchor_index,
+        **({"prepared_epub": prepared_epub} if prepared_epub is not None else {}),
     )
     if metadata.progress_unit != "sentence":
         raise HTTPException(
@@ -239,6 +245,81 @@ async def _record_note_mutation(
     )
 
 
+async def replay_local_note(
+    db, *, user_id: str, request: LocalNoteCommand, prepared_epub=None
+):
+    from app.services.core.local_command_receipts import claim_local_command
+
+    receipt, fresh = await claim_local_command(
+        db,
+        user_id=user_id,
+        operation_id=request.operation_id,
+        domain="content-notes",
+        payload=request.model_dump(mode="json"),
+    )
+    if not fresh:
+        return LocalNoteReceipt.model_validate(receipt.result)
+    command = request.command
+    result = LocalNoteReceipt(operation_id=request.operation_id)
+    if command.action == "create":
+        if command.value.id is None:
+            raise HTTPException(status_code=422, detail="local_note_id_required")
+        row = await create_note(
+            db,
+            user_id=user_id,
+            req=command.value,
+            prepared_epub=prepared_epub,
+            commit=False,
+        )
+        result.note = to_response(row)
+    elif command.action == "update":
+        row = await update_note(
+            db,
+            user_id=user_id,
+            note_id=command.note_id,
+            req=command.value,
+            commit=False,
+        )
+        result.note = to_response(row)
+    else:
+        result.tombstone = await delete_note(
+            db,
+            user_id=user_id,
+            note_id=command.note_id,
+            expected_version=command.expected_version,
+            commit=False,
+        )
+    receipt.result = result.model_dump(mode="json")
+    await db.commit()
+    return result
+
+
+async def sync_notes(
+    db: AsyncSession, *, user_id: str, after_id: str | None, limit: int
+) -> ContentNoteSyncPage:
+    query = select(ContentNote).where(ContentNote.user_id == user_id)
+    if after_id is not None:
+        query = query.where(ContentNote.id > after_id)
+    rows = list(
+        (await db.scalars(query.order_by(ContentNote.id).limit(limit + 1))).all()
+    )
+    selected = rows[:limit]
+    return ContentNoteSyncPage(
+        items=[
+            ContentNoteSyncRow(
+                id=row.id,
+                source_type=row.source_type,
+                source_id=row.source_id,
+                version=row.version,
+                note=to_response(row) if row.deleted_at is None else None,
+                deleted_at=row.deleted_at,
+            )
+            for row in selected
+        ],
+        next_id=selected[-1].id if len(rows) > limit else None,
+    )
+
+
 async def list_notes(
     db: AsyncSession,
     *,
@@ -248,6 +329,7 @@ async def list_notes(
     scope: ContentNoteScope,
     limit: int,
     offset: int,
+    prepared_epub: content_progress_service.PreparedEpubProgressMetadata | None = None,
 ) -> ContentNoteListResult:
     metadata, _, item_id = await _resolve_note_source(
         db,
@@ -255,6 +337,7 @@ async def list_notes(
         source_type=source_type,
         source_id=source_id,
         anchor_index=None,
+        prepared_epub=prepared_epub,
     )
     filters = [
         ContentNote.user_id == user_id,
@@ -312,6 +395,8 @@ async def create_note(
     *,
     user_id: str,
     req: ContentNoteCreateRequest,
+    commit: bool = True,
+    prepared_epub: content_progress_service.PreparedEpubProgressMetadata | None = None,
 ) -> ContentNote:
     requested_anchor_index = (
         req.anchor.sentence_index if req.anchor.kind != "chapter" else None
@@ -322,6 +407,7 @@ async def create_note(
         source_type=req.source_type,
         source_id=req.source_id,
         anchor_index=requested_anchor_index,
+        prepared_epub=prepared_epub,
     )
     locator, quote = _build_locator(
         anchor=req.anchor,
@@ -363,8 +449,9 @@ async def create_note(
             payload=to_response(row).model_dump(mode="json"),
             base_version=None,
         )
-        await db.commit()
-        await db.refresh(row)
+        if commit:
+            await db.commit()
+            await db.refresh(row)
     except IntegrityError as exc:
         await db.rollback()
         raise ApplicationError(
@@ -385,6 +472,7 @@ async def update_note(
     user_id: str,
     note_id: UUID | str,
     req: ContentNoteUpdateRequest,
+    commit: bool = True,
 ) -> ContentNote:
     row = await get_note(db, user_id=user_id, note_id=note_id)
     if row.version != req.expected_version:
@@ -438,8 +526,9 @@ async def update_note(
             payload=to_response(row).model_dump(mode="json"),
             base_version=req.expected_version,
         )
-        await db.commit()
-        await db.refresh(row)
+        if commit:
+            await db.commit()
+            await db.refresh(row)
     except Exception:
         await db.rollback()
         raise
@@ -452,6 +541,7 @@ async def delete_note(
     user_id: str,
     note_id: UUID | str,
     expected_version: int,
+    commit: bool = True,
 ) -> ContentNoteDeleteResponse:
     row = await get_note(db, user_id=user_id, note_id=note_id)
     if row.version != expected_version:
@@ -509,7 +599,8 @@ async def delete_note(
             payload=response.model_dump(mode="json"),
             base_version=expected_version,
         )
-        await db.commit()
+        if commit:
+            await db.commit()
     except Exception:
         await db.rollback()
         raise

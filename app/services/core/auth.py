@@ -4,6 +4,7 @@ Designed for production use with proper security practices.
 """
 
 import asyncio
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
@@ -50,6 +51,7 @@ class AuthenticatedUser:
     is_active: bool
     locked_until: datetime | None
     token_version: int
+    is_verified: bool = False
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -122,20 +124,44 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
         role = payload.get("role", "user")
         token_type = payload.get("type", "access")
         token_version = payload.get("token_version", 0)
+        expires_at = payload.get("exp")
 
         if user_id is None or token_type != expected_type:
             return None
         if type(token_version) is not int or token_version < 0:
             return None
+        # Preserve only the signed integer bound; an absent exp remains legacy-valid.
+        if "exp" in payload and type(expires_at) is not int:
+            return None
 
+        session_id = payload.get("sid")
+        client_id = payload.get("client_id")
+        extension_claims = any(
+            key in payload for key in ("sid", "client_id", "client_type", "scope")
+        )
+        if extension_claims or token_type == "extension_refresh":
+            if (
+                payload.get("client_type") != "extension"
+                or payload.get("scope") != "extension:learning"
+                or not isinstance(session_id, str)
+                or not re.fullmatch(r"[a-f0-9]{32}", session_id)
+                or not isinstance(client_id, str)
+                or not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", client_id)
+                or type(expires_at) is not int
+                or token_type not in {"access", "extension_refresh"}
+            ):
+                return None
         return TokenData(
             user_id=int(user_id),
             email=email,
             role=role,
             token_type=token_type,
             token_version=token_version,
+            expires_at=expires_at,
+            session_id=session_id,
+            client_id=client_id,
         )
-    except (jwt.InvalidTokenError, ValueError, KeyError) as e:
+    except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError, KeyError) as e:
         # Log for debugging in tests
         import logging
 
@@ -162,6 +188,11 @@ async def get_active_user_for_token(
     """Resolve a token only when its account and security generation are current."""
     if token_data.user_id is None:
         return None
+    if token_data.session_id:
+        from app.services.core.extension_auth import extension_session_is_active
+
+        if not await extension_session_is_active(db, token_data):
+            return None
 
     result = await db.execute(
         select(
@@ -171,6 +202,7 @@ async def get_active_user_for_token(
             User.is_active,
             User.locked_until,
             User.token_version,
+            User.is_verified,
         ).where(User.id == token_data.user_id, User.is_active.is_(True))
     )
     row = result.one_or_none()
@@ -184,6 +216,7 @@ async def get_active_user_for_token(
         is_active=bool(row.is_active),
         locked_until=row.locked_until,
         token_version=int(row.token_version or 0),
+        is_verified=bool(getattr(row, "is_verified", False)),
     )
 
 
@@ -195,12 +228,17 @@ async def authenticate_token(
 ) -> Optional[AuthenticatedUser]:
     """Verify a JWT and resolve it against the account's current token version."""
     token_data = verify_token(token, expected_type=expected_type)
-    if token_data is None:
+    # Extension v1 exposes only its declared HTTP learning operations, no streams.
+    if token_data is None or token_data.session_id:
         return None
 
     factory = session_factory or get_async_session_factory()
     async with open_async_session(factory) as db:
-        return await get_active_user_for_token(db, token_data)
+        user = await get_active_user_for_token(db, token_data)
+    # WebSocket/stream authentication must enforce the same learning gate as HTTP.
+    if user and settings.AUTH_EMAIL_VERIFICATION_ENABLED and not user.is_verified:
+        return None
+    return user
 
 
 async def authenticate_user(
@@ -226,7 +264,7 @@ async def authenticate_user(
             ).where(User.email == email)
         )
         row = result.one_or_none()
-    if row is None:
+    if row is None or not row.is_active:
         return None
 
     user = AuthenticatedUser(

@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
 
@@ -57,9 +58,11 @@ def _load_service_module():
 
 
 @pytest.mark.asyncio
-async def test_podcast_review_metadata_uses_cached_large_artwork(db_session):
+async def test_podcast_review_metadata_uses_cached_large_artwork(db_session, db_engine):
     from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
     from app.models.orm import ContentReviewItem
+
+    from app.services.learning.local_learning_service import prepare_learning
 
     service = _load_service_module()
     feed = PodcastFeed(
@@ -80,24 +83,42 @@ async def test_podcast_review_metadata_uses_cached_large_artwork(db_session):
         duration_seconds=120,
         image_url="https://cdn.example.com/episode.jpg",
         published_at=datetime.now(UTC),
+        transcript_text="Actual content is not needed by enqueue or preparation.",
+        transcript_segments=[{"text": "Actual content", "start": 0, "end": 1}],
     )
     db_session.add(episode)
     await db_session.flush()
 
-    item_id, created = await service.enqueue_podcast_episode_item(
-        db=db_session,
-        user_id="u1",
-        episode_id=episode.id,
-        unclear_marks=[
-            {
-                "sentence_index": 2,
-                "source_id": f"podcast:{episode.id}:2",
-                "sentence": "A sentence that needs review.",
-                "start_time": 10.0,
-                "end_time": 12.0,
-                "mark_count": 1,
-            }
-        ],
+    selected_columns = set()
+
+    def observe_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        selected_columns.update(column[0] for column in cursor.description or ())
+
+    event.listen(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    try:
+        item_id, created = await service.enqueue_podcast_episode_item(
+            db=db_session,
+            user_id="u1",
+            episode_id=episode.id,
+            unclear_marks=[
+                {
+                    "sentence_index": 2,
+                    "source_id": f"podcast:{episode.id}:2",
+                    "sentence": "A sentence that needs review.",
+                    "start_time": 10.0,
+                    "end_time": 12.0,
+                    "mark_count": 1,
+                }
+            ],
+        )
+        snapshot = await prepare_learning(
+            db_session, user_id="u1", domain="podcast", target=str(item_id)
+        )
+    finally:
+        event.remove(db_engine.sync_engine, "after_cursor_execute", observe_columns)
+    assert {"transcript_text", "transcript_segments"}.isdisjoint(selected_columns)
+    assert (
+        snapshot.data["signals"][0]["sentence_text"] == "A sentence that needs review."
     )
 
     item = await db_session.get(ContentReviewItem, item_id)
@@ -353,10 +374,16 @@ async def test_complete_content_review_session_preserves_explicit_aggregate_sign
     )
     db = _FakeDb([_FakeScalarResult(session)])
 
-    async def fake_get_item(*, db, user_id, item_id):
+    async def fake_get_item(*, db, user_id, item_id, lock=False):
+        assert (user_id, item_id, lock) == ("u1", 8, True)
         return item
 
     async def fake_upsert(**kwargs):
+        assert kwargs["db"] is db
+        assert kwargs["commit"] is False
+        assert kwargs["review_item_id"] == 8
+        assert kwargs["signal_key"] == "podcast:8:2"
+        assert kwargs["review_fail_count"] == 2
         return SimpleNamespace(), True
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
@@ -382,7 +409,11 @@ async def test_complete_content_review_session_preserves_explicit_aggregate_sign
     )
 
     assert payload["signal_count"] == 3
+    assert payload["status"] == "completed"
+    assert payload["result_summary"] == {"signal_count": 3}
     assert item.current_stage == 0
+    assert db.commit_calls == 1
+    assert db.rollback_calls == 0
 
 
 @pytest.mark.asyncio
@@ -411,10 +442,16 @@ async def test_complete_podcast_review_session_keeps_zero_high_difficulty_count(
     )
     db = _FakeDb([_FakeScalarResult(session)])
 
-    async def fake_get_item(*, db, user_id, item_id):
+    async def fake_get_item(*, db, user_id, item_id, lock=False):
+        assert (user_id, item_id, lock) == ("u1", 10, True)
         return item
 
     async def fake_upsert(**kwargs):
+        assert kwargs["db"] is db
+        assert kwargs["commit"] is False
+        assert kwargs["review_item_id"] == 10
+        assert kwargs["signal_key"] == "podcast:10:2"
+        assert kwargs["review_fail_count"] == 1
         return SimpleNamespace(), True
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
@@ -440,7 +477,11 @@ async def test_complete_podcast_review_session_keeps_zero_high_difficulty_count(
     )
 
     assert payload["signal_count"] == 0
+    assert payload["status"] == "completed"
+    assert payload["result_summary"] == {"signal_count": 0}
     assert item.current_stage == 2
+    assert db.commit_calls == 1
+    assert db.rollback_calls == 0
 
 
 @pytest.mark.asyncio
@@ -448,7 +489,8 @@ async def test_start_content_review_session_rejects_unavailable_items(monkeypatc
     service = _load_service_module()
     now = datetime.now(UTC)
 
-    async def fake_get_item(*, db, user_id, item_id):
+    async def fake_get_item(*, db, user_id, item_id, lock=False):
+        assert (user_id, item_id, lock) == ("u1", 9, True)
         return SimpleNamespace(
             id=item_id,
             user_id=user_id,
@@ -541,7 +583,8 @@ async def test_start_content_review_session_recovers_from_duplicate_session_inse
     )
     finalize_calls = 0
 
-    async def fake_get_item(*, db, user_id, item_id):
+    async def fake_get_item(*, db, user_id, item_id, lock=False):
+        assert (user_id, item_id, lock) == ("u1", 12, True)
         return item
 
     async def fake_finalize(db, instance, *, commit):
@@ -596,7 +639,8 @@ async def test_start_content_review_session_returns_existing_active_session(
     )
     db = _FakeDb([_FakeScalarResult(active_session)])
 
-    async def fake_get_item(*, db, user_id, item_id):
+    async def fake_get_item(*, db, user_id, item_id, lock=False):
+        assert (user_id, item_id, lock) == ("u1", 14, True)
         return item
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
@@ -615,6 +659,7 @@ async def test_start_content_review_session_returns_existing_active_session(
     assert returned_session is active_session
     assert resumed is True
     assert db.added == []
+    assert db.commit_calls == db.flush_calls == db.rollback_calls == 0
 
 
 @pytest.mark.asyncio
@@ -650,7 +695,8 @@ async def test_start_content_review_session_seeds_new_session_from_interrupted_p
         ]
     )
 
-    async def fake_get_item(*, db, user_id, item_id):
+    async def fake_get_item(*, db, user_id, item_id, lock=False):
+        assert (user_id, item_id, lock) == ("u1", 15, True)
         return item
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
@@ -670,7 +716,10 @@ async def test_start_content_review_session_seeds_new_session_from_interrupted_p
     assert returned_session.review_item_id == 15
     assert returned_session.status == "active"
     assert returned_session.progress_state == interrupted_session.progress_state
+    assert returned_session.progress_state is not interrupted_session.progress_state
     assert resumed is True
+    assert db.flush_calls == 1
+    assert db.commit_calls == db.rollback_calls == 0
 
 
 @pytest.mark.asyncio
@@ -687,7 +736,8 @@ async def test_update_content_review_session_progress_persists_snapshot(monkeypa
     )
     db = _FakeDb([_FakeScalarResult(session)])
 
-    async def fake_get_item(*, db, user_id, item_id):
+    async def fake_get_item(*, db, user_id, item_id, lock=False):
+        assert (user_id, item_id, lock) == ("u1", 16, True)
         return SimpleNamespace(id=item_id, user_id=user_id)
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
@@ -711,4 +761,11 @@ async def test_update_content_review_session_progress_persists_snapshot(monkeypa
 
     assert payload["progress_state"]["active_signal_key"] == "podcast:16:8"
     assert payload["progress_state"]["completed_signal_keys"] == ["podcast:16:2"]
+    assert payload["progress_state"]["session_fail_counts"] == {"podcast:16:8": 1}
+    assert payload["progress_state"]["revealed_signal_keys"] == ["podcast:16:8"]
+    assert payload["progress_state"]["context_visible_signal_keys"] == ["podcast:16:8"]
+    assert payload["progress_state"]["review_complete"] is False
     assert session.progress_updated_at is not None
+    assert session.status == "active"
+    assert db.flush_calls == 1
+    assert db.commit_calls == db.rollback_calls == 0

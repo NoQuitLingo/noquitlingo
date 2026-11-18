@@ -3,12 +3,59 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
 
+describe("mobile explanation prefetch", () => {
+  it.each(["http", "sse"] as const)(
+    "propagates a typed %s usage denial to the prefetch owner",
+    async (transport) => {
+      useWordExplainer();
+      const prefetch = vi.mocked(useSharedWordExplainer).mock.calls[0][0]!
+        .prefetchExplanation!;
+      const failure = {
+        code: "usage.quota_exhausted",
+        params: { feature: "text_ai", available_actions: ["purchase"] },
+      };
+      vi.mocked(authFetch).mockResolvedValue(
+        transport === "http"
+          ? Response.json(
+              { error: failure.code, params: failure.params },
+              { status: 429 },
+            )
+          : new Response(
+              `data: ${JSON.stringify({ type: "error", ...failure })}\n\n`,
+            ),
+      );
+      await expect(
+        prefetch({
+          text: "opaque",
+          sentence: "It was opaque.",
+          style: "default",
+          learning_language: "en",
+          explanation_locale: "zh-CN",
+        }),
+      ).rejects.toMatchObject({
+        code: "usage.quota_exhausted",
+        retryable: false,
+        params: { feature: "text_ai" },
+      });
+    },
+  );
+});
+
+const haptics = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("../lib/mobileHaptics", () => ({ playMobileHaptic: haptics.play }));
+
 const lookupCaptureMocks = vi.hoisted(() => ({
   buildAnalytics: vi.fn(() => null as Record<string, unknown> | null),
+  createDictionaryReader: vi.fn(() => ({})),
+}));
+vi.mock("../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({}),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   authFetch: vi.fn(),
+  authService: { captureRuntimeGuard: () => () => true },
   lexicalMasteryApi: { set: vi.fn() },
 }));
 
@@ -23,12 +70,24 @@ vi.mock("react", async (importOriginal) => {
 });
 
 vi.mock("@lumoralingo/shared", () => ({
+  createCachedDictionaryReader: lookupCaptureMocks.createDictionaryReader,
   buildLookupObservationAnalyticsEvent: lookupCaptureMocks.buildAnalytics,
   useWordExplainer: vi.fn(),
 }));
 
 vi.mock("../currentActivity/useFocusedActivitySource", () => ({
   useFocusedActivitySource: vi.fn(),
+}));
+// This file invokes the platform transport wrapper without a React renderer;
+// the independent device catalog hook has mounted-hook coverage in shared.
+const deviceMocks = vi.hoisted(() => ({
+  supported: false,
+  catalog: undefined as undefined | { sources: Array<{ enabled: boolean }> },
+}));
+vi.mock("@lumoralingo/shared/local-dictionaries/view-model", () => ({
+  useDeviceDictionaryCatalog: () => ({
+    data: { ...deviceMocks, lookupPolicy: "selected-online" },
+  }),
 }));
 
 const storeMockState = vi.hoisted(() => ({
@@ -93,7 +152,7 @@ import {
   createStoreBackedExplanationStreamer,
   useWordExplainer,
 } from "./useWordExplainer";
-import { lexicalMasteryApi } from "@lumoralingo/api";
+import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
 import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared";
 import {
   buildAuthenticatedSseOptions,
@@ -115,6 +174,8 @@ beforeEach(() => {
     recordLookupInteraction: vi.fn(),
     conversation: { data: { messages: [], status: "idle" } },
   } as unknown as ReturnType<typeof useSharedWordExplainer>);
+  deviceMocks.supported = false;
+  deviceMocks.catalog = undefined;
   storeMockState.enabledDictionarySourceIds = ["local_ldoce"];
   storeMockState.contextualLookupMaxTurns = 7;
   eventSourceMockState.instances = [];
@@ -125,6 +186,26 @@ afterEach(() => {
 });
 
 describe("mobile useWordExplainer wrapper", () => {
+  it.each([
+    ["local-only", false, undefined, false],
+    ["selected-online", false, undefined, true],
+    ["selected-online", true, undefined, true],
+    ["selected-online", true, { sources: [{ enabled: true }] }, true],
+    ["selected-online", true, { sources: [{ enabled: false }] }, true],
+  ] as const)(
+    "keeps explicit caller policy %s independent of device state %s/%s",
+    (policy, supported, catalog, allowed) => {
+      deviceMocks.supported = supported;
+      deviceMocks.catalog = catalog
+        ? { sources: [...catalog.sources] }
+        : undefined;
+      vi.mocked(useSharedWordExplainer).mockReturnValue({
+        ...vi.mocked(useSharedWordExplainer).getMockImplementation()?.(),
+        lookupPolicy: policy,
+      } as unknown as ReturnType<typeof useSharedWordExplainer>);
+      expect(useWordExplainer().automaticLookupAudioAllowed).toBe(allowed);
+    },
+  );
   it("passes the account settings dictionary source selection and follow-up limit", () => {
     useWordExplainer({ logLookups: false });
 
@@ -146,15 +227,22 @@ describe("mobile useWordExplainer wrapper", () => {
     );
   });
 
-  it("passes an empty account selection so shared lookup can use default sources", () => {
+  it("passes an unset legacy account selection so shared lookup can use default sources", () => {
     storeMockState.enabledDictionarySourceIds = [];
 
     useWordExplainer({ logLookups: false });
 
     expect(useSharedWordExplainer).toHaveBeenCalledWith(
       expect.objectContaining({
-        dictionarySourceIds: [],
+        dictionarySourceIds: undefined,
       }),
+    );
+  });
+
+  it("preserves an explicitly supplied empty selection", () => {
+    useWordExplainer({ dictionarySourceIds: [] });
+    expect(useSharedWordExplainer).toHaveBeenCalledWith(
+      expect.objectContaining({ dictionarySourceIds: [] }),
     );
   });
 
@@ -276,7 +364,12 @@ describe("mobile useWordExplainer wrapper", () => {
     } as never);
 
     const explainer = useWordExplainer();
+    haptics.play.mockClear();
     await explainer.addToReview(" tenacious ");
+    expect(haptics.play).toHaveBeenCalledExactlyOnceWith(
+      "confirm",
+      expect.any(Function),
+    );
 
     expect(lexicalMasteryApi.set).toHaveBeenCalledWith({
       text: "tenacious",
@@ -534,9 +627,11 @@ describe("createStoreBackedExplanationStreamer", () => {
         onDone,
         onError: vi.fn(),
         onImagePrompt: vi.fn(),
+        responseId: "generation-1",
       },
     );
 
+    expect(store.getResponseId()).toBe("generation-1");
     expect(snapshots).toEqual(["One ", "One two"]);
     expect(onChunk).toHaveBeenCalledTimes(1);
     expect(onChunk).toHaveBeenCalledWith("One two");

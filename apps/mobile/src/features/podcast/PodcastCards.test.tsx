@@ -6,6 +6,9 @@ import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 vi.mock("react-native", async () => {
   const React = await import("react");
+  const { createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
+  const native = createReactNativeMock(React);
 
   const createHostComponent = (name: string) => {
     const Component = React.forwardRef<any, any>((props, ref) =>
@@ -24,7 +27,12 @@ vi.mock("react-native", async () => {
   };
 
   return {
+    ...native,
     ActivityIndicator: createHostComponent("ActivityIndicator"),
+    AppState: {
+      ...native.AppState,
+      addEventListener: () => ({ remove: vi.fn() }),
+    },
     Image: createHostComponent("ReactNativeImage"),
     Modal: createHostComponent("Modal"),
     Pressable: createHostComponent("Pressable"),
@@ -281,3 +289,7 @@ describe("LibraryFeedCard cover actions", () => {
     ).toBeNull();
   });
 });
+// Card fallback ordering is independent of the scoped image owner's own tests.
+vi.mock("../../components/CachedCoverImage", async () => ({
+  CachedCoverImage: (await import("expo-image")).Image,
+}));

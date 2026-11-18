@@ -14,8 +14,9 @@ import {
   type LiveCaptionActivityStatus,
 } from "@lumoralingo/shared/current-activity";
 
-import { getPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
+import { usePodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import { useMobilePodcastActivityMetadata } from "./mobilePodcastActivityMetadata";
+import { createPollingGate } from "../utils/pollingGate";
 
 const SOURCE_ID = "mobile:podcast-playback";
 const TASK_SOURCE_ID = "mobile:podcast-background-tasks";
@@ -60,23 +61,34 @@ export function MobilePodcastActivityBridge() {
   const playbackRate = usePodcastStore((state) => state.playbackRate);
   const metadata = useMobilePodcastActivityMetadata();
   const backgroundTasks = usePodcastBackgroundTasks();
-  const playbackContext = getPodcastPlaybackContextSnapshot();
-  const playbackSource =
-    playbackContext.mode !== "single" || playbackContext.sourceName
-      ? {
-          ...playbackContext,
-          entryPoint: metadata.playbackSource?.entryPoint,
-        }
-      : metadata.playbackSource;
-  const playbackQueue =
-    playbackContext.mode === "single"
-      ? metadata.queue
-      : playbackContext.queue?.map((episode) => ({
-          episode,
-          feed: { title: episode.feed_title },
-        }));
-  const playbackQueueIndex = playbackQueue?.findIndex(
-    (item) => String(item.episode.id) === String(currentEpisode?.id || ""),
+  const playbackContext = usePodcastPlaybackContextSnapshot();
+  const playbackSource = useMemo(
+    () =>
+      playbackContext.mode !== "single" || playbackContext.sourceName
+        ? {
+            ...playbackContext,
+            entryPoint: metadata.playbackSource?.entryPoint,
+          }
+        : metadata.playbackSource,
+    [metadata.playbackSource, playbackContext],
+  );
+  const playbackQueue = useMemo(
+    () =>
+      playbackContext.mode === "single"
+        ? metadata.queue
+        : playbackContext.queue?.map((episode) => ({
+            episode,
+            feed: { title: episode.feed_title },
+          })),
+    [metadata.queue, playbackContext],
+  );
+  const currentEpisodeId = currentEpisode?.id;
+  const playbackQueueIndex = useMemo(
+    () =>
+      playbackQueue?.findIndex(
+        (item) => String(item.episode.id) === String(currentEpisodeId || ""),
+      ),
+    [currentEpisodeId, playbackQueue],
   );
   const previousPlaybackRef = useRef<PlaybackObservation | null>(null);
   const previousCaptionRef = useRef<CaptionObservation | null>(null);
@@ -164,6 +176,7 @@ export function MobilePodcastActivityBridge() {
       : null,
   );
 
+  const runTranscriptionPoll = useMemo(createPollingGate, []);
   const mobileTranscriptionTaskIds = useMemo(
     () =>
       backgroundTasks
@@ -247,15 +260,15 @@ export function MobilePodcastActivityBridge() {
       );
     };
 
-    void reconcile();
+    void runTranscriptionPoll(reconcile);
     const interval = setInterval(() => {
-      void reconcile();
+      void runTranscriptionPoll(reconcile);
     }, 5000);
     return () => {
       disposed = true;
       clearInterval(interval);
     };
-  }, [mobileTranscriptionTaskIds]);
+  }, [mobileTranscriptionTaskIds, runTranscriptionPoll]);
 
   useEffect(() => {
     const resource = toResource(currentEpisode);
@@ -350,9 +363,12 @@ export function MobilePodcastActivityBridge() {
     }
   }, [currentEpisode, isPlaying, playbackRate, positionMillis]);
 
-  useEffect(() => () => {
-    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
-  });
+  useEffect(
+    () => () => {
+      if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const resource = toResource(currentEpisode);

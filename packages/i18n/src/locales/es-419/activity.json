@@ -177,6 +177,8 @@
       "itemOpenedWithTitle": "Se abrió “{{title}}”"
     },
     "media": {
+      "subtitleRevealed": "Se mostró un subtítulo",
+      "subtitleRevealedNumbered": "Se mostró el subtítulo {{segment}}",
       "segmentReplayed": "Se volvió a reproducir un segmento",
       "segmentReplayedNumbered": "Se volvió a reproducir el segmento {{segment}}",
       "segmentRepeated": "Se reprodujo el mismo segmento {{count}} veces en {{window}} segundos",

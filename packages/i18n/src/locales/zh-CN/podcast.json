@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "暂不支持此音源连接",
+    "status": "音源连接不安全",
+    "message": "节目当前提供的音频连接未加密，应用暂不支持。请选择其他节目。"
+  },
   "title": "播客",
   "subtitle": "听力学习",
   "tabs": {
@@ -130,6 +135,7 @@
     "emptyMessage": "这个来源目前只有当前单集可以播放。"
   },
   "downloads": {
+    "failedNotSaved": "下载失败的单集尚未保存到此设备。",
     "activityTitle": "播客下载",
     "unavailableTitle": "下载暂不可用",
     "unavailableMessage": "无法加载你的下载。请检查网络连接后重试。",
@@ -352,6 +358,8 @@
     "failedMessage": "无法导出你的订阅，请稍后重试。"
   },
   "player": {
+    "episodeUnavailableTitle": "无法加载单集",
+    "episodeUnavailableMessage": "无法加载此单集。已保存的播放位置未更改。请检查网络连接后重试。",
     "episode": "播客单集",
     "episodeTitleA11y": "播客单集标题",
     "activityTitle": "播客播放器",
@@ -381,6 +389,7 @@
     "list": "列表",
     "openList": "打开当前播客列表",
     "openPlayer": "打开播客播放器",
+    "expandMiniPlayer": "展开迷你播放器：{{title}}",
     "closeMiniPlayer": "关闭播客迷你播放器",
     "seek": "跳转播客进度",
     "nextUnavailableTitle": "下一集不可用",
@@ -479,17 +488,12 @@
   "intensive": {
     "backToEpisode": "返回单集",
     "sessionTools": "会话工具",
-    "settingsSavedHint": "标记行为会保存到设置中。",
-    "saved": "已保存",
     "replayAfterMark": "标记后重播",
-    "replayDescription": "回到当前窗口起点，并按所选总次数播放。",
     "replayCount": "重播次数",
     "totalPlays": "总播放次数",
     "revealFinal": "最后一次重播时显示",
     "revealFinalA11y": "最后一次重播时显示上下文",
-    "revealDescription": "只显示与重播窗口重叠的字幕。已显示范围会保持展开，直到通过“显示 → 遮罩”重置。",
     "subtitleTiming": "字幕时间",
-    "subtitleTimingStep": "每次调整 0.25 秒。",
     "decreaseSubtitleOffset": "减小字幕偏移",
     "resetSubtitleOffset": "重置字幕偏移",
     "increaseSubtitleOffset": "增大字幕偏移",
@@ -502,6 +506,10 @@
     "visibility": {
       "show": "显示",
       "mask": "遮罩"
+    },
+    "visibilityAction": {
+      "show": "显示转录文本",
+      "mask": "遮罩转录文本"
     },
     "replayStatus": "第 {{round}}/{{total}} 次重播",
     "replayContextStatus": "{{replay}} · 已显示上下文",
@@ -714,7 +722,7 @@
     "replay": "重播",
     "slowerReplay": "慢速重播",
     "completeTitle": "复习完成",
-    "completeMessage": "你的回答已安排到下次复习。",
+    "completeMessage": "你的复习回答已保存。",
     "savingAnswer": "正在保存回答…",
     "queues": {
       "new": "新片段",

@@ -7,6 +7,8 @@ import os
 import shutil
 import sqlite3
 import tempfile
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,7 +43,7 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
     DictionaryLicense,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION, DictionaryEntry
 
 
 StructuredHtmlParserName = Literal["generic", "collins", "ldoce"]
@@ -90,16 +92,18 @@ class StructuredHtmlArtifactCompiler:
         source_format: str = "html-structured",
         kind: str = "local",
         source_hash: str | None = None,
-        compiler_version: str = "structured-html.v1",
+        compiler_version: str = "structured-html.v2",
         parser_version: str | None = None,
         resources: Iterable[HtmlDictionaryResource] | None = None,
         source_metadata: dict[str, object] | None = None,
         license: DictionaryLicense | None = None,
         batch_size: int = 1000,
         include_html: bool = True,
+        workers: int = 1,
     ):
         self.records = records
         self.resources = resources or []
+        self.resources_supplied = resources is not None
         self.output_root = Path(output_root)
         self.source_id = source_id
         self.display_name = display_name
@@ -108,11 +112,14 @@ class StructuredHtmlArtifactCompiler:
         self.kind = kind
         self.source_hash = source_hash
         self.compiler_version = compiler_version
-        self.parser_version = parser_version or f"{parser}.structured-html.v1"
+        self.parser_version = parser_version or f"{parser}.structured-html.v2"
         self.source_metadata = source_metadata or {}
         self.license = license
         self.batch_size = batch_size
         self.include_html = include_html
+        if workers < 1:
+            raise ValueError("workers must be positive")
+        self.workers = workers
         self._parser = _create_parser(parser)
 
     def compile(
@@ -138,7 +145,6 @@ class StructuredHtmlArtifactCompiler:
         redirect_count = 0
         resource_count = 0
         import_errors = 0
-        seen_words: set[str] = set()
         started_at = perf_counter()
 
         try:
@@ -147,7 +153,8 @@ class StructuredHtmlArtifactCompiler:
             conn.execute("PRAGMA journal_mode = DELETE")
             conn.execute("PRAGMA synchronous = OFF")
             try:
-                for raw_record in self.records:
+                prepared_records = self._prepared_records()
+                for raw_record, prepared, preparation_error in prepared_records:
                     if limit is not None and entry_count >= limit:
                         break
                     try:
@@ -155,14 +162,16 @@ class StructuredHtmlArtifactCompiler:
                         record_key = record.word.lower()
                         if wanted_words is not None and record_key not in wanted_words:
                             continue
-                        if record_key in seen_words:
-                            continue
-                        seen_words.add(record_key)
+                        if preparation_error:
+                            raise ValueError(preparation_error)
+                        # Case variants and repeated redirect keys are distinct
+                        # upstream records. Keep their original order and content.
                         entry_count += 1
                         write_result = self._write_record(
                             conn,
                             entry_id=entry_count,
                             record=record,
+                            prepared=prepared,
                         )
                         if write_result["structured"]:
                             structured_entry_count += 1
@@ -172,8 +181,6 @@ class StructuredHtmlArtifactCompiler:
                             fallback_entry_count += 1
                         if write_result["redirect"]:
                             redirect_count += 1
-                        if wanted_words is not None and seen_words >= wanted_words:
-                            break
                         if entry_count % self.batch_size == 0:
                             conn.commit()
                         if progress_every and entry_count % progress_every == 0:
@@ -198,7 +205,26 @@ class StructuredHtmlArtifactCompiler:
                             exc=exc,
                         )
 
+                required_paths = None
+                if words is not None or limit is not None:
+                    from lumoralingo_dictionary.artifacts.runtime_export import (
+                        _entry_resource_paths,
+                    )
+
+                    required_paths = set()
+                    for (payload,) in conn.execute(
+                        "SELECT payload_json FROM materialized_entries"
+                    ):
+                        required_paths.update(
+                            _entry_resource_paths(json.loads(payload))
+                        )
                 for raw_resource in self.resources:
+                    if (
+                        required_paths is not None
+                        and _normalize_resource_storage_path(raw_resource.path)
+                        not in required_paths
+                    ):
+                        continue
                     try:
                         if self._write_resource(conn, raw_resource):
                             resource_count += 1
@@ -211,8 +237,12 @@ class StructuredHtmlArtifactCompiler:
                             stage="resource_materialize",
                             exc=exc,
                         )
+                if self.resources_supplied:
+                    self._prune_unavailable_references(conn)
                 conn.commit()
             finally:
+                if "prepared_records" in locals():
+                    prepared_records.close()
                 conn.close()
 
             manifest = self._build_manifest(
@@ -251,12 +281,104 @@ class StructuredHtmlArtifactCompiler:
             shutil.rmtree(staging_dir, ignore_errors=True)
             raise
 
+    @staticmethod
+    def _prune_unavailable_references(conn: sqlite3.Connection) -> None:
+        from lumoralingo_dictionary.artifacts.runtime_export import (
+            prune_missing_resource_references,
+        )
+
+        available = {row[0] for row in conn.execute("SELECT path FROM resources")}
+        last_id = 0
+        while True:
+            rows = conn.execute(
+                "SELECT entry_id,payload_json,coverage_json FROM materialized_entries WHERE entry_id>? ORDER BY entry_id LIMIT 500",
+                (last_id,),
+            ).fetchall()
+            if not rows:
+                break
+            for entry_id, raw, raw_coverage in rows:
+                last_id = entry_id
+                data = json.loads(raw)
+                missing = prune_missing_resource_references(
+                    data, available_resource_paths=available
+                )
+                if not missing:
+                    continue
+                # Source HTML and text remain intact. Broken optional resource
+                # references are recorded as provenance, never advertised as playable.
+                data.setdefault("metadata", {}).setdefault("upstream", {})[
+                    "unavailable_resources"
+                ] = sorted(missing)
+                payload = dump_entry_payload_json(DictionaryEntry.model_validate(data))
+                coverage = json.loads(raw_coverage)
+                coverage.setdefault("exclusions", {})["unavailable_resources"] = (
+                    "Source references files absent from supplied MDD/sidecars: "
+                    + ", ".join(sorted(missing))
+                )
+                conn.execute(
+                    "UPDATE materialized_entries SET payload_json=?,payload_size_bytes=?,coverage_json=? WHERE entry_id=?",
+                    (
+                        payload,
+                        len(payload),
+                        json.dumps(coverage, ensure_ascii=False),
+                        entry_id,
+                    ),
+                )
+
+    def _prepared_records(self):
+        if self.workers == 1:
+            for record in self.records:
+                yield record, None, None
+            return
+        # At most two records per worker are queued. SQLite and resource writes
+        # stay in this process, and results retain original input order.
+        with ProcessPoolExecutor(
+            max_workers=self.workers,
+            initializer=_initialize_html_worker,
+            initargs=(self.parser_name, self.source_id),
+        ) as pool:
+            records = iter(self.records)
+            pending = deque()
+            for _ in range(self.workers * 2):
+                try:
+                    pending.append(pool.submit(_prepare_html_in_worker, next(records)))
+                except StopIteration:
+                    break
+            while pending:
+                yield pending.popleft().result()
+                try:
+                    pending.append(pool.submit(_prepare_html_in_worker, next(records)))
+                except StopIteration:
+                    pass
+
+    def _prepare_record(self, record: HtmlDictionaryRecord):
+        html = (
+            record.html if isinstance(record.html, str) else record.html.decode("utf-8")
+        )
+        if _extract_redirect_target(html):
+            return None, None, False
+        entry = self._parse_entry(word=record.word, html=html)
+        parsed = entry is not None
+        if entry is None:
+            entry = _fallback_entry(
+                source_id=self.source_id, word=record.word, parser_name=self.parser_name
+            )
+        entry = _entry_with_html_assets_and_links(
+            entry, html=html, source_id=self.source_id
+        )
+        entry = _entry_with_semantic_supplement(entry, html=html)
+        coverage = _build_structured_html_coverage(
+            source_id=self.source_id, word=record.word, html=html, entry=entry
+        )
+        return entry, coverage, parsed
+
     def _write_record(
         self,
         conn: sqlite3.Connection,
         *,
         entry_id: int,
         record: HtmlDictionaryRecord,
+        prepared=None,
     ) -> dict[str, bool]:
         html = (
             record.html if isinstance(record.html, str) else record.html.decode("utf-8")
@@ -289,25 +411,8 @@ class StructuredHtmlArtifactCompiler:
                 "redirect": True,
             }
 
-        entry = self._parse_entry(word=record.word, html=html)
-        parsed = entry is not None
-        if entry is None:
-            entry = _fallback_entry(
-                source_id=self.source_id,
-                word=record.word,
-                parser_name=self.parser_name,
-            )
-        entry = _entry_with_html_assets_and_links(
-            entry,
-            html=html,
-            source_id=self.source_id,
-        )
-        entry = _entry_with_semantic_supplement(entry, html=html)
-        coverage = _build_structured_html_coverage(
-            source_id=self.source_id,
-            word=record.word,
-            html=html,
-            entry=entry,
+        entry, coverage, parsed = (
+            prepared if prepared is not None else self._prepare_record(record)
         )
         self._write_structured_entry(
             conn,
@@ -411,7 +516,7 @@ class StructuredHtmlArtifactCompiler:
                 entry_id,
                 payload,
                 len(payload),
-                "entry.v1",
+                ENTRY_SCHEMA_VERSION,
                 self.compiler_version,
                 source_record_hash,
                 json.dumps(coverage, ensure_ascii=False, separators=(",", ":")),
@@ -538,7 +643,11 @@ class StructuredHtmlArtifactCompiler:
             entry_count=entry_count,
             capabilities=capabilities,
             license=self.license,
+            translation_languages=["zh"]
+            if self.parser_name in {"collins", "ldoce"}
+            else [],
             metadata={
+                "entry_schema_version": ENTRY_SCHEMA_VERSION,
                 **self.source_metadata,
                 "source_parser": self.parser_name,
                 "structured_entry_count": structured_entry_count,
@@ -610,7 +719,7 @@ class MDXStructuredArtifactCompiler:
         mdd_path: str | Path | None = None,
         mdd_paths: Iterable[str | Path] | None = None,
         sidecar_paths: Iterable[str | Path] | None = None,
-        compiler_version: str = "mdx-structured.v2",
+        compiler_version: str = "mdx-structured.v3",
         batch_size: int = 1000,
         include_html: bool = True,
     ):
@@ -669,7 +778,7 @@ class MDXStructuredArtifactCompiler:
             kind="local",
             source_hash=source_hash,
             compiler_version=self.compiler_version,
-            parser_version=f"{self.parser_name}.mdx-structured.v1",
+            parser_version=f"{self.parser_name}.mdx-structured.v2",
             source_metadata={
                 "mdx_path": str(self.mdx_path),
                 "mdd_paths": [
@@ -707,6 +816,28 @@ def infer_structured_html_parser(
     if "ldoce6" in marker:
         return "ldoce"
     return "generic"
+
+
+_html_worker: StructuredHtmlArtifactCompiler | None = None
+
+
+def _initialize_html_worker(parser: StructuredHtmlParserName, source_id: str):
+    global _html_worker
+    _html_worker = StructuredHtmlArtifactCompiler(
+        records=(),
+        output_root=".",
+        source_id=source_id,
+        display_name=source_id,
+        parser=parser,
+    )
+
+
+def _prepare_html_in_worker(raw_record):
+    try:
+        record = _normalize_html_record(raw_record)
+        return record, _html_worker._prepare_record(record), None
+    except Exception as exc:
+        return raw_record, None, f"{type(exc).__name__}: {exc}"
 
 
 def _create_parser(

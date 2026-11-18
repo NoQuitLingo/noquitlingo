@@ -4,7 +4,13 @@
     "title": "LumoraLingo",
     "description": "Englisch lernen mit Lese-, Hör-, Sprech- und Wortschatzübungen"
   },
+  "refreshFailures": {
+    "library": "Die Bibliothek konnte nicht aktualisiert werden.",
+    "podcast": "Neue Folgen konnten nicht abgerufen werden.",
+    "statistics": "Ihre Statistiken konnten nicht aktualisiert werden."
+  },
   "actions": {
+    "add": "Hinzufügen",
     "back": "Zurück",
     "cancel": "Abbrechen",
     "clear": "Leeren",

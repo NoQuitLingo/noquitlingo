@@ -1,4 +1,10 @@
+import {
+  normalizeDesktopNetworkSettings,
+  type DesktopNetworkSettings,
+} from "./outboundNetworkPolicy";
+
 export type ManagedBackendLocalDatabaseOptions = {
+  network?: DesktopNetworkSettings;
   desktopRuntimeMode?: string;
   localDatabasePath?: string;
   providerSettings?: DesktopProviderSettings;
@@ -77,7 +83,14 @@ function applyDesktopProviderEnv(
   if (isProviderConfigEnabled(transcription)) {
     const provider = normalizeProviderName(transcription?.provider);
     const endpointUrl = normalizeText(transcription?.endpointUrl);
-    if (["sensevoice", "faster_whisper"].includes(provider)) {
+    if (
+      [
+        "sensevoice",
+        "faster_whisper",
+        "qwen3_asr",
+        "cohere_transcribe",
+      ].includes(provider)
+    ) {
       env.TRANSCRIPTION_LOCAL_ENGINE = provider;
     }
     if (endpointUrl) {
@@ -105,6 +118,17 @@ function applyLocalOnlyProviderDefaults(
   env: NodeJS.ProcessEnv,
   providerSettings: DesktopProviderSettings | undefined,
 ): void {
+  // Local-Only AI is selected by Desktop's explicit provider settings below.
+  // Inherited generic server endpoints must not override that selection or
+  // enable a paid fallback behind a disabled local AI domain.
+  for (const role of ["PRIMARY", "FALLBACK"]) {
+    for (const field of ["BASE_URL", "API_KEY", "MODEL"]) {
+      env[`LLM_${role}_${field}`] = "";
+    }
+    env[`LLM_${role}_EXTRA_BODY`] = "{}";
+    env[`LLM_${role}_PROVIDER`] = "openai";
+  }
+
   // Speech synthesis no longer inherits the broad voice domain. Preserve any
   // explicit backend override; an absent value uses the backend's Edge default.
 
@@ -178,6 +202,14 @@ export function buildManagedBackendContentEnv(
   localDatabaseOptions: ManagedBackendLocalDatabaseOptions = {},
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
+  if (localDatabaseOptions.network !== undefined) {
+    // Only spawned, Desktop-owned processes receive this local policy. An
+    // explicit empty list withdraws trust; absent settings preserve operator env.
+    env.PODCAST_TRUSTED_DNS_CIDRS = JSON.stringify(
+      normalizeDesktopNetworkSettings(localDatabaseOptions.network)
+        .trustedDnsCidrs,
+    );
+  }
   const normalizedDir = contentDownloadDir.trim();
   if (normalizedDir) {
     env.CONTENT_ROOT = normalizedDir;

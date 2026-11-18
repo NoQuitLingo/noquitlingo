@@ -1,0 +1,19 @@
+appId: com.lumoralingo.practice
+---
+- runFlow:
+    when:
+      visible: "^Tools$"
+    commands:
+      - tapOn:
+          text: "^Tools$"
+      - scrollUntilVisible:
+          element:
+            text: "^Tools button$"
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          text: "^Tools button$"
+      - tapOn:
+          text: "^Close$"
+- assertNotVisible:
+    text: "^Tools$"

@@ -4,11 +4,12 @@ import { Text, View } from "react-native";
 import {
   DictionaryActionFooter,
   DictionaryBodySection,
+  DictionaryReadFailure,
   DictionaryExplanationSection,
   DictionaryModalHeader,
   DictionaryTabBar,
 } from "../../components/DictionaryModal";
-import { DictionaryGeneratedImage } from "../../components/DictionaryGeneratedImage";
+import { DictionaryGeneratedImageView } from "../../components/DictionaryGeneratedImageView";
 import ImageLightbox from "../../components/ImageLightbox";
 import { SentenceInspectorModalContent } from "../../components/SentenceInspectorModal";
 import { SurfaceCard } from "../../components/ui";
@@ -172,7 +173,6 @@ export const DictionaryWordInspectorStates = {
         <DictionaryModalHeader
           selectedWord="infer"
           isPlaying={false}
-          onClose={noop}
           onPlayAudio={noop}
         />
         <DictionaryExplanationSection
@@ -277,6 +277,19 @@ export const DictionaryLoadingEmptyAndErrorStates = {
   ),
 };
 
+export const DictionaryLookupUnavailable = {
+  render: () => (
+    <SurfaceCard variant="default" className="px-0 pt-4">
+      <DictionaryReadFailure onRetry={noop} />
+    </SurfaceCard>
+  ),
+};
+
+export const DictionaryLookupUnavailableDark = {
+  ...DictionaryLookupUnavailable,
+  parameters: { theme: "dark" },
+};
+
 export const DictionaryImageStates = {
   render: () => (
     <View className="gap-4">
@@ -284,9 +297,9 @@ export const DictionaryImageStates = {
         <Text className="text-text-primary text-base font-bold">
           Generated image available
         </Text>
-        <DictionaryGeneratedImage
-          imageUrl={localImageDataUri}
-          altText="AI visualization for infer"
+        <DictionaryGeneratedImageView
+          source={{ uri: localImageDataUri }}
+          accessibilityLabel="AI visualization for infer"
         />
       </SurfaceCard>
       <SurfaceCard variant="subtle" className="gap-3">

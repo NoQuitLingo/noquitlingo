@@ -1,0 +1,230 @@
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const require = createRequire(import.meta.url);
+const base = require("../app.json").expo;
+const appConfig = require("../app.config.js");
+const withLinkedDictionaries = require("../plugins/with-linked-dictionaries.js");
+const withExpoAudioPlayback = require("../plugins/with-expo-audio-playback.js");
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("iOS native lookup dictation", () => {
+  it("enables Apple recognition while leaving Android recognition unlinked", () => {
+    const plugins = appConfig().plugins.map((entry: string | unknown[]) =>
+      Array.isArray(entry) ? entry[0] : entry,
+    );
+    const { autolinking } = require("../package.json").expo;
+    expect(plugins).toContain("./plugins/with-ios-dictation");
+    expect(plugins).not.toContain("expo-speech-recognition");
+    expect(autolinking.ios.exclude).not.toContain("expo-speech-recognition");
+    expect(autolinking.android.exclude).toContain("expo-speech-recognition");
+  });
+});
+
+describe("public podcast audio transport policy", () => {
+  it("requires HTTPS while retaining local networking and unrelated ATS exceptions", async () => {
+    const modified = withExpoAudioPlayback(appConfig());
+    const result = await modified.mods.ios.infoPlist({
+      ...modified,
+      modResults: {
+        UIBackgroundModes: ["fetch"],
+        NSAppTransportSecurity: {
+          NSAllowsArbitraryLoads: false,
+          NSAllowsLocalNetworking: true,
+          NSAllowsArbitraryLoadsForMedia: true,
+          NSAllowsArbitraryLoadsInWebContent: false,
+          NSExceptionDomains: { "api.example.com": {} },
+        },
+      },
+      modRequest: {
+        platform: "ios",
+        modName: "infoPlist",
+        introspect: false,
+      },
+    });
+    expect(result.modResults).toEqual({
+      UIBackgroundModes: ["fetch", "audio"],
+      NSAppTransportSecurity: {
+        NSAllowsArbitraryLoads: false,
+        NSAllowsLocalNetworking: true,
+        NSExceptionDomains: { "api.example.com": {} },
+      },
+    });
+  });
+});
+
+describe("Android public podcast audio transport policy", () => {
+  it.each(["preview", "production"])(
+    "disables global cleartext for %s",
+    async (profile) => {
+      vi.stubEnv("EAS_BUILD_PROFILE", profile);
+      const modified = withExpoAudioPlayback(appConfig());
+      const result = await modified.mods.android.manifest({
+        ...modified,
+        modResults: {
+          manifest: {
+            application: [
+              {
+                $: {
+                  "android:name": ".MainApplication",
+                  "android:usesCleartextTraffic": "true",
+                },
+              },
+            ],
+          },
+        },
+        modRequest: {
+          platform: "android",
+          modName: "manifest",
+          introspect: false,
+        },
+      });
+      expect(
+        result.modResults.manifest.application[0].$[
+          "android:usesCleartextTraffic"
+        ],
+      ).toBe("false");
+    },
+  );
+});
+
+describe("linked dictionary default capability", () => {
+  it("registers the root-level Apple pod with Expo, not only React Native", () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        require.resolve("expo-modules-autolinking/bin/expo-modules-autolinking"),
+        "resolve",
+        "--platform",
+        "apple",
+        "--json",
+      ],
+      { cwd: fileURLToPath(new URL("../", import.meta.url)), encoding: "utf8" },
+    );
+    const resolved = JSON.parse(output).modules.find(
+      (module: { packageName: string }) =>
+        module.packageName === "local-dictionaries",
+    );
+    expect(resolved).toMatchObject({
+      pods: [{ podName: "LocalDictionaries" }],
+      swiftModuleNames: ["LocalDictionaries"],
+      modules: [{ class: "LocalDictionariesModule" }],
+    });
+  });
+
+  it.each([
+    [undefined, true],
+    ["1", true],
+    ["0", false],
+  ])(
+    "maps availability override %s to %s without changing identity",
+    async (flag, enabled) => {
+      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
+      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", flag);
+      const config = appConfig();
+      expect(config.android.package).toBe(base.android.package);
+      expect(config.ios.bundleIdentifier).toBe(base.ios.bundleIdentifier);
+      expect(config.extra.linkedDictionariesEnabled).toBe(enabled);
+      const modified = withLinkedDictionaries(config);
+      const result = await modified.mods.android.gradleProperties({
+        ...modified,
+        modResults: [
+          { type: "property", key: "lumoraLinkedDictionaries", value: "false" },
+          { type: "property", key: "unrelated", value: "kept" },
+        ],
+        modRequest: {
+          platform: "android",
+          modName: "gradleProperties",
+          introspect: false,
+        },
+      });
+      const apple = await modified.mods.ios.infoPlist({
+        ...modified,
+        modResults: { Kept: true },
+        modRequest: {
+          platform: "ios",
+          modName: "infoPlist",
+          introspect: false,
+        },
+      });
+      expect(apple.modResults).toEqual({
+        Kept: true,
+        LumoraLinkedDictionariesEnabled: enabled,
+      });
+      expect(result.modResults).toEqual([
+        { type: "property", key: "unrelated", value: "kept" },
+        {
+          type: "property",
+          key: "lumoraLinkedDictionaries",
+          value: String(enabled),
+        },
+      ]);
+    },
+  );
+
+  it("does not override an explicit opt-out for acceptance builds", () => {
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", "0");
+    const config = appConfig();
+    expect(config.extra.linkedDictionaryAcceptance).toBe(true);
+    expect(config.extra.linkedDictionariesEnabled).toBe(false);
+  });
+});
+
+describe("isolated linked dictionary acceptance identity", () => {
+  it.each([undefined, "0", "true"])(
+    "keeps the normal identity without an acceptance flag for %s",
+    (flag) => {
+      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", flag);
+      vi.stubEnv(
+        "LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT",
+        "offline",
+      );
+      const config = appConfig();
+      expect(config.name).toBe(base.name);
+      expect(config.scheme).toBe(base.scheme);
+      expect(config.android).toEqual(base.android);
+      expect(config.extra.linkedDictionaryAcceptance).toBe(false);
+    },
+  );
+
+  it("preserves the existing explicitly enabled development variant", () => {
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", undefined);
+    const config = appConfig();
+    expect(config.android.package).toBe("com.lumoralingo.practice.linkeddev");
+    expect(config.ios.bundleIdentifier).toBe(
+      "com.lumoralingo.practice.linkeddev",
+    );
+    expect(config.scheme).toBe("lumoralingo-linkeddev");
+    expect(config.extra.linkedDictionaryAcceptance).toBe(true);
+  });
+
+  it("isolates bundled offline acceptance from both existing apps", () => {
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", "offline");
+    const config = appConfig();
+    expect(config.name).toBe("Lumora Linked Offline");
+    expect(config.scheme).toBe("lumoralingo-linkedoffline");
+    expect(config.android.package).toBe(
+      "com.lumoralingo.practice.linkedoffline",
+    );
+    expect(config.extra.linkedDictionaryAcceptance).toBe(true);
+    expect(config.ios.bundleIdentifier).toBe(
+      "com.lumoralingo.practice.linkedoffline",
+    );
+    expect(config.android.permissions).toEqual(base.android.permissions);
+    expect(config.plugins).toEqual([
+      ...base.plugins,
+      "./plugins/with-linked-dictionaries",
+      "./plugins/with-standalone-lookup",
+      "./plugins/with-native-tab-icons",
+      "./plugins/with-ios-dictation",
+      "./plugins/with-nano-speech",
+      "react-native-bottom-tabs",
+    ]);
+  });
+});

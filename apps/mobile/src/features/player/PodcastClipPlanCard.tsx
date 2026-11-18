@@ -156,7 +156,7 @@ export function PodcastClipPlanCardView({
       </View>
       <CoverageSlider
         value={data.coverage}
-        disabled={data.saveState !== "idle"}
+        disabled={data.saveState === "saving"}
         onChange={actions.setCoverage}
       />
 

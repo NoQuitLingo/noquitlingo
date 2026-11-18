@@ -1,17 +1,24 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
   forwardRef,
   useCallback,
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { FlatList, Platform, StyleSheet, Text, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import type { Collocation, CollocationStore } from "@lumoralingo/shared";
+import type {
+  Collocation,
+  CollocationStore,
+  ReadingReviewTarget,
+} from "@lumoralingo/shared";
 import {
   markMobilePerformance,
   measureMobilePerformance,
@@ -20,9 +27,11 @@ import { rgbaToken } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import {
   getNativeInlineSemanticStyle,
   type NativeInteractiveLookupScope,
+  type NativeReviewTargetGeometry,
 } from "./NativeSentence";
 import { buildNativeInlineTextRuns } from "./inlineSemantics";
 import {
@@ -30,6 +39,7 @@ import {
   useReadingContinuation,
   type ReadingContinuationLink,
 } from "./ReadingContinuation";
+import { ReadingFinaleFooter } from "./ReadingFinalePull";
 import {
   createSentenceAnchorRegistry,
   getActiveSentenceIndex,
@@ -52,7 +62,17 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
+export interface NativeReadingReviewPosition {
+  sentenceIndex: number;
+  target: ReadingReviewTarget;
+  isVisible: () => boolean;
+  onVisibilityChange: (visible: boolean) => void;
+}
+
 interface NativeReadingRendererProps {
+  reviewPosition?: NativeReadingReviewPosition | null;
+  selectedHelpSentenceIndex?: number | null;
+  onReviewSelect?: (sentence: string, index: number, reveal?: boolean) => void;
   nodes: NativeReadingNode[];
   sentenceToNodeIndex: Record<number, number>;
   collocationVersion?: number;
@@ -68,6 +88,8 @@ interface NativeReadingRendererProps {
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
+  documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   showHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
@@ -99,6 +121,13 @@ interface NativeReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
+  onScrollPositionChange?: (
+    offset: number,
+    viewportHeight?: number,
+    userDriven?: boolean,
+  ) => void;
+  contentTopInset?: number;
+  contentBottomInset?: number;
   onUserScrollBegin?: () => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   initialSentenceIndex?: number | null;
@@ -270,6 +299,8 @@ const NativeReadingRendererBase = forwardRef<
     sourceId,
     baseUrl = "",
     accessToken,
+    documentRevision,
+    imageDeliveryUrls,
     showHighlights = true,
     interactiveLookupScope = "all",
     emphasizedStudyWordSet,
@@ -283,11 +314,17 @@ const NativeReadingRendererBase = forwardRef<
     getCollocations,
     onWordPress,
     onSentencePress,
+    selectedHelpSentenceIndex,
+    reviewPosition,
+    onReviewSelect,
     onImagePress,
     onVisibleSentenceChange,
     onViewableSentenceAnchorChange,
     onViewableItemRangeChange,
     onScrollActivityChange,
+    onScrollPositionChange,
+    contentTopInset = 0,
+    contentBottomInset,
     onUserScrollBegin,
     onBenchmarkEvent,
     initialSentenceIndex,
@@ -338,6 +375,22 @@ const NativeReadingRendererBase = forwardRef<
   highlightSetRef.current = highlightSet;
   unclearSentenceMapRef.current = unclearSentenceMap;
   const itemLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
+  const cellNodesRef = useRef(new Map<number, View>());
+  const cellRefCallbacks = useRef(
+    new Map<number, (node: View | null) => void>(),
+  );
+  const reviewPositionRef = useRef(reviewPosition);
+  reviewPositionRef.current = reviewPosition;
+  const reviewGeometryRef = useRef<NativeReviewTargetGeometry | undefined>(
+    undefined,
+  );
+  const reviewRectsRef = useRef<{
+    owner: NativeReadingReviewPosition;
+    rects: Array<{ x: number; y: number; width: number; height: number }>;
+  } | null>(null);
+  if (reviewRectsRef.current?.owner !== reviewPosition)
+    reviewRectsRef.current = null;
+  const viewportWidthRef = useRef(0);
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const scrollOffsetRef = useRef(0);
   const scrollDirectionRef = useRef<ReadingScrollDirection>("idle");
@@ -697,6 +750,8 @@ const NativeReadingRendererBase = forwardRef<
       interactiveLookupScope,
       knownWords,
       scrollRenderEpoch,
+      selectedHelpSentenceIndex,
+      reviewPosition,
       showHighlights,
       emphasizedStudyWordSet,
       emphasizedStudyPhraseSet,
@@ -709,6 +764,8 @@ const NativeReadingRendererBase = forwardRef<
       legacyCollocationVersion,
       legacyGetCollocations,
       scrollRenderEpoch,
+      selectedHelpSentenceIndex,
+      reviewPosition,
       showHighlights,
       emphasizedStudyWordSet,
       emphasizedStudyPhraseSet,
@@ -717,13 +774,13 @@ const NativeReadingRendererBase = forwardRef<
   );
   const estimatedItemOffsets = useMemo(() => {
     const offsets = new Map<number, number>();
-    let offset = 0;
+    let offset = contentTopInset;
     nodes.forEach((node, index) => {
       offsets.set(index, offset);
       offset += getEstimatedReadingItemSize(index, node);
     });
     return offsets;
-  }, [nodes]);
+  }, [contentTopInset, nodes]);
 
   // FlatList treats getItemLayout as authoritative and stops recording actual
   // cell layouts. Our CellRenderer still measures them, so fold those height
@@ -875,8 +932,77 @@ const NativeReadingRendererBase = forwardRef<
     [nodes],
   );
 
+  const isReviewTargetVisible = useCallback(() => {
+    if (!reviewPosition || reviewPositionRef.current !== reviewPosition)
+      return false;
+    const plan = getSentenceScrollPlan(
+      registryRef.current,
+      reviewPosition.sentenceIndex,
+    );
+    if (!plan || !visibleItemIndicesRef.current.has(plan.itemIndex))
+      return false;
+    const cell = itemLayoutsRef.current.get(plan.itemIndex);
+    // Only real CellRenderer and token/sentence layouts are proof. Estimated
+    // offsets, viewable anchors and jump timeout/idle callbacks are not.
+    if (!cell?.measured || contentHeightRef.current <= 0) return false;
+    const top = scrollOffsetRef.current + contentTopInset;
+    const bottom =
+      scrollOffsetRef.current +
+      viewportHeightRef.current -
+      (contentBottomInset ?? 0);
+    if (reviewPosition.target.kind !== "sentence") {
+      const measured = reviewRectsRef.current;
+      return Boolean(
+        reviewPosition.target.range &&
+        measured?.owner === reviewPosition &&
+        measured.rects.length &&
+        bottom > top &&
+        measured.rects.every(
+          (rect) =>
+            rect.y + cell.y >= top - 1 &&
+            rect.y + cell.y + rect.height <= bottom + 1 &&
+            rect.x >= -1 &&
+            rect.x + rect.width <= viewportWidthRef.current + 1,
+        ),
+      );
+    }
+    if (plan.kind !== "fine") return false;
+    const height = plan.height ?? 0;
+    if (height <= 0) return false;
+    const sentenceTop = cell.y + plan.offsetWithinItem;
+    const sentenceBottom = sentenceTop + height;
+    return (
+      bottom > top &&
+      Math.min(bottom, sentenceBottom) - Math.max(top, sentenceTop) >=
+        Math.min(height, bottom - top) / 2
+    );
+  }, [reviewPosition, contentTopInset, contentBottomInset]);
+  const lastReviewVisibilityRef = useRef<{
+    owner: NativeReadingReviewPosition;
+    visible: boolean;
+  } | null>(null);
+  const publishReviewVisibility = useCallback(() => {
+    if (!reviewPosition) return;
+    const visible = isReviewTargetVisible();
+    const last = lastReviewVisibilityRef.current;
+    if (last?.owner === reviewPosition && last.visible === visible) return;
+    lastReviewVisibilityRef.current = { owner: reviewPosition, visible };
+    reviewPosition.onVisibilityChange(visible);
+  }, [isReviewTargetVisible, reviewPosition]);
+  useLayoutEffect(() => {
+    if (!reviewPosition) return;
+    reviewPosition.isVisible = isReviewTargetVisible;
+    publishReviewVisibility();
+    return () => {
+      reviewPosition.isVisible = () => false;
+      lastReviewVisibilityRef.current = null;
+      reviewPosition.onVisibilityChange(false);
+    };
+  }, [isReviewTargetVisible, publishReviewVisibility, reviewPosition]);
+
   const reportActiveSentence = useCallback(
     (forcePublish = false) => {
+      publishReviewVisibility();
       const viewportHeight = viewportHeightRef.current;
       const contentHeight = contentHeightRef.current;
       const scrollRemaining =
@@ -906,9 +1032,8 @@ const NativeReadingRendererBase = forwardRef<
         !pendingJump.settledNotified &&
         activeSentenceIndex === pendingJump.sentenceIndex;
       if (shouldDeferPendingTarget) {
-        // Article Review treats this callback as a positioning fallback. Do not
-        // publish the target merely because it crossed the viewport while
-        // measured rows and deferred decorations are still settling.
+        // Legacy restore callers defer their progress anchor until idle. Review
+        // completion uses the separate measured visibility contract above.
         return true;
       }
 
@@ -929,7 +1054,7 @@ const NativeReadingRendererBase = forwardRef<
 
       return activeSentenceIndex !== null;
     },
-    [getCurrentItemOffsets, onVisibleSentenceChange],
+    [getCurrentItemOffsets, onVisibleSentenceChange, publishReviewVisibility],
   );
 
   const schedulePostLayoutAnchorReport = useCallback(() => {
@@ -972,6 +1097,26 @@ const NativeReadingRendererBase = forwardRef<
         return null;
       }
 
+      const position = reviewPositionRef.current;
+      if (
+        position?.sentenceIndex === sentenceIndex &&
+        position.target.kind !== "sentence"
+      ) {
+        const measured = reviewRectsRef.current;
+        const cell = itemLayoutsRef.current.get(plan.itemIndex);
+        if (
+          !position.target.range ||
+          measured?.owner !== position ||
+          !measured.rects.length ||
+          !cell?.measured
+        )
+          return null;
+        const top = Math.min(...measured.rects.map((rect) => rect.y));
+        const bottom = Math.max(
+          ...measured.rects.map((rect) => rect.y + rect.height),
+        );
+        return cell.y + (options.align === "center" ? (top + bottom) / 2 : top);
+      }
       const absoluteOffset = itemOffset + plan.offsetWithinItem;
       const sentenceHeight = Number(plan.height ?? 0);
       const offsetWithinSentence =
@@ -1404,6 +1549,17 @@ const NativeReadingRendererBase = forwardRef<
     ],
   );
 
+  useEffect(() => {
+    if (!reviewPosition) return;
+    jumpToSentence(reviewPosition.sentenceIndex, {
+      animated: false,
+      align: "center",
+      preferItemIndex: true,
+    });
+    // A sent scroll command (or a failed/expired one) never grants readiness.
+    // Native onScroll + measured sentence/cell layouts acknowledge visibility.
+  }, [reviewPosition, jumpToSentence]);
+
   const handleSentenceLayout = useCallback(
     (sentenceIndex: number, localY: number, height?: number) => {
       registerSentenceLayout(
@@ -1434,6 +1590,42 @@ const NativeReadingRendererBase = forwardRef<
       schedulePostLayoutAnchorReport,
     ],
   );
+
+  const reviewGeometry = useMemo<NativeReviewTargetGeometry | undefined>(() => {
+    if (
+      !reviewPosition ||
+      reviewPosition.target.kind === "sentence" ||
+      !reviewPosition.target.range
+    )
+      return undefined;
+    const geometry: NativeReviewTargetGeometry = {
+      sentenceIndex: reviewPosition.sentenceIndex,
+      target: reviewPosition.target,
+      container: () => {
+        const index =
+          sentenceToNodeIndexRef.current[reviewPosition.sentenceIndex];
+        return index == null ? null : (cellNodesRef.current.get(index) ?? null);
+      },
+      onMeasured: (rects) => {
+        if (
+          reviewPositionRef.current !== reviewPosition ||
+          reviewGeometryRef.current !== geometry
+        )
+          return;
+        reviewRectsRef.current = rects
+          ? { owner: reviewPosition, rects }
+          : null;
+        if (
+          rects &&
+          pendingJumpRef.current?.sentenceIndex === reviewPosition.sentenceIndex
+        )
+          adjustPendingJump();
+        publishReviewVisibility();
+      },
+    };
+    return geometry;
+  }, [reviewPosition, adjustPendingJump, publishReviewVisibility]);
+  reviewGeometryRef.current = reviewGeometry;
 
   const cancelPendingJumpForUser = useCallback(() => {
     const pendingJump = pendingJumpRef.current;
@@ -1668,24 +1860,59 @@ const NativeReadingRendererBase = forwardRef<
     },
   ).current;
 
+  // This callback is a React component type, not just an event handler. Changing
+  // its identity remounts every cell and clears sentence-local WordWise layout.
+  const handleCellLayoutRef = useRef(handleCellLayout);
+  useLayoutEffect(() => {
+    handleCellLayoutRef.current = handleCellLayout;
+  }, [handleCellLayout]);
   const CellRendererComponent = useCallback(
-    ({ children, index, onLayout, style, ...rest }: any) => (
-      <View
-        {...rest}
-        style={style}
-        onLayout={(event) => {
-          onLayout?.(event);
-          handleCellLayout(
-            index,
-            event.nativeEvent.layout.y,
-            event.nativeEvent.layout.height,
-          );
-        }}
-      >
-        {children}
-      </View>
-    ),
-    [handleCellLayout],
+    ({ children, index, onLayout, style, ...rest }: any) => {
+      let setCell = cellRefCallbacks.current.get(index);
+      if (!setCell) {
+        setCell = (node: View | null) => {
+          if (node) cellNodesRef.current.set(index, node);
+          else {
+            cellNodesRef.current.delete(index);
+            cellRefCallbacks.current.delete(index);
+          }
+          const geometry = reviewGeometryRef.current;
+          if (
+            geometry &&
+            sentenceToNodeIndexRef.current[geometry.sentenceIndex] === index
+          ) {
+            if (node) geometry.measure?.();
+            else geometry.onMeasured(null);
+          }
+        };
+        cellRefCallbacks.current.set(index, setCell);
+      }
+      return (
+        <View
+          {...rest}
+          ref={setCell}
+          testID={`native-reading-cell-${index}`}
+          style={style}
+          onLayout={(event) => {
+            onLayout?.(event);
+            handleCellLayoutRef.current(
+              index,
+              event.nativeEvent.layout.y,
+              event.nativeEvent.layout.height,
+            );
+            const geometry = reviewGeometryRef.current;
+            if (
+              geometry &&
+              sentenceToNodeIndexRef.current[geometry.sentenceIndex] === index
+            )
+              geometry.measure?.();
+          }}
+        >
+          {children}
+        </View>
+      );
+    },
+    [],
   );
 
   const renderItem = useCallback(
@@ -1739,8 +1966,14 @@ const NativeReadingRendererBase = forwardRef<
                 letterSpacing: -0.6,
                 lineHeight: 38,
                 marginBottom: item.metaLine ? 18 : 0,
+                ...getNativeSourceTextStyle(item.textAlign),
               }}
             >
+              <NativeFirstLineIndent
+                em={item.firstLineIndentEm}
+                fontSize={32}
+                inline
+              />
               {item.title}
             </Text>
 
@@ -1780,6 +2013,25 @@ const NativeReadingRendererBase = forwardRef<
           <View key={item.nodeId}>
             <NativeParagraphBlock
               node={item}
+              reviewGeometry={
+                reviewGeometry &&
+                reviewGeometry.sentenceIndex >= item.sentenceStartIndex &&
+                reviewGeometry.sentenceIndex <= item.sentenceEndIndex
+                  ? reviewGeometry
+                  : undefined
+              }
+              mathImageUrl={
+                item.mathImage
+                  ? buildReadingAssetUrl({
+                      baseUrl,
+                      sourceId,
+                      assetPath: item.mathImage.imagePath,
+                      accessToken,
+                      documentRevision,
+                      imageDeliveryUrls,
+                    })
+                  : undefined
+              }
               itemIndex={index}
               showHighlights={showHighlights}
               interactiveLookupScope={interactiveLookupScope}
@@ -1803,6 +2055,15 @@ const NativeReadingRendererBase = forwardRef<
               onSentenceLayout={handleSentenceLayout}
               onWordPress={onWordPress}
               onSentencePress={onSentencePress}
+              selectedHelpSentenceIndex={
+                selectedHelpSentenceIndex != null &&
+                selectedHelpSentenceIndex >= item.sentenceStartIndex &&
+                selectedHelpSentenceIndex <
+                  item.sentenceStartIndex + item.sentences.length
+                  ? selectedHelpSentenceIndex
+                  : undefined
+              }
+              onReviewSelect={onReviewSelect}
             />
           </View>
         );
@@ -1839,10 +2100,16 @@ const NativeReadingRendererBase = forwardRef<
                 item.semanticRole === "blockquote"
                   ? colors.border.default
                   : "transparent",
-              borderLeftWidth: item.semanticRole === "blockquote" ? 3 : 0,
+              borderLeftWidth: item.semanticRole === "blockquote" ? 2 : 0,
               marginHorizontal: 20,
               marginVertical: 8,
               paddingHorizontal: isPreformatted ? 12 : 0,
+              paddingStart:
+                item.semanticRole === "blockquote"
+                  ? 12
+                  : isPreformatted
+                    ? 12
+                    : 0,
               paddingVertical: isPreformatted ? 10 : 0,
               backgroundColor: isPreformatted
                 ? rgbaToken(colors.overlay.scrimRgb, 0.06)
@@ -1854,11 +2121,16 @@ const NativeReadingRendererBase = forwardRef<
                 color: colors.text.primary,
                 fontFamily: isPreformatted ? "monospace" : "Merriweather",
                 fontSize: isPreformatted ? 14 : 18,
-                fontStyle:
-                  item.semanticRole === "blockquote" ? "italic" : "normal",
+                fontStyle: "normal",
                 lineHeight: isPreformatted ? 22 : 32,
+                ...getNativeSourceTextStyle(item.textAlign),
               }}
             >
+              <NativeFirstLineIndent
+                em={item.firstLineIndentEm}
+                fontSize={isPreformatted ? 14 : 18}
+                inline
+              />
               {runs.map((run) => (
                 <Text
                   key={run.key}
@@ -1871,6 +2143,20 @@ const NativeReadingRendererBase = forwardRef<
                 </Text>
               ))}
             </Text>
+            {item.mathImage ? (
+              <NativeMathImageCompanion
+                companion={item.mathImage}
+                imageUrl={buildReadingAssetUrl({
+                  baseUrl,
+                  sourceId,
+                  assetPath: item.mathImage.imagePath,
+                  accessToken,
+                  documentRevision,
+                  imageDeliveryUrls,
+                })}
+                testID={`${item.nodeId}:math-image`}
+              />
+            ) : null}
           </View>
         );
       }
@@ -1881,6 +2167,8 @@ const NativeReadingRendererBase = forwardRef<
           sourceId,
           assetPath: item.imagePath,
           accessToken,
+          documentRevision,
+          imageDeliveryUrls,
         });
 
         return (
@@ -1909,8 +2197,14 @@ const NativeReadingRendererBase = forwardRef<
               lineHeight: item.kind === "subtitle" ? 28 : 34,
               fontWeight: item.kind === "subtitle" ? "400" : "700",
               fontStyle: item.kind === "subtitle" ? "italic" : "normal",
+              ...getNativeSourceTextStyle(item.textAlign),
             }}
           >
+            <NativeFirstLineIndent
+              em={item.firstLineIndentEm}
+              fontSize={item.kind === "subtitle" ? 18 : 26}
+              inline
+            />
             {buildNativeInlineTextRuns(
               item.text,
               item.inlineSpans,
@@ -1932,11 +2226,14 @@ const NativeReadingRendererBase = forwardRef<
     },
     [
       accessToken,
+      documentRevision,
+      imageDeliveryUrls,
       baseUrl,
       collocationStore,
       colors,
       criticalSentenceRange,
       handleSentenceLayout,
+      reviewGeometry,
       intersectsSentenceRange,
       beginLookupPriorityWindow,
       getScrollTouchState,
@@ -1945,6 +2242,8 @@ const NativeReadingRendererBase = forwardRef<
       knownWords,
       onImagePress,
       onSentencePress,
+      selectedHelpSentenceIndex,
+      onReviewSelect,
       onWordPress,
       shouldRenderLightweightParagraph,
       showHighlights,
@@ -1961,6 +2260,7 @@ const NativeReadingRendererBase = forwardRef<
   return (
     <GestureDetector gesture={continuation.gesture}>
       <FlatList
+        testID="native-reading-list"
         ref={listRef}
         data={nodes}
         CellRendererComponent={CellRendererComponent}
@@ -1997,6 +2297,11 @@ const NativeReadingRendererBase = forwardRef<
               requestNextSection={continuation.requestNextSection}
               status={continuation.status}
             />
+          ) : continuation.isFinale ? (
+            <ReadingFinaleFooter
+              pullProgress={continuation.pullProgress}
+              onFinish={continuation.requestNextSection}
+            />
           ) : null
         }
         keyboardShouldPersistTaps="always"
@@ -2006,11 +2311,16 @@ const NativeReadingRendererBase = forwardRef<
           nativeEvent: {
             contentOffset: { y: number };
             contentSize?: { height?: number };
-            layoutMeasurement?: { height?: number };
+            layoutMeasurement?: { height?: number; width?: number };
           };
         }) => {
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
+          onScrollPositionChange?.(
+            contentOffset.y,
+            layoutMeasurement?.height,
+            isDraggingRef.current || isMomentumRef.current,
+          );
           scheduleScrollIdle();
           const nextScrollOffset = contentOffset.y;
           const previousScrollOffset = scrollOffsetRef.current;
@@ -2026,6 +2336,8 @@ const NativeReadingRendererBase = forwardRef<
             scrollDirectionRef.current = "up";
           }
           scrollOffsetRef.current = nextScrollOffset;
+          if (typeof layoutMeasurement?.width === "number")
+            viewportWidthRef.current = layoutMeasurement.width;
           if (typeof layoutMeasurement?.height === "number") {
             viewportHeightRef.current = layoutMeasurement.height;
           }
@@ -2037,6 +2349,7 @@ const NativeReadingRendererBase = forwardRef<
             offsetY: nextScrollOffset,
             viewportHeight: layoutMeasurement?.height,
           });
+          publishReviewVisibility();
           reportActiveSentenceDuringScroll();
           const now = getNow();
           if (
@@ -2088,8 +2401,10 @@ const NativeReadingRendererBase = forwardRef<
           schedulePostLayoutAnchorReport();
         }}
         onLayout={(event: {
-          nativeEvent: { layout?: { height?: number } };
+          nativeEvent: { layout?: { height?: number; width?: number } };
         }) => {
+          const width = event.nativeEvent.layout?.width;
+          if (typeof width === "number") viewportWidthRef.current = width;
           const height = event.nativeEvent.layout?.height;
           if (typeof height === "number" && Number.isFinite(height)) {
             viewportHeightRef.current = height;
@@ -2142,10 +2457,20 @@ const NativeReadingRendererBase = forwardRef<
           });
         }}
         onViewableItemsChanged={onFlatListViewableItemsChanged}
-        onTouchCancel={continuation.resetPullProgress}
         viewabilityConfig={viewabilityConfigRef.current}
         style={themedStyles.list}
-        contentContainerStyle={themedStyles.contentContainer}
+        contentContainerStyle={[
+          themedStyles.contentContainer,
+          nextSection || continuation.isFinale
+            ? themedStyles.continuationContentContainer
+            : null,
+          {
+            paddingTop: contentTopInset,
+            ...(contentBottomInset != null
+              ? { paddingBottom: contentBottomInset }
+              : {}),
+          },
+        ]}
       />
     </GestureDetector>
   );
@@ -2160,5 +2485,8 @@ const styles = createThemedStyles(({ surfaces }) => ({
   contentContainer: {
     ...surfaces.pageBackground,
     paddingBottom: 72,
+  },
+  continuationContentContainer: {
+    paddingBottom: 24,
   },
 }));

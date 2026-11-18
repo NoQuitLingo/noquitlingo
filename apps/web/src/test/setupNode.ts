@@ -45,6 +45,40 @@ function hasCompleteStorage(value: unknown): value is Storage {
   );
 }
 
+function ensureWebLocks() {
+  if (globalThis.navigator?.locks) return;
+
+  // Supported Node 22 does not expose Web Locks, while Node 24 does. Keep the
+  // Node test runtime browser-like and version-independent; real lock queuing
+  // and cross-context behavior are covered by Playwright.
+  const locks = {
+    async query() {
+      return { held: [], pending: [] };
+    },
+    async request(...args: unknown[]) {
+      const name = String(args[0]);
+      const options =
+        args[1] && typeof args[1] === "object"
+          ? (args[1] as LockOptions)
+          : undefined;
+      const callback = args.at(-1);
+      if (typeof callback !== "function")
+        throw new TypeError("A Web Lock callback is required");
+      if (options?.signal?.aborted)
+        throw options.signal.reason ?? new Error("Web Lock request aborted");
+      return callback({
+        name,
+        mode: options?.mode ?? "exclusive",
+      } as Lock);
+    },
+  } as LockManager;
+
+  Object.defineProperty(globalThis.navigator, "locks", {
+    value: locks,
+    configurable: true,
+  });
+}
+
 function ensureLocalStorage() {
   const descriptor = Object.getOwnPropertyDescriptor(
     globalThis,
@@ -65,8 +99,10 @@ function ensureLocalStorage() {
 }
 
 ensureLocalStorage();
+ensureWebLocks();
 
 beforeEach(async () => {
   ensureLocalStorage();
+  ensureWebLocks();
   await defaultTestI18nRuntime.changeLocale("en-US");
 });

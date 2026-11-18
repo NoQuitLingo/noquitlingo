@@ -1,31 +1,62 @@
-import React, { useEffect, useState } from "react";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../components/ui/StateTransition";
+import { useDelayedPending } from "../../components/ui/useDelayedPending";
+import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { Check, ListMusic, Plus, X } from "lucide-react-native";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
-import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { PodcastSheetFrame } from "./PodcastSheetFrame";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { PodcastPlaylistCoverStack } from "./PodcastPlaylistCoverStack";
+import { usePodcastPlaylistCovers } from "./usePodcastPlaylistCovers";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 
 interface PodcastPlaylistModalProps {
   visible: boolean;
   episodeId?: number;
   playlists: PodcastPlaylist[];
+  coverImageUrls?: Record<string, string[]>;
   isSaving?: boolean;
   feedbackMessage?: MessageDescriptor | string | null;
   feedbackTone?: "success" | "error" | "info";
   onClose: () => void;
   onCreatePlaylist: (name: string) => void;
-  onSelectPlaylist: (playlistId: string) => void;
+  onSelectPlaylist: (playlistId: string, shouldInclude: boolean) => void;
 }
 
-export function PodcastPlaylistModal({
+export function PodcastPlaylistModal(props: PodcastPlaylistModalProps) {
+  const opened = useRef(props.visible);
+  useLayoutEffect(() => {
+    if (props.visible) opened.current = true;
+  }, [props.visible]);
+  // Do not build the chooser on library entry. After its first presentation,
+  // retain the same body so the frame still owns closing motion and state reset.
+  return props.visible || opened.current ? (
+    <PodcastPlaylistModalContent {...props} />
+  ) : null;
+}
+
+function PodcastPlaylistModalContent({
   visible,
   episodeId,
   playlists,
+  coverImageUrls: providedCoverImageUrls,
   isSaving = false,
   feedbackMessage,
   feedbackTone = "success",
@@ -33,11 +64,27 @@ export function PodcastPlaylistModal({
   onCreatePlaylist,
   onSelectPlaylist,
 }: PodcastPlaylistModalProps) {
-  const { STYLE_TINT_DANGER, STYLE_TINT_PRIMARY, STYLE_BORDER_DEFAULT } =
-    usePodcastStyles();
+  const {
+    STYLE_TINT_DANGER,
+    STYLE_TINT_PRIMARY,
+    STYLE_BORDER_DEFAULT,
+    STYLE_PODCAST_EPISODE_LIST_ROW,
+  } = usePodcastStyles();
   const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const { height } = useWindowDimensions();
+  const motion = useModalSheetMotion(visible, onClose, height);
+  const loadedCoverImageUrls = usePodcastPlaylistCovers(
+    playlists,
+    visible && providedCoverImageUrls === undefined ? "online" : "disabled",
+  );
+  const coverImageUrls = providedCoverImageUrls ?? loadedCoverImageUrls;
   const { formatter, formatMessage, t } = useI18n();
   const [name, setName] = useState("");
+  const [pendingPlaylistId, setPendingPlaylistId] = useState<string | null>(
+    null,
+  );
+  const showPending = useDelayedPending(visible && isSaving);
   const hasPlaylists = playlists.length > 0;
   const shouldShowFeedback = Boolean(
     feedbackMessage && feedbackTone !== "success",
@@ -52,28 +99,28 @@ export function PodcastPlaylistModal({
     }
   }, [visible]);
 
+  useEffect(() => {
+    if (!isSaving) setPendingPlaylistId(null);
+  }, [isSaving]);
+
   return (
-    <NativeBottomSheet
-      visible={visible}
-      onDismiss={onClose}
-      snapPoints={["65%", "100%"]}
-      initialIndex={hasPlaylists && playlists.length > 3 ? 1 : 0}
-      backdropTestID="playlist-modal-backdrop"
-      testID="playlist-modal-sheet"
-    >
-      <View className="flex-1 bg-surface-card p-4">
-        <View className="mb-4 flex-row items-start justify-between gap-3">
+    <PodcastSheetFrame
+      motion={motion}
+      height={playlists.length > 3 ? "90%" : "65%"}
+      testIDPrefix="playlist-modal"
+      dragHeader={
+        <View className="flex-row items-start justify-between gap-3 p-4">
           <View className="flex-1">
             <Text className="text-text-primary text-lg font-bold">
               {hasPlaylists
                 ? t("podcast:playlists.addTitle")
                 : t("podcast:playlists.firstTitle")}
             </Text>
-            <Text className="mt-1 text-text-muted text-sm leading-5">
-              {hasPlaylists
-                ? t("podcast:playlists.addDescription")
-                : t("podcast:playlists.firstDescription")}
-            </Text>
+            {!hasPlaylists ? (
+              <Text className="mt-1 text-text-muted text-sm leading-5">
+                {t("podcast:playlists.firstDescription")}
+              </Text>
+            ) : null}
           </View>
           <TouchableOpacity
             accessibilityRole="button"
@@ -84,7 +131,9 @@ export function PodcastPlaylistModal({
             <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
         </View>
-
+      }
+    >
+      <View className="flex-1 bg-surface-card px-4 pb-4">
         {shouldShowFeedback ? (
           <View
             className="mb-3 flex-row items-center gap-2 rounded-xl border px-3 py-2"
@@ -106,7 +155,7 @@ export function PodcastPlaylistModal({
         {hasPlaylists ? (
           <ScrollView
             className="mb-4 flex-1"
-            contentContainerStyle={{ gap: 8 }}
+            contentContainerStyle={themedStyles.listContent}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
@@ -114,31 +163,43 @@ export function PodcastPlaylistModal({
               const alreadyAdded =
                 episodeId != null &&
                 playlist.items.some((item) => item.episodeId === episodeId);
+              const isPending = isSaving && pendingPlaylistId === playlist.id;
 
               return (
-                <TouchableOpacity
+                <StyledPressable
                   key={playlist.id}
                   testID={`playlist-option-${playlist.id}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: isSaving || alreadyAdded }}
-                  disabled={isSaving || alreadyAdded}
+                  accessibilityLabel={playlist.name}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{
+                    checked: alreadyAdded,
+                    disabled: isSaving,
+                    busy: isPending,
+                  }}
+                  disabled={isSaving}
                   onPress={() => {
-                    if (!isSaving && !alreadyAdded) {
-                      onSelectPlaylist(playlist.id);
+                    if (!isSaving) {
+                      setPendingPlaylistId(playlist.id);
+                      onSelectPlaylist(playlist.id, !alreadyAdded);
                     }
                   }}
-                  className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
-                  style={STYLE_BORDER_DEFAULT}
+                  style={({ pressed }) => [
+                    STYLE_PODCAST_EPISODE_LIST_ROW,
+                    themedStyles.option,
+                    pressed && !isSaving ? themedStyles.optionPressed : null,
+                  ]}
                 >
-                  <ListMusic size={17} color={colors.text.muted} />
-                  <View className="ml-3 flex-1">
-                    <Text
-                      className="text-text-primary text-sm font-semibold"
-                      numberOfLines={1}
-                    >
+                  <View style={themedStyles.coverStage}>
+                    <PodcastPlaylistCoverStack
+                      coverImageUrls={coverImageUrls[playlist.id]}
+                      compact
+                    />
+                  </View>
+                  <View style={themedStyles.optionCopy}>
+                    <Text style={themedStyles.optionName} numberOfLines={1}>
                       {playlist.name}
                     </Text>
-                    <Text className="text-text-muted mt-0.5 text-xs">
+                    <Text style={themedStyles.optionCount}>
                       {t("podcast:counts.episode", {
                         count: playlist.items.length,
                         formattedCount: formatter.formatNumber(
@@ -147,12 +208,30 @@ export function PodcastPlaylistModal({
                       })}
                     </Text>
                   </View>
-                  {alreadyAdded ? (
-                    <Check size={15} color={colors.status.success} />
-                  ) : (
-                    <Plus size={16} color={colors.text.primary} />
-                  )}
-                </TouchableOpacity>
+                  <View style={themedStyles.optionStatus}>
+                    <StateTransition
+                      stateKey={
+                        isPending && showPending
+                          ? "saving"
+                          : alreadyAdded
+                            ? "added"
+                            : "not-added"
+                      }
+                      animate={!(isPending && showPending)}
+                    >
+                      {isPending && showPending ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.text.muted}
+                        />
+                      ) : alreadyAdded ? (
+                        <Check size={15} color={colors.status.success} />
+                      ) : (
+                        <Plus size={16} color={colors.text.primary} />
+                      )}
+                    </StateTransition>
+                  </View>
+                </StyledPressable>
               );
             })}
           </ScrollView>
@@ -184,10 +263,56 @@ export function PodcastPlaylistModal({
             onSubmit={onCreatePlaylist}
             isSaving={isSaving}
             submitLabel={t("podcast:playlists.createAndAdd")}
-            savingLabel={t("podcast:playlists.adding")}
+            savingLabel={t(
+              showPending && !pendingPlaylistId
+                ? "podcast:playlists.adding"
+                : "podcast:playlists.createAndAdd",
+            )}
           />
         </View>
       </View>
-    </NativeBottomSheet>
+    </PodcastSheetFrame>
   );
 }
+
+const styles = createThemedStyles(({ colors }) => ({
+  option: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 16,
+    minHeight: 84,
+    paddingHorizontal: 8,
+    paddingVertical: 14,
+  },
+  listContent: {
+    paddingTop: 2,
+    paddingBottom: 4,
+  },
+  optionPressed: {
+    backgroundColor: colors.surface.raisedHover,
+  },
+  optionStatus: {
+    alignItems: "center",
+    height: 24,
+    justifyContent: "center",
+    width: 24,
+  },
+  coverStage: {
+    height: 52,
+    width: 52,
+  },
+  optionCopy: {
+    flex: 1,
+    gap: 2,
+    minWidth: 0,
+  },
+  optionName: {
+    color: colors.text.primary,
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  optionCount: {
+    color: colors.text.muted,
+    fontSize: 12,
+  },
+}));

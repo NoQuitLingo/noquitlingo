@@ -1,0 +1,47 @@
+# Append to the selected Gateway image's stock HTTPS template.
+# Keep the stock application virtual host first/default for runtime health checks.
+server {
+    listen 80;
+    server_name lumoralingo.com;
+    return 308 https://lumoralingo.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name lumoralingo.com;
+    http2 on;
+
+    ssl_certificate __TLS_CERTIFICATE_PATH__;
+    ssl_certificate_key __TLS_PRIVATE_KEY_PATH__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    root /usr/share/nginx/landing;
+    index index.html;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Cache-Control "no-store" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+
+    location = / {
+        try_files /index.html =404;
+    }
+
+    location = /index.html {
+        return 308 https://lumoralingo.com/;
+    }
+
+    # Existing apex PWA installations must stop serving the old app shell.
+    location = /sw.js {
+        try_files /sw.js =404;
+    }
+
+    location / {
+        return 404;
+    }
+}

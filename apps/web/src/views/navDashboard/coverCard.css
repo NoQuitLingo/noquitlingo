@@ -1,0 +1,16 @@
+/* The DOM image owns readiness (including warm, already-decoded local bytes).
+   Do not add another timer/state copy or delay lazy viewport admission. Queued
+   podcast artwork has no img yet, so it stays a skeleton until admitted too. */
+.cover-loading-boundary:has(
+    img[data-client-media-state="ready"],
+    img[data-client-media-state="unavailable"]
+  )
+  > [data-cover-loading-skeleton] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-cover-loading-skeleton] * {
+    animation: none;
+  }
+}

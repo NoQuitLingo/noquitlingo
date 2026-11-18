@@ -1,61 +1,70 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { getWebClientReadQueryClient } from "./lib/webClientCache";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import "@lumoralingo/ui-tokens/generated/css";
 import "./index.css";
-import App from "./App";
 import { initLogBridge } from "./utils/logBridge";
-import { ToastProvider } from "./components/ui";
+import { ToastProvider } from "./components/ui/Toast";
 import LogErrorBoundary from "./components/LogErrorBoundary";
-import { initializeRenderers } from "./components/content";
-import { initAnalyticsTracker } from "./utils/analyticsTracker";
-import {
-  initializeAuthBaseUrlFromStorage,
-  initializeMobilePdfAuthFromStorage,
-} from "./api/auth";
-import { installCurrentActivityProbeForE2E } from "./test/installCurrentActivityProbe";
-import { initializeDesktopActivityPublisher } from "./currentActivity/desktopActivityPublisher";
+import { initializeAuthBaseUrlFromStorage } from "./api/auth";
+import { initializeNativePdfRuntime } from "./lib/nativePdfRuntime";
+import { waitForNativePdfBootstrap } from "./lib/nativePdfSession";
 import { initializeWebThemeFromStorage } from "./theme";
 import { initializeWebI18n } from "./i18n/webI18n";
 
 async function bootstrapWebApp() {
+  // A Turnstile WebView is not a PDF host and carries no account credentials.
+  const challengePage = window.location.pathname === "/auth/bot-check";
   // Desktop keeps a main-process mirror so recovery and first paint agree even
   // when renderer storage has not been hydrated yet.
   let desktopLocalePreference: unknown;
   try {
-    const desktopSettings = await window.lumoraDesktop?.getSettingsSnapshot?.();
+    const desktopSettings = challengePage
+      ? undefined
+      : await window.lumoraDesktop?.getSettingsSnapshot?.();
     desktopLocalePreference = desktopSettings?.uiLocalePreference;
   } catch {
     desktopLocalePreference = undefined;
   }
 
-  // Locale is resolved before any React UI paints, including error boundaries.
-  const { runtime: i18nRuntime } = await initializeWebI18n({
-    preference: desktopLocalePreference,
-  });
+  // Apply storage first so an admitted native host can override the theme.
+  initializeWebThemeFromStorage();
+  if (!challengePage && !(await waitForNativePdfBootstrap())) return;
+  const nativePdfMode = challengePage
+    ? "browser"
+    : initializeNativePdfRuntime();
 
-  if (import.meta.env.DEV) {
+  // Native modules need the scoped host binding, but not a ready translator.
+  // Overlap their download with catalogs; no UI (including boundaries) paints
+  // until both are ready. Browser app imports still wait for locale and auth.
+  const [{ runtime: i18nRuntime }, nativeApp] = await Promise.all([
+    initializeWebI18n({ preference: desktopLocalePreference }),
+    nativePdfMode === "browser"
+      ? undefined
+      : import("./views/pdf/NativePdfReaderApp"),
+  ]);
+
+  if (import.meta.env.DEV && !challengePage) {
     initLogBridge();
   }
 
-  // Apply the persisted theme before React paints. Desktop uses the same renderer.
-  initializeWebThemeFromStorage();
-
-  initializeRenderers();
-
-  const isMobilePdfRoute =
-    typeof window !== "undefined" &&
-    window.location.pathname.startsWith("/mobile-pdf/");
-
-  if (isMobilePdfRoute) {
-    initializeMobilePdfAuthFromStorage();
-  } else {
+  if (nativePdfMode === "browser" && !challengePage) {
+    // Bind auth before importing app modules, not merely before rendering them.
     initializeAuthBaseUrlFromStorage();
   }
-
-  initAnalyticsTracker();
-  installCurrentActivityProbeForE2E();
-  initializeDesktopActivityPublisher();
+  const { default: App } = challengePage
+    ? await import("./views/auth/TurnstileChallengePage")
+    : (nativeApp ??
+      (
+        await Promise.all([
+          import("./App"),
+          import("./lib/browserRuntime").then(({ initializeBrowserRuntime }) =>
+            initializeBrowserRuntime(),
+          ),
+        ])
+      )[0]);
 
   const rootElement = document.getElementById("root");
   if (!rootElement) {
@@ -66,9 +75,15 @@ async function bootstrapWebApp() {
     <StrictMode>
       <I18nProvider runtime={i18nRuntime}>
         <LogErrorBoundary>
-          <ToastProvider>
+          {challengePage ? (
             <App />
-          </ToastProvider>
+          ) : (
+            <QueryClientProvider client={getWebClientReadQueryClient()}>
+              <ToastProvider>
+                <App />
+              </ToastProvider>
+            </QueryClientProvider>
+          )}
         </LogErrorBoundary>
       </I18nProvider>
     </StrictMode>,

@@ -10,8 +10,33 @@ from fastapi.testclient import TestClient
 from app import app_factory
 
 
+_START_CONTENT_UPLOAD_RECOVERY = app_factory._start_content_upload_recovery
+
+
 async def _no_stale_podcast_jobs() -> int:
     return 0
+
+
+@pytest.fixture(autouse=True)
+def _stub_content_upload_recovery(monkeypatch):
+    class _NoopUploadModule:
+        async def shutdown(self):
+            return None
+
+    class _NoopRuntime:
+        uploads = _NoopUploadModule()
+
+        async def aclose(self):
+            await self.uploads.shutdown()
+
+    async def _create():
+        return _NoopRuntime()
+
+    async def _start(runtime):
+        return runtime.uploads, 0
+
+    monkeypatch.setattr(app_factory, "_create_content_runtime", _create)
+    monkeypatch.setattr(app_factory, "_start_content_upload_recovery", _start)
 
 
 def test_is_debug_enabled(monkeypatch):
@@ -33,6 +58,72 @@ def test_database_target_label_redacts_credentials(monkeypatch):
     assert label == "postgresql+asyncpg://localhost:5432/nce_practice"
     assert "secret" not in label
     assert "postgres@" not in label
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "sqlite+aiosqlite:////home/private-owner/local/learning.sqlite",
+            "sqlite+aiosqlite:<file>",
+        ),
+        ("sqlite:///C:/Users/private-owner/local/learning.sqlite", "sqlite:<file>"),
+        ("sqlite:///private-owner.sqlite", "sqlite:<file>"),
+        (
+            "sqlite:///file:/private-owner/learning.sqlite?mode=ro&uri=true",
+            "sqlite:<file>",
+        ),
+        ("sqlite+aiosqlite:///:memory:", "sqlite+aiosqlite:<memory>"),
+        ("sqlite://", "sqlite:<memory>"),
+        (
+            "sqlite:///file:private-owner?mode=memory&cache=shared&uri=true",
+            "sqlite:<memory>",
+        ),
+    ],
+)
+def test_database_target_label_omits_sqlite_paths(monkeypatch, url, expected):
+    monkeypatch.setattr(app_factory.settings, "DATABASE_URL", url)
+    assert app_factory._database_target_label() == expected
+
+
+def test_startup_exception_summary_omits_private_messages():
+    error = OSError("cannot open /home/private-owner/learning.sqlite secret-token")
+    assert app_factory._format_startup_exception(error) == "OSError"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_sqlite_startup_logs_never_include_private_database_path(
+    monkeypatch, caplog, fails
+):
+    from app.core import db as db_module
+
+    class Session:
+        async def execute(self, _statement):
+            if fails:
+                raise OSError("/home/private-owner/learning.sqlite secret-token")
+
+    class SessionContext:
+        async def __aenter__(self):
+            return Session()
+
+        async def __aexit__(self, *args):
+            return None
+
+    monkeypatch.setattr(
+        app_factory.settings,
+        "DATABASE_URL",
+        "sqlite+aiosqlite:////home/private-owner/learning.sqlite",
+    )
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", SessionContext)
+    caplog.set_level(logging.INFO, logger="app.app_factory")
+    assert await app_factory._check_startup_database_ready() is (not fails)
+    assert "sqlite+aiosqlite:<file>" in caplog.text
+    assert "private-owner" not in caplog.text
+    assert "learning.sqlite" not in caplog.text
+    assert "secret-token" not in caplog.text
+    if fails:
+        assert "OSError" in caplog.text
 
 
 @pytest.mark.asyncio
@@ -101,6 +192,33 @@ async def test_reconcile_stale_podcast_transcription_jobs_uses_isolated_session(
 
     assert count == 2
     assert calls == [session]
+
+
+@pytest.mark.asyncio
+async def test_content_upload_startup_recovery_reuses_runtime_module():
+    calls = []
+
+    class _UploadModule:
+        async def resume_pending(self):
+            calls.append("resume")
+            return 2
+
+        async def shutdown(self):
+            calls.append("shutdown")
+
+    created = _UploadModule()
+
+    async def recover():
+        calls.append("reconcile storage")
+        return await created.resume_pending()
+
+    module, resumed = await _START_CONTENT_UPLOAD_RECOVERY(
+        SimpleNamespace(uploads=created, recover=recover)
+    )
+
+    assert module is created
+    assert resumed == 2
+    assert calls == ["reconcile storage", "resume"]
 
 
 def test_exception_handlers_and_remote_log_route(monkeypatch):
@@ -348,9 +466,13 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
             self.name = name
             self._done = False
             self.cancelled = False
+            self.callbacks = []
 
         def done(self):
             return self._done
+
+        def add_done_callback(self, callback):
+            self.callbacks.append(callback)
 
         def cancel(self):
             self.cancelled = True
@@ -378,6 +500,9 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     monkeypatch.setattr(app_factory.asyncio, "wait_for", _wait_for)
     monkeypatch.setattr(app_factory.settings, "AUI_ENABLED", True)
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
+    monkeypatch.setattr(
+        app_factory.settings, "TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED", True
+    )
 
     async def _db_ready():
         return True
@@ -401,6 +526,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     assert "dictionary_resource_shutdown" in calls
     assert "podcast_discovery_close" in calls
     assert "runtime_census:shutdown" in calls
+    assert "run_idle_model_cleanup" in [task.name for task in tasks]
     assert len(tasks) >= 3
 
 
@@ -471,9 +597,13 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         def __init__(self, name):
             self.name = name
             self.cancelled = False
+            self.callbacks = []
 
         def done(self):
             return False
+
+        def add_done_callback(self, callback):
+            self.callbacks.append(callback)
 
         def cancel(self):
             self.cancelled = True
@@ -501,7 +631,7 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
     assert "stop_listener" not in calls
     assert all(not item.startswith("podcast_auto_refresh") for item in calls)
     assert "Skipping AUI Postgres listener" in caplog.text
-    assert "Skipping content index background scans" in caplog.text
+    assert "Skipping managed build maintenance" in caplog.text
     assert "Skipping context explanation cache auto-cleanup" in caplog.text
 
 

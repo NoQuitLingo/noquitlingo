@@ -23,8 +23,12 @@ import {
   unlink as unlinkAsync,
   writeFile as writeFileAsync,
 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { IPC_CHANNELS, type SaveFileToPathResult } from "../shared/ipc";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import {
+  IPC_CHANNELS,
+  type DesktopDirectoryPage,
+  type SaveFileToPathResult,
+} from "../shared/ipc";
 import { createDesktopLocalMediaUrl } from "./localMediaProtocol";
 import {
   resolveUniqueFilePath,
@@ -38,6 +42,8 @@ import {
   sanitizeWriteTextFileRequest,
 } from "./fileDialogUtils";
 import { isValidNativePathName } from "./pathSecurity";
+import { fetchPodcastDownload } from "./podcastDownloadTransport";
+import { AudiobookPublisherError } from "./audiobookPublisherTransport";
 
 const MAX_READ_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_LIST_DIRECTORY_ENTRIES = 2000;
@@ -68,6 +74,7 @@ async function isDesktopReadableFileAllowed(
 
 interface RegisterFileSystemIpcHandlersOptions {
   getMainWindow: () => BrowserWindow | null;
+  getBackendBaseUrl: () => string;
   assertTrustedIpcSender: (event: IpcMainInvokeEvent, channel: string) => void;
   isDesktopPathAllowed: (targetPath: string) => boolean;
   logDesktop: (message: string) => void;
@@ -75,11 +82,15 @@ interface RegisterFileSystemIpcHandlersOptions {
 
 export function registerFileSystemIpcHandlers({
   getMainWindow,
+  getBackendBaseUrl,
   assertTrustedIpcSender,
   isDesktopPathAllowed,
   logDesktop,
 }: RegisterFileSystemIpcHandlersOptions): void {
-  const activePodcastDownloads = new Map<string, AbortController>();
+  const activePodcastDownloads = new Map<
+    string,
+    { controller: AbortController; sender: IpcMainInvokeEvent["sender"] }
+  >();
 
   ipcMain.handle(
     IPC_CHANNELS.openFileDialog,
@@ -294,9 +305,26 @@ export function registerFileSystemIpcHandlers({
         } satisfies SaveFileToPathResult;
       }
 
+      if (
+        activePodcastDownloads.has(request.transferId) ||
+        _event.sender.isDestroyed()
+      ) {
+        return {
+          ok: false,
+          errorCode: "invalid_request",
+        } satisfies SaveFileToPathResult;
+      }
+
       let tempPath: string | null = null;
+      let tempCreated = false;
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       const controller = new AbortController();
-      activePodcastDownloads.set(request.transferId, controller);
+      const onDestroyed = (): void => controller.abort();
+      _event.sender.once("destroyed", onDestroyed);
+      activePodcastDownloads.set(request.transferId, {
+        controller,
+        sender: _event.sender,
+      });
 
       try {
         if (!isDesktopPathAllowed(request.directoryPath)) {
@@ -318,21 +346,31 @@ export function registerFileSystemIpcHandlers({
           String(Date.now()),
         ].join("-");
 
-        const response = await fetch(request.url, {
-          headers: request.headers,
-          signal: controller.signal,
-        });
-        if (!response.ok) {
+        const response = await fetchPodcastDownload(
+          {
+            url: request.url,
+            // The dialog sanitizer drops malformed headers. Authorization must
+            // inspect the original input so invalid headers fail closed.
+            headers: (rawRequest as { headers?: Record<string, string> })
+              .headers,
+          },
+          controller.signal,
+          getBackendBaseUrl(),
+        );
+        reader = response.body?.getReader();
+        if (response.status !== 200) {
           throw new Error(`Download failed (${response.status})`);
         }
-        if (!response.body) {
+        if (!reader) {
           throw new Error("Download response did not include a readable body.");
         }
 
         const contentLengthHeader = response.headers.get("content-length");
-        const total = contentLengthHeader
-          ? Number.parseInt(contentLengthHeader, 10)
-          : 0;
+        const expectedLength =
+          contentLengthHeader !== null && /^\d+$/.test(contentLengthHeader)
+            ? Number(contentLengthHeader)
+            : null;
+        const total = expectedLength ?? 0;
         let received = 0;
         let lastProgressSentAt = 0;
         let lastProgressPercent = -1;
@@ -354,6 +392,10 @@ export function registerFileSystemIpcHandlers({
 
           lastProgressSentAt = now;
           lastProgressPercent = progressPercent;
+          if (_event.sender.isDestroyed()) {
+            controller.abort();
+            controller.signal.throwIfAborted();
+          }
           _event.sender.send(IPC_CHANNELS.podcastDownloadProgress, {
             transferId: request.transferId,
             received,
@@ -361,11 +403,14 @@ export function registerFileSystemIpcHandlers({
           });
         };
 
-        const reader = response.body.getReader();
-        const fileHandle = await openAsync(tempPath, "w");
+        controller.signal.throwIfAborted();
+        const fileHandle = await openAsync(tempPath, "wx");
+        tempCreated = true;
         try {
           while (true) {
+            controller.signal.throwIfAborted();
             const { done, value } = await reader.read();
+            controller.signal.throwIfAborted();
             if (done) {
               break;
             }
@@ -373,35 +418,60 @@ export function registerFileSystemIpcHandlers({
               continue;
             }
 
-            await fileHandle.write(value);
+            await fileHandle.writeFile(value);
             received += value.byteLength;
             sendProgress();
           }
         } finally {
-          await fileHandle.close().catch(() => undefined);
+          await fileHandle.close();
         }
 
+        if (
+          received === 0 ||
+          (expectedLength !== null && received !== expectedLength)
+        ) {
+          throw new Error("Incomplete download.");
+        }
         sendProgress(true);
+        controller.signal.throwIfAborted();
 
-        renameSync(tempPath, targetPath);
+        // Another transfer can finish while this one awaits the network/disk.
+        // Select and publish synchronously so concurrent IPC handlers cannot
+        // choose the same final path and overwrite a successful download.
+        const publishedPath = resolveUniqueFilePath(
+          request.directoryPath,
+          request.fileName,
+        );
+        renameSync(tempPath, publishedPath);
         tempPath = null;
 
         return {
           ok: true,
-          savedPath: targetPath,
+          savedPath: publishedPath,
         } satisfies SaveFileToPathResult;
       } catch (error) {
-        if (tempPath && existsSync(tempPath)) {
+        const cancelled = controller.signal.aborted;
+        // Disk failures and rejected responses must stop Chromium as well.
+        controller.abort();
+        if (tempCreated && tempPath && existsSync(tempPath)) {
           await unlinkAsync(tempPath).catch(() => undefined);
         }
 
-        if (controller.signal.aborted) {
+        if (cancelled) {
           return {
             ok: false,
             errorCode: "cancelled",
           } satisfies SaveFileToPathResult;
         }
 
+        if (
+          error instanceof AudiobookPublisherError &&
+          error.kind === "insecure_audio_source"
+        )
+          return {
+            ok: false,
+            errorCode: "insecure_audio_source",
+          } satisfies SaveFileToPathResult;
         const errorName = error instanceof Error ? error.name : "UnknownError";
         logDesktop(
           `Desktop operation failed operation=desktop.podcast.download code=download_failed errorName=${errorName}`,
@@ -411,7 +481,15 @@ export function registerFileSystemIpcHandlers({
           errorCode: "write_failed",
         } satisfies SaveFileToPathResult;
       } finally {
-        activePodcastDownloads.delete(request.transferId);
+        try {
+          await reader?.cancel();
+        } catch {
+          // An errored or aborted stream still needs its lock released.
+        } finally {
+          reader?.releaseLock();
+          _event.sender.removeListener("destroyed", onDestroyed);
+          activePodcastDownloads.delete(request.transferId);
+        }
       }
     },
   );
@@ -430,11 +508,11 @@ export function registerFileSystemIpcHandlers({
       }
 
       const activeDownload = activePodcastDownloads.get(request.transferId);
-      if (!activeDownload) {
+      if (!activeDownload || activeDownload.sender !== _event.sender) {
         return false;
       }
 
-      activeDownload.abort();
+      activeDownload.controller.abort();
       return true;
     },
   );
@@ -566,13 +644,7 @@ export function registerFileSystemIpcHandlers({
     }
 
     const targetPath = rawPath.trim();
-    if (
-      !targetPath ||
-      !isDesktopPathAllowed(targetPath) ||
-      !existsSync(targetPath)
-    ) {
-      return false;
-    }
+    if (!targetPath || !isDesktopPathAllowed(targetPath)) return false;
 
     try {
       const stats = await statAsync(targetPath);
@@ -582,6 +654,9 @@ export function registerFileSystemIpcHandlers({
       await unlinkAsync(targetPath);
       return true;
     } catch (error) {
+      // Retrying a partial multi-file removal must succeed for files already
+      // removed. Access/permission errors remain failures, never silent success.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
       logDesktop(
         `Failed to delete path: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -615,18 +690,9 @@ export function registerFileSystemIpcHandlers({
       return null;
     }
     const targetPath = rawPath.trim();
-    if (
-      !targetPath ||
-      !isDesktopPathAllowed(targetPath) ||
-      !existsSync(targetPath)
-    ) {
-      return {
-        exists: false,
-        isDirectory: false,
-        size: 0,
-        mtimeMs: 0,
-      };
-    }
+    // Unapproved/unavailable paths are not evidence of deletion. In particular,
+    // existsSync also returns false for access errors and must not drive pruning.
+    if (!targetPath || !isDesktopPathAllowed(targetPath)) return null;
 
     try {
       const stats = await statAsync(targetPath);
@@ -637,12 +703,104 @@ export function registerFileSystemIpcHandlers({
         mtimeMs: stats.mtimeMs,
       };
     } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
+        return { exists: false, isDirectory: false, size: 0, mtimeMs: 0 };
+      }
       logDesktop(
         `Failed to stat path: ${error instanceof Error ? error.message : String(error)}`,
       );
       return null;
     }
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.listDirectoryPage,
+    async (
+      _event,
+      rawPath: unknown,
+      after: unknown,
+    ): Promise<DesktopDirectoryPage> => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.listDirectoryPage);
+      const unavailable: DesktopDirectoryPage = {
+        status: "unavailable",
+        entries: [],
+        nextCursor: null,
+      };
+      if (
+        typeof rawPath !== "string" ||
+        (after !== undefined &&
+          (typeof after !== "string" ||
+            !after ||
+            after.length > 255 ||
+            after === "." ||
+            after === ".." ||
+            /[\\/\0]/.test(after)))
+      )
+        return unavailable;
+      const directoryPath = rawPath.trim();
+      const cursor = typeof after === "string" ? after : undefined;
+      if (
+        !directoryPath ||
+        !isAbsolute(directoryPath) ||
+        !isDesktopPathAllowed(directoryPath)
+      )
+        return unavailable;
+
+      try {
+        let dirents;
+        try {
+          dirents = await readdirAsync(directoryPath, { withFileTypes: true });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT")
+            return { status: "complete", entries: [], nextCursor: null };
+          throw error;
+        }
+        // UTF-16 keyset order survives deletion of earlier pages; offsets do not.
+        const remaining = dirents
+          .filter((dirent) => cursor === undefined || dirent.name > cursor)
+          .sort((left, right) =>
+            left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+          );
+        const scanned = remaining.slice(0, MAX_LIST_DIRECTORY_ENTRIES);
+        const entries: DesktopDirectoryPage["entries"] = [];
+        for (const dirent of scanned) {
+          const fullPath = join(directoryPath, dirent.name);
+          if (!isDesktopPathAllowed(fullPath)) return unavailable;
+          try {
+            const stats = await statAsync(fullPath);
+            entries.push({
+              name: dirent.name,
+              path: fullPath,
+              isDirectory: stats.isDirectory(),
+              size: stats.size,
+              mtimeMs: stats.mtimeMs,
+            });
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+        }
+        if (remaining.length > scanned.length) {
+          const nextCursor = scanned[scanned.length - 1]!.name;
+          if (
+            !nextCursor ||
+            nextCursor.length > 255 ||
+            nextCursor === "." ||
+            nextCursor === ".." ||
+            /[\\/\0]/.test(nextCursor)
+          )
+            return unavailable;
+          return { status: "partial", entries, nextCursor };
+        }
+        return { status: "complete", entries, nextCursor: null };
+      } catch (error) {
+        logDesktop(
+          `Failed to list directory page: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return unavailable;
+      }
+    },
+  );
 
   ipcMain.handle(IPC_CHANNELS.listDirectory, async (_event, rawPath) => {
     assertTrustedIpcSender(_event, IPC_CHANNELS.listDirectory);

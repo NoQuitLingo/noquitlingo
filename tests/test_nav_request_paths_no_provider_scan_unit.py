@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.api.routers.content_interfaces import content_catalog
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
@@ -18,6 +19,9 @@ from app.services.content_providers.comic import provider as comic_provider
 
 
 class _CapturedResult:
+    def mappings(self):
+        return []
+
     def scalars(self):
         return self
 
@@ -63,6 +67,7 @@ def _patch_provider_scans(monkeypatch):
 
 
 async def _seed_nav_index(db_session, user_id: str):
+    comic_revision = "sha256:" + "a" * 64
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -106,7 +111,11 @@ async def _seed_nav_index(db_session, user_id: str):
         item_type="comic_book",
         status="active",
         cover_url="/comic.jpg",
-        detail_json={"format": "cbz", "page_count": 10},
+        detail_json={
+            "format": "cbz",
+            "page_count": 10,
+            "document_revision": comic_revision,
+        },
     )
     audiobook_item = SourceItem(
         source_db_id=audiobook_source.id,
@@ -118,6 +127,12 @@ async def _seed_nav_index(db_session, user_id: str):
     )
     db_session.add_all([reading_item, comic_item, audiobook_item])
     await db_session.flush()
+    db_session.add_all(
+        [
+            LibraryEntry(user_id=user_id, source_item_id=item.id)
+            for item in (reading_item, comic_item, audiobook_item)
+        ]
+    )
     db_session.add_all(
         [
             SourceItemUnit(
@@ -141,6 +156,7 @@ async def _seed_nav_index(db_session, user_id: str):
                 progress_unit="page",
                 progress_total=10,
                 status="active",
+                detail_json={"document_revision": comic_revision},
             ),
             SourceItemUnit(
                 source_item_id=audiobook_item.id,
@@ -168,6 +184,7 @@ async def _seed_nav_index(db_session, user_id: str):
                 user_id=user_id,
                 source_type="comic",
                 source_id="comic:comic-id:0",
+                document_revision=comic_revision,
                 anchor_kind="page",
                 anchor_index=2,
                 updated_at=datetime(2026, 5, 5, 9, 31, tzinfo=UTC),
@@ -220,11 +237,15 @@ async def test_source_summary_request_path_does_not_scan_providers(
 @pytest.mark.asyncio
 async def test_source_summary_queries_do_not_select_full_detail_json():
     count_db = _StatementCaptureDb()
-    await source_summary_service._summary_source_item_rows(count_db, [1])
+    await source_summary_service._summary_source_item_rows(count_db, [1], user_id="u1")
 
     preview_db = _StatementCaptureDb()
-    await source_summary_service._preview_source_items_by_id(preview_db, [1])
+    await source_summary_service._preview_source_items_by_id(
+        preview_db, [1], user_id="u1"
+    )
 
+    assert "library_entries" in str(count_db.statements[0])
+    assert "library_entries" in str(preview_db.statements[0])
     assert not _selects_full_detail_json(count_db.statements[0])
     assert not _selects_full_detail_json(preview_db.statements[0])
 

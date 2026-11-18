@@ -3,6 +3,17 @@
  * Unified API calls for the SentenceStudy module.
  */
 import { authFetch, apiGet, apiPost } from "../../api/auth";
+import {
+  readingApi,
+  sentenceStudyApi as sharedSentenceStudyApi,
+} from "@lumoralingo/api";
+import { epubStudyCatalogResource } from "@lumoralingo/shared/client-cache";
+import {
+  getLocalDataRuntime,
+  readLocalResource,
+  snapshotLocalResource,
+} from "@lumoralingo/shared/local-data";
+import { getWebClientCache } from "../../lib/webClientCache";
 import { setLexicalMastery } from "../../api/client";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
@@ -22,19 +33,6 @@ import {
 const BASE_URL = "";
 
 type JsonRecord = Record<string, unknown>;
-
-interface StudyHighlightsResponse {
-  word_clicks: string[];
-  phrase_clicks: string[];
-  unclear_sentences?: Array<{
-    sentence_index: number;
-    unclear_choice?: string;
-  }>;
-  studied_count?: number;
-  clear_count?: number;
-  unclear_count?: number;
-  is_complete?: boolean;
-}
 
 export function getSentenceStudySourceType(sourceId?: string | null): string {
   const normalized = (sourceId || "").trim();
@@ -82,11 +80,7 @@ async function shouldUseDesktopLocalSentenceStudy(
 }
 
 export const sentenceStudyApi = {
-  async getProgress(sourceId: string) {
-    return apiGet(
-      `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
-    );
-  },
+  getProgress: sharedSentenceStudyApi.getProgress,
 
   async getContentProgress(sourceId: string) {
     const settings = await getDesktopLocalSentenceStudySettings();
@@ -127,13 +121,8 @@ export const sentenceStudyApi = {
     );
   },
 
-  async recordLearning(data: JsonRecord) {
-    return apiPost(`${BASE_URL}/api/sentence-study/record`, data);
-  },
-
-  async recordReviewEvidence(data: JsonRecord) {
-    return apiPost(`${BASE_URL}/api/sentence-study/review-evidence`, data);
-  },
+  recordLearning: sharedSentenceStudyApi.recordLearning,
+  recordReviewEvidence: sharedSentenceStudyApi.recordReviewEvidence,
 
   async simplify(data: JsonRecord) {
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
@@ -148,12 +137,18 @@ export const sentenceStudyApi = {
     });
   },
 
-  async getBooks() {
+  async getBooks(options?: { refresh?: boolean }) {
     const settings = await getDesktopLocalSentenceStudySettings();
     if (await shouldUseDesktopLocalSentenceStudy(settings)) {
       return getReadingCatalog(settings);
     }
-    return apiGet(`${BASE_URL}/api/content/catalog/epub`);
+    const runtime = getLocalDataRuntime(getWebClientCache());
+    if (!runtime) throw new Error("Local data unavailable");
+    return readLocalResource(
+      runtime,
+      snapshotLocalResource("library", epubStudyCatalogResource(authFetch)),
+      options,
+    );
   },
 
   async getArticles(itemId?: string) {
@@ -161,12 +156,9 @@ export const sentenceStudyApi = {
     if (await shouldUseDesktopLocalSentenceStudy(settings)) {
       return getReadingUnitsWithStatus(itemId || "", undefined, settings);
     }
-    const targetId = itemId || "";
-    const params = new URLSearchParams({
-      item_id: targetId,
-      include_status: "true",
+    return readingApi.getArticlesWithStatus(itemId, {
+      mode: "sentence_study",
     });
-    return apiGet(`${BASE_URL}/api/content/units/epub?${params.toString()}`);
   },
 
   async getArticle(sourceId: string) {
@@ -200,18 +192,7 @@ export const sentenceStudyApi = {
   },
 
   // Get all words/phrases looked up during study (for COMPLETED view)
-  async getStudyHighlights(
-    sourceId: string,
-    totalSentences: number,
-  ): Promise<StudyHighlightsResponse> {
-    try {
-      return await apiGet(
-        `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
-      );
-    } catch {
-      return { word_clicks: [], phrase_clicks: [], is_complete: false };
-    }
-  },
+  getStudyHighlights: sharedSentenceStudyApi.getStudyHighlights,
 
   // Fetch collocations for a sentence
   async detectCollocations(sentence: string) {
@@ -241,9 +222,7 @@ export const sentenceStudyApi = {
     try {
       const response = await dictionaryApi.lookupSources(word);
       const results = Array.isArray(response?.results) ? response.results : [];
-      return (
-        results.find((result: any) => result?.found && result?.entry) || null
-      );
+      return results.find((result) => result?.found && result?.entry) || null;
     } catch {
       return null;
     }

@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "ไม่สามารถเริ่มถอดเสียงตอนนี้ได้ โปรดลองอีกครั้ง",
     "audiobookNotStartedMessage": "ไม่สามารถเริ่มถอดเสียงหนังสือเสียงนี้ได้ โปรดลองอีกครั้ง",
     "recordingNotStartedMessage": "ไม่สามารถถอดเสียงไฟล์บันทึกนี้ได้ โปรดลองอีกครั้ง"
+  },
+  "usage": {
+    "title": "AI ไม่พร้อมใช้งาน",
+    "rateLimited": "มีคำขอ AI มากเกินไป โปรดรอสักครู่ก่อนลองอีกครั้ง",
+    "concurrencyLimited": "ทำงาน AI ที่กำลังทำอยู่ให้เสร็จก่อนเริ่มงานใหม่",
+    "quotaExhausted": "โควตาที่มีไม่เพียงพอสำหรับดำเนินการนี้",
+    "quotaResets": "โควตาที่มีไม่เพียงพอ โควตาจะรีเซ็ตในวันที่ {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}",
+    "temporarilyUnavailable": "AI ไม่พร้อมใช้งานชั่วคราว คุณยังอ่านและใช้เนื้อหาที่มีอยู่ได้",
+    "operationConflict": "มีงานนี้อยู่แล้ว ตรวจสอบสถานะก่อนเริ่มงานใหม่",
+    "emailVerificationRequired": "โปรดยืนยันอีเมลของบัญชีก่อนใช้ฟีเจอร์นี้"
   }
 }

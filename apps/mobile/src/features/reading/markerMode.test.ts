@@ -27,6 +27,16 @@ describe("shouldOpenDictionaryForReadingTap", () => {
     ).toBe(false);
   });
 
+  it("opens dictionary for an explicit long press without disabling quick highlight", () => {
+    expect(
+      shouldOpenDictionaryForReadingTap({
+        markerModeEnabled: true,
+        isContentReviewMode: false,
+        activation: "long-press",
+      }),
+    ).toBe(true);
+  });
+
   it("suppresses dictionary opening for the first tap immediately after toggling marker mode on", () => {
     const nextTapMode = getNextReadingMarkerTapMode({
       markerModeEnabled: false,

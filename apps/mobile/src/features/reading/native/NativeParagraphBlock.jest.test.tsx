@@ -1,6 +1,10 @@
 import React, { act } from "react";
 import { Image } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  createReadingWordWise,
+  ReadingWordWiseContext,
+} from "@lumoralingo/shared";
 
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
@@ -32,23 +36,49 @@ const imageNode: NativeImageNode = {
 };
 
 describe("NativeParagraphBlock", () => {
-  it("renders sentences in order and reports layout by sentence index", () => {
-    const onSentenceLayout = jest.fn();
-
+  it("uses one bounded quotation inset while preserving source sentences", () => {
     render(
       <NativeParagraphBlock
-        node={paragraphNode}
-        showHighlights={true}
-        getCollocations={() => []}
-        onSentenceLayout={onSentenceLayout}
-        onWordPress={jest.fn()}
+        node={{ ...paragraphNode, semanticRole: "blockquote" }}
       />,
+    );
+    const style = flattenStyle(
+      screen.getByTestId(`${paragraphNode.nodeId}:paragraph`).props.style,
+    );
+    expect(style).toMatchObject({
+      borderStartWidth: 2,
+      marginHorizontal: 20,
+      paddingHorizontal: 0,
+      paddingStart: 12,
+    });
+    expect(
+      screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID),
+    ).toEqual(["sentence-4", "sentence-5"]);
+  });
+
+  it("keeps paragraph flow with an idle WordWise controller and reports sentence layout", () => {
+    const onSentenceLayout = jest.fn();
+    const wordWise = createReadingWordWise(jest.fn());
+
+    render(
+      <ReadingWordWiseContext.Provider value={wordWise}>
+        <NativeParagraphBlock
+          node={paragraphNode}
+          showHighlights={true}
+          getCollocations={() => []}
+          onSentenceLayout={onSentenceLayout}
+          onWordPress={jest.fn()}
+        />
+      </ReadingWordWiseContext.Provider>,
     );
 
     expect(
       screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID),
     ).toEqual(["sentence-4", "sentence-5"]);
     expect(screen.getByTestId("sentence-4").props.style).toEqual({
+      marginBottom: 0,
+    });
+    expect(screen.getByTestId("sentence-5").props.style).toEqual({
       marginBottom: 18,
     });
 
@@ -57,6 +87,39 @@ describe("NativeParagraphBlock", () => {
     });
 
     expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, 48);
+  });
+
+  it("adds a prose gap only after the final source paragraph chunk", () => {
+    const { rerender } = render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          paragraphChunkIndex: 0,
+          paragraphChunkCount: 2,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("sentence-5").props.style).toEqual({
+      marginBottom: 0,
+    });
+
+    rerender(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          paragraphChunkIndex: 1,
+          paragraphChunkCount: 2,
+          sentenceStartIndex: 6,
+          sentenceEndIndex: 6,
+          sentences: ["The source paragraph ends here."],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("sentence-6").props.style).toEqual({
+      marginBottom: 18,
+    });
   });
 
   it("renders an ordered marker only on the first virtualized chunk", () => {
@@ -114,7 +177,7 @@ describe("NativeParagraphBlock", () => {
     fireEvent.press(screen.getByTestId("token-4-focus"));
 
     expect(onWordPress).toHaveBeenCalledWith(
-      "focus",
+      "Focus",
       "Focus on clarity.",
       4,
       undefined,
@@ -226,12 +289,72 @@ describe("NativeParagraphBlock", () => {
     fireEvent.press(screen.getByTestId("token-4-focus"));
 
     expect(onWordPress).toHaveBeenCalledWith(
-      "focus on",
+      "Focus on",
       "Focus on clarity.",
       4,
       undefined,
     );
   });
+
+  it("shares vocabulary preparation between newly mounted paragraph instances", () => {
+    const knownWords = new Set([" FOCUS ON "]);
+    const scan = jest.spyOn(knownWords, "forEach");
+    render(
+      <>
+        {Array.from({ length: 4 }, (_, index) => (
+          <NativeParagraphBlock
+            key={index}
+            node={{
+              ...paragraphNode,
+              nodeId: `paragraph:${index}`,
+              sentenceStartIndex: index,
+              sentenceEndIndex: index,
+              sentences: ["Focus on clarity."],
+            }}
+            knownWords={knownWords}
+            getCollocations={() => []}
+          />
+        ))}
+      </>,
+    );
+    // One late-lookup preparation plus one separate token-decoration alias
+    // preparation, not one scan for every paragraph/sentence instance.
+    expect(scan).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([false, true])(
+    "uses the current known-word snapshot for a late collocation (replaced=%s)",
+    (replaceSnapshot) => {
+      let loaded = false;
+      const onWordPress = jest.fn();
+      const props = {
+        node: {
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: ["Focus on clarity."],
+        },
+        knownWords: new Set([" FOCUS\n ON "]),
+        onWordPress,
+        getCollocations: () =>
+          loaded
+            ? [{ text: "focus on", start_word_idx: 0, end_word_idx: 1 }]
+            : [],
+      };
+      const view = render(<NativeParagraphBlock {...props} />);
+      if (replaceSnapshot)
+        view.rerender(
+          <NativeParagraphBlock {...props} knownWords={new Set()} />,
+        );
+      loaded = true;
+      fireEvent.press(screen.getByTestId("token-4-focus"));
+      expect(onWordPress).toHaveBeenCalledWith(
+        replaceSnapshot ? "Focus on" : "Focus",
+        "Focus on clarity.",
+        4,
+        undefined,
+      );
+    },
+  );
 
   it("keeps highlighted token decoration attached to the text span", () => {
     render(

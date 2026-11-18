@@ -3,6 +3,14 @@
 import React from "react";
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+const cacheMocks = vi.hoisted(() => {
+  const cache = {};
+  const reader = {};
+  return { cache, reader, create: vi.fn(() => reader) };
+});
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheMocks.cache,
+}));
 
 const sharedMocks = vi.hoisted(() => ({
   useActivitySource: vi.fn(),
@@ -33,11 +41,8 @@ const dictionaryApiMocks = vi.hoisted(() => ({
   lookupSources: vi.fn(),
 }));
 
-const localLearningEventMocks = vi.hoisted(() => ({
-  recordDesktopLocalLookupEvent: vi.fn(),
-}));
-
 vi.mock("@lumoralingo/shared", () => ({
+  createCachedDictionaryReader: cacheMocks.create,
   useActivitySource: sharedMocks.useActivitySource,
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
@@ -57,8 +62,6 @@ vi.mock("../context/GlobalContext", () => ({
 vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
-
-vi.mock("../utils/localLearningEvents", () => localLearningEventMocks);
 
 import { useWordExplainer } from "./useWordExplainer";
 
@@ -88,12 +91,9 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       found: true,
       results: [],
     });
-    localLearningEventMocks.recordDesktopLocalLookupEvent.mockResolvedValue(
-      true,
-    );
   });
 
-  it("uses shared dictionary lookup and local lookup logging", async () => {
+  it("uses shared dictionary lookup and leaves persistence with the shared owner", () => {
     render(<Harness />);
 
     const call = (
@@ -103,10 +103,7 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
     ).mock.calls.at(-1)?.[0] as {
       logLookups: boolean;
       dictionarySourceIds: string[];
-      dictionaryLookupClient: {
-        listSources: () => Promise<unknown>;
-        lookupSources: (word: string, sourceIds?: string[]) => Promise<unknown>;
-      };
+      dictionaryReader: unknown;
       onLookupLogged: (payload: {
         lookupWord: string;
         selectedText: string;
@@ -119,34 +116,16 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       contextualLookupStreamClient?: unknown;
     };
 
-    expect(call.logLookups).toBe(false);
+    expect(call.logLookups).toBeUndefined();
     expect(call.dictionarySourceIds).toEqual(["local_demo"]);
 
-    await call.dictionaryLookupClient.listSources();
-    expect(dictionaryApiMocks.listSources).toHaveBeenCalled();
-
-    await call.dictionaryLookupClient.lookupSources("offline", ["local_demo"]);
-    expect(dictionaryApiMocks.lookupSources).toHaveBeenCalledWith("offline", [
-      "local_demo",
-    ]);
-
-    call.onLookupLogged({
-      lookupWord: "offline",
-      selectedText: "offline",
-      contextSentence: "Offline lookup works.",
-      sourceType: "plain_text",
-      sourceId: "local-unit-1",
-    });
-
-    expect(
-      localLearningEventMocks.recordDesktopLocalLookupEvent,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourceType: "plain_text",
-        sourceId: "local-unit-1",
-        word: "offline",
-      }),
+    expect(call.dictionaryReader).toBe(cacheMocks.reader);
+    expect(cacheMocks.create).toHaveBeenCalledWith(
+      cacheMocks.cache,
+      expect.any(Function),
     );
+
+    expect(call.onLookupLogged).toBeUndefined();
 
     expect(call.streamExplanation).toEqual(expect.any(Function));
     expect(call.prefetchExplanation).toEqual(expect.any(Function));

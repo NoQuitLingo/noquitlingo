@@ -2,7 +2,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 
 import Card from "./cards/Card";
 
-const skeletonClass = "bg-surface-raised/80";
+const skeletonClass = "bg-border-subtle/60";
 
 function SkeletonBlock({ className }: { className: string }) {
   return <div className={`${skeletonClass} ${className}`} />;
@@ -25,7 +25,7 @@ function KpiSkeleton() {
   );
 }
 
-function LearningTrendsSkeleton() {
+export function LearningTrendsSkeleton() {
   const barHeights = [32, 48, 38, 62, 45, 72, 56, 82, 68, 52, 76, 60];
 
   return (
@@ -42,7 +42,7 @@ function LearningTrendsSkeleton() {
               className="min-w-2 flex-1"
               style={{ height: `${height}%` }}
             >
-              <div className="h-full w-full rounded-t-sm bg-surface-raised" />
+              <div className="h-full w-full rounded-t-sm bg-border-subtle/50" />
             </div>
           ))}
         </div>
@@ -72,7 +72,7 @@ function LearningTrendsSkeleton() {
   );
 }
 
-function LearningActivitySkeleton() {
+export function LearningActivitySkeleton() {
   const cellOpacities = [
     "opacity-35",
     "opacity-50",
@@ -90,7 +90,7 @@ function LearningActivitySkeleton() {
         {Array.from({ length: 140 }, (_, item) => (
           <div
             key={item}
-            className={`h-full w-full rounded-sm bg-surface-raised ${cellOpacities[item % cellOpacities.length]}`}
+            className={`h-full w-full rounded-sm bg-border-subtle ${cellOpacities[item % cellOpacities.length]}`}
           />
         ))}
       </div>
@@ -105,7 +105,7 @@ function LearningActivitySkeleton() {
   );
 }
 
-function PodcastRankingSkeleton() {
+export function PodcastRankingSkeleton() {
   return (
     <div className="space-y-3.5">
       <div className="flex h-10 items-center justify-between rounded-xl border border-border-default bg-surface-raised px-4">

@@ -16,7 +16,7 @@ import os
 import sys
 import tempfile
 import time
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import AsyncIterator, Sequence
@@ -99,6 +99,21 @@ def report_meets_budgets(report: dict[str, object]) -> bool:
     )
 
 
+def _raise_failures(failures: Sequence[BaseException]) -> None:
+    # Keep the first failure/cancellation (including its identity and message),
+    # but also surface failures encountered while draining siblings or cleanup.
+    distinct: list[BaseException] = []
+    for failure in failures:
+        if not any(failure is previous for previous in distinct):
+            distinct.append(failure)
+    if distinct:
+        if len(distinct) > 1:
+            raise distinct[0] from BaseExceptionGroup(
+                "Additional failures while draining the load harness", distinct[1:]
+            )
+        raise distinct[0]
+
+
 @asynccontextmanager
 async def _in_process_client(
     args: argparse.Namespace,
@@ -118,89 +133,122 @@ async def _in_process_client(
     )
     from app.services.learning.sentence_study_service import sentence_study_service
 
-    temporary_directory = tempfile.TemporaryDirectory(prefix="lumora-lifecycle-")
-    database_path = Path(temporary_directory.name) / "load.db"
-    engine = create_async_engine(
-        f"sqlite+aiosqlite:///{database_path}",
-        pool_size=args.pool_size,
-        max_overflow=0,
-        pool_timeout=0.5,
-    )
-    harness_pool: dict[str, int | str] = {
-        "mode": "in_process",
-        "configured_capacity": args.pool_size,
-        "checked_out": 0,
-        "max_checked_out": 0,
-    }
+    async with AsyncExitStack() as resources:
+        directory = resources.enter_context(
+            tempfile.TemporaryDirectory(prefix="lumora-lifecycle-")
+        )
+        database_path = Path(directory) / "load.db"
+        engine = create_async_engine(
+            f"sqlite+aiosqlite:///{database_path}",
+            pool_size=args.pool_size,
+            max_overflow=0,
+            pool_timeout=0.5,
+        )
+        resources.push_async_callback(engine.dispose)
+        harness_pool: dict[str, int | str] = {
+            "mode": "in_process",
+            "configured_capacity": args.pool_size,
+            "checked_out": 0,
+            "max_checked_out": 0,
+        }
 
-    @event.listens_for(engine.sync_engine.pool, "checkout")
-    def _track_checkout(*_args) -> None:
-        checked_out = int(harness_pool["checked_out"]) + 1
-        harness_pool["checked_out"] = checked_out
-        harness_pool["max_checked_out"] = max(
-            int(harness_pool["max_checked_out"]),
-            checked_out,
+        @event.listens_for(engine.sync_engine.pool, "checkout")
+        def _track_checkout(*_args) -> None:
+            checked_out = int(harness_pool["checked_out"]) + 1
+            harness_pool["checked_out"] = checked_out
+            harness_pool["max_checked_out"] = max(
+                int(harness_pool["max_checked_out"]),
+                checked_out,
+            )
+
+        @event.listens_for(engine.sync_engine.pool, "checkin")
+        def _track_checkin(*_args) -> None:
+            harness_pool["checked_out"] = max(
+                0,
+                int(harness_pool["checked_out"]) - 1,
+            )
+
+        session_factory = async_sessionmaker(
+            engine,
+            expire_on_commit=False,
+            autoflush=False,
+        )
+        async with engine.begin() as connection:
+            await connection.run_sync(User.__table__.create)
+            await connection.run_sync(SentenceCollocationCache.__table__.create)
+        async with session_factory() as db:
+            db.add(
+                User(
+                    id=1,
+                    email="lifecycle-load@example.invalid",
+                    hashed_password="not-used",
+                    username="Lifecycle Load",
+                    is_active=True,
+                )
+            )
+            await db.commit()
+
+        app = FastAPI()
+        app.include_router(auth_router)
+        app.include_router(sentence_router)
+        app.dependency_overrides[get_async_session_factory] = lambda: session_factory
+        token, _expires_at = create_access_token(
+            {"sub": "1", "email": "lifecycle-load@example.invalid", "role": "user"}
         )
 
-    @event.listens_for(engine.sync_engine.pool, "checkin")
-    def _track_checkin(*_args) -> None:
-        harness_pool["checked_out"] = max(
-            0,
-            int(harness_pool["checked_out"]) - 1,
+        original_generate = sentence_study_service.generate_collocations
+
+        async def delayed_fake_provider(_sentence: str):
+            await asyncio.sleep(args.provider_delay_seconds)
+            return []
+
+        sentence_study_service.generate_collocations = delayed_fake_provider
+        resources.callback(
+            setattr, sentence_study_service, "generate_collocations", original_generate
+        )
+        service_module._collocation_cache.clear()
+        resources.callback(service_module._collocation_cache.clear)
+        collocation_detection_coordinator.reset_for_tests()
+        resources.callback(collocation_detection_coordinator.reset_for_tests)
+
+        # The coordinator has no public drain lifecycle. Track its accepted
+        # tasks, including completed/detached flights removed from _flights,
+        # so neither their writes nor their failures can escape this owner.
+        provider_tasks: list[asyncio.Task] = []
+        original_start_flight = collocation_detection_coordinator._start_flight
+
+        def track_flight(*args, **kwargs):
+            flight = original_start_flight(*args, **kwargs)
+            if flight.task is not None:
+                provider_tasks.append(flight.task)
+            return flight
+
+        collocation_detection_coordinator._start_flight = track_flight
+        resources.callback(
+            setattr,
+            collocation_detection_coordinator,
+            "_start_flight",
+            original_start_flight,
         )
 
-    session_factory = async_sessionmaker(
-        engine,
-        expire_on_commit=False,
-        autoflush=False,
-    )
-    async with engine.begin() as connection:
-        await connection.run_sync(User.__table__.create)
-        await connection.run_sync(SentenceCollocationCache.__table__.create)
-    async with session_factory() as db:
-        db.add(
-            User(
-                id=1,
-                email="lifecycle-load@example.invalid",
-                hashed_password="not-used",
-                username="Lifecycle Load",
-                is_active=True,
+        client = await resources.enter_async_context(
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://lifecycle.test",
+                timeout=max(args.provider_delay_seconds + 10, 15),
             )
         )
-        await db.commit()
 
-    app = FastAPI()
-    app.include_router(auth_router)
-    app.include_router(sentence_router)
-    app.dependency_overrides[get_async_session_factory] = lambda: session_factory
-    token, _expires_at = create_access_token(
-        {"sub": "1", "email": "lifecycle-load@example.invalid", "role": "user"}
-    )
+        async def drain_provider_tasks() -> None:
+            # No more requests can add flights. reset_for_tests() alone cancels
+            # without joining, and must not run before these DB writes finish.
+            outcomes = await asyncio.gather(*provider_tasks, return_exceptions=True)
+            _raise_failures(
+                [outcome for outcome in outcomes if isinstance(outcome, BaseException)]
+            )
 
-    original_generate = sentence_study_service.generate_collocations
-
-    async def delayed_fake_provider(_sentence: str):
-        await asyncio.sleep(args.provider_delay_seconds)
-        return []
-
-    sentence_study_service.generate_collocations = delayed_fake_provider
-    service_module._collocation_cache.clear()
-    collocation_detection_coordinator.reset_for_tests()
-
-    try:
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
-            base_url="http://lifecycle.test",
-            timeout=max(args.provider_delay_seconds + 10, 15),
-        ) as client:
-            yield client, {"Authorization": f"Bearer {token}"}, harness_pool
-    finally:
-        sentence_study_service.generate_collocations = original_generate
-        collocation_detection_coordinator.reset_for_tests()
-        await asyncio.sleep(0)
-        service_module._collocation_cache.clear()
-        await engine.dispose()
-        temporary_directory.cleanup()
+        resources.push_async_callback(drain_provider_tasks)
+        yield client, {"Authorization": f"Bearer {token}"}, harness_pool
 
 
 @asynccontextmanager
@@ -260,6 +308,39 @@ async def _record_request(
 
 
 async def _run_load(args: argparse.Namespace) -> dict[str, object]:
+    stop = asyncio.Event()
+    failures: list[BaseException] = []
+
+    async def own_lifetime() -> dict[str, object] | None:
+        try:
+            return await _run_load_owned(args, stop, failures)
+        except BaseException as exc:
+            failures.append(exc)
+            return None
+
+    # Own setup, requests, provider work and teardown in one task. Shielding just
+    # gather() is insufficient: a second parent cancellation can interrupt an
+    # async session close, client close or engine disposal during unwinding.
+    owner = asyncio.create_task(own_lifetime())
+    while not owner.done():
+        try:
+            await asyncio.shield(owner)
+        except asyncio.CancelledError as exc:
+            if not stop.is_set():
+                failures.append(exc)
+            stop.set()
+
+    result = owner.result()
+    _raise_failures(failures)
+    assert result is not None
+    return result
+
+
+async def _run_load_owned(
+    args: argparse.Namespace,
+    stop: asyncio.Event,
+    failures: list[BaseException],
+) -> dict[str, object]:
     samples: list[RequestSample] = []
     client_context = (
         _external_client(args) if args.base_url else _in_process_client(args)
@@ -271,7 +352,7 @@ async def _run_load(args: argparse.Namespace) -> dict[str, object]:
 
         async def slow_worker(worker_id: int) -> None:
             nonlocal sequence
-            while time.monotonic() < deadline:
+            while not stop.is_set() and time.monotonic() < deadline:
                 sequence += 1
                 sentence = (
                     f"Lifecycle capacity sentence {worker_id} {sequence} "
@@ -289,7 +370,7 @@ async def _run_load(args: argparse.Namespace) -> dict[str, object]:
 
         async def core_worker(worker_id: int) -> None:
             index = worker_id
-            while time.monotonic() < deadline:
+            while not stop.is_set() and time.monotonic() < deadline:
                 path = args.core_path[index % len(args.core_path)]
                 index += 1
                 await _record_request(
@@ -302,15 +383,23 @@ async def _run_load(args: argparse.Namespace) -> dict[str, object]:
                 )
                 await asyncio.sleep(0.05)
 
+        async def own_worker(worker, worker_id: int) -> None:
+            try:
+                await worker(worker_id)
+            except BaseException as exc:
+                failures.append(exc)
+                stop.set()
+
         workers = [
-            asyncio.create_task(slow_worker(worker_id))
+            asyncio.create_task(own_worker(slow_worker, worker_id))
             for worker_id in range(args.users)
         ]
         workers.extend(
-            asyncio.create_task(core_worker(worker_id))
+            asyncio.create_task(own_worker(core_worker, worker_id))
             for worker_id in range(max(1, min(args.users, 4)))
         )
-        await asyncio.sleep(args.duration_seconds)
+        # Workers record failures and stop new requests, without cancelling
+        # accepted requests (whose active provider flights are shielded too).
         await asyncio.gather(*workers)
 
     report = build_report(

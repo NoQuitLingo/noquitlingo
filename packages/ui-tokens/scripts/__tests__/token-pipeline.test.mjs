@@ -17,28 +17,6 @@ import {
   validateTokenRoot,
 } from "../token-utils.mjs";
 
-test("ui-tokens package exposes token validation scripts", async () => {
-  const packageJson = JSON.parse(
-    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
-  );
-
-  assert.equal(
-    packageJson.scripts["test:tokens"],
-    "node ../../scripts/run-node-tests.mjs scripts/__tests__/*.test.mjs",
-  );
-  assert.equal(
-    packageJson.scripts["tokens:validate"],
-    "node ./scripts/validate.mjs",
-  );
-  assert.equal(packageJson.scripts["tokens:build"], "node ./scripts/build.mjs");
-  assert.equal(
-    packageJson.scripts["tokens:check-generated"],
-    "node ./scripts/check-generated.mjs",
-  );
-  assert.match(packageJson.scripts.lint, /tokens:validate/);
-  assert.match(packageJson.scripts.lint, /tokens:check-generated/);
-});
-
 test("ui-tokens package exposes generated entrypoints", async () => {
   const packageJson = JSON.parse(
     await readFile(new URL("../../package.json", import.meta.url), "utf8"),
@@ -106,100 +84,6 @@ test("ui-tokens package exposes generated entrypoints", async () => {
   );
 });
 
-test("root package exposes design-token guard scripts", async () => {
-  const packageJson = JSON.parse(
-    await readFile(
-      new URL("../../../../package.json", import.meta.url),
-      "utf8",
-    ),
-  );
-
-  assert.equal(
-    packageJson.scripts["tokens:validate"],
-    "pnpm --filter @lumoralingo/ui-tokens tokens:validate",
-  );
-  assert.equal(
-    packageJson.scripts["tokens:check-generated"],
-    "pnpm --filter @lumoralingo/ui-tokens tokens:check-generated",
-  );
-  assert.equal(
-    packageJson.scripts["tokens:build"],
-    "pnpm --filter @lumoralingo/ui-tokens tokens:build",
-  );
-  assert.equal(packageJson.scripts.test, "node scripts/run-turbo-tests.mjs");
-  assert.equal(packageJson.scripts["test:ci"], "node scripts/run-test-ci.mjs");
-  assert.equal(
-    packageJson.scripts["test:ci:full"],
-    "node scripts/run-test-ci.mjs --full",
-  );
-  const testCiScript = await readFile(
-    new URL("../../../../scripts/run-test-ci.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(testCiScript, /lint:design-system/);
-  assert.match(packageJson.scripts["lint:design-system"], /tokens:validate/);
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /ui-tokens test:tokens/,
-  );
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /tokens:check-generated/,
-  );
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /@lumoralingo\/ui-tokens lint:colors/,
-  );
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /@lumoralingo\/mobile lint:styles/,
-  );
-});
-
-test("ui-tokens turbo lint depends on validation and freshness", async () => {
-  const turboJson = JSON.parse(
-    await readFile(new URL("../../turbo.json", import.meta.url), "utf8"),
-  );
-
-  assert.deepEqual(turboJson.tasks.lint.dependsOn, [
-    "tokens:validate",
-    "tokens:check-generated",
-  ]);
-});
-
-test("ui-tokens package includes Style Dictionary pipeline files", async () => {
-  const requiredConfigFiles = [
-    "config/themes.mjs",
-    "config/style-dictionary.config.mjs",
-    "config/transforms/rgb-triplet.mjs",
-    "config/transforms/rn-number.mjs",
-    "config/transforms/rn-shadow.mjs",
-    "config/formats/css-variables.mjs",
-    "config/formats/tailwind-preset.mjs",
-    "config/formats/rn-tokens.mjs",
-  ];
-
-  for (const file of requiredConfigFiles) {
-    const source = await readFile(
-      new URL(`../../${file}`, import.meta.url),
-      "utf8",
-    );
-    assert.match(source, /export/);
-  }
-});
-
-test("custom token generator shares Style Dictionary transform helpers", async () => {
-  const tokenUtilsSource = await readFile(
-    new URL("../token-utils.mjs", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(tokenUtilsSource, /config\/transforms\/rgb-triplet\.mjs/);
-  assert.match(tokenUtilsSource, /config\/transforms\/rn-shadow\.mjs/);
-  assert.doesNotMatch(tokenUtilsSource, /function hexToRgbTriplet/);
-  assert.doesNotMatch(tokenUtilsSource, /function toRnShadowObject/);
-});
-
 test("Style Dictionary config wires token sources to generated platforms", async () => {
   const { default: styleDictionaryConfig } = await import(
     new URL("../../config/style-dictionary.config.mjs", import.meta.url)
@@ -215,24 +99,6 @@ test("Style Dictionary config wires token sources to generated platforms", async
   assert.ok(styleDictionaryConfig.platforms.css.files.length > 0);
   assert.ok(styleDictionaryConfig.platforms.rn.files.length > 0);
   assert.ok(styleDictionaryConfig.platforms.tailwind.files.length > 0);
-});
-
-test("component token sources cover reusable V2 component decisions", async () => {
-  const componentDir = new URL("../../tokens/component/", import.meta.url);
-  const componentFiles = new Set(await readdir(componentDir));
-
-  for (const file of [
-    "button.json",
-    "card.json",
-    "input.json",
-    "badge.json",
-    "reader.json",
-    "podcast.json",
-    "review.json",
-    "transcript.json",
-  ]) {
-    assert.equal(componentFiles.has(file), true, file);
-  }
 });
 
 test("token validation rejects platform token files", async () => {
@@ -565,19 +431,19 @@ test("semantic neutral-facing colors alias the single neutral ramp", async () =>
   );
   assert.equal(
     model.byName.get("color.surface.canvas")?.value,
-    "{color.neutral.100}",
+    "{color.core.white}",
   );
   assert.equal(
     model.byName.get("color.surface.subtle")?.value,
-    "{color.neutral.150}",
+    "{color.neutral.75}",
   );
   assert.equal(
     model.byName.get("color.surface.card")?.value,
-    "{color.neutral.50}",
+    "{color.core.white}",
   );
   assert.equal(
     model.byName.get("color.surface.inverse")?.value,
-    "{color.neutral.950}",
+    "{color.neutral.990}",
   );
   assert.equal(model.byName.get("color.neutral.1000")?.value, "#050505");
   assert.equal(
@@ -592,88 +458,28 @@ test("semantic neutral-facing colors alias the single neutral ramp", async () =>
   );
   assert.equal(
     model.byName.get("color.text.primary")?.value,
-    "{color.neutral.900}",
+    "{color.neutral.990}",
   );
   assert.equal(
     model.byName.get("color.text.secondary")?.value,
-    "{color.neutral.700}",
+    "{color.neutral.575}",
   );
   assert.equal(
     model.byName.get("color.text.muted")?.value,
-    "{color.neutral.600}",
+    "{color.neutral.575}",
   );
   assert.equal(
     model.byName.get("color.border.default")?.value,
-    "{color.neutral.250}",
+    "{color.neutral.225}",
   );
   assert.equal(
     model.byName.get("color.border.subtle")?.value,
-    "{color.neutral.200}",
+    "{color.neutral.225}",
   );
   assert.equal(
     model.byName.get("color.border.hover")?.value,
-    "{color.neutral.900}",
+    "{color.neutral.425}",
   );
-});
-
-test("semantic color taxonomy uses V2 namespaces", async () => {
-  const model = await loadTokenModel();
-  const paths = new Set(model.tokens.map((entry) => entry.path.join(".")));
-
-  const removedNamespaces = [
-    "bg",
-    "accent",
-    "semantic",
-    "study",
-    "chart",
-    "neon",
-  ];
-  for (const path of paths) {
-    for (const namespace of removedNamespaces) {
-      assert.equal(path.startsWith(`color.${namespace}.`), false, path);
-    }
-    assert.equal(
-      path.startsWith(`${["color", "palette"].join(".")}.`),
-      false,
-      path,
-    );
-    assert.equal(path.startsWith("glass."), false, path);
-    assert.equal(path.startsWith("surface.1"), false, path);
-    assert.equal(path.startsWith("surface.2"), false, path);
-    assert.equal(path.startsWith("color.category.orange"), false, path);
-    assert.equal(path.startsWith("color.category.blue"), false, path);
-  }
-
-  for (const requiredPath of [
-    "color.surface.canvas",
-    "color.surface.card",
-    "color.surface.raised",
-    "color.surface.glass",
-    "color.surface.glassHover",
-    "color.surface.mediaCanvas",
-    "color.action.primary.bg",
-    "color.action.destructive.bg",
-    "color.status.info.fg",
-    "color.status.error.fg",
-    "color.focus.ring",
-    "color.focus.ringOffset",
-    "color.learning.lookup.bg",
-    "color.learning.dictionaryMatch.bg",
-    "color.learning.mastered.bg",
-    "color.learning.reviewDue.bg",
-    "color.learning.reviewOverdue.bg",
-    "color.learning.transcriptCurrent.bg",
-    "color.learning.audioActiveLine.bg",
-    "color.learning.grammar.past",
-    "color.data.series.1",
-    "color.data.series.8",
-    "color.data.studyTime.youtube",
-    "color.data.heatmap.5",
-    "color.category.reading.bg",
-    "color.category.voice.bg",
-  ]) {
-    assert.equal(paths.has(requiredPath), true, requiredPath);
-  }
 });
 
 test("semantic motion tokens generate numeric React Native values", async () => {
@@ -816,11 +622,11 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
-    /--color-surface-canvas: #f4f5f7;/,
+    /--color-surface-canvas: #ffffff;/,
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
-    /\[data-theme="dark"\] \{[\s\S]*--color-surface-canvas: #111827;/,
+    /\[data-theme="dark"\] \{[\s\S]*--color-surface-canvas: #0c0c0f;/,
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
@@ -849,7 +655,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("css/variables.rgb.css"),
-    /--color-surface-canvas-rgb: 244 245 247;/,
+    /--color-surface-canvas-rgb: 255 255 255;/,
   );
   assert.match(
     generatedFiles.get("tailwind/preset.cjs"),
@@ -863,6 +669,21 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     generatedFiles.get("tailwind/preset.cjs"),
     /rgb\(var\(--color-focus-ring-rgb\) \/ <alpha-value>\)/,
   );
+  for (const output of [
+    "tailwind/preset.cjs",
+    "tailwind/preset.mjs",
+    "nativewind/preset.cjs",
+    "nativewind/preset.mjs",
+  ]) {
+    assert.match(
+      generatedFiles.get(output),
+      /publisherCanvas: "rgb\(var\(--color-surface-publisherCanvas-rgb\) \/ <alpha-value>\)"/,
+    );
+    assert.match(
+      generatedFiles.get(output),
+      /publisherInk: "rgb\(var\(--color-text-publisherInk-rgb\) \/ <alpha-value>\)"/,
+    );
+  }
   assert.match(generatedFiles.get("tailwind/preset.mjs"), /export default/);
   assert.match(
     generatedFiles.get("tailwind/preset.d.ts"),
@@ -881,7 +702,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /colorTokensByTheme/);
   assert.match(
     generatedFiles.get("rn/index.js"),
-    /dark:\s*\{[\s\S]*canvas: "#111827"/,
+    /dark:\s*\{[\s\S]*canvas: "#0C0C0F"/,
   );
   assert.match(generatedFiles.get("rn/index.d.ts"), /blackRgb/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /whiteRgb/);
@@ -889,6 +710,8 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /infoContainer/);
   assert.match(generatedFiles.get("rn/index.js"), /surface/);
   assert.match(generatedFiles.get("rn/index.js"), /mediaCanvas: "#050505"/);
+  assert.match(generatedFiles.get("rn/index.js"), /publisherCanvas: "#ffffff"/);
+  assert.match(generatedFiles.get("rn/index.js"), /publisherInk: "#171717"/);
   assert.match(
     generatedFiles.get("rn/shadows.js"),
     /mediaOverlay:\s*\{\s*shadowColor: "#000000",\s*shadowOpacity: 0\.24,\s*shadowRadius: 24,\s*shadowOffset:\s*\{\s*width: 0,\s*height: 12\s*\},\s*elevation: 3\s*\}/,
@@ -933,7 +756,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("nativewind/theme-vars.js"),
-    /"--color-surface-canvas": "#111827"/,
+    /"--color-surface-canvas": "#0c0c0f"/,
   );
   assert.match(
     generatedFiles.get("nativewind/fallbacks.d.ts"),

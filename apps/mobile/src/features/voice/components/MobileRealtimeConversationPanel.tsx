@@ -1,3 +1,7 @@
+import {
+  playMobileHaptic,
+  suppressMobileHaptics,
+} from "../../../lib/mobileHaptics";
 import { AudioLines, Mic, MicOff, Pause, Radio } from "lucide-react-native";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -20,6 +24,11 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+
+import { useSavedVoiceHistory, useCacheAdmission } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { openVoiceHistory } from "@lumoralingo/shared/local-data";
 
 import type { RealtimeVoiceAudioSession } from "../../../services/voice/RealtimeVoiceAudioSession";
 import {
@@ -90,6 +99,7 @@ export default function MobileRealtimeConversationPanel({
   title,
 }: MobileRealtimeConversationPanelProps = {}) {
   const { formatMessage, formatter, t } = useI18n();
+
   const { colors } = useMobileTheme();
   const resolvedCaption = caption ?? t("voice:conversation.defaultCaption");
   const resolvedStartLabel = startLabel ?? t("voice:conversation.startSession");
@@ -109,6 +119,14 @@ export default function MobileRealtimeConversationPanel({
   const [outputBytes, setOutputBytes] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [transcripts, setTranscripts] = useState<TranscriptRow[]>([]);
+  const savedHistory = useSavedVoiceHistory("conversation");
+  const { scope, epoch } = useCacheAdmission(getMobileClientCache());
+  const visibleTranscripts = transcripts.length
+    ? transcripts
+    : (showAudioEngineSelector ? [] : (savedHistory.data ?? [])).map((row) => ({
+        ...row,
+        final: true,
+      }));
   const [audioEngine, setAudioEngine] =
     useState<VoiceLabAudioEngine>("expo-wav");
   const clientRef = useRef<RealtimeConversationClient | null>(null);
@@ -136,6 +154,7 @@ export default function MobileRealtimeConversationPanel({
     encoding: "int16",
     onBuffer: handleAudioBuffer,
   });
+  const captureHapticsRef = useRef<(() => void) | null>(null);
   const audioStreamRef = useRef(audioStream);
   audioStreamRef.current = audioStream;
 
@@ -173,6 +192,8 @@ export default function MobileRealtimeConversationPanel({
     setMicrophoneLevel(0);
     const client = clientRef.current;
     const player = playerRef.current;
+    const releaseHaptics = captureHapticsRef.current;
+    captureHapticsRef.current = null;
     clientRef.current = null;
     playerRef.current = null;
     try {
@@ -186,6 +207,7 @@ export default function MobileRealtimeConversationPanel({
         player,
         "voice.conversation.audio_cleanup",
       );
+      releaseHaptics?.();
       if (mountedRef.current) {
         setConnectionState("disconnected");
         setPhase("idle");
@@ -197,6 +219,10 @@ export default function MobileRealtimeConversationPanel({
 
   const stopSessionRef = useRef(stopSession);
   stopSessionRef.current = stopSession;
+  useEffect(() => {
+    setTranscripts([]);
+    void stopSessionRef.current();
+  }, [scope, epoch]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -222,11 +248,13 @@ export default function MobileRealtimeConversationPanel({
       const player = playerRef.current;
       clientRef.current = null;
       playerRef.current = null;
+      const releaseHaptics = captureHapticsRef.current;
+      captureHapticsRef.current = null;
       client?.disconnect();
       void closeConversationAudioSession(
         player,
         "voice.conversation.audio_cleanup",
-      );
+      ).finally(() => releaseHaptics?.());
     };
   }, []);
 
@@ -329,6 +357,10 @@ export default function MobileRealtimeConversationPanel({
       },
       "duplex",
     );
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const historyOwner = showAudioEngineSelector
+      ? Promise.resolve(null)
+      : openVoiceHistory("conversation").catch(() => null);
     const client = new RealtimeConversationClient({
       onAudioChunk: (chunk) => {
         if (mountedRef.current) {
@@ -338,9 +370,10 @@ export default function MobileRealtimeConversationPanel({
       },
       onError: (event) => {
         if (!mountedRef.current) return;
+
         setError(
           getMobileActionFailureFeedback(
-            { code: event.code },
+            event,
             {
               titleDescriptor: describeMessage(
                 "voice:conversation.errors.conversationStoppedTitle",
@@ -394,9 +427,33 @@ export default function MobileRealtimeConversationPanel({
         if (mountedRef.current) setConnectionState(state);
       },
       onTranscript: (event) => {
-        if (mountedRef.current) {
+        if (
+          mountedRef.current &&
+          runtimeCurrent() &&
+          sessionGenerationRef.current === generation
+        ) {
           setTranscripts((current) => updateTranscripts(current, event));
           onTranscript?.(event);
+          if (
+            event.type === "transcript.done" &&
+            event.status === "final" &&
+            event.text.trim()
+          ) {
+            void historyOwner
+              .then((owner) =>
+                owner?.save({
+                  id: event.transcript_id,
+                  role: event.role,
+                  text: event.text,
+                }),
+              )
+              .catch((cause) => {
+                reportMobileActionFailure(cause, {
+                  operation: "voice.history.save",
+                  severity: "warning",
+                });
+              });
+          }
         }
       },
       onDisconnect: () => {
@@ -409,10 +466,12 @@ export default function MobileRealtimeConversationPanel({
         if (clientRef.current === client) {
           clientRef.current = null;
           playerRef.current = null;
+          const releaseHaptics = captureHapticsRef.current;
+          captureHapticsRef.current = null;
           void closeConversationAudioSession(
             player,
             "voice.conversation.disconnect_cleanup",
-          );
+          ).finally(() => releaseHaptics?.());
           setPhase("idle");
           setStatus(describeMessage("voice:conversation.status.disconnected"));
         }
@@ -425,6 +484,8 @@ export default function MobileRealtimeConversationPanel({
     clientRef.current = client;
     playerRef.current = player;
 
+    let startingCapture = false;
+    let releaseSessionHaptics: (() => void) | null = null;
     try {
       setStatus(
         describeMessage("voice:conversation.status.connectingSecurely"),
@@ -451,11 +512,15 @@ export default function MobileRealtimeConversationPanel({
         );
         return;
       }
+      releaseSessionHaptics = suppressMobileHaptics();
+      captureHapticsRef.current = releaseSessionHaptics;
+      startingCapture = true;
       if (audioEngine === "rnaa-pcm") {
         await player.startCapture();
       } else {
         await audioStreamRef.current.start();
       }
+      startingCapture = false;
       startInFlightRef.current = false;
       setPhase("listening");
       setStatus(describeMessage("voice:conversation.status.listening"));
@@ -466,11 +531,14 @@ export default function MobileRealtimeConversationPanel({
       } catch {
         // Capture may not have started.
       }
+      const releaseHaptics = releaseSessionHaptics;
+      if (captureHapticsRef.current === releaseHaptics)
+        captureHapticsRef.current = null;
       client.disconnect();
       void closeConversationAudioSession(
         player,
         "voice.conversation.failed_start_cleanup",
-      );
+      ).finally(() => releaseHaptics?.());
       if (clientRef.current === client) clientRef.current = null;
       if (playerRef.current === player) playerRef.current = null;
       startInFlightRef.current = false;
@@ -482,10 +550,14 @@ export default function MobileRealtimeConversationPanel({
             cause,
             {
               titleDescriptor: describeMessage(
-                "voice:conversation.errors.notStartedTitle",
+                startingCapture
+                  ? "voice:conversation.errors.microphoneUnavailableTitle"
+                  : "voice:conversation.errors.notStartedTitle",
               ),
               messageDescriptor: describeMessage(
-                "voice:conversation.errors.notStartedMessage",
+                startingCapture
+                  ? "voice:conversation.errors.microphoneUnavailableMessage"
+                  : "voice:conversation.errors.notStartedMessage",
               ),
             },
             { operation: "voice.conversation.start" },
@@ -683,7 +755,19 @@ export default function MobileRealtimeConversationPanel({
           <ActionButton
             icon={<MicOff size={16} color={colors.text.primary} />}
             label={t("voice:conversation.stopSession")}
-            onPress={() => void stopSession()}
+            onPress={() => {
+              const current = authService.captureRuntimeGuard();
+              void stopSession().then(() => {
+                playMobileHaptic(
+                  "confirm",
+                  () =>
+                    current() &&
+                    mountedRef.current &&
+                    !clientRef.current &&
+                    !startInFlightRef.current,
+                );
+              });
+            }}
             testID="conversation-stop"
           />
         )}
@@ -731,8 +815,8 @@ export default function MobileRealtimeConversationPanel({
             {t("voice:conversation.liveTranscripts")}
           </Text>
         </View>
-        {transcripts.length ? (
-          transcripts.map((row) => (
+        {visibleTranscripts.length ? (
+          visibleTranscripts.map((row) => (
             <View
               key={row.id}
               style={[
@@ -829,6 +913,8 @@ export function updateTranscripts(
   const existingIndex = current.findIndex(
     (row) => row.id === event.transcript_id,
   );
+  if (event.type === "transcript.done" && event.status === "discarded")
+    return current.filter((row) => row.id !== event.transcript_id);
   const final = event.type === "transcript.done";
   const nextText = final
     ? event.text

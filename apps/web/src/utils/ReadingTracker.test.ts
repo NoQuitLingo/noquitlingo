@@ -1,15 +1,37 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { subscribeContentProgressChanged } from "@lumoralingo/shared";
+import {
+  subscribeContentProgressChanged,
+  createReadingProgressBinding,
+  readReadingProgressOutbox,
+} from "@lumoralingo/shared";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
 
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../auth/accountProfiles";
-import ReadingTracker, { getPendingReadingProgress } from "./ReadingTracker";
+import ReadingTracker from "./ReadingTracker";
+import { getWebReadingProgressStorage } from "./webReadingProgressStorage";
+
+const binding = () =>
+  createReadingProgressBinding(
+    createCacheScope("http://backend.test", "acct_active"),
+    () => true,
+  );
 
 vi.mock("./analyticsTracker", () => ({
   trackEvent: vi.fn(),
 }));
 
-class MemoryStorage implements Pick<Storage, "getItem" | "setItem" | "removeItem"> {
+class MemoryStorage implements Pick<
+  Storage,
+  "getItem" | "setItem" | "removeItem"
+> {
   private values = new Map<string, string>();
+
+  get length() {
+    return this.values.size;
+  }
+  key(index: number) {
+    return [...this.values.keys()][index] ?? null;
+  }
 
   getItem(key: string) {
     return this.values.get(key) ?? null;
@@ -28,9 +50,7 @@ class MemoryStorage implements Pick<Storage, "getItem" | "setItem" | "removeItem
   }
 }
 
-function createTracker(
-  api: { post: ReturnType<typeof vi.fn>; put: ReturnType<typeof vi.fn> },
-) {
+function createTracker(api: ConstructorParameters<typeof ReadingTracker>[1]) {
   return new ReadingTracker(
     {
       id: "epub:book id:0",
@@ -39,6 +59,7 @@ function createTracker(
       sentences: ["one", "two", "three"],
     },
     api,
+    binding(),
   );
 }
 
@@ -117,11 +138,15 @@ describe("ReadingTracker", () => {
     await tracker.flushProgress();
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(api.put).toHaveBeenCalledWith("/api/content/progress", {
-      source_type: "epub",
-      source_id: "epub:book id:0",
-      anchor: { kind: "sentence", index: 2 },
-    });
+    expect(api.put).toHaveBeenCalledWith(
+      "/api/content/progress",
+      {
+        source_type: "epub",
+        source_id: "epub:book id:0",
+        anchor: { kind: "sentence", index: 2 },
+      },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(progressListener).toHaveBeenCalledWith({
       sourceType: "epub",
       sourceId: "epub:book id:0",
@@ -144,14 +169,19 @@ describe("ReadingTracker", () => {
     tracker.recordInteraction();
     await tracker.flushActivity();
 
-    expect(api.post).toHaveBeenCalledWith("/api/content/activity", {
-      source_type: "epub",
-      source_id: "epub:book id:0",
-      mode: "reading",
-      local_date: "2026-04-30",
-      active_seconds_delta: 20,
-      anchor: { kind: "sentence", index: 2 },
-    });
+    expect(api.post).toHaveBeenCalledWith(
+      "/api/content/activity",
+      {
+        source_type: "epub",
+        source_id: "epub:book id:0",
+        mode: "reading",
+        local_date: "2026-04-30",
+        active_seconds_delta: 20,
+        event_id: expect.any(String),
+        anchor: { kind: "sentence", index: 2 },
+      },
+      { signal: expect.any(AbortSignal) },
+    );
   });
 
   it("does not backfill the idle threshold window when interaction resumes after inactivity", async () => {
@@ -173,7 +203,7 @@ describe("ReadingTracker", () => {
     expect(tracker.getStats().pendingActivitySeconds).toBe(0);
   });
 
-  it("does not store pending progress for validation failures", async () => {
+  it("retains rejected business progress for explicit correction", async () => {
     const validationError = Object.assign(new Error("invalid anchor"), {
       status: 400,
     });
@@ -186,7 +216,7 @@ describe("ReadingTracker", () => {
     tracker.setAnchor({ kind: "sentence", index: 99 });
     await tracker.flushProgress();
 
-    expect(storage.keys()).not.toContainEqual(
+    expect(storage.keys()).toContainEqual(
       expect.stringContaining("content-progress-pending"),
     );
   });
@@ -207,12 +237,14 @@ describe("ReadingTracker", () => {
     expect(pendingKey).toContain("acct_active");
     expect(pendingKey).toContain(encodeURIComponent("http://backend.test"));
     expect(pendingKey).toContain(encodeURIComponent("epub:book id:0"));
-    expect(JSON.parse(storage.getItem(pendingKey || "") || "{}")).toMatchObject({
-      source_type: "epub",
-      source_id: "epub:book id:0",
-      anchor: { kind: "sentence", index: 1 },
-      attempt_count: 1,
-    });
+    expect(JSON.parse(storage.getItem(pendingKey || "") || "{}")).toMatchObject(
+      {
+        source_type: "epub",
+        source_id: "epub:book id:0",
+        anchor: { kind: "sentence", index: 1 },
+        attempt_count: 0,
+      },
+    );
   });
 
   it("retries scoped pending progress when tracking starts", async () => {
@@ -237,7 +269,7 @@ describe("ReadingTracker", () => {
       post: vi.fn().mockResolvedValue({ status: "ok" }),
       put: vi.fn().mockResolvedValue({
         source_type: "epub",
-        source_id: "epub:stable-book:0",
+        source_id: "epub:book id:0",
         anchor: { kind: "sentence", index: 2 },
         updated_at: "2026-04-30T10:00:00Z",
       }),
@@ -246,15 +278,19 @@ describe("ReadingTracker", () => {
 
     await tracker.start();
 
-    expect(api.put).toHaveBeenCalledWith("/api/content/progress", {
-      source_type: "epub",
-      source_id: "epub:book id:0",
-      anchor: { kind: "sentence", index: 2 },
-    });
+    expect(api.put).toHaveBeenCalledWith(
+      "/api/content/progress",
+      {
+        source_type: "epub",
+        source_id: "epub:book id:0",
+        anchor: { kind: "sentence", index: 2 },
+      },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(storage.getItem(pendingKey)).toBeNull();
   });
 
-  it("exposes scoped pending progress for same-device restore", () => {
+  it("exposes explicitly bound pending progress for same-device restore", async () => {
     const pendingKey = [
       "lumoralingo:content-progress-pending:v1",
       "acct_active",
@@ -274,11 +310,18 @@ describe("ReadingTracker", () => {
     );
 
     expect(
-      getPendingReadingProgress({ id: "epub:book id:0", source_type: "epub" }),
+      (
+        await readReadingProgressOutbox(
+          getWebReadingProgressStorage(),
+          binding(),
+          "epub",
+          "epub:book id:0",
+        )
+      )?.request.anchor,
     ).toEqual({ kind: "page", index: 4 });
   });
 
-  it("checks canonical source ids when reading pending progress", () => {
+  it("reads only the explicit canonical ID and never guesses alias coordinates", async () => {
     const pendingKey = [
       "lumoralingo:content-progress-pending:v1",
       "acct_active",
@@ -298,12 +341,23 @@ describe("ReadingTracker", () => {
     );
 
     expect(
-      getPendingReadingProgress({
-        id: "epub:filename-alias:0",
-        source_id: "epub:stable-book:0",
-        source_type: "epub",
-      }),
+      (
+        await readReadingProgressOutbox(
+          getWebReadingProgressStorage(),
+          binding(),
+          "epub",
+          "epub:stable-book:0",
+        )
+      )?.request.anchor,
     ).toEqual({ kind: "sentence", index: 6 });
+    expect(
+      await readReadingProgressOutbox(
+        getWebReadingProgressStorage(),
+        binding(),
+        "epub",
+        "epub:filename-alias:0",
+      ),
+    ).toBeNull();
   });
 
   it("suppresses progress writes during imperative restore", async () => {
@@ -323,26 +377,41 @@ describe("ReadingTracker", () => {
     tracker.setAnchor({ kind: "sentence", index: 2 }, { immediate: true });
     await tracker.flushProgress();
 
-    expect(api.put).toHaveBeenCalledWith("/api/content/progress", {
-      source_type: "epub",
-      source_id: "epub:book id:0",
-      anchor: { kind: "sentence", index: 2 },
-    });
+    expect(api.put).toHaveBeenCalledWith(
+      "/api/content/progress",
+      {
+        source_type: "epub",
+        source_id: "epub:book id:0",
+        anchor: { kind: "sentence", index: 2 },
+      },
+      { signal: expect.any(AbortSignal) },
+    );
   });
 
   it("does not let stale progress responses switch back after content source changes", async () => {
+    let markStarted!: () => void;
+    const started = new Promise<void>((done) => {
+      markStarted = done;
+    });
     let resolveFirstPut: (value: unknown) => void = () => {};
     const firstPut = new Promise((resolve) => {
       resolveFirstPut = resolve;
     });
     const api = {
       post: vi.fn().mockResolvedValue({ status: "ok" }),
-      put: vi.fn().mockReturnValueOnce(firstPut).mockResolvedValue({}),
+      put: vi
+        .fn()
+        .mockImplementationOnce(() => {
+          markStarted();
+          return firstPut;
+        })
+        .mockResolvedValue({}),
     };
     const tracker = createTracker(api);
 
     tracker.setAnchor({ kind: "page", index: 2 });
     tracker.setContentSource("epub:book id:1", "epub", "Next");
+    await started;
     expect(api.put).toHaveBeenCalledTimes(1);
 
     tracker.setAnchor({ kind: "page", index: 0 });

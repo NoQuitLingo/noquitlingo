@@ -10,6 +10,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { _electron as electron } from "playwright";
 import { createActivityContractHarness } from "./context-contract-harness.mjs";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
@@ -172,6 +173,18 @@ async function waitForTwoReadyWindows(electronApp) {
   );
 }
 
+async function waitForInspectorState(inspector, matches, timeoutMs = 5_000) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    const state = await inspector.evaluate(() =>
+      window.lumoraContextInspector.getState(),
+    );
+    if (matches(state) === true) return state;
+    await new Promise((done) => setTimeout(done, 50));
+  } while (Date.now() < deadline);
+  throw new Error("Timed out waiting for Inspector state");
+}
+
 async function run() {
   const server = await startFixtureServer();
   const userDataDir = mkdtempSync(
@@ -225,6 +238,12 @@ async function run() {
       undefined,
       { timeout: 30_000 },
     );
+    assert.equal(
+      (await inspector.evaluate(() => window.lumoraContextInspector.getState()))
+        .uiLocale,
+      "zh-CN",
+      "initial Inspector IPC state must include the same resolved locale as subscription updates",
+    );
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const visible = await electronApp.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().some(
@@ -238,6 +257,11 @@ async function run() {
     }
     activityContract = createActivityContractHarness({ inspector });
     await activityContract.start();
+    await assert.rejects(
+      waitForInspectorState(inspector, () => false, 100),
+      /Timed out waiting for Inspector state/,
+      "a false asynchronous IPC result must never satisfy a state wait",
+    );
 
     assert.equal(
       await main.evaluate(() =>
@@ -271,7 +295,12 @@ async function run() {
         const display = mainWindow
           ? screen.getDisplayMatching(mainWindow.bounds)
           : screen.getPrimaryDisplay();
-        return { inspectorWindow, workArea: display.workArea };
+        return {
+          inspectorWindow,
+          workArea: display.workArea,
+          displayBounds: display.bounds,
+          scaleFactor: display.scaleFactor,
+        };
       },
       BASE_URL,
     );
@@ -292,8 +321,11 @@ async function run() {
     );
     assert.equal(
       windowAudit.inspectorWindow.movable,
-      false,
-      "the click-through Inspector overlay must never be moved natively",
+      // Electron documents this getter as always true on Linux: setMovable
+      // is a no-op there. The cross-platform drag/bounds assertions below
+      // still verify that Inspector interactions never move the native window.
+      process.platform === "linux",
+      "Inspector movement capability must match Electron's platform contract",
     );
     assert.equal(
       windowAudit.inspectorWindow.visible,
@@ -324,10 +356,27 @@ async function run() {
     );
     const bounds = windowAudit.inspectorWindow.bounds;
     const workArea = windowAudit.workArea;
-    assert.deepEqual(
-      bounds,
-      workArea,
-      "Inspector must use one stable click-through work-area overlay",
+    const allowedInitialBounds = [workArea];
+    if (
+      process.platform === "linux" &&
+      windowAudit.scaleFactor === 1 &&
+      workArea.width === windowAudit.displayBounds.width &&
+      workArea.height === windowAudit.displayBounds.height
+    ) {
+      // Chromium X11Window::AdjustSizeForDisplay subtracts one physical pixel
+      // from both dimensions of a monitor-sized request to avoid fullscreen.
+      // This is not a tolerance for shifted windows or arbitrary size drift.
+      allowedInitialBounds.push({
+        ...workArea,
+        width: workArea.width - 1,
+        height: workArea.height - 1,
+      });
+    }
+    assert(
+      allowedInitialBounds.some((candidate) =>
+        isDeepStrictEqual(bounds, candidate),
+      ),
+      `Inspector must match the work area or Chromium's exact X11 full-display guard: ${JSON.stringify({ bounds, allowedInitialBounds })}`,
     );
     const initialStageBounds = await inspector
       .locator("#interactive")
@@ -388,6 +437,7 @@ async function run() {
       "getState",
       "ready",
       "setPointerMode",
+      "setSurfaceRegions",
       "subscribe",
     ]);
     assert.equal(
@@ -432,6 +482,19 @@ async function run() {
       );
       if (!inspectorWindow) throw new Error("Inspector window is unavailable");
       inspectorWindow.__contextInspectorBoundsEvents = 0;
+      inspectorWindow.__contextInspectorShapes = [];
+      inspectorWindow.__contextInspectorInputModes = [];
+      const setShape = inspectorWindow.setShape.bind(inspectorWindow);
+      inspectorWindow.setShape = (shape) => {
+        inspectorWindow.__contextInspectorShapes.push(shape);
+        setShape(shape);
+      };
+      const setIgnore =
+        inspectorWindow.setIgnoreMouseEvents.bind(inspectorWindow);
+      inspectorWindow.setIgnoreMouseEvents = (...args) => {
+        inspectorWindow.__contextInspectorInputModes.push(args);
+        setIgnore(...args);
+      };
       const recordBoundsEvent = () => {
         inspectorWindow.__contextInspectorBoundsEvents += 1;
       };
@@ -476,7 +539,7 @@ async function run() {
     );
     assert.deepEqual(
       await readInspectorBounds(),
-      workArea,
+      bounds,
       "a held drag should use one fixed transparent work-area overlay",
     );
     for (let step = 1; step <= 8; step += 1) {
@@ -616,7 +679,7 @@ async function run() {
       (await readDragStageBounds()).height,
       Math.min(
         EXPECTED_EXPANDED_HEIGHT,
-        workArea.height - INSPECTOR_MARGIN_DIP * 2,
+        bounds.height - INSPECTOR_MARGIN_DIP * 2,
       ),
       "expanded Inspector should retain the requested 1240px panel height",
     );
@@ -638,6 +701,35 @@ async function run() {
       0,
       "dragging and layout changes must produce zero native bounds events",
     );
+
+    if (process.platform === "win32") {
+      const input = await electronApp.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes("context-inspector"),
+        );
+        return {
+          shapes: win.__contextInspectorShapes,
+          modes: win.__contextInspectorInputModes,
+        };
+      });
+      assert.deepEqual(
+        input.shapes,
+        [],
+        "Inspector input policy must never clip the transparent renderer",
+      );
+      assert(
+        input.modes.some((args) => args[0] === false),
+        "a held Inspector drag must retain native mouse input",
+      );
+      assert(
+        input.modes.some((args) => args[0] === true),
+        "dropping outside visible Inspector surfaces must restore passthrough",
+      );
+      assert(
+        input.modes.every((args) => args[1]?.forward !== true),
+        "Windows Inspector must not forward invisible hover to its renderer",
+      );
+    }
 
     const publish = (payload) =>
       main.evaluate((nextFrame) => {
@@ -662,10 +754,10 @@ async function run() {
         facts: [first],
       }),
     );
-    await inspector.waitForFunction(
-      async () =>
-        (await window.lumoraContextInspector.getState()).diagnostics
-          .lastRejectionReason === "producer_identity_mismatch",
+    await waitForInspectorState(
+      inspector,
+      (state) =>
+        state.diagnostics.lastRejectionReason === "producer_identity_mismatch",
     );
 
     const replayContract = await activityContract.act(
@@ -700,24 +792,18 @@ async function run() {
     );
     assert.equal(replayContract.delta.newFacts.length, 3);
 
-    await inspector.waitForFunction(
-      async () => {
-        const state = await window.lumoraContextInspector.getState();
-        return (
-          state.context.ongoing.primary?.source.sourceId ===
-            "web:unified-player" &&
-          state.recentFacts.length === 3 &&
-          state.context.recent.find(
-            (item) => item.type === "media.segment_repeated.v1",
-          )?.payload?.count === 3 &&
-          state.uiLocale === "zh-CN" &&
-          state.narration?.message?.id ===
-            "activity:recent.media.segmentRepeated"
-        );
-      },
-      undefined,
-      { timeout: 5_000 },
-    );
+    await waitForInspectorState(inspector, (state) => {
+      return (
+        state.context.ongoing.primary?.source.sourceId ===
+          "web:unified-player" &&
+        state.recentFacts.length === 3 &&
+        state.context.recent.find(
+          (item) => item.type === "media.segment_repeated.v1",
+        )?.payload?.count === 3 &&
+        state.uiLocale === "zh-CN" &&
+        state.narration?.message?.id === "activity:recent.media.segmentRepeated"
+      );
+    });
 
     const derivedState = await inspector.evaluate(() =>
       window.lumoraContextInspector.getState(),
@@ -747,6 +833,17 @@ async function run() {
       "unsafe Activity fields must be removed before Hub storage",
     );
 
+    // Hub state is delivered independently of the renderer's asynchronous i18n
+    // work. Measure only after the expected narration has reached the DOM.
+    await inspector.waitForFunction(
+      () =>
+        document.querySelector("#bubble")?.textContent ===
+          "40 秒内重复回听同一片段 3 次" &&
+        document.querySelector("#bubble")?.hidden === false &&
+        document.querySelector("#interactive")?.dataset.layout === "narration",
+      undefined,
+      { timeout: 5_000 },
+    );
     const narrationBounds = await readDragStageBounds();
     assert.equal(narrationBounds.width, 420);
     assert.equal(
@@ -761,7 +858,7 @@ async function run() {
     );
     assert.deepEqual(
       await readInspectorBounds(),
-      workArea,
+      bounds,
       "narration must not resize the native overlay",
     );
 
@@ -809,7 +906,7 @@ async function run() {
       expandedBounds.height,
       Math.min(
         EXPECTED_EXPANDED_HEIGHT,
-        workArea.height - INSPECTOR_MARGIN_DIP * 2,
+        bounds.height - INSPECTOR_MARGIN_DIP * 2,
       ),
     );
     assert.equal(
@@ -824,14 +921,21 @@ async function run() {
     );
     const panelMetrics = await inspector.evaluate(() => {
       const panel = document.querySelector("#panel");
-      if (!(panel instanceof HTMLElement)) {
-        throw new Error("Context Inspector panel is unavailable");
+      const stage = document.querySelector(".stage");
+      if (!(panel instanceof HTMLElement) || !(stage instanceof HTMLElement)) {
+        throw new Error("Context Inspector panel or stage is unavailable");
       }
+      const stageStyle = getComputedStyle(stage);
       return {
         height: panel.getBoundingClientRect().height,
         maxHeight: getComputedStyle(panel).maxHeight,
         scrollHeight: panel.scrollHeight,
-        viewportHeight: window.innerHeight,
+        // Percentage max-height resolves against the stage's content box,
+        // not the viewport (which also includes its outer gap and padding).
+        stageContentHeight:
+          stage.clientHeight -
+          parseFloat(stageStyle.paddingTop) -
+          parseFloat(stageStyle.paddingBottom),
       };
     });
     assert(
@@ -840,7 +944,7 @@ async function run() {
     );
     const expectedVisiblePanelHeight = Math.min(
       EXPECTED_PANEL_MAX_HEIGHT,
-      panelMetrics.viewportHeight - 150,
+      panelMetrics.stageContentHeight - 150,
     );
     if (panelMetrics.scrollHeight >= expectedVisiblePanelHeight) {
       assert.equal(
@@ -893,8 +997,7 @@ async function run() {
         .find((win) => win.webContents.getURL().includes("context-inspector"))
         ?.showInactive();
     });
-    await inspector.waitForFunction(async () => {
-      const state = await window.lumoraContextInspector.getState();
+    await waitForInspectorState(inspector, (state) => {
       return (
         state.recentFacts.length === 3 &&
         state.context.recent.find(
@@ -919,10 +1022,9 @@ async function run() {
         facts: [third, second, first],
       }),
     );
-    await inspector.waitForFunction(
-      async () =>
-        (await window.lumoraContextInspector.getState()).diagnostics
-          .duplicateFrameCount === 1,
+    await waitForInspectorState(
+      inspector,
+      (state) => state.diagnostics.duplicateFrameCount === 1,
     );
     assert.equal(
       (
@@ -959,17 +1061,12 @@ async function run() {
           after.diagnostics.retiredInstanceFrameCount === 1,
       },
     );
-    await inspector.waitForFunction(
-      async () => {
-        const state = await window.lumoraContextInspector.getState();
-        return (
-          state.coverageGap.active &&
-          state.diagnostics.retiredInstanceFrameCount === 1
-        );
-      },
-      undefined,
-      { timeout: 5_000 },
-    );
+    await waitForInspectorState(inspector, (state) => {
+      return (
+        state.coverageGap.active &&
+        state.diagnostics.retiredInstanceFrameCount === 1
+      );
+    });
 
     const logPath = join(userDataDir, "logs", "desktop-main.log");
     if (existsSync(logPath)) {

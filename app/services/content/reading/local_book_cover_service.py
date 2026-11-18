@@ -21,7 +21,10 @@ from app.services.content.reading.local_book_library import (
 )
 from app.services.content.library_folders import discover_user_library_folders
 from app.services.content.core.resource_paths import content_paths
-from app.services.content_providers.epub.asset_service import read_resource_bytes
+from app.services.content_providers.epub.asset_service import (
+    read_resource_bytes,
+    select_cover_resource,
+)
 from app.services.content_providers.epub.package_reader import read_epub_package
 from app.services.content_providers.epub.types import EpubPackage
 from app.services.content_providers.epub_provider import _compute_book_cover_path
@@ -551,22 +554,7 @@ def _resolve_epub_cover_asset(epub_path: Path) -> tuple[str, str | None] | None:
 
 
 def _resolve_epub_fallback_image_resource(package: EpubPackage):
-    image_resources = [
-        resource
-        for resource in package.manifest.values()
-        if resource.media_type and resource.media_type.lower().startswith("image/")
-    ]
-    if not image_resources:
-        return None
-
-    cover_tokens = ("cover", "front", "title", "folder", "poster", "thumbnail")
-    for resource in image_resources:
-        haystack = (
-            f"{resource.item_id} {resource.href} {resource.normalized_path}".lower()
-        )
-        if any(token in haystack for token in cover_tokens):
-            return resource
-    return image_resources[0]
+    return select_cover_resource(package)
 
 
 def _read_package_or_none(epub_path: Path) -> EpubPackage | None:

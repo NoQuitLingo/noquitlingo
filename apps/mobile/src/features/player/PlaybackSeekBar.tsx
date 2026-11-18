@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useMemo } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { playMobileHaptic } from "../../lib/mobileHaptics";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AppState,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, {
   cancelAnimation,
@@ -13,6 +19,8 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { rgbaToken } from "../../styles/tokens";
+
 const POSITION_SYNC_DURATION_MS = 220;
 const SEEK_THUMB_SIZE = 12;
 
@@ -23,12 +31,15 @@ const clampUnit = (value: number) => {
 
 type PlaybackSeekBarProps = {
   accessibilityLabel: string;
+  disabled?: boolean;
   durationMillis: number;
   livePositionMillis?: SharedValue<number>;
   onSeek: (millis: number) => void | Promise<void>;
   positionMillis: number;
   syncBlocked?: boolean;
   testIDPrefix: string;
+  thumbTone?: "primary" | "foreground";
+  trackTone?: "primary" | "subtle";
 };
 
 /**
@@ -37,12 +48,15 @@ type PlaybackSeekBarProps = {
  */
 export function PlaybackSeekBar({
   accessibilityLabel,
+  disabled = false,
   durationMillis,
   livePositionMillis,
   onSeek,
   positionMillis,
   syncBlocked: isExternalSyncBlocked = false,
   testIDPrefix,
+  thumbTone = "primary",
+  trackTone = "primary",
 }: PlaybackSeekBarProps) {
   const themedStyles = useThemedStyles(styles);
   const trackWidth = useSharedValue(0);
@@ -53,13 +67,32 @@ export function PlaybackSeekBar({
   const isSeekPending = useSharedValue(false);
   const hasCommittedSeekPreview = useSharedValue(false);
   const syncedPositionMillis = useSharedValue(positionMillis);
-  const canSeek = durationMillis > 1;
+  const canSeek = !disabled && durationMillis > 1;
   const usesLivePosition = livePositionMillis !== undefined;
+  const [nativeViewGeneration, setNativeViewGeneration] = useState(0);
+
+  useEffect(() => {
+    let previousState = AppState.currentState;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active" && previousState !== "active") {
+        // Reanimated can evict idle native props before its JS settled-style
+        // handoff while suspended. Rebind only the animated views so React's
+        // initial styles read the current shared values, even while paused.
+        setNativeViewGeneration((generation) => generation + 1);
+      }
+      previousState = nextState;
+    });
+    return () => subscription.remove();
+  }, []);
 
   const commitSeek = useCallback(
     async (millis: number) => {
       try {
+        const previousPosition =
+          livePositionMillis?.value ?? syncedPositionMillis.value;
         await onSeek(millis);
+        if (Math.abs(millis - previousPosition) > 1)
+          playMobileHaptic("selection");
         if (!livePositionMillis) {
           syncedPositionMillis.value = millis;
         }
@@ -116,6 +149,7 @@ export function PlaybackSeekBar({
         .shouldCancelWhenOutside(false)
         .onStart((event) => {
           if (
+            !canSeek ||
             isSeekPending.value ||
             trackWidth.value <= 0 ||
             durationMillis <= 1
@@ -220,15 +254,29 @@ export function PlaybackSeekBar({
         style={themedStyles.touchTarget}
       >
         <View style={themedStyles.trackContainer}>
-          <View style={themedStyles.track}>
+          <View
+            testID={`${testIDPrefix}-track`}
+            style={[
+              themedStyles.track,
+              trackTone === "subtle" ? themedStyles.subtleTrack : undefined,
+            ]}
+          >
             <Reanimated.View
+              key={`fill-${nativeViewGeneration}`}
               testID={`${testIDPrefix}-fill`}
               style={[themedStyles.fill, fillStyle]}
             />
           </View>
           <Reanimated.View
+            key={`thumb-${nativeViewGeneration}`}
             testID={`${testIDPrefix}-thumb`}
-            style={[themedStyles.thumb, thumbStyle]}
+            style={[
+              themedStyles.thumb,
+              thumbTone === "foreground"
+                ? themedStyles.foregroundThumb
+                : undefined,
+              thumbStyle,
+            ]}
           />
         </View>
       </View>
@@ -238,7 +286,7 @@ export function PlaybackSeekBar({
 
 const styles = createThemedStyles(({ colors }) => ({
   touchTarget: {
-    height: 28,
+    height: 44,
     justifyContent: "center",
   },
   trackContainer: {
@@ -247,10 +295,13 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
   },
   track: {
-    height: 4,
+    height: 6,
     overflow: "hidden",
     borderRadius: 999,
-    backgroundColor: colors.surface.raised,
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.2),
+  },
+  subtleTrack: {
+    backgroundColor: colors.surface.subtle,
   },
   fill: {
     position: "absolute",
@@ -269,6 +320,9 @@ const styles = createThemedStyles(({ colors }) => ({
     height: SEEK_THUMB_SIZE,
     borderRadius: SEEK_THUMB_SIZE / 2,
     backgroundColor: colors.action.primaryBg,
+  },
+  foregroundThumb: {
+    backgroundColor: colors.text.primary,
   },
 }));
 

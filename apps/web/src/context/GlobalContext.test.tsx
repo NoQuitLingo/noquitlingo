@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
 
-import { act, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
+import { FeatureRoute } from "../components/FeatureRoute";
+import { useSyncedPreferences } from "@lumoralingo/shared";
+import { preferencesApi } from "@lumoralingo/api";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,6 +43,9 @@ const contextMocks = vi.hoisted(() => ({
     snapshot: { words: [] as string[], phrases: [] as string[], total: 0 },
   })),
   initializeAuthBaseUrlFromSettings: vi.fn(),
+  authScopeListeners: new Set<() => void>(),
+  accessTokenListeners: new Set<(token: string | null) => void>(),
+  readActiveAccount: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   loadDesktopSettingsSnapshot: vi.fn(),
   patchDesktopSettingsSnapshot: vi.fn(),
@@ -53,7 +67,7 @@ vi.mock("../components/ui/Toast", () => ({
 }));
 
 vi.mock("../auth/accountProfiles", () => ({
-  getActiveAccountProfile: () => contextMocks.activeAccount,
+  getActiveAccountProfile: () => contextMocks.readActiveAccount(),
 }));
 
 vi.mock("../api/userSettings", () => ({
@@ -61,6 +75,14 @@ vi.mock("../api/userSettings", () => ({
 }));
 
 vi.mock("../api/auth", () => ({
+  subscribeAccessToken: (listener: (token: string | null) => void) => {
+    contextMocks.accessTokenListeners.add(listener);
+    return () => contextMocks.accessTokenListeners.delete(listener);
+  },
+  subscribeAuthSessionScope: (listener: () => void) => {
+    contextMocks.authScopeListeners.add(listener);
+    return () => contextMocks.authScopeListeners.delete(listener);
+  },
   initializeAuthBaseUrlFromSettings:
     contextMocks.initializeAuthBaseUrlFromSettings,
 }));
@@ -85,6 +107,13 @@ describe("GlobalContext synced preferences", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    contextMocks.authScopeListeners.clear();
+    contextMocks.accessTokenListeners.clear();
+    contextMocks.syncedActions = {
+      updatePreference: vi.fn(),
+      updatePreferences: vi.fn(),
+      refreshPreferences: vi.fn(),
+    };
     contextMocks.syncedData.preferences = {
       theme: "dark",
       uiLocalePreference: "en-US",
@@ -99,6 +128,9 @@ describe("GlobalContext synced preferences", () => {
       email: "ada@example.com",
       backendBaseUrl: "https://api.example.com",
     };
+    contextMocks.readActiveAccount.mockImplementation(
+      () => contextMocks.activeAccount,
+    );
     contextMocks.getActiveWordbookEntries.mockResolvedValue({
       notModified: false,
       etag: null,
@@ -106,16 +138,251 @@ describe("GlobalContext synced preferences", () => {
     });
   });
 
+  it("rebinds preferences on sign-in and account selection without a settings edit", async () => {
+    contextMocks.activeAccount = null;
+    const view = renderHook(() => useGlobalState(), { wrapper });
+    expect(useSyncedPreferences).toHaveBeenLastCalledWith(
+      expect.objectContaining({ account: null }),
+    );
+
+    for (const id of ["account-a", "account-b"]) {
+      await act(async () => {
+        contextMocks.activeAccount = {
+          id,
+          email: `${id}@example.com`,
+          backendBaseUrl: "https://api.example.com",
+        };
+        // First login publishes tokens before any auth-scope change; switching
+        // existing profiles uses the scope coordinator instead.
+        if (id === "account-a") {
+          contextMocks.accessTokenListeners.forEach((listener) =>
+            listener("token"),
+          );
+        } else {
+          contextMocks.authScopeListeners.forEach((listener) => listener());
+        }
+      });
+      expect(useSyncedPreferences).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          account: { backendOrigin: "https://api.example.com", userId: id },
+        }),
+      );
+    }
+    await act(async () => {
+      contextMocks.activeAccount = null;
+      contextMocks.authScopeListeners.forEach((listener) => listener());
+    });
+    expect(useSyncedPreferences).toHaveBeenLastCalledWith(
+      expect.objectContaining({ account: null }),
+    );
+    view.unmount();
+    expect(contextMocks.authScopeListeners.size).toBe(0);
+    expect(contextMocks.accessTokenListeners.size).toBe(0);
+  });
+
+  it("refreshes preferences when desktop runtime admission changes without changing the selected profile", async () => {
+    const actual = await vi.importActual<typeof import("@lumoralingo/shared")>(
+      "@lumoralingo/shared",
+    );
+    const mockedHook = vi.mocked(useSyncedPreferences);
+    const previousImplementation = mockedHook.getMockImplementation()!;
+    mockedHook.mockImplementation(actual.useSyncedPreferences);
+    const getPreferences = vi
+      .spyOn(preferencesApi, "getPreferences")
+      .mockRejectedValueOnce(new Error("Desktop runtime not ready"))
+      .mockResolvedValue({
+        schema_version: 1,
+        revision: 2,
+        preferences: { betaFeaturesEnabled: true, autoPronounce: false },
+        field_updated_at: {},
+        updated_at: null,
+      });
+    contextMocks.isDesktopRuntime.mockReturnValue(true);
+    const view = renderHook(() => useGlobalState(), { wrapper });
+    try {
+      await waitFor(() => expect(getPreferences).toHaveBeenCalledTimes(1));
+      expect(view.result.current.state.settings.betaFeaturesEnabled).toBe(
+        false,
+      );
+
+      // Desktop starts with its runtime unresolved, then restores remote routing
+      // for the same saved profile. Its credentials/profile need not change.
+      await act(async () => {
+        contextMocks.authScopeListeners.forEach((listener) => listener());
+      });
+      await waitFor(() => {
+        expect(view.result.current.state.settings.betaFeaturesEnabled).toBe(
+          true,
+        );
+        expect(view.result.current.state.settings.autoPronounce).toBe(false);
+      });
+      expect(getPreferences).toHaveBeenCalledTimes(2);
+    } finally {
+      view.unmount();
+      getPreferences.mockRestore();
+      mockedHook.mockImplementation(previousImplementation);
+    }
+  });
+
+  it("retries selected preferences when login finishes, but not for a retired account", async () => {
+    renderHook(() => useGlobalState(), { wrapper });
+    await act(async () => {
+      contextMocks.accessTokenListeners.forEach((listener) =>
+        listener("token"),
+      );
+    });
+    expect(contextMocks.syncedActions.refreshPreferences).toHaveBeenCalledTimes(
+      1,
+    );
+    await act(async () => {
+      // A token can arrive while the old provider effect is still mounted.
+      contextMocks.activeAccount = {
+        id: "account-new",
+        email: "new@example.com",
+        backendBaseUrl: "https://other.example.com",
+      };
+      contextMocks.accessTokenListeners.forEach((listener) =>
+        listener("new-token"),
+      );
+      contextMocks.authScopeListeners.forEach((listener) => listener());
+    });
+    expect(contextMocks.syncedActions.refreshPreferences).toHaveBeenCalledTimes(
+      1,
+    );
+  });
+
+  it("persists and syncs Beta, blocks direct routes before mounting, and exits when disabled", async () => {
+    const mount = vi.fn();
+    function ComicPage() {
+      mount();
+      return <p>Comic reader</p>;
+    }
+    function BetaControl() {
+      const {
+        state: { settings },
+        actions,
+      } = useGlobalState();
+      return (
+        <>
+          <button
+            onClick={() =>
+              actions.updateSetting(
+                "betaFeaturesEnabled",
+                !settings.betaFeaturesEnabled,
+              )
+            }
+          >
+            Toggle Beta
+          </button>
+          <Link to="/comic/book">Open comic</Link>
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    const view = render(
+      <GlobalProvider>
+        <MemoryRouter initialEntries={["/comic/book"]}>
+          <BetaControl />
+          <Routes>
+            <Route path="/library" element={<p>Books hub</p>} />
+            <Route
+              path="/comic/:itemId"
+              element={
+                <FeatureRoute feature="comics">
+                  <ComicPage />
+                </FeatureRoute>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </GlobalProvider>,
+    );
+    expect(screen.getByText("Books hub")).toBeTruthy();
+    expect(mount).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Toggle Beta" }));
+    await user.click(screen.getByRole("link", { name: "Open comic" }));
+    expect(screen.getByText("Comic reader")).toBeTruthy();
+    expect(
+      JSON.parse(localStorage.getItem("user_settings")!).betaFeaturesEnabled,
+    ).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Toggle Beta" }));
+    expect(screen.queryByText("Comic reader")).toBeNull();
+    expect(screen.getByText("Books hub")).toBeTruthy();
+    expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+      "betaFeaturesEnabled",
+      true,
+    );
+    expect(
+      contextMocks.syncedActions.updatePreference,
+    ).toHaveBeenLastCalledWith("betaFeaturesEnabled", false);
+    view.unmount();
+    const restored = renderHook(() => useGlobalState(), { wrapper });
+    expect(restored.result.current.state.settings.betaFeaturesEnabled).toBe(
+      false,
+    );
+  });
+
+  it.each([true, false, "true", null])(
+    "normalizes saved Beta preference %s",
+    (value) => {
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({ betaFeaturesEnabled: value }),
+      );
+      const { result } = renderHook(() => useGlobalState(), { wrapper });
+      expect(result.current.state.settings.betaFeaturesEnabled).toBe(
+        value === true,
+      );
+    },
+  );
+
   it("hydrates syncable preferences from the synced snapshot", async () => {
+    contextMocks.syncedData.preferences = {
+      ...contextMocks.syncedData.preferences,
+      betaFeaturesEnabled: true,
+    } as typeof contextMocks.syncedData.preferences;
     const { result } = renderHook(() => useGlobalState(), { wrapper });
 
     await waitFor(() => {
+      expect(result.current.state.settings.betaFeaturesEnabled).toBe(true);
       expect(result.current.state.settings.theme).toBe("dark");
       expect(result.current.state.settings.uiLocalePreference).toBe("en-US");
       expect(result.current.state.settings.autoPronounce).toBe(false);
       expect(result.current.state.settings.contextualLookupMaxTurns).toBe(4);
       expect(document.documentElement.dataset.theme).toBe("dark");
     });
+  });
+
+  it("hydrates an absent dictionary selection idempotently with fresh account profiles", async () => {
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        enabledDictionarySourceIds: ["previous-account-source"],
+        enabledDictionarySourceSelectionExplicit: true,
+      }),
+    );
+    let profileReads = 0;
+    contextMocks.readActiveAccount.mockImplementation(() => {
+      // Production reads deserialize a fresh profile. Bound a regression so a
+      // passive-effect loop fails instead of hanging the test process.
+      if (++profileReads > 100)
+        throw new Error("preference hydration render loop");
+      return { ...contextMocks.activeAccount };
+    });
+    const { result, rerender } = renderHook(() => useGlobalState(), {
+      wrapper,
+    });
+    await waitFor(() => {
+      expect(result.current.state.settings.enabledDictionarySourceIds).toEqual(
+        [],
+      );
+      expect(
+        result.current.state.settings.enabledDictionarySourceSelectionExplicit,
+      ).toBe(false);
+    });
+    const settledSettings = result.current.state.settings;
+    rerender();
+    expect(result.current.state.settings).toBe(settledSettings);
   });
 
   it("routes system theme updates while applying the resolved theme", async () => {
@@ -158,6 +425,65 @@ describe("GlobalContext synced preferences", () => {
       "autoPronounce",
       true,
     );
+  });
+
+  it.each([false, true])(
+    "uses the current preference dispatcher before settings change (switch account: %s)",
+    async (switchAccount) => {
+      const { result, rerender } = renderHook(() => useGlobalState(), {
+        wrapper,
+      });
+      await waitFor(() => {
+        expect(result.current.state.settings.autoPronounce).toBe(false);
+      });
+      const previousDispatcher = contextMocks.syncedActions.updatePreference;
+      previousDispatcher.mockClear();
+      contextMocks.syncedActions = {
+        updatePreference: vi.fn(),
+        updatePreferences: vi.fn(),
+        refreshPreferences: vi.fn(),
+      };
+      if (switchAccount) {
+        contextMocks.activeAccount = {
+          id: "account-2",
+          email: "grace@example.com",
+          backendBaseUrl: "https://api.example.com",
+        };
+      }
+
+      rerender();
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {
+        result.current.actions.updateSetting("autoPronounce", true);
+      });
+
+      expect(previousDispatcher).not.toHaveBeenCalled();
+      expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+        "autoPronounce",
+        true,
+      );
+      expect(result.current.state.settings.autoPronounce).toBe(true);
+    },
+  );
+
+  it("normalizes invalid explanation locales against the latest setting", async () => {
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+    await act(async () => {
+      result.current.actions.updateSetting("explanationLocale", "ja-JP");
+    });
+    await act(async () => {
+      // A persisted/native value can be invalid even though the TS contract is narrow.
+      result.current.actions.updateSetting(
+        "explanationLocale",
+        "invalid" as "ja-JP",
+      );
+    });
+    expect(result.current.state.settings.explanationLocale).toBe("ja-JP");
+    expect(
+      contextMocks.syncedActions.updatePreference,
+    ).toHaveBeenLastCalledWith("explanationLocale", "ja-JP");
   });
 
   it("routes contextual lookup limit updates to synced preferences", async () => {

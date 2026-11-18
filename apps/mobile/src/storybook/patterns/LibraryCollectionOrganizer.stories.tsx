@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  libraryCollectionOrganizerTitle,
+  MAX_AI_PREVIEW_BOOKS,
+} from "@lumoralingo/shared";
 import type {
   LibraryCollectionAIBook,
   LibraryCollectionAIPendingPreviewResponse,
@@ -176,7 +181,7 @@ const pendingTrigger: LibraryCollectionOrganizerTrigger = {
 };
 const disabledTrigger: LibraryCollectionOrganizerTrigger = {
   disabled: true,
-  disabledHint: "AI organization supports up to 200 books per preview.",
+  disabledHint: `AI organization supports up to ${MAX_AI_PREVIEW_BOOKS} items per preview.`,
   label: "Organize with AI",
 };
 
@@ -185,12 +190,15 @@ function OrganizerFixture({
   settledState,
   state: initialState,
   trigger = organizeTrigger,
+  sourceType = "reading",
 }: {
   openState?: LibraryCollectionOrganizerSurfaceState;
   settledState?: LibraryCollectionOrganizerSurfaceState;
   state: LibraryCollectionOrganizerSurfaceState;
   trigger?: LibraryCollectionOrganizerTrigger;
+  sourceType?: string;
 }) {
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const [state, setState] = useState(initialState);
   const fallbackOpenState: LibraryCollectionOrganizerSurfaceState =
@@ -221,8 +229,24 @@ function OrganizerFixture({
       style={themedStyles.frame}
     >
       <LibraryCollectionOrganizerSurface
+        sourceType={sourceType}
         trigger={trigger}
-        state={state}
+        state={
+          state.phase === "closed"
+            ? state
+            : {
+                ...state,
+                title: libraryCollectionOrganizerTitle(
+                  sourceType,
+                  state.phase.startsWith("pending")
+                    ? "pending"
+                    : trigger === reorganizeTrigger
+                      ? "reorganize"
+                      : "initial",
+                  t,
+                ),
+              }
+        }
         actions={{
           applyInitialPreview: noop,
           applyPendingPreview: noop,
@@ -429,6 +453,152 @@ export const ShelfOverPreviewLimit = {
   render: () => (
     <OrganizerFixture trigger={disabledTrigger} state={{ phase: "closed" }} />
   ),
+};
+
+function sourcePreview(
+  sourceType: "visual-reading" | "audiobook",
+): LibraryCollectionAIPreviewResponse {
+  const comic = sourceType === "visual-reading";
+  const entry: LibraryCollectionAIBook = comic
+    ? {
+        item_id: "comic-1",
+        title: "Star Voyagers — Issue 3",
+        author: "Avery Lee",
+        series: "Star Voyagers",
+        volume: "1",
+        number: "3",
+        source_format: "cbz",
+      }
+    : {
+        item_id: "audio-1",
+        title: "Across the Quiet Ocean",
+        author: "Morgan Reed",
+        narrator: "Sam Rivera",
+      };
+  return {
+    ...verifiedPreview,
+    source_id: `builtin:${sourceType}:local`,
+    instruction: comic
+      ? "Group comics by series and genre"
+      : "Group audiobooks by author and topic",
+    quality: {
+      status: "verified",
+      checked_item_count: 2,
+      fallback_item_count: 0,
+      fallback_item_ids: [],
+      warnings: [],
+    },
+    collections: [
+      {
+        candidate_key: "candidate:1",
+        title: comic ? "Star Voyagers" : "Travel and Adventure",
+        summary: comic
+          ? "Issues from the Star Voyagers series."
+          : "Narrated journeys and exploration.",
+        item_ids: [entry.item_id],
+        item_count: 1,
+        items: [entry],
+      },
+    ],
+    unclassified_items: [
+      { item_id: "unknown", title: "Untitled — limited metadata" },
+    ],
+  };
+}
+
+function sourceStory(
+  sourceType: "visual-reading" | "audiobook",
+  phase: "prompt" | "initial-preview" | "pending-preview",
+) {
+  const preview = sourcePreview(sourceType);
+  const state: LibraryCollectionOrganizerSurfaceState =
+    phase === "prompt"
+      ? {
+          phase,
+          title: "",
+          instruction: "",
+          error: null,
+          previewDisabled: true,
+        }
+      : phase === "initial-preview"
+        ? { phase, title: "", preview }
+        : {
+            phase,
+            title: "",
+            preview: {
+              ...pendingPreview,
+              source_id: preview.source_id,
+              instruction: preview.instruction,
+              pending_item_count: 2,
+              quality: preview.quality,
+              existing_collections: (preview.collections ?? []).map((row) => ({
+                ...row,
+                collection_key: "intent:1",
+              })),
+              proposed_collections: [],
+              unclassified_items: preview.unclassified_items,
+            },
+          };
+  return (
+    <OrganizerFixture
+      sourceType={sourceType}
+      state={state}
+      trigger={
+        phase === "pending-preview"
+          ? { ...pendingTrigger, label: "Review 2 new" }
+          : organizeTrigger
+      }
+    />
+  );
+}
+
+export const ComicsPrompt = {
+  render: () => sourceStory("visual-reading", "prompt"),
+  parameters: { theme: "light" },
+};
+export const ComicsPreview = {
+  render: () => sourceStory("visual-reading", "initial-preview"),
+  parameters: { theme: "light" },
+};
+export const ComicsNewItems = {
+  render: () => sourceStory("visual-reading", "pending-preview"),
+  parameters: { theme: "light" },
+};
+export const AudioPrompt = {
+  render: () => sourceStory("audiobook", "prompt"),
+  parameters: { theme: "light" },
+};
+export const AudioPreview = {
+  render: () => sourceStory("audiobook", "initial-preview"),
+  parameters: { theme: "light" },
+};
+export const AudioNewItems = {
+  render: () => sourceStory("audiobook", "pending-preview"),
+  parameters: { theme: "light" },
+};
+export const ComicsPromptDark = {
+  ...ComicsPrompt,
+  parameters: { theme: "dark" },
+};
+export const ComicsPreviewDark = {
+  ...ComicsPreview,
+  parameters: { theme: "dark" },
+};
+export const ComicsNewItemsDark = {
+  ...ComicsNewItems,
+  parameters: { theme: "dark" },
+};
+export const AudioPromptDark = {
+  ...AudioPrompt,
+  parameters: { theme: "dark" },
+};
+export const AudioPreviewDark = {
+  ...AudioPreview,
+  parameters: { theme: "dark" },
+};
+export const AudioNewItemsDark = {
+  ...AudioNewItems,
+  parameters: { theme: "dark" },
 };
 
 const styles = createThemedStyles(({ colors }) => ({

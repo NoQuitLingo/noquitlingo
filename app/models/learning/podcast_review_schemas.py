@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.models.content.podcast_recent_schemas import PodcastRecentSegment
+
 
 PodcastEvidenceKind = Literal[
     "manual_clip",
@@ -14,6 +16,12 @@ PodcastEvidenceKind = Literal[
     "replay",
     "slow_playback",
 ]
+
+
+class PodcastReviewScopeOwner(BaseModel):
+    session_id: int
+    queue_kind: Literal["new", "due"]
+    scope_key: str
 
 
 class PodcastReviewEvidenceInput(BaseModel):
@@ -64,6 +72,7 @@ class PodcastClipCandidateResponse(BaseModel):
     reasons: list[str]
     score: float
     is_manual: bool
+    minimum_coverage: int | None = Field(default=None, ge=0, le=3)
 
 
 class PodcastClipPlanResponse(BaseModel):
@@ -81,6 +90,7 @@ class PodcastClipPlanResponse(BaseModel):
     estimated_minutes: int
     algorithm_version: str
     candidates: list[PodcastClipCandidateResponse]
+    pending_clips: list[PodcastReviewClipResponse] = Field(default_factory=list)
     created_at: datetime
     confirmed_at: datetime | None = None
 
@@ -90,6 +100,10 @@ class PodcastClipPlanConfirmRequest(BaseModel):
     plan_revision: int = Field(ge=1)
     idempotency_key: str = Field(min_length=1, max_length=200)
     selected_candidate_keys: list[str] = Field(min_length=1, max_length=1000)
+
+
+class PodcastRecentClipRequest(PodcastRecentSegment):
+    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class PodcastReviewClipResponse(BaseModel):
@@ -127,6 +141,8 @@ class PodcastReviewInventoryResponse(BaseModel):
 class PodcastReviewSessionCreateRequest(BaseModel):
     queue_kind: Literal["new", "due"]
     limit: int = Field(default=20, ge=1, le=100)
+    episode_id: int | None = Field(default=None, gt=0)
+    preferred_clip_id: int | None = Field(default=None, gt=0)
 
 
 class PodcastReviewSessionItemResponse(BaseModel):
@@ -139,6 +155,7 @@ class PodcastReviewSessionItemResponse(BaseModel):
 class PodcastReviewSessionResponse(BaseModel):
     id: int
     queue_kind: Literal["new", "due"]
+    scope_key: str = "global"
     status: Literal["active", "completed"]
     started_at: datetime
     completed_at: datetime | None = None

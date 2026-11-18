@@ -13,6 +13,57 @@ This is the single authenticated diagnostic channel for internal Preview builds.
 
 Mobile callers use `beginPreviewDiagnostics(...)` from `apps/mobile/src/features/diagnostics/previewDiagnostics.ts`. That deep module owns hashing, sanitization, account-scoped retry, app/device context, upload timing, and persistence. Feature wrappers should only record domain state and counters.
 
+Cache-backed Mobile queries have a Preview-only, read-only observer at the root
+lifetime. A failure starts a `client_read_cache` snapshot with at most 16 preceding
+query/invalidations states, fixed error categories, domain names and numeric query
+sequence IDs. Recovery, query removal and scope changes close the snapshot; at
+most three failure snapshots start per scope lifetime. Neither query keys nor
+source/account identities, payloads or exception messages enter these events.
+This observer does not retry requests, clear caches or change Query options.
+Query metadata explicitly distinguishes single cache results, infinite cache
+pages and live results. Cache recovery requires a retained result with no failed
+pages, not merely Query `success` or an empty page list. Live-query recovery uses
+successful, idle Query state with data other than `undefined` (`null` is valid),
+without inspecting live payload fields. Hook-local denial/expiry state is outside
+this observer; query recovery and invalidation events do not assert that a screen
+is ready.
+For obsolete reads, `trigger` admits only fixed failure stages (`cancelled`,
+`runtime-fence`, `storage-fence`, `page-publish`); unclassified values become
+`UNKNOWN`. These identify the failing boundary, not a unique cause or an HTTP
+status. No arbitrary error properties or messages are uploaded.
+
+Library's local-first reads have a separate failure-only `library_local_data`
+observer. It keeps bounded in-memory context for local query readiness, refresh
+status, and slow/failed native business-database operations. A committed, focused
+Books error banner starts an upload; recovery, blur, account change, teardown, or
+15 seconds ends it. At most three captures start per account/root lifetime. Reads
+and refreshes are never retried by diagnostics. Query keys, resource/account IDs,
+SQL, payloads and native exception messages are not uploaded. `storage-not-started`
+means native work was not admitted; use its elapsed time and queued/running counts
+to distinguish a queue wait from immediate rejection rather than assuming timeout.
+Detailed Preview native observations also separate queue wait from admitted
+execution and statement-await time. Slow/failed operations carry a fixed work
+kind, statement count, largest result row count, payload character count, and the
+slowest statement's fixed category/domain. A never-started read snapshots its
+currently running blocker as `local.blocker`, including any in-flight statement.
+`source_type` identifies native work kind; `trigger` is the current statement tag
+and `outcome` the slowest tag. Tags are allowlisted categories, never SQL or bound
+values. Statement-await time includes JS delivery/scheduling; it is not a native
+SQLite engine CPU measurement. These observations do not change admission,
+deadlines, transaction ownership, or recovery. This observer complements, not
+replaces, the older cache-envelope observer.
+
+The Preview root also runs one synthetic `client_cache_storage` contract probe
+after an account cache scope is admitted. It opens only an independent OP-SQLite
+connection with `location: ':memory:'` through `mobileSqliteDriver.ts`, never an
+application cache database or OP's default on-disk location. It measures the
+legacy leading-NUL binding collision and exercises the
+current adapter's domain/account isolation and obsolete-writer rejection. Events
+contain only fixed booleans, counters and outcomes, without SQL, keys or payloads.
+The observer ends after 15 seconds or on scope change/unmount; late native work
+cannot publish another result and closes its owned connection when it settles.
+This probe neither changes real cache state nor blocks application startup.
+
 ## API
 
 All routes require a valid access token.

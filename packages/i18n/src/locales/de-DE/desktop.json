@@ -1,4 +1,25 @@
 {
+  "shutdown": {
+    "title": "Sicheres Schließen nicht möglich",
+    "message": "Ein lokaler Dienst wurde noch nicht beendet. Versuche erneut, die App zu schließen, oder brich ab, um sie geöffnet zu lassen.",
+    "retry": "Schließen erneut versuchen"
+  },
+  "localRecovery": {
+    "archive": "Vollständiges Wiederherstellungsarchiv",
+    "create": "Wiederherstellungsarchiv erstellen",
+    "restore": "Archiv wiederherstellen",
+    "confirmTitle": "Lokale Daten ersetzen?",
+    "confirm": "„{{incoming}}“ wiederherstellen und das aktuelle lokale Profil „{{current}}“ sowie alle lokalen App-Daten ersetzen? Eine Sicherheitskopie der aktuellen Daten, die ursprünglichen Inhaltsdateien und die Remote-Konten bleiben erhalten. Die App wird neu gestartet.",
+    "currentData": "Aktuelle lokale Daten",
+    "cancel": "Abbrechen",
+    "description": "Enthält lokale Identität, Lerndaten, Inhalte und Wörterbücher. Dieses Archiv ist nicht verschlüsselt; bewahre es sicher auf.",
+    "working": "Wird bearbeitet…",
+    "created": "Wiederherstellungsarchiv gespeichert.",
+    "failed": "Der Vorgang konnte nicht abgeschlossen werden. Prüfe die ausgewählte Datei, warte auf laufende Importe und versuche es erneut.",
+    "unavailable": "Die vollständige Wiederherstellung erfordert den von der App verwalteten rein lokalen Modus.",
+    "title": "Die lokale Wiederherstellung erfordert Aufmerksamkeit",
+    "blocked": "Die lokalen Daten wurden nicht geöffnet, da die Wiederherstellung nicht sicher abgeschlossen werden konnte. Beende die App und starte sie erneut, um es noch einmal zu versuchen. Vorhandene Dateien und Wiederherstellungskopien wurden beibehalten."
+  },
   "menu": {
     "file": "Datei",
     "view": "Ansicht",

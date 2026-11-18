@@ -1,4 +1,10 @@
 import { apiGet, apiPost } from "../auth";
+import type { components } from "../schema";
+import {
+  getLocalLearningAccess,
+  type LearningVersion,
+  type LocalLearningSaved,
+} from "./local-learning";
 
 export type SentenceReviewAction = "forgot" | "remembered" | "easy";
 export type SentenceReviewRating = "Again" | "Good" | "Easy";
@@ -17,6 +23,10 @@ export interface ReviewQueueItem {
   due_at: string;
   enrolled_at: string;
   is_first_review: boolean;
+  learning_version?: LearningVersion;
+  eligible?: boolean;
+  recorded_action?: SentenceReviewAction;
+  recorded_result?: LocalLearningSaved;
 }
 
 export interface ReviewQueueResponse {
@@ -39,10 +49,8 @@ export interface CreateReviewRequest {
   enrollment_reason: "lookup" | "explicit_sentence";
 }
 
-export interface CreateReviewResponse {
-  id: number;
-  due_at: string;
-}
+export type CreateReviewResponse =
+  components["schemas"]["CreateReviewResponse"];
 
 export interface CompleteReviewResponse {
   item_id: number;
@@ -55,6 +63,10 @@ export interface CompleteReviewResponse {
 }
 
 export interface ReviewContextResponse {
+  source_id?: string | null;
+  content_revision?: string | null;
+  sentence_index?: number | null;
+  locator_status?: "exact" | "unavailable";
   previous_sentence?: string | null;
   target_sentence: string;
   next_sentence?: string | null;
@@ -67,41 +79,50 @@ export const reviewApi = {
     return apiPost("/api/review/create", payload);
   },
 
-  getQueue(limit: number = 20): Promise<ReviewQueueResponse> {
-    return apiGet(`/api/review/queue?limit=${limit}`);
+  getQueue(
+    limit: number = 20,
+    options?: { refresh?: boolean },
+  ): Promise<ReviewQueueResponse> {
+    return (
+      getLocalLearningAccess()?.read({
+        type: "sentence.queue",
+        limit,
+        random: false,
+        ...options,
+      }) ?? apiGet(`/api/review/queue?limit=${limit}`)
+    );
   },
 
-  getRandom(limit: number = 20): Promise<ReviewQueueResponse> {
-    return apiGet(`/api/review/random?limit=${limit}`);
+  getRandom(
+    limit: number = 20,
+    options?: { refresh?: boolean },
+  ): Promise<ReviewQueueResponse> {
+    return (
+      getLocalLearningAccess()?.read({
+        type: "sentence.queue",
+        limit,
+        random: true,
+        ...options,
+      }) ?? apiGet(`/api/review/random?limit=${limit}`)
+    );
   },
 
-  getContext(itemId: number): Promise<ReviewContextResponse> {
-    return apiGet(`/api/review/context/${itemId}`);
-  },
-
-  complete(
+  getContext(
     itemId: number,
-    action: SentenceReviewAction,
-  ): Promise<CompleteReviewResponse> {
-    return apiPost("/api/review/complete", {
-      item_id: itemId,
-      action,
-    });
+    options?: RequestInit,
+  ): Promise<ReviewContextResponse> {
+    return (
+      getLocalLearningAccess()?.read(
+        { type: "sentence.context", itemId },
+        options?.signal ?? undefined,
+      ) ?? apiGet(`/api/review/context/${itemId}`, options)
+    );
   },
 
-  correct(
-    itemId: number,
-    transitionId: number,
-    action: SentenceReviewAction,
-  ): Promise<CompleteReviewResponse> {
-    return apiPost("/api/review/correct", {
-      item_id: itemId,
-      transition_id: transitionId,
-      action,
-    });
-  },
-
-  getStats(): Promise<ReviewStats> {
-    return apiGet("/api/review/stats");
+  getStats(options?: { refresh?: boolean }): Promise<ReviewStats> {
+    return (
+      getLocalLearningAccess()?.read({ type: "sentence.stats", ...options }) ??
+      apiGet("/api/review/stats")
+    );
   },
 };

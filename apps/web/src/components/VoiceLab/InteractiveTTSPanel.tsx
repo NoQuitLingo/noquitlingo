@@ -82,6 +82,7 @@ export default function InteractiveTTSPanel({
   chunkDelayMs = 140,
 }: InteractiveTTSPanelProps) {
   const { formatMessage, formatter, t } = useI18n();
+
   const [catalog, setCatalog] = useState<InteractiveTTSProfileCatalog | null>(
     null,
   );
@@ -179,13 +180,16 @@ export default function InteractiveTTSPanel({
         onPlaybackReset: () => player.stop(),
         onError: (event) => {
           if (!mountedRef.current) return;
+
           const message = getVoiceLabFailureDescriptor(
             event,
             "voice_lab.interactive_tts.stream",
             describeMessage("voice:lab.failure.interactiveInterrupted"),
           );
           setError(message);
-          setStatusMessage(message);
+          setStatusMessage(
+            describeMessage("voice:lab.events.connectionInterrupted"),
+          );
         },
         onUtteranceStarted: () => {
           if (mountedRef.current) {

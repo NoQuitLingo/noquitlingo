@@ -20,6 +20,27 @@ export const addSuppressedReadingHighlight = (
   return [...current, normalized];
 };
 
+/** Release only the confirmed inverse's local suppression, not other targets. */
+export const removeSuppressedReadingHighlight = (
+  current: string[],
+  value: string,
+) => {
+  const normalized = normalizeReadingHighlightText(value);
+  if (!normalized || !current.includes(normalized)) return current;
+  return current.filter((text) => text !== normalized);
+};
+
+export const removeMasteredReadingText = (
+  current: Set<string>,
+  value: string,
+) => {
+  const normalized = normalizeReadingHighlightText(value);
+  if (!normalized || !current.has(normalized)) return current;
+  const next = new Set(current);
+  next.delete(normalized);
+  return next;
+};
+
 export const buildVisibleReadingHighlightSet = ({
   activeWordbookHighlights,
   highlightSet,

@@ -16,8 +16,11 @@ import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../ui/navigationEntrance.css";
 
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
@@ -75,11 +78,26 @@ export default function PodcastChannelDiscovery({
   initialQuery = "",
   api = defaultPodcastDiscoveryApi,
   onQuerySubmit,
-  onNotify,
+  onNotify: onNotifyProp,
   onPreview,
   onFeedUrlSubmit,
 }: PodcastChannelDiscoveryProps) {
   const { formatter, t } = useI18n();
+  const notifyRef = useRef(onNotifyProp);
+  useEffect(() => {
+    notifyRef.current = onNotifyProp;
+  }, [onNotifyProp]);
+  const onNotify = useCallback((message: string, type: NotifyType) => {
+    notifyRef.current?.(message, type);
+  }, []);
+  const requestSequence = useRef(0);
+  useEffect(
+    () => () => {
+      requestSequence.current++;
+    },
+    [],
+  );
+  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PodcastSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -143,12 +161,15 @@ export default function PodcastChannelDiscovery({
       setCategories([]);
       return;
     }
+    let active = true;
     void api
       .getCategories()
       .then((data) => {
+        if (!active) return;
         setCategories(Array.isArray(data) ? data : []);
       })
       .catch((error) => {
+        if (!active) return;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -163,9 +184,14 @@ export default function PodcastChannelDiscovery({
         );
         onNotify?.(feedback.message, "error");
       });
+    return () => {
+      active = false;
+    };
   }, [api, ensureNetworkAvailable, onNotify]);
 
   const loadTrending = useCallback(async () => {
+    const sequence = ++requestSequence.current;
+    setSearching(false);
     if (!ensureNetworkAvailable()) {
       setLoading(false);
       setTrending([]);
@@ -177,8 +203,10 @@ export default function PodcastChannelDiscovery({
       const data = await api.getTrendingPodcasts({
         category: selectedCategory?.slug,
       });
+      if (sequence !== requestSequence.current) return;
       setTrending(Array.isArray(data) ? data : []);
     } catch (error) {
+      if (sequence !== requestSequence.current) return;
       const message = getDiscoveryErrorMessage(
         error,
         "podcast.discovery.trending.load",
@@ -187,25 +215,30 @@ export default function PodcastChannelDiscovery({
       setDiscoveryError(message);
       onNotify?.(message, "error");
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }, [api, ensureNetworkAvailable, onNotify, selectedCategory]);
 
   const performSearch = useCallback(
     async (searchQuery: string) => {
+      const sequence = ++requestSequence.current;
       if (!ensureNetworkAvailable()) {
+        setSearching(false);
         setLoading(false);
         setResults([]);
         return;
       }
       try {
+        setSearching(true);
         setLoading(true);
         setDiscoveryError(null);
         const data = await api.searchPodcasts(searchQuery, {
           category: selectedCategory?.slug,
         });
+        if (sequence !== requestSequence.current) return;
         setResults(Array.isArray(data) ? data : []);
       } catch (error) {
+        if (sequence !== requestSequence.current) return;
         const message = getDiscoveryErrorMessage(
           error,
           "podcast.discovery.search",
@@ -214,7 +247,10 @@ export default function PodcastChannelDiscovery({
         setDiscoveryError(message);
         onNotify?.(message, "error");
       } finally {
-        setLoading(false);
+        if (sequence === requestSequence.current) {
+          setLoading(false);
+          setSearching(false);
+        }
       }
     },
     [api, ensureNetworkAvailable, onNotify, selectedCategory],
@@ -365,9 +401,10 @@ export default function PodcastChannelDiscovery({
         : [];
   const isTrending = activeInput.kind === "empty";
   const busy = loading || resolvingFeed;
+  const showLoading = useDelayedLoading(busy);
   const submitBusy =
     resolvingFeed ||
-    (loading &&
+    (searching &&
       activeInput.kind !== "feed-url" &&
       activeInput.kind !== "invalid-feed-url");
 
@@ -407,14 +444,11 @@ export default function PodcastChannelDiscovery({
   });
 
   return (
-    <div
-      className={
-        compact
-          ? "space-y-4"
-          : "space-y-8 animate-in slide-in-from-bottom-5 duration-700"
-      }
-    >
-      <form onSubmit={handleSearch} className="flex gap-3 relative z-10">
+    <div className={compact ? "space-y-4" : "space-y-8"}>
+      <form
+        onSubmit={handleSearch}
+        className="navigation-content-entrance flex gap-3 relative z-10"
+      >
         <div className="relative flex-1 group">
           {!compact ? (
             <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 rounded-2xl pointer-events-none" />
@@ -429,7 +463,7 @@ export default function PodcastChannelDiscovery({
             className={
               compact
                 ? "w-full ps-12 pe-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
-                : "w-full ps-12 pe-4 py-3.5 bg-surface-card hover:bg-surface-raised backdrop-blur-md border border-border rounded-2xl focus:border-action-primary-bg/50 focus:outline-none focus:ring-1 focus:ring-action-primary-bg/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
+                : "w-full ps-12 pe-4 py-3.5 bg-surface-card hover:bg-surface-raisedHover backdrop-blur-md border border-border rounded-2xl focus:border-action-primary-bg/50 focus:outline-none focus:ring-1 focus:ring-action-primary-bg/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
             }
           />
         </div>
@@ -453,13 +487,13 @@ export default function PodcastChannelDiscovery({
       </form>
 
       {categories.length > 0 ? (
-        <div className="flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 md:mx-0 md:px-0 md:flex-wrap custom-scrollbar">
+        <div className="navigation-content-entrance flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 md:mx-0 md:px-0 md:flex-wrap custom-scrollbar">
           <button
             onClick={() => setSelectedCategory(null)}
             className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
               !selectedCategory
                 ? "bg-action-primary-bg text-text-inverse border-action-primary-bg"
-                : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+                : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
             }`}
           >
             {t("podcast:discovery.allCategories")}
@@ -471,7 +505,7 @@ export default function PodcastChannelDiscovery({
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
                 selectedCategory?.slug === cat.slug
                   ? "bg-action-primary-bg text-text-inverse border-action-primary-bg"
-                  : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+                  : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
               }`}
             >
               {cat.name}
@@ -480,24 +514,30 @@ export default function PodcastChannelDiscovery({
         </div>
       ) : null}
 
-      <div className="space-y-4">
-        {busy ? (
+      <div
+        className={`space-y-4 ${busy && displayList.length === 0 ? "" : "navigation-content-entrance"}`}
+      >
+        {busy && displayList.length === 0 ? (
           <div
-            role="status"
+            role={showLoading ? "status" : undefined}
             aria-live="polite"
             className="py-12 text-center flex flex-col items-center gap-3"
           >
-            <Loader2
-              aria-hidden="true"
-              className="w-8 h-8 animate-spin text-action-primary-bg"
-            />
-            <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              {t(
-                resolvingFeed
-                  ? "podcast:discovery.opening"
-                  : "podcast:discovery.searching",
-              )}
-            </span>
+            {showLoading ? (
+              <>
+                <Loader2
+                  aria-hidden="true"
+                  className="w-8 h-8 animate-spin text-action-primary-bg"
+                />
+                <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
+                  {t(
+                    resolvingFeed
+                      ? "podcast:discovery.opening"
+                      : "podcast:discovery.searching",
+                  )}
+                </span>
+              </>
+            ) : null}
           </div>
         ) : networkUnavailable ? (
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">
@@ -549,19 +589,22 @@ export default function PodcastChannelDiscovery({
                         : ""
                     }`}
                   >
-                    <div className="relative aspect-square overflow-hidden">
+                    <div className="cover-reveal-boundary relative aspect-square overflow-hidden">
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-surface-raised to-surface-card"
+                      >
+                        <Headphones className="h-12 w-12 text-text-muted" />
+                      </div>
                       {artworkImageUrl ? (
                         <PodcastArtworkImage
                           src={artworkImageUrl}
                           alt={podcast.title}
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                         />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-raised to-surface-card">
-                          <Headphones className="h-12 w-12 text-text-muted" />
-                        </div>
-                      )}
+                      ) : null}
+                      <CoverRevealPlaceholder />
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60" />
                       {podcast.rss_url ? (
                         <button

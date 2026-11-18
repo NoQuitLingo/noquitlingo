@@ -18,9 +18,13 @@ export const getWordbooks = userSettingsApi.getWordbooks;
 export const importWordbook = (file: File) =>
   userSettingsApi.importWordbook(file, file.name);
 
-export const setWordbookActive = (bookId: number, isActive: boolean) =>
-  userSettingsApi.setWordbookActive(bookId, isActive);
+export const setWordbookActive = (
+  bookId: number,
+  lifetimeId: string,
+  isActive: boolean,
+) => userSettingsApi.setWordbookActive(bookId, lifetimeId, isActive);
 
 export const deleteWordbook = userSettingsApi.deleteWordbook;
 
-export const getActiveWordbookEntries = userSettingsApi.getActiveWordbookEntries;
+export const getActiveWordbookEntries =
+  userSettingsApi.getActiveWordbookEntries;

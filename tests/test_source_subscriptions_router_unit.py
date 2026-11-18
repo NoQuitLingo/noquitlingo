@@ -1,7 +1,20 @@
 import pytest
+from sqlalchemy import select
 
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.services.content.subscription import source_subscription_service
+from tests.helpers.session_factories import borrowed_session_factory
+
+
+async def _include_items(db, *item_ids):
+    ids = list(
+        await db.scalars(select(SourceItem.id).where(SourceItem.item_id.in_(item_ids)))
+    )
+    assert len(ids) == len(item_ids)
+    db.add_all(
+        LibraryEntry(user_id="default_user", source_item_id=item_id) for item_id in ids
+    )
+    await db.flush()
 
 
 def _instance_book_detail(item_id: str) -> dict[str, str]:
@@ -83,6 +96,7 @@ async def test_local_source_library_route_returns_builtin_local_items_only(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "local-book")
     response = await client.get("/api/content/local-source-library")
 
     assert response.status_code == 200
@@ -146,6 +160,7 @@ async def test_local_source_library_route_searches_before_paginating(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "unrelated", "course-101-one", "course-101-two")
     response = await client.get(
         "/api/content/local-source-library"
         "?source_id=builtin%3Areading%3Alocal"
@@ -252,6 +267,7 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "mth-01", "mth-02", "standalone")
     response = await client.get("/api/content/local-source-library")
 
     assert response.status_code == 200
@@ -304,6 +320,7 @@ async def test_local_source_library_route_returns_item_index_status(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "local-book")
     response = await client.get("/api/content/local-source-library")
 
     assert response.status_code == 200
@@ -342,6 +359,8 @@ async def test_open_reading_item_rejects_books_that_are_still_indexing(
         },
     )
     db_session.add(item)
+    await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
     await db_session.flush()
 
     response = await client.post(
@@ -386,6 +405,8 @@ async def test_open_reading_item_rejects_failed_local_books(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
+    await db_session.flush()
 
     response = await client.post(
         f"/api/shelf/items/{item.id}/open",
@@ -429,6 +450,9 @@ async def test_open_reading_item_allows_too_large_local_books(
         },
     )
     db_session.add(item)
+    await db_session.flush()
+
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
     await db_session.flush()
 
     async def fake_materialize_local_book_epub(*_args, **_kwargs):
@@ -482,6 +506,8 @@ async def test_open_sentence_study_rejects_too_large_local_books(
     db_session.add(item)
     await db_session.flush()
 
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
+    await db_session.flush()
     response = await client.post(
         f"/api/shelf/items/{item.id}/open",
         json={"mode": "sentence_study"},
@@ -519,6 +545,8 @@ async def test_open_reading_item_rejects_unverifiable_local_cache(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
+    await db_session.flush()
 
     response = await client.post(
         f"/api/shelf/items/{item.id}/open",
@@ -533,7 +561,7 @@ async def test_open_reading_item_rejects_unverifiable_local_cache(
 
 
 @pytest.mark.asyncio
-async def test_instance_library_book_resolvers_ignore_legacy_owner(
+async def test_book_resolvers_require_entries_not_historical_owner_metadata(
     db_session,
     monkeypatch,
 ):
@@ -564,14 +592,33 @@ async def test_instance_library_book_resolvers_ignore_legacy_owner(
     await db_session.flush()
 
     async def _materialize(_db, materialized_item, **_kwargs):
-        assert materialized_item.id == item.id
+        assert materialized_item.item_db_id == item.id
         return "local-cache/shared-book.epub"
 
     monkeypatch.setattr(
         source_subscription_service,
-        "materialize_local_book_epub",
+        "materialize_local_book_epub_in_sessions",
         _materialize,
     )
+
+    for user in ("owner-user", "other-user"):
+        with pytest.raises(ValueError, match="Shelf item not found"):
+            await source_subscription_service.get_source_item_for_user_or_raise(
+                db_session, user, item.id
+            )
+        assert (
+            await source_subscription_service.resolve_user_accessible_epub_filename(
+                borrowed_session_factory(db_session), user, item.item_id
+            )
+            is None
+        )
+    db_session.add_all(
+        [
+            LibraryEntry(user_id=user, source_item_id=item.id)
+            for user in ("owner-user", "other-user")
+        ]
+    )
+    await db_session.flush()
 
     owner_item = await source_subscription_service.get_source_item_for_user_or_raise(
         db_session, "owner-user", item.id
@@ -581,7 +628,7 @@ async def test_instance_library_book_resolvers_ignore_legacy_owner(
     )
     other_filename = (
         await source_subscription_service.resolve_user_accessible_epub_filename(
-            db_session,
+            borrowed_session_factory(db_session),
             "other-user",
             item.item_id,
         )

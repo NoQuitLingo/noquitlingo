@@ -47,6 +47,7 @@ class ResolvedPodcastUrl:
 
 
 PodcastDnsResolver = Callable[[str], Sequence[tuple]]
+PodcastDnsNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 
 def _is_proxy_fake_ip(
@@ -72,11 +73,27 @@ def _is_allowed_resolved_address(
     *,
     allow_private_feed: bool,
     allow_proxy_fake_ip: bool,
+    trusted_dns_cidrs: Sequence[PodcastDnsNetwork] = (),
 ) -> bool:
+    # IPv4-mapped IPv6 must not hide a hard-blocked destination in a trusted CIDR.
+    safety_address = (
+        address.ipv4_mapped or address
+        if isinstance(address, ipaddress.IPv6Address)
+        else address
+    )
     # Link-local space includes common cloud metadata endpoints. It remains
     # blocked even when an operator opts into RFC1918/ULA/loopback RSS feeds.
-    if address.is_unspecified or address.is_multicast or address.is_link_local:
+    if (
+        safety_address.is_unspecified
+        or safety_address.is_multicast
+        or safety_address.is_link_local
+    ):
         return False
+    # CIDRs only widen DNS trust, never the separate private-feed loopback opt-in.
+    if not safety_address.is_loopback and any(
+        address in network for network in trusted_dns_cidrs
+    ):
+        return True
     if allow_proxy_fake_ip and _is_proxy_fake_ip(address):
         return True
     if address.is_global:
@@ -230,14 +247,16 @@ async def resolve_podcast_url(
     *,
     allow_private_feed: bool = False,
     proxy_configured: bool = False,
+    trusted_dns_cidrs: Sequence[PodcastDnsNetwork] = (),
     resolver: PodcastDnsResolver | None = None,
 ) -> ResolvedPodcastUrl:
     """Resolve once, validate every answer, and return TCP-pinned targets.
 
-    An explicit proxy is a trusted egress boundary. Local DNS answers in the
-    198.18/15 fake-IP range are accepted only for domain names when that proxy
-    is configured, and the fake address itself is still pinned as the CONNECT
-    target. Environment proxy variables are intentionally outside this policy.
+    An explicit proxy trusts domain DNS answers in the 198.18/15 fake-IP range.
+    Operator-supplied CIDRs can also trust domain DNS answers for system routing,
+    without a proxy. Neither exception permits unsafe literal IPs or overrides
+    hard-blocked destinations. The approved address is still the pinned target;
+    ambient proxy variables are intentionally outside this policy.
     """
 
     validated = validate_podcast_url(value, allow_private=allow_private_feed)
@@ -283,6 +302,7 @@ async def resolve_podcast_url(
             address,
             allow_private_feed=allow_private_feed,
             allow_proxy_fake_ip=(proxy_configured and literal_address is None),
+            trusted_dns_cidrs=trusted_dns_cidrs if literal_address is None else (),
         ):
             raise UnsafePodcastUrlError("Podcast URL resolved to a disallowed address")
 

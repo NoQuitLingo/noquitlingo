@@ -1,7 +1,26 @@
-import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
+import {
+  authFetch,
+  apiErrorFromResponse,
+  authService,
+  lexicalMasteryApi,
+  ApiError,
+  isUsageErrorCode,
+  safeUsageParams,
+  usageFailureFromPayload,
+} from "@lumoralingo/api";
+import { playMobileHaptic } from "../lib/mobileHaptics";
+import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
+import {
+  localDictionaryPort,
+  isLocalDictionaryAvailable,
+} from "../../modules/local-dictionaries";
 import { useCallback, useMemo, useRef } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { showNativeNotice } from "../components/ui/nativeNotice";
 import {
   buildLookupObservationAnalyticsEvent,
+  createCachedDictionaryReader,
+  getActionFailureFeedback,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type ExplainWordPayload,
@@ -30,6 +49,7 @@ import {
   buildCachedAuthenticatedSseOptions,
 } from "../lib/authenticatedSse";
 import { getApiBaseUrl } from "../lib/platform-init";
+import { getMobileClientCache } from "../lib/mobileClientCache";
 import { trackEvent } from "../utils/analyticsTracker";
 import { useFocusedActivitySource } from "../currentActivity/useFocusedActivitySource";
 
@@ -99,12 +119,13 @@ const streamMobileExplanation: WordExplanationStreamer = (
     closeTransport();
   };
 
-  const fail = (message: string) => {
+  const fail = (message: string | Error) => {
     if (closed || finishing) return;
     chunkDispatcher.flushNow();
     closed = true;
     closeTransport();
-    if (handlers.isCurrent()) handlers.onError(new Error(message));
+    if (handlers.isCurrent())
+      handlers.onError(message instanceof Error ? message : new Error(message));
   };
 
   const finish = () => {
@@ -144,9 +165,15 @@ const streamMobileExplanation: WordExplanationStreamer = (
           }
         } else if (parsed.type === "error") {
           fail(
-            typeof parsed.message === "string"
-              ? parsed.message
-              : "Initial AI explanation failed.",
+            isUsageErrorCode(parsed.code)
+              ? new ApiError(429, "AI unavailable", undefined, {
+                  code: parsed.code,
+                  params: safeUsageParams(parsed.params),
+                  retryable: false,
+                })
+              : typeof parsed.message === "string"
+                ? parsed.message
+                : "Initial AI explanation failed.",
           );
         } else if (parsed.type === "done") {
           finish();
@@ -158,8 +185,20 @@ const streamMobileExplanation: WordExplanationStreamer = (
       }
     });
 
-    source.addEventListener("error", () => {
-      fail("Unable to reach the initial AI explanation service.");
+    source.addEventListener("error", (event) => {
+      let failure: ReturnType<typeof usageFailureFromPayload> = null;
+      try {
+        failure = usageFailureFromPayload(
+          JSON.parse("message" in event ? event.message : ""),
+        );
+      } catch {
+        /* No response body. */
+      }
+      fail(
+        failure
+          ? new ApiError(429, "AI unavailable", undefined, failure)
+          : "Unable to reach the initial AI explanation service.",
+      );
     });
     source.addEventListener("close", () => {
       if (!finishing) {
@@ -193,7 +232,7 @@ export const createStoreBackedExplanationStreamer =
     store: MobileExplanationStore,
   ): WordExplanationStreamer =>
   (payload, handlers) => {
-    store.reset();
+    store.reset(handlers.responseId);
     let fullText = "";
     let settled = false;
 
@@ -232,10 +271,52 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (
     body: JSON.stringify(payload),
   });
 
-  if (response.ok) await response.text();
+  if (!response.ok)
+    throw await apiErrorFromResponse(response, "Explanation unavailable");
+  for (const line of (await response.text()).split("\n")) {
+    if (!line.startsWith("data:")) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(line.slice(5));
+    } catch {
+      continue;
+    }
+    const failure = usageFailureFromPayload(value);
+    if (failure) throw new ApiError(429, "AI unavailable", undefined, failure);
+  }
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const onActionFailure = useCallback(
+    (error: unknown, operation: "explanation" | "image") => {
+      if (options.onActionFailure)
+        return options.onActionFailure(error, operation);
+      showNativeNotice({
+        message: getActionFailureFeedback(error, {
+          messageDescriptor: describeMessage(
+            operation === "image"
+              ? "dictionary:media.imageFailed"
+              : "learning:sentenceStudy.errors.explanationUnavailableMessage",
+          ),
+        }).messageDescriptor,
+        tone: "warning",
+        dedupeKey: `dictionary-${operation}-failed`,
+      });
+    },
+    [options.onActionFailure],
+  );
+  const devicePort = isLocalDictionaryAvailable()
+    ? localDictionaryPort
+    : undefined;
+  const dictionaryReader = useMemo(() => {
+    const remote = createCachedDictionaryReader(
+      getMobileClientCache(),
+      authFetch,
+    );
+    return devicePort
+      ? createLinkedDictionaryReader(devicePort, remote)
+      : remote;
+  }, [devicePort]);
   const explanationStoreRef = useRef<MobileExplanationStore | null>(null);
   if (!explanationStoreRef.current) {
     explanationStoreRef.current = createMobileExplanationStore();
@@ -251,6 +332,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
   const enabledDictionarySourceIds = useSettingsStore(
     (state) => state.enabledDictionarySourceIds,
+  );
+  const enabledDictionarySourceSelectionExplicit = useSettingsStore(
+    (state) => state.enabledDictionarySourceSelectionExplicit,
   );
   const contextualLookupMaxTurns = useSettingsStore(
     (state) => state.contextualLookupMaxTurns,
@@ -281,6 +365,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
+    onActionFailure,
+    dictionaryReader:
+      options.dictionaryReader ??
+      (options.dictionaryLookupClient ? undefined : dictionaryReader),
     learningLanguage: options.learningLanguage ?? learningLanguage,
     explanationLocale:
       options.explanationLocale ?? explanationLocale ?? "en-US",
@@ -293,8 +381,14 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onContextualLookupTelemetry,
     onLookupObservation,
     deferDictionaryLookup: options.deferDictionaryLookup ?? false,
+    lookupPolicy: options.lookupPolicy,
     dictionarySourceIds:
-      options.dictionarySourceIds ?? enabledDictionarySourceIds,
+      options.dictionarySourceIds !== undefined
+        ? options.dictionarySourceIds
+        : enabledDictionarySourceSelectionExplicit ||
+            enabledDictionarySourceIds.length
+          ? enabledDictionarySourceIds
+          : undefined,
     contextualLookupMaxTurns:
       options.contextualLookupMaxTurns ?? contextualLookupMaxTurns,
   });
@@ -303,7 +397,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     async (word: string) => {
       const term = word.trim();
       if (!term) return;
+      const current = authService.captureRuntimeGuard();
       await lexicalMasteryApi.set({ text: term, mastered: false });
+      playMobileHaptic("confirm", current);
       explainer.recordLookupInteraction({
         type: "vocabulary_review_enrolled",
       });
@@ -313,7 +409,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {
     const context = explainer.lookupObservationContext;
-    if (!context || !explainer.selectedWord) return null;
+    if (
+      !context ||
+      !explainer.selectedWord ||
+      explainer.lookupPolicy === "local-only"
+    )
+      return null;
     const turnCount = explainer.conversation.data.messages.filter(
       (message) => message.role === "user",
     ).length;
@@ -357,6 +458,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explainer.isExplaining,
     explainer.isGeneratingImage,
     explainer.lookupObservationContext,
+    explainer.lookupPolicy,
     explainer.selectedWord,
   ]);
 
@@ -377,7 +479,14 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
   useFocusedActivitySource("mobile:lookup-inspector", lookupSourceInput);
 
-  return { ...explainer, addToReview, explanationStore };
+  // Source availability must not override the user’s pronunciation preference.
+  const automaticLookupAudioAllowed = explainer.lookupPolicy !== "local-only";
+  return {
+    ...explainer,
+    addToReview,
+    explanationStore,
+    automaticLookupAudioAllowed,
+  };
 }
 
 export default useWordExplainer;

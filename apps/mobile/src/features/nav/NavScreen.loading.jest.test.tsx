@@ -1,0 +1,413 @@
+import React from "react";
+import {
+  act,
+  cleanupAsync,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderWithProviders as render } from "../../test/renderWithProviders";
+import {
+  ClientReadCache,
+  createCacheScope,
+  createMemoryCacheStorage,
+  navigationSummaryResource,
+} from "@lumoralingo/shared/client-cache";
+import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+import NavScreen from "./screens/NavScreen";
+
+let mockCache: ClientReadCache;
+const mockRequest = jest.fn();
+const mockShowRefreshNotice = jest.fn();
+jest.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: jest.fn(),
+  showRefreshNotice: (...args: unknown[]) => mockShowRefreshNotice(...args),
+}));
+jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
+  authFetch: (...args: unknown[]) => mockRequest(...args),
+}));
+jest.mock("lucide-react-native", () => ({
+  ArrowLeft: () => null,
+  ArrowRight: () => null,
+  Download: () => null,
+  ListMusic: () => null,
+  Search: () => null,
+  Settings: () => null,
+}));
+jest.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
+jest.mock("expo-router", () => ({
+  useIsFocused: () => true,
+  usePathname: () => "/nav",
+  useRouter: () => ({ push: jest.fn() }),
+  useFocusEffect: () => undefined,
+}));
+jest.mock("./useRefreshDashboardOnFocus", () => ({
+  useRefreshDashboardOnFocus: () => undefined,
+}));
+jest.mock("./components/NavCoverAuthBoundary", () => ({
+  NavCoverAuthBoundary: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
+jest.mock("../../components/nav/MobileNavBackdrop", () => ({
+  MobileNavBackdrop: () => null,
+}));
+jest.mock("./components/HomeCollectionRail", () => {
+  const { Text } = require("react-native");
+  return {
+    HomeCollectionRail: ({
+      sources,
+    }: {
+      sources: Array<{ id: string; title: string }>;
+    }) => sources.map((item) => <Text key={item.id}>{item.title}</Text>),
+  };
+});
+jest.mock("./stackedContinueCard", () => {
+  const { Text } = require("react-native");
+  return {
+    getContinueCardSlotWidth: (_item: unknown, width: number) => width,
+    StackedContinueCardMobile: () => null,
+    ContinueCardCopyMobile: ({ item }: { item: { title: string } }) => (
+      <Text>{item.title}</Text>
+    ),
+  };
+});
+jest.mock("../../services/AudiobookPlaybackService", () => ({
+  audiobookPlaybackService: {
+    getSnapshot: () => ({ activeBookId: null, playbackRate: 1 }),
+  },
+}));
+jest.mock("../audiobook/startAudiobookListening", () => ({
+  startAudiobookListening: jest.fn(),
+}));
+jest.mock("../../utils/analyticsTracker", () => ({
+  trackEvent: jest.fn(),
+  trackScreenView: jest.fn(),
+}));
+
+let fixture: MobileLocalFixture;
+let client: QueryClient;
+beforeEach(async () => {
+  mockRequest.mockReset();
+  mockShowRefreshNotice.mockReset();
+  mockCache = new ClientReadCache(createMemoryCacheStorage());
+  mockCache.setScope(createCacheScope("https://home.test", "new-login"));
+  fixture = await createMobileLocalFixture(mockCache);
+  fixture.runtime.setAvailable(true);
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+});
+afterEach(async () => {
+  await cleanupAsync();
+  client.clear();
+  fixture.dispose();
+  mockCache.dispose();
+  jest.restoreAllMocks();
+});
+
+it("keeps restored Home books when startup validation returns a different sample", async () => {
+  const payload = (id: string, title: string) => ({
+    schema_version: "1",
+    collections: {
+      reading: {
+        count: 262,
+        previews: Array.from({ length: 12 }, (_, index) => ({
+          id: `${id}-${index}`,
+          source_type: "epub",
+          item_id: `${id}-${index}`,
+          title: index === 0 ? title : `${title} ${index}`,
+        })),
+      },
+      podcast: { count: 0, previews: [] },
+      audiobook: { count: 0, previews: [] },
+      "visual-reading": { count: 0, previews: [] },
+    },
+  });
+  mockRequest.mockResolvedValue(Response.json(payload("old", "Saved book")));
+  const summary = snapshotLocalResource(
+    "navigation",
+    navigationSummaryResource(mockRequest, {
+      locale: "en-US",
+      previewLimit: 12,
+    }),
+  );
+  const clock = jest
+    .spyOn(Date, "now")
+    .mockReturnValue(Date.now() - 8 * 60 * 60_000);
+  try {
+    await summary.synchronize(await fixture.runtime.context());
+  } finally {
+    clock.mockRestore();
+  }
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  mockRequest.mockImplementation((path: string) =>
+    path.includes("/source-summary?")
+      ? pending
+      : Promise.resolve(Response.json({ items: [] })),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <NavScreen />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Saved book")).toBeVisible();
+  expect(
+    screen.queryByText(
+      "Choose an EPUB or PDF, then open its reading workflow.",
+    ),
+  ).toBeNull();
+  expect(
+    screen.getByText(
+      "Use one audiobook for casual listening and timeline study.",
+    ),
+  ).toBeVisible();
+  await act(async () => release(Response.json(payload("new", "Next batch"))));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(screen.getByText("Saved book")).toBeVisible();
+  expect(screen.queryByText("Next batch")).toBeNull();
+});
+
+it("waits for the saved summary before promoting a Continue miss to a dashboard error", async () => {
+  fixture.runtime.setAvailable(false);
+  mockRequest.mockResolvedValue(
+    Response.json({
+      schema_version: "1",
+      collections: {
+        reading: { count: 1, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    }),
+  );
+  const summary = snapshotLocalResource(
+    "navigation",
+    navigationSummaryResource(mockRequest, {
+      locale: "en-US",
+      previewLimit: 12,
+    }),
+  );
+  await summary.synchronize(await fixture.runtime.context());
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const query = fixture.storage.query.bind(fixture.storage);
+  jest
+    .spyOn(fixture.storage, "query")
+    .mockImplementation(async (scope, options) => {
+      if (options.ids?.includes(summary.id)) await held;
+      return query(scope, options);
+    });
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <NavScreen />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      const continued = client
+        .getQueryCache()
+        .getAll()
+        .find((entry) =>
+          String(entry.queryKey.at(-1)).includes("navigation-continue-v1"),
+        );
+      expect(continued?.state.status).toBe("success");
+      expect(continued?.state.fetchStatus).toBe("idle");
+      expect(continued?.state.data).toMatchObject({ complete: false });
+    });
+    expect(screen.queryByText("Try again")).toBeNull();
+    expect(screen.queryByTestId("mobile-home-continue-error")).toBeNull();
+    act(() => release());
+    // The unavailable Continue section has its own recovery; the restored
+    // summary no longer gets replaced by a whole-dashboard error.
+    expect(
+      await screen.findByTestId("mobile-home-continue-error"),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+it("settles a failed explicit Home Retry through the existing notice", async () => {
+  mockRequest.mockRejectedValue(new Error("private network detail"));
+  render(
+    <QueryClientProvider client={client}>
+      <NavScreen />
+    </QueryClientProvider>,
+  );
+  const retry = await screen.findByText("Try again");
+  expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+  fireEvent.press(retry);
+  await waitFor(() =>
+    expect(mockShowRefreshNotice).toHaveBeenCalledWith({
+      id: "navigation:dashboard.errors.homeMessage",
+    }),
+  );
+  expect(mockShowRefreshNotice).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("private network detail")).toBeNull();
+  expect(screen.queryByText(/5-minute session/)).toBeNull();
+});
+
+it("settles a held Home Retry quietly when the account withdraws", async () => {
+  mockRequest.mockRejectedValue(new Error("offline"));
+  render(
+    <QueryClientProvider client={client}>
+      <NavScreen />
+    </QueryClientProvider>,
+  );
+  const retry = await screen.findByText("Try again");
+  const pending: Array<{ path: string; resolve: (reply: Response) => void }> =
+    [];
+  const reply = (path: string) =>
+    Response.json(
+      path.includes("/continue?")
+        ? { items: [] }
+        : {
+            schema_version: "1",
+            collections: {
+              reading: { count: 0, previews: [] },
+              podcast: { count: 0, previews: [] },
+              audiobook: { count: 0, previews: [] },
+              "visual-reading": { count: 0, previews: [] },
+            },
+          },
+    );
+  let held = true;
+  mockRequest.mockImplementation(async (path: string) => {
+    if (!held) return reply(path);
+    return new Promise<Response>((resolve) => pending.push({ path, resolve }));
+  });
+  fireEvent.press(retry);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  held = false;
+  await act(async () => {
+    mockCache.setScope(createCacheScope("https://home.test", "next-account"));
+    pending.forEach(({ path, resolve }) => resolve(reply(path)));
+  });
+  await screen.findByText("Add something to start learning");
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  "never paints onboarding before the committed Continue result publishes (knownEmpty=%s)",
+  async (knownEmpty) => {
+    let reply!: (response: Response) => void;
+    let release!: () => void;
+    let holdRead = false;
+    const publication = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const query = fixture.storage.query.bind(fixture.storage);
+    jest
+      .spyOn(fixture.storage, "query")
+      .mockImplementation(async (scope, options) => {
+        if (
+          holdRead &&
+          options.ids?.some((id) => id.includes("navigation-continue-v1"))
+        )
+          await publication;
+        return query(scope, options);
+      });
+    mockRequest.mockImplementation(async (path: string) => {
+      if (path.includes("/continue?"))
+        return new Promise<Response>((resolve) => {
+          reply = resolve;
+        });
+      if (path.includes("/source-summary?"))
+        return Response.json({
+          schema_version: "1",
+          collections: {
+            reading: {
+              count: 1,
+              previews: [
+                {
+                  id: "book",
+                  source_type: "epub",
+                  item_id: "book",
+                  title: "Shelf book",
+                },
+              ],
+            },
+            podcast: { count: 0, previews: [] },
+            audiobook: { count: 0, previews: [] },
+            "visual-reading": { count: 0, previews: [] },
+          },
+        });
+      throw new Error(`Unexpected Home request: ${path}`);
+    });
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <NavScreen />
+        </QueryClientProvider>,
+      );
+      await screen.findByTestId("mobile-home-continue-loading");
+      expect(screen.queryByText(/5-minute session/)).toBeNull();
+      // Only local publication is held; the real resource commits and its remote
+      // synchronization reaches idle, as on the freshly signed-in preview.
+      holdRead = true;
+      act(() =>
+        reply(
+          Response.json({
+            items: knownEmpty
+              ? []
+              : [
+                  {
+                    id: "book",
+                    source_type: "epub",
+                    content_id: "book",
+                    mode: "reading",
+                    title: "Continue book",
+                    path: "/reading?source_id=epub:book:0",
+                  },
+                ],
+          }),
+        ),
+      );
+      await waitFor(() => {
+        expect(mockRequest).toHaveBeenCalledTimes(2);
+        const continued = client
+          .getQueryCache()
+          .getAll()
+          .find((entry) =>
+            String(entry.queryKey.at(-1)).includes("navigation-continue-v1"),
+          );
+        expect(continued).toBeDefined();
+        expect(continued?.state.fetchStatus).toBe("fetching");
+        expect(continued?.state.data).toMatchObject({ complete: false });
+        expect(
+          fixture.runtime.refreshState(String(continued?.queryKey.at(-1))),
+        ).toBe("idle");
+      });
+      expect(screen.getByTestId("mobile-home-continue-loading")).toBeVisible();
+      expect(screen.queryByText(/5-minute session/)).toBeNull();
+      expect(screen.queryByText("Continue book")).toBeNull();
+      act(() => release());
+      if (knownEmpty)
+        expect(await screen.findByText(/5-minute session/)).toBeVisible();
+      else {
+        expect(await screen.findByText("Continue book")).toBeVisible();
+        expect(screen.queryByText(/5-minute session/)).toBeNull();
+      }
+      expect(screen.queryByTestId("mobile-home-continue-loading")).toBeNull();
+    } finally {
+      release();
+    }
+  },
+);

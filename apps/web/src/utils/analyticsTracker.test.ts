@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { loadDesktopSettingsSnapshot } from "./desktopBridge";
 
 const {
   batchEventsMock,
@@ -22,7 +23,9 @@ const {
   storage: new Map<string, string>(),
   desktopBridgeMock: {
     isDesktopRuntime: vi.fn(() => false),
-    loadDesktopSettingsSnapshot: vi.fn<() => Promise<any>>(async () => null),
+    loadDesktopSettingsSnapshot: vi.fn<typeof loadDesktopSettingsSnapshot>(
+      async () => null,
+    ),
   },
 }));
 

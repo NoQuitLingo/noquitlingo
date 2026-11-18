@@ -1,0 +1,1470 @@
+#!/usr/bin/env python3
+"""Build and deploy a manifest-driven single-host Release over SSH."""
+
+from __future__ import annotations
+
+import argparse
+from contextlib import nullcontext
+import getpass
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import warnings
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+if __name__ == "__main__" and not __package__:
+    from deploy_s3_archive import (
+        S3ArchiveDownload,
+        S3ArchiveError,
+        temporary_s3_archive,
+    )
+else:
+    from scripts.deploy_s3_archive import (
+        S3ArchiveDownload,
+        S3ArchiveError,
+        temporary_s3_archive,
+    )
+
+
+LUMORA_BIN = "/usr/local/bin/lumora"
+PRODUCTION_PLATFORM = "linux/amd64"
+REMOTE_CURRENT_MANIFEST = "/opt/lumoralingo/current/release-manifest.json"
+REMOTE_ENV_FILE = "/opt/lumoralingo/shared/.env"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+S3_ENV_FILE = REPO_ROOT / ".env.apk.s3"
+OUTPUT_ROOT = REPO_ROOT / "dist" / "self-host"
+BUILD_SCRIPT = REPO_ROOT / "scripts" / "build-self-host-release.ps1"
+RUNTIME_SOURCE = REPO_ROOT / "deploy" / "self-host"
+METADATA_SCRIPT = REPO_ROOT / "scripts" / "self_host_metadata.py"
+MIGRATION_GATE_SCRIPT = REPO_ROOT / "scripts" / "self_host_migration_gate.py"
+LOCAL_CLEANUP_SCRIPT = REPO_ROOT / "scripts" / "cleanup_local_self_host_artifacts.py"
+LOCAL_BUILD_CACHE_MAX = "20GB"
+SEMVER_RE = re.compile(
+    r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
+)
+SSH_OPTIONS = [
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=10",
+    "-o",
+    "ServerAliveInterval=5",
+    "-o",
+    "ServerAliveCountMax=3",
+]
+
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+
+class DeployError(RuntimeError):
+    """Raised when a deployment invariant is violated."""
+
+
+@dataclass(frozen=True)
+class DeploymentTarget:
+    name: str
+    host: str
+    remote_dir: str
+    use_sudo: bool = False
+    sudo_password: str | None = field(default=None, repr=False, compare=False)
+
+    def stage_path(self, version: str) -> str:
+        if SEMVER_RE.fullmatch(version) is None:
+            raise DeployError(
+                "Refusing staging cleanup for an invalid Release version."
+            )
+        return f"{self.remote_dir}/{version}"
+
+
+def load_deployment_target(
+    config_path: Path,
+    target_name: str | None = None,
+) -> DeploymentTarget:
+    """Load operator-owned targets without embedding an environment in this module."""
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise DeployError(
+            "Cannot read deployment configuration; use --config with a valid UTF-8 JSON file."
+        ) from exc
+    if not isinstance(config, dict) or set(config) - {
+        "default_target",
+        "targets",
+        "aliases",
+    }:
+        raise DeployError("Deployment configuration has unsupported fields or shape.")
+    definitions = config.get("targets")
+    aliases = config.get("aliases", {})
+    if (
+        not isinstance(definitions, dict)
+        or not definitions
+        or not isinstance(aliases, dict)
+    ):
+        raise DeployError(
+            "Deployment configuration requires targets and an optional aliases object."
+        )
+    targets = {}
+    for name, definition in definitions.items():
+        if (
+            not name
+            or not isinstance(definition, dict)
+            or set(definition) - {"host", "remote_dir", "use_sudo"}
+        ):
+            raise DeployError(
+                "Target definitions accept only host, remote_dir and use_sudo."
+            )
+        host = definition.get("host")
+        remote_dir = definition.get("remote_dir")
+        use_sudo = definition.get("use_sudo", False)
+        if (
+            not isinstance(host, str)
+            or re.fullmatch(
+                r"(?:[A-Za-z_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*", host
+            )
+            is None
+        ):
+            raise DeployError(
+                "Target host must be an SSH alias or hostname, optionally with a login user."
+            )
+        if (
+            not isinstance(remote_dir, str)
+            or re.fullmatch(r"/[A-Za-z0-9_./-]+", remote_dir) is None
+            or remote_dir.rstrip("/") == ""
+            or any(part in {".", ".."} for part in remote_dir.split("/"))
+            or not isinstance(use_sudo, bool)
+        ):
+            raise DeployError(
+                "Target requires an absolute staging directory and a boolean use_sudo."
+            )
+        targets[name] = DeploymentTarget(name, host, remote_dir.rstrip("/"), use_sudo)
+    for alias, destination in aliases.items():
+        if (
+            not alias
+            or alias in targets
+            or not isinstance(destination, str)
+            or destination not in targets
+        ):
+            raise DeployError(
+                "Each alias must name one configured target without shadowing another target."
+            )
+    selected = target_name if target_name is not None else config.get("default_target")
+    if not isinstance(selected, str):
+        raise DeployError(
+            "Select --target or set default_target in the deployment configuration."
+        )
+    selected = aliases.get(selected, selected)
+    if selected not in targets:
+        raise DeployError(
+            "Unknown deployment target; check --target and the configuration."
+        )
+    return targets[selected]
+
+
+@dataclass(frozen=True)
+class ReleaseDescriptor:
+    root: Path
+    manifest_path: Path
+    bootstrap_path: Path
+    image_archive: Path | None
+    version: str
+    platform: str
+    source_commit: str
+    source_dirty: bool
+
+
+class CommandRunner:
+    def run(
+        self,
+        command: list[str],
+        *,
+        timeout: int,
+        capture_output: bool = False,
+        cwd: Path | None = None,
+        input_bytes: bytes | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        print(f"  $ {shlex.join(command)}")
+        # Binary stdin avoids Windows CRLF conversion of sudo passwords. Never
+        # log stdin, and do not let remote Docker commands consume local stdin.
+        try:
+            result = subprocess.run(
+                command,
+                check=True,
+                capture_output=capture_output,
+                input=input_bytes,
+                stdin=subprocess.DEVNULL if input_bytes is None else None,
+                timeout=timeout,
+                cwd=cwd,
+            )
+        except subprocess.CalledProcessError as exc:
+            exc.stdout = self._decode(exc.stdout)
+            exc.stderr = self._decode(exc.stderr)
+            raise
+        return subprocess.CompletedProcess(
+            result.args,
+            result.returncode,
+            self._decode(result.stdout),
+            self._decode(result.stderr),
+        )
+
+    @staticmethod
+    def _decode(output: bytes | None) -> str | None:
+        return None if output is None else output.decode("utf-8", errors="replace")
+
+
+def _compare_semver(left: str, right: str) -> int:
+    left_match = SEMVER_RE.fullmatch(left)
+    right_match = SEMVER_RE.fullmatch(right)
+    if left_match is None or right_match is None:
+        raise DeployError(
+            f"Unable to compare invalid Release versions: {left!r}, {right!r}."
+        )
+
+    left_core = tuple(int(value) for value in left_match.groups()[:3])
+    right_core = tuple(int(value) for value in right_match.groups()[:3])
+    if left_core != right_core:
+        return 1 if left_core > right_core else -1
+
+    left_pre = left_match.group(4)
+    right_pre = right_match.group(4)
+    if left_pre is None or right_pre is None:
+        if left_pre == right_pre:
+            return 0
+        return 1 if left_pre is None else -1
+
+    left_identifiers = left_pre.split(".")
+    right_identifiers = right_pre.split(".")
+    for left_identifier, right_identifier in zip(left_identifiers, right_identifiers):
+        if left_identifier == right_identifier:
+            continue
+        left_numeric = left_identifier.isdigit()
+        right_numeric = right_identifier.isdigit()
+        if left_numeric and right_numeric:
+            return 1 if int(left_identifier) > int(right_identifier) else -1
+        if left_numeric != right_numeric:
+            return -1 if left_numeric else 1
+        return 1 if left_identifier > right_identifier else -1
+    if len(left_identifiers) == len(right_identifiers):
+        return 0
+    return 1 if len(left_identifiers) > len(right_identifiers) else -1
+
+
+def next_release_version(current: str, *, bump: str = "patch") -> str:
+    """Return the next production Release version after *current*.
+
+    A patch bump finalizes a current pre-release (v0.3.1-rc.1 -> v0.3.1)
+    and advances a stable Release (v0.3.1 -> v0.3.2). Major and minor bumps
+    always advance their respective core component.
+    """
+    match = SEMVER_RE.fullmatch(current)
+    if match is None:
+        raise DeployError(
+            f"Production current Release has invalid SemVer: {current!r}."
+        )
+    if bump not in {"major", "minor", "patch"}:
+        raise DeployError(
+            f"Unsupported Release bump {bump!r}; use major, minor, or patch."
+        )
+
+    major, minor, patch = (int(value) for value in match.groups()[:3])
+    if bump == "major":
+        major += 1
+        minor = 0
+        patch = 0
+    elif bump == "minor":
+        minor += 1
+        patch = 0
+    elif match.group(4) is None:
+        patch += 1
+
+    return f"v{major}.{minor}.{patch}"
+
+
+def validate_status(
+    status: dict[str, Any],
+    *,
+    expected_version: str | None,
+    require_healthy: bool = True,
+) -> None:
+    current_release = status.get("current_release")
+    if not isinstance(current_release, str) or not current_release:
+        raise DeployError("Production status does not identify a current Release.")
+    if expected_version is not None and current_release != expected_version:
+        raise DeployError(
+            f"Current Release is {current_release}, expected {expected_version}."
+        )
+    if status.get("platform") != PRODUCTION_PLATFORM:
+        raise DeployError("Production status reports an unexpected platform.")
+    if status.get("maintenance") is not False:
+        raise DeployError("Production remains in maintenance mode.")
+
+    # A recovery deployment may repair missing or unhealthy App/Gateway
+    # containers, but it must not run against an ambiguous database state.
+    for label, expected_key, observed_key in (
+        (
+            "Alembic revision",
+            "expected_alembic_revision",
+            "observed_alembic_revision",
+        ),
+    ):
+        expected = status.get(expected_key)
+        observed = status.get(observed_key)
+        if not expected or expected != observed:
+            raise DeployError(f"{label} does not match the selected Release.")
+
+    expected_postgres = status.get("expected_postgres_image_id")
+    observed_postgres = status.get("observed_postgres_image_id")
+    if expected_postgres is not None or observed_postgres is not None:
+        if not expected_postgres or expected_postgres != observed_postgres:
+            raise DeployError("PostgreSQL image does not match runtime.env.")
+
+    if require_healthy:
+        if status.get("ingress_healthy") is not True:
+            raise DeployError("Production ingress is not healthy.")
+        for label, expected_key, observed_key in (
+            ("App image", "expected_app_image_id", "observed_app_image_id"),
+            (
+                "Gateway image",
+                "expected_gateway_image_id",
+                "observed_gateway_image_id",
+            ),
+        ):
+            expected = status.get(expected_key)
+            observed = status.get(observed_key)
+            if not expected or expected != observed:
+                raise DeployError(f"{label} does not match the selected Release.")
+
+
+def validate_previous_manifest(
+    manifest: dict[str, Any],
+    status: dict[str, Any],
+) -> None:
+    if manifest.get("manifest_version") not in {1, 2}:
+        raise DeployError("Current production manifest version is unsupported.")
+    if manifest.get("runtime_contract") not in {"self-host-v2", "single-host-v1"}:
+        raise DeployError("Current production manifest contract is unsupported.")
+    release = manifest.get("release")
+    database = manifest.get("database")
+    if not isinstance(release, dict) or not isinstance(database, dict):
+        raise DeployError("Current production manifest is incomplete.")
+    if release.get("version") != status.get("current_release"):
+        raise DeployError("Current production manifest does not match lumora status.")
+    if release.get("platform") != PRODUCTION_PLATFORM:
+        raise DeployError("Current production manifest reports an unexpected platform.")
+    if database.get("alembic_revision") != status.get("observed_alembic_revision"):
+        raise DeployError(
+            "Current production manifest does not match the active Alembic revision."
+        )
+
+
+def _remote_command(arguments: list[str]) -> str:
+    return shlex.join(arguments)
+
+
+def _ssh(
+    runner: CommandRunner,
+    command: str,
+    *,
+    timeout: int,
+    capture_output: bool = False,
+    target: DeploymentTarget,
+    privileged: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    input_options: dict[str, Any] = {}
+    if privileged and target.use_sudo:
+        if target.sudo_password is None:
+            command = f"sudo -n -- {command}"
+        else:
+            # Close the child's stdin even if sudo accepts a cached credential
+            # without consuming the supplied password.
+            command = _remote_command(
+                ["sudo", "-S", "-p", "", "--", "sh", "-c", f"exec {command} </dev/null"]
+            )
+            input_options["input_bytes"] = (target.sudo_password + "\n").encode("utf-8")
+    return runner.run(
+        ["ssh", *SSH_OPTIONS, target.host, command],
+        timeout=timeout,
+        capture_output=capture_output,
+        **input_options,
+    )
+
+
+def _prepare_target(
+    runner: CommandRunner,
+    target: DeploymentTarget,
+    *,
+    allow_prompt: bool = True,
+) -> DeploymentTarget:
+    print(f"Target: {target.name} ({target.host}); staging: {target.remote_dir}")
+    if target.use_sudo:
+        try:
+            _ssh(
+                runner,
+                "true",
+                target=target,
+                privileged=True,
+                timeout=30,
+                capture_output=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode == 255:
+                raise  # SSH authentication/transport failure, not a sudo prompt.
+            if not allow_prompt or not sys.stdin.isatty():
+                raise DeployError(
+                    f"{target.host} requires sudo authentication. Run in an interactive "
+                    "terminal for a hidden password prompt, or arrange approved "
+                    "non-interactive sudo access. Nothing was built or uploaded."
+                ) from exc
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", getpass.GetPassWarning)
+                    password = getpass.getpass(f"Sudo password for {target.host}: ")
+            except (EOFError, getpass.GetPassWarning) as prompt_error:
+                raise DeployError(
+                    "A terminal with hidden password input is required."
+                ) from prompt_error
+            if not password or any(char in password for char in "\r\n\0"):
+                raise DeployError(
+                    "No valid sudo password supplied; deployment stopped."
+                )
+            target = replace(target, sudo_password=password)
+            try:
+                _ssh(
+                    runner,
+                    "true",
+                    target=target,
+                    privileged=True,
+                    timeout=30,
+                    capture_output=True,
+                )
+            except subprocess.CalledProcessError as auth_error:
+                raise DeployError(
+                    f"Sudo authentication/authorization failed for {target.host}; "
+                    "nothing was built or uploaded."
+                ) from auth_error
+    platform = _ssh(
+        runner,
+        "uname -m",
+        target=target,
+        timeout=30,
+        capture_output=True,
+    ).stdout.strip()
+    if platform not in {"x86_64", "amd64"}:
+        raise DeployError(
+            f"Target requires {PRODUCTION_PLATFORM}; host reports {platform!r}."
+        )
+    return target
+
+
+def _normalize_origin(value: str) -> str:
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        port = parsed.port
+        valid = (
+            parsed.scheme in {"http", "https"}
+            and re.search(r"[\s\\]", value) is None
+            and parsed.hostname is not None
+            and re.fullmatch(r"[A-Za-z0-9.:-]+", parsed.hostname) is not None
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.path in {"", "/"}
+            and not parsed.query
+            and not parsed.fragment
+            and (port is None or 1 <= port <= 65535)
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise DeployError(
+            "Origin must be an HTTP(S) base URL without credentials, path, query, or fragment."
+        )
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "", "", ""))
+
+
+def _origin_argument(value: str) -> str:
+    try:
+        return _normalize_origin(value)
+    except DeployError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _discover_origin(
+    runner: CommandRunner,
+    target: DeploymentTarget,
+    override: str | None = None,
+) -> str:
+    if override is not None:
+        return _normalize_origin(override)
+    # Read only public ingress fields; never transfer/source the full .env.
+    result = _ssh(
+        runner,
+        _remote_command(
+            [
+                "awk",
+                r"/^[[:space:]]*(export[[:space:]]+)?(USE_HTTPS|HTTP_PORT|HTTPS_PORT|HTTPS_SERVER_NAME)[[:space:]]*=/ { print }",
+                REMOTE_ENV_FILE,
+            ]
+        ),
+        target=target,
+        privileged=True,
+        timeout=30,
+        capture_output=True,
+    )
+    values: dict[str, str] = {}
+    for raw_line in result.stdout.splitlines():
+        line = re.sub(r"^export\s+", "", raw_line.strip())
+        if "=" not in line:
+            raise DeployError("Unexpected ingress configuration output; use --origin.")
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key not in {"USE_HTTPS", "HTTP_PORT", "HTTPS_PORT", "HTTPS_SERVER_NAME"}:
+            raise DeployError("Unexpected ingress configuration field; use --origin.")
+        if key in values:
+            raise DeployError(
+                f"Ingress configuration repeats {key}; use --origin to override."
+            )
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        values[key] = value
+    https = values.get("USE_HTTPS", "").lower()
+    host = values.get("HTTPS_SERVER_NAME", "")
+    if https not in {"true", "false"} or not host:
+        raise DeployError(
+            "Cannot discover the website address from ingress configuration; use --origin."
+        )
+    scheme = "https" if https == "true" else "http"
+    default_port = "443" if https == "true" else "80"
+    port = values.get("HTTPS_PORT" if https == "true" else "HTTP_PORT", default_port)
+    if (
+        not 1 <= len(port) <= 5
+        or not port.isascii()
+        or not port.isdecimal()
+        or not 1 <= int(port) <= 65535
+    ):
+        raise DeployError("Ingress port is invalid; use --origin to override.")
+    suffix = "" if int(port) == int(default_port) else f":{int(port)}"
+    return _normalize_origin(f"{scheme}://{host}{suffix}")
+
+
+def _remote_status(
+    runner: CommandRunner,
+    *,
+    expected_version: str | None,
+    require_healthy: bool = True,
+    target: DeploymentTarget,
+) -> dict[str, Any]:
+    result = _ssh(
+        runner,
+        _remote_command([LUMORA_BIN, "status", "--json"]),
+        timeout=120,
+        capture_output=True,
+        target=target,
+        privileged=True,
+    )
+    if result.stderr:
+        print(result.stderr, file=sys.stderr, end="")
+    try:
+        status = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise DeployError("lumora status did not return valid JSON.") from exc
+    if not isinstance(status, dict):
+        raise DeployError("lumora status must return a JSON object.")
+    validate_status(
+        status,
+        expected_version=expected_version,
+        require_healthy=require_healthy,
+    )
+    print(
+        f"  Current Release: {status['current_release']} "
+        f"({status['observed_alembic_revision']})"
+    )
+    if not require_healthy and (
+        status.get("ingress_healthy") is not True
+        or status.get("expected_app_image_id") != status.get("observed_app_image_id")
+        or status.get("expected_gateway_image_id")
+        != status.get("observed_gateway_image_id")
+    ):
+        print("  Production health is degraded; continuing with a recovery deployment.")
+    return status
+
+
+def _remote_current_manifest(
+    runner: CommandRunner,
+    status: dict[str, Any],
+    *,
+    target: DeploymentTarget,
+) -> dict[str, Any]:
+    result = _ssh(
+        runner,
+        _remote_command(["cat", "--", REMOTE_CURRENT_MANIFEST]),
+        timeout=30,
+        capture_output=True,
+        target=target,
+        privileged=True,
+    )
+    try:
+        manifest = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise DeployError(
+            "Current production Release manifest is not valid JSON."
+        ) from exc
+    if not isinstance(manifest, dict):
+        raise DeployError("Current production Release manifest must be a JSON object.")
+    validate_previous_manifest(manifest, status)
+    return manifest
+
+
+def _powershell_executable() -> str:
+    executable = shutil.which("pwsh")
+    if executable is None:
+        raise DeployError("PowerShell 7+ is required to build local images.")
+    return executable
+
+
+def _local_source(runner: CommandRunner) -> tuple[str, bool]:
+    commit_result = runner.run(
+        ["git", "rev-parse", "HEAD"],
+        timeout=30,
+        capture_output=True,
+        cwd=REPO_ROOT,
+    )
+    source_commit = commit_result.stdout.strip()
+    if re.fullmatch(r"[0-9a-f]{40}", source_commit) is None:
+        raise DeployError("Unable to resolve an exact local Git source commit.")
+    status_result = runner.run(
+        ["git", "status", "--porcelain", "--untracked-files=normal"],
+        timeout=30,
+        capture_output=True,
+        cwd=REPO_ROOT,
+    )
+    source_dirty = bool(status_result.stdout.strip())
+    if source_dirty:
+        print(
+            "  Worktree is dirty; the Release manifest will record source_dirty=true."
+        )
+    return source_commit, source_dirty
+
+
+def _expected_release_root(version: str) -> Path:
+    return OUTPUT_ROOT / f"lumoralingo-self-host-{version}-linux-amd64"
+
+
+def _select_auto_release_version(
+    runner: CommandRunner,
+    current_version: str,
+    *,
+    bump: str,
+) -> str:
+    """Choose an unused version without overwriting a complete descriptor.
+
+    Dirty source cannot be represented by the current manifest schema beyond a
+    boolean, so a complete dirty descriptor is only safe for an explicit
+    ``--manifest`` retry. Automatic selection advances to a new version.
+    """
+    source_commit, source_dirty = _local_source(runner)
+    version = next_release_version(current_version, bump=bump)
+    while True:
+        manifest_path = _expected_release_root(version) / "release-manifest.json"
+        if not manifest_path.exists():
+            return version
+
+        can_reuse = False
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            release = manifest.get("release")
+            can_reuse = (
+                not source_dirty
+                and isinstance(release, dict)
+                and release.get("source_commit") == source_commit
+                and release.get("source_dirty") is False
+            )
+        except (OSError, json.JSONDecodeError):
+            pass
+        if can_reuse:
+            return version
+
+        print(
+            f"  Local Release {version} is already backed by a descriptor; "
+            "advancing automatic selection."
+        )
+        version = next_release_version(version, bump="patch")
+
+
+def validate_release_descriptor(
+    runner: CommandRunner,
+    manifest_path: Path,
+    image_archive: Path | None = None,
+) -> ReleaseDescriptor:
+    manifest_path = manifest_path.resolve()
+    if not manifest_path.is_file() or manifest_path.name != "release-manifest.json":
+        raise DeployError(f"Release manifest does not exist: {manifest_path}")
+    root = manifest_path.parent
+    bootstrap_path = root / "release-bootstrap.env"
+    if not bootstrap_path.is_file():
+        raise DeployError(f"Release bootstrap does not exist: {bootstrap_path}")
+    runner.run(
+        [
+            "uv",
+            "run",
+            "python",
+            str(METADATA_SCRIPT),
+            "validate-release",
+            "--manifest",
+            str(manifest_path),
+            "--bootstrap",
+            str(bootstrap_path),
+        ],
+        timeout=60,
+        cwd=REPO_ROOT,
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    release = manifest["release"]
+    version = release["version"]
+    platform = release["platform"]
+    if manifest.get("manifest_version") != 2:
+        raise DeployError("New deployments require manifest_version 2.")
+    if manifest.get("runtime_contract") != "single-host-v1":
+        raise DeployError("New deployments require single-host-v1.")
+    if platform != PRODUCTION_PLATFORM:
+        raise DeployError(
+            f"Production deployment requires {PRODUCTION_PLATFORM}, got {platform!r}."
+        )
+
+    if image_archive is None:
+        archives = list((root / "images").glob("lumoralingo-images-*.tar.gz"))
+        if len(archives) == 1:
+            image_archive = archives[0]
+    if image_archive is not None:
+        image_archive = image_archive.resolve()
+        if not image_archive.is_file():
+            raise DeployError(f"Image archive does not exist: {image_archive}")
+
+    return ReleaseDescriptor(
+        root=root,
+        manifest_path=manifest_path,
+        bootstrap_path=bootstrap_path,
+        image_archive=image_archive,
+        version=version,
+        platform=platform,
+        source_commit=release["source_commit"],
+        source_dirty=release["source_dirty"],
+    )
+
+
+def _validate_reused_release(
+    runner: CommandRunner,
+    descriptor: ReleaseDescriptor,
+    status: dict[str, Any],
+    target: DeploymentTarget,
+) -> None:
+    """Recheck host-specific compatibility even when local images already exist."""
+    if _compare_semver(descriptor.version, status["current_release"]) <= 0:
+        raise DeployError(
+            "The Release must be newer than the selected target's current Release."
+        )
+    previous = _remote_current_manifest(runner, status, target=target)
+    candidate = json.loads(descriptor.manifest_path.read_text(encoding="utf-8"))
+    postgres = candidate["images"]["postgres"]
+    previous_postgres = previous["images"]["postgres"]
+    if postgres["major"] != 17 or postgres["image_id"] != previous_postgres["image_id"]:
+        raise DeployError(
+            "Release PostgreSQL identity does not match the selected target; build a new Release."
+        )
+    source_revision = previous["database"]["alembic_revision"]
+    target_revision = candidate["database"]["alembic_revision"]
+    if source_revision != target_revision:
+        runner.run(
+            [
+                "uv",
+                "run",
+                "python",
+                str(MIGRATION_GATE_SCRIPT),
+                "--from-revision",
+                source_revision,
+                "--to-revision",
+                target_revision,
+            ],
+            timeout=7200,
+            cwd=REPO_ROOT,
+        )
+
+
+def build_release_descriptor(
+    runner: CommandRunner,
+    version: str,
+    status: dict[str, Any],
+    *,
+    target: DeploymentTarget,
+    reuse_gateway: bool = False,
+) -> ReleaseDescriptor:
+    version_match = SEMVER_RE.fullmatch(version)
+    if version_match is None:
+        raise DeployError(
+            f"Invalid Release version {version!r}; expected "
+            "vMAJOR.MINOR.PATCH with an optional -PRERELEASE "
+            "(for example v0.3.1 or v0.3.1-dev.1)."
+        )
+    current_version = status["current_release"]
+    if _compare_semver(version, current_version) <= 0:
+        current_match = SEMVER_RE.fullmatch(current_version)
+        prerelease_hint = ""
+        if (
+            current_match is not None
+            and version_match.groups()[:3] == current_match.groups()[:3]
+            and version_match.group(4) is not None
+            and current_match.group(4) is None
+        ):
+            prerelease_hint = (
+                f" {version} is a pre-release of stable {current_version} and "
+                "SemVer ranks it lower; use a higher core version such as "
+                "v0.3.1-dev.1 or omit the version."
+            )
+        else:
+            prerelease_hint = " Omit the version to auto-select the next Release."
+        raise DeployError(
+            f"Target Release {version} must be greater than production "
+            f"{current_version}.{prerelease_hint}"
+        )
+    source_commit, source_dirty = _local_source(runner)
+    release_root = _expected_release_root(version)
+    manifest_path = release_root / "release-manifest.json"
+    if manifest_path.exists():
+        descriptor = validate_release_descriptor(runner, manifest_path)
+        if descriptor.version != version:
+            raise DeployError("Existing Release descriptor has an unexpected version.")
+        if descriptor.source_commit != source_commit:
+            raise DeployError(
+                "Existing Release descriptor does not match the current Git commit."
+            )
+        if source_dirty or descriptor.source_dirty:
+            raise DeployError(
+                "A dirty workspace cannot automatically reuse an existing Release. "
+                "Use --manifest for an exact retry or choose a new version."
+            )
+        _validate_reused_release(runner, descriptor, status, target)
+        print(f"Reusing local Release descriptor: {descriptor.root}")
+        return descriptor
+    force_rebuild = False
+    if release_root.exists():
+        if release_root.is_symlink() or not release_root.is_dir():
+            raise DeployError(
+                f"Release output path is not a disposable directory: {release_root}"
+            )
+        print(
+            "  Found incomplete local Release output from an interrupted build; "
+            f"rebuilding: {release_root}"
+        )
+        force_rebuild = True
+
+    previous_manifest = _remote_current_manifest(runner, status, target=target)
+    with tempfile.TemporaryDirectory(prefix="lumora-production-release-") as temp_dir:
+        previous_manifest_path = Path(temp_dir) / "previous-release-manifest.json"
+        previous_manifest_path.write_text(
+            json.dumps(previous_manifest, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        build_command = [
+            _powershell_executable(),
+            "-NoProfile",
+            "-File",
+            str(BUILD_SCRIPT),
+            "-Version",
+            version,
+            "-Platform",
+            PRODUCTION_PLATFORM,
+            "-OutputRoot",
+            str(OUTPUT_ROOT),
+            "-PreviousManifest",
+            str(previous_manifest_path),
+        ]
+        if reuse_gateway:
+            build_command.append("-ReuseGateway")
+        if force_rebuild:
+            build_command.append("-Force")
+        runner.run(
+            build_command,
+            timeout=7200,
+            cwd=REPO_ROOT,
+        )
+    descriptor = validate_release_descriptor(runner, manifest_path)
+    if descriptor.source_commit != source_commit:
+        raise DeployError("Built Release source commit changed during the build.")
+    return descriptor
+
+
+def _copy_runtime_source(destination: Path) -> None:
+    destination.mkdir()
+    (destination / "scripts").mkdir()
+    for relative in (
+        "runtime-version",
+        "lumora",
+        "install-runtime.sh",
+        "compose.yml",
+        "compose.https.yml",
+        "compose.config.yml",
+        "compose.rolling.yml",
+        "compose.gateway-blue.yml",
+        "compose.gateway-green.yml",
+        "compose.pgbackrest.yml",
+        "compose.override.yml.example",
+        ".env.example",
+    ):
+        shutil.copy2(RUNTIME_SOURCE / relative, destination / relative)
+    for script_name in (
+        "bluegreen.py",
+        "backup.sh",
+        "database.py",
+        "recovery.py",
+        "pgbackrest.sh",
+        "pgbackrest.py",
+    ):
+        shutil.copy2(
+            RUNTIME_SOURCE / "scripts" / script_name,
+            destination / "scripts" / script_name,
+        )
+
+
+def _download_s3_archive(
+    runner: CommandRunner,
+    download: S3ArchiveDownload,
+    destination: str,
+    *,
+    target: DeploymentTarget,
+) -> None:
+    script = r"""set -eu
+archive=$1
+partial=$(mktemp -- "${archive}.part.XXXXXXXX")
+trap 'rm -f -- "$partial"' EXIT
+curl --disable --silent --fail --globoff --proto '=https' \
+    --connect-timeout 15 --max-time 1800 --max-filesize "$3" \
+    --output "$partial" --config -
+actual=$(sha256sum < "$partial")
+[ "$actual" = "$2  -" ] || exit 65
+mv -T -- "$partial" "$archive"
+"""
+    command = _remote_command(
+        [
+            "bash",
+            "-c",
+            script,
+            "download-image-archive",
+            destination,
+            download.sha256,
+            str(download.size),
+        ]
+    )
+    # curl reads the URL from stdin rather than from process arguments or logs.
+    curl_config = f"url = {json.dumps(download.url)}\n".encode("utf-8")
+    print("  Downloading the S3 image archive on the selected target.", flush=True)
+    try:
+        runner.run(
+            ["ssh", *SSH_OPTIONS, "-T", target.host, command],
+            timeout=1830,
+            capture_output=True,
+            input_bytes=curl_config,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = (
+            "SHA-256 mismatch" if exc.returncode == 65 else f"exit {exc.returncode}"
+        )
+        raise DeployError(
+            f"Target could not download or verify the S3 image archive ({detail})."
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise DeployError(
+            "Target timed out while downloading the S3 image archive."
+        ) from None
+    print("  Verified the downloaded image archive's SHA-256.")
+
+
+def _stage_release(
+    runner: CommandRunner,
+    descriptor: ReleaseDescriptor,
+    *,
+    target: DeploymentTarget,
+    s3_archive: S3ArchiveDownload | None = None,
+) -> tuple[str, str | None, str]:
+    remote_stage = target.stage_path(descriptor.version)
+    archive = descriptor.image_archive
+    remote_archive = f"{remote_stage}/{archive.name}" if archive is not None else None
+    if s3_archive is not None and remote_archive is None:
+        raise DeployError("An S3 download requires a local image archive.")
+    _ssh(
+        runner,
+        f"rm -rf -- {shlex.quote(remote_stage)} && "
+        f"install -d -m 0700 -- {shlex.quote(remote_stage)}",
+        timeout=30,
+        target=target,
+    )
+    with tempfile.TemporaryDirectory(prefix="lumora-runtime-") as temp_dir:
+        runtime_dir = Path(temp_dir) / "runtime"
+        _copy_runtime_source(runtime_dir)
+        files = [str(descriptor.manifest_path), str(descriptor.bootstrap_path)]
+        if archive is not None and s3_archive is None:
+            files.append(str(archive))
+        runner.run(
+            [
+                "scp",
+                *SSH_OPTIONS,
+                "-r",
+                *files,
+                str(runtime_dir),
+                f"{target.host}:{remote_stage}/",
+            ],
+            timeout=1800,
+        )
+    if s3_archive is not None and remote_archive is not None:
+        _download_s3_archive(runner, s3_archive, remote_archive, target=target)
+    return (
+        f"{remote_stage}/release-manifest.json",
+        remote_archive,
+        f"{remote_stage}/runtime",
+    )
+
+
+def _fetch(url: str) -> tuple[int, bytes, str]:
+    request = urllib.request.Request(url, headers={"User-Agent": "lumora-deploy/2"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return response.status, response.read(1024 * 1024), response.geturl()
+
+
+def verify_public_ingress(origin: str) -> None:
+    health_url = f"{origin}/health"
+    root_url = f"{origin}/"
+    last_error: Exception | None = None
+    for attempt in range(1, 4):
+        try:
+            health_status, health_body, health_final_url = _fetch(health_url)
+            root_status, root_body, root_final_url = _fetch(root_url)
+            if health_final_url != health_url or root_final_url != root_url:
+                raise DeployError(
+                    "Public ingress redirected away from the configured origin."
+                )
+            health = json.loads(health_body.decode("utf-8"))
+            if (
+                health_status != 200
+                or not isinstance(health, dict)
+                or health.get("db_connected") is not True
+            ):
+                raise DeployError(
+                    "Public health response does not report database readiness."
+                )
+            if root_status != 200 or b"<html" not in root_body.lower():
+                raise DeployError("Public Web root did not return HTML.")
+            print(f"  Public ingress: {origin} (healthy)")
+            return
+        except (
+            DeployError,
+            OSError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            urllib.error.URLError,
+        ) as exc:
+            last_error = exc
+            if attempt < 3:
+                time.sleep(attempt * 5)
+    raise DeployError(f"Public ingress verification failed: {last_error}")
+
+
+def deploy_release(
+    runner: CommandRunner,
+    descriptor: ReleaseDescriptor,
+    initial_status: dict[str, Any],
+    *,
+    target: DeploymentTarget,
+    origin: str,
+    blue_green: bool = False,
+    drain_timeout: int = 300,
+    min_available_mb: int | None = None,
+    s3_archive: S3ArchiveDownload | None = None,
+) -> None:
+    print(
+        f"Deploying {descriptor.version} from {descriptor.source_commit[:12]} "
+        f"for {descriptor.platform}."
+    )
+    current_status = _remote_status(
+        runner,
+        expected_version=initial_status["current_release"],
+        require_healthy=False,
+        target=target,
+    )
+    if (
+        current_status["observed_alembic_revision"]
+        != initial_status["observed_alembic_revision"]
+    ):
+        raise DeployError("Production Alembic revision changed during the build.")
+
+    remote_manifest, remote_archive, remote_runtime = _stage_release(
+        runner,
+        descriptor,
+        target=target,
+        s3_archive=s3_archive,
+    )
+    try:
+        _ssh(
+            runner,
+            _remote_command(
+                ["bash", f"{remote_runtime}/install-runtime.sh", remote_runtime]
+            ),
+            timeout=120,
+            target=target,
+            privileged=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        remote_stage = target.stage_path(descriptor.version)
+        raise DeployError(
+            "Remote Runtime installation failed before the Release update "
+            f"(exit {exc.returncode}). Production remains on "
+            f"{initial_status['current_release']}; staging was retained at "
+            f"{remote_stage}. If the installer reports a substantive Runtime "
+            "content conflict, bump deploy/self-host/runtime-version."
+        ) from exc
+    update_command = [LUMORA_BIN, "update", remote_manifest]
+    if remote_archive is not None:
+        update_command.extend(["--image-archive", remote_archive])
+    if blue_green:
+        update_command.append("--blue-green")
+    if drain_timeout != 300:
+        update_command.extend(["--drain-timeout", str(drain_timeout)])
+    if min_available_mb is not None:
+        update_command.extend(["--min-available-mb", str(min_available_mb)])
+    update_command.append("--yes")
+    try:
+        _ssh(
+            runner,
+            _remote_command(update_command),
+            timeout=max(1800, drain_timeout + 600),
+            target=target,
+            privileged=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode == 3:
+            raise DeployError(
+                "New traffic is on the new App; old work is still draining. "
+                "Both containers and deployment staging were retained. "
+                "Continue with deploy-prod.py --drain (or lumora drain on the server)."
+            ) from exc
+        raise
+    _remote_status(runner, expected_version=descriptor.version, target=target)
+    verify_public_ingress(origin)
+    remote_stage = target.stage_path(descriptor.version)
+    _ssh(
+        runner,
+        _remote_command(["rm", "-rf", "--", remote_stage]),
+        timeout=30,
+        target=target,
+    )
+    print("  Removed transferred image archive, manifest, and runtime staging files.")
+
+
+def cleanup_local_deploy_artifacts(
+    runner: CommandRunner,
+    *,
+    deployed_version: str,
+) -> None:
+    """Best-effort cleanup after production has been verified successfully."""
+    print(f"Cleaning all local deployment artifacts after verified {deployed_version}.")
+    try:
+        runner.run(
+            [
+                sys.executable,
+                str(LOCAL_CLEANUP_SCRIPT),
+                "--apply",
+                "--build-cache-max",
+                LOCAL_BUILD_CACHE_MAX,
+            ],
+            timeout=1800,
+            cwd=REPO_ROOT,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        print(
+            "WARNING: Deployment succeeded, but local artifact cleanup failed; "
+            f"production is already on {deployed_version}. Retry the cleanup "
+            f"script separately. Details: {exc}",
+            file=sys.stderr,
+        )
+
+
+def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Build and deploy a manifest-driven single-host Release."
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=default_config,
+        required=default_config is None,
+        help="Operator-owned deployment target JSON; no server is embedded in this helper",
+    )
+    parser.add_argument(
+        "--target",
+        help="Target or alias from the configuration (default: its default_target)",
+    )
+    parser.add_argument(
+        "--origin",
+        type=_origin_argument,
+        help="Override the website base URL; normally discovered from the selected server",
+    )
+    parser.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Never prompt for a sudo password; fail early if authentication is required",
+    )
+    parser.add_argument(
+        "version",
+        nargs="?",
+        help=(
+            "New production SemVer to build and deploy; omit it to auto-select "
+            "the next Release version"
+        ),
+    )
+    parser.add_argument(
+        "--bump",
+        choices=("patch", "minor", "major"),
+        help="Version increment used when the positional version is omitted (default: patch)",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        help="Existing release-manifest.json to deploy",
+    )
+    parser.add_argument(
+        "--image-archive",
+        type=Path,
+        help="Optional local App/Gateway Docker archive",
+    )
+    parser.add_argument(
+        "--s3",
+        action="store_true",
+        help="Relay the image archive through the private bucket in .env.apk.s3 and delete it when deployment exits",
+    )
+    parser.add_argument(
+        "--health",
+        action="store_true",
+        help="Only verify lumora status and public ingress",
+    )
+    parser.add_argument(
+        "--blue-green",
+        action="store_true",
+        help="Require backend blue/green with unchanged schema/Gateway and compatible content formats",
+    )
+    parser.add_argument(
+        "--min-available-mb",
+        type=int,
+        help="Override host blue/green free-memory admission for this measured deployment",
+    )
+    parser.add_argument(
+        "--drain-timeout",
+        type=int,
+        default=300,
+        help="Seconds to observe natural drainage before retaining both Apps (default: 300)",
+    )
+    parser.add_argument(
+        "--drain",
+        action="store_true",
+        help="Continue an unfinished backend deployment without building or uploading",
+    )
+    parser.add_argument(
+        "--build-only",
+        action="store_true",
+        help="Build images and descriptor without uploading",
+    )
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    default_config: Path | None = None,
+) -> int:
+    parser = _build_parser(default_config=default_config)
+    args = parser.parse_args(argv)
+    if args.drain_timeout < 1:
+        parser.error("--drain-timeout must be positive")
+    if args.min_available_mb is not None and (
+        args.min_available_mb < 1 or not args.blue_green
+    ):
+        parser.error(
+            "--min-available-mb requires --blue-green and a positive MiB value"
+        )
+    if args.health and args.drain:
+        parser.error("--health and --drain are mutually exclusive")
+    if (args.health or args.drain) and any(
+        (
+            args.version is not None,
+            args.manifest is not None,
+            args.image_archive is not None,
+            args.bump is not None,
+            args.build_only,
+            args.blue_green,
+        )
+    ):
+        parser.error("--health/--drain cannot be combined with Release options")
+    if args.version is not None and args.manifest is not None:
+        parser.error("Use either a version to build or --manifest, not both")
+    if args.bump is not None and (
+        args.version is not None or args.manifest is not None
+    ):
+        parser.error("--bump requires an omitted version and no --manifest")
+    if args.image_archive is not None and args.manifest is None:
+        parser.error("--image-archive requires --manifest")
+    if args.build_only and args.manifest is not None:
+        parser.error("--build-only cannot be combined with --manifest")
+    if args.s3 and (args.health or args.drain or args.build_only):
+        parser.error("--s3 requires an image archive deployment")
+
+    try:
+        configured_target = load_deployment_target(args.config, args.target)
+        runner = CommandRunner()
+        target = _prepare_target(
+            runner,
+            configured_target,
+            allow_prompt=not args.non_interactive,
+        )
+        origin = _discover_origin(runner, target, args.origin)
+        print(f"Website: {origin}")
+        if args.health:
+            _remote_status(runner, expected_version=None, target=target)
+            verify_public_ingress(origin)
+            return 0
+
+        if args.drain:
+            before = _remote_status(
+                runner, expected_version=None, require_healthy=False, target=target
+            )
+            pending = before.get("deployment")
+            expected = pending.get("new_release") if pending else None
+            if expected is not None and SEMVER_RE.fullmatch(expected) is None:
+                raise DeployError("Pending deployment has an invalid Release version.")
+            _ssh(
+                runner,
+                _remote_command(
+                    [LUMORA_BIN, "drain", "--timeout", str(args.drain_timeout)]
+                ),
+                timeout=max(600, args.drain_timeout + 120),
+                target=target,
+                privileged=True,
+            )
+            status = _remote_status(runner, expected_version=expected, target=target)
+            verify_public_ingress(origin)
+            if expected is not None:
+                _ssh(
+                    runner,
+                    _remote_command(["rm", "-rf", "--", target.stage_path(expected)]),
+                    timeout=30,
+                    target=target,
+                )
+                cleanup_local_deploy_artifacts(
+                    runner, deployed_version=status["current_release"]
+                )
+            print("Backend drainage completed.")
+            return 0
+
+        production_status = _remote_status(
+            runner,
+            expected_version=None,
+            require_healthy=False,
+            target=target,
+        )
+        if production_status.get("deployment"):
+            raise DeployError(
+                "A backend deployment is unfinished; run deploy-prod.py --drain before building another Release."
+            )
+        if production_status.get("postgres_major") != "17":
+            raise DeployError(
+                "Normal deployment requires PostgreSQL 17 production; "
+                "major-version upgrades are not supported."
+            )
+        if args.manifest is None:
+            version = args.version
+            if version is None:
+                bump = args.bump or "patch"
+                version = _select_auto_release_version(
+                    runner,
+                    production_status["current_release"],
+                    bump=bump,
+                )
+                print(
+                    f"  Auto-selected Release: {version} "
+                    f"({bump} bump from {production_status['current_release']})."
+                )
+            descriptor = build_release_descriptor(
+                runner,
+                version,
+                production_status,
+                target=target,
+                reuse_gateway=args.blue_green,
+            )
+            if args.build_only:
+                print(f"Release descriptor ready: {descriptor.root}")
+                return 0
+        else:
+            descriptor = validate_release_descriptor(
+                runner,
+                args.manifest,
+                args.image_archive,
+            )
+            _validate_reused_release(runner, descriptor, production_status, target)
+        s3_transfer = nullcontext()
+        if args.s3:
+            if descriptor.image_archive is None:
+                raise DeployError("--s3 requires a local image archive.")
+            s3_transfer = temporary_s3_archive(descriptor.image_archive, S3_ENV_FILE)
+        with s3_transfer as s3_archive:
+            deploy_release(
+                runner,
+                descriptor,
+                production_status,
+                target=target,
+                origin=origin,
+                blue_green=args.blue_green,
+                drain_timeout=args.drain_timeout,
+                min_available_mb=args.min_available_mb,
+                s3_archive=s3_archive,
+            )
+        cleanup_local_deploy_artifacts(
+            runner,
+            deployed_version=descriptor.version,
+        )
+        print(f"Deployment complete: {descriptor.version}")
+        return 0
+    except (DeployError, S3ArchiveError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as exc:
+        if exc.stdout:
+            print(exc.stdout, file=sys.stderr, end="")
+        if exc.stderr:
+            print(exc.stderr, file=sys.stderr, end="")
+        print(
+            f"ERROR: command failed with exit code {exc.returncode}: "
+            f"{shlex.join(str(part) for part in exc.cmd)}",
+            file=sys.stderr,
+        )
+        return 1
+    except subprocess.TimeoutExpired as exc:
+        print(f"ERROR: command timed out: {exc.cmd}", file=sys.stderr)
+        return 1
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

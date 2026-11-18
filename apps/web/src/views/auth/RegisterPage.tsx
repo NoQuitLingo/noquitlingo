@@ -1,14 +1,43 @@
 /**
  * Register Page - Modern glassmorphism design with validation
  */
-import { useState, useEffect, type ChangeEvent, type FormEvent } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import { authService, type RegistrationStatus } from "@lumoralingo/api";
+import { useRetryCountdown } from "@lumoralingo/shared";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { register, checkRegistrationStatus } from "../../api/auth";
+import {
+  register,
+  checkRegistrationStatus,
+  activateAccountById,
+  getAuthBaseUrl,
+  initializeAuthBaseUrlFromStorage,
+  subscribeAuthSessionScope,
+} from "../../api/auth";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import {
+  beginLoginAccountAttempt,
+  rollbackLoginAccountAttempt,
+  type LoginAccountAttempt,
+} from "./loginAccountPersistence";
 import { useAuth } from "../../context/AuthContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
+import { RegistrationChallenge } from "./RegistrationChallenge";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  extensionContinuation,
+  extensionRegistrationStatus,
+  extensionSignInPath,
+  readExtensionTransaction,
+} from "./extensionAuthorization";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -23,6 +52,12 @@ interface RegisterFormData {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const { search } = useLocation();
+  const continuation = extensionContinuation(search);
+  const extensionHandle = continuation?.handle;
+  const loginPath = extensionHandle
+    ? extensionSignInPath(extensionHandle)
+    : "/login";
   const { t } = useI18n();
   const { login } = useAuth() as AuthContextValue;
   const [formData, setFormData] = useState<RegisterFormData>({
@@ -38,15 +73,35 @@ export default function RegisterPage() {
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [statusError, setStatusError] = useState("");
   const [statusReloadVersion, setStatusReloadVersion] = useState(0);
+  const backendBaseUrl = useSyncExternalStore(
+    subscribeAuthSessionScope,
+    getAuthBaseUrl,
+  );
+  const [settings, setSettings] = useState<RegistrationStatus | null>(null);
+  const retry = useRetryCountdown(
+    backendBaseUrl,
+    settings?.retry_after_seconds ?? 0,
+  );
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
+  const statusIsCurrent = useRef<() => boolean>(() => false);
 
   useEffect(() => {
     let cancelled = false;
     setCheckingStatus(true);
     setStatusError("");
+    setTurnstileToken(null);
+    const isCurrent = authService.captureRuntimeGuard();
+    statusIsCurrent.current = isCurrent;
 
-    void checkRegistrationStatus()
+    void (
+      extensionHandle
+        ? extensionRegistrationStatus()
+        : checkRegistrationStatus()
+    )
       .then((status) => {
         if (!cancelled) {
+          setSettings(status);
           setRegistrationClosed(!status.registration_allowed);
         }
       })
@@ -71,7 +126,7 @@ export default function RegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [statusReloadVersion, t]);
+  }, [backendBaseUrl, extensionHandle, statusReloadVersion, t]);
 
   const checkPasswordStrength = (password: string) => {
     let strength = 0;
@@ -97,6 +152,21 @@ export default function RegisterPage() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
+    if (loading || retry.retrySeconds > 0) return;
+    if (
+      !settings ||
+      checkingStatus ||
+      statusError ||
+      !statusIsCurrent.current()
+    ) {
+      setStatusReloadVersion((value) => value + 1);
+      return;
+    }
+    if (!settings.registration_allowed) return;
+    if (settings.turnstile_required && !turnstileToken) {
+      setError(t("auth:register.botCheck.required"));
+      return;
+    }
 
     // Validation
     if (formData.password !== formData.confirmPassword) {
@@ -115,17 +185,37 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
+    let loginAttempt: LoginAccountAttempt | null = null;
 
     try {
+      const transaction = extensionHandle
+        ? readExtensionTransaction(extensionHandle)
+        : null;
+      if (extensionHandle && !transaction) {
+        navigate(continuation!.path);
+        return;
+      }
+      loginAttempt = beginLoginAccountAttempt({
+        email: formData.email.trim(),
+        backendBaseUrl:
+          transaction?.webOrigin ?? (getAuthBaseUrl() || getRuntimeOrigin()),
+      });
+      activateAccountById(loginAttempt.accountId);
       await register(
         formData.email,
         formData.password,
         formData.username || null,
+        turnstileToken,
       );
       // Auto login after registration
       await login(formData.email, formData.password);
-      navigate("/nav");
+      navigate(continuation?.path ?? "/nav");
     } catch (err: unknown) {
+      retry.fail(err);
+      if (loginAttempt) {
+        rollbackLoginAccountAttempt(loginAttempt);
+        initializeAuthBaseUrlFromStorage();
+      }
       const feedback = resolveWebActionFailure(
         err,
         {
@@ -138,6 +228,10 @@ export default function RegisterPage() {
       );
       setError(feedback.message);
     } finally {
+      setTurnstileToken(null);
+      setChallengeAttempt((value) => value + 1);
+      if (!statusIsCurrent.current())
+        setStatusReloadVersion((value) => value + 1);
       setLoading(false);
     }
   };
@@ -184,7 +278,7 @@ export default function RegisterPage() {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/login")}
+              onClick={() => navigate(loginPath)}
               className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
             >
               {t("auth:register.actions.backToSignIn")}
@@ -206,7 +300,7 @@ export default function RegisterPage() {
         </div>
 
         <div className="relative z-10 w-full max-w-md">
-          <RegistrationClosedPanel onBackToLogin={() => navigate("/login")} />
+          <RegistrationClosedPanel onBackToLogin={() => navigate(loginPath)} />
         </div>
       </div>
     );
@@ -239,10 +333,12 @@ export default function RegisterPage() {
 
             {/* Error Message */}
             {error && (
-              <div className="mb-6 p-4 bg-status-error-fg/10 border border-status-error-fg/20 rounded-xl text-status-error-fg text-xs font-mono uppercase tracking-wide flex items-center gap-3">
-                <div className="w-1.5 h-1.5 rounded-full bg-status-error-fg animate-pulse" />
+              <p
+                role="alert"
+                className="mb-6 rounded-xl border border-status-error-fg/20 bg-status-error-fg/10 p-4 text-sm text-status-error-fg"
+              >
                 {error}
-              </div>
+              </p>
             )}
 
             {/* Register Form */}
@@ -261,7 +357,7 @@ export default function RegisterPage() {
                   value={formData.email}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:login.email.placeholder")}
                 />
               </div>
@@ -279,7 +375,7 @@ export default function RegisterPage() {
                   name="username"
                   value={formData.username}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:register.usernamePlaceholder")}
                 />
               </div>
@@ -298,7 +394,7 @@ export default function RegisterPage() {
                   value={formData.password}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:register.passwordPlaceholder")}
                 />
                 {/* Password strength indicator */}
@@ -337,14 +433,34 @@ export default function RegisterPage() {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:register.confirmPasswordPlaceholder")}
                 />
               </div>
 
+              {settings?.turnstile_required ? (
+                <RegistrationChallenge
+                  key={backendBaseUrl}
+                  settings={settings}
+                  attempt={challengeAttempt}
+                  pauseSeconds={retry.retrySeconds}
+                  onToken={setTurnstileToken}
+                />
+              ) : null}
+
+              {retry.retrySeconds > 0 ? (
+                <p className="text-sm text-text-muted">
+                  {t("auth:verification.wait", { seconds: retry.retrySeconds })}
+                </p>
+              ) : null}
               <button
                 type="submit"
-                disabled={loading}
+                disabled={
+                  loading ||
+                  retry.retrySeconds > 0 ||
+                  !settings ||
+                  (settings.turnstile_required && !turnstileToken)
+                }
                 className="w-full py-3.5 px-4 bg-action-primary-bg text-text-inverse font-bold uppercase text-sm tracking-widest rounded-xl hover:bg-action-primary-bg/90 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.4)] hover:scale-[1.02] active:scale-[0.98]"
               >
                 {loading ? (
@@ -389,7 +505,7 @@ export default function RegisterPage() {
             <p className="text-center text-text-muted text-sm font-light">
               {t("auth:register.existingAccount")}{" "}
               <Link
-                to="/login"
+                to={loginPath}
                 className="text-action-primary-bg hover:text-text-primary transition-colors font-medium hover:underline decoration-action-primary-bg/50 underline-offset-4"
               >
                 {t("auth:register.actions.signIn")}

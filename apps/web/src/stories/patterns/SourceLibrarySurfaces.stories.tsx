@@ -1,14 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type {
-  LocalSourceLibrarySource,
-  SourceShelfItem,
-} from "@lumoralingo/api";
+import { useState } from "react";
+import type { SourceShelfItem } from "@lumoralingo/api";
 
+import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import {
-  LibraryCollectionFilter,
   LocalShelfDetail,
   LocalShelfGrid,
-  SourceSwitcher,
+  SourceLibraryMessageBanner,
 } from "../../views/SourceLibraryView";
 import { StorySection } from "../storybook-layout";
 
@@ -95,30 +93,6 @@ const shelfItems = [
   },
 ] as unknown as SourceShelfItem[];
 
-const sources = [
-  {
-    source_id: "builtin:reading:local",
-    source_type: "reading",
-    title: "Local Books",
-    item_count: 1280,
-    items: shelfItems,
-  },
-  {
-    source_id: "builtin:visual-reading:local",
-    source_type: "visual-reading",
-    title: "Comics",
-    item_count: 42,
-    items: [],
-  },
-  {
-    source_id: "builtin:audiobook:local",
-    source_type: "audiobook",
-    title: "Audiobooks",
-    item_count: 7,
-    items: [],
-  },
-] as unknown as LocalSourceLibrarySource[];
-
 const collections = [
   {
     key: "graded",
@@ -136,6 +110,37 @@ const collections = [
   },
 ];
 
+function CollectionControls() {
+  const [activeCollectionKey, setActiveCollectionKey] = useState<string | null>(
+    null,
+  );
+  return (
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <StorySection
+        title="Library collections"
+        description="Every collection keeps a visible outline; selection, hover, and keyboard focus remain distinct."
+      >
+        <LibraryCollectionFilter
+          activeCollectionKey={activeCollectionKey}
+          itemCount={40}
+          options={collections}
+          onSelect={setActiveCollectionKey}
+        />
+      </StorySection>
+    </div>
+  );
+}
+
+export const CollectionControlsLight: Story = {
+  parameters: { theme: "light" },
+  render: () => <CollectionControls />,
+};
+
+export const CollectionControlsDark: Story = {
+  parameters: { theme: "dark" },
+  render: () => <CollectionControls />,
+};
+
 export const LibraryChromeAndShelf: Story = {
   render: () => (
     <div className="min-h-screen bg-surface-canvas p-6">
@@ -144,11 +149,6 @@ export const LibraryChromeAndShelf: Story = {
         description="Extracted source-library child surfaces without router or API state."
       >
         <div className="space-y-5">
-          <SourceSwitcher
-            activeSourceId="builtin:reading:local"
-            sources={sources}
-            onSelect={noop}
-          />
           <LibraryCollectionFilter
             activeCollectionKey="graded"
             itemCount={shelfItems.length}
@@ -188,6 +188,28 @@ export const LearningMigrationBlockedDetail: Story = {
         onBack={noop}
         onOpen={asyncNoop}
       />
+    </div>
+  ),
+};
+
+export const RetainedShelfRefreshFailed: Story = {
+  render: () => (
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <StorySection
+        title="Saved shelf with refresh failure"
+        description="Previously indexed items remain usable while the production alert offers an explicit retry."
+      >
+        <SourceLibraryMessageBanner
+          message="The latest library update could not be loaded. Previously saved books are still shown."
+          tone="alert"
+          onRetry={noop}
+        />
+        <LocalShelfGrid
+          activeSourceType="reading"
+          items={shelfItems}
+          onSelectItem={noop}
+        />
+      </StorySection>
     </div>
   ),
 };

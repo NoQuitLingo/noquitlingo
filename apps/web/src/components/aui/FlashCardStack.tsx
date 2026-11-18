@@ -125,7 +125,7 @@ const FlashCardStack = ({
               handleNext();
             }}
             disabled={!isFlipped}
-            className="mt-6 px-4 py-2 bg-surface-raised hover:bg-surface-card rounded text-sm text-text-primary transition disabled:opacity-0"
+            className="mt-6 px-4 py-2 bg-surface-raised hover:bg-surface-cardHover rounded text-sm text-text-primary transition disabled:opacity-0"
           >
             {t("aui:components.flashcard.nextWord")}
           </button>

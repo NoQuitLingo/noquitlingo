@@ -1,5 +1,6 @@
 import {
   DEFAULT_UI_LOCALE_PREFERENCE,
+  isSupportedUiLocale,
   normalizeUiLocalePreference,
 } from "@lumoralingo/i18n";
 import {
@@ -10,10 +11,18 @@ import {
   DEFAULT_THEME_PREFERENCE,
   normalizeThemePreference,
 } from "@lumoralingo/shared/theme";
+import {
+  isLookupPronunciationSource,
+  isLookupPronunciationServerProvider,
+} from "@lumoralingo/shared";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
 import type { SettingsState } from "./types";
+import {
+  DEFAULT_NANO_VOICE,
+  isNanoVoice,
+} from "@lumoralingo/shared/speech/nano/catalog";
 
 const SETTINGS_PERSIST_VERSION = 1;
 const DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10;
@@ -41,14 +50,20 @@ export function stripDeprecatedSettings(
   delete supportedState.realtimeCaptionProvider;
   delete supportedState.setRealtimeCaptionProvider;
   delete supportedState.realtimeCaptionWsUrl;
+  delete supportedState.mobileHapticsEnabled;
+  delete supportedState.setMobileHapticsEnabled;
   return supportedState;
 }
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
+      betaFeaturesEnabled: false,
+      setBetaFeaturesEnabled: (enabled) =>
+        set({ betaFeaturesEnabled: enabled === true }),
       theme: DEFAULT_THEME_PREFERENCE,
       uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
+      iosDictationLocale: "explanation",
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastProxyPlaybackEnabled: false,
@@ -58,7 +73,12 @@ export const useSettingsStore = create<SettingsState>()(
       notificationsEnabled: false,
       reminderTime: "20:00",
       autoPronounce: true,
+      lookupPronunciationSource: "client",
+      lookupPronunciationServerProvider: "default",
+      lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
       markerModePrefetchExplanation: true,
+      readingWordWiseEnabled: false,
+      readingWordWiseIncludeUnhighlightedCollocations: false,
       collocationDisplayLevel: "core",
       focusListeningQuickMarkEnabled: true,
       focusListeningTranscriptRevealOnDemand: true,
@@ -70,6 +90,7 @@ export const useSettingsStore = create<SettingsState>()(
       backendOverrideEnabled: false,
       backendBaseUrl: "",
       enabledDictionarySourceIds: [],
+      enabledDictionarySourceSelectionExplicit: false,
       contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
       learningLanguage: "en",
       explanationLocale: null,
@@ -78,6 +99,12 @@ export const useSettingsStore = create<SettingsState>()(
       setUiLocalePreference: (uiLocalePreference) =>
         set({
           uiLocalePreference: normalizeUiLocalePreference(uiLocalePreference),
+        }),
+      setIosDictationLocale: (iosDictationLocale) =>
+        set({
+          iosDictationLocale: isSupportedUiLocale(iosDictationLocale)
+            ? iosDictationLocale
+            : "explanation",
         }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
@@ -92,8 +119,22 @@ export const useSettingsStore = create<SettingsState>()(
         set({ notificationsEnabled }),
       setReminderTime: (reminderTime) => set({ reminderTime }),
       setAutoPronounce: (autoPronounce) => set({ autoPronounce }),
+      setLookupPronunciationSource: (lookupPronunciationSource) =>
+        set({ lookupPronunciationSource }),
+      setLookupPronunciationServerProvider: (
+        lookupPronunciationServerProvider,
+      ) => set({ lookupPronunciationServerProvider }),
+      setLookupPronunciationClientVoice: (lookupPronunciationClientVoice) => {
+        if (isNanoVoice(lookupPronunciationClientVoice))
+          set({ lookupPronunciationClientVoice });
+      },
       setMarkerModePrefetchExplanation: (markerModePrefetchExplanation) =>
         set({ markerModePrefetchExplanation }),
+      setReadingWordWiseEnabled: (readingWordWiseEnabled) =>
+        set({ readingWordWiseEnabled }),
+      setReadingWordWiseIncludeUnhighlightedCollocations: (
+        readingWordWiseIncludeUnhighlightedCollocations,
+      ) => set({ readingWordWiseIncludeUnhighlightedCollocations }),
       setCollocationDisplayLevel: (collocationDisplayLevel) =>
         set({ collocationDisplayLevel }),
       setFocusListeningQuickMarkEnabled: (focusListeningQuickMarkEnabled) =>
@@ -116,7 +157,10 @@ export const useSettingsStore = create<SettingsState>()(
         set({ backendOverrideEnabled }),
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
       setEnabledDictionarySourceIds: (enabledDictionarySourceIds) =>
-        set({ enabledDictionarySourceIds }),
+        set({
+          enabledDictionarySourceIds,
+          enabledDictionarySourceSelectionExplicit: true,
+        }),
       setContextualLookupMaxTurns: (contextualLookupMaxTurns) =>
         set({
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
@@ -139,10 +183,36 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...supportedPersisted,
+          betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          enabledDictionarySourceSelectionExplicit:
+            supportedPersisted.enabledDictionarySourceSelectionExplicit ===
+            true,
+          lookupPronunciationSource: isLookupPronunciationSource(
+            supportedPersisted.lookupPronunciationSource,
+          )
+            ? supportedPersisted.lookupPronunciationSource
+            : "client",
+          lookupPronunciationServerProvider:
+            isLookupPronunciationServerProvider(
+              supportedPersisted.lookupPronunciationServerProvider,
+            )
+              ? supportedPersisted.lookupPronunciationServerProvider
+              : "default",
+          lookupPronunciationClientVoice: isNanoVoice(
+            supportedPersisted.lookupPronunciationClientVoice,
+          )
+            ? supportedPersisted.lookupPronunciationClientVoice
+            : DEFAULT_NANO_VOICE,
           theme: normalizeThemePreference(supportedPersisted.theme),
           uiLocalePreference: normalizeUiLocalePreference(
             supportedPersisted.uiLocalePreference,
           ),
+          // Legacy "app" was automatic, not an explicit speech locale.
+          iosDictationLocale: isSupportedUiLocale(
+            supportedPersisted.iosDictationLocale,
+          )
+            ? supportedPersisted.iosDictationLocale
+            : "explanation",
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
             supportedPersisted.contextualLookupMaxTurns ??
               current.contextualLookupMaxTurns,

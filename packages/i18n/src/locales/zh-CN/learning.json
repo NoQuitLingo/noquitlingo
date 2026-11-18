@@ -83,10 +83,10 @@
       "backToLibrary": "返回资料库",
       "clear": "清楚",
       "unclear": "不清楚",
-      "returnToSources": "返回资源"
+      "returnToSources": "返回资料库"
     },
     "actions": {
-      "goToSources": "前往资源",
+      "goToSources": "前往资料库",
       "tryAgain": "重试",
       "dismiss": "关闭"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "无法加载这本书的文章，请重试。",
       "unavailableTitle": "暂时无法使用逐句学习",
       "unavailableMessage": "无法加载逐句学习，请重试。",
+      "summaryUnavailableMessage": "暂时无法加载学习总结，请重试。",
       "sessionUnavailableMessage": "无法加载本次逐句学习，请重试。",
       "contentUnavailableMessage": "此内容无法在逐句学习中打开。",
       "notSupportedMessage": "此内容不支持逐句学习，请改用阅读模式打开。",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "未能保存状态",
       "statusNotSavedMessage": "无法将这个词保存为已掌握，请重试。",
       "missingArticleTitle": "缺少文章 ID",
-      "missingArticleMessage": "无法加载文章，请从资源页重新打开。",
+      "missingArticleMessage": "无法加载文章，请从资料库重新打开。",
       "wordNotUpdatedTitle": "未能更新单词",
       "wordNotUpdatedMessage": "单词状态未更改，请重试。",
       "wordNotAddedTitle": "未能添加单词",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "未能保存回答",
       "responseNotSavedMessage": "你的回答尚未保存，请留在此页重试。",
       "invalidHelpResponse": "句子辅助返回了无效内容，请重试。",
-      "helpUnavailable": "无法加载句子辅助，请检查网络连接后重试。"
+      "helpUnavailable": "无法加载句子辅助，请检查网络连接后重试。",
+      "refreshFailed": "无法更新学习信息。你仍可继续学习，请重试。"
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "你已经完成当前复习队列，做得很棒！",
     "randomReview": "随机复习",
     "errors": {
+      "contextUnavailable": "无法加载前后句，请重试。",
       "audio": "暂时无法播放音频，请重试。",
       "action": "复习操作失败，请重试。",
       "answerNotSavedTitle": "回答尚未保存",
@@ -190,11 +193,13 @@
       "export": "导出学习趋势"
     },
     "errors": {
+      "sectionUnavailable": "暂时无法显示。",
       "detailsTitle": "部分趋势暂时不可用",
       "detailsMessage": "无法加载详细学习时长趋势，但学习摘要仍然可用。",
       "unavailableTitle": "暂时无法加载学习洞察",
       "unavailableMessage": "无法加载你的学习洞察，请检查网络连接后重试。",
-      "previousShown": "当前仍显示上一次加载的学习洞察。"
+      "previousShown": "当前仍显示上一次加载的学习洞察。",
+      "savedCoverage": "上次同步：{{date}}。当前显示已保存的历史和本机活动，此时间段的数据可能不完整。"
     },
     "export": {
       "dialogTitle": "导出学习趋势",
@@ -209,7 +214,7 @@
       "totalTime": "学习总时长",
       "wordsRead": "阅读词数",
       "articles": "文章数",
-      "clearRate": "理解率"
+      "activeDays": "学习天数"
     },
     "sections": {
       "trends": "学习趋势",
@@ -415,6 +420,45 @@
       },
       "notConnected": "完整教练功能接通后，“{{action}}”会使用你当前的表达。"
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "历史学习记录",
+    "unresolvedMessage": "这条历史学习记录已保留，但无法在正式来源中定位其原始上下文，因此无法复习。",
+    "complete": "完成",
+    "reading": "阅读",
+    "podcast": "播客",
+    "context": "上下文",
+    "compact": "紧凑",
+    "search": "搜索复习内容",
+    "allSources": "全部来源",
+    "chooseSource": "选择来源",
+    "review": "复习",
+    "entries_other": "{{count}} 项",
+    "empty": "没有匹配的内容",
+    "agenda": "本章任务",
+    "agendaForChapter": "本章任务 · {{title}}",
+    "overview": "全书概览",
+    "sentenceTask": "句子复习",
+    "articleTask": "篇章复习",
+    "selectedSentence": "所选原句",
+    "help": "整句帮助",
+    "stage1": "词语提示",
+    "stage2": "句子结构",
+    "stage3": "简单表达",
+    "stage4": "完整理解",
+    "finished": "本章复习已完成",
+    "locatorUnavailable": "无法在当前版本中准确定位保存的原句。",
+    "readOnly": "未到期 · 可浏览",
+    "loadMore": "加载更多",
+    "back": "返回列表",
+    "openSource": "打开来源",
+    "prepareBatch": "准备下一批",
+    "scopeConflict": "此复习已在另一会话中开始，请重试以恢复该会话。",
+    "scopeConflictSaved": "此复习在本机保存答案期间发生了变化。已保留你的答案，请返回列表复习其他内容。",
+    "selectionUnavailable": "此复习内容已不可用，请返回列表选择其他内容。",
+    "reviewScope": "复习当前范围",
+    "chapters": "章节",
+    "episodes": "单集"
   },
   "reviewHub": {
     "activityTitle": "复习",

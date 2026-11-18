@@ -66,7 +66,17 @@ engineering.rn.*                # RN helper style sources
 
 Do not add new product-facing color namespaces that conflict with this target without updating the V2 plan first.
 
-Target-specific differences are allowed only when they are real product decisions. Use `$extensions.lumoralingo.targets` inside canonical token files. Do not hide product decisions inside generator code.
+Target-specific differences are allowed only when they are real product decisions. Use `$extensions.com.lumoralingo.targets` inside canonical token files (the older `lumoralingo` spelling remains supported). A target may supply a value directly, or `{ "value": "{primitive.alias}", "themes": { "dark": "{primitive.alias}" } }`. Target and theme selection propagate through aliases, including component aliases. The same layer restrictions apply to overrides. Do not hide product decisions inside generator code.
+
+### Shared Neutral Palette
+
+Web, Desktop, and Mobile chrome use an achromatic **Neutral** palette. Colors are stored as sRGB values for compatibility with the existing token formats. Backgrounds are white / `#0C0C0F`, cards and popovers white / `#171717`, muted surfaces `#f5f5f5` / `#262626`, and primary actions `#171717` / `#e5e5e5`. Dark borders retain white at 10% opacity (inputs: 15%); opacity utilities must multiply, not discard, this base alpha.
+
+Interactive neutral controls must use explicit hover roles (`surface.cardHover`, `surface.raisedHover`, `surface.glassHover`, or `action.*.bgHover`), not another elevation's resting color. Neutral card/popover backgrounds coincide, so `bg-surface-card hover:bg-surface-raised` produces no feedback in either theme. Controls already on a muted surface should use the stronger secondary-action hover role. Keep primary, outline, secondary, ghost, and link/text states distinct; disabled shared buttons must not respond visually to hover or press.
+
+The shared chrome palette lives in canonical semantic defaults and named theme overrides, not duplicated platform palettes. Status, learning, data, and category roles retain their existing colors. Shared controls use medium weight and restrained interaction styling; callers retain the existing variant API. Native controls retain touch-friendly targets (at least 44 points, including hit slop) rather than copying compact Web hit areas. Native tabs must not add an opacity pulse or platform ripple before their selected state; regular action buttons retain explicit pressed feedback.
+
+Generated CSS resolves the Web target; RN/NativeWind outputs resolve the RN target. Targets remain available for real platform differences such as fonts. JS/TS token consumers must select `resolvedValuesByTarget.web` for Web/Desktop colors (including PWA metadata and Electron fallbacks). Storybook token labels use `webValuesByTheme` so displayed values agree with rendered swatches. NativeWind translucent colors carry their intrinsic alpha separately and multiply it by opacity modifiers; explicit RN styles should consume the full border token rather than discard or reapply its alpha.
 
 ## Named Theme Contract
 

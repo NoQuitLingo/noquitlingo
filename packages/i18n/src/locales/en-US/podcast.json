@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Audio connection not supported",
+    "status": "Audio connection is not secure",
+    "message": "This episode uses an unencrypted audio connection, which this app doesn't support. Choose another episode."
+  },
   "title": "Podcast",
   "subtitle": "Audio Learning",
   "tabs": {
@@ -134,6 +139,7 @@
     "emptyMessage": "This source only has the current episode ready to play."
   },
   "downloads": {
+    "failedNotSaved": "Failed episodes aren't saved on this device.",
     "activityTitle": "Podcast downloads",
     "unavailableTitle": "Downloads unavailable",
     "unavailableMessage": "We couldn't load your downloads. Check your connection and try again.",
@@ -361,6 +367,8 @@
     "failedMessage": "We couldn't export your subscriptions. Try again when you're ready."
   },
   "player": {
+    "episodeUnavailableTitle": "Episode unavailable",
+    "episodeUnavailableMessage": "We couldn't load this episode. Your saved place hasn't changed. Check your connection and try again.",
     "episode": "Podcast Episode",
     "episodeTitleA11y": "Podcast episode title",
     "activityTitle": "Podcast player",
@@ -390,6 +398,7 @@
     "list": "List",
     "openList": "Open current podcast list",
     "openPlayer": "Open podcast player",
+    "expandMiniPlayer": "Expand mini player: {{title}}",
     "closeMiniPlayer": "Close podcast mini player",
     "seek": "Seek podcast",
     "nextUnavailableTitle": "Next episode unavailable",
@@ -488,17 +497,12 @@
   "intensive": {
     "backToEpisode": "Back to episode",
     "sessionTools": "Session tools",
-    "settingsSavedHint": "Mark behavior is saved to Settings.",
-    "saved": "Saved",
     "replayAfterMark": "Replay after Mark",
-    "replayDescription": "Rewind the current window and play the selected total.",
     "replayCount": "Replay count",
     "totalPlays": "Total plays",
     "revealFinal": "Reveal on final replay",
     "revealFinalA11y": "Reveal context on final replay",
-    "revealDescription": "Unmask only subtitles overlapping the replay window. Revealed ranges stay open until Show → Mask resets them.",
     "subtitleTiming": "Subtitle timing",
-    "subtitleTimingStep": "Adjust by 0.25s.",
     "decreaseSubtitleOffset": "Decrease subtitle offset",
     "resetSubtitleOffset": "Reset subtitle offset",
     "increaseSubtitleOffset": "Increase subtitle offset",
@@ -511,6 +515,10 @@
     "visibility": {
       "show": "Show",
       "mask": "Mask"
+    },
+    "visibilityAction": {
+      "show": "Show transcript",
+      "mask": "Mask transcript"
     },
     "replayStatus": "Replay {{round}} of {{total}}",
     "replayContextStatus": "{{replay}} · context revealed",
@@ -726,7 +734,7 @@
     "replay": "Replay",
     "slowerReplay": "Slower replay",
     "completeTitle": "Review complete",
-    "completeMessage": "Your answers have been scheduled for the next review.",
+    "completeMessage": "Your review answers have been saved.",
     "savingAnswer": "Saving answer…",
     "queues": {
       "new": "New Clips",

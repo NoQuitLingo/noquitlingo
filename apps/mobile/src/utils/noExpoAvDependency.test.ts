@@ -141,7 +141,7 @@ describe("mobile reading renderer boundary", () => {
 });
 
 describe("mobile WebView dependency boundary", () => {
-  it("keeps WebView scoped to the dedicated PDF reader", () => {
+  it("keeps WebView scoped to the PDF reader and registration challenge", () => {
     const packageJson = JSON.parse(
       readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
     ) as { dependencies?: Record<string, string> };
@@ -158,7 +158,8 @@ describe("mobile WebView dependency boundary", () => {
         if (
           relativePath ===
             "src/features/pdf-webview/WebViewPdfReaderScreen.tsx" ||
-          relativePath.startsWith("app/pdf-webview/")
+          relativePath.startsWith("app/pdf-webview/") ||
+          relativePath === "src/components/auth/RegistrationChallenge.tsx"
         ) {
           return false;
         }
@@ -202,6 +203,7 @@ describe("mobile Storybook production dependency boundary", () => {
       expect(developmentDependencies).not.toHaveProperty(packageName);
     }
     for (const packageName of onDeviceAddons) {
+      expect(runtimeDependencies).not.toHaveProperty(packageName);
       expect(developmentDependencies).not.toHaveProperty(packageName);
     }
   });

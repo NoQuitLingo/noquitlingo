@@ -1,8 +1,14 @@
 {
   "library": {
-    "title": "本機資料庫",
-    "subtitle": "瀏覽本機內容。",
-    "activityTitle": "資源庫",
+    "bookOverlay": {
+      "openPdf": "開啟 PDF",
+      "opening": "正在開啟{{mode}}…",
+      "unavailable": "此書已不在目前書架中。",
+      "options": "《{{title}}》的更多操作"
+    },
+    "title": "書籍",
+    "subtitle": "閱讀和整理你的書籍。",
+    "activityTitle": "書籍資料庫",
     "generatedCover": {
       "accessibility": "{{title}} 的生成封面，類型為{{kind}}",
       "kinds": {
@@ -70,7 +76,6 @@
         "description": "使用所選學習模式開啟這個項目。"
       },
       "sectionTitle": "學習模式",
-      "selectToStart": "選擇後開始",
       "none": "沒有可用模式。"
     },
     "index": {
@@ -100,7 +105,6 @@
       "notReadyDetail": "這本書的閱讀模式尚未就緒。",
       "statusA11y": "索引狀態：{{status}}"
     },
-    "fallbackSummary": "本機資料庫項目已可用於學習。",
     "noTimestamp": "沒有本機時間",
     "actions": {
       "back": "返回資料庫",
@@ -127,8 +131,8 @@
     },
     "empty": {
       "shelf": "這個資源書架中還沒有項目。",
-      "sourcesTitle": "沒有本機資料庫資源",
-      "sourcesMessage": "匯入本機文字，或將內容新增到已設定的本機資料庫資料夾，然後重新整理書架。"
+      "sourcesTitle": "還沒有書籍",
+      "sourcesMessage": "新增 EPUB 或 PDF，然後重新整理書架。"
     },
     "a11y": {
       "sourceShelves": "資源書架",
@@ -139,8 +143,8 @@
       "shelfItems": "{{title}}書架中的項目"
     },
     "errors": {
-      "sourcesTitle": "資源暫不可用",
-      "sourcesMessage": "無法載入你的資源，請重試。",
+      "sourcesTitle": "書籍暫不可用",
+      "sourcesMessage": "無法載入你的書籍，請重試。",
       "itemsTitle": "書架項目暫不可用",
       "itemsMessage": "無法載入更多書架項目，請重試。",
       "searchTitle": "搜尋暫不可用",
@@ -151,8 +155,84 @@
       "modeMessage": "無法開啟這個學習模式。請嘗試其他模式或重試。"
     }
   },
+  "uploads": {
+    "destination": {
+      "title": "選擇資料庫",
+      "message": "選擇每個檔案要加入的資料庫。確認之前不會上傳。",
+      "dropMessage": "將書籍、漫畫或有聲書加入資料庫。",
+      "unsupported": "請選擇支援的書籍、漫畫或有聲書檔案。",
+      "formats": "漫畫：CBZ、CBR、ZIP、RAR 或圖片頁面 EPUB。",
+      "storage": "無法儲存此檔案，資料庫未變更。請重新選擇檔案或稍後再試。"
+    },
+    "actions": {
+      "chooseFiles": "新增檔案",
+      "chooseAnother": "選擇其他檔案",
+      "retry": "再試一次",
+      "retryAll": "全部重試",
+      "expand": "顯示上傳詳情",
+      "collapse": "收合上傳詳情",
+      "dismiss": "關閉上傳狀態",
+      "pause": "暫停",
+      "resume": "繼續",
+      "reselect": "重新選擇檔案"
+    },
+    "drop": {
+      "title": "放開即可上傳",
+      "message": "檔案會自動加入資料庫。",
+      "epubA11y": "EPUB 電子書",
+      "pdfA11y": "PDF 文件",
+      "ebookA11y": "MOBI、AZW 或 AZW3 電子書",
+      "supportedA11y": "支援 EPUB、PDF、MOBI、AZW 與 AZW3 檔案"
+    },
+    "progress": {
+      "regionLabel": "檔案上傳狀態",
+      "activeTitle": "正在加入資料庫",
+      "attentionTitle": "部分檔案需要處理",
+      "completeTitle": "檔案已加入",
+      "summary": "已完成 {{finished}} / {{total}}"
+    },
+    "status": {
+      "waiting": "等候中",
+      "uploading": "正在上傳",
+      "queued": "等待處理",
+      "validating": "正在檢查檔案",
+      "indexing": "正在準備閱讀內容",
+      "ready": "已就緒",
+      "failed": "未加入",
+      "removed": "已移除",
+      "paused": "已暫停",
+      "checking": "正在檢查有聲書",
+      "reselect": "請選擇檔案以繼續",
+      "canceled": "已取消",
+      "expired": "已過期"
+    },
+    "selection": {
+      "unsupported": "僅可加入支援的電子書或有聲書檔案。",
+      "audiobookFormats": "有聲書：MP3、M4A、M4B、WAV 或 ZIP。",
+      "audiobookGrouping": "選擇一個資料夾，將它加入為一本有聲書。"
+    },
+    "errors": {
+      "title": "檔案未加入",
+      "defaultMessage": "無法加入此檔案。資料庫沒有變更，請再試一次。",
+      "invalidFile": "無法讀取此檔案。請選擇其他受支援且不含 DRM 的檔案。",
+      "protectedFile": "此檔案受到保護。請選擇不含 DRM 的檔案。",
+      "unavailable": "此伺服器目前無法上傳。請稍後重試或聯絡管理員。",
+      "removed": "伺服器管理員已移除此檔案。請選擇其他檔案。",
+      "invalidAudiobook": "無法讀取此有聲書。請選擇支援的檔案或資料夾。",
+      "storage": "儲存空間不足，無法加入此有聲書。",
+      "expired": "此上傳已過期。請重新選擇檔案。"
+    },
+    "mobile": {
+      "tabUploading": "資料庫：正在上傳",
+      "tabAttention": "資料庫：上傳需要處理"
+    }
+  },
   "organizer": {
     "examples": {
+      "comicLabel": "系列與題材",
+      "comicInstruction": "按系列和題材整理漫畫，將同一系列的各期放在一起。",
+      "audioLabel": "作者與主題",
+      "audioInstruction": "按作者和主題整理有聲書，將相關作品放在一起。",
       "topicLabel": "主題與系列",
       "topicInstruction": "按主題分組，並將同一系列的書籍放在一起。",
       "levelLabel": "英語水平",
@@ -161,25 +241,25 @@
       "typeInstruction": "將小說、非虛構作品、語言學習和參考書分開。"
     },
     "counts": {
-      "book_other": "{{formattedCount}} 本書",
+      "book_other": "{{formattedCount}} 項內容",
       "collection_other": "{{formattedCount}} 個分類",
-      "categorizedBook_other": "{{formattedCount}} 本已分類書籍",
-      "unclassifiedBook_other": "{{formattedCount}} 本未分類書籍",
-      "newBook_other": "{{formattedCount}} 本新書",
+      "categorizedBook_other": "{{formattedCount}} 項已分類內容",
+      "unclassifiedBook_other": "{{formattedCount}} 項未分類內容",
+      "newBook_other": "{{formattedCount}} 項新內容",
       "existingCollection_other": "{{formattedCount}} 個現有分類",
       "newCollection_other": "{{formattedCount}} 個新分類",
-      "joiningExisting": "{{formattedCount}} 本加入現有分類",
-      "categorized": "{{formattedCount}} 本已分類",
-      "unclassified": "{{formattedCount}} 本未分類"
+      "joiningExisting": "{{formattedCount}} 項加入現有分類",
+      "categorized": "{{formattedCount}} 項已分類",
+      "unclassified": "{{formattedCount}} 項未分類"
     },
     "bookList": {
-      "empty": "目前沒有書籍。這個分類仍可用於將來新增的書籍。",
+      "empty": "目前沒有內容。這個分類仍可用於將來新增的內容。",
       "keptUnclassified": "AI 檢查後仍保留為未分類"
     },
     "quality": {
       "verifiedTitle": "二次檢查已完成",
       "reviewTitle": "請仔細檢查這些建議",
-      "checked_other": "返回此預覽前已檢查 {{formattedCount}} 本書。",
+      "checked_other": "返回此預覽前已檢查 {{formattedCount}} 項內容。",
       "unverified": "部分分配結果無法獨立驗證。"
     },
     "initial": {
@@ -188,17 +268,17 @@
       "title": "建議的分類"
     },
     "pending": {
-      "description": "現有書籍的分類關系不會改變。",
+      "description": "現有內容的分類關係不會改變。",
       "title": "檢查分類決定"
     },
     "rows": {
       "fallback": "兜底分類",
       "unclassified": "未分類",
-      "unclassifiedSummary": "無法安全匹配到已確認分類的書籍。",
+      "unclassifiedSummary": "無法可靠匹配到已確認分類的內容。",
       "joinExisting": "加入現有分類",
       "createNew": "建立新分類",
       "keepUnclassified": "保持未分類",
-      "keepUnclassifiedSummary": "這些書籍仍可從“全部書籍”和“未分類”中存取。"
+      "keepUnclassifiedSummary": "這些內容仍可從「全部分類」和「未分類」中存取。"
     },
     "errorTitle": "未能整理書架",
     "mobileErrorTitle": "AI 整理未完成",
@@ -223,11 +303,11 @@
       "placeholder": "例如：按主題分組，將系列書籍放在一起，並單獨整理參考書。",
       "hint": "一句話就夠了。",
       "examples": "示例",
-      "privacy": "AI 會接收書籍標題、作者、摘要、語言、格式和資料夾標簽等元資料，不會發送書籍正文或絕對路徑。"
+      "privacy": "AI 會接收標題、創作者、系列和摘要等目錄元資料，不會傳送正文、圖片、音訊、轉錄文字或絕對路徑。"
     },
     "a11y": {
-      "expand": "展開書籍列表。",
-      "collapse": "收起書籍列表。",
+      "expand": "展開內容列表。",
+      "collapse": "收起內容列表。",
       "row": "{{title}}，{{count}}",
       "openPreview": "開啟可檢查的 AI 分類預覽。",
       "closeDialog": "關閉對話框",
@@ -236,13 +316,13 @@
       "fill": "填入：{{instruction}}"
     },
     "trigger": {
-      "reviewNew": "檢查 {{formattedCount}} 本新書",
+      "reviewNew": "檢查 {{formattedCount}} 項新內容",
       "reorganize": "使用 AI 重新整理",
       "organize": "使用 AI 整理",
-      "pendingTitle": "檢查新書",
-      "reorganizeTitle": "使用 AI 重新整理書籍",
-      "organizeTitle": "使用 AI 整理書籍",
-      "limit": "每次 AI 整理預覽最多支援 {{formattedCount}} 本書。"
+      "pendingTitle": "{{shelf}}：檢查新內容",
+      "reorganizeTitle": "{{shelf}}：使用 AI 重新整理",
+      "organizeTitle": "{{shelf}}：使用 AI 整理",
+      "limit": "每次 AI 整理預覽最多支援 {{formattedCount}} 項內容。"
     },
     "errors": {
       "conflict": "預覽開啟期間書架發生了變化。請建立新預覽後重試。",
@@ -252,8 +332,8 @@
       "tooLarge": "這個書架過大，無法一次整理。請改為整理較小的分類。",
       "mobileTooLarge": "這個書架過大，無法生成一次 AI 整理預覽。請縮小書架范圍後重試。",
       "default": "無法整理這個書架，請重試。",
-      "mobileTitle": "未能整理書籍",
-      "mobileMessage": "無法整理這些書籍，且未應用任何分類更改。請重試。"
+      "mobileTitle": "未能整理內容",
+      "mobileMessage": "無法整理這些內容，且未套用任何分類變更。請重試。"
     },
     "appliedInitial_other": "已應用 {{collections}}。未分類中還剩 {{unclassified}}。",
     "appliedPending_other": "已檢查 {{reviewed}}。未分類中還剩 {{unclassified}}。"

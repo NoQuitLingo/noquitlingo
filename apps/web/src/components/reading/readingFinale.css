@@ -1,0 +1,177 @@
+.reader-finale-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: rgb(var(--color-surface-canvas-rgb));
+}
+.book-finale-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  overflow: hidden;
+  outline: none;
+}
+.reader-finale-page,
+.reader-finale-cover,
+.reader-finale-confetti,
+.reader-finale-dismiss {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.reader-finale-book {
+  position: absolute;
+  pointer-events: none;
+}
+.reader-finale-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--color-overlay-scrim-rgb) / 0.48);
+  opacity: 0;
+  pointer-events: none;
+}
+.reader-finale-sheet {
+  --finale-wave-height: min(12vw, 48px);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.reader-finale-sheet > svg {
+  position: absolute;
+  width: 100%;
+  height: var(--finale-wave-height);
+  fill: rgb(var(--color-surface-card-rgb));
+}
+.reader-finale-sheet-fill {
+  position: absolute;
+  inset: calc(var(--finale-wave-height) - 1px) 0 0;
+  background: rgb(var(--color-surface-card-rgb));
+}
+.reader-finale-page {
+  /* Isolate fixed/sticky chrome without transforming the live virtualizer. */
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  background: rgb(var(--color-surface-canvas-rgb));
+  pointer-events: auto;
+}
+.reader-finale-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: left center;
+  pointer-events: none;
+  opacity: 0;
+}
+.reader-finale-art {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px 5px 5px 3px;
+  border-inline-start: 6px solid rgb(var(--color-border-default-rgb));
+  background: linear-gradient(
+    135deg,
+    rgb(var(--color-action-primary-bg-rgb) / 0.22),
+    rgb(var(--color-surface-card-rgb))
+  );
+  box-shadow:
+    -7px 8px 0 rgb(var(--color-border-default-rgb) / 0.8),
+    0 18px 42px rgb(var(--color-text-primary-rgb) / 0.2);
+  pointer-events: auto;
+}
+.reader-finale-art > span {
+  padding: 20px;
+  font-family: Georgia, serif;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.reader-finale-confetti {
+  pointer-events: none;
+}
+.reader-finale-dismiss {
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+.reader-finale-title {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  opacity: 0;
+  pointer-events: none;
+  text-align: center;
+  margin-inline: auto;
+  max-width: 440px;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  transition: opacity 180ms ease;
+  outline: none;
+}
+.book-finale-overlay[data-phase="celebrating"] .reader-finale-title {
+  opacity: 1;
+}
+.reader-finale-trigger {
+  display: flex;
+  min-height: 112px;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  color: rgb(var(--color-text-primary-rgb));
+  font-size: 14px;
+  font-weight: 600;
+}
+.reader-finale-pull {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  transform: translateY(calc(-12px * var(--finale-pull-progress, 0)));
+}
+.reader-finale-pull-ring {
+  position: absolute;
+  inset: 0;
+  width: 46px;
+  height: 46px;
+  fill: none;
+  stroke-width: 3;
+}
+.reader-finale-pull-track {
+  stroke: rgb(var(--color-overlay-scrim-rgb) / 0.28);
+}
+.reader-finale-pull-progress {
+  stroke: rgb(var(--color-action-primary-bg-rgb));
+  stroke-linecap: round;
+  stroke-dashoffset: calc(100px * (1 - var(--finale-pull-progress, 0)));
+}
+.reader-finale-pull-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgb(var(--color-action-primary-bg-rgb));
+  color: rgb(var(--color-action-primary-fg-rgb));
+  font-size: 22px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-finale-title {
+    transition: none;
+  }
+}

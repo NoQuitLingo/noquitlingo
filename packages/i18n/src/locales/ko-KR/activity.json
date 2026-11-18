@@ -166,6 +166,8 @@
       "itemOpenedWithTitle": "‘{{title}}’을(를) 열었음"
     },
     "media": {
+      "subtitleRevealed": "자막을 표시함",
+      "subtitleRevealedNumbered": "{{segment}}번 자막을 표시함",
       "segmentReplayed": "구간을 다시 재생함",
       "segmentReplayedNumbered": "{{segment}}번 구간을 다시 재생함",
       "segmentRepeated": "{{window}}초 동안 같은 구간을 {{count}}번 다시 재생함",

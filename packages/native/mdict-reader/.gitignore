@@ -1,0 +1,4 @@
+/target/
+/android-p0/.gradle/
+/android-p0/local.properties
+/android-p0/app/src/main/jniLibs/

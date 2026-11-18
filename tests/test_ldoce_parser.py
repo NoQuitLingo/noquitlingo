@@ -17,9 +17,7 @@ class TestLDOCEParser:
     def load_fixture(self, word: str) -> str:
         """Load HTML fixture for a word."""
         path = FIXTURES_DIR / f"ldoce_{word}.html"
-        if path.exists():
-            return path.read_text(encoding="utf-8")
-        return ""
+        return path.read_text(encoding="utf-8")
 
     def test_parse_simmer_found(self):
         """Test that simmer is found."""
@@ -197,9 +195,7 @@ class TestLDOCEParserEdgeCases:
 
     def load_fixture(self, word: str) -> str:
         path = FIXTURES_DIR / f"ldoce_{word}.html"
-        if path.exists():
-            return path.read_text(encoding="utf-8")
-        return ""
+        return path.read_text(encoding="utf-8")
 
     def test_complex_entry_run(self):
         """Test parsing complex entry like 'run' with many senses."""
@@ -246,9 +242,7 @@ class TestLDOCEParserExtendedData:
 
     def load_fixture(self, word: str) -> str:
         path = FIXTURES_DIR / f"ldoce_{word}.html"
-        if path.exists():
-            return path.read_text(encoding="utf-8")
-        return ""
+        return path.read_text(encoding="utf-8")
 
     def test_simmer_etymology(self):
         """Test word origin extraction."""
@@ -272,19 +266,19 @@ class TestLDOCEParserExtendedData:
 
         # Only verb entry should have verb table
         verb_entry = result.entries[0]
-        if verb_entry.part_of_speech == "verb":
-            assert verb_entry.verb_table is not None
+        assert verb_entry.part_of_speech == "verb"
+        assert verb_entry.verb_table is not None
 
-            vt = verb_entry.verb_table
-            assert vt.lemma == "simmer"
+        vt = verb_entry.verb_table
+        assert vt.lemma == "simmer"
 
-            # Check for some forms
-            assert len(vt.simple_forms) > 0
+        # Check for some forms
+        assert len(vt.simple_forms) > 0
 
-            # Find past tense form
-            past_forms = [f for f in vt.simple_forms if f.tense == "Past"]
-            assert len(past_forms) > 0
-            assert any("simmered" in f.form for f in past_forms)
+        # Find past tense form
+        past_forms = [f for f in vt.simple_forms if f.tense == "Past"]
+        assert len(past_forms) > 0
+        assert any("simmered" in f.form for f in past_forms)
 
     def test_simmer_extra_examples(self):
         """Test extraction of examples from other dictionaries/corpus."""
@@ -307,21 +301,14 @@ class TestLDOCEParserExtendedData:
         result = ldoce_parser.parse(html, "simmer")
 
         verb_entry = result.entries[0]
-        if verb_entry.thesaurus:
-            thes = verb_entry.thesaurus
-
-            # Check topic
-            if thes.topic:
-                assert "cook" in thes.topic.lower()
-
-            # Check entries
-            if thes.entries:
-                words = [e.word for e in thes.entries]
-                # Should have related cooking words
-                assert any(
-                    w in words
-                    for w in ["boil", "fry", "bake", "cook", "steam", "roast"]
-                )
+        assert verb_entry.thesaurus is not None
+        thes = verb_entry.thesaurus
+        assert thes.topic and "cook" in thes.topic.lower()
+        assert thes.entries
+        assert any(
+            e.word in {"boil", "fry", "bake", "cook", "steam", "roast"}
+            for e in thes.entries
+        )
 
     def test_simmer_collocations(self):
         """Test collocation extraction."""
@@ -344,9 +331,8 @@ class TestLDOCEParserExtendedData:
         noun_entry = next(
             (e for e in result.entries if e.part_of_speech == "noun"), None
         )
-        if noun_entry:
-            # Noun should not have verb table
-            assert noun_entry.verb_table is None
+        assert noun_entry is not None
+        assert noun_entry.verb_table is None
 
     def test_complex_entry_work_keeps_popup_heavy_fields(self):
         """Test that popup-heavy fields remain present for a large entry."""

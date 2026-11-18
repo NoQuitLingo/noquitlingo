@@ -1,20 +1,16 @@
 import { resolveReadingLookupText } from "@lumoralingo/shared";
 import type { NativeSentenceTokenSpan } from "./types";
+import {
+  buildNativePunctuationFlexLayoutUnits,
+  type NativeSentenceFlexLayoutUnit,
+} from "./punctuationFlexLayout";
 
-export interface NativeCjkFlexLayoutUnit {
-  key: string;
-  spans: NativeSentenceTokenSpan[];
-}
+export type NativeCjkFlexLayoutUnit = NativeSentenceFlexLayoutUnit;
 
 const CJK_CHARACTER_PATTERN =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const COMBINING_MARK_PATTERN = /\p{Mark}/u;
 const MAX_CJK_CHARACTERS_PER_UNIT = 2;
-
-const OPENING_PUNCTUATION = new Set(Array.from("（《「『【〔〈“‘([{«"));
-const CLOSING_PUNCTUATION = new Set(
-  Array.from("，。；：！？、）》」』】〕〉”’,.;:!?)]}»…"),
-);
 
 const containsCjk = (text: string): boolean => CJK_CHARACTER_PATTERN.test(text);
 
@@ -23,14 +19,6 @@ const resolveFragmentLookupText = (
   fragmentText: string,
 ): string | undefined =>
   resolveReadingLookupText(fragmentText, span.lookupText);
-
-const containsOnly = (text: string, characters: Set<string>): boolean => {
-  const codePoints = Array.from(text);
-  return (
-    codePoints.length > 0 &&
-    codePoints.every((codePoint) => characters.has(codePoint))
-  );
-};
 
 interface TextPart {
   text: string;
@@ -110,65 +98,15 @@ const splitSpanForCjkLayout = (
   }));
 };
 
-const createUnit = (
-  spans: NativeSentenceTokenSpan[],
-): NativeCjkFlexLayoutUnit => ({
-  key: `${spans[0]?.key || "empty"}:flex-unit`,
-  spans,
-});
-
 /**
- * Builds bounded Yoga flex items for CJK-rich sentences. Highlight and lookup
- * spans stay as real Text views; only prohibited opening/closing punctuation is
- * grouped with a neighboring item so it cannot wrap by itself.
+ * Adds bounded CJK wrap opportunities and binds punctuation in every script.
+ * Latin-only rows also need the same opening/closing punctuation grouping;
+ * highlight/lookup Text hosts, token keys and source offsets stay unchanged.
  */
 export const buildNativeCjkFlexLayoutUnits = (
   spans: NativeSentenceTokenSpan[],
 ): NativeCjkFlexLayoutUnit[] => {
-  if (!spans.some((span) => containsCjk(span.text))) {
-    return spans.map((span) => createUnit([span]));
-  }
-
-  const fragments = spans.flatMap(splitSpanForCjkLayout);
-  const units: NativeCjkFlexLayoutUnit[] = [];
-  let pendingOpeningSpans: NativeSentenceTokenSpan[] = [];
-
-  const flushPendingOpeningSpans = () => {
-    if (!pendingOpeningSpans.length) return;
-    units.push(createUnit(pendingOpeningSpans));
-    pendingOpeningSpans = [];
-  };
-
-  fragments.forEach((fragment) => {
-    if (fragment.hardBreak) {
-      flushPendingOpeningSpans();
-      units.push(createUnit([fragment]));
-      return;
-    }
-
-    if (containsOnly(fragment.text, OPENING_PUNCTUATION)) {
-      pendingOpeningSpans.push(fragment);
-      return;
-    }
-
-    if (pendingOpeningSpans.length && /^\s+$/u.test(fragment.text)) {
-      pendingOpeningSpans.push(fragment);
-      return;
-    }
-
-    if (containsOnly(fragment.text, CLOSING_PUNCTUATION)) {
-      const previousUnit = units[units.length - 1];
-      if (previousUnit && !previousUnit.spans.some((span) => span.hardBreak)) {
-        previousUnit.spans.push(...pendingOpeningSpans, fragment);
-        pendingOpeningSpans = [];
-        return;
-      }
-    }
-
-    units.push(createUnit([...pendingOpeningSpans, fragment]));
-    pendingOpeningSpans = [];
-  });
-
-  flushPendingOpeningSpans();
-  return units;
+  return buildNativePunctuationFlexLayoutUnits(
+    spans.flatMap(splitSpanForCjkLayout),
+  );
 };

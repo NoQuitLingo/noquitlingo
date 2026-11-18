@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "Pergunte sobre este trecho…",
+    "saved": "Salvo",
+    "pending": "Salvo neste dispositivo. Envio pendente.",
+    "saveFailed": "Não foi possível salvar este trecho. Tente novamente.",
+    "action": "Transcrever os últimos 15 segundos",
+    "title": "Últimos 15 segundos",
+    "loading": "Transcrevendo…",
+    "notReady": "Reproduza pelo menos 15 segundos seguidos e tente novamente.",
+    "shakeNotReady": "Menos de 15 s de reprodução",
+    "empty": "Nenhuma fala reconhecida. Tente quando alguém estiver falando.",
+    "unavailable": "A transcrição de trechos não está disponível para esta fonte de áudio ou serviço."
+  },
+  "alignment": {
+    "action": "Alinhar legendas",
+    "busy": "Alinhando…",
+    "aligned": "Legendas alinhadas.",
+    "notReady": "Continue a reprodução e tente novamente.",
+    "noMatch": "Nenhuma correspondência clara. Tente quando alguém estiver falando.",
+    "unavailable": "Não foi possível alinhar agora. Tente mais tarde."
+  },
   "status": {
     "loadingContent": "Carregando conteúdo…",
     "contentUnavailable": "Conteúdo indisponível",
@@ -42,7 +63,9 @@
     "skipBack": "Voltar 15 segundos",
     "skipForward": "Avançar 15 segundos",
     "playAudio": "Reproduzir áudio",
-    "pauseAudio": "Pausar áudio"
+    "pauseAudio": "Pausar áudio",
+    "backToPlaying": "Voltar à frase em reprodução",
+    "seekAudio": "Alterar a posição do áudio"
   },
   "state": {
     "on": "Ativado",
@@ -78,7 +101,10 @@
     "pauseAudio": "Não foi possível pausar o áudio. Talvez ele ainda esteja tocando. Tente novamente.",
     "playAudio": "Não foi possível reproduzir o áudio. Ele continua pausado. Tente novamente.",
     "seekAudio": "Não foi possível mover a reprodução. A posição anterior foi restaurada. Tente novamente.",
-    "playbackRate": "A velocidade de reprodução não foi alterada. Tente novamente."
+    "playbackRate": "A velocidade de reprodução não foi alterada. Tente novamente.",
+    "refreshContentMessage": "Não foi possível atualizar a transcrição ou os dados do conteúdo. O conteúdo atual continua disponível. Tente novamente.",
+    "transcriptLoadMessage": "Não foi possível carregar a transcrição. Você pode continuar ouvindo. Tente novamente.",
+    "progressLoadMessage": "Não foi possível restaurar sua posição de reprodução. Você pode continuar ouvindo. Tente novamente."
   },
   "notices": {
     "selectionAdded": "Seleção adicionada à fila de revisão.",
@@ -93,6 +119,7 @@
   },
   "transcript": {
     "visibility": "Visibilidade da transcrição",
+    "revealSentence": "Mostrar frase",
     "show": "Mostrar",
     "mask": "Ocultar",
     "showA11y": "Mostrar transcrição",
@@ -114,11 +141,8 @@
     "replayCountA11y_one": "Repetir em um total de {{count}} reprodução",
     "replayCountA11y_many": "Repetir em um total de {{count}} reproduções",
     "replayCountA11y_other": "Repetir em um total de {{count}} reproduções",
-    "countHint": "A contagem é o total de reproduções, não de repetições adicionais.",
     "revealFinal": "Revelar contexto na repetição final",
-    "revealFinalHint": "Somente a janela da repetição mais recente é revelada.",
     "subtitleOffset": "Deslocamento da legenda",
-    "subtitleOffsetHint": "Ajuste fino da sincronização da transcrição.",
     "decreaseOffset": "Diminuir deslocamento da legenda",
     "resetOffset": "Redefinir deslocamento da legenda",
     "increaseOffset": "Aumentar deslocamento da legenda",
@@ -149,7 +173,6 @@
   "basket": {
     "title": "Cesta de estudo",
     "shortTitle": "Cesta",
-    "description": "Reúna o histórico de consultas, linhas salvas e marcas pouco claras enquanto estuda.",
     "noContextSentence": "(Sem frase de contexto)",
     "noTranscriptText": "(Sem texto da transcrição)",
     "lookups": "Consultas",
@@ -172,7 +195,6 @@
     "saveHint": "Salve uma frase selecionada para mantê-la quando entrar novamente.",
     "backToPrevious": "Voltar à posição anterior",
     "desktopMarkHint": "Pressione M no desktop ou toque em Marcar para sinalizar momentos pouco claros (volta {{seconds}}s).",
-    "summary": "Consultas: {{lookups}} | Frases: {{sentences}} | Pouco claras: {{unclear}}",
     "open": "Abrir cesta de estudo",
     "close": "Fechar cesta de estudo",
     "expand": "Expandir cesta de estudo",
@@ -217,6 +239,7 @@
     "mode": "Modo:",
     "playPause": "Reproduzir/Pausar",
     "space": "Espaço",
+    "shortcutHint": "{{action}} (atalho: {{shortcut}})",
     "prevNextSentence": "Frase anterior/próxima",
     "prevNextBasket": "Item anterior/próximo da cesta (player)",
     "seek": "Retroceder/avançar 2s",

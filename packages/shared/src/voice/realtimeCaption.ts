@@ -1,3 +1,4 @@
+import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
@@ -51,6 +52,7 @@ export interface CaptionErrorEvent {
   code: string;
   message: string;
   retryable: boolean;
+  params?: Record<string, unknown>;
 }
 
 export interface RealtimeCaptionClientCallbacks {
@@ -91,6 +93,7 @@ export class RealtimeCaptionClientError extends Error {
   constructor(
     message: string,
     public readonly code: string,
+    public readonly params: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "RealtimeCaptionClientError";
@@ -354,15 +357,25 @@ export class ProviderNeutralRealtimeCaptionClient {
         type: "error",
         code: getSafeVoiceErrorCode(message.code),
         message: "realtime_caption_error",
-        retryable: message.retryable === true,
+        retryable:
+          !isUsageErrorCode(message.code) && message.retryable === true,
+        ...(isUsageErrorCode(message.code)
+          ? { params: safeUsageParams(message.params) }
+          : {}),
       };
-      const error = new RealtimeCaptionClientError(event.message, event.code);
+      const error = new RealtimeCaptionClientError(
+        event.message,
+        event.code,
+        event.params,
+      );
+      // This is already a specific failure. A generic onDisconnect first would
+      // retire consumers before they can receive the real error code.
       if (this.state === "connecting") {
-        this.failConnection(error);
+        this.failConnection(error, false);
       } else {
         this.completionReject?.(error);
         this.clearCompletion();
-        this.finishDisconnect(this.socket);
+        this.finishDisconnect(this.socket, false);
       }
       this.callbacks.onError?.(event);
       return;
@@ -370,15 +383,25 @@ export class ProviderNeutralRealtimeCaptionClient {
     if (message.type === "session.closed") this.finishDisconnect(this.socket);
   }
 
-  private failConnection(error: Error): void {
+  private failConnection(error: Error, notifyDisconnect = true): void {
     this.connectReject?.(error);
     this.connectReject = null;
-    this.finishDisconnect(this.socket);
+    this.finishDisconnect(this.socket, notifyDisconnect);
   }
 
-  private finishDisconnect(socket: RealtimeCaptionSocket | null): void {
+  private finishDisconnect(
+    socket: RealtimeCaptionSocket | null,
+    notifyDisconnect = true,
+  ): void {
     this.generation += 1;
     this.clearConnectTimer();
+    this.connectReject?.(
+      new RealtimeCaptionClientError(
+        "Realtime captions closed before they were ready.",
+        "provider_unavailable",
+      ),
+    );
+    this.connectReject = null;
     if (
       socket &&
       (socket.readyState === OPEN || socket.readyState === CONNECTING)
@@ -398,7 +421,7 @@ export class ProviderNeutralRealtimeCaptionClient {
     }
     this.clearCompletion();
     this.setState("disconnected");
-    if (hadConnection) this.callbacks.onDisconnect?.();
+    if (hadConnection && notifyDisconnect) this.callbacks.onDisconnect?.();
   }
 
   private clearCompletion(): void {

@@ -22,15 +22,24 @@ CLI = Path("deploy/self-host/lumora").resolve()
 FAKE_DOCKER = r"""#!/bin/bash
 set -euo pipefail
 printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
+maintenance=off
+[[ ! -f "${LUMORA_ROOT:?}/shared/maintenance/enabled" ]] || maintenance=on
+printf '%s\t%s\t%s\n' "$maintenance" "$(readlink "${LUMORA_ROOT:?}/current" || true)" "$*" \
+  >> "${FAKE_DOCKER_STATE:?}/lifecycle.log"
 joined=" $* "
 if [[ "${1:-}" == "compose" ]]; then
   case "$joined" in
-    *" compose version "*) echo "Docker Compose version v2.test" ;;
+    *" compose version "*) echo "2.39.4" ;;
+    *" ps --all --quiet "*) echo "app-container"; echo "dictionary-container" ;;
+    *" ps --status running --services "*)
+      printf '%s\n' "${FAKE_RUNNING_SERVICES-app dictionary-service}" | tr ' ' '\n'
+      ;;
     *" ps -q postgres "*) echo "postgres-container" ;;
     *" ps -q app "*) echo "app-container" ;;
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
     *" ps -q gateway "*) echo "gateway-container" ;;
     *"version_num FROM alembic_version"*)
+      if [[ "${FAKE_REVISION_MISSING:-}" == 1 && ! -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then exit 42; fi
       if [[ -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then
         echo "r1"
       elif [[ -f "${FAKE_DOCKER_STATE:?}/upgraded" ]]; then
@@ -40,10 +49,20 @@ if [[ "${1:-}" == "compose" ]]; then
       fi
       ;;
     *" postgres --version "*) echo "17.11" ;;
-    *" exec -T app curl "*) echo '{"db_connected":true}' ;;
+    *" exec -T app curl "*)
+      if [[ "${FAKE_APP_HEALTH_FAIL:-}" == "1" ]]; then
+        echo '{"db_connected":false}'
+      else
+        echo '{"db_connected":true}'
+      fi
+      ;;
     *" exec -T dictionary-service curl "*) echo '{"status":"ready"}' ;;
-    *" exec -T gateway nginx -t "*) ;;
+    *" exec -T gateway nginx -t "*|*" exec -T gateway nginx -s reload "*) ;;
     *" exec -T gateway wget "*)
+      if [[ -f "${LUMORA_ROOT:?}/shared/maintenance/enabled" ]]; then
+        echo 'Maintenance blocks ingress.' >&2
+        exit 22
+      fi
       if [[ "$joined" == *"/health "* ]]; then
         if [[ "${FAKE_GATEWAY_HEALTH_FAIL:-}" == "1" ]]; then
           echo '{"db_connected":false}'
@@ -54,6 +73,18 @@ if [[ "${1:-}" == "compose" ]]; then
         echo '<html>ok</html>'
       fi
       ;;
+    *" stop app "*)
+      [[ "${FAKE_STOP_FAIL:-}" != 1 ]] || exit 55
+      touch "${FAKE_DOCKER_STATE:?}/stopped"
+      ;;
+    *" psql -X -v ON_ERROR_STOP=1 "*" -d postgres "*)
+      cat >/dev/null
+      if [[ "${FAKE_DATABASE_ABSENT:-}" == 1 ]]; then echo f; else echo t; fi
+      ;;
+    *" psql -X -v ON_ERROR_STOP=1 "*)
+      cat >/dev/null
+      echo "${FAKE_DATABASE_CLIENTS:-0}"
+      ;;
     *" dropdb --if-exists "*) ;;
     *" psql -v ON_ERROR_STOP=1 "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
     *" alembic downgrade "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
@@ -61,6 +92,7 @@ if [[ "${1:-}" == "compose" ]]; then
       if [[ "${FAKE_MIGRATION_FAIL:-}" == "1" ]]; then exit 88; fi
       touch "${FAKE_DOCKER_STATE:?}/upgraded"
       ;;
+    *" backup-cron -c exec pg_dump "*) echo 'SELECT 1; -- partial schema forensic fixture' ;;
     *" backup-cron /usr/local/bin/lumoralingo-backup "*)
       backup="${FAKE_BACKUP_ROOT:?}/lumoralingo-20260715T000000Z-pre-rollback-v1.0.0.sql.gz"
       printf 'sql\n' | gzip -c > "$backup"
@@ -70,6 +102,25 @@ if [[ "${1:-}" == "compose" ]]; then
 {"manifest_version":1,"backup_format":"postgres-plain-sql-gzip-v1","filename":"$(basename "$backup")","size_bytes":$size,"sha256":"$sha","created_at":"2026-07-15T00:00:00Z","label":"pre-rollback-v1.0.0","database":"test","release_version":"v2.0.0","alembic_revision":"r2","postgres_version":"17.11","postgres_major":17}
 EOF
       echo "Database backup complete: /backups/$(basename "$backup")"
+      ;;
+    *" content-export preflight "*)
+      [[ "${FAKE_CONTENT_PREFLIGHT_FAIL:-}" != 1 ]] || exit 53
+      ;;
+    *" content-export capture "*)
+      [[ "${FAKE_CONTENT_EXPORT_FAIL:-}" != 1 ]] || exit 54
+      backup="${FAKE_BACKUP_ROOT:?}/lumoralingo-20260715T000000Z-pre-rollback-v1.0.0.sql.gz"
+      sed -i 's/"manifest_version":1/"manifest_version":3/' "$backup.manifest.json"
+      mkdir -p "$backup.content"
+      printf '{}\n' > "$backup.content/manifest.json"
+      touch "$backup.podcast-clips.tar.gz"
+      ;;
+    *" content-restore restore "*)
+      [[ "${FAKE_CONTENT_RESTORE_FAIL:-}" != 1 ]] || exit 56
+      touch "${FAKE_DOCKER_STATE:?}/content-rebound"
+      ;;
+    *" run --rm --no-deps db-admin "*) ;;
+    *" config --format json "*)
+      if [[ "$joined" == *" --profile * "* ]]; then echo '{"tools_profile":true}'; fi
       ;;
     *" config "*|*" stop "*|*" up -d "*|*" logs "*|*" ps ") ;;
     *) echo "Unexpected docker compose command: $*" >&2; exit 91 ;;
@@ -98,7 +149,9 @@ fi
 if [[ "${1:-}" == "inspect" ]]; then
   format=${3:-}
   container=${*: -1}
-  if [[ "$format" == *".State.Health"* ]]; then
+  if [[ "$format" == *".State.Running"* ]]; then
+    if [[ "${FAKE_WRITER_STILL_RUNNING:-}" == 1 ]]; then echo true; else echo false; fi
+  elif [[ "$format" == *".State.Health"* ]]; then
     echo healthy
   elif [[ "$format" == *".Image"* ]]; then
     current=$(readlink -f "${LUMORA_ROOT:?}/current")
@@ -114,9 +167,22 @@ fi
 if [[ "${1:-}" == "load" ]]; then exit 0; fi
 if [[ "${1:-}" == "run" ]]; then
   case "$joined" in
-    *" backup-field "*" --field release_version "*) echo "v1.0.0" ;;
-    *" backup-field "*" --field alembic_revision "*) echo "r1" ;;
-    *" backup-field "*" --field postgres_major "*) echo "17" ;;
+    *" field "*" --field release_version "*) echo "v1.0.0" ;;
+    *" field "*" --field alembic_revision "*) echo "r1" ;;
+    *" field "*" --field postgres_major "*) echo "17" ;;
+    *" field "*" --field manifest_version "*) echo "${FAKE_RESTORE_MANIFEST_VERSION:-3}" ;;
+    *" /runtime/recovery.py mounts "*)
+      [[ "${FAKE_CONTENT_MOUNTS_FAIL:-}" != 1 ]] || exit 60
+      grep -q '"tools_profile":true' || exit 61
+      ;;
+    *" /runtime/recovery.py validate "*)
+      [[ "${FAKE_CONTENT_VALIDATION_FAIL:-}" != 1 ]] || exit 57
+      backup_name=$(basename "${*: -1}")
+      [[ "${FAKE_INVALID_BACKUP:-}" != all && "${FAKE_INVALID_BACKUP:-}" != "$backup_name" ]] || exit 58
+      if [[ "$backup_name" == lumoralingo-* ]]; then
+        grep -Eq '"manifest_version"[[:space:]]*:[[:space:]]*3' "${FAKE_BACKUP_ROOT:?}/$backup_name.manifest.json" || exit 59
+      fi
+      ;;
     *) echo "17.11" ;;
   esac
   exit 0
@@ -219,6 +285,7 @@ def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
             "FAKE_DOCKER_LOG": str(tmp_path / "docker.log"),
             "FAKE_DOCKER_STATE": str(state),
             "FAKE_BACKUP_ROOT": str(backup_root),
+            "LUMORA_CRON_ROOT": str(tmp_path / "cron.d"),
         }
     )
     probe = subprocess.run(
@@ -284,6 +351,145 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
     return release / "release-manifest.json"
 
 
+@pytest.mark.parametrize("scheduled", [False, True])
+@pytest.mark.parametrize("held", [False, True])
+def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held):
+    root, state, environment = _write_runtime(tmp_path)
+    maintenance = root / "shared/maintenance/enabled"
+    if held:
+        maintenance.touch()
+    environment["FAKE_RUNNING_SERVICES"] = "app"  # dictionary was already stopped
+    result = subprocess.run(
+        ["bash", str(CLI), "backup", *(["--scheduled"] if scheduled else [])],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert maintenance.exists() is held
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    stop = log.index("stop app dictionary-service backup-cron")
+    backup = log.index("backup-cron /usr/local/bin/lumoralingo-backup")
+    resume = log.index("up -d --no-build --no-deps app")
+    assert stop < backup < resume
+    assert "up -d --no-build --no-deps dictionary-service" not in log
+    assert ("BACKUP_LABEL=scheduled" in log) is scheduled
+    lifecycle = (state / "lifecycle.log").read_text(encoding="utf-8").splitlines()
+    assert all(
+        line.startswith("on\t")
+        for line in lifecycle
+        if "backup-cron /usr/local/bin/lumoralingo-backup" in line
+    )
+
+
+def test_database_backup_skips_content_and_keeps_existing_storage(tmp_path):
+    root, _state, environment = _write_runtime(tmp_path)
+    with (root / "shared/.env").open("a", encoding="utf-8") as stream:
+        stream.write("\nBACKUP_INCLUDE_CONTENT=false\n")
+    environment["FAKE_RESTORE_MANIFEST_VERSION"] = "2"
+    # Any accidental export would fail, instead of quietly using a mock success.
+    environment["FAKE_CONTENT_PREFLIGHT_FAIL"] = "1"
+    environment["FAKE_CONTENT_EXPORT_FAIL"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "database and Podcast Clips" in result.stdout
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" in log
+    assert "content-export preflight" not in log
+    assert "content-export capture" not in log
+    assert "--field manifest_version" in log
+    assert not (root / "shared/maintenance/enabled").exists()
+
+
+def test_unknown_backup_scope_aborts_before_dump(tmp_path):
+    root, _state, environment = _write_runtime(tmp_path)
+    with (root / "shared/.env").open("a", encoding="utf-8") as stream:
+        stream.write("\nBACKUP_INCLUDE_CONTENT=unknown\n")
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "BACKUP_INCLUDE_CONTENT must be true or false" in result.stderr
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in log
+    assert (root / "shared/maintenance/enabled").exists()
+
+
+@pytest.mark.parametrize(
+    "failure", ["FAKE_STOP_FAIL", "FAKE_WRITER_STILL_RUNNING", "FAKE_DATABASE_CLIENTS"]
+)
+def test_backup_failure_keeps_maintenance_and_never_creates_archive(tmp_path, failure):
+    root, _state, environment = _write_runtime(tmp_path)
+    environment[failure] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert (root / "shared/maintenance/enabled").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in log
+    assert "up -d" not in log
+    assert list(Path(environment["FAKE_BACKUP_ROOT"]).iterdir()) == []
+
+
+def test_host_schedule_uses_locked_cli_without_container_scheduler(tmp_path):
+    root, _state, environment = _write_runtime(tmp_path)
+    result = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    cron = Path(environment["LUMORA_CRON_ROOT"]) / "lumoralingo-test"
+    entry = cron.read_text(encoding="utf-8")
+    assert "0 2 * * * root LUMORA_ROOT=" in entry
+    assert " backup --scheduled\n" in entry
+    assert str(root) in entry
+    assert "DB_PASSWORD" not in entry
+    assert cron.stat().st_mode & 0o777 == 0o644
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "stop backup-cron" in log
+    assert "up -d --no-build --no-deps dictionary-service app gateway" in log
+
+
+@pytest.mark.parametrize(
+    "schedule", ["0 24 * * *", "0 2 0 * *", "0 2 * * *; echo injected"]
+)
+def test_invalid_backup_schedule_aborts_before_app_start(tmp_path, schedule):
+    root, _state, environment = _write_runtime(tmp_path)
+    with (root / "shared/.env").open("a", encoding="utf-8") as stream:
+        stream.write(f"BACKUP_SCHEDULE='{schedule}'\n")
+    result = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert (root / "shared/maintenance/enabled").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "up -d" not in log
+    assert not Path(environment["LUMORA_CRON_ROOT"]).exists()
+
+
 def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) -> None:
     root, state, environment = _write_runtime(tmp_path)
 
@@ -314,7 +520,7 @@ def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) ->
 
 
 def test_manifest_update_without_migration_skips_backup(tmp_path: Path) -> None:
-    root, _, environment = _write_runtime(tmp_path)
+    root, state, environment = _write_runtime(tmp_path)
     manifest = _write_manifest_release(tmp_path)
 
     result = subprocess.run(
@@ -336,6 +542,236 @@ def test_manifest_update_without_migration_skips_backup(tmp_path: Path) -> None:
     assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
     assert "alembic upgrade" not in docker_log
     assert "up -d --no-build postgres" not in docker_log
+    assert "exec -T gateway wget" in docker_log
+    events = [
+        line.split("\t", 2)
+        for line in (state / "lifecycle.log").read_text(encoding="utf-8").splitlines()
+    ]
+    startup = [event for event in events if "up -d --no-build --no-deps" in event[2]]
+    assert startup and all(event[0] == "on" for event in startup)
+    # This fixture's legacy App lacks protocol 1; maintenance adoption completes
+    # before public ingress is verified with maintenance disabled.
+    assert any(
+        event[0] == "off" and "exec -T gateway wget" in event[2] for event in events
+    )
+
+
+@pytest.mark.parametrize("revision", ["r2", "r3"], ids=["same-revision", "migration"])
+def test_update_keeps_maintenance_through_internal_health(
+    tmp_path: Path, revision: str
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path, revision=revision)
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--keep-maintenance", "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stderr + docker_log
+    assert (root / "current").resolve().name == "v3.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert (root / "shared/maintenance/enabled").exists()
+    assert "maintenance remains enabled" in result.stdout
+    assert "Ingress verification and resume are still pending" in result.stdout
+    assert "run: lumora resume" in result.stdout
+    startup = "up -d --no-build --no-deps dictionary-service app gateway"
+    assert docker_log.index(startup) < docker_log.index("exec -T app curl")
+    assert "exec -T app curl -fsS http://127.0.0.1:8000/readyz" in docker_log
+    assert "exec -T dictionary-service curl" in docker_log
+    assert "exec -T gateway nginx -t" in docker_log
+    assert "exec -T gateway wget" not in docker_log
+    assert "up -d --no-build postgres" not in docker_log
+    assert (state / "upgraded").exists() == (revision == "r3")
+    assert bool(list((root / "shared/backups").glob("*.sql.gz"))) == (revision == "r3")
+    assert ("alembic upgrade r3" in docker_log) == (revision == "r3")
+
+    events = [
+        line.split("\t", 2)
+        for line in (state / "lifecycle.log").read_text(encoding="utf-8").splitlines()
+    ]
+    target_events = [event for event in events if event[1] == "releases/v3.0.0"]
+    assert target_events
+    assert all(maintenance == "on" for maintenance, _, _ in target_events)
+    if revision == "r3":
+        writer_stop = next(event for event in events if " stop app " in event[2])
+        assert writer_stop[:2] == ["on", "releases/v2.0.0"]
+        assert docker_log.index("backup-cron /usr/local/bin/lumoralingo-backup") < (
+            docker_log.index("alembic upgrade r3")
+        )
+    else:
+        assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+        assert " stop app " not in docker_log
+
+
+def test_held_update_internal_health_failure_leaves_maintenance(tmp_path: Path) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path)
+    environment["FAKE_APP_HEALTH_FAIL"] = "1"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--keep-maintenance", "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert (root / "current").resolve().name == "v3.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert (root / "shared/maintenance/enabled").exists()
+    assert "App is not database-ready" in result.stderr
+    assert "LumoraLingo remains in maintenance" in result.stderr
+    docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "exec -T gateway wget" not in docker_log
+
+
+def test_resume_checks_health_without_migration_rotation_or_cleanup(
+    tmp_path: Path,
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+    retained = _write_release(root, "v0.9.0", "r0", "8", "9")
+    marker = root / "shared/maintenance/enabled"
+    marker.touch()
+    links = [(root / name).readlink() for name in ("current", "previous")]
+    archives = {
+        path: path.read_bytes() for path in (root / "releases").glob("*/images/*.tar")
+    }
+
+    result = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stderr + docker_log
+    assert "Resumed LumoraLingo v2.0.0" in result.stdout
+    assert not marker.exists()
+    assert [(root / name).readlink() for name in ("current", "previous")] == links
+    assert retained.is_dir()
+    assert {path: path.read_bytes() for path in archives} == archives
+    assert not (state / "upgraded").exists()
+    assert not (state / "downgraded").exists()
+    assert not list((root / "shared/backups").iterdir())
+    assert "validate-release" in docker_log
+    assert "validate-env" in docker_log
+    assert "alembic upgrade" not in docker_log
+    assert "alembic downgrade" not in docker_log
+    assert "dropdb" not in docker_log
+    assert "psql -v ON_ERROR_STOP=1" not in docker_log
+    assert "image rm" not in docker_log
+    assert "Recover:" not in result.stderr
+    startup = "up -d --no-build --no-deps dictionary-service app gateway"
+    assert docker_log.index(startup) < docker_log.index(" ps -q app")
+    assert "up -d --no-build postgres" not in docker_log
+    assert "wget -qO- http://127.0.0.1/health" in docker_log
+    assert "wget -qO- http://127.0.0.1/\n" in docker_log
+    events = [
+        line.split("\t", 2)
+        for line in (state / "lifecycle.log")
+        .read_text(encoding="utf-8")
+        .splitlines()[1:]
+    ]
+    assert all(
+        maintenance == ("off" if "exec -T gateway wget" in command else "on")
+        for maintenance, _, command in events
+    )
+
+
+@pytest.mark.parametrize(
+    ("failure", "error"),
+    [
+        ("FAKE_APP_HEALTH_FAIL", "App is not database-ready"),
+        ("FAKE_GATEWAY_HEALTH_FAIL", "Ingress or Web root health verification failed"),
+    ],
+    ids=["internal", "ingress"],
+)
+def test_resume_health_failure_leaves_maintenance(
+    tmp_path: Path, failure: str, error: str
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+    environment[failure] = "1"
+    marker = root / "shared/maintenance/enabled"
+    assert not marker.exists()
+
+    result = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert error in result.stderr
+    assert "LumoraLingo remains in maintenance" in result.stderr
+    assert "Recover:" not in result.stderr
+    assert marker.exists()
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert (root / "previous").resolve().name == "v1.0.0"
+    assert not (state / "upgraded").exists()
+    assert not (state / "downgraded").exists()
+    assert not list((root / "shared/backups").iterdir())
+    events = [
+        line.split("\t", 2)
+        for line in (state / "lifecycle.log")
+        .read_text(encoding="utf-8")
+        .splitlines()[1:]
+    ]
+    assert events
+    assert all(
+        maintenance == ("off" if "exec -T gateway wget" in command else "on")
+        for maintenance, _, command in events
+    )
+    assert any("exec -T gateway wget" in command for _, _, command in events) == (
+        failure == "FAKE_GATEWAY_HEALTH_FAIL"
+    )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "error"),
+    [
+        (["update", "--keep-maintenance"], "Usage: lumora update"),
+        (["update", "--keep-maintenance=true"], "Unknown update option"),
+        (
+            ["update", "one.json", "two.json", "--keep-maintenance"],
+            "update accepts one Release manifest",
+        ),
+        (["resume", "--yes"], "resume accepts no arguments"),
+        (["resume", "release-manifest.json"], "resume accepts no arguments"),
+        (["resume", "--keep-maintenance"], "resume accepts no arguments"),
+    ],
+    ids=["missing-manifest", "flag-value", "extra-manifest", "yes", "manifest", "hold"],
+)
+def test_maintenance_commands_reject_invalid_arguments_before_mutation(
+    tmp_path: Path, arguments: list[str], error: str
+) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    log_path = Path(environment["FAKE_DOCKER_LOG"])
+    initial_log = log_path.read_text(encoding="utf-8")
+
+    result = subprocess.run(
+        ["bash", str(CLI), *arguments],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert error in result.stderr
+    assert log_path.read_text(encoding="utf-8") == initial_log
+    assert not (root / "shared/maintenance/enabled").exists()
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert (root / "previous").resolve().name == "v1.0.0"
 
 
 def test_update_refuses_postgres_identity_drift_before_mutation(
@@ -422,7 +858,7 @@ def test_manifest_update_with_migration_backs_up_and_upgrades(tmp_path: Path) ->
         docker_log.index("alembic upgrade r3")
     )
     assert docker_log.index("alembic upgrade r3") < docker_log.index(
-        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
+        "up -d --no-build --no-deps dictionary-service app gateway"
     )
 
 
@@ -452,26 +888,214 @@ def test_manifest_migration_failure_keeps_maintenance_and_backup(
     docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
     assert "backup-cron /usr/local/bin/lumoralingo-backup" in docker_log
     assert "alembic upgrade r3" in docker_log
-    assert (
-        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
-        not in docker_log
+    assert "up -d --no-build --no-deps dictionary-service app gateway" not in docker_log
+
+
+def _write_restore_input(root):
+    backup = root / "shared/backups/restore-input.sql.gz"
+    with gzip.open(backup, "wb") as stream:
+        stream.write(b"SELECT 1;\n")
+    backup.with_name(backup.name + ".manifest.json").write_text(
+        "{}\n", encoding="utf-8"
     )
+    return backup
 
 
-def test_restore_can_stage_cleaned_legacy_release(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "FAKE_CONTENT_MOUNTS_FAIL",
+        "FAKE_CONTENT_VALIDATION_FAIL",
+        "FAKE_CONTENT_RESTORE_FAIL",
+    ],
+)
+def test_restore_content_failure_blocks_app_start(tmp_path, failure):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    environment[failure] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    imported = failure == "FAKE_CONTENT_RESTORE_FAIL"
+    assert (state / "downgraded").exists() is imported
+    assert (root / "shared/recovery-incomplete").exists() is imported
+    assert (root / "shared/maintenance/enabled").exists() is imported
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert "up -d --no-build --no-deps dictionary-service app gateway" not in log
+
+
+def test_partial_restore_requires_flag_and_keeps_startup_blocked(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    environment["FAKE_RESTORE_MANIFEST_VERSION"] = "1"
+    command = ["bash", str(CLI), "restore", str(backup), "--yes"]
+    refused = subprocess.run(
+        command, env=environment, text=True, capture_output=True, check=False
+    )
+    assert refused.returncode != 0
+    assert "--database-only" in refused.stderr
+    assert not (state / "downgraded").exists()
+    result = subprocess.run(
+        [*command, "--database-only"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (state / "downgraded").exists()
+    assert (root / "shared/recovery-incomplete").exists()
+    assert (root / "shared/maintenance/enabled").exists()
+    resumed = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert resumed.returncode != 0
+    assert "Content recovery is incomplete" in resumed.stderr
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert "up -d --no-build --no-deps dictionary-service app gateway" not in log
+
+
+def test_content_export_failure_does_not_restart_writers(tmp_path):
     root, _, environment = _write_runtime(tmp_path)
+    environment["FAKE_CONTENT_EXPORT_FAIL"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert (root / "shared/maintenance/enabled").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert "up -d" not in log
+
+
+@pytest.mark.parametrize("invalid", [None, 1, "all"])
+def test_retention_keeps_verified_survivor_and_refuses_to_prune_without_one(
+    tmp_path, invalid
+):
+    root, _, environment = _write_runtime(tmp_path)
+    backup_root = root / "shared/backups"
+    artifacts = []
+    for index, version in enumerate((3, 3, 2), 1):
+        backup = backup_root / f"lumoralingo-2026010{index}.sql.gz"
+        backup.write_bytes(b"SQL fixture")
+        manifest = backup.with_name(backup.name + ".manifest.json")
+        manifest.write_text('{"manifest_version":' + str(version) + "}\n")
+        backup.with_name(backup.name + ".podcast-clips.tar.gz").touch()
+        content = backup.with_name(backup.name + ".content")
+        content.mkdir()
+        (content / "manifest.json").write_text("{}\n")
+        os.utime(manifest, (1, 1))
+        artifacts.append((backup, content))
+    if invalid is not None:
+        environment["FAKE_INVALID_BACKUP"] = (
+            "all" if invalid == "all" else artifacts[invalid][0].name
+        )
+    result = subprocess.run(
+        ["bash", str(CLI), "cleanup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    for index, (backup, content) in enumerate(artifacts):
+        kept = invalid == "all" or index == (0 if invalid == 1 else 1)
+        assert backup.exists() is kept
+        assert content.exists() is kept
+
+
+def test_restore_keeps_expired_selected_input_during_safety_backup(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    original = _write_restore_input(root)
+    backup = original.with_name("lumoralingo-20200101-restore.sql.gz")
+    original.rename(backup)
+    original.with_name(original.name + ".manifest.json").unlink()
+    manifest = backup.with_name(backup.name + ".manifest.json")
+    manifest.write_text('{"manifest_version":3}\n')
+    os.utime(manifest, (1, 1))
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert backup.exists() and manifest.exists()
+    assert (state / "content-rebound").exists()
+
+
+def test_incomplete_restore_retries_when_database_is_absent(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    (root / "shared/recovery-incomplete").touch()
+    (root / "shared/maintenance/enabled").touch()
+    environment["FAKE_DATABASE_ABSENT"] = "1"
+    environment["FAKE_REVISION_MISSING"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "no forensic SQL was available" in result.stderr
+    assert not list((root / "shared/backups").glob("*.forensic.sql.gz"))
+    assert (state / "content-rebound").exists()
+    assert not (root / "shared/recovery-incomplete").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert log.index("dropdb --if-exists") < log.index("run --rm --no-deps db-admin")
+
+
+def test_incomplete_restore_retries_without_an_alembic_table(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    (root / "shared/recovery-incomplete").touch()
+    (root / "shared/maintenance/enabled").touch()
+    environment["FAKE_REVISION_MISSING"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    forensic = list((root / "shared/backups").glob("*.forensic.sql.gz"))
+    assert len(forensic) == 1
+    assert b"partial schema forensic fixture" in gzip.decompress(
+        forensic[0].read_bytes()
+    )
+    assert not forensic[0].with_name(forensic[0].name + ".manifest.json").exists()
+    assert (state / "content-rebound").exists()
+    assert (root / "shared/maintenance/enabled").exists()
+    assert not (root / "shared/recovery-incomplete").exists()
+
+
+def test_restore_can_stage_cleaned_release_and_hold_maintenance_for_acceptance(
+    tmp_path: Path,
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
     removed_previous = (root / "previous").resolve()
     (root / "previous").unlink()
     shutil.rmtree(removed_previous)
 
     legacy_root = tmp_path / "legacy-descriptor"
     legacy_manifest = _write_release(legacy_root, "v1.0.0", "r1", "1", "3")
-    backup = root / "shared/backups/restore-input.sql.gz"
-    with gzip.open(backup, "wb") as stream:
-        stream.write(b"SELECT 1;\n")
-    (backup.parent / f"{backup.name}.manifest.json").write_text(
-        "{}\n", encoding="utf-8"
-    )
+    backup = _write_restore_input(root)
 
     result = subprocess.run(
         [
@@ -495,7 +1119,10 @@ def test_restore_can_stage_cleaned_legacy_release(tmp_path: Path) -> None:
     )
     assert (root / "current").resolve().name == "v1.0.0"
     assert (root / "previous").resolve().name == "v2.0.0"
-    assert not (root / "shared/maintenance/enabled").exists()
+    assert (root / "shared/maintenance/enabled").exists()
+    assert not (root / "shared/recovery-incomplete").exists()
+    assert (root / "shared/local-recovery").exists()
+    assert (state / "content-rebound").exists()
 
 
 def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None:
@@ -524,12 +1151,9 @@ def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None
     )
     assert "PostgreSQL image remains:" in result.stdout
     docker_log = (tmp_path / "docker.log").read_text(encoding="utf-8")
-    assert "validate-backup" in docker_log
+    assert "/runtime/recovery.py validate" in docker_log
     assert "alembic downgrade r1" in docker_log
-    assert (
-        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
-        in docker_log
-    )
+    assert "up -d --no-build --no-deps dictionary-service app gateway" in docker_log
 
 
 def test_rollback_health_failure_keeps_maintenance_and_prints_recovery(

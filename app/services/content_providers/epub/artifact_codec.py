@@ -2,15 +2,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+from functools import lru_cache
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
 
-from app.models.content.content_schemas import ContentBlock
+from app.content_contracts.content_schemas import ContentBlock
+from app.services.content.core.canonical_json_stream import (
+    canonical_json_bytes as canonical_json_bytes,
+)
+from app.services.content_providers.epub.scratch import DiskSequence, DiskText
 from app.services.content_providers.epub.rich_content import (
     CssPropertyDisposition,
     ParsedEpubArtifact,
@@ -70,8 +75,19 @@ class EpubArtifactEnvelopeLayout:
         return matches[0]
 
 
+@dataclass(frozen=True)
+class EpubArtifactFragmentBoundary:
+    """Upcoming boundary in the decoded stream, before its bytes reach the caller."""
+
+    kind: str
+    ordinal: int | None
+    offset: int
+    starts: bool
+
+
 class _CanonicalStreamState:
-    def __init__(self) -> None:
+    def __init__(self, boundary_callback=None) -> None:
+        self.boundary_callback = boundary_callback
         self.position = 0
         self.fragments: list[EpubArtifactJsonFragmentLayout] = []
 
@@ -101,16 +117,6 @@ class _CanonicalStreamState:
             envelope_size=self.position,
             fragments=tuple(self.fragments),
         )
-
-
-def canonical_json_bytes(value: Any) -> bytes:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    ).encode("utf-8")
 
 
 def build_artifact_fingerprint(
@@ -249,13 +255,25 @@ def artifact_from_envelope(
     return artifact
 
 
+def _model_payload(value: BaseModel) -> dict[str, Any]:
+    # Absent new layout instructions must not change historical canonical bytes.
+    excluded = {
+        name
+        for name in ("first_line_indent_em", "text_align")
+        if isinstance(value, ContentBlock) and getattr(value, name) is None
+    }
+    return value.model_dump(mode="json", exclude=excluded)
+
+
 def _json_value(value: Any) -> Any:
+    if isinstance(value, DiskText):
+        return str(value)
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, Enum):
         return value.value
     if isinstance(value, BaseModel):
-        return value.model_dump(mode="json")
+        return _model_payload(value)
     if isinstance(value, Mapping):
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
@@ -280,6 +298,55 @@ class _LazyJsonArray:
     values_factory: Callable[[], Iterable[Any]]
 
 
+class _AnchorEncodingCache:
+    """Bounded, pass-local reuse of shared append-only physical anchor arrays."""
+
+    fields = frozenset(
+        {"previous_sentence_anchor_map", "previous_sentence_anchor_pairs"}
+    )
+
+    def __init__(self) -> None:
+        self.values: dict[tuple[Any, int, int], bytes] = {}
+        self.size = 0
+
+    def encoded(self, value: Any) -> bytes | None:
+        disk_source = isinstance(value, DiskSequence)
+        if not disk_source and type(value) is not list and type(value) is not tuple:
+            return None
+        if (disk_source and value.sorted) or len(value) > 65536:
+            return None
+        # RAM arrays get bounded bulk encoding, never identity-based reuse:
+        # lists and even tuples containing mutable pairs can change between uses.
+        key = (value.store, value.collection, len(value)) if disk_source else None
+        if key is not None and key in self.values:
+            return self.values[key]
+        materialized = []
+        for item in value:
+            if item is None or (type(item) is int and -(2**63) <= item < 2**63):
+                materialized.append(item)
+            elif (
+                (
+                    isinstance(item, (list, tuple))
+                    if disk_source
+                    else type(item) is list or type(item) is tuple
+                )
+                and len(item) == 2
+                and all(type(part) is int and -(2**63) <= part < 2**63 for part in item)
+            ):
+                materialized.append(list(item))
+            else:
+                return None
+        encoded = canonical_json_bytes(materialized)
+        if (
+            key is not None
+            and len(encoded) <= 1024**2
+            and self.size + len(encoded) <= 4 * 1024**2
+        ):
+            self.values[key] = encoded
+            self.size += len(encoded)
+        return encoded
+
+
 def _observed_token(
     encoded: bytes,
     state: _CanonicalStreamState | None,
@@ -296,37 +363,128 @@ def _observed_token(
     )
 
 
+def _scalar_json_token(value):
+    if value is None:
+        return b"null"
+    if type(value) is bool:
+        return b"true" if value else b"false"
+    if type(value) is int:
+        return str(value).encode("utf-8")
+    if type(value) is str:
+        return json.encoder.encode_basestring(value).encode("utf-8")
+    return json.dumps(
+        value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+
+
+@lru_cache(maxsize=256)
+def _short_key_json_token(value: str) -> bytes:
+    return _scalar_json_token(value)
+
+
+def _key_json_token(value) -> bytes:
+    text = str(value)
+    return (
+        _short_key_json_token(text)
+        if type(text) is str and len(text) <= 128
+        else _scalar_json_token(text)
+    )
+
+
 def _iter_canonical_json_tokens(
     value: Any,
     *,
     state: _CanonicalStreamState | None = None,
+    _anchor_cache: _AnchorEncodingCache | None = None,
 ) -> Iterator[bytes]:
     if isinstance(value, _CanonicalJsonSegment):
+        offset = state.position if state else 0
+        if state is not None and state.boundary_callback and value.fragment_kind:
+            state.boundary_callback(
+                EpubArtifactFragmentBoundary(
+                    value.fragment_kind,
+                    value.fragment_ordinal,
+                    offset,
+                    True,
+                )
+            )
+        digest = hashlib.sha256()
+        for token in _iter_canonical_json_tokens(
+            value.value_factory(), state=state, _anchor_cache=_anchor_cache
+        ):
+            if state is not None and value.fragment_kind is not None:
+                digest.update(token)
+            yield token
+        if state is not None and value.fragment_kind is not None:
+            state.fragments.append(
+                EpubArtifactJsonFragmentLayout(
+                    kind=value.fragment_kind,
+                    ordinal=value.fragment_ordinal,
+                    offset=offset,
+                    length=state.position - offset,
+                    sha256=digest.hexdigest(),
+                )
+            )
+            if state.boundary_callback:
+                state.boundary_callback(
+                    EpubArtifactFragmentBoundary(
+                        value.fragment_kind,
+                        value.fragment_ordinal,
+                        state.position,
+                        False,
+                    )
+                )
+        return
+    if isinstance(value, DiskText):
+        yield _observed_token(b'"', state)
+        for part in value.parts():
+            yield _observed_token(canonical_json_bytes(part)[1:-1], state)
+        yield _observed_token(b'"', state)
+        return
+    if isinstance(value, RichBlock):
+        yield _observed_token(canonical_json_bytes(_rich_block_payload(value)), state)
+        return
+    if isinstance(
+        value,
+        (
+            RichEvent,
+            RichSentenceSpan,
+            SourceDisposition,
+            SourceTextRange,
+            CssPropertyDisposition,
+        ),
+    ):
         yield _observed_token(
-            canonical_json_bytes(value.value_factory()),
+            canonical_json_bytes(
+                {field.name: getattr(value, field.name) for field in fields(value)}
+            ),
             state,
-            fragment_kind=value.fragment_kind,
-            fragment_ordinal=value.fragment_ordinal,
+        )
+        return
+    if isinstance(value, (RichDocument, RichInlineSpan)):
+        yield from _iter_canonical_json_tokens(
+            _LazyJsonObject(
+                lambda: (
+                    (field.name, getattr(value, field.name)) for field in fields(value)
+                )
+            ),
+            state=state,
+            _anchor_cache=_anchor_cache,
         )
         return
     if isinstance(value, Enum):
-        yield from _iter_canonical_json_tokens(value.value, state=state)
+        yield from _iter_canonical_json_tokens(
+            value.value, state=state, _anchor_cache=_anchor_cache
+        )
         return
     if value is None or isinstance(value, (bool, int, float, str)):
         yield _observed_token(
-            json.dumps(
-                value,
-                ensure_ascii=False,
-                separators=(",", ":"),
-                allow_nan=False,
-            ).encode("utf-8"),
+            _scalar_json_token(value),
             state,
         )
         return
     if isinstance(value, BaseModel):
-        yield _observed_token(
-            canonical_json_bytes(value.model_dump(mode="json")), state
-        )
+        yield _observed_token(canonical_json_bytes(_model_payload(value)), state)
         return
     if isinstance(value, _LazyJsonObject):
         items = sorted(value.items_factory(), key=lambda item: item[0])
@@ -335,22 +493,28 @@ def _iter_canonical_json_tokens(
             if index:
                 yield _observed_token(b",", state)
             yield _observed_token(
-                json.dumps(
-                    str(key),
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                    allow_nan=False,
-                ).encode("utf-8"),
+                _key_json_token(key),
                 state,
             )
             yield _observed_token(b":", state)
-            yield from _iter_canonical_json_tokens(item, state=state)
+            encoded = (
+                _anchor_cache.encoded(item)
+                if _anchor_cache is not None and key in _anchor_cache.fields
+                else None
+            )
+            if encoded is not None:
+                yield _observed_token(encoded, state)
+            else:
+                yield from _iter_canonical_json_tokens(
+                    item, state=state, _anchor_cache=_anchor_cache
+                )
         yield _observed_token(b"}", state)
         return
     if isinstance(value, Mapping):
         yield from _iter_canonical_json_tokens(
             _LazyJsonObject(lambda: ((str(key), item) for key, item in value.items())),
             state=state,
+            _anchor_cache=_anchor_cache,
         )
         return
     if isinstance(value, _LazyJsonArray):
@@ -364,7 +528,9 @@ def _iter_canonical_json_tokens(
     for index, item in enumerate(values):
         if index:
             yield _observed_token(b",", state)
-        yield from _iter_canonical_json_tokens(item, state=state)
+        yield from _iter_canonical_json_tokens(
+            item, state=state, _anchor_cache=_anchor_cache
+        )
     yield _observed_token(b"]", state)
 
 
@@ -399,7 +565,7 @@ def iter_canonical_json_bytes(
     """Encode canonical JSON without constructing one whole payload byte string."""
 
     return _coalesce_byte_chunks(
-        _iter_canonical_json_tokens(value),
+        _iter_canonical_json_tokens(value, _anchor_cache=_AnchorEncodingCache()),
         chunk_size=chunk_size,
     )
 
@@ -423,21 +589,20 @@ def _artifact_semantic_stream_value(artifact: ParsedEpubArtifact) -> _LazyJsonOb
             ),
             (
                 "documents",
-                _LazyJsonArray(
-                    lambda: (
-                        _CanonicalJsonSegment(
-                            lambda document=document: _document_payload(document)
-                        )
-                        for document in artifact.documents
-                    )
-                ),
+                _LazyJsonArray(lambda: (document for document in artifact.documents)),
             ),
             (
                 "articles",
                 _LazyJsonArray(
                     lambda: (
                         _CanonicalJsonSegment(
-                            lambda article=article: _article_payload(article),
+                            lambda article=article: _LazyJsonObject(
+                                lambda: (
+                                    (str(key), value)
+                                    for key, value in article.items()
+                                    if key not in {"artifact_key", "parse_report"}
+                                )
+                            ),
                             fragment_kind="article",
                             fragment_ordinal=ordinal,
                         )
@@ -467,6 +632,7 @@ def iter_artifact_semantic_payload_bytes(
         _iter_canonical_json_tokens(
             _artifact_semantic_stream_value(artifact),
             state=_state,
+            _anchor_cache=_AnchorEncodingCache(),
         )
     )
 
@@ -475,11 +641,23 @@ def iter_artifact_envelope_bytes(
     artifact: ParsedEpubArtifact,
     *,
     layout_callback: Callable[[EpubArtifactEnvelopeLayout], None] | None = None,
+    fragment_boundary_callback: Callable[[EpubArtifactFragmentBoundary], None]
+    | None = None,
 ) -> Iterator[bytes]:
-    """Stream and validate one canonical envelope in the same bounded pass."""
+    """Stream and validate one canonical envelope in the same bounded pass.
+
+    A boundary is announced before any output chunk containing bytes beyond it.
+    Buffered chunks may cross several boundaries: consumers split by byte offset,
+    never by generator chunk shape. This permits independent gzip members without
+    buffering a chapter or writing a second canonical representation first.
+    """
 
     def envelope_chunks() -> Iterator[bytes]:
-        state = _CanonicalStreamState() if layout_callback is not None else None
+        state = (
+            _CanonicalStreamState(fragment_boundary_callback)
+            if layout_callback is not None or fragment_boundary_callback is not None
+            else None
+        )
 
         def token(encoded: bytes) -> bytes:
             return _observed_token(encoded, state)
@@ -542,11 +720,13 @@ def epub_package_from_payload(
 
 
 def _article_payload(article: Mapping[str, Any]) -> dict[str, Any]:
-    payload = {str(key): _json_value(value) for key, value in article.items()}
-    payload.pop("artifact_key", None)
-    # The whole-book report is stored once and rebound after load.
-    payload.pop("parse_report", None)
-    return payload
+    # Filter whole-book diagnostics BEFORE recursively converting values. A
+    # report copied for every unit otherwise makes serialization quadratic.
+    return {
+        str(key): _json_value(value)
+        for key, value in article.items()
+        if key not in {"artifact_key", "parse_report"}
+    }
 
 
 def _parse_report_payload(report: Mapping[str, Any]) -> dict[str, Any]:
@@ -684,7 +864,7 @@ def _document_payload(document: RichDocument) -> dict[str, Any]:
         "parser_mode": document.parser_mode,
         "status": document.status,
         "title": document.title,
-        "text": document.text,
+        "text": str(document.text),
         "blocks": [_rich_block_payload(block) for block in document.blocks],
         "events": [
             {
@@ -786,7 +966,7 @@ def _document_from_payload(payload: Any) -> RichDocument:
 
 
 def _rich_block_payload(block: RichBlock) -> dict[str, Any]:
-    return {
+    payload = {
         "kind": block.kind,
         "text": block.text,
         "source_path": block.source_path,
@@ -818,6 +998,11 @@ def _rich_block_payload(block: RichBlock) -> dict[str, Any]:
         "semantic_role": block.semantic_role,
         "white_space": block.white_space,
     }
+    if block.first_line_indent_em is not None:
+        payload["first_line_indent_em"] = block.first_line_indent_em
+    if block.text_align is not None:
+        payload["text_align"] = block.text_align
+    return payload
 
 
 def _rich_block_from_payload(payload: Any) -> RichBlock:
@@ -855,6 +1040,10 @@ def _rich_block_from_payload(payload: Any) -> RichBlock:
         list_index=_optional_int(payload.get("list_index")),
         semantic_role=_optional_string(payload.get("semantic_role")),
         white_space=_required_string(payload, "white_space"),
+        first_line_indent_em=_optional_layout_number(
+            payload.get("first_line_indent_em")
+        ),
+        text_align=_optional_string(payload.get("text_align")),
     )
 
 
@@ -953,6 +1142,14 @@ def _optional_int(value: Any) -> int | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
         raise EpubArtifactCodecError("artifact optional integer has invalid type")
+    return value
+
+
+def _optional_layout_number(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise EpubArtifactCodecError("artifact layout number has invalid type")
     return value
 
 

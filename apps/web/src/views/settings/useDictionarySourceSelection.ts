@@ -16,7 +16,7 @@ const isQueryableDictionarySource = (source: DictionarySourceSummary) =>
 
 type UseDictionarySourceSelectionOptions = {
   sources: DictionarySourceSummary[];
-  configuredSourceIds: string[];
+  configuredSourceIds?: string[];
   updateSelection: (sourceIds: string[]) => void;
   saveDelayMs?: number;
 };
@@ -27,9 +27,12 @@ export function useDictionarySourceSelection({
   updateSelection,
   saveDelayMs = DEFAULT_SAVE_DELAY_MS,
 }: UseDictionarySourceSelectionOptions) {
-  const [draftSourceIds, setDraftSourceIds] = useState<string[]>([]);
+  const [draftSourceIds, setDraftSourceIds] = useState<string[] | undefined>(
+    undefined,
+  );
   const [savePending, setSavePending] = useState(false);
-  const sourceIdsRef = useRef<string[]>([]);
+  const sourceIdsRef = useRef<string[] | undefined>(undefined);
+  const localIntentRef = useRef(false);
   const sourceOrderRef = useRef<string[]>([]);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSourceIdsRef = useRef<string[] | null>(null);
@@ -49,18 +52,15 @@ export function useDictionarySourceSelection({
   );
   const persistedSourceIds = useMemo(
     () =>
-      configuredSourceIds.length > 0
-        ? normalizeDictionarySourceSelection(
-            configuredSourceIds,
-            readySourceIds,
-          )
+      configuredSourceIds !== undefined
+        ? [...new Set(configuredSourceIds)]
         : defaultSourceIds,
     [configuredSourceIds, defaultSourceIds, readySourceIds],
   );
   const activeSourceIds = useMemo(
     () =>
       normalizeDictionarySourceSelection(
-        draftSourceIds.length > 0 ? draftSourceIds : persistedSourceIds,
+        draftSourceIds ?? persistedSourceIds,
         readySourceIds,
       ),
     [draftSourceIds, persistedSourceIds, readySourceIds],
@@ -79,7 +79,7 @@ export function useDictionarySourceSelection({
     ];
   }, [activeSourceIds, sources]);
   const hasUnsavedChanges = !areDictionarySourceSelectionsEqual(
-    activeSourceIds,
+    draftSourceIds ?? persistedSourceIds,
     persistedSourceIds,
   );
 
@@ -107,12 +107,27 @@ export function useDictionarySourceSelection({
   }, [updateSelection]);
 
   useEffect(() => {
-    if (hasUnsavedChanges || savePending) {
+    // A control can receive input after its DOM commit but before this passive
+    // initialization runs. Render-captured booleans still describe the old
+    // draft; the synchronous pending intent must win over that initialization.
+    if (pendingSourceIdsRef.current || savePending) {
       return;
+    }
+    if (localIntentRef.current) {
+      if (
+        !sourceIdsRef.current ||
+        !areDictionarySourceSelectionsEqual(
+          sourceIdsRef.current,
+          persistedSourceIds,
+        )
+      )
+        return;
+      localIntentRef.current = false;
     }
     sourceIdsRef.current = persistedSourceIds;
     rememberSourceOrder(persistedSourceIds);
     setDraftSourceIds((current) =>
+      current !== undefined &&
       areDictionarySourceSelectionsEqual(current, persistedSourceIds)
         ? current
         : persistedSourceIds,
@@ -151,46 +166,69 @@ export function useDictionarySourceSelection({
     }, saveDelayMs);
   };
 
-  const setSourceEnabled = (sourceId: string, nextEnabled: boolean) => {
+  const setSourceEnabled = (
+    sourceId: string,
+    nextEnabled: boolean,
+    options?: { replaceSelection?: boolean; saveImmediately?: boolean },
+  ) => {
     if (!readySourceIds.includes(sourceId)) {
       return;
     }
-    const current =
-      sourceIdsRef.current.length > 0 ? sourceIdsRef.current : activeSourceIds;
-    if (!nextEnabled && current.length <= 1) {
-      return;
-    }
-    const next = setDictionarySourceSelectionEnabled(
+    const current = options?.replaceSelection
+      ? []
+      : localIntentRef.current
+        ? (sourceIdsRef.current ?? persistedSourceIds)
+        : persistedSourceIds;
+    const readyNext = setDictionarySourceSelectionEnabled(
       current,
       readySourceIds,
       sourceId,
       nextEnabled,
       getPreferredSourceOrder(),
     );
+    const next = [
+      ...readyNext,
+      ...current.filter((id) => !readySourceIds.includes(id)),
+    ];
     if (areDictionarySourceSelectionsEqual(current, next)) {
       return;
     }
     sourceIdsRef.current = next;
+    localIntentRef.current = true;
     if (next.includes(sourceId)) {
       rememberSourceOrder(next);
     }
     setDraftSourceIds(next);
-    scheduleSave(next);
+    if (options?.saveImmediately) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      pendingSourceIdsRef.current = null;
+      setSavePending(false);
+      updateSelectionRef.current(next);
+    } else {
+      scheduleSave(next);
+    }
   };
 
   const moveSourceTo = (sourceId: string, targetSourceId: string) => {
-    const current =
-      sourceIdsRef.current.length > 0 ? sourceIdsRef.current : activeSourceIds;
-    const next = reorderDictionarySourceSelection(
+    const current = localIntentRef.current
+      ? (sourceIdsRef.current ?? persistedSourceIds)
+      : persistedSourceIds;
+    const readyNext = reorderDictionarySourceSelection(
       current,
       readySourceIds,
       sourceId,
       targetSourceId,
     );
+    const next = [
+      ...readyNext,
+      ...current.filter((id) => !readySourceIds.includes(id)),
+    ];
     if (areDictionarySourceSelectionsEqual(current, next)) {
       return;
     }
     sourceIdsRef.current = next;
+    localIntentRef.current = true;
     rememberSourceOrder(next);
     setDraftSourceIds(next);
     scheduleSave(next);

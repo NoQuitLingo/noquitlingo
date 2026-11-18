@@ -7,7 +7,104 @@ description: Use when configuring, packaging, deploying, or debugging Content OC
 
 > **When to use**: configuring or diagnosing Content OCR provider selection, PaddleOCR-VL dependency installation, desktop packaged behavior, CLI/self-hosted OCR paths, or provider unavailable errors.
 
+## Ownership
+
+`app/services/content/ocr/` owns provider selection and scan orchestration;
+`provider_factory.py` selects providers and `content_ocr_service.py` owns scans.
+API routes delegate to this package and the App-owned OCR runtime.
+
 ## Provider Modes
+
+Comic OCR results now bind to the archive's exact SHA256 `document_revision`,
+like PDF results bind to indexed PDF bytes. Status reads resolve the current
+comic identity and cannot reuse historical `unversioned` results. A supplied old
+revision returns `comic.revision.changed` (409); missing revision on legacy
+comic callers still resolves the current document, not an unversioned cache key.
+Before publishing a scan, the service rechecks the source and then locks the
+active indexed filename/revision in a short database phase. No database session
+is held across the external OCR call. Replacing or removing the source during
+that call must not publish its result as current. See
+`comic-content-protocol.md` for verified snapshot ownership and limits.
+
+Comic status/scan/job requests require the caller's active Library Entry before
+file or provider work, including hot result-cache reads. Whole-item jobs recheck
+access when execution starts and at every page; withdrawal fails the job without
+publishing new results. Final scan publication locks the indexed item and freshly
+rechecks membership after any PostgreSQL lock wait. File/provider/queue waits do
+not retain the database connection. Never use provider filename discovery as an
+authorization fallback.
+
+Whole-item jobs freeze their page count and document revision when processing
+begins, persist that revision, and supply it to every page scan. Replacement or
+removal terminates the job as failed rather than counting pages from a new
+document in the old job. Historical jobs have an unknown (null) revision;
+migrations must not invent one or rewrite their counts. Mobile/Web completed
+result persistence remains tracked in the SQLite/client-cache implementation
+plan and is not implied by this server contract.
+
+### Managed local/S3 inputs
+
+The App content runtime owns its OCR service, job scheduler, limiters and injected
+session factory. Shutdown cancels/drains owned jobs before closing managed byte
+storage; queued tasks canceled before their first instruction also release
+admission and record terminal intent. No per-request storage pool or provider
+credentials are introduced.
+
+Managed Comic status/jobs resolve the imported directory and exact revision;
+scans read only the qualified/prepared **original** page, never a display-optimized
+image or full archive. Each original page is streamed into a private, disk-budgeted
+workspace with fixed-size buffers; do not require a complete compressed image RAM
+reservation. The workspace and bounded transfer reservation stay live until the
+OCR consumer actually drains. Local Paddle receives the borrowed path without
+copying it and retains it through lazy prediction normalization. Official API
+multipart encoding advances off-loop in at most 64 KiB chunks on the App's bounded
+worker owner; cancellation drains reads before closing handles and deleting the
+workspace. Providers must not delete or retain borrowed files after returning.
+This bounds input transfer, not Paddle's native model/pixel memory or provider
+result size. After a queue wait the service freshly resolves access before
+fetching the image, then keeps the existing final item-lock/revocation check before
+saving results. Warm completed-result caches do not bypass current access.
+
+Managed PDF scans resolve an exact document receipt, close SQL, and lease source
+materialization only for the explicit native page render. They do not take another
+source snapshot or repeat its whole-file hash. Existing revision-required and
+final-publication checks remain. Legacy mutable sources retain their protections.
+
+Real HTTP/service tests cover SQLite/PostgreSQL and local/fake-S3 sources after
+removing import inputs, exact Comic OCR originals, explicit PDF raster work,
+withdrawal during queue/provider waits, batch jobs, and cancellation/shutdown.
+These are deterministic provider fixtures, not qualification of an actual external
+OCR provider or every large-image/native-memory workload.
+
+### Client completed-result cache
+
+The `ocr-result` read-cache domain is separate from `visual-content` manifests
+and original page images. Successful `/api/content/ocr/scan` and `/jobs`
+mutations retire OCR results only; content replacement/removal and access
+denials retire the related projections together. OCR must not cause original
+page images to be downloaded again.
+
+Only completed `ready` / `no_text` page results are eligible for persistence.
+The projection binds source, page, exact document SHA256, OCR schema and
+normalization version, and retains the actual engine signature. The GET route
+selects the latest completed result, not a caller-selected engine: its cache
+key is a versioned latest-result slot, and refresh replaces that slot. Do not
+claim it is an immutable OCR artifact. Jobs, provider availability, diagnostics,
+source context and provider payloads are not persistent reader data. Network
+transient states remain usable but cannot be restored from disk. Bound both
+HTTP bytes and projected regions/text, in addition to per-domain/total quotas.
+
+Paddle's engine signature includes `paddle-vl-parser:v2` for inert plain-text
+extraction from formatted/table blocks. New explicit scans (including jobs)
+reuse Paddle results only when this parser signature matches; both durable and
+in-memory old results require reacquisition. Status reads still return historical
+saved evidence unchanged. The existing engine-signature uniqueness key saves a
+new parser result alongside old evidence; do not delete rows or rewrite saved
+text to repair normalization. Keep both Paddle providers and scan-cache admission
+on the same parser version when this representation changes.
+
+Consumer rollout and device acceptance remain tracked in the implementation
+plan; this contract alone does not demonstrate Web/Mobile cache-first rendering.
 
 `CONTENT_OCR_PROVIDER` is the main provider switch.
 
@@ -64,6 +161,13 @@ install PaddleOCR inside a running container.
 
 PaddleOCR-VL is a full document parsing pipeline, not just a VLM.
 
+Known `table`, `html`, and `formatted_text` blocks pass through the standard-library
+HTML text extractor: attributes/comments and script/style/non-text containers are
+ignored, entities are decoded once, and cells/rows retain useful separators.
+Region IDs, reading order and block geometry remain provider-owned; per-row lines
+reuse that geometry rather than inventing cell boxes. Plain `text` blocks remain
+verbatim, including angle-bracket English comparisons and literal markup prose.
+
 - Full pipeline = layout analysis + VLM recognition.
 - vLLM/SGLang/FastDeploy service modes only move the VLM recognition stage to a service; layout analysis still runs in the PaddleOCR client environment.
 - Running the VLM component alone is not equivalent to full PaddleOCR-VL.
@@ -72,6 +176,14 @@ PaddleOCR-VL is a full document parsing pipeline, not just a VLM.
 - Each separate CLI invocation starts a new process and reloads/initializes runtime state, even when model files are cached.
 
 For interactive current-page OCR, prefer a warm in-process provider or long-lived worker. CLI is acceptable for advanced/self-hosted flows, diagnostics, or lower-frequency batch usage.
+
+The local provider's complete blocking scan runs in one worker-thread phase:
+image inspection, lazy Paddle imports/device probing, device selection, model
+initialization, temporary-file handling, prediction, and result normalization.
+Offloading only pipeline construction and `predict` still leaves first-use
+imports on the request loop. Keep per-provider serialization until the native
+worker actually finishes, even when its awaiting request is cancelled; the
+shared pipeline must not be reused concurrently by a following request.
 
 ## Desktop Contract
 
@@ -130,6 +242,12 @@ Deferred path:
 - LumoraLingo-maintained OCR worker image and `remote_http` provider. This adds image maintenance, health checks, model cache behavior, CUDA compatibility, API versioning, and release/rollback responsibility.
 
 ## Common Pitfalls
+
+- Official API multipart `model` must be the public protocol identifier
+  `PaddleOCR-VL-1.6`, matching the provider engine signature. It is not an access
+  token and must not be replaced by a secret-sanitization placeholder. Keep the
+  model assertion in the submission contract test. See the official
+  [model-name contract](https://www.paddleocr.ai/main/en/version3.x/inference_deployment/serving/paddleocr_official_api/python.html#choose-models).
 
 - `CONTENT_OCR_PROVIDER=local` with no Paddle dependencies installed should fail at scan time with 503, not at backend import/startup.
 - Official API token errors and unknown provider values should also degrade to feature-level unavailable responses, not crash backend startup.

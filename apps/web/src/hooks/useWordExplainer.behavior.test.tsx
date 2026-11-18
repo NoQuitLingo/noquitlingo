@@ -4,10 +4,28 @@ import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-acti
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
+const cacheMocks = vi.hoisted(() => {
+  const cache = {};
+  const reader = {};
+  return { cache, reader, create: vi.fn(() => reader) };
+});
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheMocks.cache,
+}));
 
 const sharedMocks = vi.hoisted(() => ({
   buildLookupAnalytics: vi.fn(() => null as Record<string, unknown> | null),
   useWordExplainer: vi.fn(),
+}));
+
+const deviceMocks = vi.hoisted(() => ({
+  supported: false,
+  catalog: undefined as undefined | { sources: Array<{ enabled: boolean }> },
+}));
+vi.mock("@lumoralingo/shared/local-dictionaries/view-model", () => ({
+  useDeviceDictionaryCatalog: () => ({
+    data: { ...deviceMocks, lookupPolicy: "selected-online" },
+  }),
 }));
 
 const activityMocks = vi.hoisted(() => ({
@@ -37,15 +55,12 @@ const dictionaryApiMocks = vi.hoisted(() => ({
   lookupSources: vi.fn(),
 }));
 
-const localLearningEventMocks = vi.hoisted(() => ({
-  recordDesktopLocalLookupEvent: vi.fn(),
-}));
-
 const analyticsMocks = vi.hoisted(() => ({
   trackEvent: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  createCachedDictionaryReader: cacheMocks.create,
   buildLookupObservationAnalyticsEvent: sharedMocks.buildLookupAnalytics,
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
@@ -70,7 +85,6 @@ vi.mock("../context/DesktopRuntimeContext", () => ({
 }));
 
 vi.mock("../utils/analyticsTracker", () => analyticsMocks);
-vi.mock("../utils/localLearningEvents", () => localLearningEventMocks);
 
 import { useWordExplainer } from "./useWordExplainer";
 
@@ -96,6 +110,7 @@ describe("web useWordExplainer", () => {
     sharedMocks.useWordExplainer.mockReset();
     sharedMocks.useWordExplainer.mockReturnValue({
       selectedWord: null,
+      lookupPolicy: "selected-online",
       lookupObservationContext: null,
       activeInspectorSection: "dictionary",
       explainStyle: "default",
@@ -111,6 +126,8 @@ describe("web useWordExplainer", () => {
     activityProbe.clear();
     apiClientMocks.setLexicalMastery.mockReset();
     latestExplainer = null;
+    deviceMocks.supported = false;
+    deviceMocks.catalog = undefined;
     globalStateMocks.settings = {
       enabledDictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
       contextualLookupMaxTurns: 8,
@@ -118,7 +135,6 @@ describe("web useWordExplainer", () => {
     desktopRuntimeMocks.runtime = null;
     dictionaryApiMocks.listSources.mockReset();
     dictionaryApiMocks.lookupSources.mockReset();
-    localLearningEventMocks.recordDesktopLocalLookupEvent.mockReset();
     analyticsMocks.trackEvent.mockReset();
   });
 
@@ -133,6 +149,28 @@ describe("web useWordExplainer", () => {
       }),
     );
   });
+
+  it.each([
+    ["local-only", false, undefined, false],
+    ["selected-online", false, undefined, true],
+    ["selected-online", true, undefined, true],
+    ["selected-online", true, { sources: [{ enabled: true }] }, true],
+    ["selected-online", true, { sources: [{ enabled: false }] }, true],
+  ] as const)(
+    "keeps explicit caller policy %s independent of device state %s/%s",
+    (policy, supported, catalog, allowed) => {
+      deviceMocks.supported = supported;
+      deviceMocks.catalog = catalog
+        ? { sources: [...catalog.sources] }
+        : undefined;
+      sharedMocks.useWordExplainer.mockReturnValue({
+        ...sharedMocks.useWordExplainer.getMockImplementation()?.(),
+        lookupPolicy: policy,
+      });
+      render(<Harness />);
+      expect(latestExplainer?.automaticLookupAudioAllowed).toBe(allowed);
+    },
+  );
 
   it("keeps an explicitly supplied follow-up limit", () => {
     render(<Harness options={{ contextualLookupMaxTurns: 3 }} />);
@@ -268,7 +306,7 @@ describe("web useWordExplainer", () => {
     });
   });
 
-  it("injects desktop local dictionary client and disables remote lookup logging in Local-Only mode", async () => {
+  it("keeps shared lookup persistence and the caller observer in Local-Only mode", () => {
     desktopRuntimeMocks.runtime = {
       isDesktop: true,
       desktopRuntimeMode: "local-only",
@@ -291,11 +329,8 @@ describe("web useWordExplainer", () => {
       found: true,
       results: [],
     });
-    localLearningEventMocks.recordDesktopLocalLookupEvent.mockResolvedValue(
-      true,
-    );
-
-    render(<Harness />);
+    const onLookupLogged = vi.fn();
+    render(<Harness options={{ onLookupLogged }} />);
 
     const call = (
       sharedMocks.useWordExplainer as unknown as {
@@ -304,10 +339,7 @@ describe("web useWordExplainer", () => {
     ).mock.calls.at(-1)?.[0];
     expect(call).toBeTruthy();
     const passedOptions = call as NonNullable<typeof call> & {
-      dictionaryLookupClient: {
-        listSources: () => Promise<unknown>;
-        lookupSources: (word: string, sourceIds?: string[]) => Promise<unknown>;
-      };
+      dictionaryReader: unknown;
       onLookupLogged: (payload: {
         lookupWord: string;
         selectedText: string;
@@ -318,31 +350,16 @@ describe("web useWordExplainer", () => {
     };
     expect(passedOptions).toEqual(
       expect.objectContaining({
-        logLookups: false,
         dictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
-        dictionaryLookupClient: expect.any(Object),
-        onLookupLogged: expect.any(Function),
+        dictionaryReader: cacheMocks.reader,
+        onLookupLogged,
       }),
     );
 
-    await expect(
-      passedOptions.dictionaryLookupClient.listSources(),
-    ).resolves.toEqual({
-      items: [
-        expect.objectContaining({
-          source_id: "local_demo",
-        }),
-      ],
-    });
-    await expect(
-      passedOptions.dictionaryLookupClient.lookupSources("offline", [
-        "local_demo",
-      ]),
-    ).resolves.toEqual({
-      word: "offline",
-      found: true,
-      results: [],
-    });
+    expect(cacheMocks.create).toHaveBeenCalledWith(
+      cacheMocks.cache,
+      expect.any(Function),
+    );
 
     passedOptions.onLookupLogged({
       lookupWord: "offline",
@@ -351,13 +368,13 @@ describe("web useWordExplainer", () => {
       sourceType: "plain_text",
       sourceId: "local-unit-1",
     });
-    expect(
-      localLearningEventMocks.recordDesktopLocalLookupEvent,
-    ).toHaveBeenCalledWith(
+    expect(passedOptions).not.toHaveProperty("logLookups", false);
+    expect(onLookupLogged).toHaveBeenCalledOnce();
+    expect(onLookupLogged).toHaveBeenCalledWith(
       expect.objectContaining({
         sourceType: "plain_text",
         sourceId: "local-unit-1",
-        word: "offline",
+        lookupWord: "offline",
       }),
     );
   });

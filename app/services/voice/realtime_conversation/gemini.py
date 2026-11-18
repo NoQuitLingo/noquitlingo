@@ -19,6 +19,7 @@ from .models import (
     ConversationProviderEvent,
     ConversationResponseTerminal,
     ConversationTranscriptDelta,
+    ConversationUsage,
     GeminiConversationSettings,
     RealtimeConversationProviderSession,
 )
@@ -32,6 +33,11 @@ def build_gemini_live_config(settings: GeminiConversationSettings) -> dict[str, 
     """Build the backend-owned Google Live setup for automatic-VAD sessions."""
 
     return {
+        **(
+            {"max_output_tokens": settings.max_output_tokens}
+            if settings.max_output_tokens is not None
+            else {}
+        ),
         "response_modalities": ["AUDIO"],
         "speech_config": {
             "voice_config": {
@@ -184,11 +190,41 @@ class GeminiConversationProviderSession:
 
 
 def _normalize_server_message(response: Any) -> list[ConversationProviderEvent]:
+    events: list[ConversationProviderEvent] = []
+    usage = getattr(response, "usage_metadata", None)
+    if usage is not None:
+        quantities = {
+            f"{kind}_{direction}_tokens": 0
+            for kind in ("text", "audio")
+            for direction in ("input", "output")
+        }
+        for field, direction in (
+            ("prompt_tokens_details", "input"),
+            ("response_tokens_details", "output"),
+        ):
+            details = getattr(usage, field, None)
+            if details is None:
+                raise ProviderProtocolError(
+                    "Gemini usage modality details are incomplete"
+                )
+            for detail in details:
+                modality = str(getattr(detail, "modality", "")).lower().split(".")[-1]
+                count = getattr(detail, "token_count", None)
+                if (
+                    modality not in {"text", "audio"}
+                    or type(count) is not int
+                    or count < 0
+                ):
+                    raise ProviderProtocolError("Unsupported Gemini usage modality")
+                quantities[f"{modality}_{direction}_tokens"] += count
+        thoughts = getattr(usage, "thoughts_token_count", None) or 0
+        if type(thoughts) is not int or thoughts < 0:
+            raise ProviderProtocolError("Invalid Gemini reasoning usage")
+        quantities["text_output_tokens"] += thoughts
+        events.append(ConversationUsage(quantities))
     server_content = getattr(response, "server_content", None)
     if server_content is None:
-        return []
-
-    events: list[ConversationProviderEvent] = []
+        return events
     input_transcription = getattr(server_content, "input_transcription", None)
     input_text = getattr(input_transcription, "text", None)
     if isinstance(input_text, str) and input_text:

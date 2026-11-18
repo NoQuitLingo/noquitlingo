@@ -43,6 +43,7 @@ class AUIInputService:
         # Map session_id -> asyncio.Queue (Local dispatch)
         self._waiting_queues: Dict[str, asyncio.Queue] = {}
         self._listener_task: Optional[asyncio.Task] = None
+        self._dispatch_tasks: set[asyncio.Task] = set()
         self._shutdown_event = asyncio.Event()
 
     @classmethod
@@ -90,6 +91,9 @@ class AUIInputService:
 
             self._listener_task = None
 
+        if self._dispatch_tasks:
+            await asyncio.gather(*tuple(self._dispatch_tasks), return_exceptions=True)
+
         # CLEAR QUEUES: Queues are bound to the event loop.
         # Since we are stopping, the loop might be closing.
         # We must clear them to force recreation on next start with new loop.
@@ -126,7 +130,7 @@ class AUIInputService:
                     # Only fetch if we have a local waiter
                     if session_id in self._waiting_queues:
                         # We must fetch the actual data in a separate task to not block the listener
-                        asyncio.create_task(self._fetch_and_dispatch(session_id))
+                        self._schedule_dispatch(session_id)
 
                 await conn.add_listener(self.CHANNEL_NAME, handle_notify)
                 logger.info(f"Listening on channel: {self.CHANNEL_NAME}")
@@ -149,6 +153,26 @@ class AUIInputService:
                         await asyncio.wait_for(conn.close(), timeout=2.0)
                     except Exception:
                         pass
+
+    def _schedule_dispatch(self, session_id: str):
+        from app.services.core.deployment_runtime import current
+
+        if self._shutdown_event.is_set():
+            return
+        deployment = current()
+        if (
+            deployment is not None
+            and deployment.ingress_retired
+            and session_id not in self._waiting_queues
+        ):
+            return
+        if deployment is not None:
+            with deployment.own_work():
+                task = asyncio.create_task(self._fetch_and_dispatch(session_id))
+        else:
+            task = asyncio.create_task(self._fetch_and_dispatch(session_id))
+        self._dispatch_tasks.add(task)
+        task.add_done_callback(self._dispatch_tasks.discard)
 
     async def _fetch_and_dispatch(self, session_id: str):
         """Fetches pending inputs from DB and puts them in local queue."""
@@ -249,7 +273,7 @@ class AUIInputService:
 
         # Check for any existing unprocessed DB records first (Handling Restart/Race capability)
         # This catch-up logic ensures if input arrived while we were dead, we pick it up.
-        asyncio.create_task(self._fetch_and_dispatch(session_id))
+        self._schedule_dispatch(session_id)
 
         try:
             logger.debug(

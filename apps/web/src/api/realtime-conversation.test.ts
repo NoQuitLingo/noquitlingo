@@ -219,6 +219,35 @@ describe("RealtimeConversationClient", () => {
     client.disconnect();
   });
 
+  it("preserves quota metadata without exposing the upstream message or reconnecting", async () => {
+    const client = new RealtimeConversationClient();
+    const onError = vi.fn();
+    client.onError = onError;
+    const connecting = client.connect({ systemInstruction: "Be helpful." });
+    const rejected = expect(connecting).rejects.toMatchObject({
+      code: "usage.quota_exhausted",
+      retryable: false,
+      params: { reset_at: "2026-11-01T00:00:00Z" },
+    });
+    await vi.waitFor(() => expect(FakeWebSocket.latest).not.toBeNull());
+    const socket = FakeWebSocket.latest!;
+    socket.open();
+    socket.receive(
+      JSON.stringify({
+        type: "error",
+        code: "usage.quota_exhausted",
+        retryable: true,
+        message: "private",
+        params: { reset_at: "2026-11-01T00:00:00Z", provider_key: "private" },
+      }),
+    );
+    await rejected;
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private");
+    expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+    expect(FakeWebSocket.latest).toBe(socket);
+  });
+
   it("stops local audio before sending response.interrupt", async () => {
     const client = new RealtimeConversationClient();
     const connecting = client.connect({ systemInstruction: "Be helpful." });

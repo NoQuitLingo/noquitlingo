@@ -5,7 +5,10 @@ import type {
   ActivityState,
   CurrentActivityContextV1,
 } from "../../currentActivity";
-import { freezeContextualLookupSession } from "../buildSession";
+import {
+  freezeContextualLookupSession,
+  normalizeContextualLookupSentence,
+} from "../buildSession";
 import type { ContextualLookupSceneKind, OpenLookupInput } from "../contracts";
 
 const NOW = "2026-07-27T00:00:00.000Z";
@@ -275,7 +278,7 @@ describe("freezeContextualLookupSession", () => {
   });
 
   it("drops arbitrary unsafe fields and enforces text budgets", () => {
-    const longText = "x".repeat(2000);
+    const longText = ` \n${"x".repeat(2000)}\t `;
     const input = {
       ...baseInput(),
       sentence: longText,
@@ -301,9 +304,9 @@ describe("freezeContextualLookupSession", () => {
       ) || 0;
     const json = JSON.stringify(session).toLowerCase();
 
-    expect(session?.context.selection.sentence.length).toBeLessThanOrEqual(
-      1200,
-    );
+    const boundedSentence = `${"x".repeat(1199)}…`;
+    expect(session?.context.selection.sentence).toBe(boundedSentence);
+    expect(normalizeContextualLookupSentence(longText)).toBe(boundedSentence);
     expect(
       session?.context.scene.snippets.every(
         (entry) => entry.text.length <= 600,

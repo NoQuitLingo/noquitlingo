@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from urllib.parse import quote
 
 import pytest
 
@@ -65,6 +66,52 @@ def _basket_payload(word: str = "pivot") -> dict:
     }
 
 
+def _audiobook_scope(book_id: str, track_id: str) -> str:
+    return (
+        f"audiobook-chapter-v1|remote|{len(book_id)}:{book_id}|"
+        f"{len(track_id)}:{track_id}"
+    )
+
+
+def _audiobook_payload(
+    *,
+    track_id: str,
+    keys: list[str],
+    base_version: int,
+    mutation_id: str,
+    removed: list[str] | None = None,
+    revived: list[str] | None = None,
+) -> dict:
+    return {
+        "lookup_items": [],
+        "bookmarked_sentences": [
+            {
+                "key": key,
+                "sentence": f"Sentence {key}",
+                "sentence_index": index,
+                "source_id": f"stable:{track_id}:{index}",
+                "chapter_id": track_id,
+                "media_revision": "media-v1",
+                "transcript_revision": "transcript-v1",
+                "start_time": float(index),
+                "end_time": float(index + 1),
+            }
+            for index, key in enumerate(keys)
+        ],
+        "unclear_marks": [],
+        "base_version": base_version,
+        "mutation_id": mutation_id,
+        "removed_items": [
+            {"collection": "bookmarked_sentences", "key": key}
+            for key in (removed or [])
+        ],
+        "revived_items": [
+            {"collection": "bookmarked_sentences", "key": key}
+            for key in (revived or [])
+        ],
+    }
+
+
 @pytest.mark.asyncio
 async def test_study_basket_requires_auth(db_only_client):
     response = await db_only_client.get("/api/study-basket/podcast/episode-1")
@@ -123,3 +170,167 @@ async def test_study_basket_save_get_and_replace_flow(db_only_client, monkeypatc
     assert len(replaced_payload["lookup_items"]) == 1
     assert replaced_payload["lookup_items"][0]["text"] == "strategy"
     assert replaced_payload["lookup_items"][0]["key"] == "word:strategy"
+
+
+@pytest.mark.asyncio
+async def test_audiobook_basket_merges_devices_and_preserves_tombstones(
+    db_only_client, monkeypatch
+):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
+    headers = await _auth_headers(db_only_client)
+    track_id = "atrk_stable_chapter"
+    scope = _audiobook_scope("rss-book", track_id)
+    path = f"/api/study-basket/audiobook/{quote(scope, safe='')}"
+
+    first = await db_only_client.put(
+        path,
+        json=_audiobook_payload(
+            track_id=track_id,
+            keys=["bookmark:a"],
+            base_version=0,
+            mutation_id="device-a-add",
+        ),
+        headers=headers,
+    )
+    assert first.status_code == 200
+    assert first.json()["version"] == 1
+
+    concurrent = await db_only_client.put(
+        path,
+        json=_audiobook_payload(
+            track_id=track_id,
+            keys=["bookmark:b"],
+            base_version=0,
+            mutation_id="device-b-add",
+        ),
+        headers=headers,
+    )
+    assert concurrent.status_code == 200
+    assert concurrent.json()["version"] == 2
+    assert {item["key"] for item in concurrent.json()["bookmarked_sentences"]} == {
+        "bookmark:a",
+        "bookmark:b",
+    }
+
+    replay = await db_only_client.put(
+        path,
+        json=_audiobook_payload(
+            track_id=track_id,
+            keys=["bookmark:b"],
+            base_version=0,
+            mutation_id="device-b-add",
+        ),
+        headers=headers,
+    )
+    assert replay.status_code == 200
+    assert replay.json()["version"] == 2
+
+    removed = await db_only_client.put(
+        path,
+        json=_audiobook_payload(
+            track_id=track_id,
+            keys=["bookmark:b"],
+            base_version=2,
+            mutation_id="device-a-remove",
+            removed=["bookmark:a"],
+        ),
+        headers=headers,
+    )
+    assert removed.status_code == 200
+    assert [item["key"] for item in removed.json()["bookmarked_sentences"]] == [
+        "bookmark:b"
+    ]
+
+    stale = await db_only_client.put(
+        path,
+        json=_audiobook_payload(
+            track_id=track_id,
+            keys=["bookmark:a"],
+            base_version=1,
+            mutation_id="stale-resurrection",
+        ),
+        headers=headers,
+    )
+    assert stale.status_code == 200
+    assert [item["key"] for item in stale.json()["bookmarked_sentences"]] == [
+        "bookmark:b"
+    ]
+
+    # A late ACK can advance a stale device's basis without removing its old
+    # local item. Neither an equal nor a later basis is an explicit revival.
+    for basis in (removed.json()["version"], stale.json()["version"]):
+        rebased = await db_only_client.put(
+            path,
+            json=_audiobook_payload(
+                track_id=track_id,
+                keys=["bookmark:a"],
+                base_version=basis,
+                mutation_id=f"rebased-resurrection-{basis}",
+            ),
+            headers=headers,
+        )
+        assert rebased.status_code == 200
+        assert [item["key"] for item in rebased.json()["bookmarked_sentences"]] == [
+            "bookmark:b"
+        ]
+
+    revived = await db_only_client.put(
+        path,
+        json=_audiobook_payload(
+            track_id=track_id,
+            keys=["bookmark:a"],
+            base_version=stale.json()["version"],
+            mutation_id="explicit-revival",
+            revived=["bookmark:a"],
+        ),
+        headers=headers,
+    )
+    assert revived.status_code == 200
+    assert {item["key"] for item in revived.json()["bookmarked_sentences"]} == {
+        "bookmark:a",
+        "bookmark:b",
+    }
+
+
+@pytest.mark.asyncio
+async def test_audiobook_basket_lookup_retry_does_not_double_count(
+    db_only_client, monkeypatch
+):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
+    headers = await _auth_headers(db_only_client)
+    track_id = "atrk_lookup_chapter"
+    scope = _audiobook_scope("rss-book", track_id)
+    path = f"/api/study-basket/audiobook/{quote(scope, safe='')}"
+    payload = _audiobook_payload(
+        track_id=track_id,
+        keys=[],
+        base_version=0,
+        mutation_id="lookup-once",
+    )
+    payload["lookup_items"] = [
+        {
+            "key": "word:pivot",
+            "kind": "word",
+            "text": "pivot",
+            "sentence": "We pivot.",
+            "sentence_index": 1,
+            "source_id": f"stable:{track_id}:1",
+            "chapter_id": track_id,
+            "media_revision": "media-v1",
+            "transcript_revision": "transcript-v1",
+            "start_time": 1,
+            "end_time": 2,
+            "count": 2,
+        }
+    ]
+
+    saved = await db_only_client.put(path, json=payload, headers=headers)
+    assert saved.status_code == 200
+    assert saved.json()["lookup_items"][0]["count"] == 2
+
+    retried_payload = {**payload}
+    retried_payload["lookup_items"] = [{**payload["lookup_items"][0], "count": 99}]
+    retried = await db_only_client.put(path, json=retried_payload, headers=headers)
+    assert retried.status_code == 200
+    assert retried.json()["version"] == saved.json()["version"]
+    assert retried.json()["lookup_items"][0]["count"] == 2

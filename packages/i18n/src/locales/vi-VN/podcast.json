@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Kết nối âm thanh không được hỗ trợ",
+    "status": "Kết nối âm thanh không an toàn",
+    "message": "Tập này sử dụng kết nối âm thanh không mã hóa mà ứng dụng không hỗ trợ. Hãy chọn tập khác."
+  },
   "title": "Podcast",
   "subtitle": "Học qua âm thanh",
   "tabs": {
@@ -130,6 +135,7 @@
     "emptyMessage": "Nguồn này chỉ có tập hiện tại sẵn sàng phát."
   },
   "downloads": {
+    "failedNotSaved": "Các tập tải xuống không thành công chưa được lưu trên thiết bị này.",
     "activityTitle": "Nội dung podcast tải xuống",
     "unavailableTitle": "Nội dung tải xuống không khả dụng",
     "unavailableMessage": "Không thể tải danh sách nội dung đã tải xuống. Hãy kiểm tra kết nối rồi thử lại.",
@@ -352,6 +358,8 @@
     "failedMessage": "Không thể xuất các đăng ký của bạn. Hãy thử lại khi bạn sẵn sàng."
   },
   "player": {
+    "episodeUnavailableTitle": "Tập không khả dụng",
+    "episodeUnavailableMessage": "Không thể tải tập này. Vị trí phát đã lưu của bạn không thay đổi. Hãy kiểm tra kết nối rồi thử lại.",
     "episode": "Tập podcast",
     "episodeTitleA11y": "Tiêu đề tập podcast",
     "activityTitle": "Trình phát podcast",
@@ -381,6 +389,7 @@
     "list": "Danh sách",
     "openList": "Mở danh sách podcast hiện tại",
     "openPlayer": "Mở trình phát podcast",
+    "expandMiniPlayer": "Mở rộng trình phát thu nhỏ: {{title}}",
     "closeMiniPlayer": "Đóng trình phát podcast thu nhỏ",
     "seek": "Tua podcast",
     "nextUnavailableTitle": "Tập tiếp theo không khả dụng",
@@ -479,17 +488,12 @@
   "intensive": {
     "backToEpisode": "Quay lại tập",
     "sessionTools": "Công cụ phiên học",
-    "settingsSavedHint": "Cách hoạt động của nút Đánh dấu được lưu trong Cài đặt.",
-    "saved": "Đã lưu",
     "replayAfterMark": "Phát lại sau khi Đánh dấu",
-    "replayDescription": "Tua lại đoạn hiện tại và phát đủ số lần đã chọn.",
     "replayCount": "Số lần phát lại",
     "totalPlays": "Tổng số lần phát",
     "revealFinal": "Hiện ở lần phát lại cuối",
     "revealFinalA11y": "Hiện ngữ cảnh ở lần phát lại cuối",
-    "revealDescription": "Chỉ bỏ che phụ đề trùng với đoạn phát lại. Các khoảng đã hiện vẫn mở cho đến khi Hiển thị → Che đặt lại chúng.",
     "subtitleTiming": "Thời điểm phụ đề",
-    "subtitleTimingStep": "Điều chỉnh mỗi lần 0,25 giây.",
     "decreaseSubtitleOffset": "Giảm độ lệch phụ đề",
     "resetSubtitleOffset": "Đặt lại độ lệch phụ đề",
     "increaseSubtitleOffset": "Tăng độ lệch phụ đề",
@@ -502,6 +506,10 @@
     "visibility": {
       "show": "Hiện",
       "mask": "Che"
+    },
+    "visibilityAction": {
+      "show": "Hiện bản chép lời",
+      "mask": "Che bản chép lời"
     },
     "replayStatus": "Phát lại lần {{round}} / {{total}}",
     "replayContextStatus": "{{replay}} · đã hiện ngữ cảnh",
@@ -714,7 +722,7 @@
     "replay": "Phát lại",
     "slowerReplay": "Phát lại chậm hơn",
     "completeTitle": "Đã hoàn tất ôn tập",
-    "completeMessage": "Câu trả lời của bạn đã được lên lịch cho lần ôn tập tiếp theo.",
+    "completeMessage": "Câu trả lời ôn tập của bạn đã được lưu.",
     "savingAnswer": "Đang lưu câu trả lời…",
     "queues": {
       "new": "Đoạn trích mới",

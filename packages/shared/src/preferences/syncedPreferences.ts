@@ -12,8 +12,40 @@ import {
   type ExplanationLocale,
 } from "../language/explanationLanguage";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference } from "../theme";
+import { DEFAULT_NANO_VOICE, isNanoVoice } from "../speech/nano/catalog";
+
+export const LOOKUP_PRONUNCIATION_SOURCES = ["client", "server"] as const;
+export type LookupPronunciationSource =
+  (typeof LOOKUP_PRONUNCIATION_SOURCES)[number];
+export const LOOKUP_PRONUNCIATION_SERVER_PROVIDERS = [
+  "default",
+  "edge",
+  "deepgram",
+  "kitten",
+  "worker",
+] as const;
+export type LookupPronunciationServerProvider =
+  (typeof LOOKUP_PRONUNCIATION_SERVER_PROVIDERS)[number];
+
+export function isLookupPronunciationSource(
+  value: unknown,
+): value is LookupPronunciationSource {
+  return (
+    typeof value === "string" &&
+    LOOKUP_PRONUNCIATION_SOURCES.some((item) => item === value)
+  );
+}
+export function isLookupPronunciationServerProvider(
+  value: unknown,
+): value is LookupPronunciationServerProvider {
+  return (
+    typeof value === "string" &&
+    LOOKUP_PRONUNCIATION_SERVER_PROVIDERS.some((item) => item === value)
+  );
+}
 
 export type SyncedPreferenceKey =
+  | "betaFeaturesEnabled"
   | "theme"
   | "uiLocalePreference"
   | "ttsRate"
@@ -22,7 +54,12 @@ export type SyncedPreferenceKey =
   | "podcastKeymapMode"
   | "voiceId"
   | "autoPronounce"
+  | "lookupPronunciationSource"
+  | "lookupPronunciationServerProvider"
+  | "lookupPronunciationClientVoice"
   | "markerModePrefetchExplanation"
+  | "readingWordWiseEnabled"
+  | "readingWordWiseIncludeUnhighlightedCollocations"
   | "collocationDisplayLevel"
   | "focusListeningQuickMarkEnabled"
   | "focusListeningTranscriptRevealOnDemand"
@@ -40,6 +77,7 @@ export type SyncedPreferencePatch = Partial<
 
 export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
   {
+    betaFeaturesEnabled: false,
     theme: DEFAULT_THEME_PREFERENCE,
     uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
     ttsRate: 1.0,
@@ -48,7 +86,12 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     podcastKeymapMode: "vim",
     voiceId: "en-US-AndrewMultilingualNeural",
     autoPronounce: true,
+    lookupPronunciationSource: "client",
+    lookupPronunciationServerProvider: "default",
+    lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
     markerModePrefetchExplanation: true,
+    readingWordWiseEnabled: false,
+    readingWordWiseIncludeUnhighlightedCollocations: false,
     collocationDisplayLevel: "core",
     focusListeningQuickMarkEnabled: true,
     focusListeningTranscriptRevealOnDemand: true,
@@ -80,7 +123,9 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
   "notificationsEnabled",
   "reminderTime",
   "podcastProxyPlaybackEnabled",
+  "iosDictationLocale",
   "lastReviewMode",
+  "enabledDictionarySourceSelectionExplicit",
 ]);
 
 const syncedKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
@@ -127,7 +172,19 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
     if (!syncedKeySet.has(key)) {
       throw new Error(`Unsupported synced preference key: ${key}`);
     }
-    if (key === "enabledDictionarySourceIds") {
+    if (key === "lookupPronunciationSource") {
+      if (!isLookupPronunciationSource(value))
+        throw new Error("Invalid lookupPronunciationSource");
+      result[key] = value;
+    } else if (key === "lookupPronunciationServerProvider") {
+      if (!isLookupPronunciationServerProvider(value))
+        throw new Error("Invalid lookupPronunciationServerProvider");
+      result[key] = value;
+    } else if (key === "lookupPronunciationClientVoice") {
+      if (!isNanoVoice(value))
+        throw new Error("Invalid lookupPronunciationClientVoice");
+      result[key] = value;
+    } else if (key === "enabledDictionarySourceIds") {
       result[key] = normalizeStringList(value);
     } else if (key === "contextualLookupMaxTurns") {
       if (

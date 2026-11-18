@@ -264,6 +264,27 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain('dir="ltr"');
   });
 
+  it("keeps word and collocation lookups interactive without hover background feedback", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="It is a big deal."
+        collocations={[
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 3,
+            end_word_idx: 4,
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain('data-word="it"');
+    expect(html).toContain('data-word="big deal"');
+    expect(html).toContain("reading-word");
+    expect(html).not.toContain("hover:bg-");
+  });
+
   it("removes word hover affordance when words are not interactive", () => {
     const html = renderToString(
       <SentenceBlock text="Jump here instead." interactiveWords={false} />,

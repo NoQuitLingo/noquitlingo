@@ -2,6 +2,23 @@ type NavPreviewSourceLike = {
   coverImage?: string | null;
 };
 
+/** Keep a visit's selection stable across cache/network/overlay publications.
+ * Sort by identity first so equivalent backend orderings produce the same cards,
+ * while always returning the latest objects (titles, artwork and actions). */
+export function pickStablePreviewSources<
+  T extends NavPreviewSourceLike & { id: string },
+>(sources: readonly T[], count: number, seed: number): T[] {
+  let state = seed >>> 0;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+  const ordered = [...sources].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  return pickRandomPreviewSources(ordered, count, random);
+}
+
 export function pickRandomPreviewSources<T extends NavPreviewSourceLike>(
   sources: readonly T[],
   count: number,

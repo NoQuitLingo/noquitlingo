@@ -8,6 +8,8 @@ import {
   X,
 } from "lucide-react-native";
 
+import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
+import { MobileLibraryGridSkeleton } from "../../components/library/MobileLibraryGridSkeleton";
 import { coverOverlayActionStylesByTheme } from "../../features/sources/coverOverlayActionStyles";
 import {
   useMobileTheme,
@@ -99,6 +101,64 @@ function StateMatrixStory() {
     </View>
   );
 }
+
+function ArtworkLoadingStory() {
+  return (
+    <View className="gap-4">
+      <Text className="text-text-primary text-lg font-bold">
+        Artwork loading
+      </Text>
+      <View className="flex-row flex-wrap items-end gap-4">
+        {[
+          { label: "Square", width: 160, height: 160 },
+          { label: "Portrait", width: 112, height: 168 },
+          { label: "Compact", width: 56, height: 56 },
+        ].map(({ label, width, height }) => (
+          <View key={label} className="gap-2">
+            <View
+              className="overflow-hidden rounded-xl"
+              style={{ height, width }}
+            >
+              <MobileLibraryCoverPlaceholder ready={false} />
+            </View>
+            <Text className="text-text-muted text-xs">{label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export const ArtworkLoadingLight = {
+  parameters: { theme: "light" },
+  render: () => <ArtworkLoadingStory />,
+};
+
+export const ArtworkLoadingDark = {
+  parameters: { theme: "dark" },
+  render: () => <ArtworkLoadingStory />,
+};
+
+function ArtworkShelfLoadingStory() {
+  return (
+    <View className="gap-4">
+      <Text className="text-text-primary text-lg font-bold">
+        Library loading
+      </Text>
+      <MobileLibraryGridSkeleton label="Loading library" rowCount={1} />
+    </View>
+  );
+}
+
+export const ArtworkShelfLoadingLight = {
+  parameters: { theme: "light" },
+  render: () => <ArtworkShelfLoadingStory />,
+};
+
+export const ArtworkShelfLoadingDark = {
+  parameters: { theme: "dark" },
+  render: () => <ArtworkShelfLoadingStory />,
+};
 
 export const StateMatrix = {
   render: () => <StateMatrixStory />,

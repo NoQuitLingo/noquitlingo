@@ -47,24 +47,39 @@ import type {
   LocalDictionaryImportCapabilitiesResponse,
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
-  DictionaryRuntimeState,
   DictionarySourceSummary,
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
+import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import {
+  NANO_VOICES,
+  DEFAULT_NANO_VOICE,
+  isNanoVoice,
+  type NanoVoiceId,
+} from "@lumoralingo/shared/speech/nano/catalog";
+import { getWebClientCache } from "../lib/webClientCache";
+import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
 import {
   SUPPORTED_EXPLANATION_LOCALES,
+  LOOKUP_PRONUNCIATION_SOURCES,
+  useSpeechSynthesisProviders,
+  isLookupPronunciationSource,
+  type LookupPronunciationSource,
+  type LookupPronunciationServerProvider,
   getServerHostLabel,
   isExplanationLocale,
   isThemePreference,
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
   THEME_PREFERENCES,
+  useLocalWordbooks,
+  useLocalSnapshotQuery,
   type CollocationDisplayLevel,
   type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
-import { getAuthBaseUrl } from "../api/auth";
+import { authFetch, getAuthBaseUrl } from "../api/auth";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import {
   deleteWordbook,
@@ -91,12 +106,14 @@ import {
 } from "../utils/desktopBridge";
 import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
+import LocalRecoveryControls from "../components/desktop/LocalRecoveryControls";
 import { ConfirmDialog } from "../components/ui";
 import {
   BackChevronIcon,
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
 import { AccountMenu } from "../components/layout/AccountMenu";
+import { SettingsAccountDeletion } from "../components/layout/DeleteOnlineAccount";
 import {
   readAccountRegistry,
   type AccountProfile,
@@ -106,18 +123,24 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 import { useDictionarySourceSelection } from "./settings/useDictionarySourceSelection";
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
+import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
+import { NanoPreparationRow } from "./settings/NanoPreparationRow";
+import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
+import { FeedbackPanel } from "./settings/FeedbackPanel";
 import {
   Select,
   SettingsRow,
   SettingsSection,
   Toggle,
 } from "./settings/SettingsControls";
-import { resolveBackendResourceUrl } from "../utils/mediaUrl";
+import { useProtectedAvatarUrl } from "../hooks/useProtectedAvatarUrl";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../utils/actionFailureReporting";
+
+const EMPTY_DICTIONARY_SOURCES: DictionarySourceSummary[] = [];
 
 // --- Reusable Components for Scalability ---
 
@@ -129,6 +152,20 @@ type MobileSettingsGroup =
   | "dictionaries"
   | "podcast"
   | "backend";
+
+const DESKTOP_SETTINGS_SECTIONS = [
+  { id: "account", labelKey: "settings:web.accountSettings" },
+  { id: "preferences", labelKey: "settings:screen.groups.appUi" },
+  { id: "cache", labelKey: "settings:clientCache.title" },
+  { id: "learning", labelKey: "settings:screen.groups.learning" },
+  { id: "wordbooks", labelKey: "settings:screen.categories.wordbooks" },
+  { id: "dictionaries", labelKey: "settings:screen.categories.dictionaries" },
+  { id: "podcast", labelKey: "settings:web.podcast.sectionTitle" },
+  { id: "backend", labelKey: "settings:web.server.sectionTitle" },
+] as const;
+
+type DesktopSettingsSectionId =
+  (typeof DESKTOP_SETTINGS_SECTIONS)[number]["id"];
 
 const useIsMobileSettingsViewport = () => {
   const getSnapshot = () =>
@@ -220,11 +257,7 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
       )
     : t("auth:account.noServerSelected");
   const profileInitial = displayName[0]?.toUpperCase() || "U";
-  const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, {
-        accessTokenFallback: "never",
-      })
-    : "";
+  const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
 
   return (
     <button
@@ -271,11 +304,18 @@ const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
 ];
 
 interface WebSettings {
+  enabledDictionarySourceSelectionExplicit?: boolean;
+  betaFeaturesEnabled: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   explanationLocale: ExplanationLocale;
   autoPronounce: boolean;
+  lookupPronunciationSource?: LookupPronunciationSource;
+  lookupPronunciationServerProvider?: LookupPronunciationServerProvider;
+  lookupPronunciationClientVoice?: NanoVoiceId;
   markerModePrefetchExplanation: boolean;
+  readingWordWiseEnabled: boolean;
+  readingWordWiseIncludeUnhighlightedCollocations: boolean;
   collocationDisplayLevel: CollocationDisplayLevel;
   activeWordbookWords?: string[];
   podcastSpeed: number;
@@ -561,7 +601,7 @@ const SortableDictionarySourceRow = ({
       <div
         ref={setNodeRef}
         style={style}
-        className={`flex items-start gap-3 bg-surface-canvas px-3 py-3 ${rowDisabledClass}`}
+        className={`flex items-start gap-2 bg-surface-card px-3 py-3 hover:bg-surface-raisedHover ${rowDisabledClass}`}
       >
         <button
           type="button"
@@ -570,7 +610,7 @@ const SortableDictionarySourceRow = ({
             name: source.display_name,
           })}
           disabled={!canReorder}
-          className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
+          className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-cardHover hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
           title={t("settings:web.dictionary.source.dragToReorder")}
           {...handleProps}
         >
@@ -579,6 +619,7 @@ const SortableDictionarySourceRow = ({
         <button
           type="button"
           role="checkbox"
+          aria-description={t("dictionary:sources.online")}
           aria-checked={enabled}
           aria-disabled={rowInteractionDisabled}
           aria-label={t("settings:web.dictionary.source.label", {
@@ -591,9 +632,14 @@ const SortableDictionarySourceRow = ({
           }`}
         >
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2">
-              <BookOpen className="h-3.5 w-3.5 shrink-0 text-text-muted" />
-              <span className="truncate text-sm font-medium text-text-primary">
+            <span className="flex items-start gap-2">
+              <span className="flex h-5 shrink-0 items-center">
+                <Cloud
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 text-text-muted"
+                />
+              </span>
+              <span className="break-words text-sm font-medium text-text-primary">
                 {source.display_name}
               </span>
             </span>
@@ -618,6 +664,7 @@ const SortableDictionarySourceRow = ({
             {enabled ? <Check className="h-4 w-4" /> : null}
           </span>
         </button>
+        <span aria-hidden="true" className="h-10 w-10 shrink-0" />
       </div>
     );
   }
@@ -626,8 +673,8 @@ const SortableDictionarySourceRow = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex w-full items-center gap-2 bg-surface-raised/30 px-3 py-2.5 transition-colors ${
-        queryable && !lockedOn ? "hover:bg-surface-card" : ""
+      className={`flex w-full items-center gap-2 bg-surface-card px-3 py-2.5 transition-colors ${
+        queryable && !lockedOn ? "hover:bg-surface-raisedHover" : ""
       } ${rowDisabledClass}`}
     >
       <button
@@ -637,7 +684,7 @@ const SortableDictionarySourceRow = ({
           name: source.display_name,
         })}
         disabled={!canReorder}
-        className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
+        className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-raisedHover hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
         title={t("settings:web.dictionary.source.dragToReorder")}
         {...handleProps}
       >
@@ -722,7 +769,8 @@ const SettingsPage = () => {
     useState<DesktopLocalBackupPayload | null>(null);
   const [localBackupLoading, setLocalBackupLoading] = useState(false);
   const [localBackupExportBusy, setLocalBackupExportBusy] = useState(false);
-  const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
+  const wordbookRecords = useLocalWordbooks();
+  const wordbooks = wordbookRecords.data?.items ?? [];
   const [wordbookMessage, setWordbookMessage] =
     useState<MessageDescriptor | null>(null);
   const [wordbookBusy, setWordbookBusy] = useState(false);
@@ -731,11 +779,21 @@ const SettingsPage = () => {
   const [wordbookDeleteBusy, setWordbookDeleteBusy] = useState(false);
   const [wordbookDeleteTarget, setWordbookDeleteTarget] =
     useState<WordbookSummary | null>(null);
-  const [dictionarySources, setDictionarySources] = useState<
-    DictionarySourceSummary[]
-  >([]);
-  const [dictionaryRuntimeState, setDictionaryRuntimeState] =
-    useState<DictionaryRuntimeState>();
+  const dictionarySourceQuery = useLocalSnapshotQuery({
+    feature: "saved-results",
+    cache: getWebClientCache(),
+    resource: dictionarySourcesResource(authFetch),
+  });
+  const dictionarySources =
+    dictionarySourceQuery.data?.items ?? EMPTY_DICTIONARY_SOURCES;
+  const dictionaryRuntimeState = dictionarySourceQuery.data
+    ? normalizeDictionaryRuntimeState(
+        dictionarySourceQuery.data.runtime?.state,
+        dictionarySources,
+      )
+    : dictionarySourceQuery.isLoading
+      ? undefined
+      : "unavailable";
   const [dictionaryMessage, setDictionaryMessage] =
     useState<MessageDescriptor | null>(null);
   const [dictionaryImportCapabilities, setDictionaryImportCapabilities] =
@@ -879,7 +937,11 @@ const SettingsPage = () => {
     },
   } = useDictionarySourceSelection({
     sources: dictionarySources,
-    configuredSourceIds: settings.enabledDictionarySourceIds || [],
+    configuredSourceIds:
+      settings.enabledDictionarySourceSelectionExplicit ||
+      settings.enabledDictionarySourceIds?.length
+        ? settings.enabledDictionarySourceIds
+        : undefined,
     updateSelection: (sourceIds) =>
       updateSetting("enabledDictionarySourceIds", sourceIds),
   });
@@ -1001,9 +1063,8 @@ const SettingsPage = () => {
   };
 
   const refreshWordbooks = async () => {
-    const response = await getWordbooks();
-    const items = Array.isArray(response?.items) ? response.items : [];
-    setWordbooks(items);
+    await getWordbooks();
+    await wordbookRecords.reread();
   };
 
   const handleRefreshWordbooks = async () => {
@@ -1025,20 +1086,12 @@ const SettingsPage = () => {
 
   const refreshDictionarySources = async () => {
     setDictionaryMessage(null);
-    try {
-      const response = await dictionaryApi.listSources();
-      const items = Array.isArray(response?.items) ? response.items : [];
-      setDictionarySources(items);
-      setDictionaryRuntimeState(
-        normalizeDictionaryRuntimeState(response?.runtime?.state, items),
-      );
-    } catch (error) {
-      reportWebActionFailure(error, {
+    const result = await dictionarySourceQuery.refetch();
+    if (result.isError) {
+      reportWebActionFailure(result.error, {
         operation: "settings.dictionary_sources.load",
         severity: "warning",
       });
-      setDictionaryRuntimeState("unavailable");
-      setDictionaryMessage(null);
     }
   };
 
@@ -1673,11 +1726,6 @@ const SettingsPage = () => {
   }, []);
 
   useEffect(() => {
-    void refreshDictionarySources();
-    // Source discovery is user-triggered after initial settings load.
-  }, [dictionaryImportAvailable]);
-
-  useEffect(() => {
     void refreshDictionaryImportCapabilities();
     // Import capability is checked once on settings load.
   }, [shouldProbeLocalDictionaryImportService]);
@@ -1775,7 +1823,7 @@ const SettingsPage = () => {
 
     setWordbookBusy(true);
     try {
-      await setWordbookActive(bookId, !current.is_active);
+      await setWordbookActive(bookId, current.lifetime_id, !current.is_active);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookMessage(null);
@@ -1802,7 +1850,7 @@ const SettingsPage = () => {
     setWordbookBusy(true);
     setWordbookDeleteBusy(true);
     try {
-      await deleteWordbook(target.id);
+      await deleteWordbook(target.id, target.lifetime_id);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookDeleteTarget(null);
@@ -1827,6 +1875,10 @@ const SettingsPage = () => {
     string | null
   >(null);
   const isDesktopSettingsLayout = !isMobileSettingsViewport;
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const settingsContentRef = useRef<HTMLDivElement>(null);
+  const [activeDesktopSection, setActiveDesktopSection] =
+    useState<DesktopSettingsSectionId>("account");
   const dictionarySortSensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -1842,6 +1894,76 @@ const SettingsPage = () => {
     }
   }, [isMobileSettingsViewport]);
 
+  useEffect(() => {
+    if (!isDesktopSettingsLayout) return;
+    const scrollContainer = scrollContainerRef.current;
+    const content = settingsContentRef.current;
+    if (!scrollContainer || !content) return;
+
+    const sections = Array.from(
+      content.querySelectorAll<HTMLElement>("[data-settings-section]"),
+    );
+    let frame = 0;
+    const updateActiveSection = () => {
+      frame = 0;
+      const anchor = scrollContainer.getBoundingClientRect().top + 32;
+      let active = sections[0];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= anchor) active = section;
+        else break;
+      }
+      if (
+        scrollContainer.scrollHeight > scrollContainer.clientHeight &&
+        scrollContainer.scrollHeight -
+          scrollContainer.clientHeight -
+          scrollContainer.scrollTop <=
+          2
+      ) {
+        active = sections[sections.length - 1];
+      }
+      const id = active?.dataset.settingsSection as
+        DesktopSettingsSectionId | undefined;
+      if (id) setActiveDesktopSection(id);
+    };
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(updateActiveSection);
+    };
+
+    scrollContainer.addEventListener("scroll", scheduleUpdate, {
+      passive: true,
+    });
+    window.addEventListener("resize", scheduleUpdate);
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(scheduleUpdate)
+        : null;
+    observer?.observe(content);
+    scheduleUpdate();
+    return () => {
+      scrollContainer.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      observer?.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [isDesktopSettingsLayout]);
+
+  const jumpToDesktopSection = (id: DesktopSettingsSectionId) => {
+    const scrollContainer = scrollContainerRef.current;
+    const target = Array.from(
+      settingsContentRef.current?.querySelectorAll<HTMLElement>(
+        "[data-settings-section]",
+      ) ?? [],
+    ).find((section) => section.dataset.settingsSection === id);
+    if (!scrollContainer || !target) return;
+    const top =
+      scrollContainer.scrollTop +
+      target.getBoundingClientRect().top -
+      scrollContainer.getBoundingClientRect().top -
+      24;
+    scrollContainer.scrollTo({ top, behavior: "instant" });
+    setActiveDesktopSection(id);
+  };
+
   const showSettingsGroup = (group: MobileSettingsGroup) =>
     isDesktopSettingsLayout || mobileSettingsGroup === group;
   const showLearningSection =
@@ -1851,6 +1973,22 @@ const SettingsPage = () => {
     mobileSettingsGroup === "dictionaries";
   const showLearningRows =
     isDesktopSettingsLayout || mobileSettingsGroup === "learning";
+  const speechProviders = useSpeechSynthesisProviders({
+    cache: getWebClientCache(),
+    enabled:
+      showLearningRows && settings.lookupPronunciationSource === "server",
+    savedProvider: settings.lookupPronunciationServerProvider ?? "default",
+  });
+  const getSpeechProviderLabel = (value: string | number) =>
+    value === "edge"
+      ? "Edge"
+      : value === "deepgram"
+        ? "Deepgram"
+        : value === "kitten"
+          ? "Kitten"
+          : value === "worker"
+            ? t("settings:lookupPronunciation.worker")
+            : t("settings:lookupPronunciation.chooseProvider");
   const showWordbookRows =
     isDesktopSettingsLayout || mobileSettingsGroup === "wordbooks";
   const showDictionaryRows =
@@ -1939,7 +2077,7 @@ const SettingsPage = () => {
             const queryable = isQueryableDictionarySource(source);
             const enabled =
               queryable && activeDictionarySourceIds.includes(source.source_id);
-            const lockedOn = enabled && activeDictionarySourceIds.length <= 1;
+            const lockedOn = false;
             return (
               <SortableDictionarySourceRow
                 key={source.source_id}
@@ -2057,34 +2195,75 @@ const SettingsPage = () => {
   );
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="settings" />
-      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
+      <div
+        ref={scrollContainerRef}
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
+      >
         {/* Background Ambience */}
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 opacity-[0.02] pointer-events-none"
+          className="fixed inset-0 opacity-[0.02] pointer-events-none lg:hidden"
           style={{
-            backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+            backgroundImage: `linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)`,
             backgroundSize: "80px 80px",
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
-          <div className="space-y-8 animate-in slide-in-from-bottom-10 duration-700">
+        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-5xl md:p-12 md:pb-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8">
+          {isDesktopSettingsLayout ? (
+            <nav
+              aria-label={t("settings:screen.title")}
+              className="sticky top-6 hidden max-h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px)-9rem)] overflow-y-auto border-e border-border pe-3 md:block"
+            >
+              <p className="mb-3 ps-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                {t("settings:screen.title")}
+              </p>
+              <div className="space-y-1">
+                {DESKTOP_SETTINGS_SECTIONS.map(({ id, labelKey }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => jumpToDesktopSection(id)}
+                    aria-current={
+                      activeDesktopSection === id ? "location" : undefined
+                    }
+                    className={`block w-full rounded-e-md border-s-2 px-3 py-2 text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                      id === "wordbooks" || id === "dictionaries" ? "ps-5" : ""
+                    } ${
+                      activeDesktopSection === id
+                        ? "border-action-primary-bg bg-surface-raised text-text-primary font-semibold"
+                        : "border-transparent text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    }`}
+                  >
+                    {t(labelKey)}
+                  </button>
+                ))}
+              </div>
+            </nav>
+          ) : null}
+          <div
+            ref={settingsContentRef}
+            className="min-w-0 space-y-8 animate-in slide-in-from-bottom-10 duration-700"
+          >
             {isMobileSettingsViewport && !mobileSettingsGroup
               ? renderMobileSettingsIndex()
               : null}
             {isMobileSettingsViewport && mobileSettingsGroup
               ? renderMobileBackHeader()
               : null}
+            {!isMobileSettingsViewport || !mobileSettingsGroup ? (
+              <FeedbackPanel />
+            ) : null}
 
             {showSettingsGroup("account") ? (
               <SettingsSection
+                navigationId="account"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:web.accountSettings")
@@ -2098,6 +2277,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("preferences") ? (
               <SettingsSection
+                navigationId="preferences"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:screen.groups.appUi")
@@ -2112,6 +2292,7 @@ const SettingsPage = () => {
                   <Select
                     options={UI_LOCALE_OPTIONS}
                     value={settings.uiLocalePreference}
+                    mode="dropdown"
                     getOptionLabel={getLanguageOptionLabel}
                     onChange={(value) => {
                       if (isUiLocalePreference(value)) {
@@ -2136,6 +2317,19 @@ const SettingsPage = () => {
                   />
                 </SettingsRow>
                 <SettingsRow
+                  title={t("settings:betaFeatures.title")}
+                  description={t("settings:betaFeatures.description")}
+                  layout="inline"
+                >
+                  <Toggle
+                    ariaLabel={t("settings:betaFeatures.title")}
+                    value={settings.betaFeaturesEnabled}
+                    onChange={(value) =>
+                      updateSetting("betaFeaturesEnabled", value)
+                    }
+                  />
+                </SettingsRow>
+                <SettingsRow
                   title={t("settings:preferences.autoPronounce")}
                   description={t(
                     "settings:web.preferences.autoPronounceDescription",
@@ -2150,13 +2344,145 @@ const SettingsPage = () => {
               </SettingsSection>
             ) : null}
 
+            {showSettingsGroup("preferences") ? <UsageAnalyticsPanel /> : null}
+
+            {showSettingsGroup("preferences") ? (
+              <div data-settings-section="cache">
+                <ClientCacheSettingsPanel />
+              </div>
+            ) : null}
+
             {showLearningSection ? (
               <SettingsSection
+                navigationId="learning"
                 title={learningSectionTitle}
                 icon={learningSectionIcon}
+                showHeading={
+                  !showDictionaryRows || showLearningRows || showWordbookRows
+                }
               >
                 {showLearningRows ? (
                   <>
+                    <SettingsRow
+                      title={t("settings:lookupPronunciation.sourceTitle")}
+                    >
+                      <Select
+                        options={[...LOOKUP_PRONUNCIATION_SOURCES]}
+                        value={settings.lookupPronunciationSource ?? "client"}
+                        getOptionLabel={(value) =>
+                          t(
+                            value === "client"
+                              ? "settings:lookupPronunciation.client"
+                              : "settings:lookupPronunciation.server",
+                          )
+                        }
+                        onChange={(value) => {
+                          if (isLookupPronunciationSource(value))
+                            updateSetting("lookupPronunciationSource", value);
+                        }}
+                      />
+                    </SettingsRow>
+                    {(settings.lookupPronunciationSource ?? "client") ===
+                      "client" && (
+                      <>
+                        <SettingsRow
+                          title={t(
+                            "settings:lookupPronunciation.clientVoiceTitle",
+                          )}
+                        >
+                          <Select
+                            mode="dropdown"
+                            options={NANO_VOICES.map((voice) => voice.id)}
+                            value={
+                              settings.lookupPronunciationClientVoice ??
+                              DEFAULT_NANO_VOICE
+                            }
+                            getOptionLabel={(value) =>
+                              NANO_VOICES.find((voice) => voice.id === value)
+                                ?.name ?? String(value)
+                            }
+                            onChange={(value) => {
+                              if (isNanoVoice(value))
+                                updateSetting(
+                                  "lookupPronunciationClientVoice",
+                                  value,
+                                );
+                            }}
+                          />
+                        </SettingsRow>
+                        <NanoPreparationRow />
+                      </>
+                    )}
+                    {settings.lookupPronunciationSource === "server" && (
+                      <SettingsRow
+                        title={t("settings:lookupPronunciation.providerTitle")}
+                      >
+                        <div className="flex w-full flex-col gap-2 md:w-[240px]">
+                          {speechProviders.status === "loading" && (
+                            <p
+                              role="status"
+                              className="text-sm text-text-muted"
+                            >
+                              {t("common:status.loading")}
+                            </p>
+                          )}
+                          {speechProviders.status === "error" && (
+                            <>
+                              <p
+                                role="status"
+                                className="text-sm text-text-muted"
+                              >
+                                {t(
+                                  "settings:lookupPronunciation.providersLoadFailed",
+                                )}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={speechProviders.retry}
+                                className="text-sm text-text-primary underline"
+                              >
+                                {t("common:actions.retry")}
+                              </button>
+                            </>
+                          )}
+                          {speechProviders.status === "ready" &&
+                            (speechProviders.providers.length ? (
+                              <>
+                                {speechProviders.unavailableSelection && (
+                                  <p
+                                    role="status"
+                                    className="text-sm text-text-muted"
+                                  >
+                                    {t(
+                                      "settings:lookupPronunciation.providerUnavailable",
+                                    )}
+                                  </p>
+                                )}
+                                <Select
+                                  mode="dropdown"
+                                  options={speechProviders.providers}
+                                  value={speechProviders.selectedProvider ?? ""}
+                                  getOptionLabel={getSpeechProviderLabel}
+                                  onChange={(value) => {
+                                    if (speechProviders.isSelectable(value))
+                                      updateSetting(
+                                        "lookupPronunciationServerProvider",
+                                        value,
+                                      );
+                                  }}
+                                />
+                              </>
+                            ) : (
+                              <p
+                                role="status"
+                                className="text-sm text-text-muted"
+                              >
+                                {t("settings:lookupPronunciation.noProviders")}
+                              </p>
+                            ))}
+                        </div>
+                      </SettingsRow>
+                    )}
                     <SettingsRow
                       title={t("settings:language.explanationTitle")}
                       description={t(
@@ -2166,12 +2492,51 @@ const SettingsPage = () => {
                       <Select
                         options={EXPLANATION_LOCALE_OPTIONS}
                         value={settings.explanationLocale}
+                        mode="dropdown"
                         getOptionLabel={getLanguageOptionLabel}
                         onChange={(value) => {
                           if (isExplanationLocale(value)) {
                             updateSetting("explanationLocale", value);
                           }
                         }}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title={t("reading:wordWise.toggle")}
+                      description={t("reading:wordWise.description")}
+                      layout="inline"
+                    >
+                      <Toggle
+                        ariaLabel={t("reading:wordWise.toggle")}
+                        value={settings.readingWordWiseEnabled}
+                        onChange={(value) =>
+                          updateSetting("readingWordWiseEnabled", value)
+                        }
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title={t(
+                        "reading:wordWise.includeUnhighlightedCollocations",
+                      )}
+                      description={t(
+                        "reading:wordWise.includeUnhighlightedCollocationsDescription",
+                      )}
+                      layout="inline"
+                    >
+                      <Toggle
+                        ariaLabel={t(
+                          "reading:wordWise.includeUnhighlightedCollocations",
+                        )}
+                        value={
+                          settings.readingWordWiseIncludeUnhighlightedCollocations ===
+                          true
+                        }
+                        onChange={(value) =>
+                          updateSetting(
+                            "readingWordWiseIncludeUnhighlightedCollocations",
+                            value,
+                          )
+                        }
                       />
                     </SettingsRow>
                     <SettingsRow
@@ -2191,7 +2556,7 @@ const SettingsPage = () => {
                     <SettingsRow
                       title={t("settings:learning.collocationLevel")}
                       description={t(
-                        "settings:web.learning.collocationDescription",
+                        `settings:learning.levelHelp.${settings.collocationDisplayLevel || "core"}`,
                       )}
                     >
                       <Select
@@ -2229,152 +2594,6 @@ const SettingsPage = () => {
                     </SettingsRow>
                   </>
                 ) : null}
-                {showWordbookRows ? (
-                  <WordbookManagerPanel
-                    mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
-                    wordbooks={wordbooks}
-                    message={
-                      wordbookMessage ? formatMessage(wordbookMessage) : ""
-                    }
-                    importBusy={wordbookImportBusy}
-                    refreshBusy={wordbookRefreshBusy}
-                    toggleBusy={wordbookBusy}
-                    deleteBusy={wordbookDeleteBusy}
-                    onImportFile={handleImportWordbookFile}
-                    onRefresh={handleRefreshWordbooks}
-                    onToggleActive={handleToggleActiveWordbook}
-                    onRequestDelete={setWordbookDeleteTarget}
-                  />
-                ) : null}
-                {showDictionaryRows && !isDesktopSettingsLayout ? (
-                  <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
-                    <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
-                      {dictionaryUnavailable ? (
-                        <div className="px-3 py-4">
-                          <div className="font-medium text-text-primary">
-                            {t("settings:web.dictionary.unavailableTitle")}
-                          </div>
-                          <div className="mt-1 text-sm leading-5 text-text-muted">
-                            {t(
-                              "settings:web.dictionary.unavailableDescription",
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        renderDictionarySourceList("mobile")
-                      )}
-                    </div>
-
-                    {dictionaryMessage && !dictionaryUnavailable ? (
-                      <div className="text-xs text-action-primary-bg">
-                        {formatMessage(dictionaryMessage)}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-                {showDictionaryRows && isDesktopSettingsLayout ? (
-                  <>
-                    <SettingsRow
-                      title={t("settings:web.dictionary.activeTitle")}
-                      description={t(
-                        "settings:web.dictionary.activeDescription",
-                      )}
-                      contentMode="full"
-                    >
-                      <div className="w-full space-y-3">
-                        <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
-                          {dictionaryUnavailable ? (
-                            <div className="px-3 py-4">
-                              <div className="font-medium text-text-primary">
-                                {t("settings:web.dictionary.unavailableTitle")}
-                              </div>
-                              <div className="mt-1 text-sm leading-5 text-text-muted">
-                                {t(
-                                  "settings:web.dictionary.unavailableDescription",
-                                )}
-                              </div>
-                            </div>
-                          ) : (
-                            renderDictionarySourceList("desktop")
-                          )}
-                        </div>
-
-                        {dictionaryMessage && !dictionaryUnavailable ? (
-                          <div className="text-xs text-action-primary-bg">
-                            {formatMessage(dictionaryMessage)}
-                          </div>
-                        ) : null}
-                      </div>
-                    </SettingsRow>
-
-                    {canConfigureDesktopDictionaryArtifacts ? (
-                      <SettingsRow
-                        title={t("settings:web.dictionary.filesTitle")}
-                        description={t(
-                          "settings:web.dictionary.filesDescription",
-                        )}
-                        contentMode="full"
-                      >
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary">
-                            {desktopDictionaryArtifactDir ||
-                              t("settings:web.dictionary.defaultFilesFolder")}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleChooseDictionaryArtifactDir();
-                            }}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
-                          >
-                            <FolderOpen className="h-4 w-4" />
-                            {t("settings:web.dictionary.choose")}
-                          </button>
-                        </div>
-                      </SettingsRow>
-                    ) : null}
-
-                    <DictionaryImportPanel
-                      title={dictionaryImportRowTitle}
-                      description={dictionaryImportRowDescription}
-                      capabilities={dictionaryImportCapabilities}
-                      capabilityLoading={dictionaryImportCapabilityLoading}
-                      canShowBuilder={canShowDictionaryImportBuilder}
-                      canUseServerImport={canUseServerDictionaryImport}
-                      canUseDesktopLocalImport={
-                        canUseDesktopLocalDictionaryImport
-                      }
-                      isDesktopApp={isDesktopApp}
-                      desktopBackendIsLocal={desktopBackendIsLocal}
-                      root={dictionaryImportRoot}
-                      rootPlaceholder={dictionaryImportRootPlaceholder}
-                      plan={dictionaryImportPlan}
-                      selectedSourceIds={selectedImportSourceIds}
-                      jobs={dictionaryImportJobs}
-                      busy={dictionaryImportBusy}
-                      message={
-                        dictionaryImportMessage
-                          ? formatMessage(dictionaryImportMessage)
-                          : ""
-                      }
-                      unavailableMessage={dictionaryImportUnavailableMessage}
-                      onRootChange={(value) => {
-                        setDictionaryImportRoot(value);
-                        setDictionaryImportPlan(null);
-                        setSelectedImportSourceIds([]);
-                      }}
-                      onChooseRoot={handleChooseDictionaryImportRoot}
-                      onScan={handlePlanDictionaryImport}
-                      onSelectionChange={setSelectedImportSourceIds}
-                      onToggleSource={toggleImportPlanSource}
-                      onStart={handleStartDictionaryImportJob}
-                      onRefresh={refreshDictionaryImportJobs}
-                      onCancel={handleCancelDictionaryImportJob}
-                      onRetry={handleRetryDictionaryImportJob}
-                    />
-                  </>
-                ) : null}
-
                 {showLearningRows ? (
                   <>
                     <SettingsRow
@@ -2454,11 +2673,130 @@ const SettingsPage = () => {
                     </SettingsRow>
                   </>
                 ) : null}
+                {showWordbookRows ? (
+                  <div
+                    data-settings-section={
+                      isDesktopSettingsLayout ? "wordbooks" : undefined
+                    }
+                  >
+                    <WordbookManagerPanel
+                      mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
+                      wordbooks={wordbooks}
+                      message={
+                        wordbookMessage ? formatMessage(wordbookMessage) : ""
+                      }
+                      importBusy={wordbookImportBusy}
+                      refreshBusy={wordbookRefreshBusy}
+                      toggleBusy={wordbookBusy}
+                      deleteBusy={wordbookDeleteBusy}
+                      onImportFile={handleImportWordbookFile}
+                      onRefresh={handleRefreshWordbooks}
+                      onToggleActive={handleToggleActiveWordbook}
+                      onRequestDelete={setWordbookDeleteTarget}
+                    />
+                  </div>
+                ) : null}
+                {showDictionaryRows ? (
+                  <div data-settings-section="dictionaries">
+                    <DeviceDictionarySettings
+                      onlineSources={{
+                        hasSources:
+                          !dictionaryUnavailable &&
+                          dictionarySources.length > 0,
+                        content: () => (
+                          <>
+                            {!dictionaryUnavailable &&
+                              renderDictionarySourceList("mobile")}
+                            {dictionaryMessage && !dictionaryUnavailable ? (
+                              <div className="px-3 py-2 text-xs text-action-primary-bg">
+                                {formatMessage(dictionaryMessage)}
+                              </div>
+                            ) : null}
+                          </>
+                        ),
+                      }}
+                    />
+                    {isDesktopSettingsLayout && (
+                      <>
+                        {canConfigureDesktopDictionaryArtifacts ? (
+                          <SettingsRow
+                            title={t("settings:web.dictionary.filesTitle")}
+                            description={t(
+                              "settings:web.dictionary.filesDescription",
+                            )}
+                            contentMode="full"
+                          >
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                              <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary">
+                                {desktopDictionaryArtifactDir ||
+                                  t(
+                                    "settings:web.dictionary.defaultFilesFolder",
+                                  )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleChooseDictionaryArtifactDir();
+                                }}
+                                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raisedHover"
+                              >
+                                <FolderOpen className="h-4 w-4" />
+                                {t("settings:web.dictionary.choose")}
+                              </button>
+                            </div>
+                          </SettingsRow>
+                        ) : null}
+
+                        <DictionaryImportPanel
+                          title={dictionaryImportRowTitle}
+                          description={dictionaryImportRowDescription}
+                          capabilities={dictionaryImportCapabilities}
+                          capabilityLoading={dictionaryImportCapabilityLoading}
+                          canShowBuilder={canShowDictionaryImportBuilder}
+                          canUseServerImport={canUseServerDictionaryImport}
+                          canUseDesktopLocalImport={
+                            canUseDesktopLocalDictionaryImport
+                          }
+                          isDesktopApp={isDesktopApp}
+                          desktopBackendIsLocal={desktopBackendIsLocal}
+                          root={dictionaryImportRoot}
+                          rootPlaceholder={dictionaryImportRootPlaceholder}
+                          plan={dictionaryImportPlan}
+                          selectedSourceIds={selectedImportSourceIds}
+                          jobs={dictionaryImportJobs}
+                          busy={dictionaryImportBusy}
+                          message={
+                            dictionaryImportMessage
+                              ? formatMessage(dictionaryImportMessage)
+                              : ""
+                          }
+                          unavailableMessage={
+                            dictionaryImportUnavailableMessage
+                          }
+                          onRootChange={(value) => {
+                            setDictionaryImportRoot(value);
+                            setDictionaryImportPlan(null);
+                            setSelectedImportSourceIds([]);
+                          }}
+                          onChooseRoot={handleChooseDictionaryImportRoot}
+                          onScan={handlePlanDictionaryImport}
+                          onSelectionChange={setSelectedImportSourceIds}
+                          onToggleSource={toggleImportPlanSource}
+                          onStart={handleStartDictionaryImportJob}
+                          onRefresh={refreshDictionaryImportJobs}
+                          onCancel={handleCancelDictionaryImportJob}
+                          onRetry={handleRetryDictionaryImportJob}
+                        />
+                      </>
+                    )}
+                  </div>
+                ) : null}
               </SettingsSection>
             ) : null}
 
             {showSettingsGroup("podcast") ? (
               <SettingsSection
+                navigationId="podcast"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:web.podcast.sectionTitle")
@@ -2514,7 +2852,7 @@ const SettingsPage = () => {
                     placeholder={t(
                       "settings:web.podcast.transcriptionPlaceholder",
                     )}
-                    className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                    className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                   />
                 </SettingsRow>
               </SettingsSection>
@@ -2522,6 +2860,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("backend") ? (
               <SettingsSection
+                navigationId="backend"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:web.server.sectionTitle")
@@ -2554,7 +2893,7 @@ const SettingsPage = () => {
                         updateSetting("backendBaseUrl", e.target.value)
                       }
                       placeholder={t("settings:server.addressPlaceholder")}
-                      className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                      className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                     />
                   </SettingsRow>
                 ) : null}
@@ -2569,7 +2908,7 @@ const SettingsPage = () => {
                     <button
                       type="button"
                       onClick={openDesignSystemStorybook}
-                      className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
+                      className="w-full rounded-xl border border-border bg-surface-card px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-raisedHover"
                     >
                       {t("settings:web.server.openDesignSystem")}
                     </button>
@@ -2630,7 +2969,7 @@ const SettingsPage = () => {
                             type="button"
                             onClick={() => void handleOpenDesktopLogs()}
                             disabled={desktopLogsOpening}
-                            className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
+                            className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raisedHover border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
                           >
                             <FolderOpen className="w-4 h-4" />
                             {desktopLogsOpening
@@ -2649,7 +2988,7 @@ const SettingsPage = () => {
                             <button
                               type="button"
                               onClick={() => void handleCopyEnvironmentInfo()}
-                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover"
                             >
                               {environmentCopyStatus === "copied" ? (
                                 <Check className="h-4 w-4" />
@@ -2671,7 +3010,7 @@ const SettingsPage = () => {
                               onClick={() =>
                                 void handleExportDiagnosticsBundle()
                               }
-                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover"
                             >
                               <FolderOpen className="h-4 w-4" />
                               {t(
@@ -2680,6 +3019,21 @@ const SettingsPage = () => {
                             </button>
                           </div>
                         </SettingsRow>
+
+                        {isDesktopApp && desktopLocalOnlyMode ? (
+                          <SettingsRow
+                            title={t("desktop:localRecovery.archive")}
+                            description={t("desktop:localRecovery.description")}
+                            contentMode="full"
+                          >
+                            <LocalRecoveryControls
+                              disabled={
+                                !canConfigureDesktopLocalProviders ||
+                                desktopInfo?.dictionaryMode === "external"
+                              }
+                            />
+                          </SettingsRow>
+                        ) : null}
 
                         {canUseDesktopLocalBackup ? (
                           <SettingsRow
@@ -2729,7 +3083,7 @@ const SettingsPage = () => {
                                     void handleExportDesktopLocalBackup()
                                   }
                                   disabled={localBackupExportBusy}
-                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <FileUp className="h-4 w-4" />
                                   {localBackupExportBusy
@@ -2742,7 +3096,7 @@ const SettingsPage = () => {
                                     void refreshDesktopLocalBackupPreview()
                                   }
                                   disabled={localBackupLoading}
-                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <RefreshCw className="h-4 w-4" />
                                   {t(
@@ -2931,7 +3285,7 @@ const SettingsPage = () => {
                                   );
                                 }
                               }}
-                              className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                              className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raisedHover border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
                             >
                               <FolderOpen className="w-4 h-4" />
                               {t("settings:web.desktop.contentFolder.choose")}
@@ -2954,6 +3308,7 @@ const SettingsPage = () => {
                 ) : null}
               </SettingsSection>
             ) : null}
+            {showSettingsGroup("account") ? <SettingsAccountDeletion /> : null}
           </div>
         </div>
       </div>

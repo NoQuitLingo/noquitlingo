@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,6 +20,7 @@ const mediaUrlMocks = vi.hoisted(() => ({
 const sharedMocks = vi.hoisted(() => ({
   handleWordClick: vi.fn(),
   closeInspector: vi.fn(),
+  recordLookupInteraction: vi.fn(),
 }));
 
 const highlightStateMocks = vi.hoisted(() => ({
@@ -59,18 +60,42 @@ const clipboardMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
-vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+// Canvas/thumbnail scheduling is the subject; media persistence has its own gates.
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
+  ...mediaUrlMocks,
+}));
 
 vi.mock("../../api/client", () => apiClientMocks);
 
-vi.mock("../../api/auth", () => authApiMocks);
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  ...authApiMocks,
+}));
 
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
-vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...contentAnnotationMocks,
+  ...(
+    await import("./pdfAnnotationApiTestAdapter")
+  ).createPdfAnnotationApiTestAdapter(contentAnnotationMocks),
+  subscribeContentAnnotations: () => () => {},
+  newPdfAnnotationClientId: () => crypto.randomUUID(),
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -87,6 +112,7 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     contextualLookupSession: null,
     conversation: undefined,
     closeInspector: sharedMocks.closeInspector,
+    recordLookupInteraction: sharedMocks.recordLookupInteraction,
     changeExplainStyle: vi.fn(),
     generatedImage: null,
     isGeneratingImage: false,
@@ -158,6 +184,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
+    sharedMocks.recordLookupInteraction.mockClear();
     apiClientMocks.setLexicalMastery.mockReset();
     apiClientMocks.setLexicalMastery.mockResolvedValue({
       canonical_text: "opaque",
@@ -398,6 +425,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
   });
 
   it("marks PDF lookup words as known and removes their highlight", async () => {
+    mockRangeClientRects();
     const user = userEvent.setup();
     highlightStateMocks.studyWordSet = new Set(["opaque"]);
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
@@ -449,6 +477,11 @@ describe("PdfReaderView learning highlights and OCR", () => {
     renderReader();
 
     await findPdfTextLayerText("opaque");
+    const highlightedWord = () =>
+      document.querySelector(
+        '[data-pdf-highlight-text="opaque"][data-study-highlight="true"]',
+      );
+    await waitFor(() => expect(highlightedWord()).not.toBeNull());
     await user.click(screen.getByRole("button", { name: "Mark known" }));
 
     await waitFor(() =>
@@ -458,6 +491,60 @@ describe("PdfReaderView learning highlights and OCR", () => {
       }),
     );
     expect(sharedMocks.closeInspector).toHaveBeenCalled();
+    await waitFor(() => expect(highlightedWord()).toBeNull());
+  });
+
+  it("displays cached OCR before status HTTP settles, then replaces it with no_text", async () => {
+    const cached = {
+      status: "ready",
+      source_id: "pdf:sample-pdf:0",
+      result: {
+        source_id: "pdf:sample-pdf:0",
+        document_revision: PDF_DOCUMENT_REVISION,
+        target: { kind: "page", id: "0", index: 0 },
+        status: "ready",
+        image_width: 800,
+        image_height: 1000,
+        coordinate_space: "original_image_pixels",
+        coordinate_unit: "pixel",
+        geometry_backprojected: true,
+        regions: [
+          {
+            id: "cached-0",
+            text: "Cached OCR text",
+            reading_order: 0,
+            bbox: { x: 100, y: 160, width: 220, height: 40 },
+            geometry_quality: "provider",
+            geometry_source: "word_detector",
+          },
+        ],
+      },
+    };
+    let finish!: (response: unknown) => void;
+    pdfApiMocks.getPdfOcrStatus.mockImplementationOnce(
+      (_source, _page, _revision, options) => {
+        options.onCached(cached);
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    renderReader();
+    expect(
+      await screen.findByRole("button", { name: "Cached OCR text" }),
+    ).toBeVisible();
+    await act(async () => {
+      finish({
+        ...cached,
+        status: "no_text",
+        result: { ...cached.result, status: "no_text", regions: [] },
+      });
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Cached OCR text" }),
+      ).toBeNull(),
+    );
   });
 
   it("runs manual OCR for the current PDF page and renders ready regions", async () => {
@@ -504,5 +591,16 @@ describe("PdfReaderView learning highlights and OCR", () => {
     );
     expect(screen.getByRole("button", { name: "Scanned text" })).toBeVisible();
     expect(screen.getByText("OCR ready")).toBeVisible();
+
+    pdfApiMocks.scanPdfOcrPage.mockRejectedValueOnce({
+      code: "usage.quota_exhausted",
+      status: 429,
+    });
+    await user.click(screen.getByRole("button", { name: "Scan page text" }));
+    expect(
+      await screen.findByText(/enough allowance to complete this action/i),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Scanned text" })).toBeVisible();
+    expect(screen.queryByText("OCR failed")).toBeNull();
   });
 });

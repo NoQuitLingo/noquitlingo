@@ -5,7 +5,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from lumoralingo_dictionary.schemas.entry import (
+    ENTRY_SCHEMA_VERSION,
+    DictionaryEntry,
+    DictionaryLanguage,
+)
 
 
 SOURCE_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,79}$")
@@ -51,7 +55,11 @@ class DictionaryArtifactManifest(BaseModel):
     entry_count: int | None = None
     capabilities: list[str] = Field(default_factory=lambda: ["entry"])
     license: DictionaryLicense | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    translation_languages: list[DictionaryLanguage] = Field(default_factory=list)
+    is_synthetic: bool = False
+    metadata: dict[str, Any] = Field(
+        default_factory=lambda: {"entry_schema_version": ENTRY_SCHEMA_VERSION}
+    )
 
     @field_validator("source_id")
     @classmethod
@@ -77,6 +85,8 @@ class DictionarySourceSummary(BaseModel):
     entry_count: int | None = None
     artifact_version: int = 1
     license: DictionaryLicense | None = None
+    translation_languages: list[DictionaryLanguage] = Field(default_factory=list)
+    is_synthetic: bool = False
 
 
 class DictionarySourceDetail(DictionarySourceSummary):
@@ -111,14 +121,10 @@ class DictionaryRuntimeStatus(BaseModel):
             return cls(
                 state="unconfigured",
                 issues=[
-                    DictionaryRuntimeIssue(
-                        code="dictionary_artifacts_not_configured"
-                    )
+                    DictionaryRuntimeIssue(code="dictionary_artifacts_not_configured")
                 ],
             )
-        if queryable_source_count == 0 or any(
-            item.status != "ready" for item in items
-        ):
+        if queryable_source_count == 0 or any(item.status != "ready" for item in items):
             return cls(
                 state="invalid",
                 source_count=len(items),

@@ -4,6 +4,7 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  protocol,
   nativeImage,
   nativeTheme,
   shell,
@@ -14,6 +15,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -24,7 +26,7 @@ import {
   rm as rmAsync,
   stat as statAsync,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   IPC_CHANNELS,
@@ -51,6 +53,38 @@ import {
   getDesktopWindowStyleOptions,
 } from "./windowFrame";
 import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
+import {
+  PODCAST_MEDIA_SCHEME,
+  PodcastMediaTransport,
+  registerPodcastMediaIpc,
+} from "./podcastMediaProtocol";
+import {
+  registerLocalDictionaryIpc,
+  DICTIONARY_PROTOCOL_SCHEME,
+} from "./localDictionaries/ipc";
+import {
+  dictionaryRuntimeEnabled,
+  localDictionariesEnabled,
+} from "./localDictionaries/runtimeGate";
+let localDictionaryCatalog:
+  ReturnType<typeof registerLocalDictionaryIpc> | undefined;
+import {
+  createDesktopClientCacheStore,
+  type DesktopClientCacheStore,
+} from "./clientCacheStore";
+import { registerClientCacheIpcHandlers } from "./clientCacheIpc";
+import {
+  createDesktopLocalDataStore,
+  type DesktopLocalDataStore,
+} from "./localDataStore";
+import { registerLocalDataIpcHandlers } from "./localDataIpc";
+import { createDesktopMediaCacheStore } from "./mediaCacheStore";
+import { registerMediaCacheIpcHandlers } from "./mediaCacheIpc";
+import {
+  cachedCoverUrl,
+  CACHED_COVER_PROTOCOL_SCHEME,
+  respondWithCachedCover,
+} from "./mediaCacheProtocol";
 import { createDesktopAutoUpdater } from "./autoUpdater";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 import { createTrayManager } from "./trayManager";
@@ -73,6 +107,14 @@ import { buildManagedBackendContentEnv } from "./managedBackendEnv";
 import { buildManagedDictionaryEnv } from "./managedDictionaryEnv";
 import { createManagedDictionaryServiceController } from "./managedDictionaryService";
 import {
+  resolveLocalRecoveryCommand,
+  runLocalRecoveryCommand,
+  beginLocalRecoveryInstallation,
+  quarantineLocalReadCaches,
+} from "./localRecoveryCommand";
+import { createLocalRecoveryController } from "./localRecoveryController";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import {
   createDesktopSettingsStore,
   normalizeDictionaryArtifactDirFromSettings,
   readDesktopSettingsSnapshotFromPath,
@@ -93,6 +135,10 @@ import {
   registerLocalMediaProtocolHandler,
   registerLocalMediaProtocolScheme,
 } from "./localMediaProtocol";
+import {
+  registerAudiobookDownloadIpcHandlers,
+  registerAudiobookDownloadProtocolHandler,
+} from "./audiobookDownloadIpc";
 
 // Enforce sandboxing for every renderer, including future BrowserWindows that
 // might otherwise omit webPreferences.sandbox. A process-level --no-sandbox
@@ -105,9 +151,15 @@ const PROD_URL = "http://127.0.0.1:8000";
 let mainWindow: BrowserWindow | null = null;
 let smokeExitScheduled = false;
 let isQuitting = false;
+let localRecoveryInstalling = false;
 let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
 let desktopProfileStore: DesktopProfileStore | null = null;
+let desktopClientCacheStore: Promise<DesktopClientCacheStore> | null = null;
+let desktopLocalDataStore: Promise<DesktopLocalDataStore> | null = null;
+let desktopMediaCacheStore: ReturnType<
+  typeof createDesktopMediaCacheStore
+> | null = null;
 let desktopSettingsStore: DesktopSettingsStore | null = null;
 let activityHubTickTimer: ReturnType<typeof setInterval> | null = null;
 let activityCaptureEnabled = false;
@@ -131,6 +183,7 @@ const DIAGNOSTICS_SAFE_IPC_CHANNELS = new Set<string>([
   IPC_CHANNELS.exportDiagnosticsBundle,
   IPC_CHANNELS.openLogDir,
   IPC_CHANNELS.retryLoad,
+  IPC_CHANNELS.restoreLocalRecoveryArchive,
 ]);
 const appDataDirOverride = process.env.LUMORALINGO_DESKTOP_APP_DATA_DIR?.trim();
 if (appDataDirOverride) {
@@ -147,7 +200,19 @@ if (parseBool(process.env.LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch("disable-gpu");
 }
-registerLocalMediaProtocolScheme();
+registerLocalMediaProtocolScheme([
+  DICTIONARY_PROTOCOL_SCHEME,
+  {
+    scheme: PODCAST_MEDIA_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      corsEnabled: true,
+      stream: true,
+      supportFetchAPI: true,
+    },
+  },
+]);
 
 const desktopAutoUpdater = createDesktopAutoUpdater({
   isPackaged: app.isPackaged,
@@ -284,6 +349,7 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
 }
 
 function getDesktopProfileStore(): DesktopProfileStore {
+  if (localRecoveryInstalling) throw new Error("recovery.owner_closed");
   if (!desktopProfileStore) {
     desktopProfileStore = createDesktopProfileStore({
       databasePath: getDesktopProfileStorePath(),
@@ -308,6 +374,7 @@ function getManagedBackendEnv(): NodeJS.ProcessEnv {
       desktopRuntimeMode: snapshot.desktopRuntimeMode,
       localDatabasePath: localBackendDatabasePath,
       providerSettings: snapshot.providerSettings,
+      network: snapshot.network,
     },
   );
   if (snapshot.desktopRuntimeMode === "local-only") {
@@ -691,6 +758,88 @@ function assertTrustedIpcSender(
   throw new Error("Unauthorized IPC sender");
 }
 
+function getDesktopCoverCacheStore() {
+  desktopMediaCacheStore ??= createDesktopMediaCacheStore(
+    join(app.getPath("userData"), "cache", "client-media"),
+    cachedCoverUrl,
+  ).catch((error: unknown) => {
+    desktopMediaCacheStore = null;
+    throw error;
+  });
+  return desktopMediaCacheStore;
+}
+
+function getDesktopReadCacheStore() {
+  desktopClientCacheStore ??= createDesktopClientCacheStore(
+    join(app.getPath("userData"), "cache", "client-read.sqlite"),
+  ).catch((error: unknown) => {
+    desktopClientCacheStore = null;
+    throw error;
+  });
+  return desktopClientCacheStore;
+}
+
+registerLocalDataIpcHandlers({
+  handle: (channel, listener) => ipcMain.handle(channel, listener),
+  assertTrusted: assertTrustedIpcSender,
+  getStore: () => {
+    desktopLocalDataStore ??= createDesktopLocalDataStore(
+      join(app.getPath("userData"), "client-data", "client-data.sqlite"),
+    ).catch((error: unknown) => {
+      desktopLocalDataStore = null;
+      throw error;
+    });
+    return desktopLocalDataStore;
+  },
+  notifyPeers: (event, change) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (
+        !win.isDestroyed() &&
+        win.webContents.id !== event.sender.id &&
+        getOrigin(win.webContents.getURL()) === getOrigin(resolveAppUrl())
+      ) {
+        win.webContents.send(IPC_CHANNELS.localDataChanged, change);
+      }
+    }
+  },
+});
+
+registerMediaCacheIpcHandlers({
+  handle: (channel, listener) => ipcMain.handle(channel, listener),
+  assertTrusted: assertTrustedIpcSender,
+  notifyPeers: (event, change) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (
+        !win.isDestroyed() &&
+        win.webContents.id !== event.sender.id &&
+        getOrigin(win.webContents.getURL()) === getOrigin(resolveAppUrl())
+      ) {
+        win.webContents.send(IPC_CHANNELS.mediaCacheInvalidated, change);
+      }
+    }
+  },
+  getStore: getDesktopCoverCacheStore,
+});
+
+registerClientCacheIpcHandlers({
+  handle: (channel, listener) => {
+    ipcMain.handle(channel, listener);
+  },
+  assertTrusted: assertTrustedIpcSender,
+  getStore: getDesktopReadCacheStore,
+  notifyPeers: (event, change) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (
+        !win.isDestroyed() &&
+        win.webContents.id !== event.sender.id &&
+        getOrigin(win.webContents.getURL()) === getOrigin(resolveAppUrl())
+      ) {
+        win.webContents.send(IPC_CHANNELS.clientCacheInvalidated, change);
+      }
+    }
+  },
+});
+
 function assertTrustedDiagnosticsIpcSender(
   event: IpcMainInvokeEvent,
   channel: string,
@@ -939,7 +1088,10 @@ async function applyManagedBackendSettingsChange(
       ? nextSettings.desktopRuntimeMode
       : "";
   const backendEnvironmentChanged =
-    previousDir !== nextDir || previousRuntimeMode !== nextRuntimeMode;
+    previousDir !== nextDir ||
+    previousRuntimeMode !== nextRuntimeMode ||
+    JSON.stringify(previousSettings?.network) !==
+      JSON.stringify(nextSettings.network);
   const dictionaryEnvironmentChanged =
     previousDictionaryArtifactDir !== nextDictionaryArtifactDir ||
     previousRuntimeMode !== nextRuntimeMode;
@@ -996,6 +1148,7 @@ async function startDesktopRuntime(): Promise<StartupIssue | undefined> {
 }
 
 async function retryDesktopRuntimeLoad(): Promise<void> {
+  if (localRecoveryInstalling) return;
   const startupIssue = await startDesktopRuntime();
   if (startupIssue) {
     if (mainWindow) {
@@ -1227,6 +1380,7 @@ async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
       locale: getDesktopLocaleResolution().locale,
       title: issue.title,
       message: issue.message,
+      localRecoveryAllowed: isLocalRecoveryAllowed() ? "1" : "0",
     },
   });
 }
@@ -1308,6 +1462,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
 }
 
 function createMainWindow() {
+  if (localRecoveryInstalling) return;
   const windowIconPath = resolveMainWindowIconPath();
   const styleOptions = getDesktopWindowStyleOptions();
 
@@ -1322,6 +1477,14 @@ function createMainWindow() {
     ...styleOptions,
     webPreferences: {
       preload: resolvePreloadPath(),
+      additionalArguments: localDictionariesEnabled()
+        ? [
+            "--lumoralingo-linked-dictionaries=1",
+            ...(dictionaryRuntimeEnabled()
+              ? ["--lumoralingo-dictionary-runtime=1"]
+              : []),
+          ]
+        : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -1530,6 +1693,201 @@ ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
 
   await shell.openExternal(url);
   return true;
+});
+
+function isLocalRecoveryAllowed(): boolean {
+  const mode = managedBackendController.getBackendMode();
+  const dictionaryMode = managedDictionaryServiceController.getDictionaryMode();
+  return (
+    !allowMultiInstance &&
+    !isQuitting &&
+    !localRecoveryInstalling &&
+    readDesktopSettingsSnapshot().desktopRuntimeMode === "local-only" &&
+    (mode === "managed" || mode === "sidecar") &&
+    isLoopbackHttpUrl(managedBackendController.getBackendBaseUrl()) &&
+    dictionaryMode !== "external" &&
+    (dictionaryMode === "off" ||
+      isLoopbackHttpUrl(
+        managedDictionaryServiceController.getDictionaryBaseUrl(),
+      ))
+  );
+}
+
+function runDesktopLocalRecovery(request: Record<string, unknown>) {
+  const command = resolveLocalRecoveryCommand({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+    cwd: process.cwd(),
+  });
+  return runLocalRecoveryCommand(command, {
+    ...request,
+    user_data: app.getPath("userData"),
+  });
+}
+
+const localRecoveryController = createLocalRecoveryController({
+  isAllowed: isLocalRecoveryAllowed,
+  freezeSettings: () => getDesktopSettingsStore().freezeWrites(),
+  translate: translateDesktopMessage,
+  run: runDesktopLocalRecovery,
+  dialogs: {
+    save: (options) =>
+      mainWindow
+        ? dialog.showSaveDialog(mainWindow, options)
+        : dialog.showSaveDialog(options),
+    open: (options) =>
+      mainWindow
+        ? dialog.showOpenDialog(mainWindow, options)
+        : dialog.showOpenDialog(options),
+    confirm: (options) =>
+      mainWindow
+        ? dialog.showMessageBox(mainWindow, options)
+        : dialog.showMessageBox(options),
+  },
+  async getContext(purpose) {
+    let profile = null;
+    try {
+      profile = getDesktopProfileStore().getLocalProfile();
+    } catch {
+      // A damaged/empty profile must not make the diagnostic restore entry
+      // unusable. The exact old file is still preserved by the installer.
+    }
+    const backendBaseUrl = managedBackendController.getBackendBaseUrl();
+    let contentRoot: string | undefined;
+    let dictionaryRoot: string | undefined;
+    if (purpose === "backup") {
+      if (!profile) throw new Error("recovery.unavailable");
+      const response = await fetch(
+        `${backendBaseUrl}/api/desktop-local/runtime`,
+        {
+          headers: { "X-Lumora-Local-Profile-Id": profile.localProfileId },
+          signal: AbortSignal.timeout(15_000),
+          redirect: "error",
+        },
+      );
+      if (!response.ok) throw new Error("recovery.unavailable");
+      const runtime = (await response.json()) as { content_root?: unknown };
+      if (
+        typeof runtime.content_root !== "string" ||
+        runtime.content_root.length > 8192 ||
+        !isAbsolute(runtime.content_root)
+      )
+        throw new Error("recovery.invalid_root");
+      contentRoot = runtime.content_root;
+      const configuredDictionary =
+        getManagedDictionaryEnv().DICTIONARY_ARTIFACTS_DIR;
+      if (configuredDictionary && existsSync(configuredDictionary))
+        dictionaryRoot = configuredDictionary;
+    }
+    return {
+      profileId: profile?.localProfileId ?? null,
+      profileName: profile?.displayName ?? "",
+      backendBaseUrl,
+      contentRoot,
+      dictionaryRoot,
+    };
+  },
+  async install(stageId, context, restoredProfileId) {
+    localRecoveryInstalling = true;
+    try {
+      // Stop renderers first: no late settings mutation, new local request or
+      // client-cache publication can originate while owners are being replaced.
+      for (const win of BrowserWindow.getAllWindows()) win.destroy();
+      await managedBackendController.stopForRecovery();
+      await managedDictionaryServiceController.stopForRecovery();
+      const healthUrls = [managedBackendController.getBackendHealthUrl()];
+      if (managedDictionaryServiceController.getDictionaryMode() !== "off")
+        healthUrls.push(
+          managedDictionaryServiceController.getDictionaryHealthUrl(),
+        );
+      for (const healthUrl of healthUrls) {
+        let unexpectedOwner = false;
+        try {
+          await fetch(healthUrl, {
+            signal: AbortSignal.timeout(1500),
+            redirect: "error",
+          });
+          // Even an unhealthy service can still own the DB/artifact root.
+          unexpectedOwner = true;
+        } catch {
+          /* No service response is expected after confirmed shutdown. */
+        }
+        if (unexpectedOwner) throw new Error("recovery.owner_stop_failed");
+      }
+      desktopProfileStore?.closeForRecovery();
+      desktopProfileStore = null;
+      const openedCaches = await Promise.allSettled([
+        getDesktopReadCacheStore(),
+        getDesktopCoverCacheStore(),
+      ]);
+      let cacheUnavailable = openedCaches.some(
+        (result) => result.status === "rejected",
+      );
+      for (const result of openedCaches) {
+        if (result.status !== "fulfilled") continue;
+        try {
+          for (const profileId of new Set([
+            context.profileId,
+            restoredProfileId,
+          ])) {
+            if (!profileId) continue;
+            const scope = createCacheScope(
+              context.backendBaseUrl,
+              `local:${profileId}`,
+            );
+            await result.value.invalidate(scope);
+          }
+        } catch {
+          cacheUnavailable = true;
+        } finally {
+          // A failed close still fails closed; never rename a possibly live DB.
+          await result.value.close();
+        }
+      }
+      desktopClientCacheStore = null;
+      desktopMediaCacheStore = null;
+      if (cacheUnavailable) {
+        quarantineLocalReadCaches(app.getPath("userData"));
+        logDesktop("Rebuildable read caches retired for local recovery.");
+      }
+      const intentId = beginLocalRecoveryInstallation(app.getPath("userData"));
+      const installed = await runDesktopLocalRecovery({
+        operation: "install",
+        stage_id: stageId,
+        intent_id: intentId,
+      });
+      if (!installed.ok || installed.result.state !== "committed")
+        throw new Error("recovery.install_failed");
+      app.relaunch();
+      app.quit();
+    } catch {
+      // No owner is reopened here, including when the worker's termination is
+      // uncertain. Startup must first acquire its lock and recover the journal.
+      await dialog.showMessageBox({
+        type: "error",
+        title: translateDesktopMessage("desktop:localRecovery.title"),
+        message: translateDesktopMessage("desktop:localRecovery.blocked"),
+        buttons: [translateDesktopMessage("desktop:startup.restart.closeApp")],
+        noLink: true,
+      });
+      app.quit();
+    }
+  },
+});
+
+ipcMain.handle(IPC_CHANNELS.createLocalRecoveryArchive, (event, ...args) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.createLocalRecoveryArchive);
+  if (args.length) return { status: "failed", reason: "unavailable" };
+  return localRecoveryController.backup();
+});
+ipcMain.handle(IPC_CHANNELS.restoreLocalRecoveryArchive, (event, ...args) => {
+  assertTrustedDiagnosticsIpcSender(
+    event,
+    IPC_CHANNELS.restoreLocalRecoveryArchive,
+  );
+  if (args.length) return { status: "failed", reason: "unavailable" };
+  return localRecoveryController.restore();
 });
 
 ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, (event) => {
@@ -1757,10 +2115,43 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
   }
 });
 
+const podcastMediaTransport = new PodcastMediaTransport(
+  () => readDesktopSettingsSnapshot().network,
+);
+registerPodcastMediaIpc({
+  ipcMain,
+  transport: podcastMediaTransport,
+  assertTrustedIpcSender,
+});
+
 registerFileSystemIpcHandlers({
   getMainWindow: () => mainWindow,
+  getBackendBaseUrl: getEffectiveBackendBaseUrl,
   assertTrustedIpcSender,
   isDesktopPathAllowed,
+  logDesktop,
+});
+registerAudiobookDownloadIpcHandlers({
+  getNetworkSettings: () => readDesktopSettingsSnapshot().network,
+  assertTrustedIpcSender,
+  getRootPath: () =>
+    join(app.getPath("userData"), "downloads", "audiobooks-v1"),
+  isApprovedSourceUrl: (url) => {
+    try {
+      const backend = new URL(getEffectiveBackendBaseUrl());
+      const backendPath = backend.pathname.replace(/\/$/, "");
+      return (
+        (url.protocol === "http:" || url.protocol === "https:") &&
+        !url.username &&
+        !url.password &&
+        url.origin === backend.origin &&
+        url.pathname.startsWith(`${backendPath}/api/content/audiobook/`)
+      );
+    } catch {
+      return false;
+    }
+  },
+  ipcMain,
   logDesktop,
 });
 
@@ -1856,6 +2247,69 @@ app.on("second-instance", (_event, argv) => {
 });
 
 app.whenReady().then(async () => {
+  if (!lockAcquired) return;
+  const recoveryRoot = app.getPath("userData");
+  const hasPendingRecovery =
+    existsSync(join(recoveryRoot, "local", "recovery-pending.json")) ||
+    existsSync(join(recoveryRoot, "local", "recovery-install-intent.json"));
+  const recoveryStaging = join(recoveryRoot, "local", "recovery-staging");
+  let hasRecoveryPreview = false;
+  try {
+    hasRecoveryPreview =
+      existsSync(recoveryStaging) &&
+      readdirSync(recoveryStaging).some((name) =>
+        /^local-recovery-stage-[a-z0-9_]{8,32}$/.test(name),
+      );
+  } catch {
+    // The worker supplies a safe failure; never bypass an unreadable recovery
+    // directory and accidentally open owners in an indeterminate state.
+    hasRecoveryPreview = true;
+  }
+  if (hasPendingRecovery || hasRecoveryPreview) {
+    // Reading locale metadata is safe; do not initialize/patch the settings
+    // owner or open either SQLite owner until recovery has completed.
+    await initializeDesktopI18n({
+      preference: readDesktopSettingsSnapshot().uiLocalePreference,
+      preferredLanguages: app.getPreferredSystemLanguages(),
+    });
+    try {
+      if (allowMultiInstance) throw new Error("recovery.multiple_instances");
+      const command = resolveLocalRecoveryCommand({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(),
+        cwd: process.cwd(),
+      });
+      if (hasPendingRecovery) {
+        const recovered = await runLocalRecoveryCommand(command, {
+          operation: "recover",
+          user_data: recoveryRoot,
+        });
+        if (!recovered.ok) throw new Error(recovered.code);
+        logDesktop(
+          `Local recovery startup completed: ${String(recovered.result.state)}`,
+        );
+      }
+      if (hasRecoveryPreview) {
+        const discarded = await runLocalRecoveryCommand(command, {
+          operation: "discard_previews",
+          user_data: recoveryRoot,
+        });
+        if (!discarded.ok) throw new Error(discarded.code);
+      }
+    } catch {
+      logDesktop("Local recovery startup blocked; owners remain closed.");
+      await dialog.showMessageBox({
+        type: "error",
+        title: translateDesktopMessage("desktop:localRecovery.title"),
+        message: translateDesktopMessage("desktop:localRecovery.blocked"),
+        buttons: [translateDesktopMessage("desktop:startup.restart.closeApp")],
+        noLink: true,
+      });
+      app.quit();
+      return;
+    }
+  }
   const initialSettings = readDesktopSettingsSnapshot();
   const initialLocale = await initializeDesktopI18n({
     preference: initialSettings.uiLocalePreference,
@@ -1871,10 +2325,30 @@ app.whenReady().then(async () => {
     });
   }
 
+  // protocol.handle uses defaultSession and is only valid after app readiness.
+  localDictionaryCatalog = registerLocalDictionaryIpc({
+    getMainWindow: () => mainWindow,
+    assertTrustedIpcSender,
+  });
+  protocol.handle(PODCAST_MEDIA_SCHEME, (request) =>
+    podcastMediaTransport.respond(request),
+  );
   registerLocalMediaProtocolHandler({
     isDesktopPathAllowed,
     logDesktop,
   });
+  registerAudiobookDownloadProtocolHandler({
+    getRootPath: () =>
+      join(app.getPath("userData"), "downloads", "audiobooks-v1"),
+    logDesktop,
+  });
+  protocol.handle(CACHED_COVER_PROTOCOL_SCHEME, (request) =>
+    respondWithCachedCover(
+      request,
+      join(app.getPath("userData"), "cache", "client-media", "files"),
+      new URL(resolveAppUrl()).origin,
+    ),
+  );
   registerProtocolClient(app, DESKTOP_PROTOCOL);
   applyAutoLaunchSetting();
   desktopTaskStore.restore();
@@ -1900,6 +2374,7 @@ app.whenReady().then(async () => {
   }
 
   app.on("activate", () => {
+    if (localRecoveryInstalling) return;
     if (!mainWindow || mainWindow.isDestroyed()) {
       createMainWindow();
     }
@@ -1945,12 +2420,19 @@ app.on("open-url", (event, url) => {
 });
 
 app.on("window-all-closed", () => {
+  if (localRecoveryInstalling) return;
   if (process.platform !== "darwin") {
     app.quit();
   }
 });
 
-app.on("before-quit", () => {
+let shutdownComplete = false;
+let shutdownInProgress = false;
+app.on("before-quit", (event) => {
+  if (shutdownComplete) return;
+  event.preventDefault();
+  if (shutdownInProgress) return;
+  shutdownInProgress = true;
   isQuitting = true;
   activityCaptureEnabled = false;
   if (activityHubTickTimer) {
@@ -1959,10 +2441,55 @@ app.on("before-quit", () => {
   }
   contextInspectorController.dispose();
   desktopActivityHub.reset();
-  desktopProfileStore?.close();
-  desktopProfileStore = null;
-  void managedBackendController.stop();
-  void managedDictionaryServiceController.stop();
+  void (async () => {
+    let shutdownPhase = "recovery";
+    try {
+      // Electron does not await async event handlers. Hold quit explicitly so
+      // one-file sidecar children cannot outlive their owner during normal exit.
+      // Backup publication precedes worker exit/cleanup. Drain the complete
+      // operation before its services and frozen profile handles are closed.
+      await localRecoveryController.waitForIdle();
+      await localDictionaryCatalog?.close();
+      shutdownPhase = "services";
+      await Promise.all([
+        managedBackendController.stopForRecovery(),
+        managedDictionaryServiceController.stopForRecovery(),
+      ]);
+      shutdownPhase = "profile";
+      desktopProfileStore?.close();
+      desktopProfileStore = null;
+      shutdownPhase = "cache";
+      await Promise.allSettled([
+        desktopClientCacheStore?.then((store) => store.close()),
+        desktopMediaCacheStore?.then((store) => store.close()),
+      ]);
+      desktopClientCacheStore = null;
+      desktopMediaCacheStore = null;
+      shutdownComplete = true;
+      app.quit();
+    } catch (error) {
+      // Stay alive on an unconfirmed stop. A second quit can retry; do not leave
+      // an unknown writer behind and then allow a fresh app instance to open it.
+      shutdownInProgress = false;
+      isQuitting = false;
+      logDesktop(
+        `Desktop shutdown deferred: phase=${shutdownPhase} error=${error instanceof Error ? error.name : "unknown"}`,
+      );
+      const choice = await dialog.showMessageBox({
+        type: "error",
+        title: translateDesktopMessage("desktop:shutdown.title"),
+        message: translateDesktopMessage("desktop:shutdown.message"),
+        buttons: [
+          translateDesktopMessage("desktop:shutdown.retry"),
+          translateDesktopMessage("desktop:localRecovery.cancel"),
+        ],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (choice.response === 0) app.quit();
+    }
+  })();
 });
 
 app.on("child-process-gone", (_event, details) => {

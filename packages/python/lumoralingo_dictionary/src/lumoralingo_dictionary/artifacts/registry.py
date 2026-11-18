@@ -8,6 +8,7 @@ from typing import Any, Awaitable, Callable, Mapping, TypeVar
 from urllib.parse import urlparse
 
 from lumoralingo_dictionary.artifacts.reader import DictionaryArtifactReader
+from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION
 from lumoralingo_dictionary.runtime.cache import BoundedResultCache
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
@@ -75,7 +76,9 @@ class DictionarySourceRegistry:
         self._json_cache: BoundedResultCache[tuple[str, str], bytes] = (
             BoundedResultCache(max_size=cache_max_size)
         )
-        self._inflight: dict[tuple[str, str], asyncio.Task[DictionaryLookupResponse]] = {}
+        self._inflight: dict[
+            tuple[str, str], asyncio.Task[DictionaryLookupResponse]
+        ] = {}
         self._html_inflight: dict[
             tuple[str, str], asyncio.Task[DictionaryHtmlLookupResponse]
         ] = {}
@@ -135,6 +138,16 @@ class DictionarySourceRegistry:
             metadata=state.manifest.metadata,
             status_detail=state.status_detail,
         )
+
+    async def get_artifact_path(self, source_id: str) -> Path:
+        """Resolve a local artifact for offline tooling, never an HTTP payload.
+
+        Tooling must share registry discovery, including nested bundles and
+        manifest filenames, instead of assuming root/source_id/dictionary.db.
+        The returned path may be missing; callers must fail validation then.
+        """
+        await self.load()
+        return self._get_state(source_id).db_path
 
     async def lookup(self, source_id: str, word: str) -> DictionaryLookupResponse:
         await self.load()
@@ -451,8 +464,7 @@ class DictionarySourceRegistry:
     @staticmethod
     def _allows_local_html_lookup(manifest: DictionaryArtifactManifest) -> bool:
         return (
-            manifest.kind in LOCAL_HTML_SOURCE_KINDS
-            and "html" in manifest.capabilities
+            manifest.kind in LOCAL_HTML_SOURCE_KINDS and "html" in manifest.capabilities
         )
 
     @staticmethod
@@ -518,11 +530,22 @@ class DictionarySourceRegistry:
         raise ValueError("registry source entries must reference a manifest path")
 
     def _load_manifest_state(self, manifest_path: Path) -> _SourceState:
-        manifest = DictionaryArtifactManifest.model_validate_json(
-            manifest_path.read_text(encoding="utf-8")
-        )
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = DictionaryArtifactManifest.model_validate(raw)
         db_path = (manifest_path.parent / manifest.artifact_file).resolve()
         if db_path.exists() and db_path.is_file():
+            if (
+                "entry" in manifest.capabilities
+                and (raw.get("metadata") or {}).get("entry_schema_version")
+                != ENTRY_SCHEMA_VERSION
+            ):
+                return _SourceState(
+                    manifest=manifest,
+                    manifest_path=manifest_path,
+                    db_path=db_path,
+                    status="error",
+                    status_detail="unsupported dictionary entry schema",
+                )
             return _SourceState(
                 manifest=manifest,
                 manifest_path=manifest_path,
@@ -549,6 +572,8 @@ class DictionarySourceRegistry:
             entry_count=state.manifest.entry_count,
             artifact_version=state.manifest.artifact_version,
             license=state.manifest.license,
+            translation_languages=state.manifest.translation_languages,
+            is_synthetic=state.manifest.is_synthetic,
         )
 
 

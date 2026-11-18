@@ -83,10 +83,10 @@
       "backToLibrary": "العودة إلى المكتبة",
       "clear": "واضح",
       "unclear": "غير واضح",
-      "returnToSources": "العودة إلى المصادر"
+      "returnToSources": "العودة إلى المكتبة"
     },
     "actions": {
-      "goToSources": "الانتقال إلى المصادر",
+      "goToSources": "الانتقال إلى المكتبة",
       "tryAgain": "المحاولة مرة أخرى",
       "dismiss": "إغلاق"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "تعذّر تحميل مقالات هذا الكتاب. حاول مرة أخرى.",
       "unavailableTitle": "دراسة الجمل غير متاحة",
       "unavailableMessage": "تعذّر تحميل دراسة الجمل. حاول مرة أخرى.",
+      "summaryUnavailableMessage": "تعذّر تحميل ملخص الدراسة. يُرجى المحاولة مرة أخرى.",
       "sessionUnavailableMessage": "تعذّر تحميل جلسة دراسة الجمل هذه. حاول مرة أخرى.",
       "contentUnavailableMessage": "لا يمكن فتح هذا المحتوى في دراسة الجمل.",
       "notSupportedMessage": "هذا المحتوى غير متاح لدراسة الجمل. افتحه في القراءة بدلًا من ذلك.",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "لم تُحفظ الحالة",
       "statusNotSavedMessage": "تعذّر حفظ هذه الكلمة ككلمة معروفة. حاول مرة أخرى.",
       "missingArticleTitle": "معرّف المقال مفقود",
-      "missingArticleMessage": "تعذّر تحميل المقال. حاول مرة أخرى من «المصادر».",
+      "missingArticleMessage": "تعذّر تحميل المقال. حاول مرة أخرى من «المكتبة».",
       "wordNotUpdatedTitle": "لم تُحدَّث الكلمة",
       "wordNotUpdatedMessage": "لم تتغير الكلمة. حاول مرة أخرى.",
       "wordNotAddedTitle": "لم تُضف الكلمة",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "لم تُحفظ الإجابة",
       "responseNotSavedMessage": "لم تُحفظ إجابتك. ابقَ هنا وحاول مرة أخرى.",
       "invalidHelpResponse": "أعادت مساعدة الجملة استجابة غير صالحة. حاول مرة أخرى.",
-      "helpUnavailable": "تعذّر تحميل مساعدة الجملة. تحقق من اتصالك وحاول مرة أخرى."
+      "helpUnavailable": "تعذّر تحميل مساعدة الجملة. تحقق من اتصالك وحاول مرة أخرى.",
+      "refreshFailed": "تعذّر تحديث معلومات الدراسة. يمكنك متابعة الدراسة. حاول مرة أخرى."
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "أكملت قائمة المراجعة حاليًا. عمل رائع!",
     "randomReview": "مراجعة عشوائية",
     "errors": {
+      "contextUnavailable": "تعذّر تحميل الجمل المحيطة. حاول مرة أخرى.",
       "audio": "تعذّر تشغيل الصوت. حاول مرة أخرى.",
       "action": "فشل إجراء المراجعة. حاول مرة أخرى.",
       "answerNotSavedTitle": "لم تُحفظ الإجابة",
@@ -190,11 +193,13 @@
       "export": "تصدير اتجاهات التعلّم"
     },
     "errors": {
+      "sectionUnavailable": "غير متاح حاليًا.",
       "detailsTitle": "بعض الاتجاهات غير متاحة",
       "detailsMessage": "تعذّر تحميل اتجاهات وقت الدراسة المفصلة. لا يزال ملخصك متاحًا.",
       "unavailableTitle": "رؤى التعلّم غير متاحة",
       "unavailableMessage": "تعذّر تحميل رؤى تعلّمك. تحقق من اتصالك وحاول مرة أخرى.",
-      "previousShown": "لا تزال الرؤى السابقة معروضة."
+      "previousShown": "لا تزال الرؤى السابقة معروضة.",
+      "savedCoverage": "آخر مزامنة: {{date}}. يُعرض السجل المحفوظ والنشاط على هذا الجهاز؛ قد تكون بيانات هذه الفترة غير مكتملة."
     },
     "export": {
       "dialogTitle": "تصدير اتجاهات التعلّم",
@@ -209,7 +214,7 @@
       "totalTime": "الوقت الإجمالي",
       "wordsRead": "الكلمات المقروءة",
       "articles": "المقالات",
-      "clearRate": "نسبة الوضوح"
+      "activeDays": "أيام التعلّم"
     },
     "sections": {
       "trends": "اتجاهات التعلّم",
@@ -427,6 +432,50 @@
       },
       "notConnected": "سيستخدم الإجراء «{{action}}» محاولتك الحالية بعد توصيل جميع إجراءات المدرّب."
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "سجلّ تعلّم سابق",
+    "unresolvedMessage": "يُحتفظ بهذا السجلّ السابق، لكن لا يمكن تحديد موضع سياقه الأصلي في المصدر المعتمد، لذا لا يمكن مراجعته.",
+    "complete": "إكمال",
+    "reading": "القراءة",
+    "podcast": "البودكاست",
+    "context": "السياق",
+    "compact": "مختصر",
+    "search": "البحث في مواد المراجعة",
+    "allSources": "جميع المصادر",
+    "chooseSource": "اختيار مصدر",
+    "review": "مراجعة",
+    "entries_zero": "{{count}} عنصر",
+    "entries_one": "{{count}} عنصر",
+    "entries_two": "{{count}} عنصران",
+    "entries_few": "{{count}} عناصر",
+    "entries_many": "{{count}} عنصرًا",
+    "entries_other": "{{count}} عنصر",
+    "empty": "لا توجد عناصر مطابقة",
+    "agenda": "مهام الفصل",
+    "agendaForChapter": "مهام الفصل · {{title}}",
+    "overview": "نظرة عامة على الكتاب",
+    "sentenceTask": "مراجعة الجمل",
+    "articleTask": "مراجعة النص",
+    "selectedSentence": "الجملة المحددة",
+    "help": "مساعدة الجملة",
+    "stage1": "تلميحات المفردات",
+    "stage2": "تركيب الجملة",
+    "stage3": "تعبير مبسط",
+    "stage4": "الفهم الكامل",
+    "finished": "اكتملت مراجعة هذا الفصل",
+    "locatorUnavailable": "تعذر تحديد موضع الجملة المحفوظة بدقة في هذه الطبعة.",
+    "readOnly": "لم يحن موعدها · تصفح فقط",
+    "loadMore": "تحميل المزيد",
+    "back": "العودة إلى القائمة",
+    "openSource": "فتح المصدر",
+    "prepareBatch": "إعداد المجموعة التالية",
+    "scopeConflict": "هذه المراجعة نشطة في جلسة أخرى. حاول مجددًا لاستعادتها.",
+    "scopeConflictSaved": "تغيّرت هذه المراجعة أثناء حفظ الإجابات على هذا الجهاز. إجاباتك محفوظة. عُد إلى القائمة لمراجعة عناصر أخرى.",
+    "selectionUnavailable": "لم يعد عنصر المراجعة هذا متاحًا. عُد إلى القائمة واختر عنصرًا آخر.",
+    "reviewScope": "مراجعة التحديد",
+    "chapters": "الفصول",
+    "episodes": "الحلقات"
   },
   "reviewHub": {
     "activityTitle": "المراجعة",

@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from app.services.core.observability import ApplicationError
@@ -11,8 +12,13 @@ from app.models.content.content_schemas import (
 from app.models.orm import (
     ContentOcrResultRecord,
     ContentSource,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
+)
+from app.services.content.core.content_payloads import (
+    get_source_item_content,
+    source_unit_content_options,
 )
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_service import (
@@ -32,11 +38,30 @@ from app.services.transcription.job_limiter import BoundedJobLimiter
 class _ComicProvider:
     def __init__(self):
         self.reads: list[tuple[str, str, str | None]] = []
+        self.revision = "sha256:" + "c" * 64
+
+    def get_manifest(self, filename, *, item_id=None):
+        return SimpleNamespace(
+            page_count=20,
+            fingerprint=SimpleNamespace(
+                document_revision=self.revision,
+                size_bytes=1024,
+                modified_ns=123,
+            ),
+        )
 
     def resolve_item_reference(self, item_reference: str) -> str | None:
         return "comic.cbz" if item_reference == "comic-id" else None
 
-    def get_image(self, filename: str, image_path: str, *, item_id: str | None = None):
+    def get_image(
+        self,
+        filename: str,
+        image_path: str,
+        *,
+        item_id: str | None = None,
+        expected_document_revision=None,
+    ):
+        assert expected_document_revision in (None, self.revision)
         self.reads.append((filename, image_path, item_id))
         return b"fake-image", "image/jpeg"
 
@@ -113,8 +138,35 @@ class _EmptyScalarResult:
 
 
 class _DbWithNoIndexedComic:
-    async def execute(self, _stmt):
-        return _EmptyScalarResult()
+    async def scalar(self, _stmt):
+        return None
+
+
+@pytest.fixture(autouse=True)
+def explicit_comic_admission_for_unit_stubs(monkeypatch):
+    # Provider/cache unit tests use object() as an explicit DB stand-in. Keep
+    # this seam in tests, not a runtime authorization fallback. Real sessions
+    # (and the negative empty-index double) use the actual admission queries.
+    from app.services.content.ocr import content_ocr_service as module
+
+    resolve = module.resolve_indexed_comic_filename
+    lock = module.lock_indexed_comic_publication
+
+    async def resolve_stub(db, *, item_id, user_id):
+        if type(db) is object:
+            assert item_id == "comic-id" and user_id in {"u1", "u2"}
+            return "comic.cbz"
+        return await resolve(db, item_id=item_id, user_id=user_id)
+
+    async def lock_stub(db, **kwargs):
+        if type(db) is object:
+            assert kwargs["item_id"] == "comic-id"
+            assert kwargs["user_id"] in {"u1", "u2"}
+            return
+        await lock(db, **kwargs)
+
+    monkeypatch.setattr(module, "resolve_indexed_comic_filename", resolve_stub)
+    monkeypatch.setattr(module, "lock_indexed_comic_publication", lock_stub)
 
 
 async def _seed_indexed_pdf(db_session, *, revision: str = PDF_REVISION_A):
@@ -167,6 +219,7 @@ async def _seed_indexed_pdf(db_session, *, revision: str = PDF_REVISION_A):
         indexed_generation=1,
     )
     db_session.add(unit)
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
     await db_session.commit()
     return item, unit
 
@@ -381,9 +434,12 @@ async def test_content_ocr_pdf_results_are_isolated_by_document_revision(
             select(SourceItem).where(SourceItem.item_id == "pdf-id")
         )
     ).scalar_one()
+    item = await get_source_item_content(db_session, item.id)
     unit = (
         await db_session.execute(
-            select(SourceItemUnit).where(SourceItemUnit.source_id == "pdf:pdf-id:0")
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_id == "pdf:pdf-id:0")
+            .options(source_unit_content_options())
         )
     ).scalar_one()
     item.checksum = PDF_REVISION_B
@@ -862,3 +918,181 @@ async def test_content_ocr_scan_rejects_work_beyond_bounded_admission():
     assert exc.value.detail["code"] == "content_ocr_overloaded"
     ocr_provider.release.set()
     assert (await first).status == "no_text"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize(
+    "old_engine",
+    [
+        "paddleocr-vl-1.6:official-api",
+        "paddleocr-vl-1.6:local:cpu",
+        "paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v1",
+    ],
+)
+async def test_explicit_scan_replaces_legacy_paddle_cache_but_preserves_saved_evidence(
+    db_session,
+    tmp_path,
+    durable,
+    old_engine,
+):
+    from io import BytesIO
+    from PIL import Image
+    from app.core.datetime_utils import utc_now
+    from app.models.content.content_schemas import ContentOcrResult
+    from app.services.content.ocr.paddle_vl_local import PaddleOcrVlLocalProvider
+    from app.services.content.ocr.paddle_vl_normalizer import (
+        normalize_paddle_vl_payload,
+    )
+    from app.services.content.ocr.result_store import ContentOcrResultStore
+
+    await _seed_indexed_pdf(db_session)
+    image_stream = BytesIO()
+    Image.new("RGB", (20, 20), "white").save(image_stream, format="PNG")
+    table = "<table style='margin:auto'><tr><td>A calm garden.</td></tr><tr><td>Keep &amp; learn.</td></tr></table>"
+    historical_projection = normalize_paddle_vl_payload(
+        [
+            {
+                "parsing_res_list": [
+                    {
+                        # Historical fixture deliberately represents the old saved verbatim HTML.
+                        "block_label": "text",
+                        "block_content": table,
+                        "block_bbox": [1, 2, 11, 12],
+                        "block_id": 7,
+                        "block_order": 3,
+                    }
+                ]
+            }
+        ],
+        image_width=20,
+        image_height=20,
+        provider="historical",
+        engine_signature=old_engine,
+    )
+    target = ContentOcrTarget(kind="page", id="0", index=0, label="Page 1")
+    historical = ContentOcrResult(
+        source_type="pdf",
+        source_id="pdf:pdf-id:0",
+        document_revision=PDF_REVISION_A,
+        target=target,
+        image_width=20,
+        image_height=20,
+        engine_signature=old_engine,
+        normalization_signature="content-ocr-normalizer:v1",
+        generated_at=utc_now(),
+        regions=historical_projection.regions,
+    )
+    original_payload = historical.model_dump(mode="json")
+    result_store = ContentOcrResultStore()
+    if durable:
+        await result_store.save(db_session, user_id="u1", result=historical)
+    cache = InMemoryContentOcrCacheStore()
+    await cache.set(
+        cache.build_key(
+            user_id="u1",
+            source_id=historical.source_id,
+            document_revision=PDF_REVISION_A,
+            target_kind="page",
+            target_id="0",
+        ),
+        historical,
+    )
+
+    class PdfProvider(_PdfProvider):
+        def get_page_image(self, *args, **kwargs):
+            super().get_page_image(*args, **kwargs)
+            return image_stream.getvalue(), "image/png"
+
+    class Pipeline:
+        def predict(self, **kwargs):
+            return [
+                {
+                    "parsing_res_list": [
+                        {
+                            "block_label": "table",
+                            "block_content": table,
+                            "block_bbox": [1, 2, 11, 12],
+                            "block_id": 7,
+                            "block_order": 3,
+                        }
+                    ]
+                }
+            ]
+
+    provider = PdfProvider()
+    local = PaddleOcrVlLocalProvider(
+        runtime=SimpleNamespace(has_gpu=lambda: False, set_device=lambda device: None),
+        pipeline_factory=Pipeline,
+        temp_dir=tmp_path,
+    )
+    service = ContentOcrService(
+        pdf_provider_factory=lambda: provider,
+        ocr_provider=local,
+        cache_store=cache,
+        result_store=result_store,
+    )
+    status = await service.get_status(
+        source_id=historical.source_id,
+        target=target,
+        user_id="u1",
+        db=db_session,
+        expected_document_revision=PDF_REVISION_A,
+    )
+    assert status.result.model_dump(mode="json") == original_payload
+    assert provider.reads == []  # Merely reading historical evidence does not rescan.
+    scanned = await service.scan(
+        source_id=historical.source_id,
+        target=target,
+        user_id="u1",
+        db=db_session,
+        trigger="manual_current_target",
+        expected_document_revision=PDF_REVISION_A,
+    )
+    assert (
+        scanned.result.engine_signature
+        == "paddleocr-vl-1.6:local:cpu:paddle-vl-parser:v2"
+    )
+    assert scanned.result.regions[0].text == "A calm garden.\nKeep & learn."
+    assert scanned.result.regions[0].id == "r7"
+    assert scanned.result.regions[0].bbox == historical.regions[0].bbox
+    assert scanned.result.regions[0].reading_order == 3
+    # A version-admitted result is reusable both hot and after service recreation.
+    for reader in (
+        service,
+        ContentOcrService(
+            pdf_provider_factory=lambda: provider,
+            ocr_provider=local,
+            cache_store=InMemoryContentOcrCacheStore(),
+            result_store=result_store,
+        ),
+    ):
+        reused = await reader.scan(
+            source_id=historical.source_id,
+            target=target,
+            user_id="u1",
+            db=db_session,
+            trigger="manual_current_target",
+            expected_document_revision=PDF_REVISION_A,
+        )
+        assert reused.result.engine_signature == scanned.result.engine_signature
+        assert reused.result.regions[0].text == scanned.result.regions[0].text
+    assert len(provider.reads) == 1
+    records = (
+        (
+            await db_session.execute(
+                select(ContentOcrResultRecord).where(
+                    ContentOcrResultRecord.source_id == historical.source_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(records) == (2 if durable else 1)
+    if durable:
+        saved_old = next(
+            record for record in records if record.engine_signature == old_engine
+        )
+        assert saved_old.result_json == original_payload
+    assert not list(tmp_path.iterdir())

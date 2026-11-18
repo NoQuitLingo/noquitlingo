@@ -71,7 +71,12 @@ export function createDesktopProfileStore({
 }: DesktopProfileStoreOptions) {
   mkdirSync(dirname(databasePath), { recursive: true });
   const database = new DatabaseSync(databasePath);
-  ensureDesktopProfileStoreSchema(database);
+  try {
+    ensureDesktopProfileStoreSchema(database);
+  } catch (error) {
+    database.close();
+    throw error;
+  }
 
   const getLocalProfile = (): DesktopLocalProfile | null => {
     const row = getOptionalRow(
@@ -115,7 +120,14 @@ export function createDesktopProfileStore({
         )
         VALUES (?, ?, ?, NULL, ?, ?, ?)`,
       )
-      .run(profileId, deviceId, displayName, bindingState, timestamp, timestamp);
+      .run(
+        profileId,
+        deviceId,
+        displayName,
+        bindingState,
+        timestamp,
+        timestamp,
+      );
 
     const profile = getLocalProfile();
     if (!profile) {
@@ -154,5 +166,7 @@ export function createDesktopProfileStore({
     getLocalProfile,
     ensureLocalProfile,
     close,
+    // Installation must fail closed if SQLite could not release the owner.
+    closeForRecovery: () => database.close(),
   };
 }

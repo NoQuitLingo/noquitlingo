@@ -1,40 +1,70 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { FlatList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { authFetch, authService } from "@lumoralingo/api";
 import {
+  assertReadRefreshSucceeded,
+  buildLibraryCatalogCollectionOptions,
   deriveVisualReadingCardState,
+  libraryCatalogItemMatchesCollection,
+  matchesLibraryCatalogSearch,
   sortVisualReadingItems,
+  supportsLibraryCollectionOrganizer,
+  useComicLibraryReadModel,
+  useLibraryCollectionsReadModel,
+  useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
-import { AlertTriangle, RefreshCw } from "lucide-react-native";
+import { Images, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { BookCoverAnimationProvider } from "../../components/library/BookCoverAnimation";
+import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
+import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
+import { MobileLibraryGridSkeleton } from "../../components/library/MobileLibraryGridSkeleton";
+import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
-import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
-import { mobileRoutes } from "../../navigation/routes";
-import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
-import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
-import { getComicSourceId } from "./comicReaderState";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
-  fetchComicCatalogWithProgress,
-  getComicOcrItemJob,
-  refreshVisualReadingIndex,
-  startComicOcrItemJob,
-  type ComicCatalogItemWithProgress,
-  type ContentOcrJobResponse,
-} from "./comicApi";
-import { useComicImageAuthToken } from "./useComicImageAuthToken";
-import { isActiveOcrJob } from "./comicOcrJobState";
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../components/ui/nativeNotice";
+import { LibraryEntryRemovalSheet } from "../../components/library/LibraryEntryRemovalSheet";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { mobileRoutes } from "../../navigation/routes";
+import { rgbaToken } from "../../styles/tokens";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../utils/mobileActionFailure";
+import { useManualRefresh } from "../../hooks/useManualRefresh";
+import { LibraryCollectionOrganizer } from "../sources/screens/LibraryCollectionOrganizer";
+import { useComicOcrItemJobs } from "../nav/useComicOcrItemJobs";
 import { ComicLibraryCard } from "./ComicLibraryParts";
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import {
+  refreshVisualReadingIndex,
+  type ComicCatalogItemWithProgress,
+} from "./comicApi";
+import { getComicSourceId } from "./comicReaderState";
+import { useComicImageAuthToken } from "./useComicImageAuthToken";
+import { useMobileContentUploadActions } from "../content-upload/MobileContentUploadProvider";
+
+const COMIC_COLLECTION_SOURCE_ID = "builtin:visual-reading:local";
+const NO_COMIC_SOURCE_IDS: readonly string[] = [];
 
 const getComicItemId = (item: ComicCatalogItemWithProgress) =>
   String(item.id || item.filename || "").trim();
@@ -46,99 +76,213 @@ const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
   return itemId ? getComicSourceId(itemId) : "";
 };
 
-export default function ComicLibraryScreen() {
-  const { formatter, t } = useI18n();
-  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+type ComicLibraryScreenProps = {
+  activeInLibraryPager?: boolean;
+  embeddedInLibraryPager?: boolean;
+};
+
+export default function ComicLibraryScreen(
+  props: ComicLibraryScreenProps = {},
+) {
+  return (
+    <BookCoverAnimationProvider>
+      <ComicLibraryContent {...props} />
+    </BookCoverAnimationProvider>
+  );
+}
+
+function ComicLibraryContent({
+  activeInLibraryPager = true,
+  embeddedInLibraryPager = false,
+}: ComicLibraryScreenProps) {
+  const { formatter, locale, t } = useI18n();
+
+  const { chooseFiles } = useMobileContentUploadActions();
+  const { surfaces, colors } = useMobileTheme();
+  const styles = useThemedStyles(comicLibraryStyles);
   const router = useRouter();
+  const cache = getMobileClientCache();
+  const removal = useLibraryEntryRemoval({
+    cache,
+    onRemoved: (target) =>
+      showNativeNotice({
+        message: describeMessage("content:libraryRemoval.success", {
+          title: target.title,
+        }),
+        tone: "success",
+      }),
+    onFailure: (error) =>
+      reportMobileActionFailure(error, { operation: "library.comic.remove" }),
+  });
+  const requestRemoval = useCallback(
+    (item: ComicCatalogItemWithProgress) => {
+      if (typeof item.id !== "string" || !item.id.trim()) return;
+      removal.actions.request({
+        kind: "comic",
+        itemId: item.id,
+        title: item.title,
+      });
+    },
+    [removal.actions.request],
+  );
+  const accountScopeKey = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    useCallback(() => cache.getScope(), [cache]),
+    useCallback(() => cache.getScope(), [cache]),
+  );
+  const accountScopeKeyRef = useRef(accountScopeKey);
+  const [activeCollectionKey, setActiveCollectionKey] = useState<string | null>(
+    null,
+  );
+  const [collectionFilterResetVersion, setCollectionFilterResetVersion] =
+    useState(0);
+  const [indexRefreshing, setIndexRefreshing] = useState(false);
+  const [librarySearchQuery, setLibrarySearchQuery] = useState("");
   const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
     useComicImageAuthToken();
-  const [ocrJobs, setOcrJobs] = useState<
-    Record<string, ContentOcrJobResponse | null>
-  >({});
-  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<Set<string>>(
-    new Set(),
-  );
-  const comicsQuery = useQuery({
-    queryKey: ["mobile-visual-reading", "comic-catalog"],
-    queryFn: fetchComicCatalogWithProgress,
-    staleTime: 30_000,
+  const library = useComicLibraryReadModel({
+    cache,
+    request: authFetch,
+    locale,
   });
-
-  const items = useMemo(
-    () => sortVisualReadingItems(comicsQuery.data || [], formatter.compare),
-    [comicsQuery.data, formatter],
+  const collections = useLibraryCollectionsReadModel({
+    cache,
+    request: authFetch,
+    locale,
+    sourceId: COMIC_COLLECTION_SOURCE_ID,
+  });
+  const refreshLibrary = library.actions.refresh;
+  const refreshCollections = collections.actions.refresh;
+  const refreshAll = useCallback(
+    () => Promise.all([refreshLibrary(), refreshCollections()]),
+    [refreshCollections, refreshLibrary],
   );
+  const manualRefresh = useManualRefresh(refreshAll, accountScopeKey, () =>
+    showRefreshNotice(describeMessage("common:refreshFailures.library")),
+  );
+  const hasFocused = useRef(false);
+  const indexRefreshPending = useRef<object | null>(null);
+
+  useEffect(
+    () => () => {
+      indexRefreshPending.current = null;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (accountScopeKeyRef.current === accountScopeKey) return;
+    accountScopeKeyRef.current = accountScopeKey;
+    indexRefreshPending.current = null;
+    setActiveCollectionKey(null);
+    setCollectionFilterResetVersion((version) => version + 1);
+    setIndexRefreshing(false);
+    setLibrarySearchQuery("");
+  }, [accountScopeKey]);
+
+  const sortedItems = useMemo(
+    () => sortVisualReadingItems(library.data.items, formatter.compare),
+    [formatter, library.data.items],
+  );
+  const collectionSource = collections.data.source;
+  const collectionOptions = useMemo(
+    () => buildLibraryCatalogCollectionOptions(collectionSource),
+    [collectionSource],
+  );
+  const activeCollection = activeCollectionKey
+    ? (collectionOptions.find(
+        (collection) => collection.key === activeCollectionKey,
+      ) ?? null)
+    : null;
+  const collectionFilteredItems = useMemo(
+    () =>
+      activeCollection
+        ? sortedItems.filter((item) =>
+            libraryCatalogItemMatchesCollection(item.id, activeCollection),
+          )
+        : sortedItems,
+    [activeCollection, sortedItems],
+  );
+  const visibleItems = useMemo(
+    () =>
+      collectionFilteredItems.filter((item) =>
+        matchesLibraryCatalogSearch({
+          fields: [item.title, item.format],
+          locale,
+          query: librarySearchQuery,
+        }),
+      ),
+    [collectionFilteredItems, librarySearchQuery, locale],
+  );
+  const organizerSource =
+    collectionSource &&
+    supportsLibraryCollectionOrganizer(collectionSource) &&
+    (collectionSource.item_count ?? collectionSource.items.length) > 0
+      ? collectionSource
+      : null;
   const sourceIds = useMemo(
     () =>
       Array.from(
         new Set(
-          items
+          sortedItems
             .map(getComicItemSourceId)
             .filter((sourceId): sourceId is string => Boolean(sourceId)),
         ),
       ),
-    [items],
+    [sortedItems],
   );
-
-  const refreshOcrJobs = useCallback(async () => {
-    if (sourceIds.length === 0) return;
-    const entries = await Promise.all(
-      sourceIds.map(async (sourceId) => {
-        try {
-          const response = await getComicOcrItemJob(sourceId);
-          return [sourceId, response.job ?? null] as const;
-        } catch {
-          return [sourceId, null] as const;
-        }
-      }),
-    );
-    setOcrJobs((previous) => {
-      const next = { ...previous };
-      entries.forEach(([sourceId, job]) => {
-        next[sourceId] = job;
-      });
-      return next;
-    });
-  }, [sourceIds]);
+  const ocrSourceIds = activeInLibraryPager ? sourceIds : NO_COMIC_SOURCE_IDS;
 
   useEffect(() => {
-    void refreshOcrJobs();
-  }, [refreshOcrJobs]);
+    if (!activeCollectionKey || !collections.data.hasDirectory) return;
+    if (
+      !collectionOptions.some(
+        (collection) => collection.key === activeCollectionKey,
+      )
+    ) {
+      setActiveCollectionKey(null);
+    }
+  }, [activeCollectionKey, collectionOptions, collections.data.hasDirectory]);
 
-  useEffect(() => {
-    const hasActiveJob = Object.values(ocrJobs).some(isActiveOcrJob);
-    if (!hasActiveJob) return;
-    const timerId = setInterval(() => {
-      void refreshOcrJobs();
-    }, 2_000);
-    return () => clearInterval(timerId);
-  }, [ocrJobs, refreshOcrJobs]);
+  const {
+    data: { jobsBySourceId: ocrJobs, startingSourceIds: startingOcrSourceIds },
+    actions: { startJob },
+  } = useComicOcrItemJobs({ sourceIds: ocrSourceIds });
 
   useFocusEffect(
     useCallback(() => {
+      if (!activeInLibraryPager) return;
       trackScreenView("visual_reading_library");
       void syncImageAuthToken();
-      void comicsQuery.refetch();
-    }, [comicsQuery.refetch, syncImageAuthToken]),
+      // Embedded pager pages stay mounted and their cache-backed models own
+      // revalidation. A category switch must not trigger a second visible load.
+      if (hasFocused.current && !embeddedInLibraryPager)
+        void refreshAll().catch(() => undefined);
+      hasFocused.current = true;
+    }, [
+      activeInLibraryPager,
+      embeddedInLibraryPager,
+      refreshAll,
+      syncImageAuthToken,
+    ]),
   );
 
   const openComic = useCallback(
     (item: ComicCatalogItemWithProgress) => {
       const itemId = getComicItemId(item);
-      if (!itemId) return;
+      if (!itemId || deriveVisualReadingCardState(item) === "unreadable")
+        return;
+      const state = deriveVisualReadingCardState(item);
       trackEvent({
         event_name:
-          deriveVisualReadingCardState(item) === "continue"
+          state === "continue"
             ? "visual_reading_resume_comic"
             : "visual_reading_open_comic",
         module: "visual_reading",
-        action:
-          deriveVisualReadingCardState(item) === "continue"
-            ? "resume_comic"
-            : "open_comic",
+        action: state === "continue" ? "resume_comic" : "open_comic",
         source_type: "comic",
         content_id: itemId,
-        attributes: { card_state: deriveVisualReadingCardState(item) },
+        attributes: { card_state: state },
       });
       router.push(mobileRoutes.comicReader(itemId) as never);
     },
@@ -150,40 +294,44 @@ export default function ComicLibraryScreen() {
       const itemId = getComicItemId(item);
       const sourceId = getComicItemSourceId(item);
       if (!itemId || !sourceId) return;
-      setStartingOcrSourceIds((previous) => new Set(previous).add(sourceId));
+      const current = authService.captureRuntimeGuard();
+
       try {
-        const job = await startComicOcrItemJob(sourceId, item.title);
-        setOcrJobs((previous) => ({ ...previous, [sourceId]: job }));
-        trackEvent({
-          event_name: "visual_reading_start_comic_ocr_job",
-          module: "visual_reading",
-          action: "start_comic_ocr_job",
-          source_type: "comic",
-          content_id: itemId,
-          attributes: { status: job.status, total_targets: job.total_targets },
-        });
-      } finally {
-        setStartingOcrSourceIds((previous) => {
-          const next = new Set(previous);
-          next.delete(sourceId);
-          return next;
+        const job = await startJob(sourceId, item.title);
+        if (!current()) return;
+        if (job) {
+          trackEvent({
+            event_name: "visual_reading_start_comic_ocr_job",
+            module: "visual_reading",
+            action: "start_comic_ocr_job",
+            source_type: "comic",
+            content_id: itemId,
+            attributes: {
+              status: job.status,
+              total_targets: job.total_targets,
+            },
+          });
+        }
+      } catch (error) {
+        if (!current()) return;
+
+        reportMobileActionFailure(error, { operation: "comic.ocr.start" });
+        const feedback = getMobileActionFailureFeedback(error, {});
+        showNativeNotice({
+          message: feedback.messageDescriptor,
+          tone: "warning",
+          dedupeKey: "comic-ocr-start",
         });
       }
     },
-    [],
+    [startJob],
   );
 
-  const continueCount = items.filter(
-    (item) => deriveVisualReadingCardState(item) === "continue",
-  ).length;
-  const completedCount = items.filter(
-    (item) => deriveVisualReadingCardState(item) === "completed",
-  ).length;
-  const problemCount = items.filter(
-    (item) => deriveVisualReadingCardState(item) === "unreadable",
-  ).length;
-
-  const retryCatalogLoad = useCallback(() => {
+  const refreshCatalogIndex = useCallback(() => {
+    if (indexRefreshPending.current) return;
+    const flight = {};
+    indexRefreshPending.current = flight;
+    setIndexRefreshing(true);
     trackEvent({
       event_name: "visual_reading_retry_catalog_load",
       module: "visual_reading",
@@ -192,163 +340,262 @@ export default function ComicLibraryScreen() {
       content_id: "visual-reading",
     });
     void (async () => {
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const isCurrent = () =>
+        indexRefreshPending.current === flight && runtimeCurrent();
       try {
         await refreshVisualReadingIndex();
+        if (isCurrent()) assertReadRefreshSucceeded(await refreshAll());
+      } catch (error) {
+        if (isCurrent()) {
+          reportMobileActionFailure(error, {
+            operation: "comic.library.refresh-index",
+          });
+          showRefreshNotice(describeMessage("common:refreshFailures.library"));
+        }
       } finally {
-        await comicsQuery.refetch();
+        if (indexRefreshPending.current === flight) {
+          indexRefreshPending.current = null;
+          setIndexRefreshing(false);
+        }
       }
     })();
-  }, [comicsQuery.refetch]);
+  }, [refreshAll]);
+
+  const handleCollectionsApplied = useCallback(async () => {
+    setActiveCollectionKey(null);
+    setLibrarySearchQuery("");
+    setCollectionFilterResetVersion((version) => version + 1);
+    await refreshCollections();
+  }, [refreshCollections]);
+
+  const clearFilters = useCallback(() => {
+    setActiveCollectionKey(null);
+    setLibrarySearchQuery("");
+  }, []);
+
+  const retryCatalogLoad = useCallback(() => {
+    void manualRefresh.refresh();
+  }, [manualRefresh.refresh]);
+
+  const initialLoading = library.data.isLoading && !library.data.hasContent;
+  const failureMessage =
+    library.data.failure && !library.data.hasContent
+      ? getMobileActionFailureFeedback(library.data.failure, {
+          titleDescriptor: describeMessage(
+            "content:comic.visualReadingUnavailable",
+          ),
+          messageDescriptor: describeMessage(
+            "content:comic.mobileLibraryFailed",
+          ),
+        }).message
+      : null;
+
+  const content = (
+    <>
+      <FlatList
+        data={visibleItems}
+        numColumns={2}
+        keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
+        keyboardShouldPersistTaps="handled"
+        refreshing={manualRefresh.refreshing}
+        onRefresh={() => void manualRefresh.refresh()}
+        showsVerticalScrollIndicator={false}
+        columnWrapperStyle={
+          visibleItems.length > 0 ? styles.gridRow : undefined
+        }
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <View>
+            <MobileLibraryToolbar
+              addAction={{
+                accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
+                onPress: () => void chooseFiles("comic"),
+              }}
+              isRefreshPending={indexRefreshing || manualRefresh.refreshing}
+              onRefresh={refreshCatalogIndex}
+              search={{
+                noun: t("sources:library.searchNouns.visualReading"),
+                onChange: setLibrarySearchQuery,
+                query: librarySearchQuery,
+              }}
+            />
+            <LibraryCollectionFilter
+              action={
+                organizerSource ? (
+                  <LibraryCollectionOrganizer
+                    key={organizerSource.source_id}
+                    onApplied={handleCollectionsApplied}
+                    source={organizerSource}
+                  />
+                ) : undefined
+              }
+              activeCollectionKey={activeCollectionKey}
+              itemCount={library.data.hasContent ? sortedItems.length : null}
+              onSelect={setActiveCollectionKey}
+              options={collectionOptions}
+              resetVersion={collectionFilterResetVersion}
+            />
+          </View>
+        }
+        renderItem={({ item }) => {
+          const sourceId = getComicItemSourceId(item);
+          return (
+            <ComicLibraryCard
+              item={item}
+              imageAuthToken={imageAuthToken}
+              ocrJob={sourceId ? ocrJobs[sourceId] : null}
+              isStartingOcrJob={
+                sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
+              }
+              onOpen={openComic}
+              onStartOcrJob={startOcrJob}
+              onRemove={requestRemoval}
+            />
+          );
+        }}
+        ListEmptyComponent={
+          initialLoading ? (
+            <MobileLibraryGridSkeleton
+              label={t("content:comic.loadingLocal")}
+            />
+          ) : failureMessage ? (
+            <View style={styles.stateCard}>
+              <Text accessibilityRole="header" style={styles.stateTitle}>
+                {t("content:comic.visualReadingUnavailable")}
+              </Text>
+              <Text style={styles.stateMessage}>{failureMessage}</Text>
+              <StyledPressable
+                accessibilityRole="button"
+                onPress={retryCatalogLoad}
+                style={({ pressed }) => [
+                  styles.stateAction,
+                  pressed ? styles.stateActionPressed : null,
+                ]}
+              >
+                <RefreshCw size={14} color={colors.text.primary} />
+                <Text style={styles.stateActionText}>
+                  {t("common:actions.retry")}
+                </Text>
+              </StyledPressable>
+            </View>
+          ) : sortedItems.length === 0 ? (
+            <View style={styles.stateCard}>
+              <Images color={colors.text.muted} size={42} />
+              <Text accessibilityRole="header" style={styles.stateTitle}>
+                {t("content:comic.empty")}
+              </Text>
+              <Text style={styles.stateMessage}>
+                {t("sources:uploads.destination.formats")}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.stateCard}>
+              <Images color={colors.text.muted} size={42} />
+              <Text accessibilityRole="header" style={styles.stateTitle}>
+                {t("sources:library.search.noneTitle", {
+                  noun: t("sources:library.searchNouns.visualReading"),
+                })}
+              </Text>
+              <Text style={styles.stateMessage}>
+                {t("sources:library.search.noneMessage")}
+              </Text>
+              <StyledPressable
+                accessibilityRole="button"
+                onPress={clearFilters}
+                style={({ pressed }) => [
+                  styles.stateAction,
+                  pressed ? styles.stateActionPressed : null,
+                ]}
+              >
+                <Text style={styles.stateActionText}>
+                  {t("sources:library.actions.showAll")}
+                </Text>
+              </StyledPressable>
+            </View>
+          )
+        }
+      />
+      <LibraryEntryRemovalSheet {...removal} />
+    </>
+  );
+
+  if (embeddedInLibraryPager) {
+    return <View style={[surfaces.page, styles.page]}>{content}</View>;
+  }
 
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
+      style={[surfaces.page, styles.page]}
     >
       <MobileNavBackdrop />
-      <View className="flex-1 px-5 pt-4">
-        <TouchableOpacity
-          className="mb-4 self-start flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-2"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() => router.back()}
-        >
-          <BackArrowIcon size={14} color={colors.text.secondary} />
-          <Text className="text-text-secondary ms-1.5 text-xs font-bold uppercase">
-            {t("common:actions.back")}
-          </Text>
-        </TouchableOpacity>
-
-        <View className="mb-5">
-          <View className="flex-row items-center justify-between gap-3">
-            <View
-              className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted text-[10px] font-bold uppercase">
-                {t("content:comic.visualReading")}
-              </Text>
-            </View>
-            <TouchableOpacity
-              className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={retryCatalogLoad}
-            >
-              <RefreshCw size={13} color={colors.text.secondary} />
-              <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
-                {t("common:actions.refresh")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <Text className="text-text-primary mt-3 text-3xl font-bold tracking-tight">
-            {t("content:comic.title")}
-          </Text>
-          <Text className="text-text-muted mt-2 text-sm leading-6">
-            {t("content:comic.mobileLibraryDescription")}
-          </Text>
-        </View>
-
-        {comicsQuery.isLoading && !comicsQuery.data ? (
-          <View
-            className="rounded-2xl border border-border-default bg-surface-card p-5"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <ActivityIndicator size="small" color={colors.text.primary} />
-            <Text className="text-text-muted mt-3 text-center text-xs">
-              {t("content:comic.loadingLocal")}
-            </Text>
-          </View>
-        ) : comicsQuery.error ? (
-          <View
-            className="rounded-2xl border border-border-default bg-surface-card p-5"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-text-primary text-base font-bold">
-              {t("content:comic.visualReadingUnavailable")}
-            </Text>
-            <Text className="text-text-muted mt-2 text-xs leading-5">
-              {
-                getMobileActionFailureFeedback(comicsQuery.error, {
-                  titleDescriptor: describeMessage(
-                    "content:comic.visualReadingUnavailable",
-                  ),
-                  messageDescriptor: describeMessage(
-                    "content:comic.mobileLibraryFailed",
-                  ),
-                }).message
-              }
-            </Text>
-            <TouchableOpacity
-              className="mt-4 self-start flex-row items-center rounded-full border border-border-default bg-surface-raised px-3 py-2"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={retryCatalogLoad}
-            >
-              <RefreshCw size={13} color={colors.text.secondary} />
-              <Text className="text-text-secondary ml-1.5 text-xs font-bold uppercase">
-                {t("common:actions.retry")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : items.length === 0 ? (
-          <View
-            className="rounded-3xl border border-border-default bg-surface-card p-5"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-text-primary text-lg font-bold">
-              {t("content:comic.empty")}
-            </Text>
-            <Text className="text-text-muted mt-2 text-sm leading-6">
-              {t("content:comic.mobileAddHint")}
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            data={items}
-            keyExtractor={(item, index) =>
-              getComicItemId(item) || `comic-${index}`
-            }
-            renderItem={({ item }) => {
-              const sourceId = getComicItemSourceId(item);
-              return (
-                <ComicLibraryCard
-                  item={item}
-                  imageAuthToken={imageAuthToken}
-                  ocrJob={sourceId ? ocrJobs[sourceId] : null}
-                  isStartingOcrJob={
-                    sourceId ? startingOcrSourceIds.has(sourceId) : false
-                  }
-                  onOpen={openComic}
-                  onStartOcrJob={startOcrJob}
-                />
-              );
-            }}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 120 }}
-            ListHeaderComponent={
-              <Text className="text-text-muted mb-3 text-xs font-semibold">
-                {t("content:comic.mobileSummary", {
-                  continueCount: formatter.formatNumber(continueCount),
-                  completed: formatter.formatNumber(completedCount),
-                  attention: formatter.formatNumber(problemCount),
-                })}
-              </Text>
-            }
-            ListFooterComponent={
-              problemCount > 0 ? (
-                <View
-                  className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-surface-raised p-3"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <AlertTriangle size={15} color={colors.text.secondary} />
-                  <Text className="text-text-muted ml-2 flex-1 text-xs leading-5">
-                    {t("content:comic.problemHint")}
-                  </Text>
-                </View>
-              ) : null
-            }
-          />
-        )}
-      </View>
+      <LibraryCategoryNav activeCategory="comics" />
+      {content}
     </SafeAreaView>
   );
 }
+
+const comicLibraryStyles = createThemedStyles(({ colors }) => ({
+  gridRow: {
+    gap: 13,
+    marginBottom: 18,
+  },
+  listContent: {
+    flexGrow: 1,
+    paddingBottom: 142,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  page: {
+    backgroundColor: colors.surface.canvas,
+    flex: 1,
+  },
+  stateAction: {
+    alignItems: "center",
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: 7,
+    justifyContent: "center",
+    marginTop: 18,
+    minHeight: 44,
+    paddingHorizontal: 18,
+  },
+  stateActionPressed: {
+    backgroundColor: colors.surface.cardHover,
+  },
+  stateActionText: {
+    color: colors.text.primary,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  stateCard: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    borderColor: colors.border.default,
+    borderRadius: 18,
+    borderStyle: "dashed",
+    borderWidth: 1,
+    marginTop: 22,
+    paddingHorizontal: 24,
+    paddingVertical: 42,
+  },
+  stateMessage: {
+    color: colors.text.muted,
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 8,
+    maxWidth: 290,
+    textAlign: "center",
+  },
+  stateTitle: {
+    color: colors.text.primary,
+    fontSize: 18,
+    fontWeight: "700",
+    marginTop: 14,
+    textAlign: "center",
+  },
+}));

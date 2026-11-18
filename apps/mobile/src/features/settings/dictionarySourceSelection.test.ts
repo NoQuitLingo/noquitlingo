@@ -10,7 +10,7 @@ const readySources = ["local_collins", "local_ldoce", "free_ecdict"];
 
 describe("dictionary source selection", () => {
   it("uses every ready source when no explicit source is configured", () => {
-    expect(resolveDictionarySourceSelection([], readySources)).toEqual(
+    expect(resolveDictionarySourceSelection(undefined, readySources)).toEqual(
       readySources,
     );
   });
@@ -72,13 +72,14 @@ describe("dictionary source selection", () => {
     expect(disabled).toEqual(["local_collins"]);
   });
 
-  it("does not disable the last ready source", () => {
+  it("allows an explicit empty selection instead of re-enabling defaults", () => {
     expect(
       toggleDictionarySourceSelection(
         ["local_collins"],
         readySources,
         "local_collins",
       ),
-    ).toEqual(["local_collins"]);
+    ).toEqual([]);
+    expect(resolveDictionarySourceSelection([], readySources)).toEqual([]);
   });
 });

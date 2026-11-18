@@ -72,10 +72,20 @@ class CaptionTranscriptSnapshot:
 
 
 @dataclass(frozen=True)
-class CaptionTranscriptFinal:
-    """Stable text for the current segment."""
+class CaptionWord:
+    """Provider timing in seconds relative to this session's input audio."""
 
     text: str
+    start_time: float
+    end_time: float
+
+
+@dataclass(frozen=True)
+class CaptionTranscriptFinal:
+    """Stable text; optional internal word timing is not part of Caption V1."""
+
+    text: str
+    words: tuple[CaptionWord, ...] = ()
 
 
 @dataclass(frozen=True)

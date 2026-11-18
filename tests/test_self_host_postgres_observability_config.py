@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import yaml
+
 
 def test_postgres_compose_enables_query_observability():
     compose = Path("deploy/self-host/compose.yml").read_text(encoding="utf-8")
@@ -19,7 +21,11 @@ def test_self_host_rotates_every_container_log_and_uses_structured_app_logs():
     assert "driver: json-file" in compose
     assert 'max-size: "${CONTAINER_LOG_MAX_SIZE:-20m}"' in compose
     assert 'max-file: "${CONTAINER_LOG_MAX_FILES:-10}"' in compose
-    assert compose.count("logging: *default-logging") == 5
+    services = yaml.safe_load(compose)
+    assert all(
+        service["logging"] == services["x-default-logging"]
+        for service in services["services"].values()
+    )
     assert "/app/logs" not in compose
     assert 'LOG_FORMAT: "${LOG_FORMAT:-json}"' in compose
     assert 'LOG_LEVEL: "${LOG_LEVEL:-INFO}"' in compose
@@ -50,6 +56,29 @@ def test_self_host_backup_pairs_database_with_podcast_clip_assets():
     assert 'tar -czf "$clip_temporary" -C "$clip_root" .' in backup_script
     assert "restore_podcast_clip_assets" in cli
     assert '"$data_root/app/content/review/podcast-clips"' in cli
+
+
+def test_environment_templates_expose_managed_content_upload_limits():
+    expected = {
+        "CONTENT_UPLOADS_ENABLED=true",
+        "CONTENT_UPLOAD_MAX_BYTES=268435456",
+        "CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES=2147483648",
+        "CONTENT_UPLOAD_SESSION_TTL_SECONDS=43200",
+        "CONTENT_UPLOAD_MAX_ACTIVE_PER_USER=1",
+        "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=2",
+        "CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR=10",
+        "CONTENT_UPLOAD_MIN_FREE_BYTES=2147483648",
+        "CONTENT_UPLOAD_STALE_PART_SECONDS=86400",
+        "AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES=720",
+    }
+
+    for path in (Path(".env.example"), Path("deploy/self-host/.env.example")):
+        active_lines = {
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        }
+        assert expected <= active_lines
 
 
 def test_self_host_environment_exposes_mobile_transcription_staging_settings():

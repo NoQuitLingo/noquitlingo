@@ -11,7 +11,11 @@ import logging
 from typing import Dict, Any, Optional, Callable, Awaitable
 
 from app.services.core.llm import llm_service
-from app.services.core.observability import fingerprint_text, report_exception
+from app.services.core.observability import (
+    ApplicationError,
+    fingerprint_text,
+    report_exception,
+)
 from app.services.dictionary.query_service import dictionary_query_service
 from app.services.learning.user_activity_query_service import (
     user_activity_query_service,
@@ -278,6 +282,8 @@ Example format:
             "message": f"Here are {len(examples[:count])} example sentences for '{word}'.",
         }
 
+    except ApplicationError:
+        raise
     except Exception as exc:
         report_exception(
             logger,

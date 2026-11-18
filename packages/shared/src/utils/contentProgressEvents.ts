@@ -1,4 +1,5 @@
-export type ContentProgressSourceType = "epub" | "podcast" | "audiobook" | "comic" | "pdf";
+export type ContentProgressSourceType =
+  "epub" | "plain_text" | "podcast" | "audiobook" | "comic" | "pdf";
 
 export type ContentProgressStatus = "progress" | "finished";
 

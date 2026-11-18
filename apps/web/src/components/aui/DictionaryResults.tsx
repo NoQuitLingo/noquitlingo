@@ -97,7 +97,7 @@ type DictionaryPhrase = Partial<
   phrase?: string;
   type?: string;
   definition?: string;
-  definition_cn?: string;
+  primaryTranslation?: string;
   definitions?: Array<{ text?: string; translation?: string }>;
   translations?: string[];
   examples?: DictionaryExample[];
@@ -190,7 +190,7 @@ const getPhraseTranslation = (
 ) => {
   if (typeof phrase === "string") return undefined;
   return (
-    phrase.definition_cn ||
+    phrase.primaryTranslation ||
     phrase.translations?.find(Boolean) ||
     phrase.definitions?.find((item) => item.translation)?.translation
   );
@@ -232,7 +232,7 @@ const getCollocationDisplay = (collocation: DictionaryCollocation) => {
   );
   const explicitTranslation = firstNonEmptyText([
     collocation.translation,
-    collocation.definition_cn,
+    collocation.primaryTranslation,
     ...(collocation.translations || []),
     ...(collocation.definitions || []).map(
       (definition) => definition.translation,
@@ -856,7 +856,9 @@ const LinksSection = ({
               className="rounded border border-border-subtle bg-surface-raised px-2 py-1 text-xs text-text-secondary"
               onLookupTerm={onLookupTerm}
             >
-              {link.relation ? `${labelText(link.relation)}: ` : ""}
+              {link.relation && link.relation !== "cross_reference"
+                ? `${labelText(link.relation)}: `
+                : ""}
               {text}
             </LookupTermButton>
           );
@@ -1380,7 +1382,7 @@ const DictionaryResults = ({
                       <span className="text-text-primary">
                         {sense.definition}
                       </span>
-                      <RevealableTranslation text={sense.definition_cn} />
+                      <RevealableTranslation text={sense.primaryTranslation} />
                       <FieldChips
                         values={[
                           ...(sense.labels || []),

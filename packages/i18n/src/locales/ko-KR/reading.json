@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "책 닫기",
+    "pull": "위로 당겨 책 닫기",
+    "release": "손을 놓아 완독 축하하기",
+    "dismiss": "책 표지 닫기"
+  },
+  "progressConflict": {
+    "title": "읽기 위치 선택",
+    "description": "이 장에서 유지할 위치를 선택하세요. 동기화되지 않은 위치 기록만 처리하며 학습 답변과 기록은 유지됩니다.",
+    "keepRemote": "서버 위치 유지",
+    "useLocal": "기기 위치 사용: {{number}}번째 문장",
+    "busy": "읽기 위치 처리 중…",
+    "failed": "위치가 변경되었거나 동기화할 수 없습니다. 기기에 남은 진도는 보존됩니다. 새로고침 후 다시 선택하세요.",
+    "refresh": "선택 항목 새로고침"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "모든 연어에 WordWise 표시",
+    "includeUnhighlightedCollocationsDescription": "감지된 연어가 강조 표시되지 않았더라도 힌트를 표시합니다.",
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "WordWise 힌트 표시",
+    "description": "읽는 동안 강조된 단어와 구절의 짧은 영어 뜻을 표시합니다.",
+    "shortcut": "Ctrl/⌘를 두 번 눌러 WordWise를 전환하세요. Ctrl/⌘를 누른 채 클릭하면 강조 표시와 힌트가 나타납니다.",
+    "unavailable": "이 문맥에 맞는 짧은 뜻이 없습니다",
+    "failed": "힌트를 표시할 수 없습니다. 강조 표시는 변경되지 않았습니다.",
+    "automaticPaused": "{{reason}} 자동 설명이 일시 중지되었습니다. 계속 읽을 수 있습니다."
+  },
   "title": "읽기",
   "modeTitle": "읽기 모드",
   "articleReview": "글 복습",
@@ -126,6 +152,8 @@
     "restoring": "저장된 위치로 돌아가는 중…"
   },
   "loadState": {
+    "previewWaiting": "저장된 본문을 표시하고 있습니다. 읽던 위치를 확인하는 중…",
+    "previewFailed": "저장된 본문은 볼 수 있지만 읽던 위치를 확인하지 못했습니다. 다시 시도해 계속 읽으세요.",
     "loadingBook": "책 불러오는 중",
     "loadError": "책 불러오기 오류",
     "migration": "학습 데이터 이전",
@@ -194,7 +222,10 @@
     "empty": "이 세션에 사용할 수 있는 복습 대상이 없습니다. 검색한 항목은 계속 자동 저장됩니다.",
     "jumpToSentence": "{{target}}, {{sentence}}번 문장으로 이동",
     "targetMeta": "{{type}} · {{sentence}}번 문장",
-    "queryTypes": { "word": "단어", "phrase": "구문" },
+    "queryTypes": {
+      "word": "단어",
+      "phrase": "구문"
+    },
     "lookedUpAgain": "다시 검색함",
     "toReview": "복습할 항목",
     "noSentenceContext": "문장 문맥 없음",
@@ -274,6 +305,11 @@
     "preparing": "이 책을 아직 준비하고 있습니다. 잠시 후 다시 시도하세요.",
     "notInLibrary": "이 책은 현재 라이브러리에서 사용할 수 없습니다.",
     "unavailableTitle": "책을 사용할 수 없음",
-    "loadFailed": "이 책을 불러오지 못했습니다. 다시 시도하세요."
+    "loadFailed": "이 책을 불러오지 못했습니다. 다시 시도하세요.",
+    "refreshFailed": "읽기 정보를 업데이트하지 못했습니다. 계속 읽을 수 있습니다. 다시 시도해 주세요."
+  },
+  "math": {
+    "sourceImage": "출판사 제공 수식 이미지",
+    "imageUnavailable": "수식 이미지를 표시할 수 없습니다"
   }
 }

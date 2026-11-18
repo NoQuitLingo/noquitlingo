@@ -1,638 +1,485 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
+import { Pressable } from "react-native";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  createCacheScope,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  authService,
+  type ReviewWorkspaceBook,
+  type ReviewWorkspaceSource,
+  type ReviewWorkspaceUnit,
+} from "@lumoralingo/api";
 import {
   act,
+  cleanupAsync,
   fireEvent,
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { StyleSheet } from "react-native";
-
 import { renderWithProviders } from "../../../test/renderWithProviders";
+import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
+import {
+  reviewBookFixture,
+  reviewWorkspaceFixture,
+  reviewWorkspaceReply,
+} from "../../../test/reviewWorkspaceFixture";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../../components/ui/nativeNotice";
 import ReviewHubScreen from "./ReviewHubScreen";
 
-const reviewHubMocks = vi.hoisted(() => {
-  const settingsState: { lastReviewMode: string | null } = {
-    lastReviewMode: null,
-  };
-  return {
-    getSentenceQueue: vi.fn(),
-    getReadingQueue: vi.fn(),
-    getPodcastInventory: vi.fn(),
-    flushPodcastClips: vi.fn(),
-    push: vi.fn(),
-    searchParams: {} as Record<string, string>,
-    focusCallbacks: new Set<() => void | (() => void)>(),
-    settingsState,
-    setLastReviewMode: vi.fn((mode: string | null) => {
-      settingsState.lastReviewMode = mode;
-    }),
-  };
-});
-
-vi.mock("@lumoralingo/api", () => ({
-  reviewApi: {
-    getQueue: reviewHubMocks.getSentenceQueue,
-  },
-  readingReviewApi: {
-    getQueue: reviewHubMocks.getReadingQueue,
-  },
-  podcastReviewApi: {
-    getInventory: reviewHubMocks.getPodcastInventory,
-  },
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  push: vi.fn(),
+  params: {} as Record<string, string>,
 }));
-
-vi.mock("../../podcast/podcastClipUploadQueue", () => ({
-  flushPendingPodcastClipUploads: reviewHubMocks.flushPodcastClips,
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  authFetch: (...args: unknown[]) => mocks.request(...args),
 }));
-
-vi.mock("../../../lib/useActiveMobilePersistenceScopeKey", () => ({
-  useActiveMobilePersistenceScopeKey: () => "test-account",
+vi.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => cache,
 }));
-
-vi.mock("@lumoralingo/store", () => ({
-  useSettingsStore: (selector?: (state: unknown) => unknown) => {
-    const state = {
-      lastReviewMode: reviewHubMocks.settingsState.lastReviewMode,
-      setLastReviewMode: reviewHubMocks.setLastReviewMode,
-    };
-    return selector ? selector(state) : state;
-  },
-}));
-
 vi.mock("expo-router", () => ({
-  useFocusEffect: (callback: () => void | (() => void)) => {
-    React.useEffect(() => {
-      reviewHubMocks.focusCallbacks.add(callback);
-      const cleanup = callback();
-      return () => {
-        reviewHubMocks.focusCallbacks.delete(callback);
-        if (typeof cleanup === "function") cleanup();
-      };
-    }, [callback]);
-  },
-  useLocalSearchParams: () => reviewHubMocks.searchParams,
-  useRouter: () => ({
-    push: reviewHubMocks.push,
-  }),
+  useIsFocused: () => true,
+  usePathname: () => "/review",
+  useFocusEffect: (callback: () => void | (() => void)) =>
+    React.useEffect(callback, [callback]),
+  useLocalSearchParams: () => mocks.params,
+  useRouter: () => ({ push: mocks.push }),
 }));
-
-vi.mock("../../../hooks/useProtectedImageAuthToken", () => ({
-  useProtectedImageAuthToken: () => ({
-    accessToken: "review-cover-token",
-    refreshAccessToken: vi.fn(),
-    syncAccessToken: vi.fn(),
-  }),
+vi.mock("../../../components/CachedCoverImage", () => ({
+  CachedCoverImage: () => null,
 }));
-
-vi.mock("expo-image", () => ({
-  Image: ({
-    contentFit,
-    source,
-  }: {
-    contentFit?: string;
-    source?: { uri?: string };
-  }) => {
-    return React.createElement(
-      "Text",
-      null,
-      `${source?.uri || ""}:${contentFit || ""}`,
-    );
-  },
+vi.mock("../ReviewPodcastUploadStatus", () => ({
+  ReviewPodcastUploadStatus: () => null,
 }));
-
-vi.mock("lucide-react-native", () => {
-  const Icon = () => null;
-  return {
-    AlertTriangle: Icon,
-    ArrowRight: Icon,
-    BookOpen: Icon,
-    Brain: Icon,
-    CheckCircle2: Icon,
-    Headphones: Icon,
-    RotateCcw: Icon,
-    TrendingUp: Icon,
-  };
-});
-
 vi.mock("../../../utils/analyticsTracker", () => ({
   trackScreenView: vi.fn(),
 }));
-
-describe("ReviewHubScreen", () => {
-  const renderReviewHubAndFlushEffects = async () => {
-    const rendered = renderWithProviders(<ReviewHubScreen />);
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    return rendered;
+vi.mock("lucide-react-native", () => {
+  const Icon = () => null;
+  return {
+    BookOpen: Icon,
+    Headphones: Icon,
+    Search: Icon,
+    Library: Icon,
+    LayoutList: Icon,
+    List: Icon,
+    ChevronDown: Icon,
+    ChevronRight: Icon,
+    X: Icon,
   };
+});
 
-  beforeEach(() => {
-    reviewHubMocks.getSentenceQueue.mockReset();
-    reviewHubMocks.getReadingQueue.mockReset();
-    reviewHubMocks.getPodcastInventory.mockReset();
-    reviewHubMocks.flushPodcastClips.mockReset();
-    reviewHubMocks.push.mockReset();
-    reviewHubMocks.setLastReviewMode.mockClear();
-    reviewHubMocks.focusCallbacks.clear();
-    reviewHubMocks.searchParams = {};
-    reviewHubMocks.settingsState.lastReviewMode = null;
+let cache: ClientReadCache;
+let queries: ReturnType<typeof createClientReadQueryClient>;
+let local: Awaited<ReturnType<typeof createConsumerLocalDataFixture>>;
+beforeEach(async () => {
+  vi.stubGlobal("requestAnimationFrame", (callback: (time: number) => void) =>
+    setTimeout(() => callback(performance.now()), 0),
+  );
+  vi.stubGlobal(
+    "cancelAnimationFrame",
+    (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
+  );
+  cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope(createCacheScope("https://hub.test", "test-account"));
+  vi.spyOn(authService, "getSessionScope").mockImplementation(() =>
+    cache.getScope(),
+  );
+  queries = createClientReadQueryClient(cache);
+  local = await createConsumerLocalDataFixture(cache);
+  mocks.request
+    .mockReset()
+    .mockImplementation(async (path: string) => reviewWorkspaceReply(path));
+  mocks.push.mockReset();
+  mocks.params = {};
+  resetNativeNoticesForTests();
+});
+afterEach(async () => {
+  await cleanupAsync();
+  local.dispose();
+  queries.dispose();
+  cache.dispose();
+  resetNativeNoticesForTests();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+function mount() {
+  return renderWithProviders(
+    <QueryClientProvider client={queries.client}>
+      <ReviewHubScreen />
+    </QueryClientProvider>,
+  );
+}
+async function expandBook() {
+  const book = await screen.findByRole("button", { name: "Book one" });
+  if (!book.props.accessibilityState.expanded) fireEvent.press(book);
+  await screen.findByText("Chapter one");
+}
+function tabs() {
+  return screen
+    .UNSAFE_getAllByType(Pressable)
+    .filter((node) => node.props.accessibilityRole === "tab");
+}
+function lastRoute() {
+  const route = new URL(mocks.push.mock.calls.at(-1)![0], "https://hub.test");
+  return {
+    pathname: route.pathname,
+    params: Object.fromEntries(route.searchParams),
+  };
+}
 
-    reviewHubMocks.getSentenceQueue.mockResolvedValue({
-      count: 2,
-      items: [
-        {
-          id: 1,
-          sentence_text: "Sentence preview should not be rendered on the hub.",
-          source_title: "It Doesn't Have to Be Crazy at Work",
-          chapter_title: "It's Crazy at Work",
-          cover_url:
-            "/api/content/asset?source_id=local-book:book:0&path=cover",
-        },
-      ],
-    });
-    reviewHubMocks.getReadingQueue.mockResolvedValue({
-      due_count: 1,
-      total_count: 2,
-      items: [
-        {
-          id: 12,
-          title: "Chapter 1",
-          subtitle: "50e4830c9f80152e",
-          unit_source_id: "epub:book:0",
-          metadata: {
-            source_title: "It Doesn't Have to Be Crazy at Work",
-            thumbnail_url:
-              "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
-            image_url:
-              "/api/content/asset?source_id=local-book:book:0&path=cover",
-          },
-        },
-      ],
-    });
-    reviewHubMocks.getPodcastInventory.mockResolvedValue({
-      due_count: 1,
-      new_count: 0,
-      pending_sync_count: 0,
-      upload_failed_count: 0,
-      next_due_at: null,
-      first_due_clip: {
-        id: 44,
-        episode_id: 1,
-        title: "Episode 1",
-        source_title: "Podcast",
-      },
-      first_new_clip: null,
-    });
-    reviewHubMocks.flushPodcastClips.mockResolvedValue({
-      created: 0,
-      pending: 0,
-      uploaded: 0,
-    });
-  });
-
-  it("renders a native active-mode review hub aligned with web", async () => {
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Sentence Review")).toBeTruthy();
-    });
-
-    expect(screen.getByText("Sentence")).toBeTruthy();
-    expect(screen.getByText("Article")).toBeTruthy();
-    expect(screen.getByText("Podcast")).toBeTruthy();
-    expect(screen.getAllByText("2 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("1 due · 0 new")).toBeTruthy();
-    expect(screen.getByText("Continue sentence review")).toBeTruthy();
-    expect(screen.getByLabelText("Cover first review item")).toBeTruthy();
-    expect(screen.queryByText("Review focus")).toBeNull();
-    expect(screen.queryByText("Review schedule")).toBeNull();
-    expect(screen.queryByText("Queue status")).toBeNull();
-    expect(screen.queryByText("Status")).toBeNull();
-    expect(screen.queryByText("Focus")).toBeNull();
-    expect(screen.queryByText("Ready")).toBeNull();
-    expect(screen.queryByText("Choose a review mode")).toBeNull();
-    expect(screen.queryByText("Review settings")).toBeNull();
-    expect(screen.queryByText("Sentence Algorithm")).toBeNull();
-    expect(screen.queryByText("Open Sentence Review")).toBeNull();
+describe("native Review workspace", () => {
+  it("opens a directly selected book without an extra disclosure", async () => {
+    mocks.params = { source: "book:1" };
+    mount();
+    await screen.findByText("Chapter one");
     expect(
-      screen.queryByText("Sentence preview should not be rendered on the hub."),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Book one" }).props.accessibilityState
+        .expanded,
+    ).toBe(true);
   });
 
-  it("refreshes due counts whenever the review hub regains focus", async () => {
-    reviewHubMocks.searchParams = { tab: "reading" };
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue article review")).toBeTruthy();
+  it("maps legacy Sentence links to Reading and opens the complete chapter with its search scope", async () => {
+    mocks.params = { tab: "sentence", query: "curious" };
+    mount();
+    await expandBook();
+    expect(
+      screen.getByLabelText("Compact").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(screen.queryByText("A curious fox jumped.")).toBeNull();
+    expect(screen.queryByText("All sources")).toBeNull();
+    expect(tabs()).toHaveLength(2);
+    expect(tabs()[0].props.accessibilityState.selected).toBe(true);
+    fireEvent.press(screen.getByText("Chapter one"));
+    expect(lastRoute()).toMatchObject({
+      pathname: "/reading/epub%3Abook%3A0",
+      params: {
+        source_id: "epub:book:0",
+        review_unit: "epub:book:0",
+        review_query: "curious",
+        review_workspace: "1",
+      },
     });
-    const initialReadingQueueCalls =
-      reviewHubMocks.getReadingQueue.mock.calls.length;
+    expect(lastRoute().params.review_item_id).toBeUndefined();
+    expect(
+      new URL(
+        lastRoute().params.review_return,
+        "https://hub.test",
+      ).searchParams.get("density"),
+    ).toBe("compact");
+  });
 
-    reviewHubMocks.getReadingQueue.mockResolvedValue({
-      due_count: 0,
-      total_count: 2,
-      items: [],
+  it("keeps the directory independent of search and disclosure selects no task", async () => {
+    mocks.params = { query: "curious" };
+    mount();
+    await expandBook();
+    fireEvent.press(screen.getByLabelText("Search review items"));
+    expect(screen.getByPlaceholderText("Search review items").props.value).toBe(
+      "curious",
+    );
+    expect(screen.queryByLabelText("Compact")).toBeNull();
+    fireEvent(screen.getByText("Reading"), "touchStart");
+    expect(screen.queryByPlaceholderText("Search review items")).toBeNull();
+    expect(screen.getByLabelText("Compact")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
+    await screen.findByText("Book two");
+    expect(screen.queryByPlaceholderText("Search review items")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Close"));
+    await waitFor(() => expect(screen.queryByText("Book two")).toBeNull());
+    const calls = mocks.request.mock.calls.filter(([path]) =>
+      String(path).includes("/sources?"),
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    expect(
+      calls.every(([path]) => {
+        const params = new URL(path, "https://hub.test").searchParams;
+        return !params.has("query") && !params.has("source_query");
+      }),
+    ).toBe(true);
+    fireEvent.press(screen.getByLabelText("Chapter agenda · Chapter one"));
+    await screen.findByText("curious");
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("curious"));
+    expect(lastRoute().params).toMatchObject({
+      review_entry: "entry:1",
+      review_task: "reading_target:00000000-0000-4000-8000-000000000012",
     });
+  });
 
-    await act(async () => {
-      reviewHubMocks.focusCallbacks.forEach((callback) => callback());
-      await Promise.resolve();
-      await Promise.resolve();
+  it("keeps Review steady through source previews and resolves only the committed task scope", async () => {
+    mocks.params = { density: "context" };
+    let finishPreview!: () => void;
+    const previewResponse = new Promise<void>((resolve) => {
+      finishPreview = resolve;
     });
-
-    await waitFor(() => {
-      expect(reviewHubMocks.getReadingQueue).toHaveBeenCalledTimes(
-        initialReadingQueueCalls + 1,
+    const isPreviewRequest = (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      return (
+        url.pathname.endsWith("/books") &&
+        url.searchParams.get("source_id") === "book:1"
       );
-      expect(
-        screen.getAllByText("Article queue is clear").length,
-      ).toBeGreaterThan(0);
-    });
-  });
-
-  it("keeps Sentence and Article available when Podcast inventory fails", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    reviewHubMocks.getPodcastInventory.mockRejectedValueOnce(
-      new Error("Podcast inventory unavailable"),
-    );
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue sentence review")).toBeTruthy();
-    });
-    expect(screen.getAllByText("2 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText("Review queues could not be loaded.")).toBeNull();
-    warn.mockRestore();
-  });
-
-  it("uses unified badge styling on the review cover", async () => {
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Active Recall")).toBeTruthy();
-    });
-
-    expect(
-      screen.getByTestId("review-cover-eyebrow-text-sentence").props.className,
-    ).toBe(
-      screen.getByTestId("review-cover-status-text-sentence").props.className,
-    );
-    expect(
-      screen.getByTestId("review-cover-eyebrow-text-sentence").props.className,
-    ).toContain("text-text-primary");
-    expect(
-      screen.getByTestId("review-cover-caption-text-sentence").props
-        .numberOfLines,
-    ).toBe(1);
-  });
-
-  it("puts the source name in the article cover caption and expands it on press", async () => {
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Article")).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByText("Article"));
-
-    await waitFor(() => {
-      expect(
-        screen.getByTestId("review-cover-caption-text-reading").props.children,
-      ).toBe("It Doesn't Have to Be Crazy at Work");
-    });
-    const badge = screen.getByTestId("review-cover-caption-reading");
-    expect(badge.props.style).toContainEqual({ maxWidth: 170 });
-    fireEvent.press(badge);
-    expect(
-      screen.getByTestId("review-cover-caption-reading").props.style,
-    ).toContainEqual({
-      maxWidth: 188,
-    });
-    expect(
-      screen.getAllByText("It Doesn't Have to Be Crazy at Work").length,
-    ).toBeGreaterThan(0);
-  });
-
-  it("routes the visible hub actions", async () => {
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue sentence review")).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByText("Continue sentence review"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith("/review-queue");
-
-    fireEvent.press(screen.getByText("Article"));
-    fireEvent.press(screen.getByText("Continue article review"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith(
-      "/reading/epub%3Abook%3A0?review_item_id=12&review_mode=content_review",
-    );
-
-    fireEvent.press(screen.getByText("Podcast"));
-    fireEvent.press(screen.getByText("Review due Clips"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith(
-      "/review/podcast-clips?queue=due",
-    );
-  });
-
-  it("shows one all-clear state instead of a random empty mode", async () => {
-    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
-    reviewHubMocks.getReadingQueue.mockResolvedValue({
-      due_count: 0,
-      total_count: 0,
-      items: [],
-    });
-    reviewHubMocks.getPodcastInventory.mockResolvedValue({
-      due_count: 0,
-      new_count: 0,
-      pending_sync_count: 0,
-      upload_failed_count: 0,
-      first_due_clip: null,
-      first_new_clip: null,
-    });
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(
-        screen.getAllByText("No review items right now").length,
-      ).toBeGreaterThanOrEqual(1);
-    });
-
-    expect(screen.getAllByText("All caught up")).toHaveLength(2);
-    expect(
-      screen.getByText(
-        "You've finished everything currently due. New review items will appear here when their schedule is ready.",
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText("Status: Clear")).toBeTruthy();
-    expect(screen.queryByText(/keep\s+learning/i)).toBeNull();
-    expect(screen.queryByText("Queue status")).toBeNull();
-    expect(screen.queryByText("Sentence queue is clear")).toBeNull();
-    expect(screen.queryByText("Article queue is clear")).toBeNull();
-    expect(screen.queryByText("Podcast queue is clear")).toBeNull();
-  });
-
-  it("keeps pending Clip sync visible without a review action", async () => {
-    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
-    reviewHubMocks.getReadingQueue.mockResolvedValue({
-      due_count: 0,
-      total_count: 0,
-      items: [],
-    });
-    reviewHubMocks.getPodcastInventory.mockResolvedValue({
-      due_count: 0,
-      new_count: 0,
-      pending_sync_count: 3,
-      upload_failed_count: 0,
-      first_due_clip: null,
-      first_new_clip: null,
-    });
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("3 Clips are waiting to sync.")).toBeTruthy();
-    });
-    expect(screen.getAllByText("Waiting to sync").length).toBeGreaterThan(0);
-    expect(screen.queryByText("All caught up")).toBeNull();
-    expect(screen.queryByText("Learn new Clips")).toBeNull();
-    expect(screen.queryByText("Open podcasts")).toBeNull();
-  });
-
-  it("offers an icon-only retry when Clip upload failed", async () => {
-    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
-    reviewHubMocks.getReadingQueue.mockResolvedValue({
-      due_count: 0,
-      total_count: 0,
-      items: [],
-    });
-    reviewHubMocks.getPodcastInventory.mockResolvedValue({
-      due_count: 0,
-      new_count: 0,
-      pending_sync_count: 0,
-      upload_failed_count: 2,
-      first_due_clip: null,
-      first_new_clip: null,
-    });
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("2 Clips need another sync attempt."),
-      ).toBeTruthy();
-    });
-    fireEvent.press(screen.getByLabelText("Retry Clip sync"));
-    await waitFor(() => {
-      expect(reviewHubMocks.flushPodcastClips).toHaveBeenCalled();
-    });
-  });
-
-  it("keeps pending and failed sync visible beside ready Clips", async () => {
-    reviewHubMocks.searchParams = { tab: "podcast" };
-    reviewHubMocks.getPodcastInventory.mockResolvedValue({
-      due_count: 1,
-      new_count: 2,
-      pending_sync_count: 3,
-      upload_failed_count: 2,
-      first_due_clip: {
-        id: 44,
-        episode_id: 1,
-        title: "Episode 1",
-        source_title: "Podcast",
-      },
-      first_new_clip: null,
-    });
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("3 pending sync")).toBeTruthy();
-      expect(screen.getByText("2 need sync")).toBeTruthy();
-    });
-    fireEvent.press(screen.getByLabelText("Retry Clip sync"));
-    await waitFor(() => {
-      expect(reviewHubMocks.flushPodcastClips).toHaveBeenCalled();
-    });
-  });
-
-  it("keeps mode tabs available for clear Article and Podcast summaries", async () => {
-    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 1, items: [] });
-    reviewHubMocks.getReadingQueue.mockResolvedValue({
-      due_count: 0,
-      total_count: 3,
-      items: [],
-    });
-    reviewHubMocks.getPodcastInventory.mockResolvedValue({
-      due_count: 0,
-      new_count: 0,
-      pending_sync_count: 0,
-      upload_failed_count: 0,
-      first_due_clip: null,
-      first_new_clip: null,
-    });
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue sentence review")).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByText("Article"));
-
-    expect(
-      screen.getAllByText("Article queue is clear").length,
-    ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Open library")).toBeTruthy();
-    expect(screen.getByText("Nothing due for this mode")).toBeTruthy();
-    expect(screen.queryByText("Queue status")).toBeNull();
-    expect(screen.queryByText("Review schedule")).toBeNull();
-    expect(screen.queryByText("Status")).toBeNull();
-    expect(screen.queryByText("Next step")).toBeNull();
-    expect(screen.queryByText("Schedule")).toBeNull();
-
-    fireEvent.press(screen.getByText("Open library"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith("/reading");
-  });
-
-  it("honors the URL tab for the initial active mode", async () => {
-    reviewHubMocks.searchParams = { tab: "podcast" };
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Review due Clips")).toBeTruthy();
-    });
-
-    expect(screen.queryByText("Continue sentence review")).toBeNull();
-    expect(reviewHubMocks.setLastReviewMode).toHaveBeenCalledWith("podcast");
-  });
-
-  it("allows switching away from the URL-selected review mode", async () => {
-    reviewHubMocks.searchParams = { tab: "podcast" };
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Review due Clips")).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByText("Article"));
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue article review")).toBeTruthy();
-    });
-    expect(screen.queryByText("Review due Clips")).toBeNull();
-  });
-
-  it("uses the shared tall cover layout for podcast review and lowers the card", async () => {
-    reviewHubMocks.searchParams = { tab: "podcast" };
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Review due Clips")).toBeTruthy();
-    });
-
-    const modePagerStyle = StyleSheet.flatten(
-      screen.getByTestId("review-mode-pager").props.style,
-    );
-    expect(modePagerStyle?.marginTop).toBe(40);
-
-    const coverStageStyle = StyleSheet.flatten(
-      screen.getByTestId("review-cover-stage-podcast").props.style,
-    );
-    expect(coverStageStyle?.aspectRatio).toBe(2 / 3);
-
-    const coverFrameStyle = StyleSheet.flatten(
-      screen.getByTestId("review-cover-visual-frame-podcast").props.style,
-    );
-    expect(coverFrameStyle?.aspectRatio).toBeUndefined();
-    expect(coverFrameStyle?.width).toBeUndefined();
-    expect(
-      screen.getByText("/api/podcast/episode/1/artwork?variant=large:cover"),
-    ).toBeTruthy();
-  });
-
-  it("switches review modes on a short horizontal swipe release", async () => {
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue sentence review")).toBeTruthy();
-    });
-
-    const pagerGesture = screen.getByTestId("review-mode-pager").props
-      .gesture as {
-      __handlers: {
-        onEnd: (event: { translationX: number; velocityX: number }) => void;
-      };
     };
-
-    act(() => {
-      pagerGesture.__handlers.onEnd({ translationX: -40, velocityX: 0 });
+    mocks.request.mockImplementation(async (path: string) => {
+      const response = reviewWorkspaceReply(path);
+      if (path.startsWith("/api/review-workspace/sources?")) {
+        const body = await response.json();
+        return Response.json(
+          {
+            ...body,
+            initials: { B: 1, S: 1 },
+            items: body.items.map((item: ReviewWorkspaceSource) =>
+              item.id === "book:2"
+                ? {
+                    ...item,
+                    title: "Second book",
+                    index_initial: "S",
+                    sort_key: "second book",
+                  }
+                : item,
+            ),
+          },
+          { headers: response.headers },
+        );
+      }
+      if (!isPreviewRequest(path)) return response;
+      await previewResponse;
+      const body = await response.json();
+      return Response.json(
+        {
+          ...body,
+          eligible_task_count: 0,
+          items: body.items.map((item: ReviewWorkspaceBook) => ({
+            ...item,
+            eligible_task_count: 0,
+            units: item.units.map((unit) => ({
+              ...unit,
+              eligible_task_count: 0,
+            })),
+          })),
+        },
+        { headers: response.headers },
+      );
     });
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue article review")).toBeTruthy();
-    });
-    expect(screen.queryByText("Continue sentence review")).toBeNull();
-  });
-
-  it("restores the recently used mode when no tab is present", async () => {
-    reviewHubMocks.settingsState.lastReviewMode = "podcast";
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Review due Clips")).toBeTruthy();
-    });
-
-    expect(screen.queryByText("Continue sentence review")).toBeNull();
-  });
-
-  it("does not show the removed keep learning shortcuts", async () => {
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue sentence review")).toBeTruthy();
-    });
-
-    expect(screen.queryByText("Keep learning")).toBeNull();
-    expect(screen.queryByText("Continue reading")).toBeNull();
-    expect(screen.queryByText("Browse podcasts")).toBeNull();
-    expect(screen.queryByText("View progress")).toBeNull();
-  });
-
-  it("renders Article review with the current item cover and source title", async () => {
-    reviewHubMocks.searchParams = { tab: "reading" };
-
-    await renderReviewHubAndFlushEffects();
-
-    await waitFor(() => {
-      expect(screen.getByText("Continue article review")).toBeTruthy();
-    });
-
-    expect(screen.getAllByText("Chapter 1").length).toBeGreaterThan(0);
+    mount();
+    await expandBook();
     expect(
-      screen.getByText("It Doesn't Have to Be Crazy at Work"),
-    ).toBeTruthy();
+      screen.getByLabelText("Context").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(screen.getByText("A curious fox jumped.")).toBeTruthy();
+    const reviewButton = () => screen.getByRole("button", { name: "Review" });
+    expect(reviewButton().props.disabled).toBe(false);
+    expect(reviewButton().props.style.opacity).toBe(1);
+    const letter = screen.getByText("B");
+    try {
+      fireEvent(
+        letter,
+        "responderGrant",
+        { nativeEvent: { pageX: 12, pageY: 0 } },
+        { dx: 0, dy: 0 },
+      );
+      await waitFor(() =>
+        expect(
+          mocks.request.mock.calls.some(([path]) =>
+            isPreviewRequest(String(path)),
+          ),
+        ).toBe(true),
+      );
+      expect(reviewButton().props.style.opacity).toBe(1);
+      expect(reviewButton().props.accessibilityState).toMatchObject({
+        disabled: true,
+        busy: false,
+      });
+      fireEvent.press(reviewButton());
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(
+        mocks.request.mock.calls.some(([path]) =>
+          String(path).includes("/tasks?"),
+        ),
+      ).toBe(false);
+      fireEvent(letter, "responderRelease");
+      expect(reviewButton().props.style.opacity).toBe(1);
+      expect(reviewButton().props.accessibilityState).toMatchObject({
+        disabled: true,
+        busy: false,
+      });
+      expect(screen.getByText("Review").props.style.opacity).toBe(1);
+      fireEvent.press(reviewButton());
+      expect(
+        mocks.request.mock.calls.some(([path]) =>
+          String(path).includes("/tasks?"),
+        ),
+      ).toBe(false);
+    } finally {
+      await act(async () => finishPreview());
+    }
+    await waitFor(() => expect(reviewButton().props.style.opacity).toBe(0.4));
+    expect(reviewButton().props.accessibilityState).toMatchObject({
+      disabled: true,
+      busy: false,
+    });
+    fireEvent.press(reviewButton());
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
+    fireEvent.press(screen.getByText("All sources"));
+    await waitFor(() => expect(reviewButton().props.disabled).toBe(false));
+    expect(reviewButton().props.style.opacity).toBe(1);
+    fireEvent.press(reviewButton());
+    expect(reviewButton().props.accessibilityState.busy).toBe(true);
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
     expect(
-      screen.getByText(
-        "/api/content/asset?source_id=local-book:book:0&path=cover:contain",
+      mocks.request.mock.calls.some(([path]) =>
+        String(path).includes("/tasks?"),
       ),
-    ).toBeTruthy();
-    expect(screen.queryByText("50e4830c9f80152e")).toBeNull();
-    expect(screen.queryByText("Review focus")).toBeNull();
-    expect(screen.queryByText("Queue status")).toBeNull();
+    ).toBe(true);
+    expect(lastRoute().params).toMatchObject({
+      review_task: "reading_target:00000000-0000-4000-8000-000000000012",
+      source_id: "epub:book:0",
+    });
+    expect(lastRoute().params.review_unit).toBeUndefined();
+    expect(
+      new URL(
+        lastRoute().params.review_return,
+        "https://hub.test",
+      ).searchParams.get("density"),
+    ).toBe("context");
+  });
+
+  it("keeps every Podcast channel under the selected letter and resumes that filter on return", async () => {
+    mocks.params = { tab: "podcast" };
+    const episode = reviewWorkspaceFixture(
+      "/api/review-workspace/units?category=podcast",
+    ).items[0] as ReviewWorkspaceUnit;
+    const channels = [
+      reviewBookFixture([
+        episode,
+        { ...episode, id: "episode:80", episode_id: 80, title: "Episode two" },
+      ]),
+      reviewBookFixture([
+        {
+          ...episode,
+          id: "episode:82",
+          episode_id: 82,
+          source_id: "podcast:2",
+          source_title: "Bright Ideas",
+          title: "A bright idea",
+        },
+      ]),
+      {
+        ...reviewBookFixture([
+          {
+            ...episode,
+            id: "episode:83",
+            episode_id: 83,
+            source_id: "podcast:3",
+            source_title: "News Roundup",
+            title: "This week's news",
+          },
+        ]),
+        index_initial: "N",
+      },
+    ];
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      const body = reviewWorkspaceFixture(path);
+      if (
+        url.searchParams.get("category") === "podcast" &&
+        [
+          "/api/review-workspace/books",
+          "/api/review-workspace/sources",
+        ].includes(url.pathname)
+      ) {
+        return Response.json({
+          ...body,
+          items: channels,
+          total_count: channels.length,
+          initials: { B: 2, N: 1 },
+        });
+      }
+      return reviewWorkspaceReply(path);
+    });
+    const initialVisit = mount();
+    await screen.findByText("News Roundup");
+    await waitFor(() =>
+      expect(screen.getByText("B").props.style.opacity).toBe(1),
+    );
+    const letter = screen.getByText("B");
+    fireEvent(
+      letter,
+      "responderGrant",
+      { nativeEvent: { pageX: 12, pageY: 0 } },
+      { dx: 0, dy: 0 },
+    );
+    fireEvent(letter, "responderRelease");
+    expect(screen.queryByText("News Roundup")).toBeNull();
+    expect(screen.queryByText("Episode one")).toBeNull();
+    expect(screen.getByText("Bright Ideas")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Book podcast" }));
+    await screen.findByText("Episode two");
+    expect(screen.queryByText("A bright idea")).toBeNull();
+    fireEvent.press(screen.getByText("Episode one"));
+    const returnTo =
+      "/review?category=podcast&initial=B&density=compact&restore=1";
+    expect(lastRoute()).toMatchObject({
+      pathname: "/review/podcast-clips",
+      params: { episode: "81", returnTo },
+    });
+    fireEvent.press(screen.getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(2));
+    expect(lastRoute().params).toMatchObject({
+      review_source: "podcast:1",
+      returnTo,
+    });
+    await act(async () => initialVisit.unmount());
+    mocks.params = Object.fromEntries(
+      new URL(returnTo, "https://hub.test").searchParams,
+    );
+    mount();
+    await screen.findByText("Episode two");
+    expect(screen.queryByText("News Roundup")).toBeNull();
+    expect(screen.queryByText("A bright idea")).toBeNull();
+    fireEvent.press(screen.getByText("Reading"));
+    await expandBook();
+    expect(tabs()[0].props.accessibilityState.selected).toBe(true);
+  });
+
+  it("keeps Reading usable after Podcast acquisition fails", async () => {
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path.includes("category=podcast"))
+        throw new Error("private provider error");
+      return reviewWorkspaceReply(path);
+    });
+    mount();
+    await expandBook();
+    fireEvent.press(screen.getByText("Podcasts"));
+    await screen.findByText("We couldn't load your reviews. Try again.");
+    expect(screen.queryByText("private provider error")).toBeNull();
+    fireEvent.press(screen.getByText("Reading"));
+    await expandBook();
+  });
+
+  it("retries a failed catalog and reports explicit launch failures without navigating", async () => {
+    mocks.request.mockRejectedValue(new Error("private acquisition error"));
+    mount();
+    await screen.findByText("We couldn't load your reviews. Try again.");
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path.includes("/tasks?")) throw new Error("private launch error");
+      return reviewWorkspaceReply(path);
+    });
+    fireEvent.press(screen.getByText("Try again"));
+    await expandBook();
+    fireEvent.press(screen.getByText("Review"));
+    await waitFor(() => expect(getActiveNativeNotice()?.tone).toBe("warning"));
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(screen.queryByText("private launch error")).toBeNull();
+    expect(screen.getByText("Chapter one")).toBeTruthy();
   });
 });

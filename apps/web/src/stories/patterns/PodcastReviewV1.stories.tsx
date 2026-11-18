@@ -127,7 +127,7 @@ function PlayerHeader() {
         <button
           type="button"
           aria-label="Back"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
         >
           <BackArrowIcon className="h-4 w-4" />
         </button>
@@ -165,7 +165,7 @@ function SmallIconButton({
       className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 ${
         active
           ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-          : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
+          : "border-border bg-surface-card text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
       }`}
     >
       {children}
@@ -271,7 +271,6 @@ function IntensiveListeningFixture() {
         onToggleHotkeyHelp={noop}
         keymapMode="standard"
         onSetKeymapMode={noop}
-        focusReplayNotice={null}
       />
 
       <main className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col justify-center overflow-y-auto px-4 py-6 sm:px-6">
@@ -407,7 +406,6 @@ function ClipPlanFixture({
         onToggleHotkeyHelp={noop}
         keymapMode="standard"
         onSetKeymapMode={noop}
-        focusReplayNotice={null}
       />
       <main className="min-h-0 flex-1 overflow-hidden px-4 py-8 lg:pe-80">
         <div className="mx-auto max-w-2xl space-y-3 opacity-45">
@@ -615,14 +613,6 @@ function FirstLearningFixture() {
           </div>
         </header>
 
-        <div className="shrink-0 border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl">
-          <ReviewModeNavigator
-            activeMode="podcast"
-            data={reviewData}
-            statusByMode={{ podcast: "6 due · 18 new" }}
-          />
-        </div>
-
         <main className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 items-center overflow-y-auto px-4 py-6">
           {complete ? (
             <section className="mx-auto w-full max-w-xl rounded-[2rem] border border-border bg-surface-card p-7 text-center shadow-card">
@@ -643,7 +633,7 @@ function FirstLearningFixture() {
                   setAnswered([]);
                 }}
                 aria-label="Restart prototype"
-                className="mx-auto mt-6 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-canvas text-text-secondary hover:bg-surface-raised"
+                className="mx-auto mt-6 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-canvas text-text-secondary hover:bg-surface-raisedHover"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>

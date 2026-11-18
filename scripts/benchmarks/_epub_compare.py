@@ -73,6 +73,18 @@ def _locator_identity(unit: dict[str, Any]) -> tuple[Any, ...] | None:
     end = str(detail.get("end_fragment") or "")
     href = _normalized_path(detail.get("href"))
     if document_path:
+        # Heading-only chapters can share a document and have no fragment IDs.
+        # Their explicit physical ranges are distinct locators, not ambiguity.
+        physical_start = detail.get("physical_sentence_start")
+        physical_end = detail.get("physical_sentence_end")
+        if (
+            not start
+            and not end
+            and type(physical_start) is int
+            and type(physical_end) is int
+            and 0 <= physical_start < physical_end
+        ):
+            return ("document_range", document_path, physical_start, physical_end)
         return ("document", document_path, start, end)
     if href:
         return ("href", href)

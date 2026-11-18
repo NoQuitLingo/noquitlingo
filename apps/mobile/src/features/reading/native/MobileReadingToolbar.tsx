@@ -1,7 +1,13 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { memo } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
-import { GraduationCap, Highlighter, List, Zap } from "lucide-react-native";
+import {
+  GraduationCap,
+  Highlighter,
+  Languages,
+  List,
+  Zap,
+} from "lucide-react-native";
 import { rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -10,6 +16,7 @@ import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 type MobileReadingToolbarProps = {
   effectiveMarkerModeEnabled: boolean;
   isContentReviewMode: boolean;
+  reviewTitle?: string;
   readerChromeState: MobileReaderChromeState;
   readingSentenceStudySourceId: string | null | undefined;
   showHighlights: boolean;
@@ -20,11 +27,14 @@ type MobileReadingToolbarProps = {
   onOpenToc: () => void;
   onToggleHighlights: () => void;
   onToggleMarkerMode: () => void;
+  wordWiseEnabled?: boolean;
+  onToggleWordWise?: () => void;
 };
 
 export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   effectiveMarkerModeEnabled,
   isContentReviewMode,
+  reviewTitle,
   readerChromeState,
   readingSentenceStudySourceId,
   showHighlights,
@@ -35,6 +45,8 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   onOpenToc,
   onToggleHighlights,
   onToggleMarkerMode,
+  wordWiseEnabled = false,
+  onToggleWordWise,
 }: MobileReadingToolbarProps) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
   const { t, formatter } = useI18n();
@@ -64,7 +76,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 className="text-text-muted font-bold uppercase tracking-wider text-[10px]"
                 numberOfLines={1}
               >
-                {t("reading:articleReview")}
+                {reviewTitle ?? t("reading:articleReview")}
               </Text>
             </View>
           ) : readerChromeState.showTextLearningControls ? null : (
@@ -143,6 +155,30 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                     effectiveMarkerModeEnabled
                       ? colors.status.warning
                       : colors.text.muted
+                  }
+                  size={15}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel={t("reading:wordWise.toggle")}
+                accessibilityRole="button"
+                accessibilityState={{ selected: wordWiseEnabled }}
+                className="rounded-lg p-1.5"
+                style={
+                  wordWiseEnabled
+                    ? {
+                        backgroundColor: rgbaToken(
+                          colors.status.warningRgb,
+                          0.12,
+                        ),
+                      }
+                    : undefined
+                }
+                onPress={onToggleWordWise}
+              >
+                <Languages
+                  color={
+                    wordWiseEnabled ? colors.status.warning : colors.text.muted
                   }
                   size={15}
                 />

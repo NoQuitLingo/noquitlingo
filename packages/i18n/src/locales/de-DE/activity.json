@@ -190,6 +190,8 @@
       "itemOpenedWithTitle": "„{{title}}“ geöffnet"
     },
     "media": {
+      "subtitleRevealed": "Eine Untertitelzeile eingeblendet",
+      "subtitleRevealedNumbered": "Untertitelzeile {{segment}} eingeblendet",
       "segmentReplayed": "Abschnitt erneut wiedergegeben",
       "segmentReplayedNumbered": "Abschnitt {{segment}} erneut wiedergegeben",
       "segmentRepeated": "Derselbe Abschnitt wurde innerhalb von {{window}} Sekunden {{count}}-mal wiedergegeben",

@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  readPodcastLibraryEpisodes,
+  subscribePodcastLists,
+} from "@lumoralingo/shared/local-data";
 import { useNavigate } from "react-router-dom";
 import { ListMusic, Plus } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastPlaylistRailRow from "../../components/podcast/PodcastPlaylistRailRow";
-import * as podcastApi from "../../api/podcast";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
@@ -16,7 +20,6 @@ import {
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import {
   buildPodcastPlaylistCoverMap,
   getPodcastPlaylistCoverEpisodeIds,
@@ -24,34 +27,9 @@ import {
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../../components/ui/navigationEntrance.css";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
-
-interface EpisodeBatchItem {
-  episode: {
-    id: number;
-    title: string;
-    audio_url: string;
-    image_url?: string | null;
-    artwork?: {
-      thumbnail_url?: string | null;
-      image_url?: string | null;
-      version?: string | null;
-    } | null;
-    published_at?: string | null;
-    position_seconds?: number;
-  };
-  feed: {
-    id: number;
-    title: string;
-    image_url?: string | null;
-    artwork?: {
-      thumbnail_url?: string | null;
-      image_url?: string | null;
-      version?: string | null;
-    } | null;
-  };
-}
 
 export default function PodcastPlaylistsView() {
   const navigate = useNavigate();
@@ -61,6 +39,8 @@ export default function PodcastPlaylistsView() {
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const loadSequence = useRef(0);
+  const hasFetchedOnce = useRef(false);
   const [playlistCoverUrls, setPlaylistCoverUrls] = useState<
     Record<string, string[]>
   >({});
@@ -79,52 +59,70 @@ export default function PodcastPlaylistsView() {
     desktopRuntimeState?.desktopRuntimeMode === "local-only";
 
   const loadPlaylists = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      sequence === loadSequence.current && runtimeCurrent();
     try {
-      setLoading(true);
+      if (!hasFetchedOnce.current) setLoading(true);
       setLoadError(null);
-      setPlaylists(await getPlaylists());
+      const current = await getPlaylists();
+      if (!isCurrent()) return;
+      setPlaylists(current);
+      hasFetchedOnce.current = true;
     } catch (error: unknown) {
-      setLoadError(
-        getErrorMessage(
-          error,
-          describeMessage("podcast:playlists.unavailableMessage"),
-          "podcast.playlists.load",
-        ),
+      if (!isCurrent()) return;
+      const feedback = getErrorMessage(
+        error,
+        describeMessage("podcast:playlists.unavailableMessage"),
+        "podcast.playlists.load",
       );
+      if (!hasFetchedOnce.current) setLoadError(feedback);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [addToast]);
+  }, []);
 
   useEffect(() => {
     void loadPlaylists();
+    const unsubscribe = subscribePodcastLists(
+      () => void loadPlaylists(),
+      () => {
+        loadSequence.current++;
+        hasFetchedOnce.current = false;
+        setLoading(true);
+        setPlaylists([]);
+        setPlaylistCoverUrls({});
+      },
+    );
+    return () => {
+      unsubscribe();
+      loadSequence.current++;
+    };
   }, [loadPlaylists]);
 
   useEffect(() => {
     let cancelled = false;
     const episodeIds = getPodcastPlaylistCoverEpisodeIds(playlists);
-    setPlaylistCoverUrls({});
-    if (episodeIds.length === 0) return;
+    if (episodeIds.length === 0) {
+      setPlaylistCoverUrls({});
+      return;
+    }
 
     async function loadPlaylistCovers() {
       try {
-        const data = localOnlyMode
-          ? ((await getLocalPodcastEpisodesBatch(
-              episodeIds,
-            )) as EpisodeBatchItem[])
-          : ((await podcastApi.getEpisodesBatch(
-              episodeIds,
-            )) as EpisodeBatchItem[]);
-        if (!cancelled) {
-          setPlaylistCoverUrls(buildPodcastPlaylistCoverMap(playlists, data));
-        }
+        const covers = buildPodcastPlaylistCoverMap(
+          playlists,
+          (await readPodcastLibraryEpisodes(episodeIds)).data,
+        );
+        if (!cancelled) setPlaylistCoverUrls(covers);
       } catch (error) {
         if (!cancelled) {
           reportWebActionFailure(error, {
             operation: "podcast.playlists.covers.load",
             severity: "warning",
           });
-          setPlaylistCoverUrls({});
+          // Optional enrichment failure does not revoke already usable covers.
         }
       }
     }
@@ -209,11 +207,7 @@ export default function PodcastPlaylistsView() {
     try {
       setPlayingPlaylistId(playlist.id);
       const episodeIds = playlist.items.map((item) => item.episodeId);
-      const data = localOnlyMode
-        ? await getLocalPodcastEpisodesBatch(episodeIds)
-        : ((await podcastApi.getEpisodesBatch(
-            episodeIds,
-          )) as EpisodeBatchItem[]);
+      const data = (await readPodcastLibraryEpisodes(episodeIds)).data;
       const indexMap = new Map<number, number>();
       episodeIds.forEach((id, index) => indexMap.set(id, index));
       const sorted = [...data].sort(
@@ -301,7 +295,7 @@ export default function PodcastPlaylistsView() {
       ) : loadError && playlists.length === 0 ? (
         <div
           role="alert"
-          className="rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-6 text-center"
+          className="navigation-content-entrance rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-6 text-center"
         >
           <h2 className="font-semibold text-text-primary">
             {t("podcast:playlists.unavailableTitle")}
@@ -316,7 +310,7 @@ export default function PodcastPlaylistsView() {
           </button>
         </div>
       ) : playlists.length === 0 ? (
-        <div className="text-center py-16 space-y-4">
+        <div className="navigation-content-entrance text-center py-16 space-y-4">
           <ListMusic className="mx-auto h-12 w-12 text-text-muted" />
           <h3 className="text-lg text-text-primary">
             {t("podcast:playlists.emptyTitle")}
@@ -326,7 +320,7 @@ export default function PodcastPlaylistsView() {
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-border-subtle border-y border-border-default">
+        <div className="navigation-content-entrance divide-y divide-border-subtle border-y border-border-default lg:grid lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-x-16 lg:gap-y-12 lg:divide-y-0 lg:border-y-0">
           {playlists.map((playlist) => (
             <PodcastPlaylistRailRow
               key={playlist.id}

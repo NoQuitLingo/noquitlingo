@@ -1,0 +1,774 @@
+import React from "react";
+import { FlatList, StyleSheet } from "react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
+import { useSettingsStore } from "@lumoralingo/store";
+import { podcastApi, type PodcastAlignmentResponse } from "@lumoralingo/api";
+
+import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
+
+// Keep the real route, transcript tokens/rows and native seek control. Only
+// playback, transport, persistence and unrelated sheets are fixture boundaries.
+void jest.requireActual<typeof import("react-native")>("react-native")
+  .TouchableOpacity;
+
+const segments = [
+  "Take care when listening.",
+  "Another sentence starts here.",
+  "The third sentence follows.",
+  "Keep practising every day.",
+  "Pause and listen carefully.",
+  "One more sentence is available.",
+  "Far away collocations remain accessible.",
+].map((text, segmentIndex) => ({
+  id: `segment-${segmentIndex}`,
+  text,
+  segmentIndex,
+  startTime: segmentIndex * 10,
+  endTime: (segmentIndex + 1) * 10,
+}));
+const mockOpenLookup = jest.fn();
+const mockSeek = jest.fn(async () => true);
+const mockResume = jest.fn(async () => true);
+const mockParams = { sourceType: "podcast", contentId: "810" };
+const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
+const mockLoadCollocations = jest.fn(async () => undefined);
+const mockCollocationStore = {
+  subscribeSentences: () => () => undefined,
+  getSentencesSnapshot: () => 0,
+  getCollocations: (text: string) => {
+    if (text !== segments[0].text && text !== segments[6].text) return [];
+    return [
+      {
+        text: text === segments[0].text ? "Take care" : "Far away",
+        key_word: text === segments[0].text ? "care" : "away",
+        start_word_idx: 0,
+        end_word_idx: 1,
+      },
+    ];
+  },
+};
+const mockAudio = {
+  audioObservationRef: { current: null },
+  audioPositionSecondsRef: { current: 3 },
+  isAudioPlayingRef: { current: false },
+  isAudioReady: true,
+  isAudioPlaying: false,
+  isAudioBuffering: false,
+  audioLoadFailed: false,
+  currentAudioSeconds: 3,
+  totalAudioSeconds: 120,
+  hasAudioPlayer: () => true,
+  pauseAudio: jest.fn(async () => true),
+  resumeAudio: mockResume,
+  seekAudio: mockSeek,
+  setAudioPlaybackRate: jest.fn(),
+  retryAudioLoad: jest.fn(),
+  toggleAudioPlay: jest.fn(),
+  snapshotRecentAudio: jest.fn(async (seconds: 15 | 30) => ({
+    pcmBase64: `captured-${seconds}`,
+    mediaStartSeconds: 60 - seconds,
+    mediaEndSeconds: 60,
+    isCurrent: () => true,
+  })),
+};
+const mockContent = {
+  normalizedSourceType: "podcast",
+  loading: false,
+  error: null,
+  title: "Mobile intensive interactions",
+  segments,
+  adjustedSegments: segments,
+  podcastTranscriptRevision: "r1",
+  playbackUrl: "https://api.test/podcast/810/audio",
+  playbackSessionKey: "podcast:810",
+  transcriptChoices: [],
+};
+
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => mockParams,
+  useRouter: () => mockRouter,
+  useFocusEffect: () => undefined,
+  useIsFocused: () => true,
+}));
+jest.mock("@lumoralingo/shared", () => ({
+  ...jest.requireActual("@lumoralingo/shared"),
+  useCollocationLoader: () => ({
+    collocationStore: mockCollocationStore,
+    loadCollocations: mockLoadCollocations,
+    prefetchCollocations: jest.fn(),
+  }),
+  usePodcastClipPlan: () => ({
+    data: { plan: null },
+    actions: { load: jest.fn() },
+  }),
+}));
+jest.mock("@lumoralingo/shared/current-activity", () => ({
+  ...jest.requireActual("@lumoralingo/shared/current-activity"),
+  mediaActivity: {
+    lookupOpened: jest.fn(),
+    unclearMarked: jest.fn(),
+    segmentReplayed: jest.fn(),
+    playbackRewound: jest.fn(),
+    sentenceBookmarked: jest.fn(),
+  },
+}));
+jest.mock("./useUnifiedPlayerContent", () => ({
+  useUnifiedPlayerContent: () => mockContent,
+}));
+jest.mock("./useUnifiedPlayerLocalState", () => ({
+  useUnifiedPlayerLocalState: () => {
+    const { useState } = require("react") as typeof React;
+    const [lookupItems, setLookupItems] = useState([]);
+    const [unclearMarks, setUnclearMarks] = useState([]);
+    const [studyBasket, setStudyBasket] = useState([]);
+    const [bookmarkedSentences, setBookmarkedSentences] = useState([]);
+    return {
+      lookupItems,
+      setLookupItems,
+      unclearMarks,
+      setUnclearMarks,
+      studyBasket,
+      setStudyBasket,
+      bookmarkedSentences,
+      setBookmarkedSentences,
+    };
+  },
+}));
+jest.mock("./useInlineExpoAudioPlayer", () => ({
+  useInlineExpoAudioPlayer: () => mockAudio,
+}));
+jest.mock("./useAudiobookIntensiveProgress", () => ({
+  audiobookResumePosition: () => 0,
+  useAudiobookIntensiveProgress: () => ({ record: null }),
+}));
+jest.mock("./usePodcastIntensiveSessionTracking", () => ({
+  usePodcastIntensiveSessionTracking: () => ({
+    recordPodcastInteraction: jest.fn(),
+    sessionKey: "podcast-session:fixture",
+  }),
+}));
+jest.mock("./podcastSubtitleOffsetSessionStore", () => ({
+  usePodcastSubtitleOffsetSession: () => ({
+    offsetSeconds: 0,
+    setOffsetSeconds: jest.fn(),
+  }),
+}));
+jest.mock("../podcast/podcastClipUploadQueue", () => ({
+  flushPendingPodcastClipUploads: jest.fn(async () => undefined),
+}));
+jest.mock("../../services/AudioService", () => ({
+  audioService: { unload: jest.fn(async () => undefined) },
+}));
+jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
+  useActiveMobilePersistenceScopeKey: () => null,
+}));
+jest.mock("../../currentActivity/useFocusedActivitySource", () => ({
+  useFocusedActivitySource: () => undefined,
+}));
+jest.mock("../../hooks/useWordExplainer", () => ({
+  useWordExplainer: () => ({
+    selectedWord: null,
+    openLookup: mockOpenLookup,
+    setExtraContext: jest.fn(),
+  }),
+}));
+jest.mock("../../utils/analyticsTracker", () => ({
+  trackEvent: jest.fn(),
+  trackScreenView: jest.fn(),
+}));
+jest.mock("../../components/DictionaryModal", () => ({
+  DictionaryModal: () => null,
+}));
+jest.mock("../../components/CachedCoverImage", () => ({
+  CachedCoverImage: () => null,
+}));
+jest.mock("../../components/ui/NativeBottomSheet", () => ({
+  NativeBottomSheet: ({
+    visible,
+    children,
+  }: {
+    visible: boolean;
+    children: React.ReactNode;
+  }) => (visible ? children : null),
+}));
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
+jest.mock("react-native-reanimated", () => {
+  const runtime = require("react") as typeof React;
+  const { View } = require("react-native");
+  return {
+    ...require("react-native-reanimated/mock"),
+    __esModule: true,
+    default: { View },
+    cancelAnimation: () => undefined,
+    useAnimatedReaction: (
+      prepare: () => unknown,
+      react: (value: unknown, previous: unknown) => void,
+    ) => {
+      const previous = runtime.useRef<unknown>(null);
+      runtime.useEffect(() => {
+        const value = prepare();
+        react(value, previous.current);
+        previous.current = value;
+      });
+    },
+    useAnimatedStyle: (factory: () => unknown) => ({
+      __animatedStyleFactory: factory,
+    }),
+    useSharedValue: <T,>(value: T) => runtime.useRef({ value }).current,
+    withTiming: <T,>(value: T) => value,
+  };
+});
+jest.mock("lucide-react-native", () =>
+  Object.fromEntries(
+    [
+      "ArrowLeft",
+      "ArrowRight",
+      "Bookmark",
+      "ChevronDown",
+      "ChevronLeft",
+      "ChevronRight",
+      "CircleAlert",
+      "Eye",
+      "EyeOff",
+      "FileWarning",
+      "Flag",
+      "ListChecks",
+      "LocateFixed",
+      "Pause",
+      "Play",
+      "Plus",
+      "Repeat",
+      "Scissors",
+      "SkipBack",
+      "SkipForward",
+      "SlidersHorizontal",
+      "Trash2",
+      "X",
+      "ScanLine",
+    ].map((name) => [name, () => null]),
+  ),
+);
+
+const clients: QueryClient[] = [];
+const renderPlayer = async () => {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { gcTime: Infinity },
+    },
+  });
+  clients.push(client);
+  const element = () => (
+    <QueryClientProvider client={client}>
+      <UnifiedPlayerRoute />
+    </QueryClientProvider>
+  );
+  const view = render(element());
+  await act(async () => undefined);
+  return {
+    ...view,
+    tick: async (seconds: number) => {
+      mockAudio.currentAudioSeconds = seconds;
+      mockAudio.audioPositionSecondsRef.current = seconds;
+      view.rerender(element());
+      await act(async () => undefined);
+    },
+  };
+};
+
+const browseTranscript = () => {
+  const scrollEvent = {
+    nativeEvent: {
+      contentOffset: { x: 0, y: 200 },
+      contentSize: { width: 390, height: 800 },
+      layoutMeasurement: { width: 390, height: 400 },
+      velocity: { x: 0, y: 0 },
+    },
+  };
+  const list = screen.getByTestId("intensive-transcript");
+  fireEvent(list, "scrollBeginDrag", scrollEvent);
+  fireEvent(list, "scrollEndDrag", scrollEvent);
+  return scrollEvent;
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers();
+  jest.spyOn(podcastApi, "alignmentCapability").mockResolvedValue({
+    available: true,
+    window_seconds: 15,
+    max_window_seconds: 30,
+  });
+  mockParams.contentId = "810";
+  mockAudio.currentAudioSeconds = 3;
+  mockAudio.audioPositionSecondsRef.current = 3;
+  mockAudio.isAudioReady = true;
+  mockAudio.isAudioPlaying = false;
+  mockAudio.isAudioPlayingRef.current = false;
+  useSettingsStore.setState({
+    unclearMarkAutoReplayCount: 1,
+    unclearMarkRevealContextOnFinalReplay: true,
+    collocationDisplayLevel: "full",
+  });
+  jest
+    .spyOn(FlatList.prototype, "scrollToIndex")
+    .mockImplementation(() => undefined);
+  jest
+    .spyOn(FlatList.prototype, "scrollToOffset")
+    .mockImplementation(() => undefined);
+});
+afterEach(() => {
+  clients.splice(0).forEach((client) => client.clear());
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+it("keeps multiple manually revealed rows visible through time/navigation and resets only on visibility or episode changes", async () => {
+  const player = await renderPlayer();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  await act(async () => {
+    jest.advanceTimersByTime(10_000);
+  });
+  await player.tick(15);
+  expect(screen.getByText("listening")).toBeVisible();
+  expect(screen.getByText("0s")).toBeVisible();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  expect(screen.getByText("Another")).toBeVisible();
+  expect(screen.getByText("listening")).toBeVisible();
+
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+  fireEvent.press(screen.getByRole("button", { name: "Mask transcript" }));
+  expect(screen.queryByText("listening")).toBeNull();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  mockParams.contentId = "811";
+  await player.tick(3);
+  expect(screen.queryByText("listening")).toBeNull();
+});
+
+it("aligns from the offset control and keeps large automatic offsets adjustable", async () => {
+  let finish!: (value: PodcastAlignmentResponse) => void;
+  const post = jest.spyOn(podcastApi, "alignTranscript").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  for (const description of [
+    "Count is total plays, not extra repeats.",
+    "Only the latest replay window is unmasked.",
+    "Fine-tune transcript timing.",
+  ]) {
+    expect(screen.queryByText(description)).toBeNull();
+  }
+  expect(
+    screen.getByRole("switch", { name: "Replay after Mark" }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("switch", { name: "Reveal context on final replay" }),
+  ).toBeVisible();
+  await act(async () => {
+    fireEvent.press(screen.getByRole("button", { name: "Align subtitles" }));
+  });
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][1].pcm_base64).toBe("captured-15");
+  expect(
+    screen.getByRole("button", { name: "Align subtitles" }),
+  ).toBeDisabled();
+  await act(async () =>
+    finish({
+      status: "matched",
+      transcript_revision: "r1",
+      offset_seconds: 37,
+      media_start_seconds: 45,
+      media_end_seconds: 60,
+    }),
+  );
+  expect(screen.getByText("+37.0s")).toBeVisible();
+  fireEvent.press(
+    screen.getByRole("button", { name: "Decrease subtitle offset" }),
+  );
+  expect(screen.getByText("+36.9s")).toBeVisible();
+});
+
+it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+
+  const underlinedTokens = screen.root.findAll(
+    (token) =>
+      typeof token.type === "string" &&
+      StyleSheet.flatten(token.props.style)?.borderBottomWidth === 1.5,
+  );
+  const firstWord = underlinedTokens.find((token) =>
+    within(token).queryByText("Take"),
+  )!;
+  const lastWord = underlinedTokens.find((token) =>
+    within(token).queryByText("care"),
+  )!;
+  expect(StyleSheet.flatten(firstWord.props.style)).toMatchObject({
+    borderBottomRightRadius: 0,
+  });
+  const spacer = underlinedTokens[underlinedTokens.indexOf(firstWord) + 1];
+  expect(StyleSheet.flatten(spacer.props.style)).toMatchObject({
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    marginLeft: -1,
+    paddingHorizontal: 0,
+  });
+  expect(StyleSheet.flatten(lastWord.props.style)).toMatchObject({
+    borderBottomLeftRadius: 0,
+    marginLeft: -1,
+  });
+});
+
+it("allows word/collocation lookup in inactive revealed rows, including outside the preview window, without seeking or resuming follow", async () => {
+  const player = await renderPlayer();
+  browseTranscript();
+  const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+  scroll.mockClear();
+  const farWord = screen.getByText("Far", { includeHiddenElements: true });
+  const hidden = screen.getAllByRole("button", {
+    name: "Masked transcript sentence",
+  });
+  fireEvent.press(hidden[0]);
+  fireEvent.press(hidden[6]);
+  expect(screen.getByText("Far")).toBe(farWord);
+  fireEvent.press(screen.getByText("listening"), {
+    stopPropagation: jest.fn(),
+  });
+  fireEvent.press(screen.getByText("Far"), { stopPropagation: jest.fn() });
+  expect(mockOpenLookup).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      text: "listening",
+      location: expect.objectContaining({ segmentIndex: 0 }),
+    }),
+  );
+  expect(mockOpenLookup).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      text: "far away",
+      keyWord: "away",
+      location: expect.objectContaining({ segmentIndex: 6 }),
+    }),
+  );
+  expect(mockSeek).not.toHaveBeenCalled();
+  await act(async () => jest.advanceTimersByTime(3_000));
+  await player.tick(15);
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+it("reveals replay text and timestamps together and resumes follow when Mark starts the final play after browsing", async () => {
+  const player = await renderPlayer();
+  browseTranscript();
+  const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+  scroll.mockClear();
+  expect(screen.queryByText("0s")).toBeNull();
+  await act(async () => {
+    fireEvent.press(screen.getByRole("button", { name: "Mark unclear" }));
+  });
+  expect(mockSeek).toHaveBeenCalledWith(0, "replay");
+  expect(mockResume).toHaveBeenCalled();
+  expect(screen.getByText("0s")).toBeVisible();
+  expect(screen.getByText("10s")).toBeVisible();
+  expect(screen.getByText("listening")).toBeVisible();
+  expect(scroll).toHaveBeenLastCalledWith({
+    index: 0,
+    animated: true,
+    viewPosition: 0.35,
+  });
+  scroll.mockClear();
+  await player.tick(15);
+  expect(scroll).toHaveBeenLastCalledWith({
+    index: 1,
+    animated: true,
+    viewPosition: 0.35,
+  });
+});
+
+it.each([0, 1])(
+  "centers sentence %i and resumes follow when selected after manual browsing",
+  async (targetIndex) => {
+    mockAudio.isAudioPlaying = true;
+    mockAudio.isAudioPlayingRef.current = true;
+    const player = await renderPlayer();
+    fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+    browseTranscript();
+    const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+    scroll.mockClear();
+    fireEvent.press(
+      screen.getAllByTestId("transcript-start-time")[targetIndex],
+    );
+    await act(async () => jest.advanceTimersByTime(20));
+    expect(mockSeek).toHaveBeenCalledWith(targetIndex * 10);
+    expect(scroll).toHaveBeenLastCalledWith({
+      index: targetIndex,
+      animated: true,
+      viewPosition: 0.35,
+    });
+
+    await player.tick(targetIndex * 10 + 1);
+    scroll.mockClear();
+    await player.tick((targetIndex + 1) * 10 + 1);
+    expect(scroll).toHaveBeenLastCalledWith({
+      index: targetIndex + 1,
+      animated: true,
+      viewPosition: 0.35,
+    });
+    browseTranscript();
+    scroll.mockClear();
+    await player.tick((targetIndex + 2) * 10 + 1);
+    expect(scroll).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["lookup", "saved sentence"])(
+  "resumes follow when jumping from a Study Basket %s after browsing",
+  async (kind) => {
+    const player = await renderPlayer();
+    if (kind === "lookup") {
+      fireEvent.press(
+        screen.getAllByRole("button", {
+          name: "Masked transcript sentence",
+        })[0],
+      );
+      fireEvent.press(screen.getByText("listening"), {
+        stopPropagation: jest.fn(),
+      });
+    } else {
+      fireEvent.press(
+        screen.getByRole("button", { name: "Save current sentence" }),
+      );
+    }
+    browseTranscript();
+    const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+    scroll.mockClear();
+    fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+    await act(async () => {
+      fireEvent.press(
+        screen.getByRole("button", {
+          name:
+            kind === "lookup"
+              ? "Open lookup listening"
+              : `Open saved sentence ${segments[0].text}`,
+        }),
+      );
+    });
+    expect(mockSeek).toHaveBeenCalledWith(0);
+    expect(scroll).toHaveBeenLastCalledWith({
+      index: 0,
+      animated: true,
+      viewPosition: 0.35,
+    });
+    scroll.mockClear();
+    await player.tick(15);
+    expect(scroll).toHaveBeenLastCalledWith({
+      index: 1,
+      animated: true,
+      viewPosition: 0.35,
+    });
+  },
+);
+
+it("restores the basket tab, scroll position and selected mark after closing and reopening", async () => {
+  useSettingsStore.setState({ unclearMarkAutoReplayCount: 0 });
+  const player = await renderPlayer();
+  fireEvent.press(
+    screen.getByRole("button", { name: "Save current sentence" }),
+  );
+  for (const seconds of [3, 15, 25, 35]) {
+    await player.tick(seconds);
+    fireEvent.press(screen.getByRole("button", { name: "Mark unclear" }));
+  }
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("tab", { name: "Unclear Marks (4)" }));
+  const list = screen.getByTestId("study-basket-list");
+  fireEvent(list, "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+  });
+  fireEvent(list, "contentSizeChange", 390, 900);
+  fireEvent.scroll(list, {
+    nativeEvent: {
+      contentOffset: { x: 0, y: 220 },
+      contentSize: { width: 390, height: 900 },
+      layoutMeasurement: { width: 390, height: 300 },
+    },
+  });
+  await act(async () => {
+    fireEvent.press(
+      screen.getByRole("button", { name: "Play unclear mark at 0:10" }),
+    );
+  });
+  expect(mockSeek).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByRole("button", { name: "Close study basket" }));
+  expect(screen.queryByTestId("study-basket-list")).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+
+  expect(
+    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
+  ).toBe(220);
+  expect(
+    screen.getByRole("tab", { name: "Unclear Marks (4)", selected: true }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: "Play unclear mark at 0:10",
+      selected: true,
+    }),
+  ).toBeVisible();
+
+  mockParams.contentId = "811";
+  await player.tick(3);
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  expect(
+    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
+  ).toBe(0);
+  expect(
+    screen.getByRole("tab", { name: "Saved Sentences (1)", selected: true }),
+  ).toBeVisible();
+});
+
+it("keeps the basket list unchanged on playback ticks while actions use the latest transcript", async () => {
+  const player = await renderPlayer();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  fireEvent.press(screen.getByText("listening"), {
+    stopPropagation: jest.fn(),
+  });
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  const basketList = () =>
+    screen
+      .UNSAFE_getAllByType(FlatList)
+      .find((list) => list.props.testID === "study-basket-list")!;
+  const header = basketList().props.ListHeaderComponent;
+  const renderItem = basketList().props.renderItem;
+  await player.tick(3.25);
+  await player.tick(3.5);
+  expect(basketList().props.ListHeaderComponent).toBe(header);
+  expect(basketList().props.renderItem).toBe(renderItem);
+
+  const previousSegments = mockContent.adjustedSegments;
+  try {
+    mockContent.adjustedSegments = segments.map((segment) => ({
+      ...segment,
+      startTime: segment.startTime + 2,
+      endTime: segment.endTime + 2,
+    }));
+    await player.tick(3.75);
+    await act(async () => {
+      fireEvent.press(
+        screen.getByRole("button", { name: "Open lookup listening" }),
+      );
+    });
+    expect(mockSeek).toHaveBeenLastCalledWith(2);
+  } finally {
+    mockContent.adjustedSegments = previousSegments;
+  }
+});
+
+it("pauses auto-follow and failed-index retries after browsing and resumes with Back to playing", async () => {
+  const player = await renderPlayer();
+  const list = screen.getByTestId("intensive-transcript");
+  const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+  scroll.mockClear();
+  const scrollEvent = browseTranscript();
+  await act(async () => {
+    jest.advanceTimersByTime(10_000);
+  });
+  await player.tick(15);
+  fireEvent(list, "scrollToIndexFailed", {
+    index: 1,
+    highestMeasuredFrameIndex: 0,
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(scroll).not.toHaveBeenCalled();
+  fireEvent.press(
+    screen.getByRole("button", { name: "Back to playing sentence" }),
+  );
+  expect(scroll).toHaveBeenLastCalledWith({
+    index: 1,
+    animated: true,
+    viewPosition: 0.35,
+  });
+  expect(mockSeek).not.toHaveBeenCalled();
+  fireEvent(list, "scrollToIndexFailed", {
+    index: 1,
+    highestMeasuredFrameIndex: 0,
+    averageItemLength: 72,
+  });
+  expect(FlatList.prototype.scrollToOffset).toHaveBeenLastCalledWith({
+    offset: 72,
+    animated: false,
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(250);
+  });
+  expect(scroll).toHaveBeenLastCalledWith({
+    index: 1,
+    animated: true,
+    viewPosition: 0.35,
+  });
+  scroll.mockClear();
+  // Returning via animated scroll emits native momentum events too. They are
+  // not a new user browse and must not immediately disable follow again.
+  fireEvent(list, "momentumScrollBegin", scrollEvent);
+  fireEvent(list, "momentumScrollEnd", scrollEvent);
+  await player.tick(25);
+  expect(scroll).toHaveBeenLastCalledWith({
+    index: 2,
+    animated: true,
+    viewPosition: 0.35,
+  });
+});
+
+it("wires native drag/tap seeking in milliseconds to one playback seek in seconds, and disables it until audio is ready", async () => {
+  const player = await renderPlayer();
+  const target = screen.getByTestId("intensive-seek-bar-touch-target");
+  fireEvent(target, "layout", { nativeEvent: { layout: { width: 200 } } });
+  const gesture = target.props.gesture as {
+    __handlers: Record<string, (...args: any[]) => void>;
+  };
+  act(() => {
+    gesture.__handlers.onStart({ x: 20 });
+    gesture.__handlers.onUpdate({ x: 150 });
+  });
+  expect(mockSeek).not.toHaveBeenCalled();
+  await act(async () => {
+    gesture.__handlers.onEnd({ x: 150 });
+    gesture.__handlers.onFinalize({}, true);
+  });
+  expect(mockSeek).toHaveBeenCalledTimes(1);
+  expect(mockSeek).toHaveBeenLastCalledWith(90);
+  mockSeek.mockClear();
+  await act(async () => {
+    gesture.__handlers.onStart({ x: 50 });
+    gesture.__handlers.onEnd({ x: 50 });
+    gesture.__handlers.onFinalize({}, true);
+  });
+  expect(mockSeek).toHaveBeenCalledTimes(1);
+  expect(mockSeek).toHaveBeenLastCalledWith(30);
+
+  mockAudio.isAudioReady = false;
+  await player.tick(3);
+  expect(screen.getByTestId("intensive-seek-bar-touch-target")).toBeDisabled();
+});

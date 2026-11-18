@@ -44,6 +44,24 @@ async def list_interactive_tts_profiles(
 ) -> InteractiveTTSProfileCatalogSchema:
     resolver = get_interactive_tts_profile_resolver()
     profiles = resolver.list_safe_profiles(user_id)
+    from app.services.usage.runtime import get_usage_runtime
+    from app.services.core.observability import ApplicationError
+
+    runtime = get_usage_runtime()
+    if runtime.hosted:
+        try:
+            providers = {
+                p.binding.provider
+                for p in runtime.service.offered_profiles("interactive_speech")
+                if p.binding.account_ref == runtime.settings.USAGE_PROVIDER_ACCOUNT_REF
+            }
+            profiles = [
+                p
+                for p in profiles
+                if resolver.resolve(user_id, p.id).provider_id in providers
+            ]
+        except ApplicationError:
+            profiles = []
     visible_profile_ids = {profile.id for profile in profiles}
     default_profile_id = resolver.default_profile_id
     if default_profile_id not in visible_profile_ids:

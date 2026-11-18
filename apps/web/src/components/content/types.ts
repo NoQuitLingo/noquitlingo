@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from "react";
+import type { SourceTextLayout, ReadingTextLayout } from "@lumoralingo/shared";
 
 // ============================================================
 // Source & Block Types (Mirror backend enums)
@@ -49,7 +50,7 @@ export interface ContentSentenceSpan {
   end: number;
 }
 
-export interface ContentBlock {
+export interface ContentBlock extends SourceTextLayout {
   type: BlockType;
 
   // Stable reader anchors from backend (optional/additive)
@@ -339,6 +340,9 @@ export interface ComicPage {
 // ============================================================
 
 export interface SentenceBlockProps {
+  sentenceIndex?: number;
+  reviewSelectable?: boolean;
+  reviewSelected?: boolean;
   /** 句子文本 */
   text: string;
 
@@ -378,7 +382,10 @@ export interface SentenceBlockProps {
   /** Limit lookup interaction to rendered highlights/collocations when requested. */
   interactiveLookupScope?: "all" | "highlighted";
 
-  /** Use tighter vertical rhythm inside list items. */
+  /** Keep learning sentences in their authored paragraph's inline flow. */
+  inline?: boolean;
+
+  /** Use tighter vertical rhythm for standalone list sentence blocks. */
   compactSpacing?: boolean;
 
   /** Inline EPUB semantics relative to this sentence. */
@@ -399,7 +406,7 @@ export interface ImageBlockProps {
   onImageClick?: (src: string, alt?: string, caption?: string) => void;
 }
 
-export interface HeadingBlockProps {
+export interface HeadingBlockProps extends ReadingTextLayout {
   /** 标题文本 */
   text: string;
 

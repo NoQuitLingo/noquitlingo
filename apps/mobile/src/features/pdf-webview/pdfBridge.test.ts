@@ -7,11 +7,45 @@ import {
   getPdfReaderErrorAction,
   getPdfReaderFailureMessage,
   getPdfReaderShellFailureAction,
+  isAllowedPdfReaderMessageUrl,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
 } from "./pdfBridge";
 
 describe("pdfBridge", () => {
+  it.each(["PDF_READY", "PDF_PAGE_RENDERED"])(
+    "accepts only exact optional revision evidence on %s",
+    (type) => {
+      const message = {
+        type,
+        sourceId: "pdf:item:0",
+        pageIndex: 1,
+        pageCount: 3,
+      };
+      const parse = (documentRevision?: unknown) =>
+        parsePdfReaderBridgeMessage(
+          JSON.stringify({ ...message, documentRevision }),
+          message.sourceId,
+        );
+      const revision = `sha256:${"a".repeat(64)}`;
+      expect(parse(revision)).toMatchObject({ documentRevision: revision });
+      for (const value of [undefined, "unversioned", "sha256:invalid", 42]) {
+        const result = parse(value);
+        expect(result).not.toBeNull(); // Older Web shells remain compatible.
+        expect(result).not.toHaveProperty("documentRevision");
+      }
+      expect(
+        parsePdfReaderBridgeMessage(
+          JSON.stringify({
+            ...message,
+            sourceId: "pdf:other:0",
+            documentRevision: revision,
+          }),
+          message.sourceId,
+        ),
+      ).toBeNull();
+    },
+  );
   it("accepts valid reader messages for the active source", () => {
     expect(
       parsePdfReaderBridgeMessage(
@@ -88,12 +122,21 @@ describe("pdfBridge", () => {
   });
 
   it("builds injectable native-to-reader message scripts", () => {
-    const script = buildNativePdfReaderScript({
-      type: "SET_AUTH",
-      accessToken: "fresh-token",
-      baseUrl: "https://api.example.test",
-      retry: true,
-    });
+    const script = buildNativePdfReaderScript(
+      {
+        type: "SET_AUTH",
+        accessToken: "fresh-token",
+        retry: true,
+      },
+      {
+        version: 1,
+        id: "native-test-session-0001",
+        scope: '["https://api.example.test","account"]',
+        sourceId: "pdf:item:0",
+        baseUrl: "https://api.example.test",
+        displayUntil: 2_000_000_000_000,
+      },
+    );
 
     expect(script).toContain("window.dispatchEvent");
     expect(script).toContain('\\"SET_AUTH\\"');
@@ -139,6 +182,36 @@ describe("pdfBridge", () => {
     ).toBeNull();
   });
 
+  it("parses only document-bound, correlated credential requests", () => {
+    const request = {
+      type: "PDF_AUTH_REQUIRED",
+      sourceId: "pdf:item:0",
+      requestId: 7,
+    };
+    expect(
+      parsePdfReaderBridgeMessage(JSON.stringify(request), request.sourceId),
+    ).toEqual(request);
+    expect(
+      parsePdfReaderBridgeMessage(JSON.stringify(request), "pdf:other:0"),
+    ).toBeNull();
+    for (const requestId of [
+      undefined,
+      null,
+      0,
+      -1,
+      1.5,
+      "7",
+      Number.MAX_SAFE_INTEGER + 1,
+    ]) {
+      expect(
+        parsePdfReaderBridgeMessage(
+          JSON.stringify({ ...request, requestId }),
+          request.sourceId,
+        ),
+      ).toBeNull();
+    }
+  });
+
   it("maps structured errors to bounded native recovery actions", () => {
     expect(
       getPdfReaderErrorAction({
@@ -147,7 +220,8 @@ describe("pdfBridge", () => {
         code: "auth_required",
         retryable: true,
       }),
-    ).toBe("refresh_auth");
+      // Renewal uses PDF_AUTH_REQUIRED; a final PDF_ERROR must not renew again.
+    ).toBe("show_error");
     expect(
       getPdfReaderErrorAction({
         type: "PDF_ERROR",
@@ -264,6 +338,12 @@ describe("pdfBridge", () => {
     const readerUrl = "http://192.168.0.101:5173/mobile-pdf/local-book-1";
 
     expect(isAllowedPdfReaderUrl(readerUrl, readerUrl)).toBe(true);
+    expect(isAllowedPdfReaderUrl("http://192.168.0.101:5173", readerUrl)).toBe(
+      false,
+    );
+    expect(isAllowedPdfReaderUrl("http://192.168.0.101:5173/", readerUrl)).toBe(
+      false,
+    );
     expect(
       isAllowedPdfReaderUrl(
         "http://192.168.0.101:5173/mobile-pdf/local-book-1#page=3",
@@ -286,5 +366,49 @@ describe("pdfBridge", () => {
       ),
     ).toBe(false);
     expect(isAllowedPdfReaderUrl("not a url", readerUrl)).toBe(false);
+  });
+
+  it.each([
+    "http://192.168.0.101:5173",
+    "http://192.168.0.101:5173/",
+    "http://192.168.0.101:5173/mobile-pdf/local-book-1",
+    "http://192.168.0.101:5173/mobile-pdf/local-book-1#page=3",
+  ])("accepts the native message URL form %s", (url) => {
+    expect(
+      isAllowedPdfReaderMessageUrl(
+        url,
+        "http://192.168.0.101:5173/mobile-pdf/local-book-1",
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    "http://192.168.0.101:5173/mobile-pdf/local-book-2",
+    "http://192.168.0.101:5173/settings",
+    "http://192.168.0.101:5173/?route=reader",
+    "http://192.168.0.101:5173/#reader",
+    "http://user:password@192.168.0.101:5173/",
+    "https://192.168.0.101:5173",
+    "http://192.168.0.101:8000",
+    "http://192.168.0.101:5173.evil.test/",
+    "https://evil.example",
+    "https://evil.example/mobile-pdf/local-book-1",
+    "null",
+    "about:blank",
+    "not a url",
+  ])("rejects an unrelated or non-origin message URL %s", (url) => {
+    expect(
+      isAllowedPdfReaderMessageUrl(
+        url,
+        "http://192.168.0.101:5173/mobile-pdf/local-book-1",
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects origin-only messages without a valid expected reader URL", () => {
+    expect(
+      isAllowedPdfReaderMessageUrl("https://native.test", "not a url"),
+    ).toBe(false);
+    expect(isAllowedPdfReaderMessageUrl("null", "about:blank")).toBe(false);
   });
 });

@@ -1,3 +1,5 @@
+import { isUsageErrorCode } from "@lumoralingo/api";
+
 const SAFE_VOICE_ERROR_CODES = new Set([
   "unauthorized",
   "origin_not_allowed",
@@ -28,7 +30,8 @@ const VOICE_PROTOCOL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
  * they match LumoraLingo's stable voice protocol contract.
  */
 export function getSafeVoiceErrorCode(value: unknown): string {
-  return typeof value === "string" && SAFE_VOICE_ERROR_CODES.has(value)
+  return typeof value === "string" &&
+    (SAFE_VOICE_ERROR_CODES.has(value) || isUsageErrorCode(value))
     ? value
     : "internal_error";
 }

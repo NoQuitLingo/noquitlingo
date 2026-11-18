@@ -3,6 +3,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,11 @@ import {
   type SyntheticEvent,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import {
+  contentProgressApi,
+  runWithRequestDeadline,
+  usageFailureFromPayload,
+} from "@lumoralingo/api";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import {
   message as describeMessage,
@@ -19,35 +25,45 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  notifyContentProgressChanged,
+  RenderedLearningActivity,
+  useLearningAttempt,
+} from "../../telemetry/useActiveLearning";
+
+import {
+  ContentActivityBuffer,
+  getVisualReaderNotice,
   type LookupOrigin,
+  type VisualReaderNotice,
 } from "@lumoralingo/shared";
 import {
   comicActivity,
   createVisualTextRegionActivityContribution,
 } from "@lumoralingo/shared/current-activity";
 
-import { ApiError } from "../../api/auth";
+import { ApiError, authFetch } from "../../api/auth";
+import { useWebComicReadModel } from "./useWebComicReadModel";
+import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
+import { getWebClientCache } from "../../lib/webClientCache";
+import { useOcrReadRefresh } from "@lumoralingo/shared";
 import { BackIconButton } from "../../components/ui";
 import { setLexicalMastery } from "../../api/client";
 import {
-  getComicBundle,
   getComicOcrStatus,
-  getComicProgress,
-  postComicActivity,
   scanComicOcrPage,
-  putComicProgress,
-  type ComicBundle,
   type ContentOcrResponse,
   type ContentOcrResult,
 } from "../../api/comic";
 import { trackEvent } from "../../utils/analyticsTracker";
-import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import {
+  buildContentAssetUrl,
+  buildContentImageUrl,
+  isOriginalImageDeliverySource,
+} from "../../utils/mediaUrl";
+import OriginalReaderImage from "../../components/OriginalReaderImage";
 import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
-import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
@@ -65,7 +81,6 @@ import {
   getComicPageIndexFromProgressRatio,
   getComicPageIndexFromScrollPosition,
   getComicPageIndexesToLoad,
-  getComicProgressSaveDelay,
   getComicOcrOverlayRect,
   getComicReaderModeStorageKey,
   getComicSourceId,
@@ -74,7 +89,6 @@ import {
   isComicOcrGeometryInteractive,
   normalizeComicPages,
   shouldRefreshComicScrollLoadWindow,
-  shouldFlushComicProgress,
   type ComicOcrBBox,
   type ComicScrollPageMetric,
   type ComicPageMeasuredShape,
@@ -139,18 +153,6 @@ export interface ComicOcrLookupPayload {
 
 type ComicPageImageUrlResolver = (page: ComicPage) => string;
 
-const addRetryParam = (url: string, retryKey: number) => {
-  if (retryKey <= 0) return url;
-  try {
-    const parsed = new URL(url);
-    parsed.searchParams.set("retry", String(retryKey));
-    return parsed.toString();
-  } catch {
-    const separator = url.includes("?") ? "&" : "?";
-    return `${url}${separator}retry=${retryKey}`;
-  }
-};
-
 interface ComicScrollPagesProps {
   pages: ComicPage[];
   pageCount: number;
@@ -174,6 +176,7 @@ interface ComicScrollPagesProps {
 
 interface ComicScrollPageProps {
   page: ComicPage;
+  activityActive: boolean;
   index: number;
   pageCount: number;
   getPageImageUrl: ComicPageImageUrlResolver;
@@ -208,6 +211,7 @@ export interface ComicReaderShellProps {
   fitMode: FitMode;
   loading: boolean;
   error?: MessageDescriptor | null;
+  readerNotice?: VisualReaderNotice | null;
   imageError: boolean;
   imageRetryKey?: number;
   scrollLoadedPageIndexes?: Set<number>;
@@ -473,7 +477,7 @@ function ComicOcrTokenChooser({
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-full border border-border-default px-2 py-1 text-xs font-semibold text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+            className="shrink-0 rounded-full border border-border-default px-2 py-1 text-xs font-semibold text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
           >
             {t("common:actions.close")}
           </button>
@@ -506,7 +510,7 @@ function ComicProgressSeekPill({
         label,
       })}
       onPointerDown={handlePointerDown}
-      className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-surface-canvas/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl transition hover:bg-surface-raised"
+      className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-surface-canvas/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover"
     >
       <span className="block text-xs font-bold text-text-primary">{label}</span>
       <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-raised">
@@ -521,6 +525,7 @@ function ComicProgressSeekPill({
 
 const ComicScrollPage = memo(function ComicScrollPage({
   page,
+  activityActive,
   index,
   pageCount,
   getPageImageUrl,
@@ -536,14 +541,7 @@ const ComicScrollPage = memo(function ComicScrollPage({
   onOcrRegionClick,
 }: ComicScrollPageProps) {
   const { formatter, t } = useI18n();
-  const [imageReady, setImageReady] = useState(false);
-  const [imageFailed, setImageFailed] = useState(false);
-
-  useEffect(() => {
-    setImageReady(false);
-    setImageFailed(false);
-  }, [isLoaded, page.assetPath]);
-
+  const imageUrl = getPageImageUrl(page);
   const aspectRatio = getComicPageAspectRatio(page, measuredShape);
 
   return (
@@ -552,69 +550,71 @@ const ComicScrollPage = memo(function ComicScrollPage({
       className="m-0 p-0 leading-none"
     >
       {isLoaded ? (
-        <div
-          className="relative w-full overflow-hidden bg-surface-canvas"
-          style={{ aspectRatio }}
+        <OriginalReaderImage
+          src={imageUrl}
+          alt={page.alt || formatPageLabel(index, pageCount, formatter, t)}
+          width={page.width || undefined}
+          height={page.height || undefined}
+          draggable={false}
+          decoding="async"
+          loading="lazy"
+          onLoad={(event) => {
+            onPageMeasure(page, event.currentTarget);
+            window.requestAnimationFrame(() => onImageLoad(page, index, event));
+          }}
+          onError={() => onImageError(index)}
+          className={COMIC_SCROLL_IMAGE_FILL_CLASS}
         >
-          {!imageReady && !imageFailed ? (
+          {({ image, ready: imageReady, unavailable: imageFailed, retry }) => (
             <div
-              aria-hidden="true"
-              className={COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS}
-            />
-          ) : null}
-          {imageFailed ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-surface-raised p-6 text-center">
-              <div>
-                <p className="text-sm font-bold text-text-primary">
-                  {t("content:comic.pageLoadFailed")}
-                </p>
-                <p className="mt-1 text-xs text-text-muted">
-                  {formatPageLabel(index, pageCount, formatter, t)}
-                </p>
-                <button
-                  type="button"
-                  onClick={onRetryImage}
-                  className="mt-3 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-3 py-1.5 text-xs font-semibold text-text-inverse"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  {t("content:comic.retryPage")}
-                </button>
-              </div>
+              className="relative w-full overflow-hidden bg-surface-canvas"
+              style={{ aspectRatio }}
+            >
+              {activityActive && imageReady && !imageFailed ? (
+                <RenderedLearningActivity identity={page.assetPath} />
+              ) : null}
+              {!imageReady && !imageFailed ? (
+                <div
+                  aria-hidden="true"
+                  className={COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS}
+                />
+              ) : null}
+              {imageFailed ? (
+                <div className="absolute inset-0 flex items-center justify-center bg-surface-raised p-6 text-center">
+                  <div>
+                    <p className="text-sm font-bold text-text-primary">
+                      {t("content:comic.pageLoadFailed")}
+                    </p>
+                    <p className="mt-1 text-xs text-text-muted">
+                      {formatPageLabel(index, pageCount, formatter, t)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        retry();
+                        if (!isOriginalImageDeliverySource(imageUrl))
+                          onRetryImage();
+                      }}
+                      className="mt-3 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-3 py-1.5 text-xs font-semibold text-text-inverse"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {t("content:comic.retryPage")}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              {image}
+              {ocrOverlayVisible && ocrResult && onOcrRegionClick ? (
+                <ComicOcrOverlay
+                  result={ocrResult}
+                  page={page}
+                  measuredShape={measuredShape}
+                  onRegionClick={onOcrRegionClick}
+                />
+              ) : null}
             </div>
-          ) : null}
-          <img
-            src={getPageImageUrl(page)}
-            alt={page.alt || formatPageLabel(index, pageCount, formatter, t)}
-            width={page.width || undefined}
-            height={page.height || undefined}
-            draggable={false}
-            decoding="async"
-            loading="lazy"
-            onLoad={(event) => {
-              onPageMeasure(page, event.currentTarget);
-              setImageReady(true);
-              window.requestAnimationFrame(() =>
-                onImageLoad(page, index, event),
-              );
-            }}
-            onError={() => {
-              setImageReady(false);
-              setImageFailed(true);
-              onImageError(index);
-            }}
-            className={`${COMIC_SCROLL_IMAGE_FILL_CLASS} ${
-              imageReady && !imageFailed ? "opacity-100" : "opacity-0"
-            }`}
-          />
-          {ocrOverlayVisible && ocrResult && onOcrRegionClick ? (
-            <ComicOcrOverlay
-              result={ocrResult}
-              page={page}
-              measuredShape={measuredShape}
-              onRegionClick={onOcrRegionClick}
-            />
-          ) : null}
-        </div>
+          )}
+        </OriginalReaderImage>
       ) : (
         <div
           className="relative w-full bg-surface-canvas"
@@ -656,6 +656,7 @@ const ComicScrollPages = memo(function ComicScrollPages({
           pageCount={pageCount}
           getPageImageUrl={getPageImageUrl}
           isLoaded={loadedPageIndexes.has(index)}
+          activityActive={index === currentOcrPageIndex}
           measuredShape={measuredPageShapes[page.assetPath]}
           onPageElement={onPageElement}
           onPageMeasure={onPageMeasure}
@@ -672,6 +673,17 @@ const ComicScrollPages = memo(function ComicScrollPages({
 });
 
 export default function ComicReaderView() {
+  const { itemId = "" } = useParams();
+  useLearningAttempt("reading", getComicSourceId(itemId), Boolean(itemId));
+  const model = useWebComicReadModel(getComicSourceId(itemId));
+  return <ComicReaderContent key={model.data.identity} model={model} />;
+}
+
+function ComicReaderContent({
+  model,
+}: {
+  model: ReturnType<typeof useWebComicReadModel>;
+}) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { itemId = "" } = useParams();
@@ -681,38 +693,88 @@ export default function ComicReaderView() {
     [itemId],
   );
 
-  const [bundle, setBundle] = useState<ComicBundle | null>(null);
-  const [pages, setPages] = useState<ComicPage[]>([]);
+  const bundle = model.data.manifest;
+  const documentRevision = bundle?.metadata?.document_revision;
+  const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
+    getWebClientCache(),
+    documentRevision ? `${sourceId}:${documentRevision}` : null,
+  );
+  const imageDeliveryUrls = bundle?.metadata?.image_delivery_urls;
+  const getPageImageUrl = useCallback(
+    (page: ComicPage) =>
+      page.imageUrl ??
+      buildContentImageUrl(sourceId, page.assetPath, {
+        kind: "comic",
+        documentRevision,
+        imageDeliveryUrls,
+      }),
+    [sourceId, documentRevision, imageDeliveryUrls],
+  );
+  const pages = useMemo(
+    () => (bundle ? normalizeComicPages(bundle) : []),
+    [bundle],
+  );
   const [currentPage, setCurrentPage] = useState(0);
-  const [readerMode, setReaderMode] = useState<ComicReaderMode>("paged");
+  const [readerMode, setReaderMode] = useState<ComicReaderMode>(() => {
+    let persistedMode: string | null = null;
+    try {
+      persistedMode = window.localStorage.getItem(readerModeStorageKey);
+    } catch {
+      /* optional preference */
+    }
+    return getInitialComicReaderMode({ pages, persistedMode });
+  });
   const [scrollLoadedPageIndexes, setScrollLoadedPageIndexes] = useState<
     Set<number>
   >(new Set());
   const [fitMode, setFitMode] = useState<FitMode>("page");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [loadVersion, setLoadVersion] = useState(0);
+  const loading = model.data.loading;
+  const error =
+    !bundle && model.data.error
+      ? describeMessage("content:comic.openFailed")
+      : null;
+  const [documentChanged, setDocumentChanged] = useState(false);
+  const [resumeApplied, setResumeApplied] = useState(false);
+  const imageProbe = useRef<AbortController | null>(null);
+  const canWrite = model.actions.canWrite;
+  const documentActions = useRef(model.actions);
+  useLayoutEffect(() => {
+    documentActions.current = model.actions;
+  }, [model.actions]);
+  const handleDocumentFailure = useCallback(async (failure: unknown) => {
+    if (!(failure instanceof ApiError) || usageFailureFromPayload(failure))
+      return;
+    if ([401, 403, 404, 410].includes(failure.status)) {
+      await documentActions.current.denyAccess(
+        failure.status === 401
+          ? "unauthorized"
+          : failure.status === 403
+            ? "forbidden"
+            : "not-found",
+      );
+    } else if (failure.status === 409) {
+      documentActions.current.markRevisionChanged();
+      setDocumentChanged(true);
+    }
+  }, []);
   const [imageError, setImageError] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
 
   const currentPageRef = useRef(0);
-  const readerModeRef = useRef<ComicReaderMode>("paged");
+  const readerModeRef = useRef<ComicReaderMode>(readerMode);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollPageRefs = useRef<Array<HTMLDivElement | null>>([]);
   const scrollPageMetricsRef = useRef<ComicScrollPageMetric[]>([]);
   const scrollRafRef = useRef<number | null>(null);
   const progressHydratedRef = useRef(false);
   const dirtyProgressRef = useRef(false);
-  const progressSaveInFlightRef = useRef(false);
-  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
-  const pendingActivityMsRef = useRef(0);
-  const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const activityBuffer = useRef(new ContentActivityBuffer()).current;
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
-  const ttsSessionRef = useRef(new TtsPlaybackSession());
   const ocrRequestSeqRef = useRef(0);
+  const readerActiveRef = useRef(true);
 
   const pageCount = pages.length;
   const [currentOcrResult, setCurrentOcrResult] =
@@ -740,6 +802,7 @@ export default function ComicReaderView() {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation,
     isExplaining,
     explainStyle,
@@ -817,6 +880,25 @@ export default function ComicReaderView() {
 
   const applyOcrResponse = useCallback(
     (response: ContentOcrResponse, source: "status" | "scan") => {
+      if (!readerActiveRef.current) return;
+      if (
+        (response.status === "ready" || response.status === "no_text") &&
+        (!documentRevision ||
+          response.source_id !== sourceId ||
+          response.result?.source_id !== sourceId ||
+          response.result.document_revision !== documentRevision ||
+          response.result.target.kind !== "page" ||
+          response.result.target.index !== currentPage)
+      ) {
+        setCurrentOcrResult(null);
+        setOcrStatus(source === "scan" ? "unavailable" : "idle");
+        setOcrStatusMessage(
+          source === "scan"
+            ? describeMessage("content:comic.ocrNotAvailablePage")
+            : null,
+        );
+        return;
+      }
       if (response.status === "ready") {
         const overlay = mapContentOcrResultToComicOverlay(response.result);
         if (overlay) {
@@ -827,14 +909,19 @@ export default function ComicReaderView() {
         }
 
         setCurrentOcrResult(null);
-        setOcrStatus("no_text");
-        setOcrStatusMessage(describeMessage("content:comic.ocrNoGeometry"));
+        setOcrStatus(source === "scan" ? "no_text" : "idle");
+        setOcrStatusMessage(
+          source === "scan"
+            ? describeMessage("content:comic.ocrNoGeometry")
+            : null,
+        );
         return;
       }
 
-      setCurrentOcrResult(null);
+      if (source === "status" || response.status === "no_text")
+        setCurrentOcrResult(null);
       if (response.status === "no_text") {
-        setOcrStatus("no_text");
+        setOcrStatus(source === "scan" ? "no_text" : "idle");
         setOcrStatusMessage(
           source === "scan"
             ? describeMessage("content:comic.ocrNoTextPage")
@@ -856,16 +943,20 @@ export default function ComicReaderView() {
       }
 
       setOcrStatus(
-        response.status === "unavailable" ? "unavailable" : "failed",
+        source === "status"
+          ? "idle"
+          : response.status === "unavailable"
+            ? "unavailable"
+            : "failed",
       );
-      setOcrStatusMessage(describeMessage("content:comic.ocrNotAvailablePage"));
+      setOcrStatusMessage(
+        source === "scan"
+          ? describeMessage("content:comic.ocrNotAvailablePage")
+          : null,
+      );
     },
-    [],
+    [currentPage, documentRevision, sourceId],
   );
-
-  useEffect(() => {
-    return () => ttsSessionRef.current?.stop();
-  }, []);
 
   useEffect(() => {
     if (loading || pageCount <= 0) {
@@ -885,9 +976,25 @@ export default function ComicReaderView() {
 
     void (async () => {
       try {
-        const response = await getComicOcrStatus(sourceId, currentPage, {
-          signal: controller.signal,
-        });
+        const response = await getComicOcrStatus(
+          sourceId,
+          currentPage,
+          {
+            signal: controller.signal,
+            onExpired: () => {
+              setCurrentOcrResult(null);
+              refreshOcr();
+            },
+            onCached: (cached) => {
+              if (
+                !controller.signal.aborted &&
+                ocrRequestSeqRef.current === requestSeq
+              )
+                applyOcrResponse(cached, "status");
+            },
+          },
+          documentRevision,
+        );
         if (ocrRequestSeqRef.current !== requestSeq) return;
         applyOcrResponse(response, "status");
       } catch (error) {
@@ -901,14 +1008,27 @@ export default function ComicReaderView() {
           operation: "comic.ocr.status.load",
           severity: "warning",
         });
-        setCurrentOcrResult(null);
+        await handleDocumentFailure(error);
+        if (ocrRequestSeqRef.current !== requestSeq) return;
+        // An optional background check is not a failed user scan. Document
+        // permission/revision failures above still retain their own recovery.
         setOcrStatus("idle");
         setOcrStatusMessage(null);
       }
     })();
 
     return () => controller.abort();
-  }, [applyOcrResponse, currentPage, loading, pageCount, sourceId]);
+  }, [
+    applyOcrResponse,
+    currentPage,
+    documentRevision,
+    loading,
+    pageCount,
+    sourceId,
+    handleDocumentFailure,
+    ocrRefreshVersion,
+    refreshOcr,
+  ]);
 
   useEffect(() => {
     scrollPageRefs.current = scrollPageRefs.current.slice(0, pages.length);
@@ -921,60 +1041,45 @@ export default function ComicReaderView() {
     if (previous !== null) {
       const elapsed = now - previous;
       if (elapsed > 0 && elapsed <= IDLE_THRESHOLD_MS) {
-        pendingActivityMsRef.current += elapsed;
+        activityBuffer.record(previous, now);
       }
     }
     lastInteractionAtRef.current = now;
   }, []);
 
   const flushActivity = useCallback(async () => {
-    const seconds = Math.min(
-      300,
-      Math.floor(pendingActivityMsRef.current / 1000),
-    );
-    if (seconds <= 0) return;
-    pendingActivityMsRef.current = Math.max(
-      0,
-      pendingActivityMsRef.current - seconds * 1000,
-    );
+    if (!canWrite() || documentChanged) return;
     try {
-      await postComicActivity(sourceId, seconds);
+      await activityBuffer.flush(
+        {
+          source_type: "comic",
+          source_id: sourceId,
+          mode: "reading",
+          update_resume: false,
+        },
+        (request) =>
+          runWithRequestDeadline(
+            (signal) => contentProgressApi.postActivity(request, { signal }),
+            15_000,
+          ),
+        canWrite,
+      );
     } catch (err) {
-      pendingActivityMsRef.current += seconds * 1000;
       reportWebActionFailure(err, {
         operation: "comic.activity.save",
         severity: "warning",
       });
     }
-  }, [sourceId]);
+  }, [activityBuffer, canWrite, documentChanged, sourceId]);
 
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current, _force = false) => {
-      if (
-        !shouldFlushComicProgress({
-          isHydrated: progressHydratedRef.current,
-          hasDirtyProgress: dirtyProgressRef.current,
-        })
-      ) {
-        return;
-      }
-      if (progressSaveInFlightRef.current) {
-        if (!progressTimerRef.current) {
-          progressTimerRef.current = setTimeout(() => {
-            progressTimerRef.current = null;
-            void flushProgress(currentPageRef.current);
-          }, getComicProgressSaveDelay(readerModeRef.current));
-        }
-        return;
-      }
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
+      if (!canWrite() || documentChanged) return;
+      if (!dirtyProgressRef.current) return;
       dirtyProgressRef.current = false;
-      progressSaveInFlightRef.current = true;
       try {
-        const response = await putComicProgress(sourceId, pageIndex);
+        const response = await model.actions.saveProgress(pageIndex);
+        if (!canWrite()) return;
         if (
           !completedTrackedRef.current &&
           (response.is_completed ||
@@ -990,24 +1095,30 @@ export default function ComicReaderView() {
             attributes: { page_count: pageCountRef.current },
           });
         }
-        notifyContentProgressChanged({
-          sourceType: "comic",
-          contentId: itemId,
-          sourceId,
-          status: "progress",
-          origin: "web",
-        });
       } catch (err) {
+        if (!canWrite()) return;
+        await handleDocumentFailure(err);
+        if (err instanceof ApiError && err.status === 409) {
+          model.actions.markRevisionChanged();
+          setDocumentChanged(true);
+          progressHydratedRef.current = false;
+        }
         dirtyProgressRef.current = true;
         reportWebActionFailure(err, {
           operation: "comic.progress.save",
           severity: "warning",
         });
-      } finally {
-        progressSaveInFlightRef.current = false;
       }
     },
-    [itemId, sourceId],
+    [
+      canWrite,
+      documentChanged,
+      documentRevision,
+      itemId,
+      sourceId,
+      model.actions,
+      handleDocumentFailure,
+    ],
   );
 
   const trackImageLoadFailure = useCallback(
@@ -1027,15 +1138,9 @@ export default function ComicReaderView() {
   );
 
   const scheduleProgressSave = useCallback(
-    (_pageIndex: number) => {
+    (pageIndex: number) => {
       dirtyProgressRef.current = true;
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-      }
-      progressTimerRef.current = setTimeout(() => {
-        progressTimerRef.current = null;
-        void flushProgress(currentPageRef.current);
-      }, getComicProgressSaveDelay(readerModeRef.current));
+      void flushProgress(pageIndex);
     },
     [flushProgress],
   );
@@ -1280,136 +1385,131 @@ export default function ComicReaderView() {
     [recordInteraction],
   );
 
+  const finalWrites = useRef({ flushProgress, flushActivity });
+  useLayoutEffect(() => {
+    finalWrites.current = { flushProgress, flushActivity };
+  }, [flushProgress, flushActivity]);
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setBundle(null);
-    setPages([]);
-    setReaderMode("paged");
-    readerModeRef.current = "paged";
-    setScrollLoadedPageIndexes(new Set());
-    setImageError(false);
-    setImageRetryKey(0);
-    completedTrackedRef.current = false;
-    imageFailureTrackedRef.current = new Set();
-    scrollPageRefs.current = [];
-    scrollPageMetricsRef.current = [];
-    progressHydratedRef.current = false;
-    dirtyProgressRef.current = false;
-    currentPageRef.current = 0;
-    lastInteractionAtRef.current = null;
-    pendingActivityMsRef.current = 0;
-    ocrRequestSeqRef.current += 1;
-    setCurrentOcrResult(null);
-    setOcrStatus("idle");
-    setOcrStatusMessage(null);
-
-    void (async () => {
-      try {
-        const [bundlePayload, progressPayload] = await Promise.all([
-          getComicBundle(sourceId),
-          getComicProgress(sourceId).catch(() => null),
-        ]);
-        if (cancelled) return;
-        const normalizedPages = normalizeComicPages(bundlePayload);
-        const savedIndex =
-          progressPayload?.anchor?.kind === "page"
-            ? progressPayload.anchor.index
-            : 0;
-        const startIndex = getBoundedComicPageIndex(
-          savedIndex,
-          normalizedPages.length,
-        );
-        let persistedReaderMode: string | null = null;
-        try {
-          persistedReaderMode =
-            window.localStorage.getItem(readerModeStorageKey);
-        } catch {
-          persistedReaderMode = null;
-        }
-        const initialReaderMode = getInitialComicReaderMode({
-          pages: normalizedPages,
-          persistedMode: persistedReaderMode,
-        });
-        setBundle(bundlePayload);
-        setPages(normalizedPages);
-        setReaderMode(initialReaderMode);
-        setScrollLoadedPageIndexes(
-          new Set(
-            initialReaderMode === "scroll"
-              ? getComicPageIndexesToLoad({
-                  currentIndex: startIndex,
-                  pageCount: normalizedPages.length,
-                  before: SCROLL_IMAGE_LOAD_BEFORE,
-                  after: SCROLL_IMAGE_LOAD_AFTER,
-                  retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
-                  retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
-                })
-              : [],
-          ),
-        );
-        setCurrentPage(startIndex);
-        currentPageRef.current = startIndex;
-        readerModeRef.current = initialReaderMode;
-        completedTrackedRef.current = Boolean(progressPayload?.is_completed);
-        progressHydratedRef.current = true;
-        trackEvent({
-          event_name: "visual_reading_open_comic",
-          module: "visual_reading",
-          action: "open_comic",
-          source_type: "comic",
-          content_id: itemId,
-          attributes: { restored_page_index: startIndex },
-        });
-      } catch (err: unknown) {
-        if (!cancelled) {
-          const feedback = resolveWebActionFailure(
-            err,
-            {
-              titleDescriptor: describeMessage(
-                "content:comic.readerUnavailable",
-              ),
-              messageDescriptor: describeMessage("content:comic.openFailed"),
-            },
-            { operation: "comic.reader.load" },
-          );
-          setError(feedback.messageDescriptor);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    activityTimerRef.current = setInterval(() => {
-      void flushActivity();
-    }, ACTIVITY_FLUSH_INTERVAL_MS);
-
+    readerActiveRef.current = true;
+    const unsubscribeScope = getWebClientCache().subscribe((change) => {
+      if (change.kind !== "scope") return;
+      readerActiveRef.current = false;
+      ocrRequestSeqRef.current += 1;
+      imageProbe.current?.abort();
+    });
+    const timer = setInterval(
+      () => void finalWrites.current.flushActivity(),
+      ACTIVITY_FLUSH_INTERVAL_MS,
+    );
     return () => {
-      cancelled = true;
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
-      if (activityTimerRef.current) {
-        clearInterval(activityTimerRef.current);
-        activityTimerRef.current = null;
-      }
-      if (scrollRafRef.current !== null) {
+      unsubscribeScope();
+      readerActiveRef.current = false;
+      clearInterval(timer);
+      ocrRequestSeqRef.current += 1;
+      imageProbe.current?.abort();
+      if (scrollRafRef.current !== null)
         window.cancelAnimationFrame(scrollRafRef.current);
-        scrollRafRef.current = null;
-      }
-      void flushProgress(currentPageRef.current, true);
-      void flushActivity();
+      void finalWrites.current.flushProgress(currentPageRef.current, true);
+      void finalWrites.current.flushActivity();
     };
+  }, []);
+
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!bundle || opened.current) return;
+    opened.current = true;
+    setScrollLoadedPageIndexes(getScrollLoadedPageWindow(0));
+    trackEvent({
+      event_name: "visual_reading_open_comic",
+      module: "visual_reading",
+      action: "open_comic",
+      source_type: "comic",
+      content_id: itemId,
+    });
+  }, [bundle, getScrollLoadedPageWindow, itemId]);
+
+  useEffect(() => {
+    if (!model.actions.canWrite()) {
+      progressHydratedRef.current = false;
+      return;
+    }
+    progressHydratedRef.current = true;
+    setDocumentChanged(false);
+    if (resumeApplied || (!model.data.resume && !dirtyProgressRef.current))
+      return;
+    completedTrackedRef.current = model.data.completed === true;
+    if (!dirtyProgressRef.current && model.data.resume) {
+      const index = getBoundedComicPageIndex(
+        model.data.resume.pageIndex,
+        pages.length,
+      );
+      currentPageRef.current = index;
+      setCurrentPage(index);
+      setScrollLoadedPageIndexes(getScrollLoadedPageWindow(index));
+    } else {
+      scheduleProgressSave(currentPageRef.current);
+    }
+    setResumeApplied(true);
   }, [
-    flushActivity,
-    flushProgress,
-    itemId,
-    loadVersion,
-    readerModeStorageKey,
-    sourceId,
+    model.data.resume,
+    model.data.localReady,
+    model.data.completed,
+    model.actions,
+    resumeApplied,
+    pages.length,
+    getScrollLoadedPageWindow,
+    scheduleProgressSave,
   ]);
+
+  const inspectImageFailure = useCallback(
+    async (pageIndex: number) => {
+      setImageError(true);
+      trackImageLoadFailure(pageIndex);
+      if (
+        imageProbe.current ||
+        !pages[pageIndex] ||
+        isOriginalImageDeliverySource(getPageImageUrl(pages[pageIndex]))
+      )
+        return;
+      const controller = new AbortController();
+      imageProbe.current = controller;
+      try {
+        const status = await runWithRequestDeadline(
+          async (signal) => {
+            const response = await authFetch(
+              getPageImageUrl(pages[pageIndex]),
+              {
+                signal,
+              },
+            );
+            await response.body?.cancel();
+            return response.status;
+          },
+          15_000,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if ([401, 403, 404, 410].includes(status)) {
+          await model.actions.denyAccess(
+            status === 401
+              ? "unauthorized"
+              : status === 403
+                ? "forbidden"
+                : "not-found",
+          );
+        } else if (status === 409) {
+          model.actions.markRevisionChanged();
+          setDocumentChanged(true);
+          progressHydratedRef.current = false;
+        }
+      } catch {
+        /* Keep the image retry action for transient transport failures. */
+      } finally {
+        if (imageProbe.current === controller) imageProbe.current = null;
+      }
+    },
+    [getPageImageUrl, model.actions, pages, trackImageLoadFailure],
+  );
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -1434,6 +1534,7 @@ export default function ComicReaderView() {
     return () => window.cancelAnimationFrame(frame);
   }, [
     loading,
+    resumeApplied,
     pageCount,
     readerMode,
     refreshScrollPageMetrics,
@@ -1561,42 +1662,44 @@ export default function ComicReaderView() {
   );
 
   const handleRequestOcrScan = useCallback(async () => {
-    if (pageCountRef.current <= 0) return;
+    if (!readerActiveRef.current || pageCountRef.current <= 0) return;
     const pageIndex = currentPageRef.current;
     const requestSeq = ocrRequestSeqRef.current + 1;
     ocrRequestSeqRef.current = requestSeq;
-    setCurrentOcrResult(null);
     setOcrStatus("scanning");
     setOcrStatusMessage(describeMessage("content:comic.ocrScanningCurrent"));
 
     try {
-      const response = await scanComicOcrPage(sourceId, pageIndex);
+      const response = await scanComicOcrPage(
+        sourceId,
+        pageIndex,
+        undefined,
+        documentRevision,
+      );
       if (ocrRequestSeqRef.current !== requestSeq) return;
       applyOcrResponse(response, "scan");
     } catch (error) {
       if (ocrRequestSeqRef.current !== requestSeq) return;
-      setCurrentOcrResult(null);
+
+      await handleDocumentFailure(error);
       setOcrStatus(
-        error instanceof ApiError && error.status === 503
-          ? "unavailable"
-          : "failed",
+        usageFailureFromPayload(error)
+          ? currentOcrResult
+            ? "ready"
+            : "idle"
+          : error instanceof ApiError && error.status === 503
+            ? "unavailable"
+            : "failed",
       );
       setOcrStatusMessage(getOcrRequestErrorMessage(error));
     }
-  }, [applyOcrResponse, sourceId]);
-
-  const playOcrTtsAudio = useCallback(async (text: string) => {
-    if (!text.trim()) return;
-    try {
-      await ttsSessionRef.current!.play(text);
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
-      reportWebActionFailure(error, {
-        operation: "comic.ocr.pronunciation.play",
-        severity: "warning",
-      });
-    }
-  }, []);
+  }, [
+    applyOcrResponse,
+    documentRevision,
+    handleDocumentFailure,
+    sourceId,
+    currentOcrResult,
+  ]);
 
   const handleMarkOcrWordKnown = useCallback(
     async (word: string) => {
@@ -1636,10 +1739,18 @@ export default function ComicReaderView() {
 
   return (
     <>
+      <PageProgressChoice
+        conflict={model.data.progressConflict}
+        onChoose={async (choice) => {
+          const page = await model.actions.chooseProgress(choice);
+          if (page !== undefined) goToPage(page);
+        }}
+      />
       <ComicReaderShell
         title={bundle?.title}
         pages={pages}
         sourceId={sourceId}
+        getPageImageUrl={getPageImageUrl}
         currentPage={currentPage}
         readerMode={readerMode}
         fitMode={fitMode}
@@ -1649,30 +1760,38 @@ export default function ComicReaderView() {
         imageRetryKey={imageRetryKey}
         scrollLoadedPageIndexes={scrollLoadedPageIndexes}
         ocrResult={currentOcrResult}
-        ocrOverlayDefaultVisible={ocrStatus === "ready"}
+        ocrOverlayDefaultVisible={Boolean(currentOcrResult)}
         ocrStatus={ocrStatus}
         ocrStatusMessage={ocrStatusMessage}
         studyWordSet={studyWordSet}
         onRequestOcrScan={handleRequestOcrScan}
         onOcrTokenLookup={handleOcrTokenLookup}
-        onBack={() =>
-          navigateBackOr(navigate, "/nav?collection=visual-reading")
-        }
+        onBack={() => navigateBackOr(navigate, "/comic")}
         onBackToLibrary={() => navigate("/comic")}
-        onRetryLoad={() => setLoadVersion((version) => version + 1)}
+        onRetryLoad={() => void model.actions.retry()}
+        readerNotice={
+          bundle
+            ? getVisualReaderNotice({
+                sourceType: "comic",
+                localSaveFailed: model.data.localSaveFailed,
+                resumeReady: Boolean(model.data.resume),
+                revisionChanged: documentChanged || model.data.revisionChanged,
+                refreshFailed: Boolean(model.data.error),
+                progressFailed: Boolean(model.data.progressError),
+              })
+            : null
+        }
         onChangeReaderMode={changeReaderMode}
         onChangeFitMode={changeFitMode}
         onGoToPage={goToPage}
         onSeekRatio={jumpToProgressRatio}
         onRetryImage={() => {
+          void model.actions.retry();
           setImageError(false);
           setImageRetryKey((value) => value + 1);
           recordInteraction();
         }}
-        onImageError={(pageIndex) => {
-          setImageError(true);
-          trackImageLoadFailure(pageIndex);
-        }}
+        onImageError={(pageIndex) => void inspectImageFailure(pageIndex)}
         scrollContainerRef={scrollContainerRef}
         onScroll={handleScroll}
         onPageElement={setScrollPageElement}
@@ -1682,8 +1801,8 @@ export default function ComicReaderView() {
         selectedWord={selectedWord}
         inspectorData={inspectorData}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         onClose={closeInspector}
-        onPlayAudio={playOcrTtsAudio}
         onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkOcrWordKnown}
         onAddToReview={addToReview}
@@ -1723,6 +1842,7 @@ export function ComicReaderShell({
   fitMode,
   loading,
   error,
+  readerNotice,
   imageError,
   imageRetryKey = 0,
   scrollLoadedPageIndexes = new Set<number>(),
@@ -1755,9 +1875,8 @@ export function ComicReaderShell({
     getPageImageUrl ??
     ((page) => page.imageUrl ?? buildContentAssetUrl(sourceId, page.assetPath));
   const currentImageUrl = currentPageData
-    ? addRetryParam(resolvePageImageUrl(currentPageData), imageRetryKey)
+    ? resolvePageImageUrl(currentPageData)
     : "";
-  const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
   const [measuredPageShapes, setMeasuredPageShapes] = useState<
     Record<string, ComicPageMeasuredShape>
   >({});
@@ -1815,10 +1934,6 @@ export function ComicReaderShell({
   useEffect(() => {
     setMeasuredPageShapes({});
   }, [sourceId]);
-
-  useEffect(() => {
-    setCurrentPageImageReady(false);
-  }, [currentImageUrl]);
 
   useEffect(() => {
     setOcrOverlayVisible(ocrAvailableInMode && ocrOverlayDefaultVisible);
@@ -1917,9 +2032,11 @@ export function ComicReaderShell({
           <p className="truncate text-sm font-bold text-text-primary sm:text-base">
             {title || t("content:comic.visualReading")}
           </p>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-            {loading ? t("content:comic.readerLoading") : pageLabel}
-          </p>
+          {loading ? (
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              {t("content:comic.readerLoading")}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -1928,7 +2045,7 @@ export function ComicReaderShell({
             onClick={() =>
               onChangeReaderMode(readerMode === "scroll" ? "paged" : "scroll")
             }
-            className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary sm:hidden"
+            className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raisedHover hover:text-text-primary sm:hidden"
           >
             {t(
               readerMode === "scroll"
@@ -2005,7 +2122,7 @@ export function ComicReaderShell({
               className={`min-w-[6.75rem] whitespace-nowrap rounded-full border px-3 py-1.5 text-center text-[11px] font-bold uppercase tracking-wider shadow-sm transition ${
                 ocrOverlayVisible
                   ? "border-action-primary-bg bg-action-primary-bg text-text-inverse"
-                  : "border-border-default bg-surface-card text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+                  : "border-border-default bg-surface-card text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
               } ${ocrBusy ? "cursor-wait opacity-70" : ""}`}
             >
               {ocrButtonLabel}
@@ -2014,6 +2131,25 @@ export function ComicReaderShell({
         </div>
       </header>
 
+      {readerNotice ? (
+        <div
+          role={readerNotice.retryable ? "alert" : "status"}
+          className="flex shrink-0 items-center gap-3 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary"
+        >
+          <span className="min-w-0 flex-1">
+            {formatMessage(readerNotice.message)}
+          </span>
+          {readerNotice.retryable && onRetryLoad ? (
+            <button
+              type="button"
+              className="font-semibold underline"
+              onClick={onRetryLoad}
+            >
+              {t("common:actions.retry")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <main className="relative flex-1 min-h-0 overflow-hidden">
         <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         {ocrStatusMessage ? (
@@ -2112,7 +2248,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage - 1)}
                   disabled={currentPage <= 0}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -2125,158 +2261,174 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage + 1)}
                   disabled={currentPage >= pageCount - 1}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>
               </div>
             </div>
           ) : (
-            <div className="relative h-full w-full overflow-auto p-3 sm:p-5">
-              {!imageError && !currentPageImageReady ? (
-                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[radial-gradient(circle_at_center,var(--color-surface-card)_0%,var(--color-surface-canvas)_70%)] px-6 text-center">
-                  <div>
-                    <p className="text-sm font-bold text-text-secondary">
-                      {t("content:comic.loadingPage")}
-                    </p>
-                    <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                      {pageLabel}
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-              <button
-                type="button"
-                aria-label={t("content:comic.previousPage")}
-                onClick={() => onGoToPage(currentPage - 1)}
-                disabled={currentPage <= 0}
-                className="absolute left-0 top-0 z-20 h-full w-1/3 cursor-pointer disabled:cursor-default"
-              />
-              <button
-                type="button"
-                aria-label={t("content:comic.nextPage")}
-                onClick={() => onGoToPage(currentPage + 1)}
-                disabled={currentPage >= pageCount - 1}
-                className="absolute right-0 top-0 z-20 h-full w-1/3 cursor-pointer disabled:cursor-default"
-              />
+            <OriginalReaderImage
+              src={currentImageUrl}
+              retryKey={imageRetryKey}
+              alt={currentPageData.alt || pageLabel}
+              draggable={false}
+              decoding="async"
+              loading="eager"
+              onLoad={(event) =>
+                rememberMeasuredPageShape(currentPageData, event.currentTarget)
+              }
+              onError={() => onImageError(currentPage)}
+              className={
+                fitMode === "width"
+                  ? "mx-auto h-auto w-full max-w-5xl rounded-lg bg-surface-canvas object-contain shadow-2xl transition-opacity duration-200"
+                  : "mx-auto max-h-[calc(100dvh-9.5rem-var(--lumoralingo-titlebar-height,0px))] max-w-full rounded-lg bg-surface-canvas object-contain shadow-2xl transition-opacity duration-200"
+              }
+            >
+              {({
+                image,
+                ready: currentPageImageReady,
+                unavailable,
+                retry,
+              }) => (
+                <div className="relative h-full w-full overflow-auto p-3 sm:p-5">
+                  {currentPageImageReady && !imageError && !unavailable ? (
+                    <RenderedLearningActivity identity={sourceId} />
+                  ) : null}
+                  {!imageError && !unavailable && !currentPageImageReady ? (
+                    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[radial-gradient(circle_at_center,var(--color-surface-card)_0%,var(--color-surface-canvas)_70%)] px-6 text-center">
+                      <div>
+                        <p className="text-sm font-bold text-text-secondary">
+                          {t("content:comic.loadingPage")}
+                        </p>
+                        <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                          {pageLabel}
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label={t("content:comic.previousPage")}
+                    onClick={() => onGoToPage(currentPage - 1)}
+                    disabled={currentPage <= 0}
+                    className="absolute left-0 top-0 z-20 h-full w-1/3 cursor-pointer disabled:cursor-default"
+                  />
+                  <button
+                    type="button"
+                    aria-label={t("content:comic.nextPage")}
+                    onClick={() => onGoToPage(currentPage + 1)}
+                    disabled={currentPage >= pageCount - 1}
+                    className="absolute right-0 top-0 z-20 h-full w-1/3 cursor-pointer disabled:cursor-default"
+                  />
 
-              <div className="relative flex min-h-full items-center justify-center">
-                {imageError ? (
-                  <div className="rounded-2xl border border-border-default bg-surface-raised p-6 text-center shadow-xl">
-                    <p className="text-sm font-bold text-text-primary">
-                      {t("content:comic.pageLoadFailed")}
-                    </p>
-                    <p className="mt-1 text-xs text-text-muted">{pageLabel}</p>
-                    <button
-                      type="button"
-                      onClick={onRetryImage}
-                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                      {t("content:comic.retryPage")}
-                    </button>
-                  </div>
-                ) : (
-                  <div
-                    className={`relative inline-block max-w-full ${
-                      showPagedOcrOverlay ? "z-30 pointer-events-none" : "z-10"
-                    }`}
-                  >
-                    <img
-                      key={`${currentPageData.assetPath}:${imageRetryKey}`}
-                      src={currentImageUrl}
-                      alt={currentPageData.alt || pageLabel}
-                      draggable={false}
-                      decoding="async"
-                      onLoad={(event) => {
-                        rememberMeasuredPageShape(
-                          currentPageData,
-                          event.currentTarget,
-                        );
-                        setCurrentPageImageReady(true);
-                      }}
-                      onError={() => onImageError(currentPage)}
-                      className={
-                        fitMode === "width"
-                          ? `mx-auto h-auto w-full max-w-5xl rounded-lg bg-surface-canvas object-contain shadow-2xl transition-opacity duration-200 ${
-                              currentPageImageReady
-                                ? "opacity-100"
-                                : "opacity-0"
-                            }`
-                          : `mx-auto max-h-[calc(100dvh-9.5rem-var(--lumoralingo-titlebar-height,0px))] max-w-full rounded-lg bg-surface-canvas object-contain shadow-2xl transition-opacity duration-200 ${
-                              currentPageImageReady
-                                ? "opacity-100"
-                                : "opacity-0"
-                            }`
-                      }
-                    />
-                    {ocrOverlayVisible && activeOcrResult ? (
+                  <div className="relative flex min-h-full items-center justify-center">
+                    {imageError || unavailable ? (
+                      <div className="rounded-2xl border border-border-default bg-surface-raised p-6 text-center shadow-xl">
+                        <p className="text-sm font-bold text-text-primary">
+                          {t("content:comic.pageLoadFailed")}
+                        </p>
+                        <p className="mt-1 text-xs text-text-muted">
+                          {pageLabel}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            retry();
+                            if (!isOriginalImageDeliverySource(currentImageUrl))
+                              onRetryImage();
+                          }}
+                          className="mt-4 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                          {t("content:comic.retryPage")}
+                        </button>
+                      </div>
+                    ) : (
                       <div
-                        className={`absolute inset-0 transition-opacity duration-200 ${
-                          currentPageImageReady
-                            ? "opacity-100"
-                            : "pointer-events-none opacity-0"
+                        className={`relative inline-block max-w-full ${
+                          showPagedOcrOverlay
+                            ? "z-30 pointer-events-none"
+                            : "z-10"
                         }`}
                       >
-                        <ComicOcrOverlay
-                          result={activeOcrResult}
-                          page={currentPageData}
-                          measuredShape={
-                            measuredPageShapes[currentPageData.assetPath]
-                          }
-                          onRegionClick={setSelectedOcrRegion}
-                        />
+                        {image}
+                        {ocrOverlayVisible && activeOcrResult ? (
+                          <div
+                            className={`absolute inset-0 transition-opacity duration-200 ${
+                              currentPageImageReady
+                                ? "opacity-100"
+                                : "pointer-events-none opacity-0"
+                            }`}
+                          >
+                            <ComicOcrOverlay
+                              result={activeOcrResult}
+                              page={currentPageData}
+                              measuredShape={
+                                measuredPageShapes[currentPageData.assetPath]
+                              }
+                              onRegionClick={setSelectedOcrRegion}
+                            />
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
+                    )}
                   </div>
-                )}
-              </div>
 
-              {selectedOcrRegion ? (
-                <ComicOcrTokenChooser
-                  region={selectedOcrRegion}
-                  sourceId={activeOcrResult?.sourceId ?? sourceId}
-                  studyWordSet={studyWordSet}
-                  onClose={() => setSelectedOcrRegion(null)}
-                  onLookup={onOcrTokenLookup}
-                />
-              ) : null}
+                  {selectedOcrRegion ? (
+                    <ComicOcrTokenChooser
+                      region={selectedOcrRegion}
+                      sourceId={activeOcrResult?.sourceId ?? sourceId}
+                      studyWordSet={studyWordSet}
+                      onClose={() => setSelectedOcrRegion(null)}
+                      onLookup={onOcrTokenLookup}
+                    />
+                  ) : null}
 
-              <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => onGoToPage(currentPage - 1)}
-                  disabled={currentPage <= 0}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-                <ComicProgressSeekPill
-                  label={pageLabel}
-                  percent={progressPercent}
-                  onSeekRatio={onSeekRatio}
-                />
-                <button
-                  type="button"
-                  onClick={() => onGoToPage(currentPage + 1)}
-                  disabled={currentPage >= pageCount - 1}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
-                >
-                  <ChevronRight className="h-5 w-5" />
-                </button>
-              </div>
+                  <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => onGoToPage(currentPage - 1)}
+                      disabled={currentPage <= 0}
+                      className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <ComicProgressSeekPill
+                      label={pageLabel}
+                      percent={progressPercent}
+                      onSeekRatio={onSeekRatio}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onGoToPage(currentPage + 1)}
+                      disabled={currentPage >= pageCount - 1}
+                      className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                  </div>
 
-              <div aria-hidden="true" className="hidden">
-                {adjacentPages.map((page) => (
-                  <img
-                    key={page.assetPath}
-                    src={resolvePageImageUrl(page)}
-                    alt=""
-                    decoding="async"
-                  />
-                ))}
-              </div>
-            </div>
+                  <div aria-hidden="true" className="hidden">
+                    {adjacentPages
+                      .filter(
+                        (page) =>
+                          !isOriginalImageDeliverySource(
+                            resolvePageImageUrl(page),
+                          ),
+                      )
+                      .map((page) => (
+                        <img
+                          key={page.assetPath}
+                          src={resolvePageImageUrl(page)}
+                          alt=""
+                          decoding="async"
+                        />
+                      ))}
+                  </div>
+                </div>
+              )}
+            </OriginalReaderImage>
           )}
         </div>
       </main>

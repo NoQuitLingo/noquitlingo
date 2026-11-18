@@ -1,16 +1,15 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
-from app.models.orm import StudyBasketState
 from app.models.learning.study_basket_schemas import (
     StudyBasketPayload,
     StudyBasketResponse,
 )
+from app.services.learning import study_basket_service
 
 router = APIRouter(prefix="/api/study-basket", tags=["study-basket"])
 
@@ -22,31 +21,8 @@ async def get_study_basket(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    stmt = select(StudyBasketState).where(
-        StudyBasketState.user_id == user_id,
-        StudyBasketState.source_type == source_type,
-        StudyBasketState.content_id == content_id,
-    )
-    result = await db.execute(stmt)
-    state = result.scalar_one_or_none()
-
-    if state is None:
-        return StudyBasketResponse(
-            source_type=source_type,
-            content_id=content_id,
-            lookup_items=[],
-            bookmarked_sentences=[],
-            unclear_marks=[],
-            updated_at=None,
-        )
-
-    return StudyBasketResponse(
-        source_type=source_type,
-        content_id=content_id,
-        lookup_items=state.lookup_items or [],
-        bookmarked_sentences=state.bookmarked_sentences or [],
-        unclear_marks=state.unclear_marks or [],
-        updated_at=state.updated_at,
+    return await study_basket_service.get_study_basket(
+        source_type, content_id, db=db, user_id=user_id
     )
 
 
@@ -58,52 +34,9 @@ async def save_study_basket(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    stmt = select(StudyBasketState).where(
-        StudyBasketState.user_id == user_id,
-        StudyBasketState.source_type == source_type,
-        StudyBasketState.content_id == content_id,
-    )
-    result = await db.execute(stmt)
-    state = result.scalar_one_or_none()
-
-    if state is None:
-        state = StudyBasketState(
-            user_id=user_id,
-            source_type=source_type,
-            content_id=content_id,
-            # Keep JSON columns strictly JSON-serializable.
-            # `mode="json"` converts datetime fields (e.g. last_marked_at)
-            # to ISO strings before SQLAlchemy serializes payloads.
-            lookup_items=[
-                item.model_dump(mode="json") for item in payload.lookup_items
-            ],
-            bookmarked_sentences=[
-                item.model_dump(mode="json") for item in payload.bookmarked_sentences
-            ],
-            unclear_marks=[
-                item.model_dump(mode="json") for item in payload.unclear_marks
-            ],
+    try:
+        return await study_basket_service.save_study_basket(
+            source_type, content_id, payload, db=db, user_id=user_id
         )
-        db.add(state)
-    else:
-        state.lookup_items = [
-            item.model_dump(mode="json") for item in payload.lookup_items
-        ]
-        state.bookmarked_sentences = [
-            item.model_dump(mode="json") for item in payload.bookmarked_sentences
-        ]
-        state.unclear_marks = [
-            item.model_dump(mode="json") for item in payload.unclear_marks
-        ]
-
-    await db.commit()
-    await db.refresh(state)
-
-    return StudyBasketResponse(
-        source_type=source_type,
-        content_id=content_id,
-        lookup_items=state.lookup_items or [],
-        bookmarked_sentences=state.bookmarked_sentences or [],
-        unclear_marks=state.unclear_marks or [],
-        updated_at=state.updated_at,
-    )
+    except study_basket_service.StudyBasketError as error:
+        raise HTTPException(error.status_code, detail=error.detail) from error

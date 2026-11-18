@@ -45,6 +45,7 @@ interface SentenceInspectorModalContentProps extends SentenceInspectorModalProps
   isLoading: boolean;
   error: string | null;
   errorDescriptor?: MessageDescriptor | null;
+  onRetry?: () => void;
 }
 
 export const SentenceInspectorModalContent = ({
@@ -58,6 +59,7 @@ export const SentenceInspectorModalContent = ({
   isLoading,
   error,
   errorDescriptor,
+  onRetry,
 }: SentenceInspectorModalContentProps) => {
   const { formatMessage, t } = useI18n();
   const { nativeWindFallbacks, colors } = useMobileTheme();
@@ -165,7 +167,8 @@ export const SentenceInspectorModalContent = ({
               <Text className="text-status-warning-fg text-center mt-4">
                 {errorMessage}
               </Text>
-            ) : explanations[currentStage] ? (
+            ) : null}
+            {explanations[currentStage] ? (
               <Text className="text-text-primary text-base font-serif leading-8">
                 {/* Simple Markdown cleaning */}
                 {
@@ -174,7 +177,7 @@ export const SentenceInspectorModalContent = ({
                     .replace(/\*(.*?)\*/g, "$1") // Remove italic markers
                 }
               </Text>
-            ) : !isLoading ? (
+            ) : !isLoading && !errorMessage ? (
               <Text className="text-text-muted text-center mt-8">
                 {t("learning:sentenceAssistance.inspector.empty")}
               </Text>
@@ -187,14 +190,21 @@ export const SentenceInspectorModalContent = ({
           className="p-4 border-t border-border-default bg-surface-raised safe-bottom"
           style={nativeWindFallbacks.borderTopDefault}
         >
-          {currentStage < 3 ? (
+          {errorMessage || currentStage < 3 ? (
             <TouchableOpacity
-              onPress={() => onSelectStage(currentStage + 1, "go_deeper")}
+              disabled={isLoading}
+              onPress={() =>
+                errorMessage
+                  ? onRetry?.()
+                  : onSelectStage(currentStage + 1, "go_deeper")
+              }
               className="flex-row items-center justify-center py-3 border border-border-default rounded-lg bg-surface-card"
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-secondary font-bold text-xs uppercase me-2">
-                {t("learning:sentenceAssistance.inspector.goDeeper")}
+                {errorMessage
+                  ? t("common:actions.retry")
+                  : t("learning:sentenceAssistance.inspector.goDeeper")}
               </Text>
               <ForwardChevronIcon size={16} color={colors.text.muted} />
             </TouchableOpacity>
@@ -280,6 +290,7 @@ export const SentenceInspectorModal = ({
       isLoading={isLoading}
       error={error}
       errorDescriptor={errorDescriptor}
+      onRetry={() => void fetchExplanation(currentStage)}
     />
   );
 };

@@ -16,6 +16,11 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from alembic.script.revision import RangeNotAncestorError, ResolutionError
 
+if __package__:
+    from .self_host_docker import ensure_docker_ready
+else:
+    from self_host_docker import ensure_docker_ready
+
 
 POSTGRES_IMAGE = (
     "postgres:17-alpine@sha256:"
@@ -83,6 +88,15 @@ def assert_revision(environment: dict[str, str], expected: str) -> None:
         raise RuntimeError(f"Alembic revision mismatch: {observed} != {expected}")
 
 
+def _remove_container_and_anonymous_volumes(container: str) -> None:
+    subprocess.run(
+        ["docker", "rm", "-f", "--volumes", container],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def round_trip(from_revision: str, to_revision: str) -> None:
     container = f"lumora-migration-gate-{secrets.token_hex(5)}"
     password = secrets.token_urlsafe(24)
@@ -97,13 +111,16 @@ def round_trip(from_revision: str, to_revision: str) -> None:
                 "-e",
                 "POSTGRES_USER=lumora",
                 "-e",
-                f"POSTGRES_PASSWORD={password}",
+                "POSTGRES_PASSWORD",
                 "-e",
                 "POSTGRES_DB=lumora",
                 "-p",
                 "127.0.0.1::5432",
                 POSTGRES_IMAGE,
             ],
+            # Docker inherits this one value without putting it in the command
+            # printed by run() or a CalledProcessError after startup failure.
+            env={**os.environ, "POSTGRES_PASSWORD": password},
             capture_output=True,
         )
         wait_for_postgres(container)
@@ -122,12 +139,7 @@ def round_trip(from_revision: str, to_revision: str) -> None:
         run(["uv", "run", "alembic", "upgrade", to_revision], env=environment)
         assert_revision(environment, to_revision)
     finally:
-        subprocess.run(
-            ["docker", "rm", "-f", container],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        _remove_container_and_anonymous_volumes(container)
 
 
 def main() -> int:
@@ -139,6 +151,7 @@ def main() -> int:
     try:
         validate_path(args.from_revision, args.to_revision)
         if not args.check_only:
+            ensure_docker_ready()
             round_trip(args.from_revision, args.to_revision)
     except (RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

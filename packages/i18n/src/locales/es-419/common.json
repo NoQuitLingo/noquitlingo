@@ -4,7 +4,13 @@
     "title": "LumoraLingo",
     "description": "Aprende inglés con lectura, comprensión auditiva, expresión oral y práctica de vocabulario"
   },
+  "refreshFailures": {
+    "library": "No pudimos actualizar la biblioteca.",
+    "podcast": "No pudimos buscar episodios nuevos.",
+    "statistics": "No pudimos actualizar tus estadísticas."
+  },
   "actions": {
+    "add": "Agregar",
     "back": "Atrás",
     "cancel": "Cancelar",
     "clear": "Borrar",

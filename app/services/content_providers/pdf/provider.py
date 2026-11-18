@@ -15,12 +15,13 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
+from app.models.content.cover_variant_schemas import COVER_VARIANT_SIZES
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.ocr.capabilities import describe_content_ocr_capability
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.pdf import runtime as pdf_runtime
 from app.services.content_providers.pdf.page_tree_policy import (
-    inspect_verified_flat_page_tree,
+    inspect_verified_pdf_page_tree,
 )
 from app.services.content_providers.pdf.source_identity import (
     PdfDocumentRevisionMismatchError as PdfDocumentRevisionMismatchError,
@@ -148,7 +149,7 @@ class PdfProvider(BaseContentProvider):
                     item_id=item_id,
                     inspection_path=snapshot.path,
                 )
-                pdf_load_policy = inspect_verified_flat_page_tree(
+                pdf_load_policy = inspect_verified_pdf_page_tree(
                     snapshot.path,
                     expected_page_count=metadata.page_count,
                 )
@@ -364,6 +365,7 @@ class PdfProvider(BaseContentProvider):
         page_index: int,
         *,
         thumbnail: bool,
+        cover: bool = False,
     ) -> bytes:
         try:
             document = self._open_pdf_document(pdf_path)
@@ -381,19 +383,26 @@ class PdfProvider(BaseContentProvider):
             page = document[page_index]
             try:
                 width, height = self._page_size(page)
+                target_size = (
+                    COVER_VARIANT_SIZES["cover-large"]
+                    if cover
+                    else _PAGE_THUMBNAIL_MAX_SIZE
+                )
                 render_scale = (
                     min(
-                        1.0,
-                        _PAGE_THUMBNAIL_MAX_SIZE[0] / width,
-                        _PAGE_THUMBNAIL_MAX_SIZE[1] / height,
+                        1.5 if cover else 1.0,
+                        target_size[0] / width,
+                        target_size[1] / height,
                     )
-                    if thumbnail
+                    if thumbnail or cover
                     else _DEFAULT_RENDER_SCALE
                 )
                 rendered_width = math.ceil(width * render_scale)
                 rendered_height = math.ceil(height * render_scale)
                 max_pixels = (
-                    _MAX_PAGE_THUMBNAIL_RENDERED_PIXELS
+                    (target_size[0] + 1) * (target_size[1] + 1)
+                    if cover
+                    else _MAX_PAGE_THUMBNAIL_RENDERED_PIXELS
                     if thumbnail
                     else _MAX_RENDERED_PIXELS
                 )
@@ -833,6 +842,37 @@ class PdfProvider(BaseContentProvider):
             pages=pages,
         )
 
+    def render_input_cover(self, pdf_path: Path) -> bytes:
+        """Rasterize only page zero at cover size from a worker-owned input.
+
+        This is import preparation, never a request-time source resolver/cache.
+        Native rendering is bounded before allocating pixels, even for giant
+        valid page geometry. The input owner supplies admission and identity.
+        """
+        return pdf_runtime.run_serialized_pdfium(
+            self._render_page_image, pdf_path, 0, thumbnail=False, cover=True
+        )
+
+    def inspect_input(
+        self, pdf_path: Path, *, item_id: str, filename: str, title: str
+    ) -> PdfMetadata:
+        """Inspect an explicit worker/lease-owned input, without discovery or copying.
+
+        Import validates/hashes before activation. A serving caller must instead
+        hold its already-admitted immutable materialization lease. This helper is
+        not a public path API and does not establish permission or byte identity.
+        """
+        page_count, pages = pdf_runtime.run_serialized_pdfium(
+            self._read_page_manifest, pdf_path
+        )
+        return PdfMetadata(
+            item_id=item_id,
+            filename=filename,
+            title=title,
+            page_count=page_count,
+            pages=pages,
+        )
+
     def _read_page_manifest(
         self,
         pdf_path: Path,
@@ -843,10 +883,13 @@ class PdfProvider(BaseContentProvider):
             self._validate_page_count(page_count)
             pages: list[PdfPageRef] = []
             for index in range(page_count):
-                page = None
                 try:
-                    page = document[index]
-                    width, height = self._page_size(page)
+                    # FPDF_GetPageSizeByIndexF reads page geometry without loading
+                    # its content/resources. A directory must not parse every page
+                    # just to obtain the dimensions needed by the first canvas.
+                    width, height = self._validated_page_size(
+                        document.get_page_size(index)
+                    )
                     page_ref = PdfPageRef(
                         index=index,
                         asset_path=f"pages/{index}",
@@ -864,9 +907,6 @@ class PdfProvider(BaseContentProvider):
                         available=False,
                         error_code="pdf_page_metadata_unavailable",
                     )
-                finally:
-                    if page is not None:
-                        self._close_quietly(page)
                 pages.append(page_ref)
             return page_count, tuple(pages)
         finally:
@@ -925,7 +965,10 @@ class PdfProvider(BaseContentProvider):
             raise ValueError("PDF page count limit exceeded")
 
     def _page_size(self, page) -> tuple[int, int]:
-        raw_width, raw_height = page.get_size()
+        return self._validated_page_size(page.get_size())
+
+    def _validated_page_size(self, raw_size: tuple[float, float]) -> tuple[int, int]:
+        raw_width, raw_height = raw_size
         width = float(raw_width)
         height = float(raw_height)
         if (

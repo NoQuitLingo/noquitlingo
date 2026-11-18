@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   addSuppressedReadingHighlight,
   buildVisibleReadingHighlightSet,
+  removeMasteredReadingText,
+  removeSuppressedReadingHighlight,
 } from "./readingHighlights";
 
 describe("buildVisibleReadingHighlightSet", () => {
@@ -16,6 +18,46 @@ describe("buildVisibleReadingHighlightSet", () => {
     });
 
     expect(Array.from(visible).sort()).toEqual(["focus"]);
+  });
+});
+
+describe("confirmed mastery inverse", () => {
+  it("restores a marked target without mutating earlier state or other targets", () => {
+    const known = new Set(["picture", "focus"]);
+    const suppressed = addSuppressedReadingHighlight(["focus"], "Picture");
+    const restoredKnown = removeMasteredReadingText(known, " PICTURE ");
+    const restoredSuppression = removeSuppressedReadingHighlight(
+      suppressed,
+      " PICTURE ",
+    );
+
+    expect([...restoredKnown]).toEqual(["focus"]);
+    expect(restoredSuppression).toEqual(["focus"]);
+    expect([...known]).toEqual(["picture", "focus"]);
+    expect(suppressed).toEqual(["focus", "picture"]);
+    expect([
+      ...buildVisibleReadingHighlightSet({
+        activeWordbookHighlights: new Set(["picture", "focus"]),
+        minRank: 0,
+        maxRank: 99999,
+        suppressedLookupTexts: new Set(restoredSuppression),
+      }),
+    ]).toEqual(["picture"]);
+  });
+
+  it("normalizes phrases and preserves identity when no override changes", () => {
+    const known = new Set(["big deal"]);
+    const suppressed = ["big deal"];
+    expect(removeMasteredReadingText(known, " Big   Deal ")).toEqual(new Set());
+    expect(
+      removeSuppressedReadingHighlight(suppressed, " Big   Deal "),
+    ).toEqual([]);
+    for (const term of ["", "missing"]) {
+      expect(removeMasteredReadingText(known, term)).toBe(known);
+      expect(removeSuppressedReadingHighlight(suppressed, term)).toBe(
+        suppressed,
+      );
+    }
   });
 });
 

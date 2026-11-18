@@ -75,10 +75,14 @@ Reducing only one factor can hide the next one. After removing a CPU hotspot, pr
 
 ### Valid Before/After Runs
 
-- Keep source, resume anchor, initial visible and mounted ranges, device/build, and gesture sequence identical. Reject runs that shift the viewport, render less content, or cross a chapter boundary.
+- Keep source, resume anchor, initial visible range, full input data, device/build, and gesture sequence identical. If mounted batch size is the variable under test, record its change and prove that all remaining content is still reachable; virtualization is not permission to truncate data or remove lookup/accessibility behavior.
 - Run Metro from the implementation checkout. After a full reload, verify a runtime marker or live fiber before measuring structural/Babel changes.
+- Assert the foreground route and scenario-owned ready controls before capture. A successful deep link or a retained inactive route in the component tree is insufficient. See [Foreground And Automation Pitfalls](mobile-cdp-adb-debugging.md#foreground-and-automation-pitfalls).
+- Add a positive completion assertion: the selected row/date changed, the expected new range rendered, or every fixture operation completed. Zero commits on the wrong screen is a failed preflight, not a speedup. Zero commits during an intentional idle window establishes only the absence of React updates in that window, not zero CPU, battery use or leaks.
+- Record Android thermal status before and after each run (`adb -s <device> shell dumpsys thermalservice`). Keep before/after thermal conditions comparable; exclude throttled or state-changing captures, retain the reason, cool the test app and repeat. Do not silently tune device settings to improve the candidate.
+- Use repeated runs, normally at least two per state, and retain each raw sample. Separate cold preparation/mounting, warm updates, reopening, scrolling and range changes; one improvement does not establish the others.
 - Finish preflight before starting profilers, avoid screenshots/UI dumps/debug evaluations during capture, and stop immediately after the interaction.
-- Compare commit distributions, mount counts, heartbeat stalls, and longest native stalls. Raw jank counts and warmed-process RSS are weak signals when capture durations differ.
+- Compare commit distributions, mount counts, heartbeat stalls, and longest native stalls. A smaller first batch can reduce the longest interruption while the viewport fills later; do not rename that metric page-ready time. Sparse native frame populations and different capture durations make jank percentages/p99 weak evidence. Request/concurrency counts do not by themselves establish FPS or battery savings.
 
 ### Regression Strategy
 
@@ -89,18 +93,30 @@ Reducing only one factor can hide the next one. After removing a CPU hotspot, pr
 - Assert a bounded amount of work per scheduler turn, gesture, or viewport-fill decision.
 - Keep real-device before/after measurements for acceptance, using the same semantic ready condition and interaction path.
 
+Use the concrete [Performance Regression Contracts](frontend-mobile-testing.md#performance-regression-contracts) for cache, list, query and polling tests. Protect both bounded work and the behavior that work serves.
+
+### Safe Diagnostic Fixtures
+
+- Exercise the actual production component/hook/helper with a controlled input boundary; do not benchmark a rewritten imitation. Install the boundary before the run, never swap methods during a measured interaction.
+- Keep synthetic source IDs and responses isolated from real transport, persistence and provider commands. Do not start paid jobs merely to benchmark status scheduling.
+- Unmounting a fixture may leave module-level polling owners and derived activity tasks alive. Stop/reset them while the fake transport is still installed, or fully reload the JS runtime before restoring real transport. Verify that no fixture-owned tasks, timers or probe globals survive.
+- Archive temporary routes/probes, then remove them before the complete matching gate. Do not run that gate concurrently with restoring a diagnostic route: route/i18n guards must inspect the final product tree. Use the documented development account when required; do not weaken auth guards for a benchmark.
+- Export traces before reload, stop all owned profiler sessions/heartbeat timers, and restore any changed app preferences, OS font scale or device settings. Leave playback and navigation in a known state. Ordinary Reading/playback checks can persist study time or progress even without an explicit mutation button; record those effects instead of calling the entire run read-only.
+
 ### Local Experiment Records
 
 Keep device-specific runs under `.local/benchmarks/runs/<suite>/<run-id>/` and add them to `.local/benchmarks/index.json`. A useful run keeps `run.json`, machine-readable `metrics.json`, and a short `report.md`; raw profiler or log artifacts are optional.
 
-- Record the exact scenario, environment, code refs, tool source for each metric, and known limitations.
+- Record the exact scenario, environment, code refs, tool source for each metric, and known limitations. Use a stable device/account alias rather than a serial or credentials.
+- An uncommitted candidate must say so and retain a scoped patch plus any new helper/test files; `git diff` alone omits untracked files. After committing, record the matching candidate ref. Keep replay fixtures/scripts discoverable and SHA-256 manifests when artifact integrity matters.
+- Retain rejected captures and failed preflights separately, with their exclusion reasons. A reused baseline must match scenario, build, fixture and cache identity; do not silently reuse a nearby but different run.
 - Separate raw measurements from derived ratios and label cumulative CPU time distinctly from wall-clock latency.
 - Redact device serials, account data, headers, cookies, tokens, and private network details.
 - Do not overwrite old runs when code or inputs change. Create a new run ID.
-- Keep reusable rules in this playbook. Keep one-off timelines and numeric evidence in `.local`.
-- Because `.local` is not committed, copy evidence required for a PR or release decision into the relevant committed report or tracker item.
+- Keep reusable rules in this playbook. Narrative audits, one-off timelines and verification reports belong in `docs/local/<initiative>/`; raw traces, replay scripts and machine-readable runs stay in `.local/benchmarks/`.
+- Both locations are ignored. Attach sanitized evidence needed for a PR or release decision to that review or tracker item; do not use `docs/plans/` as a default benchmark-report archive or make shared guidance depend on local evidence.
 
-Use [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md) for touch automation, logcat, UI state, and native frame evidence.
+Use [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md) for touch automation, logcat, UI state, and native frame evidence. See [documentation placement](../README.md#choosing-where-a-document-belongs) when promoting a finding into maintained guidance.
 
 ## Export
 

@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "Pregunta sobre este fragmento…",
+    "saved": "Guardado",
+    "pending": "Guardado en este dispositivo. Carga pendiente.",
+    "saveFailed": "No se pudo guardar este fragmento. Inténtalo de nuevo.",
+    "action": "Transcribir los últimos 15 segundos",
+    "title": "Últimos 15 segundos",
+    "loading": "Transcribiendo…",
+    "notReady": "Reproduce al menos 15 segundos seguidos y vuelve a intentarlo.",
+    "shakeNotReady": "Menos de 15 s de reproducción",
+    "empty": "No se reconoció ninguna voz. Inténtalo cuando alguien esté hablando.",
+    "unavailable": "La transcripción de fragmentos no está disponible para esta fuente de audio o servicio."
+  },
+  "alignment": {
+    "action": "Alinear subtítulos",
+    "busy": "Alineando…",
+    "aligned": "Subtítulos alineados.",
+    "notReady": "Sigue reproduciendo y vuelve a intentarlo.",
+    "noMatch": "No hay una coincidencia clara. Inténtalo cuando alguien esté hablando.",
+    "unavailable": "No se puede alinear ahora. Inténtalo más tarde."
+  },
   "status": {
     "loadingContent": "Cargando contenido…",
     "contentUnavailable": "Contenido no disponible",
@@ -42,9 +63,14 @@
     "skipBack": "Retroceder 15 segundos",
     "skipForward": "Avanzar 15 segundos",
     "playAudio": "Reproducir audio",
-    "pauseAudio": "Pausar audio"
+    "pauseAudio": "Pausar audio",
+    "backToPlaying": "Volver a la frase en reproducción",
+    "seekAudio": "Cambiar la posición del audio"
   },
-  "state": { "on": "Activado", "off": "Desactivado" },
+  "state": {
+    "on": "Activado",
+    "off": "Desactivado"
+  },
   "errors": {
     "incompleteLink": "Este enlace de contenido está incompleto. Vuelve y elige el elemento otra vez.",
     "loadPlayer": "No pudimos cargar este reproductor. Inténtalo de nuevo.",
@@ -75,7 +101,10 @@
     "pauseAudio": "No pudimos pausar el audio. Puede seguir reproduciéndose. Inténtalo de nuevo.",
     "playAudio": "No pudimos reproducir el audio. Sigue en pausa. Inténtalo de nuevo.",
     "seekAudio": "No pudimos mover la reproducción. Se restauró la posición anterior. Inténtalo de nuevo.",
-    "playbackRate": "No se cambió la velocidad de reproducción. Inténtalo de nuevo."
+    "playbackRate": "No se cambió la velocidad de reproducción. Inténtalo de nuevo.",
+    "refreshContentMessage": "No pudimos actualizar la transcripción o los datos del contenido. El contenido actual sigue disponible. Inténtalo de nuevo.",
+    "transcriptLoadMessage": "No pudimos cargar la transcripción. Puedes seguir escuchando. Inténtalo de nuevo.",
+    "progressLoadMessage": "No pudimos recuperar tu posición de reproducción. Puedes seguir escuchando. Inténtalo de nuevo."
   },
   "notices": {
     "selectionAdded": "Se agregó la selección a la cola de repaso.",
@@ -90,6 +119,7 @@
   },
   "transcript": {
     "visibility": "Visibilidad de la transcripción",
+    "revealSentence": "Mostrar frase",
     "show": "Mostrar",
     "mask": "Ocultar",
     "showA11y": "Mostrar transcripción",
@@ -111,11 +141,8 @@
     "replayCountA11y_one": "Reproducir {{count}} vez en total",
     "replayCountA11y_many": "Reproducir {{count}} veces en total",
     "replayCountA11y_other": "Reproducir {{count}} veces en total",
-    "countHint": "La cantidad es el total de reproducciones, no repeticiones adicionales.",
     "revealFinal": "Revelar contexto en la última repetición",
-    "revealFinalHint": "Solo se muestra la ventana de repetición más reciente.",
     "subtitleOffset": "Desfase de subtítulos",
-    "subtitleOffsetHint": "Ajusta con precisión el tiempo de la transcripción.",
     "decreaseOffset": "Reducir desfase de subtítulos",
     "resetOffset": "Restablecer desfase",
     "increaseOffset": "Aumentar desfase de subtítulos",
@@ -146,7 +173,6 @@
   "basket": {
     "title": "Cesta de estudio",
     "shortTitle": "Cesta",
-    "description": "Recopila consultas, líneas guardadas y marcas poco claras mientras estudias.",
     "noContextSentence": "(Sin oración de contexto)",
     "noTranscriptText": "(Sin texto de transcripción)",
     "lookups": "Consultas",
@@ -169,7 +195,6 @@
     "saveHint": "Guarda una oración seleccionada para conservarla al volver.",
     "backToPrevious": "Volver a la posición anterior",
     "desktopMarkHint": "Presiona M en escritorio o toca Marcar para señalar momentos poco claros (retrocede {{seconds}} s).",
-    "summary": "Consultas: {{lookups}} | Oraciones: {{sentences}} | Poco claras: {{unclear}}",
     "open": "Abrir cesta de estudio",
     "close": "Cerrar cesta de estudio",
     "expand": "Expandir cesta de estudio",
@@ -214,6 +239,7 @@
     "mode": "Modo:",
     "playPause": "Reproducir/Pausar",
     "space": "Espacio",
+    "shortcutHint": "{{action}} (atajo: {{shortcut}})",
     "prevNextSentence": "Oración anterior/siguiente",
     "prevNextBasket": "Elemento anterior/siguiente de la cesta (reproductor)",
     "seek": "Mover −/+ 2 s",

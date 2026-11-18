@@ -36,6 +36,10 @@ from app.services.content.podcast_playback_token_service import (
     verify_podcast_playback_token,
 )
 from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_audio_policy import (
+    InsecurePodcastAudioError,
+    assert_secure_podcast_audio_url,
+)
 from app.services.content.podcast.podcast_slice_proxy import (
     PODCAST_SLICE_CACHE_CONTROL,
     PodcastSliceRangeError,
@@ -266,7 +270,11 @@ async def authorize_episode_media(
     """Authorize every public cache lookup without fetching media bytes."""
 
     _ = user_id
-    identity = await resolve_podcast_media_identity(db, episode_id)
+    try:
+        identity = await resolve_podcast_media_identity(db, episode_id)
+    except InsecurePodcastAudioError:
+        # auth_request accepts only 2xx, 401 and 403; other errors become 500.
+        raise InsecurePodcastAudioError(status_code=403) from None
     if identity is None:
         raise HTTPException(status_code=403, detail="Podcast episode unavailable")
 
@@ -290,7 +298,9 @@ async def download_episode_head(
     audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
     if not audio_url:
         raise HTTPException(status_code=404, detail="Episode not found")
+    assert_secure_podcast_audio_url(audio_url)
     upstream_audio_url = normalize_podcast_audio_url(audio_url)
+    assert_secure_podcast_audio_url(upstream_audio_url)
 
     client, head_response = await send_upstream_request_with_retry(
         method="GET",
@@ -301,6 +311,7 @@ async def download_episode_head(
             "Range": "bytes=0-0",
         },
         episode_id=episode_id,
+        require_secure_audio=True,
     )
     try:
         if head_response.status_code >= 400:
@@ -374,6 +385,8 @@ async def get_podcast_playback_token(
     if not audio_url:
         raise HTTPException(status_code=404, detail="Episode not found")
 
+    assert_secure_podcast_audio_url(audio_url)
+    assert_secure_podcast_audio_url(normalize_podcast_audio_url(audio_url))
     media_token, _expires_at = create_podcast_playback_token(
         user_id=user_id,
         episode_id=episode_id,
@@ -405,6 +418,11 @@ async def get_podcast_playback_tokens(
 
         audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
         if not audio_url:
+            continue
+        try:
+            assert_secure_podcast_audio_url(audio_url)
+            assert_secure_podcast_audio_url(normalize_podcast_audio_url(audio_url))
+        except InsecurePodcastAudioError:
             continue
 
         media_token, _expires_at = create_podcast_playback_token(
@@ -449,6 +467,7 @@ async def _passthrough_response(
             "Range": client_range_header or "bytes=0-",
         },
         episode_id=episode_id,
+        require_secure_audio=True,
     )
     upstream_content_type = get_header(first_upstream.headers, "Content-Type")
     upstream_content_range = get_header(first_upstream.headers, "Content-Range")
@@ -527,7 +546,9 @@ async def download_episode(
     audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
     if not audio_url:
         raise HTTPException(status_code=404, detail="Episode not found")
+    assert_secure_podcast_audio_url(audio_url)
     upstream_audio_url = normalize_podcast_audio_url(audio_url)
+    assert_secure_podcast_audio_url(upstream_audio_url)
 
     client_range_header = request.headers.get("range")
 

@@ -2,13 +2,14 @@
 import React, {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { X, CheckCircle, AlertTriangle, Info } from "lucide-react";
+import { X, Check, AlertTriangle, ChevronRight, Info } from "lucide-react";
 
 type ToastType = "success" | "error" | "warning" | "info";
 
@@ -23,6 +24,7 @@ interface ToastData {
   type: ToastType;
   duration: number;
   action?: ToastAction;
+  placement: "top" | "bottom";
 }
 
 interface ToastContextValue {
@@ -31,6 +33,7 @@ interface ToastContextValue {
     type?: ToastType,
     duration?: number,
     action?: ToastAction,
+    placement?: "top" | "bottom",
   ) => void;
 }
 
@@ -62,12 +65,17 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       type: ToastType = "info",
       duration = DEFAULT_DURATION[type],
       action?: ToastAction,
+      placement: "top" | "bottom" = "bottom",
     ) => {
       const id = nextToastId++;
-      setToasts((previous) => [
-        ...previous,
-        { id, message, type, duration, action },
-      ]);
+      setToasts((previous) =>
+        type === "info" &&
+        previous.some(
+          (toast) => toast.type === type && toast.message === message,
+        )
+          ? previous
+          : [...previous, { id, message, type, duration, action, placement }],
+      );
     },
     [],
   );
@@ -84,11 +92,26 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       <div
         role="region"
         aria-label={t("common:a11y.notifications")}
-        className="pointer-events-none fixed bottom-4 end-4 z-50 flex flex-col gap-2"
+        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top,0px)+4.5rem)] z-50 flex flex-col items-center gap-2 lg:contents"
       >
-        {toasts.map((toast) => (
-          <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
-        ))}
+        {(["top", "bottom"] as const).map((placement) => {
+          const placedToasts = toasts.filter(
+            (toast) => toast.placement === placement,
+          );
+          if (placedToasts.length === 0) return null;
+
+          return (
+            <div
+              key={placement}
+              data-toast-placement={placement}
+              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-50 lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+var(--app-player-notice-clearance,0px))]"}`}
+            >
+              {placedToasts.map((toast) => (
+                <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
+              ))}
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );
@@ -110,11 +133,14 @@ const ToastItem = ({
   type,
   duration,
   action,
+  placement,
   onDismiss,
 }: ToastItemProps) => {
   const { t } = useI18n();
+  const messageId = useId();
   const [isVisible, setIsVisible] = useState(false);
   const dismissedRef = useRef(false);
+  const [paused, setPaused] = useState(false);
 
   const dismiss = useCallback(() => {
     if (dismissedRef.current) return;
@@ -125,38 +151,19 @@ const ToastItem = ({
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsVisible(true));
-    const timer = window.setTimeout(dismiss, duration);
+    const timer =
+      !paused && !action ? window.setTimeout(dismiss, duration) : undefined;
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [dismiss, duration]);
+  }, [action, dismiss, duration, paused]);
 
   const variants = {
-    success: {
-      bg: "bg-surface-raised",
-      border: "border-status-success-fg",
-      text: "text-status-success-fg",
-      icon: CheckCircle,
-    },
-    error: {
-      bg: "bg-surface-raised",
-      border: "border-status-error-fg",
-      text: "text-status-error-fg",
-      icon: AlertTriangle,
-    },
-    warning: {
-      bg: "bg-surface-raised",
-      border: "border-status-warning-fg",
-      text: "text-status-warning-fg",
-      icon: AlertTriangle,
-    },
-    info: {
-      bg: "bg-surface-raised",
-      border: "border-status-info-fg",
-      text: "text-status-info-fg",
-      icon: Info,
-    },
+    success: { text: "text-status-success-fg", icon: Check },
+    error: { text: "text-status-error-fg", icon: AlertTriangle },
+    warning: { text: "text-status-warning-fg", icon: AlertTriangle },
+    info: { text: "text-status-info-fg", icon: Info },
   };
 
   const style = variants[type] || variants.info;
@@ -166,41 +173,65 @@ const ToastItem = ({
   return (
     <div
       role={role}
+      aria-atomic="true"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setPaused(false);
+      }}
       className={`
-        pointer-events-auto flex min-w-[300px] max-w-sm items-start gap-3
-        border p-4 shadow-hard ${style.border} ${style.bg}
-        transition-all duration-300 ease-out
+        pointer-events-auto flex w-fit max-w-[min(390px,100%)] items-center
+        rounded-3xl border border-border-default bg-surface-raised shadow-soft
+        transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none
         ${
           isVisible
-            ? "translate-x-0 opacity-100"
-            : "opacity-0 ltr:translate-x-full rtl:-translate-x-full"
+            ? "translate-y-0 opacity-100"
+            : placement === "top"
+              ? "-translate-y-1 opacity-0"
+              : "-translate-y-1 opacity-0 lg:translate-y-1"
         }
       `}
     >
-      <Icon className={`h-5 w-5 flex-none ${style.text}`} aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm leading-relaxed text-text-primary">{message}</p>
-        {action ? (
-          <button
-            type="button"
-            onClick={() => {
-              action.onClick();
-              dismiss();
-            }}
-            className="mt-2 text-sm font-semibold text-action-primary-bg underline-offset-2 hover:underline"
-          >
-            {action.label}
-          </button>
-        ) : null}
-      </div>
       <button
         type="button"
-        onClick={dismiss}
-        className="text-text-muted transition-colors hover:text-text-primary"
-        aria-label={t("common:a11y.dismissNotification")}
+        aria-label={action?.label ?? t("common:a11y.dismissNotification")}
+        aria-describedby={messageId}
+        onClick={() => {
+          action?.onClick();
+          dismiss();
+        }}
+        className={`flex min-w-0 flex-1 items-start gap-2.5 rounded-3xl px-[18px] py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-status-info-fg ${action ? "pe-1" : ""}`}
       >
-        <X size={14} />
+        <Icon
+          className={`mt-0.5 h-[18px] w-[18px] flex-none ${style.text}`}
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
+        <span
+          id={messageId}
+          className="min-w-0 whitespace-pre-line text-sm leading-[22px] text-text-primary [overflow-wrap:anywhere]"
+        >
+          {message}
+        </span>
+        {action ? (
+          <ChevronRight
+            className="mt-1 h-4 w-4 flex-none text-text-muted rtl:rotate-180"
+            aria-hidden="true"
+          />
+        ) : null}
       </button>
+      {action ? (
+        <button
+          type="button"
+          onClick={dismiss}
+          className="me-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info-fg"
+          aria-label={t("common:a11y.dismissNotification")}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 };

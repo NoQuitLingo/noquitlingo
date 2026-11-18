@@ -1,38 +1,11 @@
 appId: com.lumoralingo.practice
 ---
 - clearState
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Welcome|Welcome back"
-    timeout: 30000
-- extendedWaitUntil:
-    visible: "admin@test.com"
-    timeout: 10000
-- tapOn:
-    id: "login-submit-button"
-- extendedWaitUntil:
-    visible: "Settings|Home|Review|Sources"
+    visible: "Settings|Home|Review|Library"
     timeout: 30000
 
 - openLink: "lumoralingo://performance/analytics-debug"
@@ -59,14 +32,15 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://podcast/opml"
 - extendedWaitUntil:
-    visible: "OPML Import/Export|Import OPML|Export OPML"
+    visible:
+      id: "podcast-opml-screen"
     timeout: 30000
 - assertVisible:
-    text: "Import OPML"
+    id: "podcast-opml-import-action"
 - scrollUntilVisible:
     element:
-      text: "Export OPML"
+      id: "podcast-opml-export-action"
     direction: DOWN
     timeout: 30000
 - assertVisible:
-    text: "Generate Export"
+    id: "podcast-opml-export-action"

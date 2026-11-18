@@ -13,6 +13,7 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.reading.local_book_library import scan_local_book_library
 from app.services.content import source_item_refresh
 from app.services.content.subscription import source_subscription_service
@@ -256,7 +257,10 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
     )
 
     result = await db_session.execute(select(SourceItem).order_by(SourceItem.title))
-    items = list(result.scalars().all())
+    items = [
+        await get_source_item_content(db_session, item.id)
+        for item in result.scalars().all()
+    ]
     assert changed == 2
     assert len(active_item_ids) == 2
     assert [item.title for item in items] == ["book", "canonical"]
@@ -471,7 +475,7 @@ async def test_refresh_reading_source_items_reuses_checksum_when_file_stat_uncha
     assert changed == 1
 
     result = await db_session.execute(select(SourceItem))
-    existing = result.scalar_one()
+    existing = await get_source_item_content(db_session, result.scalar_one().id)
     assert existing.checksum == "sha256:" + hashlib.sha256(b"epub-content").hexdigest()
     assert isinstance(existing.detail_json.get("source_mtime_ns"), int)
 
@@ -638,6 +642,70 @@ async def test_refresh_reading_source_items_resets_progress_on_pdf_replacement(
 
 
 @pytest.mark.asyncio
+async def test_managed_upload_starts_processing_and_ready_status_is_preserved(
+    db_session,
+):
+    digest = "ab" + "c" * 62
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    entry = {
+        "item_id": "managed-book",
+        "item_type": "book",
+        "title": "Managed Book",
+        "resources": {"native": []},
+        "mode_capabilities": {"reading": "native"},
+        "size_bytes": 12,
+        "checksum": f"sha256:{digest}",
+        "detail_json": {
+            "local_book_id": "managed-book",
+            "source_format": "epub",
+            "library_rel_path": (
+                f"books/managed-uploads/{digest[:2]}/{digest}/content.epub"
+            ),
+            "ingest_origin": "user_upload",
+            "upload_asset_sha256": digest,
+        },
+    }
+
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
+        prepared_items=[entry],
+    )
+    item = await get_source_item_content(
+        db_session, await db_session.scalar(select(SourceItem.id))
+    )
+
+    assert changed == 1
+    assert item is not None
+    assert item.status == "processing"
+    assert item.detail_json["ingest_origin"] == "user_upload"
+    assert "owner_user_id" not in item.detail_json
+
+    item.status = "active"
+    await db_session.flush()
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={item.item_id: item},
+        builtin_local_provider="builtin_local",
+        prepared_items=[entry],
+    )
+
+    assert changed == 0
+    assert item.status == "active"
+
+
+@pytest.mark.asyncio
 async def test_refresh_reading_source_items_prefers_native_resource_checksum(
     db_session,
     monkeypatch,
@@ -684,7 +752,7 @@ async def test_refresh_reading_source_items_prefers_native_resource_checksum(
     )
 
     result = await db_session.execute(select(SourceItem))
-    item = result.scalar_one()
+    item = await get_source_item_content(db_session, result.scalar_one().id)
     assert changed == 1
     assert active_item_ids == {"local-book"}
     assert item.checksum == "sha256:resource"
@@ -744,7 +812,10 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     )
 
     result = await db_session.execute(select(SourceItem))
-    items = list(result.scalars().all())
+    items = [
+        await get_source_item_content(db_session, item.id)
+        for item in result.scalars().all()
+    ]
     assert changed == 2
     assert active_item_ids == {"local-book-same"}
     assert len(items) == 1
@@ -810,7 +881,8 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
             "epub_unit_aliases": {"schema_version": 1, "aliases": {}},
             "epub_unit_reference_migration": {"migrated_progress": 1},
             "epub_parse_quality_status": "ok",
-            "epub_parse_report": {"quality_status": "ok"},
+            "epub_parse_report_id": "a" * 32,
+            "epub_parse_warning_count": 0,
             "epub_artifact_candidate": {"status": "failed"},
             "epub_artifact_activation": {"result": "activated"},
         },
@@ -865,7 +937,8 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
         "migrated_progress": 1
     }
     assert existing.detail_json["epub_parse_quality_status"] == "ok"
-    assert existing.detail_json["epub_parse_report"] == {"quality_status": "ok"}
+    assert existing.detail_json["epub_parse_report_id"] == "a" * 32
+    assert existing.detail_json["epub_parse_warning_count"] == 0
     assert existing.detail_json["epub_artifact_candidate"] == {"status": "failed"}
     assert existing.detail_json["epub_artifact_activation"] == {"result": "activated"}
 
@@ -1078,7 +1151,9 @@ async def test_refresh_audiobook_source_items_persists_mirror_identity(
     )
 
     await db_session.flush()
-    item = await db_session.scalar(select(SourceItem))
+    item = await get_source_item_content(
+        db_session, await db_session.scalar(select(SourceItem.id))
+    )
     assert changed == 1
     assert active_item_ids == {"mirror-book"}
     assert item.detail_json["canonical_id"] == "urn:uuid:mirror-book"

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,21 +14,40 @@ from app.services.learning.lexical_item import (
 )
 
 
+def mastered_lexical_keys_statement(user_id: str, *, keys=None):
+    """Exact persisted keys; an optional candidate set never broadens an empty set.
+
+    Callers bound parameter batches and result bytes. Do not normalize database
+    values here: mastery identity already compares these exact canonical keys.
+    """
+    statement = select(
+        UserMasteredLexicalItem.item_type,
+        UserMasteredLexicalItem.canonical_text,
+    ).where(UserMasteredLexicalItem.user_id == user_id)
+    if keys is not None:
+        statement = statement.where(
+            tuple_(
+                UserMasteredLexicalItem.item_type,
+                UserMasteredLexicalItem.canonical_text,
+            ).in_(keys)
+        )
+    return statement
+
+
+def project_mastered_lexical_keys(rows) -> set[LexicalItemKey]:
+    return {
+        (item_type, canonical_text)
+        for item_type, canonical_text in rows
+        if item_type in {"word", "phrase"} and canonical_text
+    }
+
+
 async def get_mastered_lexical_item_keys(
     db: AsyncSession,
     user_id: str,
 ) -> set[LexicalItemKey]:
-    result = await db.execute(
-        select(
-            UserMasteredLexicalItem.item_type,
-            UserMasteredLexicalItem.canonical_text,
-        ).where(UserMasteredLexicalItem.user_id == user_id)
-    )
-    return {
-        (item_type, canonical_text)
-        for item_type, canonical_text in result.all()
-        if item_type in {"word", "phrase"} and canonical_text
-    }
+    result = await db.execute(mastered_lexical_keys_statement(user_id))
+    return project_mastered_lexical_keys(result.all())
 
 
 async def get_mastered_lexical_items(
@@ -67,7 +86,13 @@ async def set_lexical_mastery(
     commit: bool = True,
     invalidate: bool = True,
 ) -> LexicalItemIdentity:
+    from app.services.learning.reading_target_review_service import (
+        lock_target_account,
+        reconcile_target_mastery,
+    )
+
     identity = canonicalize_lexical_item(text)
+    await lock_target_account(db, user_id)
     identity_filters = (
         UserMasteredLexicalItem.user_id == user_id,
         UserMasteredLexicalItem.item_type == identity.item_type,
@@ -101,6 +126,13 @@ async def set_lexical_mastery(
                 existing_after_conflict.updated_at = now
         else:
             existing.updated_at = now
+        await db.flush()
+        await reconcile_target_mastery(
+            db=db,
+            user_id=user_id,
+            kind=identity.item_type,
+            text=identity.canonical_text,
+        )
         if commit:
             await db.commit()
         else:

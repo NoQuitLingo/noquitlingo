@@ -233,7 +233,11 @@ def _active_index_state(item: SourceItem, active_unit_count: int) -> dict[str, A
         "artifact_key": item.active_epub_artifact_key,
         "error": detail.get("index_error"),
         "parse_quality_status": detail.get("epub_parse_quality_status"),
-        "parse_report": _mapping(detail.get("epub_parse_report")),
+        "parse_warning_count": detail.get("epub_parse_warning_count"),
+        "parse_report_id": detail.get("epub_parse_report_id"),
+        "parse_report_resource": (
+            "parse_report" if detail.get("storage_mode") == "managed" else None
+        ),
     }
 
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  localAdmissionGeneration: 0,
   requestHeadersProvider: null as
     null | (() => Promise<Record<string, string>>),
   sharedAuthFetch: vi.fn(async () => new Response("{}")),
@@ -23,12 +24,19 @@ vi.mock("@lumoralingo/api", () => ({
   apiPut: vi.fn(async () => ({ ok: true })),
   authFetch: mocks.sharedAuthFetch,
   authService: {
+    captureLocalAdmissionGuard: () => {
+      const generation = mocks.localAdmissionGeneration;
+      return () => generation === mocks.localAdmissionGeneration;
+    },
     changePassword: vi.fn(),
     checkRegistrationStatus: vi.fn(),
     clearTokens: vi.fn(),
     getAccessToken: vi.fn(),
     getBaseUrl: vi.fn(),
     getCurrentUser: vi.fn(),
+    getCurrentUserWithAdmission: vi.fn(),
+    getCachedCurrentUser: vi.fn(),
+    subscribeAccessToken: vi.fn(),
     isTokenExpired: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),
@@ -60,6 +68,8 @@ vi.mock("../auth/accountProfiles", () => ({
 }));
 
 vi.mock("../utils/desktopBridge", () => mocks.desktopBridge);
+// This unit exercises header injection, not the application cache runtime.
+vi.mock("../lib/webClientCache", () => ({ getWebClientCache: vi.fn() }));
 
 import { apiGet, apiPost, authFetch } from "./auth";
 

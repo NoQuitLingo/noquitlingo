@@ -65,11 +65,12 @@ type MobileLiveCaptionControllerOptions = {
     | null
     | Promise<MobileLiveCaptionSampleSubscription | null>;
   canStartLiveCaptions?: () => boolean;
+  isPlaybackActive?: () => boolean;
   unavailableMessage?: string;
   onStatus: (status: MobileLiveCaptionControllerStatus) => void;
   onPartial: (text: string) => void;
   onDone: (text?: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string, failure?: unknown) => void;
   onUnavailable: (message: string) => void;
   onClearPartial: () => void;
 };
@@ -119,6 +120,8 @@ export class MobileLiveCaptionController {
 
   private captionClient: CaptionClient | null = null;
   private sampleSubscription: MobileLiveCaptionSampleSubscription | null = null;
+  private sampleStartPromise: Promise<MobileLiveCaptionSampleSubscription | null> | null =
+    null;
   private readonly transcript = new RealtimeCaptionTranscriptAccumulator();
   private disposed = false;
   private paused = false;
@@ -147,17 +150,19 @@ export class MobileLiveCaptionController {
   }
 
   pause(): void {
-    if (!this.captionClient) return;
+    if (this.disposed || this.paused) return;
     this.paused = true;
+    // Fence callbacks before closing: an ordinary pause is not a stream failure.
+    this.retireCaptionClient();
     this.sampleSubscription?.pause?.();
     this.options.onStatus("paused");
   }
 
   resume(): void {
-    if (!this.captionClient) return;
+    if (this.disposed || !this.paused) return;
     this.paused = false;
     this.sampleSubscription?.resume?.();
-    this.options.onStatus("listening");
+    void this.restartCaptionSession();
   }
 
   setPlaybackRate(rate: number): void {
@@ -198,52 +203,89 @@ export class MobileLiveCaptionController {
 
   async dispose(): Promise<void> {
     this.disposed = true;
-    this.captionGeneration += 1;
-    await this.sampleSubscription?.remove();
+    this.retireCaptionClient();
+    const subscription = this.sampleSubscription;
     this.sampleSubscription = null;
+    await subscription?.remove();
+  }
+
+  private retireCaptionClient(): void {
     const client = this.captionClient;
     this.captionClient = null;
+    this.captionGeneration += 1;
     client?.disconnect();
   }
 
   private async startInternal(): Promise<void> {
-    this.disposed = false;
-    this.paused = false;
+    this.paused = this.options.isPlaybackActive?.() === false;
     this.transcript.reset();
     if (!this.options.canStartLiveCaptions()) {
       this.options.onUnavailable(this.options.unavailableMessage);
       return;
     }
-
-    this.options.onStatus("connecting");
+    if (this.paused) {
+      this.options.onStatus("paused");
+      return;
+    }
     try {
-      await this.connectCaptionSession();
-      if (this.disposed || !this.captionClient) return;
-      const subscription = await this.options.startAudioSampleStream(
-        (sample) => {
-          this.handleAudioInput(sample);
-        },
-      );
-      if (!subscription) {
-        this.options.onUnavailable(this.options.unavailableMessage);
-        await this.dispose();
-        return;
-      }
-      if (this.disposed) {
-        await subscription.remove();
-        return;
-      }
-      this.sampleSubscription = subscription;
-      this.options.onStatus("listening");
+      await this.activateCaptionSession();
     } catch (error) {
       await this.dispose();
       throw error;
     }
   }
 
-  private async connectCaptionSession(): Promise<void> {
-    const generation = this.captionGeneration + 1;
-    this.captionGeneration = generation;
+  private ensureSampleSubscription(): Promise<MobileLiveCaptionSampleSubscription | null> {
+    if (this.sampleSubscription)
+      return Promise.resolve(this.sampleSubscription);
+    // A native sample subscription can finish starting after pause/resume.
+    // Share that pending start so two generations cannot install competing taps.
+    if (!this.sampleStartPromise) {
+      this.sampleStartPromise = Promise.resolve()
+        .then(() =>
+          this.options.startAudioSampleStream((sample) =>
+            this.handleAudioInput(sample),
+          ),
+        )
+        .then(async (subscription) => {
+          if (this.disposed) {
+            await subscription?.remove();
+            return null;
+          }
+          this.sampleSubscription = subscription;
+          if (this.paused) subscription?.pause?.();
+          return subscription;
+        })
+        .finally(() => {
+          this.sampleStartPromise = null;
+        });
+    }
+    return this.sampleStartPromise;
+  }
+
+  private async activateCaptionSession(): Promise<void> {
+    const generation = ++this.captionGeneration;
+    const isActive = () =>
+      !this.disposed && !this.paused && generation === this.captionGeneration;
+    this.options.onStatus("connecting");
+    try {
+      await this.connectCaptionSession(generation);
+      if (!isActive()) return;
+      const subscription = await this.ensureSampleSubscription();
+      if (!isActive()) return;
+      if (!subscription) {
+        this.options.onUnavailable(this.options.unavailableMessage);
+        await this.dispose();
+        return;
+      }
+      this.options.onStatus("listening");
+    } catch (error) {
+      // Closing a pending connection on pause/seek must not fail its successor.
+      if (isActive()) throw error;
+    }
+  }
+
+  private async connectCaptionSession(generation: number): Promise<void> {
     let client: CaptionClient;
     client = this.options.createCaptionClient({
       onCompleted: (event) => {
@@ -266,7 +308,7 @@ export class MobileLiveCaptionController {
           { code: event.code },
           { operation: "podcast.live_captions.stream" },
         );
-        this.options.onError(event.code || "caption_stream_error");
+        this.options.onError(event.code || "caption_stream_error", event);
         void this.dispose();
       },
       onFinal: (event) => {
@@ -295,27 +337,21 @@ export class MobileLiveCaptionController {
     });
     this.captionClient = client;
     await client.connect("continuous");
-    if (!this.isCurrentClient(client, generation)) client.disconnect();
   }
 
   private async restartCaptionSession(): Promise<void> {
-    if (this.disposed || !this.captionClient) return;
-    const previous = this.captionClient;
-    this.captionClient = null;
-    this.captionGeneration += 1;
-    previous.disconnect();
-    this.options.onStatus("connecting");
+    if (this.disposed || this.paused) return;
+    this.retireCaptionClient();
+    this.transcript.reset();
+    this.previousSampleTimestamp = null;
     try {
-      await this.connectCaptionSession();
-      if (!this.disposed) {
-        this.options.onStatus(this.paused ? "paused" : "listening");
-      }
+      await this.activateCaptionSession();
     } catch (error) {
       if (!this.disposed) {
         reportMobileActionFailure(error, {
           operation: "podcast.live_captions.restart",
         });
-        this.options.onError("caption_restart_failed");
+        this.options.onError("caption_restart_failed", error);
         await this.dispose();
       }
     }

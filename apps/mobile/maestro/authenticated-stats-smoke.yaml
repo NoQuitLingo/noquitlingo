@@ -1,92 +1,50 @@
 appId: com.lumoralingo.practice
 ---
 - clearState
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Welcome|Welcome back"
-    timeout: 30000
-- extendedWaitUntil:
-    visible: "admin@test.com"
-    timeout: 10000
-- tapOn:
-    id: "login-submit-button"
-- extendedWaitUntil:
-    visible: "Home|Sources|Review|Stats|Settings"
+    visible:
+      id: "mobile-tab-home"
     timeout: 30000
 
 - openLink: "lumoralingo://stats"
 - extendedWaitUntil:
-    visible: "Stats|ANALYZING METRICS|Day|Week|Month|Total Time|Learning Trends"
+    visible:
+      id: "stats-screen"
     timeout: 30000
 - assertVisible:
-    text: "Day"
+    id: "stats-granularity-day"
 - assertVisible:
-    text: "Week"
+    id: "stats-granularity-week"
 - assertVisible:
-    text: "Month"
+    id: "stats-granularity-month"
 - assertVisible:
     text: "Total Time"
 - assertVisible:
     text: "Learning Trends"
 - tapOn:
-    text: "Week"
+    id: "stats-granularity-week"
 - extendedWaitUntil:
-    visible: "Total Time|Learning Trends|Loading Trends"
+    visible:
+      id: "stats-kpi-strip"
     timeout: 30000
 - tapOn:
-    text: "Month"
+    id: "stats-granularity-month"
 - extendedWaitUntil:
-    visible: "Total Time|Learning Trends|Loading Trends"
+    visible:
+      id: "stats-kpi-strip"
     timeout: 30000
 - tapOn:
-    text: "Day"
+    id: "stats-granularity-day"
 - extendedWaitUntil:
-    visible: "Total Time|Learning Trends|Loading Trends"
+    visible:
+      id: "stats-kpi-strip"
     timeout: 30000
 
 - tapOn:
-    text: "Algo"
-- extendedWaitUntil:
-    visible: "Review Debug|Raw Output|Failed to load debug data"
-    timeout: 30000
-
-- openLink: "lumoralingo://stats"
-- extendedWaitUntil:
-    visible: "Algo|Curve|Events"
-    timeout: 30000
-- tapOn:
-    text: "Curve"
-- extendedWaitUntil:
-    visible: "Memory Curve Debug|Raw Output|Failed to load memory debug"
-    timeout: 30000
-
-- openLink: "lumoralingo://stats"
-- extendedWaitUntil:
-    visible: "Algo|Curve|Events"
-    timeout: 30000
-- tapOn:
-    text: "Events"
+    id: "stats-debug-events"
 - extendedWaitUntil:
     visible: "Analytics Debug|Tracker State|Sample|Flush|Clear"
     timeout: 30000

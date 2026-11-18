@@ -1,9 +1,8 @@
-import threading
 from types import SimpleNamespace
 
 import pytest
 
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, LibraryEntry, SourceItem
 
 
 async def _seed_indexed_comic(
@@ -34,18 +33,20 @@ async def _seed_indexed_comic(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
+    await db_session.flush()
     return item
 
 
 @pytest.mark.asyncio
-async def test_get_indexed_comic_cover_thumbnail_asset_reads_cached_cover(
+async def test_get_indexed_comic_cover_thumbnail_metadata_reads_cached_cover(
     db_session,
     monkeypatch,
     tmp_path,
 ):
     from app.services.content.comic import comic_cover_service
     from app.services.content.comic.comic_asset_service import (
-        get_indexed_comic_cover_thumbnail_asset,
+        get_indexed_comic_cover_thumbnail_metadata,
     )
 
     cache_root = tmp_path / "covers"
@@ -66,23 +67,27 @@ async def test_get_indexed_comic_cover_thumbnail_asset_reads_cached_cover(
         },
     )
 
-    result = await get_indexed_comic_cover_thumbnail_asset(
+    result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
-    assert result == (b"cached-thumb", "image/webp")
+    assert comic_cover_service.get_comic_cover_thumbnail_asset(result) == (
+        b"cached-thumb",
+        "image/webp",
+    )
 
 
 @pytest.mark.asyncio
-async def test_get_indexed_comic_cover_thumbnail_asset_returns_none_for_missing_cache(
+async def test_get_indexed_comic_cover_thumbnail_metadata_returns_none_for_missing_cache(
     db_session,
     monkeypatch,
     tmp_path,
 ):
     from app.services.content.comic import comic_cover_service
     from app.services.content.comic.comic_asset_service import (
-        get_indexed_comic_cover_thumbnail_asset,
+        get_indexed_comic_cover_thumbnail_metadata,
     )
 
     cache_root = tmp_path / "covers"
@@ -100,23 +105,25 @@ async def test_get_indexed_comic_cover_thumbnail_asset_returns_none_for_missing_
         },
     )
 
-    result = await get_indexed_comic_cover_thumbnail_asset(
+    result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
-    assert result is None
+    assert result["thumbnail_asset_key"] == "comic/comic-id/missing-thumb.webp"
+    assert comic_cover_service.get_comic_cover_thumbnail_asset(result) is None
 
 
 @pytest.mark.asyncio
-async def test_get_indexed_comic_cover_thumbnail_asset_ignores_inactive_items(
+async def test_get_indexed_comic_cover_thumbnail_metadata_ignores_inactive_items(
     db_session,
     monkeypatch,
     tmp_path,
 ):
     from app.services.content.comic import comic_cover_service
     from app.services.content.comic.comic_asset_service import (
-        get_indexed_comic_cover_thumbnail_asset,
+        get_indexed_comic_cover_thumbnail_metadata,
     )
 
     cache_root = tmp_path / "covers"
@@ -137,23 +144,24 @@ async def test_get_indexed_comic_cover_thumbnail_asset_ignores_inactive_items(
         },
     )
 
-    result = await get_indexed_comic_cover_thumbnail_asset(
+    result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
     assert result is None
 
 
 @pytest.mark.asyncio
-async def test_get_indexed_comic_cover_thumbnail_asset_ignores_inactive_sources(
+async def test_get_indexed_comic_cover_thumbnail_metadata_ignores_inactive_sources(
     db_session,
     monkeypatch,
     tmp_path,
 ):
     from app.services.content.comic import comic_cover_service
     from app.services.content.comic.comic_asset_service import (
-        get_indexed_comic_cover_thumbnail_asset,
+        get_indexed_comic_cover_thumbnail_metadata,
     )
 
     cache_root = tmp_path / "covers"
@@ -174,44 +182,45 @@ async def test_get_indexed_comic_cover_thumbnail_asset_ignores_inactive_sources(
         },
     )
 
-    result = await get_indexed_comic_cover_thumbnail_asset(
+    result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
     assert result is None
 
 
 @pytest.mark.asyncio
-async def test_get_indexed_comic_cover_thumbnail_asset_reads_cache_off_event_loop(
+async def test_comic_cover_metadata_never_reads_files_or_closes_callers_session(
     db_session,
     monkeypatch,
 ):
-    from app.services.content.comic import comic_asset_service
-
-    event_loop_thread_id = threading.get_ident()
-    reader_thread_ids: list[int] = []
+    from app.services.content.comic import comic_asset_service, comic_cover_service
 
     def _fake_cached_reader(cover_metadata):
-        reader_thread_ids.append(threading.get_ident())
-        assert cover_metadata == {"thumbnail_asset_key": "comic/comic-id/v1-thumb.webp"}
-        return b"cached-thumb", "image/webp"
+        raise AssertionError("metadata projection must not read files")
 
     monkeypatch.setattr(
-        comic_asset_service,
+        comic_cover_service,
         "get_comic_cover_thumbnail_asset",
         _fake_cached_reader,
     )
-    await _seed_indexed_comic(
+    item = await _seed_indexed_comic(
         db_session,
         cover_metadata={"thumbnail_asset_key": "comic/comic-id/v1-thumb.webp"},
     )
 
-    result = await comic_asset_service.get_indexed_comic_cover_thumbnail_asset(
+    result = await comic_asset_service.get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
-    assert result == (b"cached-thumb", "image/webp")
-    assert reader_thread_ids
-    assert all(thread_id != event_loop_thread_id for thread_id in reader_thread_ids)
+    assert result == {"thumbnail_asset_key": "comic/comic-id/v1-thumb.webp"}
+    assert db_session.in_transaction()
+    result["thumbnail_asset_key"] = "changed"
+    assert (
+        item.detail_json["cover"]["thumbnail_asset_key"]
+        == "comic/comic-id/v1-thumb.webp"
+    )

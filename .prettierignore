@@ -17,6 +17,10 @@ build/
 wheels/
 
 # Generated and vendored outputs
+# Keep upstream source/attribution and generated raw license text verbatim.
+packages/native/mdict-reader/vendor/
+packages/native/mdict-reader/THIRD_PARTY_NOTICES.md
+packages/native/mdict-reader/android-p0/app/src/main/assets/THIRD_PARTY_NOTICES.md
 packages/ui-tokens/generated/
 packages/api/src/schema.d.ts
 apps/web/src/types/schema.d.ts
@@ -27,4 +31,4 @@ apps/mobile/android/
 apps/mobile/ios/
 apps/desktop/out/
 apps/desktop/resources/backend/
-resources/
+/resources/

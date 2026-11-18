@@ -54,15 +54,31 @@ jest.mock("react-native-worklets", () => {
     unstable_eventLoopTask: () => noop,
   };
 });
-jest.mock("react-native-reanimated", () => {
-  const reanimatedMock = require("react-native-reanimated/mock");
+// Keep the upstream-mock entry point complete too: component suites spread
+// it when overriding timing, so they must retain the same supported hooks.
+jest.mock("react-native-reanimated/mock", () => {
+  const reanimatedMock = jest.requireActual("react-native-reanimated/mock");
+  const { useRef } = require("react");
   return {
     ...reanimatedMock,
-    isSharedValue: (value: unknown) =>
-      Boolean(value && typeof value === "object" && "value" in value),
-    isWorkletFunction: () => false,
+    Easing: {
+      ...reanimatedMock.Easing,
+      bezierFn: jest.requireActual("react-native-reanimated/src/Easing").Easing
+        .bezierFn,
+    },
+    // The upstream mock omits these native hooks.
+    useFrameCallback: () =>
+      useRef({ setActive: () => undefined, isActive: false, callbackId: 0 })
+        .current,
+    useReducedMotion: () => false,
   };
 });
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  isSharedValue: (value: unknown) =>
+    Boolean(value && typeof value === "object" && "value" in value),
+  isWorkletFunction: () => false,
+}));
 
 const mockLocalStorageData = new Map<string, string>();
 
@@ -110,15 +126,32 @@ jest.mock("expo-audio", () => ({
   useAudioPlayerStatus: jest.fn(() => ({ isLoaded: false, playing: false })),
 }));
 
+// Native capture is unavailable in ordinary component suites. Dictation hook
+// tests supply their own event-driven recognizer mock to exercise capture.
+jest.mock("expo-speech-recognition", () => ({
+  ExpoSpeechRecognitionModule: {
+    isRecognitionAvailable: jest.fn(() => false),
+    getSupportedLocales: jest.fn(async () => ({
+      locales: [],
+      installedLocales: [],
+    })),
+  },
+}));
+
 jest.mock("lucide-react-native", () => ({
+  AlertTriangle: () => null,
+  Check: () => null,
+  Info: () => null,
   ArrowLeft: () => null,
   ArrowRight: () => null,
   ChevronLeft: () => null,
   ChevronRight: () => null,
   Compass: () => null,
+  Database: () => null,
   Download: () => null,
   ListMusic: () => null,
   ListPlus: () => null,
   MoreHorizontal: () => null,
+  RefreshCw: () => null,
   X: () => null,
 }));

@@ -9,11 +9,11 @@ describe("Local-Only route capability registry", () => {
   it.each([
     ["/nav", "app_shell"],
     ["/settings", "settings"],
-    ["/sources", "source_library"],
+    ["/library", "source_library"],
     ["/reading", "reading"],
     ["/sentence-study", "sentence_study"],
     ["/review", "content_review"],
-    ["/review/sentences", "sentence_review"],
+    ["/review/chapter", "content_review"],
     ["/weak-points", "vocabulary"],
     ["/performance", "analytics"],
     ["/podcast", "podcast_library"],
@@ -116,17 +116,19 @@ describe("Local-Only route capability registry", () => {
     expect(capability.canQueueMutation).toBe(true);
     expect(capability.requiresConfiguredProvider).toBe(false);
     expect(capability.requiresCloudAuth).toBe(false);
-    expect(canUseLocalOnlyRoute("/sentence-study", {
-      settings: {
-        providerSettings: {
-          ai: {
-            mode: "local",
-            endpointUrl: "http://127.0.0.1:11434",
-            configured: true,
+    expect(
+      canUseLocalOnlyRoute("/sentence-study", {
+        settings: {
+          providerSettings: {
+            ai: {
+              mode: "local",
+              endpointUrl: "http://127.0.0.1:11434",
+              configured: true,
+            },
           },
         },
-      },
-    })).toBe(true);
+      }),
+    ).toBe(true);
   });
 
   it("keeps podcast intensive listening locally available while exposing transcription provider state", () => {
@@ -172,8 +174,8 @@ describe("Local-Only route capability registry", () => {
     expect(canUseLocalOnlyRoute("/review")).toBe(true);
   });
 
-  it("keeps the source library locally writable for local imports", () => {
-    const capability = getLocalOnlyRouteCapability("/sources");
+  it("keeps the Books library locally writable for local imports", () => {
+    const capability = getLocalOnlyRouteCapability("/library");
 
     expect(capability.featureId).toBe("source_library");
     expect(capability.state).toBe("available_local");
@@ -181,7 +183,7 @@ describe("Local-Only route capability registry", () => {
     expect(capability.canWrite).toBe(true);
     expect(capability.canQueueMutation).toBe(true);
     expect(capability.requiresCloudAuth).toBe(false);
-    expect(canUseLocalOnlyRoute("/sources")).toBe(true);
+    expect(canUseLocalOnlyRoute("/library")).toBe(true);
   });
 
   it("keeps the Stats page locally readable without treating debug pages as local", () => {

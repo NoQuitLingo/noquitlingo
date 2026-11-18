@@ -1,0 +1,935 @@
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
+import { Platform } from "react-native";
+import {
+  audiobookApi,
+  authService,
+  type AudiobookBook,
+  type AudiobookChapter,
+} from "@lumoralingo/api";
+import { onlineManager } from "@tanstack/react-query";
+import { getApiBaseUrl } from "../lib/platform-init";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
+
+import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
+import {
+  isMedia3AudioAvailable,
+  startMedia3Audio,
+  type Media3AudioSession,
+  type Media3PcmPlaybackStatus,
+} from "../features/podcast/media3Audio";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import {
+  observeMobileActualAudio,
+  mobileUsageActivity,
+  type MobileActiveAudio,
+} from "../telemetry/invitationActivity";
+import { readExpoActualPlaying } from "../telemetry/nativePlayingTime";
+import { audiobookProgressService } from "./AudiobookProgressService";
+import {
+  mobileAudioOwnership,
+  type MobileAudioOwnershipLease,
+} from "./MobileAudioOwnership";
+
+const STATUS_INTERVAL_MS = 500;
+const PLAYBACK_LOOKAHEAD_CHAPTERS = 10;
+const IOS_CHECKPOINT_INTERVAL_MS = 5_000;
+const CLIP_END_EPSILON_SECONDS = 0.25;
+const LOCK_SCREEN_OPTIONS = {
+  showSeekBackward: true,
+  showSeekForward: true,
+};
+
+export type AudiobookPlaybackQueueItem = {
+  artist?: string | null;
+  artworkUrl?: string | null;
+  bookId: string;
+  bookTitle: string;
+  durationSeconds: number;
+  endTimeSeconds?: number | null;
+  mediaRevision: string | null;
+  origin: "local" | "remote";
+  startTimeSeconds?: number;
+  title: string;
+  trackId: string;
+  trackIndex: number;
+  uri: string;
+  nextTrackId?: string | null;
+};
+
+export type AudiobookPlaybackState = {
+  activeBookId: string | null;
+  artworkUrl: string | null;
+  audioDurationMillis: number;
+  audioPositionMillis: number;
+  bookTitle: string | null;
+  currentTrackId: string | null;
+  currentTrackIndex: number | null;
+  currentTrackTitle: string | null;
+  errorCode: string | null;
+  isAudioBuffering: boolean;
+  isAudioPlaying: boolean;
+  isAudioReady: boolean;
+  isNativeQueue: boolean;
+  playbackRate: number;
+};
+
+const INITIAL_STATE: AudiobookPlaybackState = {
+  activeBookId: null,
+  artworkUrl: null,
+  audioDurationMillis: 1,
+  audioPositionMillis: 0,
+  bookTitle: null,
+  currentTrackId: null,
+  currentTrackIndex: null,
+  currentTrackTitle: null,
+  errorCode: null,
+  isAudioBuffering: false,
+  isAudioPlaying: false,
+  isAudioReady: false,
+  isNativeQueue: false,
+  playbackRate: 1,
+};
+
+function clampRate(rate: number) {
+  return Math.min(2, Math.max(0.25, Number.isFinite(rate) ? rate : 1));
+}
+
+function itemDurationSeconds(item: AudiobookPlaybackQueueItem, native = 0) {
+  if (item.durationSeconds > 0) return item.durationSeconds;
+  const start = Math.max(0, item.startTimeSeconds ?? 0);
+  const end = item.endTimeSeconds;
+  if (typeof end === "number" && end > start) return end - start;
+  return Math.max(0, native - start);
+}
+
+class AudiobookPlaybackService {
+  private state = INITIAL_STATE;
+  private listeners = new Set<() => void>();
+  private queue: AudiobookPlaybackQueueItem[] = [];
+  private book: AudiobookBook | null = null;
+  private lookahead: Promise<void> | null = null;
+  private nextUnavailable = false;
+  private currentIndex = -1;
+  private commandGeneration = 0;
+  private ownerScopeId: string | null = null;
+  private runtimeCurrent: (() => boolean) | null = null;
+  private ownershipLease: MobileAudioOwnershipLease | null = null;
+  private invitationAudio: MobileActiveAudio | null = null;
+  private learningAttempt: ReturnType<
+    typeof mobileUsageActivity.beginAttempt
+  > | null = null;
+  private media3Session: Media3AudioSession | null = null;
+  private expoPlayer: AudioPlayer | null = null;
+  private expoSubscription: { remove: () => void } | null = null;
+  private iosCheckpointTimer: ReturnType<typeof setInterval> | null = null;
+  private expoTransitionInFlight = false;
+  private progressWrite = Promise.resolve();
+
+  getSnapshot = () => this.state;
+
+  // The player chapter picker uses the admitted book, not the bounded native
+  // lookahead queue or a second network request (including offline playback).
+  getActiveBook = () =>
+    this.runtimeCurrent?.() &&
+    this.ownershipLease?.isCurrent() &&
+    this.book?.id === this.state.activeBookId
+      ? this.book
+      : null;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  async init() {
+    await setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionMode: "doNotMix",
+      interruptionModeAndroid: "doNotMix",
+      shouldRouteThroughEarpiece: false,
+    });
+    await audiobookProgressService.reconcileNativeSnapshots();
+  }
+
+  async playBook(input: {
+    book: AudiobookBook;
+    currentTrackId: string;
+    startPositionSeconds?: number;
+    playbackRate?: number;
+  }) {
+    const generation = ++this.commandGeneration;
+    const isCurrent = authService.captureRuntimeGuard();
+    const chapter = input.book.chapters.find(
+      (item) => item.track_id === input.currentTrackId,
+    );
+    if (!chapter) throw new Error("Audiobook chapter is unavailable");
+    const current = await this.resolveChapter(input.book, chapter);
+    if (!isCurrent() || generation !== this.commandGeneration) return;
+    await this.playQueue({ ...input, items: [current] });
+  }
+
+  private async resolveChapter(
+    book: AudiobookBook,
+    chapter: AudiobookChapter,
+  ): Promise<AudiobookPlaybackQueueItem> {
+    const { audiobookDownloadService } =
+      await import("./AudiobookDownloadService");
+    const retained = await audiobookDownloadService.get(
+      book.id,
+      chapter.track_id,
+    );
+    const absoluteUrl = (url: string) =>
+      /^[a-z][a-z\d+.-]*:/i.test(url)
+        ? url
+        : `${getApiBaseUrl()}${url.startsWith("/") ? "" : "/"}${url}`;
+    if (!retained && !onlineManager.isOnline())
+      throw new Error("Audiobook chapter is unavailable offline");
+    const access = retained
+      ? null
+      : book.source_kind === "rss" || book.id.startsWith("rss-")
+        ? await audiobookApi.getTrackMediaAccess(book.id, chapter.track_id)
+        : await audiobookApi.getMediaAccess(book.id, chapter.track_index);
+    return {
+      bookId: book.id,
+      bookTitle: book.title,
+      artist: book.author,
+      artworkUrl:
+        retained?.artworkStorageRef ||
+        (book.cover_image_url ? absoluteUrl(book.cover_image_url) : null),
+      title: chapter.title,
+      trackId: chapter.track_id,
+      trackIndex: chapter.track_index,
+      durationSeconds: chapter.duration_seconds ?? 0,
+      startTimeSeconds: chapter.start_time_seconds ?? 0,
+      endTimeSeconds: chapter.end_time_seconds,
+      origin: "remote",
+      mediaRevision:
+        retained?.mediaRevision ??
+        (access && "source_revision" in access ? access.source_revision : null),
+      uri: retained?.storageRef ?? absoluteUrl(access!.audio_url),
+      nextTrackId: retained?.nextTrackId,
+    };
+  }
+
+  private fillLookahead(
+    generation: number,
+    lease: MobileAudioOwnershipLease,
+  ): Promise<void> {
+    if (this.lookahead) return this.lookahead;
+    if (
+      !this.book ||
+      this.nextUnavailable ||
+      !this.isCurrent(generation, lease)
+    )
+      return Promise.resolve();
+    const book = this.book;
+    const chapters = [...book.chapters]
+      .filter((item) => item.availability === "available")
+      .sort((a, b) => a.display_order - b.display_order);
+    const work = (async () => {
+      while (
+        this.isCurrent(generation, lease) &&
+        this.queue.length - this.currentIndex - 1 < PLAYBACK_LOOKAHEAD_CHAPTERS
+      ) {
+        const last = this.queue[this.queue.length - 1];
+        const index = chapters.findIndex(
+          (item) => item.track_id === last.trackId,
+        );
+        const next = chapters[index + 1];
+        // An offline snapshot may contain chapters 1 and 3 but not 2. Retained
+        // stable-ID continuity prevents treating those files as adjacent.
+        if (last.nextTrackId && last.nextTrackId !== next?.track_id) {
+          this.nextUnavailable = true;
+          break;
+        }
+        if (!next) break;
+        let queued: AudiobookPlaybackQueueItem | null = null;
+        try {
+          const resolved = await this.resolveChapter(book, next);
+          if (!this.isCurrent(generation, lease)) return;
+          const session = this.media3Session;
+          this.queue.push(resolved);
+          queued = resolved;
+          if (session) {
+            const result = await session.appendQueue([
+              this.nativeQueueItem(resolved),
+            ]);
+            if (!this.isCurrent(generation, lease)) return;
+            if (!result.appended) {
+              this.queue.pop();
+              this.nextUnavailable = true;
+              break;
+            }
+          }
+        } catch {
+          if (this.isCurrent(generation, lease)) {
+            if (queued && this.queue[this.queue.length - 1] === queued)
+              this.queue.pop();
+            this.nextUnavailable = true;
+          }
+          break;
+        }
+      }
+    })();
+    this.lookahead = work;
+    void work.finally(() => {
+      if (this.lookahead === work) this.lookahead = null;
+      if (
+        this.isCurrent(generation, lease) &&
+        this.nextUnavailable &&
+        this.currentIndex === this.queue.length - 1 &&
+        this.state.isAudioReady &&
+        this.state.audioPositionMillis >=
+          this.state.audioDurationMillis - CLIP_END_EPSILON_SECONDS * 1000
+      ) {
+        this.patch({
+          errorCode: "next_chapter_offline",
+          isAudioBuffering: false,
+        });
+      }
+    });
+    return work;
+  }
+
+  private nativeQueueItem(item: AudiobookPlaybackQueueItem) {
+    return {
+      artist: item.artist || item.bookTitle,
+      artworkUrl: item.artworkUrl || undefined,
+      bookId: item.bookId,
+      durationSeconds: item.durationSeconds || undefined,
+      endTimeSeconds: item.endTimeSeconds ?? undefined,
+      mediaId: item.trackId,
+      mediaKind: "audiobook_chapter" as const,
+      mediaRevision: item.mediaRevision ?? undefined,
+      origin: item.origin,
+      startTimeSeconds: item.startTimeSeconds,
+      title: item.title,
+      trackId: item.trackId,
+      trackIndex: item.trackIndex,
+      uri: item.uri,
+    };
+  }
+
+  async playQueue(input: {
+    book?: AudiobookBook;
+    items: AudiobookPlaybackQueueItem[];
+    currentTrackId: string;
+    startPositionSeconds?: number;
+    playbackRate?: number;
+  }) {
+    const items = input.items.filter(
+      (item) => item.uri && item.bookId && item.trackId,
+    );
+    const currentIndex = items.findIndex(
+      (item) => item.trackId === input.currentTrackId,
+    );
+    if (currentIndex < 0) throw new Error("Audiobook chapter is unavailable");
+
+    const generation = ++this.commandGeneration;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const localIdentityCurrent = authService.captureLocalAdmissionGuard();
+    const [persistenceScope] = await Promise.all([
+      getActiveMobilePersistenceScope(),
+      audiobookProgressService.reconcileNativeSnapshots(runtimeCurrent),
+    ]);
+    if (!runtimeCurrent() || generation !== this.commandGeneration) return;
+
+    const current = items[currentIndex];
+    const lease = await mobileAudioOwnership.claim({
+      kind: "audiobook-normal",
+      ownerId: "audiobook-normal",
+      pause: () => this.pause(),
+      beforeRetire: () => this.invitationAudio?.dispose(),
+      stop: () => this.stopOwned(false),
+    });
+    if (
+      !lease.isCurrent() ||
+      !runtimeCurrent() ||
+      generation !== this.commandGeneration
+    ) {
+      lease.release();
+      return;
+    }
+
+    await this.teardownPlayers();
+    if (
+      !lease.isCurrent() ||
+      !runtimeCurrent() ||
+      generation !== this.commandGeneration
+    ) {
+      lease.release();
+      return;
+    }
+
+    this.ownershipLease = lease;
+    this.learningAttempt?.dispose();
+    this.learningAttempt = mobileUsageActivity.beginAttempt(
+      "audiobook",
+      localIdentityCurrent,
+    );
+    this.ownerScopeId = persistenceScope.scopeId;
+    this.runtimeCurrent = runtimeCurrent;
+    this.queue = items;
+    this.book = input.book ?? null;
+    this.lookahead = null;
+    this.nextUnavailable = false;
+    this.currentIndex = currentIndex;
+    const playbackRate = clampRate(input.playbackRate ?? 1);
+    this.publishForItem(current, {
+      errorCode: null,
+      isAudioBuffering: true,
+      isAudioPlaying: false,
+      isAudioReady: false,
+      isNativeQueue: false,
+      playbackRate,
+      audioPositionMillis: Math.max(0, input.startPositionSeconds ?? 0) * 1000,
+      audioDurationMillis: Math.max(1, itemDurationSeconds(current) * 1000),
+    });
+
+    if (Platform.OS === "android" && isMedia3AudioAvailable()) {
+      const session = await startMedia3Audio(
+        {
+          artist: current.artist || current.bookTitle,
+          artworkUrl: current.artworkUrl || undefined,
+          bookId: current.bookId,
+          cacheOwnerScope: authService.getSessionScope(),
+          durationSeconds: current.durationSeconds || undefined,
+          emitPcm: false,
+          endTimeSeconds: current.endTimeSeconds ?? undefined,
+          isPlaying: true,
+          mediaId: current.trackId,
+          mediaKind: "audiobook_chapter",
+          mediaRevision: current.mediaRevision ?? undefined,
+          origin: current.origin,
+          playbackRate,
+          queue: items.map((item) => this.nativeQueueItem(item)),
+          startPositionSeconds: Math.max(0, input.startPositionSeconds ?? 0),
+          startTimeSeconds: current.startTimeSeconds,
+          syncScopeId: persistenceScope.scopeId,
+          title: current.title,
+          trackId: current.trackId,
+          trackIndex: current.trackIndex,
+          uri: current.uri,
+        },
+        {
+          onEvent: (event) => {
+            if (!this.isCurrent(generation, lease)) return;
+            if (
+              event.type === "playback_failed" ||
+              event.type === "start_failed"
+            ) {
+              this.patch({
+                errorCode:
+                  typeof event.category === "string"
+                    ? event.category
+                    : "playback_failed",
+                isAudioBuffering: false,
+                isAudioPlaying: false,
+              });
+            }
+            if (
+              event.type === "item_completed" ||
+              event.type === "media_item_transition"
+            ) {
+              void audiobookProgressService.reconcileNativeSnapshots(
+                runtimeCurrent,
+              );
+            }
+          },
+          onStatus: (status) =>
+            this.handleMedia3Status(status, generation, lease),
+        },
+      );
+      if (!this.isCurrent(generation, lease)) {
+        await session?.remove();
+        return;
+      }
+      if (session) {
+        this.media3Session = session;
+        this.invitationAudio = observeMobileActualAudio(
+          () => session.getActualPlayingSnapshot(),
+          () =>
+            this.media3Session === session &&
+            lease.isCurrent() &&
+            localIdentityCurrent(),
+          "audiobook",
+        );
+        this.patch({ isNativeQueue: true });
+        void this.fillLookahead(generation, lease);
+        return;
+      }
+    }
+
+    await this.startExpoItem(
+      currentIndex,
+      Math.max(0, input.startPositionSeconds ?? 0),
+      playbackRate,
+      generation,
+      lease,
+    );
+    void this.fillLookahead(generation, lease);
+  }
+
+  async pause() {
+    if (this.media3Session) {
+      this.media3Session.pause();
+      this.patch({ isAudioPlaying: false, isAudioBuffering: false });
+      setTimeout(
+        () => void audiobookProgressService.reconcileNativeSnapshots(),
+        50,
+      );
+      return;
+    }
+    if (!this.expoPlayer) return;
+    await Promise.resolve(this.expoPlayer.pause());
+    this.patch({ isAudioPlaying: false, isAudioBuffering: false });
+    await this.checkpoint();
+  }
+
+  async resume() {
+    const lease = this.ownershipLease;
+    const generation = this.commandGeneration;
+    if (!lease || !this.isCurrent(generation, lease)) return;
+    if (this.state.errorCode === "next_chapter_offline") {
+      this.nextUnavailable = false;
+      await this.fillLookahead(generation, lease);
+      if (!this.isCurrent(generation, lease)) return;
+      if (this.nextUnavailable && this.currentIndex === this.queue.length - 1)
+        return;
+      this.patch({ errorCode: null });
+      if (!this.media3Session && this.queue[this.currentIndex + 1]) {
+        await this.startExpoItem(
+          this.currentIndex + 1,
+          0,
+          this.state.playbackRate,
+          generation,
+          lease,
+        );
+        return;
+      }
+    }
+    if (this.media3Session) {
+      this.media3Session.resume();
+      this.patch({ isAudioPlaying: true, isAudioBuffering: false });
+      return;
+    }
+    if (!this.expoPlayer) return;
+    await Promise.resolve(this.expoPlayer.play());
+    this.patch({ isAudioPlaying: true, isAudioBuffering: false });
+  }
+
+  async seek(seconds: number) {
+    const item = this.currentItem();
+    if (!item) return;
+    const duration = itemDurationSeconds(
+      item,
+      this.state.audioDurationMillis / 1000,
+    );
+    const target = Math.max(0, Math.min(seconds, duration || seconds));
+    this.patch({ audioPositionMillis: target * 1000 });
+    if (this.media3Session) {
+      this.media3Session.seek(target);
+      setTimeout(
+        () => void audiobookProgressService.reconcileNativeSnapshots(),
+        50,
+      );
+      return;
+    }
+    await this.expoPlayer?.seekTo(
+      Math.max(0, item.startTimeSeconds ?? 0) + target,
+    );
+    await this.checkpoint();
+  }
+
+  setPlaybackRate(rate: number) {
+    const safeRate = clampRate(rate);
+    this.media3Session?.setPlaybackRate(safeRate);
+    if (this.expoPlayer) {
+      this.expoPlayer.shouldCorrectPitch = true;
+      this.expoPlayer.setPlaybackRate(safeRate);
+    }
+    this.patch({ playbackRate: safeRate });
+  }
+
+  async checkpoint() {
+    this.invitationAudio?.checkpoint();
+    if (this.media3Session) {
+      await audiobookProgressService.reconcileNativeSnapshots();
+      return;
+    }
+    const item = this.currentItem();
+    if (!item || !this.ownerScopeId || !this.runtimeCurrent?.()) return;
+    this.queueProgress(item, false);
+    await this.progressWrite;
+  }
+
+  async stop() {
+    const lease = this.ownershipLease;
+    this.ownershipLease = null;
+    lease?.release();
+    await this.stopOwned(true);
+  }
+
+  private async stopOwned(_releaseRequested: boolean) {
+    this.learningAttempt?.dispose();
+    this.learningAttempt = null;
+    ++this.commandGeneration;
+    if (this.expoPlayer) await this.checkpoint();
+    await this.teardownPlayers();
+    this.queue = [];
+    this.book = null;
+    this.lookahead = null;
+    this.nextUnavailable = false;
+    this.currentIndex = -1;
+    this.ownerScopeId = null;
+    this.runtimeCurrent = null;
+    this.ownershipLease = null;
+    this.publish(INITIAL_STATE);
+  }
+
+  private async teardownPlayers() {
+    this.invitationAudio?.dispose();
+    this.invitationAudio = null;
+    this.stopIosCheckpointTimer();
+    this.expoSubscription?.remove();
+    this.expoSubscription = null;
+    const expoPlayer = this.expoPlayer;
+    this.expoPlayer = null;
+    if (expoPlayer) {
+      try {
+        expoPlayer.clearLockScreenControls();
+        await Promise.resolve(expoPlayer.pause());
+        expoPlayer.remove();
+      } catch {
+        // The player may already have been detached by the native runtime.
+      }
+    }
+    const media3 = this.media3Session;
+    this.media3Session = null;
+    if (media3) {
+      await media3.remove();
+      const runtimeCurrent = this.runtimeCurrent;
+      await (runtimeCurrent
+        ? audiobookProgressService.reconcileNativeSnapshots(runtimeCurrent)
+        : audiobookProgressService.reconcileNativeSnapshots());
+    }
+  }
+
+  private async startExpoItem(
+    index: number,
+    relativeStartSeconds: number,
+    playbackRate: number,
+    generation: number,
+    lease: MobileAudioOwnershipLease,
+  ) {
+    const item = this.queue[index];
+    if (!item || !this.isCurrent(generation, lease)) return;
+    this.invitationAudio?.dispose();
+    this.invitationAudio = null;
+    this.expoSubscription?.remove();
+    this.expoSubscription = null;
+    const oldPlayer = this.expoPlayer;
+    this.expoPlayer = null;
+    if (oldPlayer) {
+      try {
+        oldPlayer.clearLockScreenControls();
+        await Promise.resolve(oldPlayer.pause());
+        oldPlayer.remove();
+      } catch {
+        // Ignore a duplicate native teardown.
+      }
+    }
+
+    if (!this.isCurrent(generation, lease)) return;
+    this.currentIndex = index;
+    this.expoTransitionInFlight = false;
+    this.publishForItem(item, {
+      audioDurationMillis: Math.max(1, itemDurationSeconds(item) * 1000),
+      audioPositionMillis: relativeStartSeconds * 1000,
+      errorCode: null,
+      isAudioBuffering: true,
+      isAudioPlaying: false,
+      isAudioReady: false,
+      isNativeQueue: false,
+      playbackRate,
+    });
+    try {
+      const player = createAudioPlayer(
+        { uri: item.uri },
+        { updateInterval: STATUS_INTERVAL_MS },
+      );
+      const subscription = player.addListener(
+        "playbackStatusUpdate",
+        (status: AudioStatus) => {
+          if (!this.isCurrent(generation, lease) || player !== this.expoPlayer)
+            return;
+          this.handleExpoStatus(status, item, generation, lease);
+        },
+      );
+      this.expoPlayer = player;
+      this.expoSubscription = subscription;
+      const localIdentityCurrent = authService.captureLocalAdmissionGuard();
+      this.invitationAudio = observeMobileActualAudio(
+        () => readExpoActualPlaying(player),
+        () =>
+          this.expoPlayer === player &&
+          lease.isCurrent() &&
+          localIdentityCurrent(),
+        "audiobook",
+      );
+      player.shouldCorrectPitch = true;
+      player.setPlaybackRate(playbackRate);
+      const absoluteStart =
+        Math.max(0, item.startTimeSeconds ?? 0) + relativeStartSeconds;
+      if (absoluteStart > 0) await player.seekTo(absoluteStart);
+      if (!this.isCurrent(generation, lease) || player !== this.expoPlayer)
+        return;
+      try {
+        player.setActiveForLockScreen(
+          true,
+          {
+            albumTitle: item.bookTitle,
+            artist: item.artist || item.bookTitle,
+            artworkUrl: item.artworkUrl || undefined,
+            title: item.title,
+          },
+          LOCK_SCREEN_OPTIONS,
+        );
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "audiobook.lock_screen_controls.activate",
+          severity: "warning",
+        });
+      }
+      player.play();
+      this.patch({
+        isAudioBuffering: !player.isLoaded,
+        isAudioPlaying: true,
+        isAudioReady: player.isLoaded,
+      });
+      this.startIosCheckpointTimer();
+    } catch (error) {
+      if (!this.isCurrent(generation, lease)) return;
+      reportMobileActionFailure(error, { operation: "audiobook.audio.load" });
+      this.patch({
+        errorCode: "audio_load_failed",
+        isAudioBuffering: false,
+        isAudioPlaying: false,
+        isAudioReady: false,
+      });
+    }
+  }
+
+  private handleExpoStatus(
+    status: AudioStatus,
+    item: AudiobookPlaybackQueueItem,
+    generation: number,
+    lease: MobileAudioOwnershipLease,
+  ) {
+    this.invitationAudio?.status(
+      status.isLoaded && status.playing && !status.isBuffering,
+      !status.isLoaded || status.playing || status.isBuffering,
+    );
+    if (!status.isLoaded) return;
+    // Media3 clipping exposes a chapter-relative timeline even when the source
+    // is one shared file. Expo Audio uses the absolute source timeline and is
+    // normalized separately in handleExpoStatus.
+    const durationSeconds = itemDurationSeconds(item, status.duration);
+    const positionSeconds = Math.max(
+      0,
+      status.currentTime - Math.max(0, item.startTimeSeconds ?? 0),
+    );
+    this.patch({
+      audioDurationMillis: Math.max(1, durationSeconds * 1000),
+      audioPositionMillis: Math.min(positionSeconds, durationSeconds) * 1000,
+      isAudioBuffering: status.isBuffering,
+      isAudioPlaying: status.playing,
+      isAudioReady: true,
+    });
+    const clipEnded =
+      durationSeconds > 0 &&
+      positionSeconds >= durationSeconds - CLIP_END_EPSILON_SECONDS;
+    if (!this.expoTransitionInFlight && (status.didJustFinish || clipEnded)) {
+      this.expoTransitionInFlight = true;
+      this.expoPlayer?.pause();
+      void this.advanceExpoQueue(item, generation, lease);
+    }
+  }
+
+  private async advanceExpoQueue(
+    completed: AudiobookPlaybackQueueItem,
+    generation: number,
+    lease: MobileAudioOwnershipLease,
+  ) {
+    this.queueProgress(completed, true);
+    await this.progressWrite;
+    if (!this.isCurrent(generation, lease)) return;
+    await this.fillLookahead(generation, lease);
+    if (!this.isCurrent(generation, lease)) return;
+    const nextIndex = this.currentIndex + 1;
+    if (nextIndex >= this.queue.length) {
+      this.patch({
+        isAudioBuffering: false,
+        isAudioPlaying: false,
+        errorCode: this.nextUnavailable ? "next_chapter_offline" : null,
+      });
+      return;
+    }
+    await this.startExpoItem(
+      nextIndex,
+      0,
+      this.state.playbackRate,
+      generation,
+      lease,
+    );
+  }
+
+  private handleMedia3Status(
+    status: Media3PcmPlaybackStatus,
+    generation: number,
+    lease: MobileAudioOwnershipLease,
+  ) {
+    if (!this.isCurrent(generation, lease)) return;
+    this.invitationAudio?.status(
+      status.isLoaded && status.playing && !status.isBuffering,
+      !status.isLoaded || status.playing || status.isBuffering,
+    );
+    const indexById = this.queue.findIndex(
+      (item) => item.trackId === status.mediaId,
+    );
+    const statusIndex =
+      typeof status.mediaItemIndex === "number" ? status.mediaItemIndex : -1;
+    const nextIndex = indexById >= 0 ? indexById : statusIndex;
+    const item = this.queue[nextIndex] ?? this.currentItem();
+    if (!item) return;
+    const changedChapter = this.currentIndex !== nextIndex;
+    this.currentIndex = nextIndex;
+    this.publishForItem(item, {
+      audioDurationMillis: Math.max(
+        1,
+        itemDurationSeconds(item, status.duration) * 1000,
+      ),
+      audioPositionMillis: Math.max(0, status.positionMillis),
+      errorCode:
+        status.didJustFinish &&
+        this.nextUnavailable &&
+        nextIndex === this.queue.length - 1
+          ? "next_chapter_offline"
+          : null,
+      isAudioBuffering: status.isBuffering,
+      isAudioPlaying: status.playing,
+      isAudioReady: true,
+      isNativeQueue: true,
+      playbackRate: this.state.playbackRate,
+    });
+    if (changedChapter) void this.fillLookahead(generation, lease);
+    if (status.didJustFinish) {
+      const runtimeCurrent = this.runtimeCurrent;
+      void (runtimeCurrent
+        ? audiobookProgressService.reconcileNativeSnapshots(runtimeCurrent)
+        : audiobookProgressService.reconcileNativeSnapshots());
+    }
+  }
+
+  private queueProgress(item: AudiobookPlaybackQueueItem, finished: boolean) {
+    const scopeId = this.ownerScopeId;
+    const runtimeCurrent = this.runtimeCurrent;
+    if (!scopeId || !runtimeCurrent?.()) return;
+    const positionSeconds = finished
+      ? this.state.audioDurationMillis / 1000
+      : this.state.audioPositionMillis / 1000;
+    this.progressWrite = this.progressWrite
+      .catch(() => undefined)
+      .then(async () => {
+        if (!runtimeCurrent()) return;
+        const staged = await audiobookProgressService.stage({
+          scopeId,
+          snapshot: {
+            bookId: item.bookId,
+            origin: item.origin,
+            trackIndex: item.trackIndex,
+            trackId: item.trackId,
+            mediaRevision: item.mediaRevision,
+            positionSeconds,
+            durationSeconds: this.state.audioDurationMillis / 1000,
+            isFinished: finished,
+            lastMode: "listen",
+          },
+        });
+        if (!runtimeCurrent()) return;
+        await audiobookProgressService.sync(staged, runtimeCurrent);
+        notifyContentProgressChanged({
+          sourceType: "audiobook",
+          contentId: item.bookId,
+          status: "progress",
+          origin: "mobile",
+        });
+      })
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "audiobook.progress.native_owner",
+          severity: "warning",
+        });
+      });
+  }
+
+  private startIosCheckpointTimer() {
+    this.stopIosCheckpointTimer();
+    this.iosCheckpointTimer = setInterval(() => {
+      if (this.state.isAudioPlaying) void this.checkpoint();
+    }, IOS_CHECKPOINT_INTERVAL_MS);
+  }
+
+  private stopIosCheckpointTimer() {
+    if (!this.iosCheckpointTimer) return;
+    clearInterval(this.iosCheckpointTimer);
+    this.iosCheckpointTimer = null;
+  }
+
+  private currentItem() {
+    return this.queue[this.currentIndex] ?? null;
+  }
+
+  private isCurrent(generation: number, lease: MobileAudioOwnershipLease) {
+    return (
+      generation === this.commandGeneration &&
+      lease.isCurrent() &&
+      this.runtimeCurrent?.() !== false
+    );
+  }
+
+  private publishForItem(
+    item: AudiobookPlaybackQueueItem,
+    patch: Partial<AudiobookPlaybackState>,
+  ) {
+    this.publish({
+      ...this.state,
+      activeBookId: item.bookId,
+      artworkUrl: item.artworkUrl || null,
+      bookTitle: item.bookTitle,
+      currentTrackId: item.trackId,
+      currentTrackIndex: item.trackIndex,
+      currentTrackTitle: item.title,
+      ...patch,
+    });
+  }
+
+  private patch(patch: Partial<AudiobookPlaybackState>) {
+    this.publish({ ...this.state, ...patch });
+  }
+
+  private publish(next: AudiobookPlaybackState) {
+    if (Object.is(next, this.state)) return;
+    this.state = next;
+    for (const listener of this.listeners) listener();
+  }
+}
+
+export const audiobookPlaybackService = new AudiobookPlaybackService();

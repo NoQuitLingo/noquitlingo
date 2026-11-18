@@ -26,7 +26,7 @@ function getRouteName(pathname: string): string {
     podcast: "Podcast",
     audiobook: "Audiobook",
     review: "Review",
-    comic: "Visual Reading",
+    comic: "Comics",
     pdf: "PDF",
     voice: "Voice",
   };
@@ -60,7 +60,12 @@ export function buildRouteActivityContribution(input: {
     state: {
       type: "route",
       pathname,
-      search: buildSafeSearch(input.search || ""),
+      search:
+        pathname.startsWith("/auth/") ||
+        pathname === "/login" ||
+        pathname === "/register"
+          ? undefined
+          : buildSafeSearch(input.search || ""),
       routeKind,
       routeName: getRouteName(pathname),
     },

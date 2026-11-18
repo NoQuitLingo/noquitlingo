@@ -54,11 +54,14 @@ export interface UseAudioPlayerOptions {
   /** Initial playback rate (default: 1.0) */
   initialPlaybackRate?: number;
 
+  /** Set before loading a readable media source; never switch it on mid-playback. */
+  crossOrigin?: "anonymous";
+
   /** Auto-play when audio loads (default: false) */
   autoPlay?: boolean;
 
   /** Called before this player starts or resumes playback. */
-  onBeforePlay?: () => void;
+  onBeforePlay?: (audio: HTMLAudioElement) => void;
 
   /** Called when segment or A-B playback automatically jumps back. */
   onLoopReplay?: (event: AudioLoopReplayEvent) => void;
@@ -457,6 +460,7 @@ export function useAudioPlayer(
     onSegmentChange,
     initialPlaybackRate = DEFAULT_PLAYBACK_RATE,
     autoPlay = false,
+    crossOrigin,
     sourcePending = false,
     onBeforePlay,
     onLoopReplay,
@@ -518,10 +522,23 @@ export function useAudioPlayer(
 
   // Initialize audio element and event listeners
   useEffect(() => {
-    // Create audio element if not exists
+    // MediaElementSource permanently attaches to an element. A readable source
+    // must not leave Web Audio attached when switching to a no-CORS publisher,
+    // otherwise the browser silently mutes normal playback.
+    let previousWasPlaying = false;
+    if (
+      audioRef.current &&
+      (audioRef.current.crossOrigin || undefined) !== crossOrigin
+    ) {
+      previousWasPlaying = !audioRef.current.paused && !audioRef.current.ended;
+      audioRef.current.pause();
+      audioRef.current.src = "";
+      audioRef.current = null;
+    }
     if (!audioRef.current) {
       audioRef.current = new Audio();
       audioRef.current.preload = "metadata";
+      if (crossOrigin) audioRef.current.crossOrigin = crossOrigin;
     }
 
     const audio = audioRef.current;
@@ -550,11 +567,14 @@ export function useAudioPlayer(
     }
 
     if (shouldReloadAudioSource(audio.src, audioUrl)) {
-      const wasPlayingBeforeSwap = !audio.paused && !audio.ended;
+      const wasPlayingBeforeSwap =
+        previousWasPlaying || (!audio.paused && !audio.ended);
       resumePlaybackAfterSourceSwapRef.current = shouldResumeAfterSourceSwap(
         wasPlayingBeforeSwap,
         autoPlay,
       );
+      if (crossOrigin) audio.crossOrigin = crossOrigin;
+      else if (audio.crossOrigin) audio.removeAttribute("crossorigin");
       audio.src = audioUrl;
       audio.playbackRate = playbackRate;
       setError(null);
@@ -593,7 +613,7 @@ export function useAudioPlayer(
       }
       resumePlaybackAfterSourceSwapRef.current = false;
       try {
-        onBeforePlay?.();
+        onBeforePlay?.(audio);
       } catch (playError) {
         reportFailure(getAudioPlayerErrorCode(playError), playError);
         return;
@@ -642,6 +662,7 @@ export function useAudioPlayer(
   }, [
     audioUrl,
     autoPlay,
+    crossOrigin,
     onBeforePlay,
     playbackRate,
     reportFailure,
@@ -668,7 +689,7 @@ export function useAudioPlayer(
     if (sourcePending || !audioUrl || !audioRef.current) return;
     try {
       setError(null);
-      onBeforePlay?.();
+      onBeforePlay?.(audioRef.current);
       if (!audioRef.current) return;
       await audioRef.current.play();
     } catch (playError) {

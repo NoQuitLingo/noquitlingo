@@ -225,7 +225,9 @@ def _audit_word(
     row = _lookup_payload_row(conn, word)
     if row is None:
         return {"word": word, "found": False}
-    return _audit_payload_row(row, requested_word=word, warn_payload_bytes=warn_payload_bytes)
+    return _audit_payload_row(
+        row, requested_word=word, warn_payload_bytes=warn_payload_bytes
+    )
 
 
 def _lookup_payload_row(conn: sqlite3.Connection, word: str) -> sqlite3.Row | None:
@@ -294,7 +296,9 @@ def _audit_payload_row(
         "payload_size_bytes": payload_size,
         "actual_payload_size_bytes": len(payload_text.encode("utf-8")),
         "warning": payload_size > warn_payload_bytes if warn_payload_bytes else False,
-        "top_level_field_sizes": _top_level_field_sizes(payload, total_size=payload_size),
+        "top_level_field_sizes": _top_level_field_sizes(
+            payload, total_size=payload_size
+        ),
         "potential_duplicate_fields": _potential_duplicate_fields(payload),
         "entry_counts": _entry_counts(payload),
     }
@@ -302,7 +306,11 @@ def _audit_payload_row(
 
 
 def _payload_text(payload_json: bytes | str) -> str:
-    return payload_json.decode("utf-8") if isinstance(payload_json, bytes) else payload_json
+    return (
+        payload_json.decode("utf-8")
+        if isinstance(payload_json, bytes)
+        else payload_json
+    )
 
 
 def _top_level_field_sizes(

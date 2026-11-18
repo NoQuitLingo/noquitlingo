@@ -1,11 +1,9 @@
-import { getApiBaseUrl } from "../lib/platform-init";
+import { authService } from "@lumoralingo/api";
 import { mobileRoutes } from "../navigation/routes";
 import { rgbaToken, type ColorTokens } from "../styles/tokens";
 
 export type NavCollectionId =
   "reading" | "podcast" | "audiobook" | "visual-reading";
-
-export const PODCAST_SOURCE_ENTRY_PATH = mobileRoutes.podcastFromNavSource();
 
 const getColorTones = (colors: ColorTokens) => [
   {
@@ -47,7 +45,8 @@ export const resolveAssetUrl = (value?: string | null) => {
   if (/^[a-z][a-z\d+.-]*:/i.test(trimmed)) {
     return trimmed;
   }
-  const base = getApiBaseUrl().replace(/\/$/, "");
+  // Read the bound API origin without importing the app bootstrap/cache graph.
+  const base = authService.getBaseUrl().replace(/\/$/, "");
   if (!base) return trimmed;
   if (trimmed.startsWith("/")) {
     return `${base}${trimmed}`;
@@ -125,8 +124,8 @@ export const isNavFullyEmpty = (input: {
 };
 
 export const getNoHistoryPrimaryPath = (sourceType: NavCollectionId) => {
-  if (sourceType === "reading") return "/reading";
-  if (sourceType === "podcast") return PODCAST_SOURCE_ENTRY_PATH;
+  if (sourceType === "reading") return mobileRoutes.tabLibrary();
+  if (sourceType === "podcast") return mobileRoutes.podcastRoot();
   if (sourceType === "audiobook") return mobileRoutes.audiobookLibrary();
   return mobileRoutes.visualReadingLibrary();
 };

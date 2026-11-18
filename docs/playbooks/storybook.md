@@ -17,8 +17,9 @@ For cross-platform batch visual acceptance, use the [Visual Automation Verificat
 
 Theme stories must use the production theme scopes and generated theme outputs. Do not create Storybook-only colors.
 
-- Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures.
-- Mobile has no on-device Controls panel, so visually accepted theme states need explicit Light and Dark story IDs.
+- Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures. `Foundations/Themes` renders the Web/Desktop Neutral palette with real cards, controls, and retained domain accents; `Foundations/Tokens` labels resolve Web-target values rather than unqualified token metadata.
+- Web preview must await `initializeWebI18n` with an explicit fixture locale and `storage: null` / `document: null`, then wrap all stories in the production `I18nProvider` using that same runtime, with `dir` and `lang` on the outer theme scope. This also initializes imperative error-feedback mappers; a React-only translator can leave their notice body empty even when buttons are localized. Directional Tailwind variants (including closed swipe rails) require an explicit direction ancestor. Do not rely on the normal app bootstrap or render `useI18n` consumers before initialization. A successful static build or PNG capture is not proof of rendering: check semantic content and console/page errors before accepting screenshots.
+- Mobile has no on-device Controls panel, so visually accepted theme states need explicit Light and Dark story IDs. `Foundations/Themes` includes production neutral actions, disabled/loading controls, and interactive collection filters through `ControlsLight` / `ControlsDark`.
 - A scoped theme changes semantic CSS/NativeWind variables and the corresponding generated RN token/style map together.
 - Storybook proves palette, contrast, and reusable component presentation. Persistence, startup paint, system chrome, Electron `nativeTheme`, and native splash behavior require platform tests.
 
@@ -30,21 +31,69 @@ Current Web coverage includes:
 
 - Foundations: generated Light/Dark theme matrix, token matrix, and typography.
 - Components: UI controls, surfaces, cover overlay action states, podcast cover/swipe controls, podcast episode list states, Podcast Player playing/recovering/failed states, and AUI learning cards.
-- Patterns: source cards, nav/source subscription chrome, reading source/detail panels including learning-migration blockers, reading loading/recovery/opening states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards and AI organizer states, podcast grouped favorites and list shells, application/device-only/audio recovery, Weak Points initial/load-more failures, actionable notifications, destructive confirmation states, and Voice Lab TTS/conversation pipeline states with milestone-only logs.
+- Patterns: source cards, nav/source subscription chrome, content-upload Orbit drag targets, picker actions, compact current-file progress, neutral unsupported-selection feedback, completion, partial success, and failure recovery, client-cache settings and clear outcomes, reading source/detail panels including learning-migration blockers, reading loading/recovery states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and cache-retry notices, player toolbar/panels, review hub loading/failure states, practice flow, performance skeletons/widgets/retained-data warnings, audiobook/comic player shells including retained-content failures, auth entry states, library collection cards and retained-shelf alerts, AI organizer states, podcast grouped favorites and list shells, application/device-only/audio recovery, Weak Points initial/load-more failures, actionable notifications, destructive confirmation states, and Voice Lab TTS/conversation pipeline states with milestone-only logs.
 
 Current Mobile coverage includes:
 
 - Foundations: generated Light/Dark theme matrix plus RN colors, spacing, radius, surfaces, status, and shadows.
 - Components: mobile surfaces/controls, native notice and dialog feedback states, cover overlay action states, Learning Settings controls, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
-- Patterns: learning cards, source subscription/discovery/shelf and AI organizer states, native reading loading/recovery states, native reading sentence highlights including CJK/Latin boundaries, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC/review sheets, login and saved-account states including expanded scrolling layouts, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, podcast subscription import partial/fatal/refresh outcomes, podcast playback recovery dialogs, audiobook library states, visual reading library cards, and nav home loading skeletons.
+- Patterns: learning cards, content-upload picker, active/completed/partial/failure cards, unsupported-selection feedback, and Sources-tab indicators, client-cache settings and clear outcomes, source subscription/discovery/shelf states including retained-shelf refresh failures, AI organizer states, native reading loading/recovery states, native reading sentence highlights including CJK/Latin boundaries, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC/review sheets, Sentence Study completion loading/ready/failure states, login and saved-account states including expanded scrolling layouts, review hub cards and extracted loading/failure notices, performance skeletons/widgets/retained-data warnings, podcast home/playlists/review states, podcast grouped favorites, podcast subscription import partial/fatal/refresh outcomes, podcast playback recovery dialogs, audiobook library initial/retained-refresh states, visual reading library cards, and nav home loading skeletons.
+
+Additional recovery coverage includes Web dictionary import capability, validation,
+job progress, cancellation, partial success and rebuild states; PDF annotation
+notices and status markers; podcast discovery loading, empty, rejected and busy
+requests; and neutral canceled uploads and insecure-source download feedback on
+both platforms. Mobile also covers comic OCR queued/ready/cancelled outcomes,
+audiobook resolving/playing/filtered-empty states, podcast clip-plan save states,
+and dictionary conversation thinking, streaming and retained-answer failures.
+
+Transient feedback needs a directly selectable story whose state remains visible
+until an explicit interaction. Use the real presentational notice/dialog or the
+existing indefinite lifetime of an actionable toast; do not change production
+timeouts or patch global timers. Provide per-mount local recovery and reset or
+replay controls. Dialogs and sheets must close through their real controls and
+be reachable again after dismissal. Keep busy controls disabled until an explicit
+fixture action supplies a result. These fixtures do not prove API persistence or
+native overlay rendering.
 
 Known intentional gaps:
 
 - Web full `AppTopNav` is still not directly storied because it depends on private Auth context and router state. The extracted tab chrome is covered.
 - Web full auth routes, podcast route views, audiobook library route, comic library route, and weak-points full route still need provider/API mocking or deeper presentational extraction. Current stories cover fixture-friendly entry/list/library surfaces, Podcast Player recovery, and Voice Lab presentation states first.
-- Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and full visual-reading screens are store/router/API coupled. Extracted child cards/panels are covered first; Login, AI organizer, and Reading Review presentation surfaces are covered without mounting their routes.
+- Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and full visual-reading screens are store/router/API coupled. Extracted child cards, loading surfaces, retained-data notices, and retry panels are covered first; Login, AI organizer, and Reading Review presentation surfaces are covered without mounting their routes.
 - Mobile comic reader zoom and pan gestures need device or emulator verification because React Native Storybook is not a reliable surface for full-screen native gesture arbitration.
 - Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
+- Native full-page stories should set `parameters.layout: "fullscreen"`; the preview decorator otherwise adds 16 points on every edge for standalone components. Do not judge app-sized page layout inside that padded component canvas.
+
+AI collection organizer stories on both platforms include Comics and Audio prompts,
+initial previews and new-item reviews, with explicit Light/Dark variants. They use
+the production source-aware titles, examples, metadata rows and neutral item copy;
+existing loading, error, degraded and limit stories cover the shared states.
+
+## Audiobook Stories
+
+`Patterns/Web/Audiobook Transcript Picker` and
+`Patterns/Mobile/Audiobook Transcript Picker` use the production picker and shared
+choices model, with Light/Dark entries for selected/default publications, both
+pagination boundaries, empty/loading states, retained rows while saving, load
+failure and save conflict. Retry and selection operate on local data; close and
+reopen replay the selected scenario while retaining a deliberate local choice.
+They do not mount playback or persistence services.
+
+`Prototypes/Audiobook Experience/Web` and
+`Prototypes/Audiobook Experience/Mobile` provide isolated states for the
+[audiobook RSS design](../plans/2026-09-18-audiobook-rss-unified-audio-experience-plan.md).
+They reuse production controls, tokens, and native layout primitives without
+calling APIs, persisting state, or playing media. Keep fixtures deterministic,
+use the local publisher artwork, and set full-page Mobile stories to
+`parameters.layout: "fullscreen"`.
+
+Stories should cover the stable Book Details, chapter, download, playback,
+transcript, and Intensive Listening states without duplicating production route
+or service logic. They are visual review surfaces, not evidence for offline
+admission, exact-byte publication, native background playback, or lock-screen
+behavior. Runtime ownership and product invariants belong in
+[Audiobook System](audiobook-system.md).
 
 ## Coverage Evidence Matrix
 
@@ -71,6 +120,7 @@ pnpm storybook:web:capture:running
 pnpm storybook:mobile
 pnpm storybook:mobile:preflight
 pnpm storybook:mobile:capture
+pnpm storybook:mobile:capture:catalog
 pnpm test:storybook
 ```
 
@@ -100,6 +150,13 @@ device, ADB state and reverse mapping when applicable, Metro, the connected JS
 runtime, and the live Storybook index without taking screenshots. `pnpm
 storybook:mobile:capture` runs the same preflight and only starts capture when
 all required checks pass.
+
+`pnpm storybook:mobile:capture:catalog` is the one-command, full-catalog
+workflow. It starts an owned Storybook Metro when necessary, opens the installed
+dev client and Design System route, captures the live index, resumes after
+bounded ADB/Metro failures, and writes screenshots into stable business-area and
+scenario folders. Use the lighter commands when local runtime state must remain
+strictly non-mutating.
 
 `pnpm test:storybook` runs the explicit Storybook automation guardrail: Web `build-storybook` plus Mobile generated requires freshness checking. It is intentionally separate from `pnpm test:ci`.
 
@@ -152,11 +209,11 @@ pnpm storybook:web:capture -- --include-docs
 pnpm storybook:web:capture -- --limit 3 --output C:\Temp\lumora-storybook
 pnpm storybook:web:capture -- --list-groups
 pnpm storybook:web:capture -- --list-groups --json
-pnpm storybook:web:capture -- --list-stories --group "Patterns/Web/Reading"
+pnpm storybook:web:capture -- --list-stories --group "Patterns/Web/Reading Recovery States"
 pnpm storybook:web:capture -- --list-stories --json --story-prefix patterns-web-reading-
-pnpm storybook:web:capture -- --story-id patterns-web-reading--loading --story-id patterns-web-reading--error
-pnpm storybook:web:capture -- --group "Patterns/Web/Reading"
-pnpm storybook:web:capture -- --group "Patterns/Web/Reading" --group Foundations
+pnpm storybook:web:capture -- --story-id patterns-web-reading-recovery-states--service-failure
+pnpm storybook:web:capture -- --group "Patterns/Web/Reading Recovery States"
+pnpm storybook:web:capture -- --group "Patterns/Web/Reading Recovery States" --group Foundations
 ```
 
 The parser accepts the standalone `--` used by PowerShell/pnpm and Linux shells.
@@ -168,9 +225,10 @@ be empty so artifacts from an earlier run cannot be mistaken for current
 results.
 
 Story groups come from the Storybook entry `title`, not from the source
-filesystem directory. A group such as `Patterns/Web/Reading` includes entries
-whose title is that group or a descendant such as
-`Patterns/Web/Reading/Review`. Use `--list-groups --json` when another script
+filesystem directory. `Patterns/Web` includes titles beneath that slash-delimited
+path, including `Patterns/Web/Reading Recovery States`. A space is not a path
+separator: `Patterns/Web/Reading` does not select `Reading Recovery States`.
+Use `--list-groups --json` when another script
 needs the stable group paths and story/doc counts. Listing does not create a
 screenshot output directory. Use `--list-stories` to print the exact selected
 IDs, title, story name, and entry type before capture; `--story-id` is
@@ -244,9 +302,76 @@ unmounted and the selected story is rendered through the same path as a sidebar
 selection. Before saving each PNG, the runner verifies that Storybook reports the
 requested story as the active selection.
 
-### Automated Preflight And Capture
+### One-command Full Catalog
 
-Run the non-mutating preflight before a large batch or when setup is uncertain:
+For the normal complete review, run:
+
+```powershell
+pnpm storybook:mobile:capture:catalog
+```
+
+The command uses the live Storybook index as the expected set and fails closed
+when `apps/mobile/scripts/storybook-catalog-taxonomy.json` does not classify a
+story title. Checked-in category folders and generated paths are ASCII-only. By
+default, artifacts are written to a timestamped
+`LumoraLingo-Mobile-Storybook-*` folder on the Desktop, with an OS-temp fallback
+when no Desktop directory exists.
+
+The catalog runner:
+
+1. Reuses a healthy Metro on the requested port, or starts and later stops its
+   own Storybook-enabled Metro.
+2. Discovers a phone/tablet through Argent, cross-checks an empty Android result
+   against bounded ADB discovery, and only restarts the shared ADB daemon after a
+   bounded probe proves that the daemon itself is unresponsive.
+3. Saves the selected Android device's screen timeout, stay-awake value, and
+   relevant reverse state; wakes the device, configures Metro reverse, and opens
+   the dev-client and Design System links.
+4. Captures only pending Story IDs into immutable `_attempts` directories and
+   promotes valid PNGs into `<business-area>/<scenario>/screenshots`.
+5. On a lost transport/runtime, relaunches the dev client against a healthy
+   Metro instead of restarting it. It restarts an owned Metro only when Metro is
+   unavailable, reports `EMFILE`, or fails Storybook capability validation; a
+   restart waits for the retiring endpoint to disappear and the replacement to
+   become stably ready. Transient recovery-setup failures consume the bounded
+   recovery budget instead of aborting after the first failed setup.
+6. Restores command-owned Android settings/reverse changes, closes a dev client
+   that would otherwise be stranded on command-owned Metro, and stops only Metro
+   processes that it started.
+
+A completed catalog includes `index.html`, `artifact-index.json`,
+`verification.json`, `catalog-manifest.json`, per-category/per-scenario
+summaries, raw attempt summaries, diagnostics/Metro logs, and deterministic SVG
+contact sheets. PNG signatures, dimensions, hashes, expected IDs, and optional
+trees are machine-checked. Semantic content and visual acceptance remain manual:
+open `index.html`, inspect every contact sheet, and open full-resolution PNGs for
+ambiguous tiles.
+
+Useful bounded or resumable variants are:
+
+```powershell
+pnpm storybook:mobile:capture:catalog -- --limit 3
+pnpm storybook:mobile:capture:catalog -- --device emulator-5554
+pnpm storybook:mobile:capture:catalog -- --group "Patterns/Mobile/Reading Recovery States"
+pnpm storybook:mobile:capture:catalog -- --trees --screen-idle
+pnpm storybook:mobile:capture:catalog -- --output C:\Temp\mobile-catalog
+pnpm storybook:mobile:capture:catalog -- --output C:\Temp\mobile-catalog --resume
+pnpm storybook:mobile:capture:catalog -- --max-recoveries 7
+```
+
+Resume requires the same absolute output path and validates the live Storybook
+IDs/titles and taxonomy within the original recorded selection (groups, prefix,
+explicit IDs and limit). Resume flags do not redefine that scope. An added story
+in a full or group selection invalidates resume; unrelated additions outside an
+explicit-ID or bounded selection do not. It preserves the original scale/tree
+artifact contract, revalidates canonical files, and returns missing or corrupt
+artifacts to the pending queue. If the selected index or taxonomy changed, start
+a new output directory rather than mixing evidence sets. A reused external Metro is never restarted or
+stopped; if it fails, restart it explicitly and resume the catalog.
+
+### Lightweight Automated Preflight And Capture
+
+Run the non-mutating preflight before a bounded batch or when setup is uncertain:
 
 ```powershell
 pnpm storybook:mobile:preflight
@@ -263,7 +388,10 @@ The preflight checks, in order:
 1. `argent` is on `PATH`; its reported version is optional and recorded only for
    diagnostics.
 2. Argent discovers a ready non-TV Android/iOS target, or reports the exact
-   `boot-device --avdName` command for an available stopped AVD.
+   `boot-device --avdName` command for an available stopped AVD. If Argent's
+   Android branch is unexpectedly empty after a wireless disconnect, preflight
+   cross-checks ADB, retries Argent once, and reports an `ADB fallback` warning
+   before using a serial that ADB proved ready.
 3. Android targets are authorized in ADB, awake, and unlocked; a missing Metro
    reverse is reported with the exact `adb -s ... reverse` command but remains
    a warning until the runtime connectivity check runs. If the device does not
@@ -294,18 +422,20 @@ pnpm storybook:mobile:capture -- --output C:\Temp\lumora-mobile-storybook
 pnpm storybook:mobile:capture -- --selection-timeout-ms 30000
 pnpm storybook:mobile:capture -- --list-groups
 pnpm storybook:mobile:capture -- --list-groups --json
-pnpm storybook:mobile:capture -- --list-stories --group "Patterns/Mobile/Reading"
+pnpm storybook:mobile:capture -- --list-stories --group "Patterns/Mobile/Reading Recovery States"
 pnpm storybook:mobile:capture -- --list-stories --json --story-prefix patterns-mobile-reading-
-pnpm storybook:mobile:capture -- --story-id patterns-mobile-reading--loading --story-id patterns-mobile-reading--error
-pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading"
-pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading" --group Foundations
+pnpm storybook:mobile:capture -- --story-id patterns-mobile-reading-recovery-states--loading
+pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading Recovery States"
+pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading Recovery States" --group Foundations
 ```
 
-The automated runner does not boot a device, install/rebuild the dev client,
-start Metro, unlock a device, change ADB reverse mappings, or navigate to the
-Design System route.
-Those actions change local state or may take several minutes, so failed checks
-print the next command or visible action and stop before screenshot capture. The
+The lightweight `storybook:mobile:capture` runner does not boot a device,
+install/rebuild the dev client, start Metro, unlock a device, change ADB reverse
+mappings, or navigate to the Design System route. The catalog command automates
+the safe subset of those actions but still cannot install a missing dev client
+or unlock a secure keyguard. Those actions change local state or may take
+several minutes, so lightweight runner failures print the next command or
+visible action and stop before screenshot capture. The
 runner uses argument-safe process spawning on Windows and requires an explicit
 output directory to be empty. After emitting the normal Storybook selection
 event, it polls the active story and requires two consecutive reads of the
@@ -327,16 +457,19 @@ counts. If a runtime exposes IDs but no title metadata, preflight keeps
 ID/prefix capture available and prints a warning that group listing/filtering is
 not reliable.
 
-### Preconditions
+### Lightweight Runner Preconditions
 
-Before collecting evidence:
+Before collecting evidence with `storybook:mobile:capture`:
 
 1. Start Storybook Metro with `pnpm storybook:mobile`.
 2. Open the Storybook-enabled dev client and navigate to
    `Settings -> Design System` at least once.
-3. Confirm that the current Argent CLI and `adb` are on `PATH`, then verify
-   discovery with `argent run list-devices --json`. `argent --version` is
-   optional diagnostic information, not a compatibility requirement.
+3. Confirm that the current Argent CLI and `adb` are on `PATH`, then run
+   `pnpm storybook:mobile:preflight`. A direct `argent run list-devices --json`
+   is useful diagnostic output, but preflight is authoritative for this workflow
+   because it detects the transient empty-list failure against ADB. `argent
+--version` is optional diagnostic information, not a compatibility
+   requirement.
 4. Keep fixtures deterministic. Do not point this workflow at authenticated
    routes, live APIs, native media services, or screens containing private user
    data.
@@ -734,6 +867,8 @@ Use the subset that matches the files touched. Always run `storybook-generate` f
 ## Troubleshooting
 
 If the Web Settings button opens a blank or unreachable page, make sure `pnpm storybook:web` is running.
+
+After changing the generated Tailwind preset, restart an already-running Web Storybook server before visual acceptance. It can retain old utility definitions while loading new token variables (for example, turning translucent dark borders opaque). A fresh static Storybook build is another deterministic check; token freshness alone does not prove the running CSS is fresh.
 
 If Mobile Settings does not show `Design System`, make sure Metro was started with `pnpm storybook:mobile` rather than the normal `dev` script.
 

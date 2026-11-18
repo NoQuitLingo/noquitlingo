@@ -1,9 +1,10 @@
 import React from "react";
-import { ScrollView } from "react-native";
+import { ScrollView, Text, View, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { useDownloadStore } from "@lumoralingo/store";
+import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 
-import { PodcastDetailView } from "./PodcastDetailView";
+import { colorTokensByTheme } from "../../styles/tokens";
+import { PodcastDetailView, PodcastEpisodeRow } from "./PodcastDetailView";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -12,7 +13,13 @@ jest.mock("lucide-react-native", () => {
     BookOpen: Icon,
     Check: Icon,
     CheckCircle2: Icon,
-    CloudOff: Icon,
+    CheckCheck: () => {
+      const ReactRuntime = require("react");
+      const { View } = require("react-native");
+      return ReactRuntime.createElement(View, {
+        testID: "downloaded-double-check",
+      });
+    },
     Download: Icon,
     ExternalLink: Icon,
     Heart: Icon,
@@ -26,6 +33,18 @@ jest.mock("lucide-react-native", () => {
     RefreshCw: Icon,
     RotateCcw: Icon,
     Search: Icon,
+  };
+});
+
+const mockArtworkRender = jest.fn();
+jest.mock("../../features/podcast/PodcastArtworkImage", () => {
+  const ReactRuntime = require("react");
+  const { View } = require("react-native");
+  return {
+    PodcastArtworkImage: (props: unknown) => {
+      mockArtworkRender(props);
+      return ReactRuntime.createElement(View, props);
+    },
   };
 });
 
@@ -69,6 +88,99 @@ const detail = {
   is_subscribed: false,
 };
 
+describe("PodcastEpisodeRow isolated download action", () => {
+  it("does not rebuild row artwork on live progress ticks, but keeps replaced actions current", () => {
+    const oldPlay = jest.fn();
+    const nextPlay = jest.fn();
+    const props = {
+      item: episode as never,
+      currentEpisodeId: episode.id,
+      isCurrentEpisode: true,
+      isCurrentEpisodePlaying: true,
+      isCurrentEpisodeBuffering: false,
+      isOffline: false,
+    };
+    const priorPlayback = usePodcastStore.getState();
+    usePodcastStore.setState({
+      currentEpisode: episode as never,
+      position: 0,
+      duration: 600000,
+    });
+    const view = render(
+      <PodcastEpisodeRow {...props} onPlayEpisode={oldPlay} />,
+    );
+    const work = mockArtworkRender.mock.calls.length;
+    expect(work).toBeGreaterThan(0);
+    act(() => {
+      usePodcastStore.setState({ position: 12000, duration: 600000 });
+    });
+    act(() => {
+      usePodcastStore.setState({ position: 15000 });
+    });
+    expect(mockArtworkRender).toHaveBeenCalledTimes(work);
+    expect(
+      view
+        .UNSAFE_getAllByType(View)
+        .some((node) => StyleSheet.flatten(node.props.style)?.width === "2.5%"),
+    ).toBe(true);
+    view.rerender(<PodcastEpisodeRow {...props} onPlayEpisode={nextPlay} />);
+    fireEvent.press(
+      screen.getByTestId(
+        `podcast-detail-episode-row-${episode.id}-artwork-action`,
+      ),
+    );
+    expect(oldPlay).not.toHaveBeenCalled();
+    expect(nextPlay).toHaveBeenCalledWith(episode);
+    act(() => {
+      usePodcastStore.setState(priorPlayback);
+    });
+  });
+  it("refreshes the preview icon and handler without invoking the download service", () => {
+    const onPress = jest.fn();
+    const props = {
+      item: episode as never,
+      isOffline: true,
+      isCurrentEpisode: false,
+      isCurrentEpisodePlaying: false,
+      isCurrentEpisodeBuffering: false,
+      onPlayEpisode: jest.fn(),
+    };
+    const view = render(
+      <PodcastEpisodeRow
+        {...props}
+        downloadActionOverride={{
+          key: "preview",
+          accessibilityLabel: "Preview saved state",
+          icon: <Text>Candidate A</Text>,
+          onPress,
+        }}
+      />,
+    );
+    fireEvent.press(
+      screen.getByRole("button", { name: "Preview saved state" }),
+    );
+    expect(onPress).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <PodcastEpisodeRow
+        {...props}
+        downloadActionOverride={{
+          key: "preview",
+          accessibilityLabel: "Preview saved state",
+          icon: <Text>Candidate B</Text>,
+          onPress,
+        }}
+      />,
+    );
+    expect(screen.queryByText("Candidate A")).toBeNull();
+    expect(screen.getByText("Candidate B")).toBeTruthy();
+    const { downloadService } = jest.requireMock(
+      "../../services/DownloadService",
+    );
+    expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+    expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
+  });
+});
+
 describe("PodcastDetailView download hydration", () => {
   beforeEach(() => {
     useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
@@ -80,12 +192,75 @@ describe("PodcastDetailView download hydration", () => {
     });
   });
 
-  it("updates an already rendered episode when persisted downloads hydrate", async () => {
+  it("keeps finished styling and actions without completion or transcript labels", () => {
+    const finishedDetail = {
+      ...detail,
+      episodes: [{ ...episode, is_finished: true }],
+    };
+    const props = {
+      data: finishedDetail as never,
+      onPlayEpisode: jest.fn(),
+      onIntensiveEpisode: jest.fn(),
+      onProgressFilterChange: jest.fn(),
+    };
+    const view = render(<PodcastDetailView {...props} progressFilter="all" />);
+    fireEvent(view.UNSAFE_getByType(ScrollView), "layout", {
+      nativeEvent: {
+        layout: { height: 800, width: 390, x: 0, y: 0 },
+      },
+    });
+
+    for (const state of [
+      { progressFilter: "all", transcript: "none" },
+      {
+        progressFilter: "finished",
+        transcript: "processing",
+        isUpdating: true,
+      },
+      { progressFilter: "finished", transcript: "failed" },
+      { progressFilter: "all", transcript: "completed" },
+    ] as const) {
+      view.rerender(
+        <PodcastDetailView
+          {...props}
+          progressFilter={state.progressFilter}
+          isUpdating={"isUpdating" in state && state.isUpdating}
+          transcriptStatus={{ [episode.id]: state.transcript }}
+        />,
+      );
+      expect(
+        screen.getByText(episode.title, { includeHiddenElements: true }),
+      ).toHaveStyle({ color: colorTokensByTheme.light.text.muted });
+      expect(
+        screen.queryByText(
+          /Completed|No Transcript|Transcript Failed|Transcript Ready|Transcribing/i,
+          { includeHiddenElements: true },
+        ),
+      ).toBeNull();
+    }
+
+    expect(screen.getByText("10 min")).toBeOnTheScreen();
+    fireEvent.press(
+      screen.getByTestId(
+        `podcast-detail-episode-row-${episode.id}-action-intensive`,
+      ),
+    );
+    expect(props.onIntensiveEpisode).toHaveBeenCalledWith(
+      finishedDetail.episodes[0],
+    );
+  });
+
+  it("keeps offline status visible in Finished when persisted downloads hydrate", async () => {
     const view = render(
       <PodcastDetailView
-        data={detail as never}
+        data={
+          {
+            ...detail,
+            episodes: [{ ...episode, is_finished: true }],
+          } as never
+        }
         onPlayEpisode={jest.fn()}
-        progressFilter="all"
+        progressFilter="finished"
         onProgressFilterChange={jest.fn()}
       />,
     );
@@ -113,7 +288,19 @@ describe("PodcastDetailView download hydration", () => {
       });
     });
 
-    expect(screen.getByText("1 offline")).toBeTruthy();
+    expect(screen.queryByText("1 offline")).toBeNull();
+    expect(screen.getByText("Episodes")).toBeVisible();
+    expect(screen.queryByText("Feed limit")).toBeNull();
     expect(screen.getByText(/Offline/)).toBeTruthy();
+    expect(screen.getAllByTestId("downloaded-double-check")).toHaveLength(1);
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "Delete download for Hydrated offline episode",
+      }),
+    );
+    const { downloadService } = jest.requireMock(
+      "../../services/DownloadService",
+    );
+    expect(downloadService.deleteDownload).toHaveBeenCalledWith(42);
   });
 });

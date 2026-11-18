@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "Não foi possível iniciar a transcrição deste episódio. Tente novamente.",
     "audiobookNotStartedMessage": "Não foi possível iniciar a transcrição deste audiolivro. Tente novamente.",
     "recordingNotStartedMessage": "Não foi possível transcrever esta gravação. Tente novamente."
+  },
+  "usage": {
+    "title": "IA indisponível",
+    "rateLimited": "Muitas solicitações de IA. Aguarde um momento antes de tentar novamente.",
+    "concurrencyLimited": "Conclua uma operação de IA ativa antes de iniciar outra.",
+    "quotaExhausted": "A cota disponível não é suficiente para concluir esta ação.",
+    "quotaResets": "A cota disponível é insuficiente. Ela será redefinida em {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
+    "temporarilyUnavailable": "A IA está temporariamente indisponível. A leitura e o conteúdo existente continuam disponíveis.",
+    "operationConflict": "Esta ação já existe. Confira o status antes de iniciar uma nova.",
+    "emailVerificationRequired": "Verifique o e-mail da sua conta antes de usar este recurso."
   }
 }

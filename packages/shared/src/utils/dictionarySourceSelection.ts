@@ -5,12 +5,16 @@ export type DictionarySourceSelectionSummary = {
   kind?: string;
   capabilities?: string[];
   status?: string;
+  translation_languages?: string[];
+  is_synthetic?: boolean;
   license?: {
     redistributable?: boolean;
   } | null;
 };
 
-const isReadyEntryDictionarySource = (source: DictionarySourceSelectionSummary) =>
+const isReadyEntryDictionarySource = (
+  source: DictionarySourceSelectionSummary,
+) =>
   source.status === "ready" &&
   Array.isArray(source.capabilities) &&
   source.capabilities.includes("entry");
@@ -22,13 +26,22 @@ export const getDefaultDictionarySourceIds = (
   const freeSourceIds = readySources
     .filter(
       (source) =>
-        source.kind === "free" || source.license?.redistributable === true,
+        (source.kind === "free" || source.license?.redistributable === true) &&
+        !source.is_synthetic &&
+        !source.translation_languages?.length,
     )
     .map((source) => source.source_id);
 
   return freeSourceIds.length > 0
     ? freeSourceIds
-    : readySources.map((source) => source.source_id);
+    : readySources
+        .filter(
+          (source) =>
+            !source.is_synthetic &&
+            source.kind !== "free" &&
+            source.license?.redistributable !== true,
+        )
+        .map((source) => source.source_id);
 };
 
 export const normalizeDictionarySourceSelection = (
@@ -47,18 +60,14 @@ export const normalizeDictionarySourceSelection = (
 };
 
 export const resolveDictionarySourceSelection = (
-  configuredSourceIds: string[],
+  configuredSourceIds: string[] | undefined,
   readySourceIds: string[],
   fallbackSourceIds: string[] = readySourceIds,
-) => {
-  const normalizedSourceIds = normalizeDictionarySourceSelection(
-    configuredSourceIds,
+) =>
+  normalizeDictionarySourceSelection(
+    configuredSourceIds === undefined ? fallbackSourceIds : configuredSourceIds,
     readySourceIds,
   );
-  return normalizedSourceIds.length > 0
-    ? normalizedSourceIds
-    : normalizeDictionarySourceSelection(fallbackSourceIds, readySourceIds);
-};
 
 const insertSourceByPreferredOrder = (
   currentSourceIds: string[],
@@ -103,9 +112,7 @@ export const toggleDictionarySourceSelection = (
   const enabled = currentReadySourceIds.includes(sourceId);
 
   if (enabled) {
-    return currentReadySourceIds.length > 1
-      ? currentReadySourceIds.filter((item) => item !== sourceId)
-      : currentReadySourceIds;
+    return currentReadySourceIds.filter((item) => item !== sourceId);
   }
 
   return normalizeDictionarySourceSelection(

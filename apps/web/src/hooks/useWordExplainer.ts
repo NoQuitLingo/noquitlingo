@@ -1,17 +1,22 @@
 import { useCallback, useMemo } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useOptionalToast } from "../components/ui/Toast";
+import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
 import {
   buildLookupObservationAnalyticsEvent,
+  createCachedDictionaryReader,
+  getActionFailureFeedback,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type LookupObservation,
-  type DictionaryLookupClient,
-  type LookupLoggedPayload,
   type UseWordExplainerOptions,
 } from "@lumoralingo/shared";
 
 import { useGlobalState } from "../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
-import { dictionaryApi } from "../api/dictionary";
+import { authFetch } from "../api/auth";
+import { getWebClientCache } from "../lib/webClientCache";
 import { buildContextualLookupAnalyticsPayload } from "../contextualLookup/contextualLookupAnalytics";
 import { webContextualLookupStreamClient } from "../contextualLookup/webContextualLookupStreamClient";
 import {
@@ -26,8 +31,6 @@ import {
   type ActivityContributionV1,
 } from "@lumoralingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
-import { recordDesktopLocalLookupEvent } from "../utils/localLearningEvents";
-import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const {
@@ -39,23 +42,35 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     state: { settings },
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
-  const localOnlyMode =
-    Boolean(desktopRuntime?.isDesktop) &&
-    desktopRuntime?.desktopRuntimeMode === "local-only";
-
-  const desktopLocalDictionaryClient = useMemo<
-    DictionaryLookupClient | undefined
-  >(
-    () =>
-      localOnlyMode
-        ? {
-            listSources: () => dictionaryApi.listSources(),
-            lookupSources: async (word, sourceIds) =>
-              dictionaryApi.lookupSources(word, sourceIds),
-          }
-        : undefined,
-    [localOnlyMode],
+  const toast = useOptionalToast();
+  const { formatMessage } = useI18n();
+  const onActionFailure = useCallback(
+    (error: unknown, operation: "explanation" | "image") => {
+      if (options.onActionFailure)
+        return options.onActionFailure(error, operation);
+      const feedback = getActionFailureFeedback(error, {
+        messageDescriptor: describeMessage(
+          operation === "image"
+            ? "dictionary:media.imageFailed"
+            : "learning:sentenceStudy.errors.explanationUnavailableMessage",
+        ),
+      });
+      toast?.addToast(formatMessage(feedback.messageDescriptor), "warning");
+    },
+    [options.onActionFailure, toast, formatMessage],
   );
+
+  const devicePort =
+    typeof window !== "undefined" &&
+    window.lumoraDesktop?.localDictionaries?.available
+      ? window.lumoraDesktop.localDictionaries
+      : undefined;
+  const dictionaryReader = useMemo(() => {
+    const remote = createCachedDictionaryReader(getWebClientCache(), authFetch);
+    return devicePort
+      ? createLinkedDictionaryReader(devicePort, remote)
+      : remote;
+  }, [devicePort]);
 
   const onContextualLookupTelemetry = useMemo(
     () => (event: ContextualLookupTelemetryEvent) => {
@@ -83,42 +98,26 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [callerLookupObservation, desktopRuntime?.isDesktop],
   );
 
-  const onLookupLogged = useMemo(() => {
-    if (!localOnlyMode) {
-      return callerLookupObserver;
-    }
-
-    return (payload: LookupLoggedPayload) => {
-      void recordDesktopLocalLookupEvent({
-        sourceType: payload.sourceType || "dictionary",
-        sourceId: payload.sourceId || "local-only",
-        word: payload.lookupWord,
-        contextSentence: payload.contextSentence,
-        sourceTitle: payload.sourceTitle,
-        chapterTitle: payload.chapterTitle,
-      }).catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "dictionary.local_lookup.record",
-          severity: "warning",
-        });
-      });
-      callerLookupObserver?.(payload);
-    };
-  }, [callerLookupObserver, localOnlyMode]);
-
   const explainer = useSharedWordExplainer({
     ...options,
+    onActionFailure,
     learningLanguage: options.learningLanguage ?? settings.learningLanguage,
     explanationLocale: options.explanationLocale ?? settings.explanationLocale,
-    logLookups: localOnlyMode ? false : options.logLookups,
-    onLookupLogged,
+    onLookupLogged: callerLookupObserver,
     onLookupObservation,
+    lookupPolicy: options.lookupPolicy,
     dictionarySourceIds:
-      options.dictionarySourceIds ?? settings.enabledDictionarySourceIds,
+      options.dictionarySourceIds !== undefined
+        ? options.dictionarySourceIds
+        : settings.enabledDictionarySourceSelectionExplicit ||
+            settings.enabledDictionarySourceIds.length
+          ? settings.enabledDictionarySourceIds
+          : undefined,
     contextualLookupMaxTurns:
       options.contextualLookupMaxTurns ?? settings.contextualLookupMaxTurns,
-    dictionaryLookupClient:
-      options.dictionaryLookupClient ?? desktopLocalDictionaryClient,
+    dictionaryReader:
+      options.dictionaryReader ??
+      (options.dictionaryLookupClient ? undefined : dictionaryReader),
     streamExplanation: options.streamExplanation ?? streamWebExplanation,
     prefetchExplanation: options.prefetchExplanation ?? prefetchWebExplanation,
     contextualLookupStreamClient:
@@ -126,21 +125,27 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onContextualLookupTelemetry,
   });
 
+  const { recordLookupInteraction } = explainer;
   const addToReview = useCallback(
     async (word: string) => {
       const term = word.trim();
       if (!term) return;
       await setLexicalMastery({ text: term, mastered: false });
-      explainer.recordLookupInteraction({
+      recordLookupInteraction({
         type: "vocabulary_review_enrolled",
       });
     },
-    [explainer.recordLookupInteraction],
+    [recordLookupInteraction],
   );
 
   const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {
     const context = explainer.lookupObservationContext;
-    if (!context || !explainer.selectedWord) return null;
+    if (
+      !context ||
+      !explainer.selectedWord ||
+      explainer.lookupPolicy === "local-only"
+    )
+      return null;
     const turnCount = explainer.conversation.data.messages.filter(
       (message) => message.role === "user",
     ).length;
@@ -184,6 +189,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explainer.isExplaining,
     explainer.isGeneratingImage,
     explainer.lookupObservationContext,
+    explainer.lookupPolicy,
     explainer.selectedWord,
   ]);
 
@@ -204,7 +210,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
   useActivitySource("web:lookup-inspector", lookupSourceInput);
 
-  return { ...explainer, addToReview };
+  // Source availability must not override the user’s pronunciation preference.
+  const automaticLookupAudioAllowed = explainer.lookupPolicy !== "local-only";
+  return { ...explainer, addToReview, automaticLookupAudioAllowed };
 }
 
 export default useWordExplainer;

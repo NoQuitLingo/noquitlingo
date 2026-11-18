@@ -74,19 +74,26 @@ class RemoteWorkerSpeechSynthesisAdapter:
             return {}
         return {"Authorization": f"Bearer {self._api_key}"}
 
-    def _validate_configuration(self) -> None:
-        parsed = urlparse(self._base_url)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    def validate_configuration(self) -> None:
+        try:
+            parsed = urlparse(self._base_url)
+            hostname = parsed.hostname
+            _ = parsed.port  # Also reject malformed/out-of-range ports locally.
+        except ValueError as exc:
+            raise ProviderNotConfiguredError(
+                "SPEECH_SYNTHESIS_WORKER_URL must be an HTTP(S) URL"
+            ) from exc
+        if parsed.scheme not in {"http", "https"} or not hostname:
             raise ProviderNotConfiguredError(
                 "SPEECH_SYNTHESIS_WORKER_URL must be an HTTP(S) URL"
             )
-        if not _is_loopback_host(parsed.hostname) and not self._api_key.strip():
+        if not _is_loopback_host(hostname) and not self._api_key.strip():
             raise ProviderNotConfiguredError(
                 "A non-loopback speech synthesis worker requires an API key"
             )
 
     async def _readiness(self) -> WorkerReadiness:
-        self._validate_configuration()
+        self.validate_configuration()
         now = time.monotonic()
         if self._cached_readiness is not None and now < self._readiness_expires_at:
             return self._cached_readiness

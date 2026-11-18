@@ -1,5 +1,6 @@
 import React from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { StyleSheet } from "react-native";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   fireEvent,
@@ -15,6 +16,13 @@ import type {
 
 const paragraphBlockMock = vi.hoisted(() => ({
   render: vi.fn(),
+}));
+
+vi.mock("expo-router", () => ({
+  useNavigation: () => ({
+    isFocused: () => true,
+    addListener: () => () => {},
+  }),
 }));
 
 vi.mock("../native/NativeParagraphBlock", async () => {
@@ -79,8 +87,10 @@ vi.mock("../native/NativeParagraphBlock", async () => {
   };
 });
 
-let ReadingBenchmarkPinnedChunks: typeof import("./ReadingBenchmarkPinnedChunks").ReadingBenchmarkPinnedChunks;
-let NativePinnedReadingRenderer: typeof import("../native/NativePinnedReadingRenderer").NativePinnedReadingRenderer;
+const { ReadingBenchmarkPinnedChunks } =
+  await import("./ReadingBenchmarkPinnedChunks");
+const { NativePinnedReadingRenderer } =
+  await import("../native/NativePinnedReadingRenderer");
 
 const makeParagraph = (
   nodeId: string,
@@ -169,13 +179,6 @@ const flushPinnedChunkScheduler = async () => {
 };
 
 describe("ReadingBenchmarkPinnedChunks", () => {
-  beforeAll(async () => {
-    const module = await import("./ReadingBenchmarkPinnedChunks");
-    ({ ReadingBenchmarkPinnedChunks } = module);
-    ({ NativePinnedReadingRenderer } =
-      await import("../native/NativePinnedReadingRenderer"));
-  });
-
   afterEach(() => {
     paragraphBlockMock.render.mockClear();
     vi.useRealTimers();
@@ -678,6 +681,29 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the usual bottom clearance until the continuation is mounted", () => {
+    render(
+      <NativePinnedReadingRenderer
+        nodes={normalized.nodes}
+        sentenceToNodeIndex={normalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={1}
+        nextSection={{ sourceId: "epub:book:1", title: "Next Chapter" }}
+        onNavigateToSection={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId("reading-next-section-trigger")).toBeNull();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("pinned-reading-renderer").props
+          .contentContainerStyle,
+      ).paddingBottom,
+    ).toBe(72);
+  });
+
   it("navigates from the final pinned chunk without appending prose nodes", () => {
     const onNavigateToSection = vi.fn();
     render(
@@ -693,8 +719,15 @@ describe("ReadingBenchmarkPinnedChunks", () => {
       />,
     );
 
-    expect(screen.getByText("Pull up to continue")).toBeTruthy();
+    expect(screen.queryByText("Pull up to continue")).toBeNull();
+    expect(screen.getByText("↑")).toBeTruthy();
     expect(screen.getByTestId("pinned-chunk-0")).toBeTruthy();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("pinned-reading-renderer").props
+          .contentContainerStyle,
+      ).paddingBottom,
+    ).toBe(24);
 
     fireEvent.press(screen.getByTestId("reading-next-section-trigger"));
 

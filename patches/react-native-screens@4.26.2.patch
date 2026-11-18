@@ -1,0 +1,232 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt b/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
+--- a/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
+@@ -125,7 +125,9 @@
+         ContextThemeWrapper(
+             context,
+             R.style.Theme_Material3_DayNight_NoActionBar,
+-        )
++        ).apply {
++            theme.applyStyle(com.swmansion.rnscreens.R.style.Lumora_NativeTabs, true)
++        }
+ 
+     internal val bottomNavigationView: CustomBottomNavigationView =
+         CustomBottomNavigationView(themedContext, this).apply {
+@@ -714,6 +716,7 @@
+             }
+         }
+ 
++        themedContext.theme.applyStyle(com.swmansion.rnscreens.R.style.Lumora_NativeTabs, true)
+         appearanceCoordinator.updateTabAppearance(themedContext, this)
+     }
+ 
+diff --git a/android/src/main/res/base/values/lumora_native_tabs.xml b/android/src/main/res/base/values/lumora_native_tabs.xml
+new file mode 100644
+--- /dev/null
++++ b/android/src/main/res/base/values/lumora_native_tabs.xml
+@@ -0,0 +1,25 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources xmlns:android="http://schemas.android.com/apk/res/android">
++    <!-- Keep Material navigation, font scaling and system gesture insets native.
++         These values control the tab item itself, not the page's content padding. -->
++    <style name="Lumora.NativeTabs" parent="">
++        <item name="bottomNavigationStyle">@style/Lumora.NativeTabs.Widget</item>
++        <item name="motionDurationLong2">220</item>
++        <item name="motionEasingEmphasizedInterpolator">@interpolator/lumora_tab_ease_out</item>
++    </style>
++
++    <style name="Lumora.NativeTabs.Widget" parent="Widget.Material3.BottomNavigationView">
++        <item name="android:minHeight">64dp</item>
++        <item name="itemIconSize">20dp</item>
++        <item name="itemPaddingTop">8dp</item>
++        <item name="activeIndicatorLabelPadding">2dp</item>
++        <item name="itemPaddingBottom">8dp</item>
++        <item name="itemHorizontalTranslationEnabled">false</item>
++        <item name="itemActiveIndicatorStyle">@style/Lumora.NativeTabs.ActiveIndicator</item>
++    </style>
++
++    <style name="Lumora.NativeTabs.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
++        <item name="android:width">52dp</item>
++        <item name="android:height">28dp</item>
++    </style>
++</resources>
+diff --git a/android/src/main/res/base/interpolator/lumora_tab_ease_out.xml b/android/src/main/res/base/interpolator/lumora_tab_ease_out.xml
+new file mode 100644
+--- /dev/null
++++ b/android/src/main/res/base/interpolator/lumora_tab_ease_out.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
++    android:controlX1="0.22"
++    android:controlY1="1"
++    android:controlX2="0.36"
++    android:controlY2="1" />
+diff --git a/ios/tabs/RNSTabBarAppearanceCoordinator.mm b/ios/tabs/RNSTabBarAppearanceCoordinator.mm
+--- a/ios/tabs/RNSTabBarAppearanceCoordinator.mm
++++ b/ios/tabs/RNSTabBarAppearanceCoordinator.mm
+@@ -59,6 +59,11 @@
+                fromScreenView:(RNSTabsScreenComponentView *)screenView
+               withImageLoader:(RCTImageLoader *_Nullable)imageLoader
+ {
++  if (screenView.iconImageProvider != nil) {
++    [screenView.iconImageProvider configureImagesForTabBarItem:tabBarItem screen:screenView];
++    return;
++  }
++
+   if (screenView.iconType == RNSTabsIconTypeSfSymbol || screenView.iconType == RNSTabsIconTypeXcasset) {
+     if (screenView.iconResourceName != nil) {
+       if (screenView.iconType == RNSTabsIconTypeSfSymbol) {
+@@ -140,7 +145,8 @@
+   // This method is sometimes called from an asynchronous context and we got reports
+   // that on iOS 26+ it can happen that the tab bar item is already nullish, or the
+   // screen's controller is not attached to the UITabBarController.
+-  if (tabBarItem == nil || screenView == nil) {
++  if (tabBarItem == nil || screenView == nil || screenView.iconImageProvider != nil ||
++      tabBarItem != screenView.controller.tabBarItem) {
+     return;
+   }
+ 
+diff --git a/ios/tabs/RNSTabIconImageProvider.h b/ios/tabs/RNSTabIconImageProvider.h
+new file mode 100644
+--- /dev/null
++++ b/ios/tabs/RNSTabIconImageProvider.h
+@@ -0,0 +1,16 @@
++#pragma once
++#import <UIKit/UIKit.h>
++
++NS_ASSUME_NONNULL_BEGIN
++@class RNSTabsScreenComponentView;
++
++/** Optional image owner. UIKit retains navigation, layout, glass and interaction. */
++@protocol RNSTabIconImageProvider <NSObject>
++- (void)configureImagesForTabBarItem:(UITabBarItem *)item screen:(RNSTabsScreenComponentView *)screen;
++- (void)invalidate;
++@end
++
++typedef id<RNSTabIconImageProvider> _Nullable (^RNSTabIconImageProviderFactory)(NSString *resource);
++FOUNDATION_EXPORT void RNSSetTabIconImageProviderFactory(RNSTabIconImageProviderFactory _Nullable factory);
++FOUNDATION_EXPORT id<RNSTabIconImageProvider> _Nullable RNSCreateTabIconImageProvider(NSString *resource);
++NS_ASSUME_NONNULL_END
+diff --git a/ios/tabs/RNSTabIconImageProvider.mm b/ios/tabs/RNSTabIconImageProvider.mm
+new file mode 100644
+--- /dev/null
++++ b/ios/tabs/RNSTabIconImageProvider.mm
+@@ -0,0 +1,19 @@
++#import "RNSTabIconImageProvider.h"
++
++static RNSTabIconImageProviderFactory imageProviderFactory;
++
++void RNSSetTabIconImageProviderFactory(RNSTabIconImageProviderFactory factory)
++{
++  @synchronized ([UITabBarItem class]) {
++    imageProviderFactory = [factory copy];
++  }
++}
++
++id<RNSTabIconImageProvider> RNSCreateTabIconImageProvider(NSString *resource)
++{
++  RNSTabIconImageProviderFactory factory;
++  @synchronized ([UITabBarItem class]) {
++    factory = imageProviderFactory;
++  }
++  return resource.length && factory ? factory(resource) : nil;
++}
+diff --git a/ios/tabs/screen/RNSTabsScreenComponentView.h b/ios/tabs/screen/RNSTabsScreenComponentView.h
+--- a/ios/tabs/screen/RNSTabsScreenComponentView.h
++++ b/ios/tabs/screen/RNSTabsScreenComponentView.h
+@@ -8,6 +8,7 @@
+ #import "RNSSafeAreaProviding.h"
+ #import "RNSScrollViewBehaviorOverriding.h"
+ #import "RNSTabsScreenEventEmitter.h"
++#import "RNSTabIconImageProvider.h"
+ 
+ NS_ASSUME_NONNULL_BEGIN
+ 
+@@ -46,6 +47,7 @@
+ @property (nonatomic, readonly, nullable) NSString *tabBarItemAccessibilityLabel;
+ 
+ @property (nonatomic, readonly) RNSTabsIconType iconType;
++@property (nonatomic, strong, readonly, nullable) id<RNSTabIconImageProvider> iconImageProvider;
+ 
+ #if defined(__cplusplus)
+ @property (nonatomic, strong, readonly, nullable) RCTImageSource *iconImageSource;
+diff --git a/ios/tabs/screen/RNSTabsScreenComponentView.mm b/ios/tabs/screen/RNSTabsScreenComponentView.mm
+--- a/ios/tabs/screen/RNSTabsScreenComponentView.mm
++++ b/ios/tabs/screen/RNSTabsScreenComponentView.mm
+@@ -87,6 +87,8 @@
+   _isOverrideScrollViewContentInsetAdjustmentBehaviorSet = NO;
+ 
+   _iconType = RNSTabsIconTypeSfSymbol;
++  [_iconImageProvider invalidate];
++  _iconImageProvider = nil;
+ 
+   _iconImageSource = nil;
+   _iconResourceName = nil;
+@@ -108,6 +110,8 @@
+ 
+ - (void)invalidateImpl
+ {
++  [_iconImageProvider invalidate];
++  _iconImageProvider = nil;
+   // We want to run after container updates are performed (transitions etc.)
+   __weak auto weakSelf = self;
+ 
+@@ -298,6 +302,12 @@
+     } else {
+       _scrollEdgeAppearance = nil;
+     }
++    tabItemNeedsAppearanceUpdate = YES;
++  }
++
++  if (newComponentProps.iconMotionResource != oldComponentProps.iconMotionResource) {
++    [_iconImageProvider invalidate];
++    _iconImageProvider = RNSCreateTabIconImageProvider(RCTNSStringFromString(newComponentProps.iconMotionResource));
+     tabItemNeedsAppearanceUpdate = YES;
+   }
+ 
+diff --git a/lib/typescript/components/tabs/screen/TabsScreen.ios.types.d.ts b/lib/typescript/components/tabs/screen/TabsScreen.ios.types.d.ts
+--- a/lib/typescript/components/tabs/screen/TabsScreen.ios.types.d.ts
++++ b/lib/typescript/components/tabs/screen/TabsScreen.ios.types.d.ts
+@@ -183,6 +183,8 @@
+     tabBarItemBadgeBackgroundColor?: ColorValue | undefined;
+ }
+ export interface TabsScreenPropsIOS {
++    /** Optional native image-provider resource. Static icons remain the fallback. */
++    iconMotionResource?: string | undefined;
+     /**
+      * @summary Specifies the standard tab bar appearance.
+      *
+diff --git a/src/components/tabs/screen/TabsScreen.ios.tsx b/src/components/tabs/screen/TabsScreen.ios.tsx
+--- a/src/components/tabs/screen/TabsScreen.ios.tsx
++++ b/src/components/tabs/screen/TabsScreen.ios.tsx
+@@ -63,6 +63,7 @@
+       {...iconProps}
+       {...filteredBaseProps}
+       // iOS-specific
++      iconMotionResource={ios?.iconMotionResource}
+       isTitleUndefined={
+         baseProps.title === null || baseProps.title === undefined
+       }
+diff --git a/src/components/tabs/screen/TabsScreen.ios.types.ts b/src/components/tabs/screen/TabsScreen.ios.types.ts
+--- a/src/components/tabs/screen/TabsScreen.ios.types.ts
++++ b/src/components/tabs/screen/TabsScreen.ios.types.ts
+@@ -204,6 +204,8 @@
+ }
+ 
+ export interface TabsScreenPropsIOS {
++  /** Optional native image-provider resource. Static icons remain the fallback. */
++  iconMotionResource?: string | undefined;
+   /**
+    * @summary Specifies the standard tab bar appearance.
+    *
+diff --git a/src/fabric/tabs/TabsScreenIOSNativeComponent.ts b/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
+--- a/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
++++ b/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
+@@ -151,6 +151,7 @@
+   scrollEdgeAppearance?: UnsafeMixed<Appearance> | undefined;
+ 
+   // Icons
++  iconMotionResource?: string | undefined;
+   iconType?: CT.WithDefault<IconType, 'sfSymbol'>;
+   iconImageSource?: ImageSource | undefined;
+   iconResourceName?: string | undefined;

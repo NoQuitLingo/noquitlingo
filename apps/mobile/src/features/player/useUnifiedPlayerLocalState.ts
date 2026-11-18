@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { studyBasketApi } from "@lumoralingo/api";
-import type {
-  StudyBasketPayload,
-  StudyBasketResponse,
-} from "@lumoralingo/api";
+import type { StudyBasketPayload, StudyBasketResponse } from "@lumoralingo/api";
+
+import {
+  buildAudiobookStudyScopeId,
+  buildAudiobookStudySourceId,
+  type AudiobookStudyCollections,
+  type AudiobookStudyIdentity,
+  type LocalAudiobookStudyDocument,
+} from "@lumoralingo/shared";
 
 import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../../lib/persistenceScope";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
+import { audiobookStudyBasketService } from "../../services/AudiobookStudyBasketService";
 import {
   parseStoredBookmarks,
   parseStoredLookupItems,
@@ -37,7 +43,7 @@ type PlayerStorageKeys = {
 const SERVER_SAVE_DEBOUNCE_MS = 450;
 const EMPTY_SEGMENTS: SegmentItem[] = [];
 
-const resolveStateAction = <T,>(value: SetStateAction<T>, current: T): T =>
+const resolveStateAction = <T>(value: SetStateAction<T>, current: T): T =>
   typeof value === "function" ? (value as (previous: T) => T)(current) : value;
 
 export type UnifiedPlayerLocalState = {
@@ -55,12 +61,173 @@ type UseUnifiedPlayerLocalStateOptions = {
   sourceType: UnifiedSourceType | null;
   contentId?: string | null;
   segments?: SegmentItem[];
+  audiobookIdentity?: AudiobookStudyIdentity | null;
 };
+
+function fromAudiobookStudyDocument(
+  document: LocalAudiobookStudyDocument,
+  segments: SegmentItem[],
+) {
+  const studyBasket: StudyBasketItem[] = [];
+  const bookmarkedSentences: BookmarkedSentence[] = [];
+  for (const item of document.collections.bookmarkedSentences) {
+    const segment = segments.find(
+      (candidate) => candidate.segmentIndex === item.sentenceIndex,
+    );
+    const value = {
+      id: segment?.id || item.key,
+      text: item.sentence,
+      startTime: segment?.startTime ?? item.startTime,
+      endTime: segment?.endTime ?? item.endTime,
+      segmentIndex: item.sentenceIndex,
+    };
+    if (item.key.startsWith("basket:")) studyBasket.push(value);
+    else bookmarkedSentences.push(value);
+  }
+  return {
+    lookupItems: document.collections.lookupItems.map((item): LookupItem => ({
+      key: item.key,
+      kind: item.kind,
+      text: item.text,
+      sentence: item.sentence,
+      sentenceIndex: item.sentenceIndex,
+      sourceId: item.sourceId,
+      count: item.count,
+    })),
+    studyBasket,
+    bookmarkedSentences,
+    unclearMarks: document.collections.unclearMarks.map(
+      (item): UnclearMark => ({
+        id: item.key,
+        text: item.sentence,
+        markTime: item.markedAtTime,
+        sentenceIndex: item.sentenceIndex,
+        sourceId: item.sourceId,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        markCount: item.markCount,
+        jumpCount: item.jumpCount,
+        lastMarkedAt: item.lastMarkedAt,
+        autoReplayCountUsed: item.autoReplayCountUsed,
+      }),
+    ),
+  };
+}
+
+function toAudiobookStudyCollections(input: {
+  identity: AudiobookStudyIdentity;
+  lookupItems: LookupItem[];
+  studyBasket: StudyBasketItem[];
+  bookmarkedSentences: BookmarkedSentence[];
+  unclearMarks: UnclearMark[];
+  segments: SegmentItem[];
+}): AudiobookStudyCollections {
+  const reference = (item: {
+    key: string;
+    sentence: string;
+    sentenceIndex: number;
+    startTime: number;
+    endTime: number;
+    sourceId?: string;
+  }) => ({
+    key: item.key,
+    sentence: item.sentence,
+    sentenceIndex: item.sentenceIndex,
+    sourceId:
+      item.sourceId ||
+      buildAudiobookStudySourceId(input.identity, item.sentenceIndex),
+    chapterId: input.identity.chapterId,
+    mediaRevision: input.identity.mediaRevision,
+    transcriptRevision: input.identity.transcriptRevision,
+    startTime: Math.max(0, Number(item.startTime) || 0),
+    endTime: Math.max(
+      Math.max(0, Number(item.startTime) || 0),
+      Number(item.endTime) || 0,
+    ),
+  });
+  const sentenceItem = (
+    kind: "basket" | "bookmark",
+    item: StudyBasketItem | BookmarkedSentence,
+  ) => {
+    const sourceId = buildAudiobookStudySourceId(
+      input.identity,
+      item.segmentIndex,
+    );
+    return reference({
+      key: item.id.startsWith(`${kind}:`)
+        ? item.id
+        : `${kind}:${sourceId}:${item.id}`,
+      sentence: item.text,
+      sentenceIndex: item.segmentIndex,
+      sourceId,
+      startTime: item.startTime,
+      endTime: item.endTime,
+    });
+  };
+  return {
+    lookupItems: input.lookupItems.map((item) => {
+      const segment = input.segments.find(
+        (candidate) => candidate.segmentIndex === item.sentenceIndex,
+      );
+      return {
+        ...reference({
+          key: item.key,
+          sentence: item.sentence,
+          sentenceIndex: item.sentenceIndex,
+          sourceId: item.sourceId,
+          startTime: segment?.startTime ?? 0,
+          endTime: segment?.endTime ?? 0,
+        }),
+        kind: item.kind,
+        text: item.text,
+        count: item.count,
+      };
+    }),
+    bookmarkedSentences: [
+      ...input.studyBasket.map((item) => sentenceItem("basket", item)),
+      ...input.bookmarkedSentences.map((item) =>
+        sentenceItem("bookmark", item),
+      ),
+    ],
+    unclearMarks: input.unclearMarks.map((mark, index) => {
+      const sentenceIndex = clampIndex(mark.sentenceIndex ?? index);
+      const markTime = Math.max(0, Number(mark.markTime) || 0);
+      const startTime = Math.max(0, Number(mark.startTime ?? markTime) || 0);
+      const endTime = Math.max(
+        startTime,
+        Number(mark.endTime ?? startTime) || startTime,
+      );
+      return {
+        ...reference({
+          key: mark.id.startsWith("unclear:")
+            ? mark.id
+            : `unclear:${buildAudiobookStudySourceId(input.identity, sentenceIndex)}:${mark.id}`,
+          sentence: mark.text,
+          sentenceIndex,
+          sourceId:
+            mark.sourceId ||
+            buildAudiobookStudySourceId(input.identity, sentenceIndex),
+          startTime,
+          endTime,
+        }),
+        markedAtTime: markTime,
+        markCount: Math.max(1, Math.floor(Number(mark.markCount) || 1)),
+        jumpCount: Math.max(0, Math.floor(Number(mark.jumpCount) || 0)),
+        lastMarkedAt: mark.lastMarkedAt || new Date().toISOString(),
+        autoReplayCountUsed: Math.max(
+          0,
+          Math.floor(Number(mark.autoReplayCountUsed) || 0),
+        ),
+      };
+    }),
+  };
+}
 
 export function useUnifiedPlayerLocalState({
   sourceType,
   contentId,
   segments = EMPTY_SEGMENTS,
+  audiobookIdentity = null,
 }: UseUnifiedPlayerLocalStateOptions): UnifiedPlayerLocalState {
   const [lookupItems, setLookupItemsState] = useState<LookupItem[]>([]);
   const [unclearMarks, setUnclearMarksState] = useState<UnclearMark[]>([]);
@@ -68,10 +235,13 @@ export function useUnifiedPlayerLocalState({
   const [bookmarkedSentences, setBookmarkedSentences] = useState<
     BookmarkedSentence[]
   >([]);
-  const [storageKeys, setStorageKeys] = useState<PlayerStorageKeys | null>(null);
+  const [storageKeys, setStorageKeys] = useState<PlayerStorageKeys | null>(
+    null,
+  );
   const [storageLoaded, setStorageLoaded] = useState(false);
   const [serverHydrationDone, setServerHydrationDone] = useState(false);
-  const [serverHydrationSucceeded, setServerHydrationSucceeded] = useState(false);
+  const [serverHydrationSucceeded, setServerHydrationSucceeded] =
+    useState(false);
   const skipNextServerSaveRef = useRef(true);
   const segmentsRef = useRef<SegmentItem[]>(segments);
   const localMutationVersionRef = useRef(0);
@@ -88,10 +258,15 @@ export function useUnifiedPlayerLocalState({
     bookmarkedSentences,
   });
 
-  const storageScopeKey = useMemo(
-    () => (sourceType && contentId ? `${sourceType}:${contentId}` : null),
-    [contentId, sourceType],
-  );
+  const storageScopeKey = useMemo(() => {
+    if (!sourceType || !contentId) return null;
+    if (sourceType === "audiobook") {
+      return audiobookIdentity
+        ? `${sourceType}:${buildAudiobookStudyScopeId(audiobookIdentity)}`
+        : null;
+    }
+    return `${sourceType}:${contentId}`;
+  }, [audiobookIdentity, contentId, sourceType]);
 
   useEffect(() => {
     segmentsRef.current = segments;
@@ -110,7 +285,10 @@ export function useUnifiedPlayerLocalState({
     (value) => {
       localMutationVersionRef.current += 1;
       collectionMutationVersionsRef.current.lookupItems += 1;
-      const next = resolveStateAction(value, collectionsRef.current.lookupItems);
+      const next = resolveStateAction(
+        value,
+        collectionsRef.current.lookupItems,
+      );
       collectionsRef.current = {
         ...collectionsRef.current,
         lookupItems: next,
@@ -124,7 +302,10 @@ export function useUnifiedPlayerLocalState({
     (value) => {
       localMutationVersionRef.current += 1;
       collectionMutationVersionsRef.current.unclearMarks += 1;
-      const next = resolveStateAction(value, collectionsRef.current.unclearMarks);
+      const next = resolveStateAction(
+        value,
+        collectionsRef.current.unclearMarks,
+      );
       collectionsRef.current = {
         ...collectionsRef.current,
         unclearMarks: next,
@@ -134,38 +315,34 @@ export function useUnifiedPlayerLocalState({
     [],
   );
 
-  const setStudyBasket = useCallback<Dispatch<SetStateAction<StudyBasketItem[]>>>(
-    (value) => {
-      localMutationVersionRef.current += 1;
-      collectionMutationVersionsRef.current.studyBasket += 1;
-      const next = resolveStateAction(value, collectionsRef.current.studyBasket);
-      collectionsRef.current = {
-        ...collectionsRef.current,
-        studyBasket: next,
-      };
-      setStudyBasketState(next);
-    },
-    [],
-  );
+  const setStudyBasket = useCallback<
+    Dispatch<SetStateAction<StudyBasketItem[]>>
+  >((value) => {
+    localMutationVersionRef.current += 1;
+    collectionMutationVersionsRef.current.studyBasket += 1;
+    const next = resolveStateAction(value, collectionsRef.current.studyBasket);
+    collectionsRef.current = {
+      ...collectionsRef.current,
+      studyBasket: next,
+    };
+    setStudyBasketState(next);
+  }, []);
 
   const setBookmarkedSentencesPublic = useCallback<
     Dispatch<SetStateAction<BookmarkedSentence[]>>
-  >(
-    (value) => {
-      localMutationVersionRef.current += 1;
-      collectionMutationVersionsRef.current.bookmarkedSentences += 1;
-      const next = resolveStateAction(
-        value,
-        collectionsRef.current.bookmarkedSentences,
-      );
-      collectionsRef.current = {
-        ...collectionsRef.current,
-        bookmarkedSentences: next,
-      };
-      setBookmarkedSentences(next);
-    },
-    [],
-  );
+  >((value) => {
+    localMutationVersionRef.current += 1;
+    collectionMutationVersionsRef.current.bookmarkedSentences += 1;
+    const next = resolveStateAction(
+      value,
+      collectionsRef.current.bookmarkedSentences,
+    );
+    collectionsRef.current = {
+      ...collectionsRef.current,
+      bookmarkedSentences: next,
+    };
+    setBookmarkedSentences(next);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,15 +382,26 @@ export function useUnifiedPlayerLocalState({
       const legacyBookmarkKey = `${STORAGE_PREFIX}:bookmarks:${storageScopeKey}`;
       const legacyLookupKey = `${STORAGE_PREFIX}:lookups:${storageScopeKey}`;
 
-      const [lookupKey, unclearKey, basketKey, bookmarkKey] = await Promise.all([
-        resolveScopedPersistenceKey(`${STORAGE_PREFIX}:lookups`, storageScopeKey),
-        resolveScopedPersistenceKey(`${STORAGE_PREFIX}:unclear`, storageScopeKey),
-        resolveScopedPersistenceKey(`${STORAGE_PREFIX}:basket`, storageScopeKey),
-        resolveScopedPersistenceKey(
-          `${STORAGE_PREFIX}:bookmarks`,
-          storageScopeKey,
-        ),
-      ]);
+      const [lookupKey, unclearKey, basketKey, bookmarkKey] = await Promise.all(
+        [
+          resolveScopedPersistenceKey(
+            `${STORAGE_PREFIX}:lookups`,
+            storageScopeKey,
+          ),
+          resolveScopedPersistenceKey(
+            `${STORAGE_PREFIX}:unclear`,
+            storageScopeKey,
+          ),
+          resolveScopedPersistenceKey(
+            `${STORAGE_PREFIX}:basket`,
+            storageScopeKey,
+          ),
+          resolveScopedPersistenceKey(
+            `${STORAGE_PREFIX}:bookmarks`,
+            storageScopeKey,
+          ),
+        ],
+      );
 
       await Promise.all([
         migrateLegacyStorageKey(lookupKey, legacyLookupKey),
@@ -222,12 +410,13 @@ export function useUnifiedPlayerLocalState({
         migrateLegacyStorageKey(bookmarkKey, legacyBookmarkKey),
       ]);
 
-      const [storedLookups, storedUnclear, storedBasket, storedBookmarks] = await Promise.all([
-        mobileStorageAsync.getItem(lookupKey),
-        mobileStorageAsync.getItem(unclearKey),
-        mobileStorageAsync.getItem(basketKey),
-        mobileStorageAsync.getItem(bookmarkKey),
-      ]);
+      const [storedLookups, storedUnclear, storedBasket, storedBookmarks] =
+        await Promise.all([
+          mobileStorageAsync.getItem(lookupKey),
+          mobileStorageAsync.getItem(unclearKey),
+          mobileStorageAsync.getItem(basketKey),
+          mobileStorageAsync.getItem(bookmarkKey),
+        ]);
 
       if (cancelled) {
         return;
@@ -267,26 +456,45 @@ export function useUnifiedPlayerLocalState({
       ...collectionMutationVersionsRef.current,
     };
 
-    void studyBasketApi
-      .get(sourceType, contentId)
-      .then((response) => {
+    const hydrate = async () => {
+      try {
+        let hydrated: StudyBasketCollections;
+        if (sourceType === "audiobook") {
+          if (!audiobookIdentity) return;
+          const document = await audiobookStudyBasketService.load({
+            identity: audiobookIdentity,
+          });
+          hydrated = document
+            ? fromAudiobookStudyDocument(document, segmentsRef.current)
+            : {
+                lookupItems: [],
+                studyBasket: [],
+                bookmarkedSentences: [],
+                unclearMarks: [],
+              };
+        } else {
+          hydrated = fromStudyBasketResponse(
+            await studyBasketApi.get(sourceType, contentId),
+            segmentsRef.current,
+          );
+        }
         if (cancelled) return;
-        const serverNext = fromStudyBasketResponse(response, segmentsRef.current);
         const localChangedDuringHydration =
           requestMutationVersion !== localMutationVersionRef.current;
         const localCurrent = collectionsRef.current;
         const shouldMergeLocal =
           localChangedDuringHydration ||
-          (!hasAnyStudyBasketData(serverNext) && hasAnyStudyBasketData(localCurrent));
+          (!hasAnyStudyBasketData(hydrated) &&
+            hasAnyStudyBasketData(localCurrent));
         const next = shouldMergeLocal
           ? reconcileStudyBasketCollections({
-              server: serverNext,
+              server: hydrated,
               local: localCurrent,
               versionsAtRequest: requestCollectionVersions,
               currentVersions: collectionMutationVersionsRef.current,
-              preferLocal: !hasAnyStudyBasketData(serverNext),
+              preferLocal: !hasAnyStudyBasketData(hydrated),
             })
-          : serverNext;
+          : hydrated;
 
         skipNextServerSaveRef.current = !shouldMergeLocal;
         collectionsRef.current = next;
@@ -295,22 +503,18 @@ export function useUnifiedPlayerLocalState({
         setBookmarkedSentences(next.bookmarkedSentences);
         setUnclearMarksState(next.unclearMarks);
         setServerHydrationSucceeded(true);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setServerHydrationSucceeded(false);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setServerHydrationDone(true);
-        }
-      });
+      } catch {
+        if (!cancelled) setServerHydrationSucceeded(false);
+      } finally {
+        if (!cancelled) setServerHydrationDone(true);
+      }
+    };
+    void hydrate();
 
     return () => {
       cancelled = true;
     };
-  }, [contentId, sourceType, storageLoaded]);
+  }, [audiobookIdentity, contentId, sourceType, storageLoaded]);
 
   useEffect(() => {
     if (!storageLoaded || !storageKeys) return;
@@ -357,6 +561,50 @@ export function useUnifiedPlayerLocalState({
       skipNextServerSaveRef.current = false;
       return;
     }
+    if (sourceType === "audiobook") {
+      if (!audiobookIdentity) return;
+      const mutationVersion = localMutationVersionRef.current;
+      const staged = audiobookStudyBasketService.stage({
+        identity: audiobookIdentity,
+        collections: toAudiobookStudyCollections({
+          identity: audiobookIdentity,
+          lookupItems,
+          studyBasket,
+          bookmarkedSentences,
+          unclearMarks,
+          segments: segmentsRef.current,
+        }),
+      });
+      void staged.catch(() => undefined);
+      let cancelled = false;
+      const timer = setTimeout(() => {
+        void staged
+          .then((document) => audiobookStudyBasketService.sync(document))
+          .then((document) => {
+            if (
+              cancelled ||
+              mutationVersion !== localMutationVersionRef.current
+            ) {
+              return;
+            }
+            const next = fromAudiobookStudyDocument(
+              document,
+              segmentsRef.current,
+            );
+            collectionsRef.current = next;
+            setLookupItemsState(next.lookupItems);
+            setStudyBasketState(next.studyBasket);
+            setBookmarkedSentences(next.bookmarkedSentences);
+            setUnclearMarksState(next.unclearMarks);
+          })
+          .catch(() => undefined);
+      }, SERVER_SAVE_DEBOUNCE_MS);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }
+
     const timer = setTimeout(() => {
       void studyBasketApi
         .save(
@@ -378,6 +626,7 @@ export function useUnifiedPlayerLocalState({
       clearTimeout(timer);
     };
   }, [
+    audiobookIdentity,
     bookmarkedSentences,
     contentId,
     lookupItems,
@@ -408,8 +657,10 @@ type StudyBasketScope = {
 const clampIndex = (value: number | null | undefined) =>
   Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
 
-const buildSourceId = ({ sourceType, contentId }: StudyBasketScope, index: number) =>
-  `${sourceType}:${contentId}:${clampIndex(index)}`;
+const buildSourceId = (
+  { sourceType, contentId }: StudyBasketScope,
+  index: number,
+) => `${sourceType}:${contentId}:${clampIndex(index)}`;
 
 const toServerSentence = (
   scope: StudyBasketScope,
@@ -497,7 +748,9 @@ const fromStudyBasketResponse = (
 
   (response.bookmarked_sentences || []).forEach((item) => {
     const segmentIndex = clampIndex(item.sentence_index);
-    const segment = segments.find((entry) => entry.segmentIndex === segmentIndex);
+    const segment = segments.find(
+      (entry) => entry.segmentIndex === segmentIndex,
+    );
     const sentence = {
       id: segment?.id || item.key || item.source_id,
       text: item.sentence,

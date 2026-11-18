@@ -18,6 +18,8 @@ from app.models.orm import (
     UserMasteredLexicalItem,
 )
 
+from tests.review_test_factory import readable_review_source
+
 pytestmark = pytest.mark.integration
 
 
@@ -234,10 +236,15 @@ async def test_review_active_delta_ingest_is_idempotent_and_bounded(
 
 @pytest.mark.asyncio
 async def test_create_answer_and_correct_sentence_review_flow(client, db_session):
+    await readable_review_source(
+        db_session,
+        source_id="plain_text:integration-review:0",
+        source_type="plain_text",
+    )
     create_response = await client.post(
         "/api/review/create",
         json={
-            "source_id": "manual:integration-review",
+            "source_id": "plain_text:integration-review:0",
             "sentence_index": 0,
             "sentence_text": "Integration tests protect review behavior.",
             "highlighted_items": ["protect"],
@@ -253,8 +260,8 @@ async def test_create_answer_and_correct_sentence_review_flow(client, db_session
     assert random_response.status_code == 200
     random_items = random_response.json()["items"]
     created_random_item = next(item for item in random_items if item["id"] == item_id)
-    assert created_random_item["source_id"] == "manual:integration-review"
-    assert created_random_item["source_type"] == "manual"
+    assert created_random_item["source_id"] == "plain_text:integration-review:0"
+    assert created_random_item["source_type"] == "plain_text"
 
     due_response = await client.get("/api/review/queue?limit=10")
     assert due_response.status_code == 200
@@ -308,11 +315,16 @@ async def test_create_answer_and_correct_sentence_review_flow(client, db_session
 
 
 @pytest.mark.asyncio
-async def test_duplicate_review_create_merges_highlights(client):
+async def test_duplicate_review_create_merges_highlights(client, db_session):
+    await readable_review_source(
+        db_session,
+        source_id="plain_text:integration-review-merge:0",
+        source_type="plain_text",
+    )
     first_response = await client.post(
         "/api/review/create",
         json={
-            "source_id": "manual:integration-review-merge",
+            "source_id": "plain_text:integration-review-merge:0",
             "sentence_index": 7,
             "sentence_text": "Review creation should merge duplicate sentence items.",
             "highlighted_items": ["Protect", " protect "],
@@ -326,7 +338,7 @@ async def test_duplicate_review_create_merges_highlights(client):
     duplicate_response = await client.post(
         "/api/review/create",
         json={
-            "source_id": "manual:integration-review-merge",
+            "source_id": "plain_text:integration-review-merge:0",
             "sentence_index": 7,
             "sentence_text": "Review creation should merge duplicate sentence items.",
             "highlighted_items": ["behavior", "protect"],
@@ -387,6 +399,11 @@ async def test_sentence_study_evidence_enrolls_before_the_sentence_is_completed(
 
 @pytest.mark.asyncio
 async def test_create_review_filters_mastered_highlights(client, db_session):
+    await readable_review_source(
+        db_session,
+        source_id="plain_text:integration-review-mastered:0",
+        source_type="plain_text",
+    )
     db_session.add(
         UserMasteredLexicalItem(
             user_id="default_user",
@@ -399,7 +416,7 @@ async def test_create_review_filters_mastered_highlights(client, db_session):
     create_response = await client.post(
         "/api/review/create",
         json={
-            "source_id": "manual:integration-review-mastered",
+            "source_id": "plain_text:integration-review-mastered:0",
             "sentence_index": 3,
             "sentence_text": "Known words should not be reintroduced into review.",
             "highlighted_items": ["known", "fresh"],

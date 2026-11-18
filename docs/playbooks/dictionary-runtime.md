@@ -13,6 +13,10 @@ This project supports multiple structured dictionary sources compiled into
 runtime artifacts. Collins COBUILD and Longman LDOCE6++ are parser/source
 families used at compile time, not hard-coded runtime owners.
 
+For the strict `entry.v2` protocol, independently usable language packages,
+WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
+[Dictionary Entry v2 Builds](dictionary-entry-v2-builds.md).
+
 ## Source Of Truth
 
 - Runtime dictionary lookup is artifact-first. Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
@@ -21,7 +25,81 @@ families used at compile time, not hard-coded runtime owners.
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
 - The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
 
+## Linked device originals (client-only path)
+
+Linked local dictionaries are enabled by default on Android, iOS 18.4+ with the
+native adapter, and non-MAS Desktop;
+they do not change the server artifact-first contracts above. Availability is a
+product default, not release qualification: catalogs remain `qualified: false`. See the
+[active plan](../plans/linked-local-dictionaries.md) and
+[continuation evidence](../plans/2026-10-09-linked-local-dictionaries-continuation.md).
+
+- Native hosts under `apps/desktop/src/main/localDictionaries/` and
+  `apps/mobile/modules/local-dictionaries/` own read-only folder grants, private
+  catalogs, bounded upstream indexes and original-file resource access.
+- `@lumoralingo/shared/local-dictionaries/*` owns client contracts and independent
+  progressive lookup composition. Android's native viewer reads original HTML
+  directly; it does not use the prepared/sanitized-document bridge.
+- Mobile folder linking configures ordinary dictionary resources automatically.
+  A completely scanned subtree containing one MDX supplies that dictionary's
+  companion folder; mixed folders use unambiguous same-stem files and numbered
+  MDD parts. Ambiguous/shared resources remain adjustable through Review resources.
+  Refresh recomputes automatic choices but preserves explicit saved assignments,
+  including an empty selection. Partial scans must not broaden resource access.
+  This is normal scan behavior, not an upgrade migration or an account-synced grant.
+  Desktop retains its explicit resource-assignment flow.
+- Device settings use only the native capability, not server import capability,
+  backend locality, tokens or synced preferences. Never upload device IDs,
+  locators, definitions or resource bytes. Unlink retains all original files.
+- Local dictionaries are additive: enabled device sources and selected online
+  sources are queried independently, with no dictionary-mode switch or online
+  consent dialog or catalog-wide lookup policy. Upgrades and catalog refreshes
+  preserve each source's enabled/disabled choice and ordering. Device capability,
+  missing files, and temporary source availability must not rewrite saved account
+  selections or enable a disabled local source. Unset online selection uses normal
+  defaults; explicit `[]` disables online dictionaries.
+  A pending/failed device catalog must not block selected online sources.
+- Only one source-scoped viewer may be mounted. Close/source/account/background
+  retirement cancels owned work and disposes the viewer/audio; reservations remain
+  owned until running reads finish. Theme changes do not reread records.
+  Publisher content remains isolated from app APIs and account credentials;
+  adding a device source does not disable the app's history, AI or pronunciation.
+- Android lookups use two workers with JNI outside the catalog lock. Visible page
+  reads have a separate bounded queue. Verify the MDX and consumed resources before
+  and after I/O; full companion validation belongs to scan/enable/rebuild, not every
+  tap. Reconcile source identity/revision/enabled state before publishing a result.
+- Node/JVM/fast gates are not packaged Electron or physical WebView acceptance.
+  Default availability does not close the outstanding qualification gates.
+- Android prebuild defaults `extra.linkedDictionariesEnabled` to true; set
+  `LUMORALINGO_LINKED_DICTIONARIES_ENABLED=0` to opt out, or explicitly pass
+  `-PlumoraLinkedDictionaries=false` to Gradle. Acceptance identity selectors
+  remain independent of capability availability.
+- Desktop defaults both existing `LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL`
+  and `LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL` gates on when unset. Set
+  either to `0` to disable its capability. MAS remains unsupported; presentation
+  still requires the exact pinned Electron/Chromium engine. Main-process admission
+  supplies trusted preload arguments; preload itself remains fail-closed.
+- The current [viewer plan](../plans/linked-dictionary-compatibility-runtime.md)
+  replaces dictionary-specific static repairs with original publisher content in
+  a normal Android WebView and the existing Desktop host. Keep resource admission,
+  app isolation and bounded page disposal; publisher code has no app bridge.
+  Android explicitly does not promise all-channel network denial. Dictionary
+  source selection is not a socket firewall. Its content surface stays light
+  in dark app chrome to preserve contrast with publisher light panels; full publisher
+  dark conversion is not implemented.
+- iOS integration requires iOS 18.4+ (the public API to deny publisher file-upload
+  panels) and uses its own native adapter: open-in-place Files folders,
+  security-scoped bookmarks, coordinated read-only descriptors into the shared Rust
+  reader, and a nonpersistent WKWebView with page-scoped custom-scheme resources.
+  Never expose a selected directory through `loadFileURL` or add a publisher-to-app
+  message handler. Retirement cancels delivery immediately but retains read/access
+  leases until physical completion. Device/provider qualification remains separate
+  from simulator/build evidence; a bookmark is not proof of offline residency.
+
 ## Ownership Boundaries
+
+Keep the dictionary API route thin: delegate resource discovery and parsed
+lookups to the owning services below rather than reproducing their logic.
 
 ### Resource lifecycle
 
@@ -40,7 +118,7 @@ families used at compile time, not hard-coded runtime owners.
 - Artifact manifest, entry payload schemas, registry loading, and read-only artifact lookup belong in `packages/python/lumoralingo_dictionary/artifacts/`.
 - Runtime artifact lookup reads precomputed `materialized_entries.payload_json`; it must not parse raw HTML or raw JSON on the request hot path.
 - Old Collins/LDOCE `.db` files are not part of the request path. Compile them into standard source artifacts first.
-- Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default lists/dicts/null fields are pruned before storage. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
+- Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default content lists/dicts/null fields are pruned before storage. Opaque `metadata` values, including empty objects and nulls, are preserved. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
 - Wiktextract public artifacts use a sense-first compact payload policy. Since `compiler_version=wiktextract.v3`, sense definitions/examples remain nested on `senses`, duplicate top-level definitions/examples are omitted, sense-level related terms are not copied to top level, record-level related terms that already appear on a sense are omitted from top level, raw Wiktextract categories are counted in coverage/metadata instead of materialized as public tags, and Wiktextract relation/link metadata such as meronyms, `form_of`, `alt_of`, and example offsets is preserved in structured fields.
 - The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
 - Local/custom HTML-capable artifacts store raw local HTML in `materialized_html_entries` and are read through `DictionaryArtifactReader.lookup_html`; this is a local capability, not the public free-service API contract.
@@ -50,11 +128,18 @@ families used at compile time, not hard-coded runtime owners.
   should contain lean runtime artifacts only: keep `entry`, lookup indexes, and
   needed `assets`; remove raw HTML, coverage metadata, and semantic supplements
   after validation has passed.
-- Artifact validation must close the resource loop before promotion: every
+- Artifact validation must close the resource loop before promotion: every local
   `payload_json` resource reference exposed through `api_url`, `original_path`,
   or resource-like `href` must exist in the artifact `resources.path` table.
+  Public audio may instead pair an external HTTP(S) `api_url` with an upstream
+  filename in `original_path`; that filename is provenance, not a bundled asset.
+  Absolute dictionary asset API URLs remain local references. Local integrity
+  validation does not prove external audio availability or offline playback.
+  Validation must resolve source files through the runtime registry, including
+  nested public bundles; a missing registered database fails the integrity gate
+  rather than silently passing as a skipped source.
   Use `scripts/validate_dictionary_artifact.py --resource-integrity-scope all
-  --fail-on-resource-integrity` after runtime export and before uploading
+--fail-on-resource-integrity` after runtime export and before uploading
   artifacts to production.
 
 ### Removed aggregate route
@@ -80,7 +165,10 @@ The normalized source-registry response schemas must remain stable across both m
 
 ## Concurrency Rule
 
-- Artifact SQLite readers use short-lived read-only connections and per-source cache/inflight control.
+- Artifact SQLite readers use short-lived SQLite URI `mode=ro` connections and
+  per-source cache/inflight control. Resolve and URI-escape the database path
+  before appending options. `PRAGMA query_only` alone is insufficient: the
+  default connection can create an empty file before that pragma runs.
 - Do not use one long-lived shared query connection per dictionary DB.
 - Keep source lookups separate; do not merge source requests into one aggregate query path.
 

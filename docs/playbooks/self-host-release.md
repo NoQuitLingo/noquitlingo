@@ -15,7 +15,7 @@ Each application Release consists of:
 
 - a small `release-manifest.json` plus `release-bootstrap.env`;
 - versioned App and Gateway images;
-- an optional gzip-compressed Docker image archive used only for SSH transport.
+- an optional gzip-compressed Docker image archive for SCP or private S3 transport.
 
 PostgreSQL is host runtime state. It is selected through
 `shared/runtime.env`, which persists both image ref and expected image ID. It is
@@ -65,6 +65,185 @@ reports the differing file. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
+## Deployment information privacy
+
+- Treat tracked code, tests, plans and reports as public: use example hosts and
+  relative paths instead of real SSH targets, usernames or personal directories.
+- Keep real deployment targets in Git-ignored operator configuration; track only
+  generic scripts and placeholder examples. Keep credentials outside tracked files.
+- Before committing, inspect `git diff --cached` and verify private files with
+  `git check-ignore -v`. Adding an ignore rule does not untrack existing files.
+- Before making a repository public, check all branch/tag history and PR refs.
+  Force pushes and closing PRs do not purge GitHub's old refs or cached objects.
+
+## Deployment targets
+
+The tracked helper `scripts/deploy_prod.py` requires an operator-owned JSON file
+via `--config`. Copy [the example](../../deploy/deployment-targets.example.json)
+to an external or Git-ignored file. The local deployment Skill supplies its
+adjacent ignored `deployment.local.json`; an explicit `--config` overrides it.
+
+To add a target:
+
+1. Configure its OpenSSH alias, key, port and host-key trust. The helper uses
+   `BatchMode=yes`, so SSH key authentication must work without a password prompt.
+2. Add a named entry under `targets` with `host` (SSH alias, hostname or
+   `user@hostname`), `remote_dir` (absolute upload staging path writable by the SSH
+   user), and optional boolean `use_sudo` (default `false`). These are the only
+   accepted fields. Put custom ports and keys in OpenSSH configuration. Staging
+   paths allow letters, digits, `_`, `.`, `/` and `-`, without `.` or `..` path
+   components; staging does not change the Runtime root `/opt/lumoralingo`.
+3. Optionally set `default_target` or add `aliases` mapping directly to existing
+   target names; aliases cannot shadow target names. `--target` overrides the
+   default. No Python changes are required.
+4. Initialize a fresh server using
+   [Runtime installation and first install](../../deploy/self-host/README.md#install-runtime)
+   before using this update helper. It reads an existing current Release and
+   manifest, requires PostgreSQL 17, and currently builds for `linux/amd64` only.
+   The general Runtime also supports ARM64.
+5. After an explicit request to verify that host, check the selected target:
+
+   ```bash
+   uv run python scripts/deploy_prod.py --config /private/deployment.json --target staging --health --non-interactive
+   ```
+
+Target selection applies to normal deployment, `--blue-green`, `--drain`,
+`--health`, `--build-only` and `--manifest`; each invocation operates on one host.
+Even `--build-only` reads that host's current version and manifest. Sudo passwords
+use the existing hidden terminal prompt; `--non-interactive` fails before
+build/upload if sudo authorization is unavailable. Keep passwords out of JSON.
+The helper discovers the website from the selected host's ingress settings;
+`--origin https://deployment.example` is an explicit override.
+
+## Backend blue/green updates
+
+Runtime 2.5.0 adds `lumora update --blue-green` and
+`lumora drain [--timeout SECONDS]`. This path requires both images to implement deployment
+protocol 1, identical Gateway image IDs, unchanged Alembic revision, and
+operator-verified compatible persisted content formats. The first protocol-aware
+Release must be installed through the existing maintenance path. Subsequent
+backend-only Releases use the tracked local helper with
+[operator-owned target configuration](#deployment-targets):
+
+```bash
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
+# Drain timed out (new App remains selected); continue on the same target:
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
+```
+
+`--blue-green` builds the App and retains the exact previous Gateway/Web image
+reference. The image archive carries only the new App; the verified Gateway
+image already exists on the host. The shared builder exposes this as
+`-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
+part of such a Release. Ordinary `lumora update` automatically selects
+blue/green when its source supports protocol 1 and its schema/Gateway IDs are unchanged;
+`--blue-green` requires that strategy and never falls back to maintenance.
+
+Runtime 2.5.3 also selects Gateway's Compose dependency from the active backend
+slot. Starting Gateway after a blue/green cutover waits for that slot's health,
+without starting the retired `app` service. Operator Compose overrides remain
+last and must not restore a dependency on a retired slot. Certificate renewal
+should use webroot validation and `lumora reload-tls`, not stop/start hooks; see
+[HTTPS and legacy renewal migration](../../deploy/self-host/README.md#https).
+
+The Gateway stays running. It reloads a single selected upstream, verifies the
+new instance's identity, and waits for its previous Nginx workers to retire.
+Only then is old-instance ingress sealed. Admitted HTTP requests, streams,
+WebSockets, detached work and physical storage work must all finish before the
+old container is stopped. A drain timeout keeps both containers running with
+new traffic on the new instance. The default observation timeout is 300 seconds;
+there is no background watcher or automatic retry after the command exits. Run
+the helper's `--drain` on the same target (or `lumora drain` on that host) to
+continue checking and stop the old App once safe. A long WebSocket can keep
+drainage pending indefinitely.
+
+State lives in `shared/deployment/` (routing, slot images and deployment phase)
+and the shared App directory `.deployment/` (instance identities and OS locks).
+These locks require one host and a local filesystem with reliable `flock`;
+NFS, multiple hosts and separate App volumes are unsupported. During overlap,
+new-instance startup skips global recovery and independent producers wait for
+the old instance's clean exit. Upload session mutation and managed byte reader
+protection span both processes. An uncertain crashed peer prevents automatic
+producer takeover and subsequent overlap; inspect and use the maintenance
+recovery path. Do not remove lock files to resolve a live deployment.
+
+Blue/green requires Python 3.10 or newer (`python3`) on the host and additional free RAM. The default
+preflight requires 1024 MiB available; `BLUE_GREEN_MIN_AVAILABLE_MB` can set an
+operator-measured startup budget. Runtime 2.5.1 also accepts
+`--blue-green --min-available-mb <MiB>` on `lumora update` and the local helper
+as a per-deployment override, without modifying host configuration. This is an admission policy, not a peak-memory
+guarantee. Migrations, Gateway/Web changes and content-format migrations retain
+the maintenance flow. Rollback, restore, backup and ordinary lifecycle changes
+are blocked while a blue/green transaction is unfinished.
+
+The opt-in regression uses an existing local App image as the dependency base
+and creates disposable PostgreSQL/App/Gateway containers and volumes:
+
+```bash
+LUMORA_BLUEGREEN_TEST_APP_IMAGE=lumoralingo/app:<local-release>-amd64 \
+  uv run pytest tests/e2e/test_self_host_bluegreen.py -s --tb=short
+```
+
+It checks uninterrupted HTTP probes, held SSE/download/WebSocket connections,
+physical background work, retained timeout/resume, repeated slot reuse and a
+solo restart. Its synthetic routes exist only in the disposable test image.
+PRD acceptance can use an authenticated product WebSocket such as Voice Lab
+`/api/voice-lab/live/echo`, continuous readiness/authenticated HTTP probes, and
+`--drain-timeout 5` to prove retention before closing the connection and running
+`--drain`. Compare Gateway container/master and PostgreSQL identities before
+and after, and require the old boot's clean exit record. Readiness alone does
+not prove long-connection drainage or host memory capacity.
+
+## Database identities and service configuration
+
+Runtime 2.2.0 requires Docker Compose 2.30 or newer for literal generated
+`env_file` values. Compose resolves the operator-owned `.env` through a dedicated
+configuration input; the CLI then writes root-readable files under
+`shared/service-envs/`. It never sources `.env` as shell code. App receives only
+backend Settings fields and its runtime `DATABASE_URL`; bootstrap, migration,
+and backup credentials are excluded. Database URLs in `.env` must address the
+managed `postgres:5432` database; external database routing is outside this
+single-host lifecycle contract.
+
+`DB_USER` / `DB_PASSWORD` remain PostgreSQL bootstrap and restore administrator
+inputs. Persist the generated role credentials with the installation; ordinary
+configuration rendering reuses them. Three non-superuser login roles serve
+separate purposes:
+
+| Identity          | Authority                                                                                                                                                                           | Durable database-local time budgets               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `lumora_runtime`  | CONNECT, schema USAGE, application table DML and sequence USAGE/SELECT; no ownership, CREATE, TEMP, TRUNCATE, administrative role membership or Alembic writes                      | statement 30 s, lock 2 s, idle transaction 30 s   |
+| `lumora_migrator` | Owns inventoried application objects in `public`; creates schema objects, has database TEMP for migration scratch tables, and runs exact Alembic targets through a one-shot service | statement 15 min, lock 5 s, idle transaction 60 s |
+| `lumora_backup`   | Complete application table/sequence reads; BYPASSRLS only when the application schema actually has RLS tables                                                                       | statement 30 min, lock 5 s, idle transaction 60 s |
+
+Runtime 2.4.2 grants database TEMP only to the migrator: historical migrations
+use temporary aggregation tables even during a fresh install. Runtime and backup
+roles retain no TEMP privilege; do not run migrations as the bootstrap
+administrator to work around a missing grant.
+
+The administrator provisions roles and transfers inventoried non-extension
+objects individually. It must not blindly `REASSIGN OWNED` from a superuser.
+Extension-owned objects stay with their existing owner. Existing and future
+migrator-owned tables/sequences receive explicit grants; the runtime cannot
+become the migration owner. Provisioning is transactional and takes a bounded
+lock wait. It runs before backups/migrations and before application services
+start, including after SQL restore. A failed provision leaves maintenance in
+place for lifecycle commands that entered maintenance.
+
+To apply this Runtime to an already installed Release, install Runtime 2.2.0,
+enter maintenance, stop App and any operator-managed writers, then use
+`lumora resume`. Service startup provisions the roles and recreates App with
+its generated environment. Preserve `shared/.env` and `shared/service-envs/` in
+host configuration backups. Restored SQL intentionally contains neither role
+passwords nor ownership/grants; provisioning reapplies them before App starts.
+
+Changing role budgets requires reprovisioning and new database connections;
+these are durable defaults rather than limits that PostgreSQL makes impossible
+for a session to override. Keep migrations, backup reads and optional index
+maintenance out of the request identity. Do not print generated environment,
+role credentials, expanded Compose configuration, or raw connection errors in
+shared reports.
+
 ## Build
 
 Build from the current workspace:
@@ -75,6 +254,21 @@ Build from the current workspace:
   -Platform linux/amd64 `
   -PreviousManifest previous-release-manifest.json
 ```
+
+The Web image's dependency-install layer must copy every workspace manifest
+required by its included apps/packages **before** `pnpm install --frozen-lockfile`.
+When adding a shared package, update that manifest layer as well as the later
+source copy; copying source afterward cannot repair a missing workspace during
+installation. Copy the root `tsconfig.json` too when workspace TypeScript configs
+extend it; a local Vite build cannot detect a file absent only inside Docker.
+`tests/test_dockerfile_runtime_layout.py` guards these boundaries. Keep root and
+nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out of Docker build
+contexts; operator S3/Cloudflare credentials are runtime inputs, never image inputs.
+
+The production image installs Debian `p7zip-full` alongside official `7zz` for
+Comic CBR/RAR support. Prefer official `7zz`: Debian `p7zip-full` alone can report
+Rar/Rar5 support while failing newer RAR5 compression methods. Preserve final-image capability probes for both `Rar` and `Rar5`, and
+verify representative archive extraction when changing this tooling.
 
 The builder does not require a clean worktree. It records the exact `HEAD` and
 `release.source_dirty` in the manifest. It builds App and Gateway, preserves the
@@ -99,6 +293,53 @@ An existing dirty-worktree version is never auto-reused because `HEAD` alone
 cannot identify uncommitted content. Retain and retry the exact generated
 manifest, bootstrap, and image archive. If the workspace changed, choose a new
 Release version rather than rebuilding the old version number.
+
+### Local Docker readiness
+
+The image builder and standalone migration gate check the selected Docker
+engine before doing Docker work. If a recognized local Docker Desktop endpoint
+is unavailable, they launch the installed Desktop application and wait up to
+120 seconds total for a Linux engine. Each CLI probe has its own bounded timeout.
+An already-ready engine is left running; remote/custom endpoints are not replaced
+with Desktop, and Windows-container mode must be changed manually. The preflight
+does not install software, change Docker contexts, or bypass migration checks.
+
+Run only the readiness check, without building images or deploying:
+
+```bash
+uv run python scripts/self_host_docker.py
+```
+
+If startup times out, open Docker Desktop and resolve any WSL/startup prompts
+before retrying. `--timeout-seconds` adjusts the standalone check's wait budget.
+Migration `--check-only` validates the revision graph without starting Docker.
+
+### Local artifact cleanup
+
+After a successful internal production deployment, local transport artifacts
+are no longer needed: the production host owns its `current` and `previous`
+Release descriptors and images for rollback. Cleanup therefore removes all
+exactly matched local production Release directories and all versioned
+`lumoralingo/app` and `lumoralingo/gateway` amd64 tags, including the just-
+deployed version. It runs only after remote status, public health, and Web-root
+verification pass. It also bounds the active BuildKit builder cache at 20 GB. A
+cleanup failure is reported separately because production may already have
+switched successfully.
+
+Preview the scoped policy manually (the default is read-only):
+
+```powershell
+uv run python scripts/cleanup_local_self_host_artifacts.py
+```
+
+Add `--apply` after reviewing the plan. The script considers only exact-name
+direct children under `dist/self-host`; malformed manifests, links, and
+unrelated directories are retained with a warning. It removes only matching
+App/Gateway image tags and never invokes global Docker prune or removes
+containers, volumes, PostgreSQL images, or unrelated images. BuildKit cache is
+shared across local builds, so its 20 GB cap applies to the active builder, not
+only Lumora layers. An explicit, repeatable `--keep-version` remains available
+for exceptional manual runs; routine deployment supplies none.
 
 If Alembic head changes from the previous manifest, the builder still runs the
 PostgreSQL migration round-trip gate. That gate proves migration mechanics, not
@@ -125,6 +366,30 @@ health verification. That automation is not part of the distributed Self-host
 Runtime contract. Ordinary deployment must not implicitly commit or push source
 changes, and source verification belongs before deployment.
 
+### Private S3 relay
+
+The helper uses SCP by default. Add `--s3` to route the image archive through the
+private bucket configured in `.env.apk.s3` at the repository root. This option
+works with `--blue-green` and exact manifest retries that include a local image
+archive.
+
+```bash
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target staging --s3
+```
+
+The deployment helper loads the configuration locally. It uses a unique key under
+`deploy-transfers/` and sends a 30-minute presigned download link over SSH stdin.
+The SSH user needs `curl` and `sha256sum` on the target. The helper transfers the
+manifest, bootstrap and Runtime files over SSH, then downloads the archive into
+staging and checks its SHA-256 before installing or switching the Release.
+
+The bucket must accept private single-object uploads up to 5 GiB. Grant the local
+S3 credentials write, read and delete access under `deploy-transfers/`, including
+version-specific read and delete on a versioned bucket. The helper removes the
+object at the end of deployment and attempts removal when the run unwinds after an
+error. For an interrupted cleanup, use the exact printed `deploy-transfers/` key
+to locate and remove the leftover object version in the configured bucket.
+
 ## Install And Update
 
 Fresh install with locally transferred images:
@@ -146,10 +411,12 @@ When exact images already exist or manifest refs are pullable, omit
 `--image-archive`. `lumora` verifies image ID and platform, pulling a missing ref
 when possible.
 
-Updates accept only greater SemVer. When Alembic revision is unchanged, update
-switches the descriptor and recreates only dictionary-service, App, backup-cron,
-and Gateway. It does not enter maintenance, create a deployment backup, or touch
-PostgreSQL.
+Updates accept only greater SemVer. Compatible unchanged-schema/Gateway updates
+use the [blue/green path](#backend-bluegreen-updates). Other updates enter
+maintenance. With unchanged Alembic revision, update switches the descriptor and
+recreates dictionary-service, App and Gateway, retires the old container
+scheduler, and refreshes host cron. It does not create a deployment backup or
+restart PostgreSQL; Gateway replacement can interrupt connections.
 
 When Alembic revision changes, update enters maintenance, stops writers, creates
 a verified safety backup, upgrades to the exact target revision, starts the
@@ -162,6 +429,52 @@ backward-compatible backup-manifest schema during the same update.
 PostgreSQL ref and image ID in `shared/runtime.env`, initializes PostgreSQL and
 required extensions, migrates to the exact Release revision, and selects the
 first `current` Release. An existing installation must use `update`.
+
+### Hold Ingress For An Offline Content Cutover
+
+With Runtime 2.4.4 or newer, hold both maintenance and stopped writers after
+Release selection and any required schema migration:
+
+```bash
+sudo lumora update ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
+  --keep-maintenance --defer-start
+# Perform the authorized offline work and independent data gates with writers stopped.
+sudo lumora resume
+```
+
+`--keep-maintenance` alone (Runtime 2.1.9+) enables maintenance before switching
+Releases, including same-revision updates. It still starts the target application
+services, checks internal health, and performs normal Release/image cleanup while
+keeping `shared/maintenance/enabled` present. It holds ingress, not background
+writers; stopping App after that update cannot prevent its startup/background work.
+
+`--defer-start` requires `--keep-maintenance`. It stops and verifies managed writers
+before selecting the target even for same-revision updates, which still create no
+deployment backup or schema migration. Different-revision updates retain the normal
+verified safety backup and exact-target migration through the migrator role.
+Successful deferred update returns after selection/migrations, before application
+startup, all health gates, and Release/image cleanup. Maintenance stays enabled;
+managed writers stay stopped. This is a staged handoff, not a healthy or completed
+deployment. It neither performs the operator's offline work nor validates its data.
+Stop any operator-managed/external writers before the update and keep them stopped
+through the independent data gates. No new persistent startup-blocking marker is
+created; do not start services prematurely.
+
+Older Release descriptors and App/Gateway tags are retained, including those no
+longer named by `current` or `previous`. Resume does not prune them either. This is
+not a permanent retention policy: a later ordinary update or `lumora cleanup` still
+removes Releases outside `current`/`previous` and their tags. Do not run those commands
+while the retained artifacts are required.
+
+Only after the offline migration and independent data gates pass, run `lumora
+resume` with no arguments. It holds the lifecycle lock, enables maintenance before
+service checks, validates the selected `current` Release, and starts application
+services if needed. The existing complete health gate then checks internal health,
+removes maintenance for ingress/Web-root verification, and re-enables it if that
+verification fails. Internal/startup failures leave maintenance enabled. Resume
+does not upgrade or restore SQL, switch `current`/`previous`, clean archives or
+Releases, or invoke recovery. It is not a failed-migration repair command.
 
 ## Rollback And Restore
 
@@ -190,19 +503,118 @@ sudo lumora restore <backup.sql.gz> \
   --image-archive <images.tar.gz>
 ```
 
-Each backup consists of a PostgreSQL plain-SQL gzip and adjacent manifest. The
-manifest records SHA-256, size, database, Release, Alembic revision, and
-PostgreSQL version. Restore validates the pair, requires the same PostgreSQL
-major, creates a pre-restore safety backup, recreates the canonical database,
-imports with stop-on-error semantics, and selects the exact recorded Release.
-It does not automatically migrate the restored database to the newest Release.
+Runtime 2.3.3 supports `BACKUP_INCLUDE_CONTENT=false` in the operator-owned
+`shared/.env`. This applies to update safety backups, manual backups and scheduled
+backups: capture and verify PostgreSQL SQL plus Podcast Clips, while leaving
+existing local books and S3 objects in place. It avoids downloading S3 books merely
+to update the application. This backup depends on the original content storage;
+it is not an independent offline recovery set. The default remains `true`.
+The newest verified complete backup is retained even when newer SQL/Clip-only
+backups exist. By default, SQL/Clip-only restore requires `--database-only` and
+leaves App blocked; it never silently claims that content has been restored.
 
-The default scheduled backup runs at 02:00 UTC with 14-day retention. Operators
-configure `BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`.
+Runtime 2.4.3 adds explicit `lumora restore <v2-backup.sql.gz> --retain-content`
+for same-host recovery. The option, including with `--yes`, attests that original
+local content, S3 objects and storage configuration/credentials remain available
+and unchanged. It depends on that external storage and access, does not verify
+retained bytes or copy S3 files, and is not independent/offline recovery. It is
+v2-only, mutually exclusive with `--database-only`, and refuses an existing
+`shared/local-recovery` marker before destructive operations. It retains normal
+SQL/Clip validation, Release/revision, PostgreSQL-major, mount and role checks,
+and the maintenance/stopped-writer/safety-backup sequence. Safety backup scope
+still follows `BACKUP_INCLUDE_CONTENT`; keep `false` for SQL/Clip-only capture.
+
+Retained-content restore leaves managed bindings and S3 configuration intact.
+It sets only `shared/recovery-incomplete`, clears that gate after SQL revision,
+Clip restoration, role provisioning, mount and quiescence checks, then starts
+App/dictionary and checks health while holding maintenance. Verify authenticated
+learning/content/audio flows before normal `lumora resume`. An incomplete retry
+without a local-recovery marker uses the normal forensic backup path; retry the
+original v2 input with `--retain-content`, not manual marker removal. See
+[Retained-content recovery](self-host-recovery.md#retained-content-recovery).
+
+With content included, Runtime 2.3.0 and newer backups include a PostgreSQL
+plain-SQL gzip, SQL manifest, clip archive and adjacent `.sql.gz.content/` directory. The version 3 manifest binds
+SQL SHA-256, Release and revision to the content manifest, which records the full
+managed inventory, required object bytes and allowlisted legacy/upload files.
+Only a verified complete capture receives the completion marker. Source-path,
+capacity, unsettled-publication and unsupported PostgreSQL large-object checks
+run before the dump. Keep `BACKUP_ROOT` outside all application/cache/resource mounts.
+
+Complete restore verifies all required bytes before replacing SQL, requires the
+same PostgreSQL major, creates a pre-restore safety backup, imports with stop-on-error
+semantics, and selects the exact recorded Release. It stages content without a
+long-running database transaction, then checks the imported inventory, rebinds
+all managed rows to local storage and activates the directory inside the final
+database transaction.
+SQL/update/commit failure preserves or restores prior files and leaves startup
+blocked. The persistent local-recovery marker makes later environment rendering
+force local storage and clear original S3 settings. Source `.env` is preserved.
+
+Complete restore starts App/dictionary for acceptance and keeps maintenance
+enabled. Verify ordinary authenticated login, retained learning state, content
+reads and audio Range access before `lumora resume`. Version 1/2 SQL/clip inputs
+require `--database-only` unless using the explicit v2 retained-content mode above.
+Database-only restore leaves App stopped and both incomplete/local-recovery markers
+present. A retry from incomplete recovery preserves raw forensic SQL without a
+recovery manifest, including when the interrupted database has no Alembic table.
+If the database itself is absent, the CLI reports that no forensic SQL is available
+and continues recreating it from the verified restore input.
+Retry the verified input with its original restore mode. Restore does not upgrade
+to the newest Release.
+
+Runtime 2.4.0 adds opt-in [online PostgreSQL backup and physical recovery
+exports](postgres-online-backup.md). Enabling it changes the scheduled command to
+`lumora pgbackrest backup --scheduled`, which keeps App running. It also adds a
+five-minute observational health check. The repository configuration is mounted
+only into PostgreSQL and offline tools. Manual SQL/content safety backups and
+existing recovery gates retain the behavior described below.
+
+By default, Runtime 2.2.1 and newer schedule backups through the host cron daemon, invoking the same
+`lumora backup --scheduled` command and lifecycle lock as manual backup. The host
+must run cron. The CLI writes a root-owned entry under `/etc/cron.d` when starting
+application services; `BACKUP_SCHEDULE` defaults to `0 2 * * *` (host timezone),
+accepts five numeric cron fields, and may be `disabled`. Configure the host
+scheduler's timezone explicitly when UTC is required. `BACKUP_RETENTION_DAYS`
+remains 14 by default. The old container scheduler is stopped and is no longer
+started; the `backup-cron` service is an explicit one-shot backup tool.
+
+Manual and default scheduled SQL/content backups enter maintenance under the lifecycle lock, stop
+known App/dictionary/legacy scheduler services, and verify their containers are
+stopped. A stop/inspection failure aborts before any backup and keeps maintenance
+enabled. The database check rejects other client connections; operators must
+also stop external writers, since the host lock cannot govern other machines.
+Safety backups during update/rollback/restore reuse the already-held lock and
+stopped writers. `pg_dump` has a five-second lock acquisition budget.
+
+A successful standalone backup restarts only services that were previously
+running and restores the previous maintenance marker. An installation already
+held in maintenance remains there. Failure leaves writers stopped and maintenance
+enabled for diagnosis; it does not silently resume after a partial backup.
+The locking/quiescence boundary spans SQL and content export. Operators must
+stop external writers for the entire capture; independent read-only snapshots
+from different instants must not be described as a coordinated live backup.
+
+### Managed upload backup boundary
+
+Authenticated learning-content imports persist ownership/status/session rows and
+canonical bytes under `shared/data/app/content/library/{books,audiobooks}/managed-uploads`.
+Complete backup includes these files plus `downloads`, `cache`, `staging`, `review`
+and `book-archive`, including pending upload files. It exports required managed
+local/S3 objects and retains all source rows in the private inventory. It refuses
+private-key paths, symlinks and unknown content roots before archive reads.
+Non-required retired/deleted rows also lose source S3 bindings during complete
+restore so startup collection cannot reach the original store. Retained-content
+restore intentionally keeps those bindings and depends on the original store.
+
+After restore, verify upload status, Reading reads, authenticated audiobook
+catalog/player reads, signed media access and an audio Range request before
+reopening traffic. Configuration and API operations are documented in
+`docs/playbooks/content-upload.md`.
 
 ## Health And Maintenance
 
-A successful install, update, rollback, or restore verifies:
+A successful install, ordinary update, resume or rollback verifies:
 
 - PostgreSQL, dictionary-service, App, and Gateway container health;
 - App, Gateway, and PostgreSQL container image IDs against selected metadata;
@@ -215,9 +627,17 @@ A successful install, update, rollback, or restore verifies:
 `shared/maintenance/enabled` is mounted into Gateway. Database-changing
 operations create it before stopping writers; public traffic receives HTTP 503
 with `Retry-After`. A failed database operation deliberately leaves it enabled.
-Same-revision update and rollback do not proactively enter maintenance because
-they do not mutate the database. If their final ingress or Web-root check fails,
-the health gate enables maintenance as a fail-closed response.
+Default same-revision update and rollback do not proactively enter maintenance
+because they do not mutate the database. If their final ingress or Web-root check
+fails, the health gate enables maintenance as a fail-closed response. Updates with
+`--keep-maintenance` alone deliberately stop after internal health; ingress and
+Web-root verification are deferred to explicit `lumora resume` after operator-owned
+data gates. Adding `--defer-start` skips application startup and all health gates;
+only normal resume performs them after the stopped-writer data gates pass.
+Complete and retained-content restore verify App and dictionary readiness
+while maintenance stays enabled; business acceptance and the full health/ingress
+gate run before `lumora resume` reopens traffic. An incomplete content recovery
+blocks resume.
 
 Mutating lifecycle commands and `lumora compose` hold one exclusive host lock.
 A concurrent invocation cannot change lifecycle state; `lumora status` and
@@ -235,13 +655,20 @@ Focused cross-platform contracts:
 ```bash
 uv run pytest \
   tests/test_self_host_metadata_cli.py \
+  tests/test_self_host_docker.py \
   tests/test_self_host_postgres_observability_config.py \
+  tests/test_local_self_host_artifact_cleanup.py \
   tests/test_self_host_release_builder.py \
   tests/test_self_host_release_bundle.py \
   tests/test_self_host_runtime_installer.py -q
 uv run ruff check \
+  scripts/self_host_docker.py \
+  scripts/self_host_migration_gate.py \
   scripts/self_host_metadata.py \
+  scripts/cleanup_local_self_host_artifacts.py \
+  tests/test_self_host_docker.py \
   tests/test_self_host_metadata_cli.py \
+  tests/test_local_self_host_artifact_cleanup.py \
   tests/test_self_host_postgres_observability_config.py \
   tests/test_self_host_release_builder.py \
   tests/test_self_host_release_bundle.py \
@@ -288,26 +715,31 @@ events, and privacy rules.
 
 ## Protected Data
 
-| Data                | Default path                       | Lifecycle rule                                       |
-| ------------------- | ---------------------------------- | ---------------------------------------------------- |
-| Host Runtime        | `runtimes/<runtime-version>`       | immutable; App cleanup does not remove it            |
-| User config         | `shared/.env`                      | written once by install; never sourced as shell code |
-| PostgreSQL identity | `shared/runtime.env`               | atomically CLI-managed ref and image ID              |
-| Compose override    | `shared/compose.override.yml`      | always preserved and merged                          |
-| App files           | `shared/data/app`                  | never deleted or rolled back                         |
-| PostgreSQL files    | `shared/data/postgres`             | PostgreSQL and explicit restore only                 |
-| Resources           | `shared/data/resources`            | read-only application mount                          |
-| Dictionaries        | `shared/data/dictionary-artifacts` | read-only dictionary-service mount                   |
-| TLS                 | configured `TLS_CERTS_PATH`        | read-only Gateway mount                              |
-| ACME challenges     | `<DATA_ROOT>/acme`                 | disposable HTTP-01 webroot                           |
-| Podcast cache       | `shared/cache/podcast`             | preserved but disposable                             |
-| SQL backups         | `shared/backups`                   | complete gzip/manifest pairs; retention-managed      |
+| Data                | Default path                                                         | Lifecycle rule                                       |
+| ------------------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
+| Host Runtime        | `runtimes/<runtime-version>`                                         | immutable; App cleanup does not remove it            |
+| User config         | `shared/.env`                                                        | written once by install; never sourced as shell code |
+| PostgreSQL identity | `shared/runtime.env`                                                 | atomically CLI-managed ref and image ID              |
+| Compose override    | `shared/compose.override.yml`                                        | always preserved and merged                          |
+| App files           | `shared/data/app`                                                    | preserved except explicit complete content restore   |
+| Managed uploads     | `shared/data/app/content/library/{books,audiobooks}/managed-uploads` | durable; included in complete SQL/content backup     |
+| PostgreSQL files    | `shared/data/postgres`                                               | PostgreSQL and explicit restore only                 |
+| Resources           | `shared/data/resources`                                              | read-only application mount                          |
+| Dictionaries        | `shared/data/dictionary-artifacts`                                   | read-only dictionary-service mount                   |
+| TLS                 | configured `TLS_CERTS_PATH`                                          | read-only Gateway mount                              |
+| ACME challenges     | `<DATA_ROOT>/acme`                                                   | disposable HTTP-01 webroot                           |
+| Podcast cache       | `shared/cache/podcast`                                               | preserved but disposable                             |
+| Complete backups    | `shared/backups`                                                     | SQL, manifests and content; newest complete retained |
 
 Lifecycle code must not source or rewrite user configuration after install,
 delete volumes, run global Docker prune, or remove protected shared data.
-Database backups do not include App files, resources, dictionaries, TLS data, or
-podcast cache. Operators need host-level backups for those paths and must
-coordinate file and SQL snapshots when database rows refer to uploaded files.
+An explicit complete restore replaces the active content tree with verified
+backup content and preserves its previous directory beside it; it does not
+replace unrelated App files. Complete backups include the supported App content
+tree. Other App files, host
+configuration, resources, dictionaries, TLS data and Gateway podcast cache follow
+the operator's host backup policy. Retention never removes the newest complete
+backup solely because it has expired, and does not prune when none is complete.
 Never copy a live PostgreSQL data directory as an ordinary filesystem backup.
 
 `lumora cleanup` removes only incomplete Release staging, expired complete

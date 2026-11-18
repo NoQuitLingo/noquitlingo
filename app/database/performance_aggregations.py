@@ -298,6 +298,8 @@ async def fetch_overall_totals(
         "voice_seconds": _row_value(7),
         "sentence_review_seconds": sentence_review_seconds,
         "article_review_seconds": article_review_seconds,
+        "sentence_review_ms": _row_value(8),
+        "article_review_ms": _row_value(9),
         "review_seconds": sentence_review_seconds + article_review_seconds,
         "podcast_seconds": _row_value(10),
         "visual_reading_seconds": _row_value(11),
@@ -522,6 +524,9 @@ async def fetch_daily_study_data(
     user_id: str,
     timezone: str,
     granularity: str = "day",
+    include_raw_daily: bool = False,
+    include_podcast_channels: bool = True,
+    as_of: datetime | None = None,
 ) -> Dict[str, Any]:
     user_tz = timezone
     is_sqlite = dialect_name_from_session(session) == "sqlite"
@@ -730,43 +735,46 @@ async def fetch_daily_study_data(
             podcast_intensive_days=podcast_intensive_days,
         )
 
-    podcast_channel_stmt = (
-        select(
-            PodcastFeed.id.label("feed_id"),
-            PodcastFeed.title.label("feed_title"),
-            PodcastFeed.image_url.label("feed_image_url"),
-            func.sum(ContentActivityDaily.active_seconds).label("total_seconds"),
-        )
-        .select_from(ContentActivityDaily)
-        .join(
-            PodcastEpisode,
-            ContentActivityDaily.source_id == cast(PodcastEpisode.id, String),
-        )
-        .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-        .where(
-            and_(
-                ContentActivityDaily.local_date >= cutoff.date(),
-                ContentActivityDaily.user_id == user_id,
-                ContentActivityDaily.source_type == "podcast",
-                ContentActivityDaily.mode.in_(("podcast_normal", "podcast_intensive")),
+    podcast_channels = []
+    if include_podcast_channels:
+        podcast_channel_stmt = (
+            select(
+                PodcastFeed.id.label("feed_id"),
+                PodcastFeed.title.label("feed_title"),
+                PodcastFeed.image_url.label("feed_image_url"),
+                func.sum(ContentActivityDaily.active_seconds).label("total_seconds"),
             )
+            .select_from(ContentActivityDaily)
+            .join(
+                PodcastEpisode,
+                ContentActivityDaily.source_id == cast(PodcastEpisode.id, String),
+            )
+            .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+            .where(
+                and_(
+                    ContentActivityDaily.local_date >= cutoff.date(),
+                    ContentActivityDaily.user_id == user_id,
+                    ContentActivityDaily.source_type == "podcast",
+                    ContentActivityDaily.mode.in_(
+                        ("podcast_normal", "podcast_intensive")
+                    ),
+                )
+            )
+            .group_by(PodcastFeed.id, PodcastFeed.title, PodcastFeed.image_url)
+            .order_by(func.sum(ContentActivityDaily.active_seconds).desc())
+            .limit(10)
         )
-        .group_by(PodcastFeed.id, PodcastFeed.title, PodcastFeed.image_url)
-        .order_by(func.sum(ContentActivityDaily.active_seconds).desc())
-        .limit(10)
-    )
-    podcast_channel_res = await session.execute(podcast_channel_stmt)
-    podcast_channels = [
-        {
-            "feed_id": row.feed_id,
-            "title": row.feed_title or f"Podcast {row.feed_id}",
-            "image_url": row.feed_image_url,
-            "total_seconds": row.total_seconds or 0,
-            "total_minutes": round((row.total_seconds or 0) / 60),
-        }
-        for row in podcast_channel_res
-    ]
-
+        podcast_channel_res = await session.execute(podcast_channel_stmt)
+        podcast_channels = [
+            {
+                "feed_id": row.feed_id,
+                "title": row.feed_title or f"Podcast {row.feed_id}",
+                "image_url": row.feed_image_url,
+                "total_seconds": row.total_seconds or 0,
+                "total_minutes": round((row.total_seconds or 0) / 60),
+            }
+            for row in podcast_channel_res
+        ]
     all_dates = sorted(
         list(
             set(
@@ -811,9 +819,18 @@ async def fetch_daily_study_data(
             }
         )
 
-    pruned_daily_data = _prune_future_daily_rows(daily_data, user_tz=user_tz)
+    pruned_daily_data = (
+        [
+            row
+            for row in daily_data
+            if row["date"] <= as_of.astimezone(ZoneInfo(user_tz)).date().isoformat()
+        ]
+        if as_of is not None
+        else _prune_future_daily_rows(daily_data, user_tz=user_tz)
+    )
 
     return {
+        **({"daily_raw": pruned_daily_data} if include_raw_daily else {}),
         "daily": _aggregate_daily_rows(pruned_daily_data, granularity=granularity),
         "podcast_channels": podcast_channels,
         "meta": {

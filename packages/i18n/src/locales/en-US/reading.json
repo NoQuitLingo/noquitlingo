@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "Close book",
+    "pull": "Pull up to close the book",
+    "release": "Release to celebrate",
+    "dismiss": "Dismiss book cover"
+  },
+  "progressConflict": {
+    "title": "Choose a reading position",
+    "description": "Choose which position to keep for this chapter. Only these unsynced position records are resolved; learning answers and history are kept.",
+    "keepRemote": "Keep server position",
+    "useLocal": "Use device position: sentence {{number}}",
+    "busy": "Resolving reading position…",
+    "failed": "The position changed or could not be synced. Your remaining device progress is kept. Refresh before choosing again.",
+    "refresh": "Refresh choices"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise for all collocations",
+    "includeUnhighlightedCollocationsDescription": "Also show tips for unhighlighted detected collocations.",
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "Show WordWise hints",
+    "description": "Show short English meanings for highlighted words and phrases while reading.",
+    "shortcut": "Double-tap Ctrl/⌘ to toggle WordWise. Ctrl/⌘+click to highlight and show a hint.",
+    "unavailable": "No short meaning for this context",
+    "failed": "Hint unavailable. Your highlights are unchanged.",
+    "automaticPaused": "{{reason}} Automatic explanations are paused. You can keep reading."
+  },
   "title": "Reading",
   "modeTitle": "Reading Mode",
   "articleReview": "Article Review",
@@ -126,6 +152,8 @@
     "restoring": "Restoring your saved place…"
   },
   "loadState": {
+    "previewWaiting": "Showing saved text. Checking your reading position…",
+    "previewFailed": "Saved text is available, but your reading position could not be checked. Retry to continue.",
     "loadingBook": "Loading book",
     "loadError": "Book load error",
     "migration": "Learning migration",
@@ -277,6 +305,11 @@
     "preparing": "This book is still being prepared. Please try again shortly.",
     "notInLibrary": "This book is not available in the current library.",
     "unavailableTitle": "Book unavailable",
-    "loadFailed": "We couldn't load this book. Try again."
+    "loadFailed": "We couldn't load this book. Try again.",
+    "refreshFailed": "We couldn't update your reading details. You can keep reading. Try again."
+  },
+  "math": {
+    "sourceImage": "Publisher’s formula image",
+    "imageUnavailable": "Formula image unavailable"
   }
 }

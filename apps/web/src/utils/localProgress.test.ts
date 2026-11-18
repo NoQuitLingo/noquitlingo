@@ -1,13 +1,22 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
 
 const mocks = vi.hoisted(() => ({
   getEpisodePosition: vi.fn(),
   syncPosition: vi.fn(),
+  readLocal: vi.fn(),
+  saveLocal: vi.fn(),
 }));
 
 vi.mock("../api/podcast", () => ({
   getEpisodePosition: mocks.getEpisodePosition,
   syncPosition: mocks.syncPosition,
+}));
+vi.mock("./podcastPositionStorage", () => ({
+  createPodcastPositionStorage: () => ({
+    get: mocks.readLocal,
+    save: mocks.saveLocal,
+  }),
 }));
 
 import {
@@ -17,9 +26,84 @@ import {
 } from "./localProgress";
 
 describe("localProgress", () => {
+  it("does not start a remote position request after cancellation during local lookup", async () => {
+    vi.stubGlobal("indexedDB", {});
+    mocks.readLocal.mockReturnValueOnce(new Promise(() => undefined));
+    const controller = new AbortController();
+    const pending = getLatestPosition(7, { signal: controller.signal });
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    controller.abort();
+    await rejected;
+    expect(mocks.getEpisodePosition).not.toHaveBeenCalled();
+  });
+  it("continues with server progress when the local database cannot open", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("indexedDB", {});
+    mocks.readLocal.mockImplementationOnce(() => new Promise(() => {}));
+    mocks.getEpisodePosition.mockResolvedValueOnce({
+      position_seconds: 30,
+      is_finished: false,
+    });
+    const pending = getLatestPosition(7);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await pending).toEqual({ position: 30, isFinished: false });
+    expect(mocks.readLocal.mock.calls[0][2].aborted).toBe(true);
+  });
+  it("saves to the initiating scope but does not acknowledge a prior runtime after switching", async () => {
+    vi.stubGlobal("indexedDB", {});
+    let finish!: (value: object) => void;
+    mocks.saveLocal.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = savePositionLocal(7, 12);
+    await vi.waitFor(() => expect(mocks.saveLocal).toHaveBeenCalledOnce());
+    const [scope, row] = mocks.saveLocal.mock.calls[0];
+    expect(scope).toBe("progress-account-a");
+    authService.setSessionScope("progress-account-b");
+    finish(row);
+    expect(await pending).toBeUndefined();
+  });
+  it("does not return a prior runtime's position after an A to B to A account switch", async () => {
+    let finish!: (value: { position_seconds: number }) => void;
+    mocks.getEpisodePosition.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = getLatestPosition(7, { desktopLocal: true });
+    await vi.waitFor(() =>
+      expect(mocks.getEpisodePosition).toHaveBeenCalledOnce(),
+    );
+    authService.setSessionScope("progress-account-b");
+    authService.setSessionScope("progress-account-a");
+    finish({ position_seconds: 99 });
+    expect(await pending).toEqual({ position: 0, isFinished: false });
+  });
+  it("bounds a stalled progress response instead of blocking playback indefinitely", async () => {
+    vi.useFakeTimers();
+    mocks.getEpisodePosition.mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
+    const pending = getLatestPosition(7, { desktopLocal: true });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await pending).toEqual({ position: 0, isFinished: false });
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    authService.setSessionScope("progress-account-a");
+    mocks.readLocal.mockResolvedValue(null);
+    localStorage.removeItem("device_id");
+  });
+  afterEach(() => {
+    authService.setSessionScope(null);
+    vi.useRealTimers();
   });
 
   it("uses server current position over a newer local timestamp when online", () => {
@@ -55,7 +139,10 @@ describe("localProgress", () => {
         deviceId: "desktop-device",
         deviceType: "desktop",
         playbackRate: 1,
-      } as any,
+        // Exercise a pre-migration persisted record at the storage boundary.
+      } as unknown as Parameters<
+        typeof resolveLatestPositionFromSources
+      >[0]["local"],
       server: null,
     });
 
@@ -95,12 +182,16 @@ describe("localProgress", () => {
 
     expect(latest.position).toBe(42);
     expect(latest.isFinished).toBe(false);
-    expect(mocks.getEpisodePosition).toHaveBeenCalledWith(7);
+    expect(mocks.getEpisodePosition).toHaveBeenCalledWith(7, {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it("skips IndexedDB writes and persists through sidecar in Local-Only mode", async () => {
     const openIndexedDb = vi.fn(() => {
-      throw new Error("IndexedDB should not be opened for desktop-local writes");
+      throw new Error(
+        "IndexedDB should not be opened for desktop-local writes",
+      );
     });
     vi.stubGlobal("indexedDB", { open: openIndexedDb });
     vi.stubGlobal("crypto", { randomUUID: () => "device-local" });

@@ -1,0 +1,33 @@
+appId: com.lumoralingo.practice
+---
+# Live-backend acceptance. The device must already be signed in to the target
+# account; this flow intentionally never stores credentials or clears app data.
+- runFlow: open-dev-client.yaml
+- openLink: "lumoralingo://library"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-library-category-nav"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-books"
+- assertVisible:
+    id: "mobile-library-category-audiobooks"
+- assertVisible:
+    id: "mobile-library-category-podcasts"
+- assertVisible:
+    id: "mobile-library-category-comics"
+
+- tapOn:
+    id: "mobile-library-category-audiobooks"
+- extendedWaitUntil:
+    visible: "Audiobooks"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-nav"
+- scrollUntilVisible:
+    element:
+      text: "The Adventures of Huckleberry Finn"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "The Adventures of Huckleberry Finn"

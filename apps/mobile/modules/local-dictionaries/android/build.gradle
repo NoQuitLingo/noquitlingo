@@ -1,0 +1,40 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'expo.modules.localdictionaries'
+version = '0.1.0'
+android {
+  namespace 'expo.modules.localdictionaries'
+  ndkVersion rootProject.ext.ndkVersion
+  buildFeatures { buildConfig true }
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+    buildConfigField 'boolean', 'LINKED_DICTIONARIES_ENABLED', (findProperty('lumoraLinkedDictionaries') ?: 'true').toString()
+  }
+  sourceSets.main.jniLibs.srcDirs = ['src/main/jniLibs']
+}
+def nativeBuild = tasks.register('buildMdictNative', Exec) {
+  def architectures = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').toString()
+  commandLine 'python3', file('../scripts/build_native.py').absolutePath, '--abis', architectures, '--ndk', android.ndkDirectory.absolutePath
+  inputs.dir(file('../../../../../packages/native/mdict-reader/src'))
+  inputs.dir(file('../../../../../packages/native/mdict-reader/vendor'))
+  inputs.file(file('../../../../../packages/native/mdict-reader/Cargo.lock'))
+  inputs.file(file('../../../../../packages/native/mdict-reader/Cargo.toml'))
+  inputs.file(file('../../../../../packages/native/mdict-reader/build.rs'))
+  inputs.dir(file('../../../../../packages/native/mdict-reader/native'))
+  inputs.file(file('../scripts/build_native.py'))
+  outputs.dir(file('src/main/jniLibs'))
+}
+def nativeNotices = tasks.register('copyMdictNotices', Copy) {
+  from file('../../../../../packages/native/mdict-reader/THIRD_PARTY_NOTICES.md')
+  into layout.buildDirectory.dir('generated/mdictNotices')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/mdictNotices'))
+tasks.named('preBuild').configure { dependsOn nativeBuild, nativeNotices }
+dependencies {
+  implementation 'org.jsoup:jsoup:1.21.2'
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20240303'
+}

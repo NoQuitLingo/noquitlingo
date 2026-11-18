@@ -83,10 +83,10 @@
       "backToLibrary": "ライブラリに戻る",
       "clear": "理解できた",
       "unclear": "不明",
-      "returnToSources": "ソースに戻る"
+      "returnToSources": "ライブラリに戻る"
     },
     "actions": {
-      "goToSources": "ソースへ移動",
+      "goToSources": "ライブラリへ移動",
       "tryAgain": "もう一度試す",
       "dismiss": "閉じる"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "この本の記事を読み込めませんでした。もう一度お試しください。",
       "unavailableTitle": "センテンス学習を利用できません",
       "unavailableMessage": "センテンス学習を読み込めませんでした。もう一度お試しください。",
+      "summaryUnavailableMessage": "学習のまとめを読み込めませんでした。もう一度お試しください。",
       "sessionUnavailableMessage": "センテンス学習セッションを読み込めませんでした。もう一度お試しください。",
       "contentUnavailableMessage": "このコンテンツはセンテンス学習で開けません。",
       "notSupportedMessage": "このコンテンツはセンテンス学習に対応していません。代わりにリーディングで開いてください。",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "状態を保存できませんでした",
       "statusNotSavedMessage": "この単語を既知として保存できませんでした。もう一度お試しください。",
       "missingArticleTitle": "記事IDがありません",
-      "missingArticleMessage": "記事を読み込めませんでした。ソースからもう一度お試しください。",
+      "missingArticleMessage": "記事を読み込めませんでした。ライブラリからもう一度お試しください。",
       "wordNotUpdatedTitle": "単語を更新できませんでした",
       "wordNotUpdatedMessage": "単語は変更されていません。もう一度お試しください。",
       "wordNotAddedTitle": "単語を追加できませんでした",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "回答を保存できませんでした",
       "responseNotSavedMessage": "回答を保存できませんでした。この画面で、もう一度お試しください。",
       "invalidHelpResponse": "文のヘルプから無効な応答が返されました。もう一度お試しください。",
-      "helpUnavailable": "文のヘルプを読み込めませんでした。接続を確認して、もう一度お試しください。"
+      "helpUnavailable": "文のヘルプを読み込めませんでした。接続を確認して、もう一度お試しください。",
+      "refreshFailed": "学習情報を更新できませんでした。引き続き学習できます。もう一度お試しください。"
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "現在の復習キューを完了しました。素晴らしい成果です！",
     "randomReview": "ランダム復習",
     "errors": {
+      "contextUnavailable": "前後の文を読み込めませんでした。もう一度お試しください。",
       "audio": "音声を再生できませんでした。もう一度お試しください。",
       "action": "復習操作に失敗しました。もう一度お試しください。",
       "answerNotSavedTitle": "回答を保存できませんでした",
@@ -190,11 +193,13 @@
       "export": "学習傾向をエクスポート"
     },
     "errors": {
+      "sectionUnavailable": "現在は表示できません。",
       "detailsTitle": "一部の傾向を利用できません",
       "detailsMessage": "詳しい学習時間の傾向を読み込めませんでした。概要は引き続き確認できます。",
       "unavailableTitle": "学習インサイトを利用できません",
       "unavailableMessage": "学習インサイトを読み込めませんでした。接続を確認して、もう一度お試しください。",
-      "previousShown": "以前のインサイトを引き続き表示しています。"
+      "previousShown": "以前のインサイトを引き続き表示しています。",
+      "savedCoverage": "最終同期：{{date}}。保存済みの履歴とこの端末での活動を表示しています。この期間のデータは一部不足している可能性があります。"
     },
     "export": {
       "dialogTitle": "学習傾向をエクスポート",
@@ -209,7 +214,7 @@
       "totalTime": "合計時間",
       "wordsRead": "読んだ単語数",
       "articles": "記事",
-      "clearRate": "理解率"
+      "activeDays": "学習日数"
     },
     "sections": {
       "trends": "学習傾向",
@@ -415,6 +420,45 @@
       },
       "notConnected": "すべてのコーチ操作が接続されると、{{action}}は現在の回答を使用します。"
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "過去の学習記録",
+    "unresolvedMessage": "この過去の学習記録は保持されていますが、元の文脈を正規のソース内で特定できないため、復習できません。",
+    "complete": "完了",
+    "reading": "リーディング",
+    "podcast": "ポッドキャスト",
+    "context": "文脈",
+    "compact": "コンパクト",
+    "search": "復習内容を検索",
+    "allSources": "すべての出典",
+    "chooseSource": "出典を選択",
+    "review": "復習",
+    "entries_other": "{{count}} 件",
+    "empty": "一致する項目がありません",
+    "agenda": "この章の項目",
+    "agendaForChapter": "この章の項目 · {{title}}",
+    "overview": "本の一覧",
+    "sentenceTask": "文の復習",
+    "articleTask": "文章の復習",
+    "selectedSentence": "選択した文",
+    "help": "文全体のヘルプ",
+    "stage1": "語彙のヒント",
+    "stage2": "文の構造",
+    "stage3": "簡単な表現",
+    "stage4": "詳しい理解",
+    "finished": "この章の復習は完了しました",
+    "locatorUnavailable": "現在の版で保存した文を正確に特定できません。",
+    "readOnly": "復習時期前 · 閲覧のみ",
+    "loadMore": "さらに読み込む",
+    "back": "一覧に戻る",
+    "openSource": "出典を開く",
+    "prepareBatch": "次の項目を準備",
+    "scopeConflict": "この復習は別のセッションで進行中です。再試行して復元してください。",
+    "scopeConflictSaved": "この端末に回答を保存している間に復習が変更されました。回答は保持されています。一覧に戻って他の項目を復習してください。",
+    "selectionUnavailable": "この復習項目は利用できなくなりました。一覧に戻って別の項目を選んでください。",
+    "reviewScope": "選択範囲を復習",
+    "chapters": "章",
+    "episodes": "エピソード"
   },
   "reviewHub": {
     "activityTitle": "復習",

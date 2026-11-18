@@ -1,9 +1,26 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  fulfillDictionaryRoute,
+  fulfillReadingResponse,
+  fulfillReadingBookRoute,
+} from "./helpers/apiMock";
+import {
+  fulfillIdleInteractionRoute,
+  assertInteractionRequestMethod,
+  interactionIdleGetPaths,
+  fulfillPlayerCore,
+  readingUnits,
+  contentProgressProtocol,
+  learningProtocol,
+  studyData,
+  interactionRevision,
+} from "./helpers/interactionLocalData";
 
 const smokeUser = {
   id: "current-activity-user",
   email: "context@example.com",
   username: "context",
+  avatar_url: null,
   role: "user",
   is_active: true,
   created_at: "2026-06-28T00:00:00.000Z",
@@ -56,6 +73,78 @@ const audiobookSegments = [
     end_time: 11,
   },
 ];
+
+const currentActivityApiMethods = {
+  GET: [
+    ...interactionIdleGetPaths,
+    "/api/auth/me",
+    "/api/settings/preferences",
+    "/api/settings/wordbooks",
+    "/api/settings/wordbooks/active-entries",
+    "/api/voice/captions/capability",
+    "/api/content/uploads/sessions",
+    "/api/content/continue",
+    "/api/content/source-summary",
+    "/api/content/local-source-library",
+    "/api/content/catalog/epub",
+    "/api/content/catalog/comic",
+    "/api/content/units/epub",
+    "/api/content/bundle",
+    "/api/content/reading/core",
+    "/api/content/reading/state",
+    "/api/content/progress",
+    "/api/content/progress/resolve",
+    "/api/practice/today",
+    "/api/learning/highlight-state",
+    `/api/learning/local/prepare/study/${encodeURIComponent(readingSourceId)}`,
+    "/api/vocabulary/logs",
+    "/api/vocabulary/unfamiliar-items",
+    "/api/vocabulary/contexts",
+    "/api/vocabulary/usages",
+    "/api/dictionary/sources",
+    /^\/api\/dictionary\/sources\/lookup\/[^/]+$/,
+    /^\/api\/podcast\/episode\/(?:42|99)\/artwork$/,
+    `/api/content/player/podcast/${podcastEpisodeId}`,
+    `/api/content/player/audiobook/${audiobookId}`,
+    `/api/content/audiobook/${audiobookId}`,
+    `/api/content/audiobook/${audiobookId}/audio`,
+    `/api/content/audiobook/${audiobookId}/transcription`,
+    `/api/content/audiobook/${audiobookId}/progress`,
+    `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`,
+    `/api/podcast/episode/${podcastEpisodeId}/position`,
+    `/api/podcast/episode/${podcastEpisodeId}/audio`,
+    `/api/podcast/episode/${globalPodcastEpisodeId}/position`,
+    `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
+    `/api/study-basket/podcast/${podcastEpisodeId}`,
+    `/api/study-basket/audiobook/${audiobookId}`,
+  ],
+  POST: [
+    "/api/logs",
+    "/api/analytics/events/batch",
+    "/api/sentence-study/explain-word",
+    "/api/contextual-lookup/follow-up",
+    "/api/speech-synthesis",
+    "/api/sentence-study/detect-collocations-batch",
+    "/api/sentence-study/prefetch-collocations",
+    "/api/content/activity",
+    "/api/content/progress/replay",
+    "/api/learning/local/evidence",
+    "/api/vocabulary/log",
+    "/api/review/create",
+    "/api/podcast/transcription-jobs/batch",
+    "/api/podcast/episodes/batch",
+    "/api/podcast/current-list/context",
+    "/api/podcast/session/local-activity",
+    "/api/podcast/session/start-v2",
+    "/api/podcast/session/ingest-v2",
+    "/api/podcast/session/end-v2",
+    `/api/podcast/episode/${globalPodcastEpisodeId}/position/sync`,
+  ],
+  PUT: [
+    `/api/study-basket/podcast/${podcastEpisodeId}`,
+    `/api/study-basket/audiobook/${audiobookId}`,
+  ],
+};
 
 async function fulfillJson(route: Route, json: unknown) {
   await route.fulfill({ json });
@@ -179,37 +268,11 @@ async function fulfillDictionaryOrExplanationRoute(
     return true;
   }
 
-  if (url.pathname === "/api/dictionary/sources") {
-    await fulfillJson(route, {
-      items: [
-        {
-          source_id: "free_ecdict",
-          display_name: "Free ECDICT",
-          kind: "free",
-          status: "ready",
-          capabilities: ["entry"],
-          license: { redistributable: true },
-        },
-      ],
-    });
-    return true;
-  }
-
-  if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
-    const term = decodeURIComponent(url.pathname.split("/").pop() || "");
-    await fulfillJson(route, {
-      results: [
-        {
-          source_id: "free_ecdict",
-          found: true,
-          entry: {
-            word: term,
-            definitions: [`Definition for ${term}`],
-          },
-        },
-      ],
-    });
-    return true;
+  if (
+    url.pathname === "/api/dictionary/sources" ||
+    url.pathname.startsWith("/api/dictionary/sources/lookup/")
+  ) {
+    return fulfillDictionaryRoute(route, url);
   }
 
   if (url.pathname === "/api/vocabulary/log") {
@@ -238,6 +301,7 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       return true;
     case "/api/content/source-summary":
       await fulfillJson(route, {
+        schema_version: "1.0",
         collections: {
           reading: {
             count: 10,
@@ -267,6 +331,17 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 }
 
 async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+  assertInteractionRequestMethod(route, currentActivityApiMethods);
+  if (await fulfillReadingBookRoute(route, url, "context-demo", "Context Demo"))
+    return true;
+  if (
+    url.pathname === "/api/content/uploads/sessions" &&
+    route.request().method() === "GET"
+  ) {
+    await fulfillJson(route, { items: [] });
+    return true;
+  }
+
   if (url.pathname === "/api/auth/me") {
     await fulfillJson(route, smokeUser);
     return true;
@@ -274,6 +349,7 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
 
   if (url.pathname === "/api/settings/preferences") {
     await fulfillJson(route, {
+      schema_version: 1,
       revision: 0,
       preferences: {},
       field_updated_at: {},
@@ -293,6 +369,12 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
       mode: "streaming",
       max_seconds: 60,
     });
+    return true;
+  }
+
+  if (url.pathname === "/api/settings/wordbooks") {
+    expect(url.search).toBe("");
+    await fulfillJson(route, { items: [] });
     return true;
   }
 
@@ -318,8 +400,12 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
-  if (url.pathname === "/api/vocabulary/contexts") {
-    await fulfillJson(route, { contexts: [] });
+  if (
+    ["/api/vocabulary/contexts", "/api/vocabulary/usages"].includes(
+      url.pathname,
+    )
+  ) {
+    await fulfillJson(route, []);
     return true;
   }
 
@@ -342,7 +428,7 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
-  return false;
+  return fulfillIdleInteractionRoute(route, url);
 }
 
 async function mockAuthenticatedNavApis(page: Page) {
@@ -372,6 +458,15 @@ async function mockAuthenticatedReadingApis(
   page: Page,
   onFollowUp?: (body: Record<string, unknown>) => void,
 ) {
+  const progress = contentProgressProtocol(readingSourceId, 2);
+  const learning = learningProtocol([
+    {
+      domain: "study",
+      target: readingSourceId,
+      data: studyData(readingSourceId, 2),
+      commands: ["reading.lookup"],
+    },
+  ]);
   await installAuth(page);
 
   await page.route("**/api/**", async (route) => {
@@ -384,6 +479,8 @@ async function mockAuthenticatedReadingApis(
 
     if (await fulfillCommonAuthenticatedRoute(route, url)) return;
     if (await fulfillNavBootstrapRoute(route, url)) return;
+    if (await progress.handler(route, url)) return;
+    if (await learning.handler(route, url)) return;
     if (await fulfillDictionaryOrExplanationRoute(route, url, onFollowUp))
       return;
 
@@ -401,8 +498,9 @@ async function mockAuthenticatedReadingApis(
         });
         return;
       case "/api/content/units/epub":
-        await fulfillJson(route, {
-          units: [
+        await fulfillJson(
+          route,
+          readingUnits("context-demo", [
             {
               id: readingSourceId,
               source_id: readingSourceId,
@@ -410,11 +508,13 @@ async function mockAuthenticatedReadingApis(
               sentence_count: 2,
               status: "not_started",
             },
-          ],
-        });
+          ]),
+        );
         return;
       case "/api/content/bundle":
-        await fulfillJson(route, {
+      case "/api/content/reading/core":
+      case "/api/content/reading/state":
+        await fulfillReadingResponse(route, url, {
           id: readingSourceId,
           source_type: "epub",
           title: "Context Demo",
@@ -422,6 +522,7 @@ async function mockAuthenticatedReadingApis(
           full_text: `${readingFirstSentence} ${readingSecondSentence}`,
           metadata: {
             filename: "context-demo.epub",
+            document_revision: interactionRevision,
             source_item_id: "context-demo",
             content_profile: "prose",
             progress_unit: "sentence",
@@ -470,7 +571,10 @@ async function mockAuthenticatedReadingApis(
         await fulfillJson(route, {});
         return;
       case "/api/review/create":
-        await fulfillJson(route, { id: 9901, status: "created" });
+        await fulfillJson(route, {
+          id: "c42045a0-dd6c-4093-988a-8054c51a01fa",
+          due_at: "2026-08-27T00:00:00.000Z",
+        });
         return;
       case "/api/content/progress":
         await fulfillJson(route, {
@@ -509,14 +613,15 @@ async function mockAuthenticatedPlayerApis(
 
     switch (url.pathname) {
       case `/api/content/player/podcast/${podcastEpisodeId}`:
-        await fulfillJson(route, {
-          id: podcastEpisodeId,
+        await fulfillPlayerCore(route, {
+          id: `podcast:${podcastEpisodeId}`,
           source_type: "podcast",
           title: "Context Podcast Episode",
           audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
           blocks: podcastSegments,
           metadata: {
             episode_id: Number(podcastEpisodeId),
+            transcript_revision: "a".repeat(64),
             feed_id: 7,
             feed_title: "Context Feed",
             duration_seconds: 12,
@@ -526,16 +631,17 @@ async function mockAuthenticatedPlayerApis(
         });
         return;
       case `/api/content/player/audiobook/${audiobookId}`:
-        await fulfillJson(route, {
-          id: audiobookId,
+        await fulfillPlayerCore(route, {
+          id: `audiobook:${audiobookId}:0`,
           source_type: "audiobook",
           title: "Context Audiobook Chapter",
-          audio_url: `/api/content/audiobook/${audiobookId}/audio`,
+          audio_url: `/api/content/audiobook/${audiobookId}/audio?track=0`,
           blocks: audiobookSegments,
           metadata: {
             duration_seconds: 11,
             current_position: 0,
             track_index: 0,
+            subtitle_revision: "missing",
           },
         });
         return;
@@ -559,8 +665,33 @@ async function mockAuthenticatedPlayerApis(
           is_finished: false,
         });
         return;
+      case "/api/podcast/transcription-jobs/batch":
+        await fulfillJson(route, {
+          jobs: {},
+          transcripts: {
+            [podcastEpisodeId]: { revision: "a".repeat(64), available: true },
+          },
+        });
+        return;
+      case "/api/podcast/episodes/batch":
+        await fulfillJson(route, [
+          {
+            episode: {
+              id: Number(podcastEpisodeId),
+              title: "Context Podcast Episode",
+              guid: "context-fixture",
+              audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+              duration_seconds: 12,
+            },
+            feed: { id: 7, title: "Context Feed" },
+          },
+        ]);
+        return;
       case `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`:
         await fulfillJson(route, []);
+        return;
+      case `/api/content/audiobook/${audiobookId}/transcription`:
+        await fulfillJson(route, { subtitle_revision: "missing", job: null });
         return;
       case `/api/content/audiobook/${audiobookId}/progress`:
         await fulfillJson(route, {
@@ -606,6 +737,16 @@ async function mockAuthenticatedPlayerApis(
             (body.sentences || []).map((s) => [s, []]),
           ),
         });
+        return;
+      }
+      case "/api/podcast/current-list/context":
+        expect(request.method()).toBe("POST");
+        await fulfillJson(route, { status: "ok" });
+        return;
+      case "/api/podcast/session/local-activity": {
+        expect(request.method()).toBe("POST");
+        const { event_id } = request.postDataJSON();
+        await fulfillJson(route, { status: "ok", event_id });
         return;
       }
       case "/api/sentence-study/prefetch-collocations":
@@ -663,6 +804,31 @@ async function mockAuthenticatedPodcastLibraryApis(page: Page) {
             last_played_at: "2026-06-28T00:00:00.000Z",
           },
         ]);
+        return;
+      case "/api/podcast/episodes/batch":
+        expect(request.postDataJSON()).toEqual({
+          episode_ids: [Number(globalPodcastEpisodeId)],
+        });
+        await fulfillJson(route, [
+          {
+            episode: {
+              id: Number(globalPodcastEpisodeId),
+              title: "Global Context Episode",
+              audio_url: `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
+              duration_seconds: 120,
+              position_seconds: 12,
+              is_finished: false,
+            },
+            feed: { id: 70, title: "Global Context Feed" },
+          },
+        ]);
+        return;
+      case `/api/podcast/episode/${globalPodcastEpisodeId}/position`:
+        await fulfillJson(route, {
+          position_seconds: 12,
+          progress_percent: 10,
+          is_finished: false,
+        });
         return;
       case `/api/podcast/episode/${globalPodcastEpisodeId}/audio`:
         await route.fulfill({
@@ -921,7 +1087,8 @@ test("podcast player publishes media context and interaction events", async ({
     page.getByRole("heading", { name: "Context Podcast Episode" }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Intensive" }).click();
+  // This route is already the Intensive shell and starts with masked text.
+  await page.getByRole("button", { name: "Show transcript" }).click();
 
   await expect
     .poll(async () =>
@@ -953,10 +1120,7 @@ test("podcast player publishes media context and interaction events", async ({
       transcriptStart: 0,
     });
 
-  await page
-    .locator('[data-audio-segment-index="0"]')
-    .getByRole("button", { name: /Bookmark sentence/ })
-    .click();
+  await page.getByRole("button", { name: "Save sentence (B)" }).click();
   await page
     .locator('[data-audio-segment-index="0"] [data-word="context"]')
     .click();
@@ -1013,9 +1177,9 @@ test("unified podcast follow-up sends the clicked segment window", async ({
     page.getByRole("heading", { name: "Context Podcast Episode" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("group", { name: "Transcript visibility" }),
+    page.getByRole("button", { name: "Show transcript" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Show" }).click();
+  await page.getByRole("button", { name: "Show transcript" }).click();
   await page
     .locator('[data-audio-segment-index="0"] [data-word="context"]')
     .click();
@@ -1137,7 +1301,7 @@ test("casual audiobook publishes live playback and replay context", async ({
       playbackRate: 1,
     });
 
-  await page.getByTitle("Jump backward 30s").click();
+  await page.getByRole("button", { name: "Jump backward 30 seconds" }).click();
 
   await expect
     .poll(async () =>
@@ -1198,7 +1362,8 @@ test("route changes clean up page-specific Current Activity", async ({
     .toMatchObject({
       primarySourceId: "web:nav-dashboard",
       primaryStateType: "navigation",
-      hasProductJourney: true,
+      // Ambient journey coverage is not a concurrent Consumer activity.
+      hasProductJourney: false,
       hasStalePlayer: false,
     });
 });

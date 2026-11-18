@@ -86,11 +86,34 @@ describe("mobile RealtimeCaptionClient", () => {
     });
   });
 
+  it("settles a pending connection when playback pauses before session.ready", async () => {
+    let socket: FakeWebSocket | null = null;
+    const client = new RealtimeCaptionClient(
+      {},
+      {
+        createWebSocket: () => {
+          socket = new FakeWebSocket();
+          return socket as unknown as WebSocket;
+        },
+        resolveUrl: async () => "wss://api.example/voice",
+      },
+    );
+    const connecting = client.connect("continuous");
+    const cancelled = expect(connecting).rejects.toMatchObject({
+      code: "provider_unavailable",
+    });
+    await vi.waitFor(() => expect(socket).not.toBeNull());
+    client.disconnect();
+    await cancelled;
+    expect(client.connectionState).toBe("disconnected");
+  });
+
   it("keeps transcription service error details behind the transport boundary", async () => {
     let socket: FakeWebSocket | null = null;
     const onError = vi.fn();
+    const onDisconnect = vi.fn();
     const client = new RealtimeCaptionClient(
-      { onError },
+      { onError, onDisconnect },
       {
         createWebSocket: () => {
           socket = new FakeWebSocket();
@@ -126,6 +149,9 @@ describe("mobile RealtimeCaptionClient", () => {
       provider_payload: { token: "secret" },
     });
 
+    // A generic disconnect would retire the mobile controller before it can
+    // consume the structured error and mask this code with connection_closed.
+    expect(onDisconnect).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith({
       type: "error",
       code: "provider_timeout",

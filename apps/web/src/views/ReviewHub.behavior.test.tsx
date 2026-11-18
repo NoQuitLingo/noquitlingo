@@ -1,0 +1,218 @@
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  createCacheScope,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import "fake-indexeddb/auto";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../test/localDataFixture";
+import ReviewHub from "./ReviewHub";
+
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+}));
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  authFetch: (...args: unknown[]) => mocks.request(...args),
+}));
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+  getWebClientReadQueryClient: () => mocks.queries.client,
+}));
+vi.mock(
+  "../components/CachedImage",
+  () => import("../test/uncachedImageViewMock"),
+);
+vi.mock("../utils/podcastClipUploadQueue", () => ({
+  listPendingPodcastClipUploads: vi.fn(async () => []),
+  subscribePendingPodcastClipUploads: vi.fn(() => () => undefined),
+  flushPendingPodcastClipUploads: vi.fn(),
+}));
+let local: WebLocalFixture;
+const targetId = "00000000-0000-4000-8000-000000000012";
+const task = {
+  key: `reading_target:${targetId}`,
+  kind: "reading_target",
+  item_id: targetId,
+  cycle: 0,
+  source_id: "book:1",
+  unit_id: "epub:book:0",
+  eligible: true,
+  due_at: null,
+  queue_kind: null,
+};
+function payload(path: string) {
+  const url = new URL(path, "https://review.test");
+  const source = (id: string, title: string) => ({
+    id,
+    title,
+    cover_url: null,
+    index_initial: "B",
+    sort_key: title,
+    unit_count: 1,
+    entry_count: 2,
+    eligible_task_count: 1,
+  });
+  let items: unknown[] = [];
+  if (url.pathname.endsWith("/sources"))
+    items = [source("book:1", "Book one"), source("book:2", "Book two")];
+  if (url.pathname.endsWith("/units"))
+    items = [
+      {
+        id: "epub:book:0",
+        source_id: "book:1",
+        source_title: "Book one",
+        title: "Chapter one",
+        source_type: "epub",
+        unit_index: 0,
+        cover_url: null,
+        revision: "revision",
+        entry_count: 2,
+        eligible_task_count: 1,
+        preview: "A curious fox jumped.",
+      },
+    ];
+  if (url.pathname.endsWith("/entries"))
+    items = [
+      {
+        id: "entry:1",
+        task,
+        kind: "word",
+        text: "curious",
+        context: "A curious fox jumped.",
+        sentence_index: 2,
+        revision: "revision",
+      },
+    ];
+  if (url.pathname.endsWith("/tasks")) items = [task];
+  return {
+    items,
+    total_count: items.length,
+    entry_count: 2,
+    eligible_task_count: 1,
+    next_cursor: null,
+    complete: true,
+    version: "one",
+    initials: { B: 2 },
+  };
+}
+beforeEach(async () => {
+  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+  mocks.cache.setScope(createCacheScope("https://review.test", "a"));
+  mocks.queries = createClientReadQueryClient(mocks.cache);
+  vi.spyOn(authService, "getSessionScope").mockImplementation(() =>
+    mocks.cache.getScope(),
+  );
+  local = await createWebLocalFixture(mocks.cache);
+  mocks.request
+    .mockReset()
+    .mockImplementation(async (path: string) => businessJson(payload(path)));
+  window.sessionStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  local.dispose();
+  mocks.queries.dispose();
+  mocks.cache.dispose();
+  vi.restoreAllMocks();
+});
+function Location() {
+  const location = useLocation();
+  return (
+    <output data-testid="location">
+      {location.pathname}
+      {location.search}
+    </output>
+  );
+}
+function mount(query = "tab=sentence") {
+  return render(
+    <MemoryRouter initialEntries={[`/review?${query}`]}>
+      <ReviewHub showTopNav={false} />
+      <Location />
+    </MemoryRouter>,
+    { wrapper: local.wrapper },
+  );
+}
+
+describe("Review workspace browsing", () => {
+  it("maps legacy Sentence links to Reading and opens a chapter directly with its frozen search scope", async () => {
+    mount("tab=sentence&query=curious");
+    expect(screen.getByRole("tab", { name: "Reading" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Chapter one" }),
+    );
+    const location = screen.getByTestId("location").textContent!;
+    const url = new URL(location, "https://review.test");
+    expect(url.pathname).toBe("/reading");
+    expect(url.searchParams.get("source_id")).toBe("epub:book:0");
+    expect(url.searchParams.get("review_unit")).toBe("epub:book:0");
+    expect(url.searchParams.get("review_query")).toBe("curious");
+    expect(url.searchParams.has("review_item_id")).toBe(false);
+  });
+  it("loads the source directory independently of content search and disclosure does not navigate", async () => {
+    mount("query=curious");
+    await screen.findByRole("button", { name: "Book two" });
+    const sourceCalls = mocks.request.mock.calls.filter((call) =>
+      String(call[0]).includes("/sources"),
+    );
+    expect(sourceCalls.length).toBeGreaterThan(0);
+    expect(
+      sourceCalls.every(
+        (call) =>
+          !new URL(call[0], "https://review.test").searchParams.has("query"),
+      ),
+    ).toBe(true);
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: /Chapter agenda · Chapter one/,
+      }),
+    );
+    expect(
+      await screen.findByRole("button", {
+        name: /curious A curious fox jumped/,
+      }),
+    ).toBeVisible();
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/review?query=curious",
+    );
+  });
+  it("shows acquisition errors with retry rather than an empty completed workspace", async () => {
+    mocks.request.mockRejectedValue(new Error("offline"));
+    mount();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("No matching items")).toBeNull();
+    mocks.request.mockImplementation(async (path: string) =>
+      businessJson(payload(path)),
+    );
+    await userEvent.click(
+      within(screen.getByRole("alert")).getByRole("button", {
+        name: "Try again",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Chapter one" })).toBeVisible(),
+    );
+  });
+});

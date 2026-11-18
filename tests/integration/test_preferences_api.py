@@ -38,9 +38,15 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     data = response.json()
     assert data["schema_version"] == 1
     assert data["revision"] == 0
+    assert data["preferences"]["betaFeaturesEnabled"] is False
     assert data["preferences"]["theme"] == "system"
     assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
+    assert data["preferences"]["lookupPronunciationSource"] == "client"
+    assert data["preferences"]["lookupPronunciationServerProvider"] == "default"
+    assert (
+        data["preferences"]["readingWordWiseIncludeUnhighlightedCollocations"] is False
+    )
     assert data["preferences"]["collocationDisplayLevel"] == "core"
     assert data["preferences"]["contextualLookupMaxTurns"] == 10
     assert data["preferences"]["learningLanguage"] == "en"
@@ -58,10 +64,13 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
         json={
             "base_revision": 0,
             "changes": {
+                "betaFeaturesEnabled": True,
                 "theme": "system",
                 "uiLocalePreference": "ar-SA",
                 "explanationLocale": "th-TH",
                 "podcastSpeed": 1.25,
+                "lookupPronunciationSource": "server",
+                "lookupPronunciationServerProvider": "kitten",
                 "collocationDisplayLevel": "full",
                 "contextualLookupMaxTurns": 7,
                 "learningLanguage": " EN ",
@@ -74,15 +83,53 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert response.status_code == 200
     data = response.json()
     assert data["revision"] == 1
+    assert data["preferences"]["betaFeaturesEnabled"] is True
     assert data["preferences"]["theme"] == "system"
     assert data["preferences"]["uiLocalePreference"] == "ar-SA"
     assert data["preferences"]["explanationLocale"] == "th-TH"
     assert data["preferences"]["podcastSpeed"] == 1.25
+    subsequent_client = await db_only_client.get(
+        "/api/settings/preferences", headers=headers
+    )
+    assert (
+        subsequent_client.json()["preferences"]["lookupPronunciationSource"] == "server"
+    )
+    assert (
+        subsequent_client.json()["preferences"]["lookupPronunciationServerProvider"]
+        == "kitten"
+    )
+    assert data["field_updated_at"]["lookupPronunciationSource"]
+    assert data["field_updated_at"]["lookupPronunciationServerProvider"]
     assert data["preferences"]["collocationDisplayLevel"] == "full"
     assert data["preferences"]["contextualLookupMaxTurns"] == 7
     assert data["preferences"]["learningLanguage"] == "en"
     assert data["preferences"]["unclearMarkRevealContextOnFinalReplay"] is False
     assert data["field_updated_at"]["podcastSpeed"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "key", ["betaFeaturesEnabled", "readingWordWiseIncludeUnhighlightedCollocations"]
+)
+async def test_boolean_preference_persists_for_subsequent_clients(
+    db_only_client, monkeypatch, key
+):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+    for revision, value in enumerate((True, False), start=1):
+        saved = await db_only_client.patch(
+            "/api/settings/preferences",
+            json={"changes": {key: value}},
+            headers=headers,
+        )
+        assert saved.status_code == 200
+        fetched = await db_only_client.get("/api/settings/preferences", headers=headers)
+        assert fetched.status_code == 200
+        data = fetched.json()
+        assert data["preferences"][key] is value
+        assert data["revision"] == revision
+        assert data["field_updated_at"][key]
+        assert data["preferences"]["readingWordWiseEnabled"] is False
+        assert data["preferences"]["collocationDisplayLevel"] == "core"
 
 
 @pytest.mark.asyncio
@@ -126,10 +173,18 @@ async def test_preferences_reject_unknown_and_local_only_keys(
 @pytest.mark.parametrize(
     "changes",
     [
+        {"betaFeaturesEnabled": "true"},
         {"theme": "auto"},
+        {"lookupPronunciationSource": "auto"},
+        {"lookupPronunciationSource": ["server"]},
+        {"lookupPronunciationServerProvider": "https://untrusted.example"},
+        {"lookupPronunciationServerProvider": None},
         {"uiLocalePreference": "en-GB"},
         {"explanationLocale": "en-GB"},
         {"collocationDisplayLevel": "expert"},
+        {"readingWordWiseIncludeUnhighlightedCollocations": "true"},
+        {"readingWordWiseIncludeUnhighlightedCollocations": 1},
+        {"readingWordWiseIncludeUnhighlightedCollocations": None},
         {"contextualLookupMaxTurns": 0},
         {"contextualLookupMaxTurns": 11},
         {"contextualLookupMaxTurns": 2.5},

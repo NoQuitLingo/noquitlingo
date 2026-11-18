@@ -13,6 +13,7 @@ from app.models.content.podcast_schemas import (
     PodcastTranscriptionJobBatchRequest,
     PodcastTranscriptionJobBatchResponse,
     PodcastTranscriptionJobResponse,
+    PodcastTranscriptVersionResponse,
     SaveTranscriptionResultRequest,
     StartTranscriptionRequest,
     TranscribeResponse,
@@ -373,13 +374,22 @@ async def get_current_transcription_jobs_batch(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    jobs = await podcast_transcription_service.list_current_transcription_jobs(
+    jobs = await podcast_transcription_service.list_latest_transcription_jobs(
         db=db,
         user_id=user_id,
         episode_ids=req.episode_ids,
     )
+    revisions = await podcast_transcription_service.list_transcript_versions(
+        db=db, episode_ids=req.episode_ids
+    )
     return PodcastTranscriptionJobBatchResponse(
-        jobs={job.episode_id: _job_response(job) for job in jobs}
+        jobs={job.episode_id: _job_response(job) for job in jobs},
+        transcripts={
+            episode_id: PodcastTranscriptVersionResponse(
+                revision=revision, available=revision != "missing"
+            )
+            for episode_id, revision in revisions.items()
+        },
     )
 
 

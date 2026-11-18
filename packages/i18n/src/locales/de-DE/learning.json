@@ -83,10 +83,10 @@
       "backToLibrary": "Zurück zur Bibliothek",
       "clear": "Verstanden",
       "unclear": "Unklar",
-      "returnToSources": "Zurück zu Quellen"
+      "returnToSources": "Zurück zur Bibliothek"
     },
     "actions": {
-      "goToSources": "Zu Quellen",
+      "goToSources": "Zur Bibliothek",
       "tryAgain": "Erneut versuchen",
       "dismiss": "Schließen"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Die Artikel dieses Buchs konnten nicht geladen werden. Versuchen Sie es erneut.",
       "unavailableTitle": "Satzübung nicht verfügbar",
       "unavailableMessage": "Die Satzübung konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "summaryUnavailableMessage": "Die Lernzusammenfassung konnte nicht geladen werden. Bitte versuche es erneut.",
       "sessionUnavailableMessage": "Diese Satzübungssitzung konnte nicht geladen werden. Versuchen Sie es erneut.",
       "contentUnavailableMessage": "Dieser Inhalt kann nicht in der Satzübung geöffnet werden.",
       "notSupportedMessage": "Dieser Inhalt ist für die Satzübung nicht verfügbar. Öffnen Sie ihn stattdessen unter Lesen.",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "Status nicht gespeichert",
       "statusNotSavedMessage": "Dieses Wort konnte nicht als bekannt gespeichert werden. Versuchen Sie es erneut.",
       "missingArticleTitle": "Artikel-ID fehlt",
-      "missingArticleMessage": "Der Artikel konnte nicht geladen werden. Versuchen Sie es unter Quellen erneut.",
+      "missingArticleMessage": "Der Artikel konnte nicht geladen werden. Versuchen Sie es über die Bibliothek erneut.",
       "wordNotUpdatedTitle": "Wort nicht aktualisiert",
       "wordNotUpdatedMessage": "Das Wort wurde nicht geändert. Versuchen Sie es erneut.",
       "wordNotAddedTitle": "Wort nicht hinzugefügt",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "Antwort nicht gespeichert",
       "responseNotSavedMessage": "Ihre Antwort wurde nicht gespeichert. Bleiben Sie hier und versuchen Sie es erneut.",
       "invalidHelpResponse": "Die Satzhilfe hat eine ungültige Antwort zurückgegeben. Versuchen Sie es erneut.",
-      "helpUnavailable": "Die Satzhilfe konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+      "helpUnavailable": "Die Satzhilfe konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "refreshFailed": "Deine Lerninformationen konnten nicht aktualisiert werden. Du kannst weiterlernen. Versuche es erneut."
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "Sie haben Ihre Wiederholungswarteschlange vorerst abgeschlossen. Hervorragende Arbeit!",
     "randomReview": "Zufällige Wiederholung",
     "errors": {
+      "contextUnavailable": "Die umliegenden Sätze konnten nicht geladen werden. Versuche es erneut.",
       "audio": "Das Audio konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
       "action": "Wiederholungsaktion fehlgeschlagen. Versuchen Sie es erneut.",
       "answerNotSavedTitle": "Antwort nicht gespeichert",
@@ -190,11 +193,13 @@
       "export": "Lerntrends exportieren"
     },
     "errors": {
+      "sectionUnavailable": "Derzeit nicht verfügbar.",
       "detailsTitle": "Einige Trends sind nicht verfügbar",
       "detailsMessage": "Die detaillierten Trends zur Lernzeit konnten nicht geladen werden. Ihre Übersicht ist weiterhin verfügbar.",
       "unavailableTitle": "Lernstatistiken nicht verfügbar",
       "unavailableMessage": "Ihre Lernstatistiken konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-      "previousShown": "Ihre vorherigen Statistiken werden weiterhin angezeigt."
+      "previousShown": "Ihre vorherigen Statistiken werden weiterhin angezeigt.",
+      "savedCoverage": "Zuletzt synchronisiert: {{date}}. Gespeicherter Verlauf und Aktivitäten auf diesem Gerät werden angezeigt; die Daten dieses Zeitraums können unvollständig sein."
     },
     "export": {
       "dialogTitle": "Lerntrends exportieren",
@@ -209,7 +214,7 @@
       "totalTime": "Gesamtzeit",
       "wordsRead": "Gelesene Wörter",
       "articles": "Artikel",
-      "clearRate": "Verständnisquote"
+      "activeDays": "Aktive Tage"
     },
     "sections": {
       "trends": "Lerntrends",
@@ -415,6 +420,46 @@
       },
       "notConnected": "{{action}} verwendet Ihren aktuellen Versuch, sobald die vollständigen Coach-Aktionen verbunden sind."
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "Historischer Lernnachweis",
+    "unresolvedMessage": "Dieser frühere Lernnachweis bleibt erhalten. Sein ursprünglicher Kontext lässt sich jedoch nicht in der kanonischen Quelle zuordnen, sodass er nicht wiederholt werden kann.",
+    "complete": "Abschließen",
+    "reading": "Lesen",
+    "podcast": "Podcasts",
+    "context": "Kontext",
+    "compact": "Kompakt",
+    "search": "Wiederholungen durchsuchen",
+    "allSources": "Alle Quellen",
+    "chooseSource": "Quelle wählen",
+    "review": "Wiederholen",
+    "entries_one": "{{count}} Eintrag",
+    "entries_other": "{{count}} Einträge",
+    "empty": "Keine passenden Einträge",
+    "agenda": "Aufgaben im Kapitel",
+    "agendaForChapter": "Aufgaben im Kapitel · {{title}}",
+    "overview": "Buchübersicht",
+    "sentenceTask": "Satzwiederholung",
+    "articleTask": "Textwiederholung",
+    "selectedSentence": "Ausgewählter Satz",
+    "help": "Satzhilfe",
+    "stage1": "Wortschatzhinweise",
+    "stage2": "Satzstruktur",
+    "stage3": "Einfacher Ausdruck",
+    "stage4": "Vollständiges Verständnis",
+    "finished": "Dieses Kapitel ist abgeschlossen",
+    "locatorUnavailable": "Der gespeicherte Satz wurde in dieser Ausgabe nicht eindeutig gefunden.",
+    "readOnly": "Noch nicht fällig · nur ansehen",
+    "loadMore": "Mehr laden",
+    "back": "Zurück zur Liste",
+    "openSource": "Quelle öffnen",
+    "prepareBatch": "Nächste Gruppe vorbereiten",
+    "scopeConflict": "Diese Wiederholung läuft in einer anderen Sitzung. Versuche es erneut, um sie wiederherzustellen.",
+    "scopeConflictSaved": "Diese Wiederholung wurde geändert, während Antworten auf diesem Gerät gespeichert wurden. Deine Antworten bleiben erhalten. Kehre zur Liste zurück, um andere Einträge zu wiederholen.",
+    "selectionUnavailable": "Dieser Eintrag ist nicht mehr verfügbar. Kehre zur Liste zurück und wähle einen anderen Eintrag.",
+    "reviewScope": "Auswahl wiederholen",
+    "chapters": "Kapitel",
+    "episodes": "Folgen"
   },
   "reviewHub": {
     "activityTitle": "Wiederholen",

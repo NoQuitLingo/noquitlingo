@@ -14,6 +14,7 @@ from app.models.content.podcast_orm import (
 from app.models.orm import (
     ContentProgressCursor,
     ContentSource,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
@@ -135,6 +136,7 @@ async def _seed_podcast_scope_data(db_session, user_id: str):
 async def _seed_indexed_epub_unit(
     db_session,
     *,
+    user_id: str,
     item_id: str,
     title: str,
     source_id: str,
@@ -142,7 +144,7 @@ async def _seed_indexed_epub_unit(
     cover_url: str | None = None,
 ):
     source = ContentSource(
-        source_id="reading:indexed",
+        source_id="builtin:reading:local",
         source_type="reading",
         title="Indexed Reading",
         status="active",
@@ -161,6 +163,7 @@ async def _seed_indexed_epub_unit(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id=user_id, source_item_id=item.id))
 
     db_session.add(
         SourceItemUnit(
@@ -642,6 +645,7 @@ async def test_continue_items_does_not_load_epub_articles_for_dashboard(
 
     await _seed_indexed_epub_unit(
         db_session,
+        user_id=user_id,
         item_id="test-book.epub",
         title="Test Book",
         source_id=source_id,

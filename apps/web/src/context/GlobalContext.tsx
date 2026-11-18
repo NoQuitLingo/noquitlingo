@@ -2,11 +2,13 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useState,
   useMemo,
   useEffect,
   useLayoutEffect,
   useRef,
+  useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 import {
@@ -20,6 +22,10 @@ import {
   DEFAULT_THEME_PREFERENCE,
   SYNCED_PREFERENCE_KEYS,
   isExplanationLocale,
+  isLookupPronunciationSource,
+  isLookupPronunciationServerProvider,
+  type LookupPronunciationSource,
+  type LookupPronunciationServerProvider,
   normalizeContextualLookupMaxTurns,
   normalizeExplanationLocale,
   normalizeThemePreference,
@@ -35,10 +41,19 @@ import {
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
 import { getActiveWordbookEntries } from "../api/userSettings";
-import { initializeAuthBaseUrlFromSettings } from "../api/auth";
+import {
+  initializeAuthBaseUrlFromSettings,
+  subscribeAccessToken,
+  subscribeAuthSessionScope,
+} from "../api/auth";
 import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import { WEB_SETTINGS_STORAGE_KEY, WebThemeProvider } from "../theme";
+import {
+  DEFAULT_NANO_VOICE,
+  isNanoVoice,
+  type NanoVoiceId,
+} from "@lumoralingo/shared/speech/nano/catalog";
 import {
   readWebPreferredLanguages,
   resolveWebUiLocale,
@@ -46,10 +61,16 @@ import {
 } from "../i18n/webI18n";
 
 export interface GlobalSettings {
+  betaFeaturesEnabled: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
+  lookupPronunciationSource: LookupPronunciationSource;
+  lookupPronunciationServerProvider: LookupPronunciationServerProvider;
+  lookupPronunciationClientVoice: NanoVoiceId;
   markerModePrefetchExplanation: boolean;
+  readingWordWiseEnabled: boolean;
+  readingWordWiseIncludeUnhighlightedCollocations: boolean;
   activeWordbookWords: string[];
   activeWordbookPhrases: string[];
   podcastSpeed: number;
@@ -67,6 +88,7 @@ export interface GlobalSettings {
   localMergeRequired: boolean;
   transcriptionRemoteUrl: string;
   enabledDictionarySourceIds: string[];
+  enabledDictionarySourceSelectionExplicit?: boolean;
   contextualLookupMaxTurns: number;
   learningLanguage: string;
   explanationLocale: ExplanationLocale;
@@ -76,6 +98,7 @@ export interface GlobalSettings {
 interface GlobalContextValue {
   state: {
     settings: GlobalSettings;
+    preferencesHydrated?: boolean;
   };
   actions: {
     updateSetting: <K extends keyof GlobalSettings>(
@@ -88,10 +111,16 @@ interface GlobalContextValue {
 const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
+  betaFeaturesEnabled: false,
   theme: DEFAULT_THEME_PREFERENCE,
   uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
+  lookupPronunciationSource: "client" as const,
+  lookupPronunciationServerProvider: "default" as const,
+  lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
   markerModePrefetchExplanation: true,
+  readingWordWiseEnabled: false,
+  readingWordWiseIncludeUnhighlightedCollocations: false,
   activeWordbookWords: [] as string[],
   activeWordbookPhrases: [] as string[],
   podcastSpeed: 1.0,
@@ -109,6 +138,7 @@ export const DEFAULT_SETTINGS = {
   localMergeRequired: false,
   transcriptionRemoteUrl: "",
   enabledDictionarySourceIds: [] as string[],
+  enabledDictionarySourceSelectionExplicit: false,
   contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   learningLanguage: "en",
   explanationLocale: resolveInitialExplanationLocale(
@@ -188,8 +218,30 @@ const webSyncedPreferencesStorage = {
   removeItem: (key: string) => localStorage.removeItem(key),
 };
 
+const subscribeActiveAccount = (listener: () => void) => {
+  const unsubscribeScope = subscribeAuthSessionScope(listener);
+  // First sign-in can create the registry profile before a scope is bound.
+  const unsubscribeToken = subscribeAccessToken(listener);
+  return () => {
+    unsubscribeScope();
+    unsubscribeToken();
+  };
+};
+const getActiveAccountIdentity = () => {
+  const account = getActiveAccountProfile();
+  return account
+    ? JSON.stringify([account.id, account.backendBaseUrl, account.status])
+    : null;
+};
+
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   const desktopRuntime = isDesktopRuntime();
+  // A registry change must bind preferences without an unrelated settings edit.
+  const activeAccountIdentity = useSyncExternalStore(
+    subscribeActiveAccount,
+    getActiveAccountIdentity,
+    () => null,
+  );
   const activeAccount = getActiveAccountProfile();
   const wordbookCacheKey = activeWordbookCacheKey(activeAccount);
   const wordbookSelectionGenerationRef = useRef(0);
@@ -202,6 +254,27 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       : null,
     storage: webSyncedPreferencesStorage,
   });
+  const { refreshPreferences } = syncedPreferences.actions;
+  useEffect(() => {
+    const refreshSelectedPreferences = () => {
+      if (activeAccountIdentity === getActiveAccountIdentity()) {
+        void refreshPreferences();
+      }
+    };
+    // Desktop can restore its API runtime for the same saved profile after an
+    // initial read failed. Profile identity alone does not observe this change.
+    const unsubscribeScope = subscribeAuthSessionScope(
+      refreshSelectedPreferences,
+    );
+    const unsubscribeToken = subscribeAccessToken((token) => {
+      // Account selection can also precede login credentials becoming ready.
+      if (token) refreshSelectedPreferences();
+    });
+    return () => {
+      unsubscribeScope();
+      unsubscribeToken();
+    };
+  }, [activeAccountIdentity, refreshPreferences]);
   const desktopSnapshotSaveTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -220,6 +293,23 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       const normalized = parsed
         ? {
             ...parsed,
+            betaFeaturesEnabled: parsed.betaFeaturesEnabled === true,
+            lookupPronunciationSource: isLookupPronunciationSource(
+              parsed.lookupPronunciationSource,
+            )
+              ? parsed.lookupPronunciationSource
+              : "client",
+            lookupPronunciationServerProvider:
+              isLookupPronunciationServerProvider(
+                parsed.lookupPronunciationServerProvider,
+              )
+                ? parsed.lookupPronunciationServerProvider
+                : "default",
+            lookupPronunciationClientVoice: isNanoVoice(
+              parsed.lookupPronunciationClientVoice,
+            )
+              ? parsed.lookupPronunciationClientVoice
+              : DEFAULT_NANO_VOICE,
             theme: normalizeThemePreference(parsed.theme),
             uiLocalePreference: normalizeUiLocalePreference(
               parsed.uiLocalePreference,
@@ -236,6 +326,8 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
             )
               ? parsed.enabledDictionarySourceIds
               : [],
+            enabledDictionarySourceSelectionExplicit:
+              parsed.enabledDictionarySourceSelectionExplicit === true,
             contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
               parsed.contextualLookupMaxTurns,
             ),
@@ -336,13 +428,35 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
     const incoming = syncedPreferences.data.preferences;
-    if (Object.keys(incoming).length === 0) {
+    if (Object.keys(incoming).length === 0 && !activeAccount) {
       return;
     }
 
     setSettings((prev) => {
+      const explicit =
+        syncedPreferences.data.configuredKeys?.includes(
+          "enabledDictionarySourceIds",
+        ) === true ||
+        (Array.isArray(incoming.enabledDictionarySourceIds) &&
+          incoming.enabledDictionarySourceIds.length > 0);
       const next = { ...prev };
       let changed = false;
+      if (
+        activeAccount ||
+        Object.hasOwn(incoming, "enabledDictionarySourceIds")
+      ) {
+        next.enabledDictionarySourceSelectionExplicit = explicit;
+        if (
+          !Object.hasOwn(incoming, "enabledDictionarySourceIds") &&
+          prev.enabledDictionarySourceIds.length > 0
+        ) {
+          next.enabledDictionarySourceIds = [];
+        }
+        changed =
+          next.enabledDictionarySourceSelectionExplicit !==
+            prev.enabledDictionarySourceSelectionExplicit ||
+          next.enabledDictionarySourceIds !== prev.enabledDictionarySourceIds;
+      }
       for (const [key, value] of Object.entries(incoming)) {
         if (!globalSettingKeySet.has(key)) {
           continue;
@@ -366,7 +480,12 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       }
       return changed ? next : prev;
     });
-  }, [syncedPreferences.data.hydrated, syncedPreferences.data.preferences]);
+  }, [
+    syncedPreferences.data.hydrated,
+    syncedPreferences.data.preferences,
+    syncedPreferences.data.configuredKeys,
+    activeAccount,
+  ]);
 
   useEffect(() => {
     if (
@@ -525,39 +644,53 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [settings.uiLocalePreference]);
 
-  const updateSetting = <K extends keyof GlobalSettings>(
-    key: K,
-    value: GlobalSettings[K],
-  ) => {
-    const normalizedValue = (
-      key === "learningLanguage"
-        ? "en"
-        : key === "theme"
-          ? normalizeThemePreference(value)
-          : key === "uiLocalePreference"
-            ? normalizeUiLocalePreference(value)
-            : key === "explanationLocale"
-              ? normalizeExplanationLocale(value, settings.explanationLocale)
-              : value
-    ) as GlobalSettings[K];
-    setSettings((prev) => ({
-      ...prev,
-      [key]: normalizedValue,
-    }));
-    if (syncedPreferenceKeySet.has(String(key))) {
-      void syncedPreferences.actions.updatePreference(
-        key as never,
-        normalizedValue,
-      );
-    }
-  };
+  const { updatePreference } = syncedPreferences.actions;
+  const updateSetting = useCallback(
+    <K extends keyof GlobalSettings>(key: K, value: GlobalSettings[K]) => {
+      const normalizedValue = (
+        key === "learningLanguage"
+          ? "en"
+          : key === "theme"
+            ? normalizeThemePreference(value)
+            : key === "uiLocalePreference"
+              ? normalizeUiLocalePreference(value)
+              : key === "explanationLocale"
+                ? normalizeExplanationLocale(value, settings.explanationLocale)
+                : value
+      ) as GlobalSettings[K];
+      setSettings((prev) => ({
+        ...prev,
+        [key]: normalizedValue,
+        ...(key === "enabledDictionarySourceIds"
+          ? { enabledDictionarySourceSelectionExplicit: true }
+          : {}),
+      }));
+      if (syncedPreferenceKeySet.has(String(key))) {
+        void updatePreference(key as never, normalizedValue);
+      }
+    },
+    [settings.explanationLocale, updatePreference],
+  );
 
   const value = useMemo(
     () => ({
-      state: { settings },
+      state: {
+        settings,
+        preferencesHydrated:
+          syncedPreferences.data.hydrated &&
+          (syncedPreferences.data.preferences.lookupPronunciationSource ===
+            undefined ||
+            syncedPreferences.data.preferences.lookupPronunciationSource ===
+              settings.lookupPronunciationSource),
+      },
       actions: { updateSetting },
     }),
-    [settings],
+    [
+      settings,
+      updateSetting,
+      syncedPreferences.data.hydrated,
+      syncedPreferences.data.preferences.lookupPronunciationSource,
+    ],
   );
 
   return (
@@ -569,8 +702,10 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
+export const useOptionalGlobalState = () => useContext(GlobalContext);
+
 export const useGlobalState = () => {
-  const context = useContext(GlobalContext);
+  const context = useOptionalGlobalState();
   if (!context) {
     throw new Error("useGlobalState must be used within a GlobalProvider");
   }

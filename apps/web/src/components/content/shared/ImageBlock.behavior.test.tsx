@@ -8,11 +8,13 @@ describe("ImageBlock recovery", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "IntersectionObserver",
-      vi.fn(() => ({
-        observe: vi.fn(),
-        disconnect: vi.fn(),
-        unobserve: vi.fn(),
-      })),
+      vi.fn(function () {
+        return {
+          observe: vi.fn(),
+          disconnect: vi.fn(),
+          unobserve: vi.fn(),
+        };
+      }),
     );
   });
 

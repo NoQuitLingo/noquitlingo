@@ -18,14 +18,25 @@ export const shouldUsePinnedReadingRendererForRoute = ({
   isContinueResumeRequest?: boolean;
 }) => !isPageReader && requestedRenderer === "pinned";
 
+export const isReadingMarkerModeRouteEnabled = (
+  value?: string | string[] | null,
+) => (Array.isArray(value) ? value[0] : value) === "enabled";
+
 export const buildReadingArticleRoute = (
   sourceId: string,
   sourceTitle?: string | null,
+  options: { markerModeEnabled?: boolean } = {},
 ) => {
   const path = `/reading/${encodeURIComponent(sourceId)}`;
+  const params: string[] = [];
   const normalizedTitle = sourceTitle?.trim();
-  if (!normalizedTitle) return path;
-  return `${path}?source_title=${encodeURIComponent(normalizedTitle)}`;
+  if (normalizedTitle) {
+    params.push(`source_title=${encodeURIComponent(normalizedTitle)}`);
+  }
+  if (options.markerModeEnabled) {
+    params.push("marker_mode=enabled");
+  }
+  return params.length > 0 ? `${path}?${params.join("&")}` : path;
 };
 
 export interface ReadingContentReviewRouteItem {

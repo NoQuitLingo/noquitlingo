@@ -1,16 +1,22 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import AsyncSessionLocal, get_db
 from app.services.content.core.continue_items_service import (
     build_continue_items,
+    continue_membership_cache_token,
     sort_continue_items,
 )
 from app.services.core.cache_service import cache_service
 from app.services.core.swr_cache import swr_cache
 
-router = APIRouter()
+
+def _private_response(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(dependencies=[Depends(_private_response)])
 CONTINUE_CACHE_FRESH_SECONDS = 30
 CONTINUE_CACHE_STALE_SECONDS = 15 * 60
 
@@ -56,10 +62,14 @@ async def get_continue_items(
 ):
     clamped_limit = max(1, min(limit, 20))
 
+    membership = await continue_membership_cache_token(db, user_id=user_id)
     content_ver = await cache_service.get_version("content", user_id)
     cache_key = cache_service.namespaced(
         "content",
         "continue",
+        "private-library-v1",
+        "membership",
+        membership,
         "u",
         user_id,
         "ver",

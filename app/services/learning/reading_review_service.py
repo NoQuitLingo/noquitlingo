@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.db.upsert import with_for_update_if_supported
+from app.models.learning.reading_review_schemas import (
+    READING_REVIEW_PROGRESS_SOURCE_REQUIRED,
+)
 from app.models.orm import (
+    ContentSource,
     ReadingReviewEvidence,
     ReadingReviewItem,
     ReadingReviewSession,
@@ -22,18 +26,20 @@ from app.models.orm import (
     SourceItemUnit,
     UserMasteredLexicalItem,
 )
-from app.services.content.core.cover_resource_service import (
-    build_payload_cover_url,
-    build_shelf_cover_resource,
+from app.services.content.core.content_publication_guard import lock_content_publication
+from app.services.content.core.source_item_reads import (
+    SourceItemSummary,
+    source_item_summary_columns,
+    source_item_summary_from_row,
 )
 from app.services.learning.lexical_item import canonicalize_lexical_item
-from app.services.learning.lexical_mastery_service import is_lexical_item_mastered
+from app.services.learning.reading_target_review_service import enroll_target
+from app.models.learning.reading_target_review_orm import ReadingReviewTarget
+from app.services.learning.source_admission import prepared_learning_source_clauses
 from app.services.learning.review_scheduling_service import (
     accept_rating_on_locked_schedule,
-    create_schedule,
     lock_schedule,
     pause_schedule,
-    reactivate_schedule,
     require_due_schedule,
 )
 
@@ -54,6 +60,10 @@ class ReadingReviewSessionNotFoundError(ValueError):
 
 
 class ReadingReviewSessionCompletedError(ValueError):
+    pass
+
+
+class ReadingReviewSourceChangedError(ValueError):
     pass
 
 
@@ -159,16 +169,27 @@ async def _finalize_write(db: AsyncSession, *, commit: bool) -> None:
         await db.flush()
 
 
+@dataclass(frozen=True, slots=True)
+class _ReadingUnit:
+    title: str
+    progress_total: int
+
+
 async def _reading_unit(
     db: AsyncSession,
     *,
     source_type: str,
     unit_source_id: str,
-) -> tuple[SourceItemUnit, SourceItem] | None:
+    lock_publication: bool = False,
+) -> tuple[_ReadingUnit, SourceItemSummary] | None:
     if source_type not in _READING_SOURCE_TYPES:
         return None
-    result = await db.execute(
-        select(SourceItemUnit, SourceItem)
+    statement = (
+        select(
+            SourceItemUnit.title.label("unit_title"),
+            SourceItemUnit.progress_total.label("unit_progress_total"),
+            *source_item_summary_columns(),
+        )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .where(
             SourceItemUnit.source_id == unit_source_id,
@@ -183,12 +204,63 @@ async def _reading_unit(
             SourceItem.status == "active",
         )
     )
-    return result.one_or_none()
+    row = (await db.execute(statement)).mappings().one_or_none()
+    if row is not None and lock_publication:
+        # Publication and every live Review writer take the book fence before
+        # Schedule/Session/Evidence locks. Re-read after waiting: an old unit may
+        # have been retired while this request was acquiring the fence.
+        if await lock_content_publication(db, row["source_item__id"]) is None:
+            return None
+        row = (
+            (await db.execute(statement.execution_options(populate_existing=True)))
+            .mappings()
+            .one_or_none()
+        )
+    if row is None:
+        return None
+    return (
+        _ReadingUnit(
+            title=row["unit_title"], progress_total=row["unit_progress_total"]
+        ),
+        source_item_summary_from_row(row),
+    )
 
 
-def _cover_metadata(source_item: SourceItem, *, sentence_total: int) -> dict[str, Any]:
+async def lock_reading_review_query_source(
+    db: AsyncSession, *, source_type: str, unit_source_id: str
+) -> bool:
+    """Fence/admit Reading BEFORE vocabulary locks; a miss stays ineligible."""
+    return (
+        await _reading_unit(
+            db,
+            source_type=source_type,
+            unit_source_id=unit_source_id.strip(),
+            lock_publication=True,
+        )
+        is not None
+    )
+
+
+async def _lock_item_publication(db: AsyncSession, item: ReadingReviewItem) -> None:
+    old_source_id = item.unit_source_id
+    unit = await _reading_unit(
+        db,
+        source_type=item.source_type,
+        unit_source_id=old_source_id,
+        lock_publication=True,
+    )
+    if unit is None:
+        raise ReadingReviewSourceChangedError("Reading source changed; reopen Review")
+    await db.refresh(item)
+    if item.unit_source_id != old_source_id:
+        raise ReadingReviewSourceChangedError("Reading source changed; reopen Review")
+
+
+def _cover_metadata(
+    source_item: SourceItemSummary, *, sentence_total: int
+) -> dict[str, Any]:
     metadata: dict[str, Any] = {"total_sentences": max(0, sentence_total)}
-    cover = build_shelf_cover_resource(source_item, include_cover=True)
+    cover = source_item.cover
     if cover is not None:
         cover_payload = cover.model_dump(mode="json")
         thumbnail_url = str(cover_payload.get("thumbnail_url") or "").strip()
@@ -197,7 +269,7 @@ def _cover_metadata(source_item: SourceItem, *, sentence_total: int) -> dict[str
             metadata["thumbnail_url"] = thumbnail_url
         if image_url:
             metadata["image_url"] = image_url
-    cover_url = str(build_payload_cover_url(source_item) or "").strip()
+    cover_url = str(source_item.payload_cover_url or "").strip()
     if cover_url:
         metadata["cover_url"] = cover_url
     metadata["source_title"] = source_item.title
@@ -209,6 +281,7 @@ async def _item_for_user(
     *,
     user_id: str,
     item_id: int,
+    lock_publication: bool = False,
 ) -> ReadingReviewItem:
     item = await db.scalar(
         select(ReadingReviewItem).where(
@@ -218,6 +291,8 @@ async def _item_for_user(
     )
     if item is None:
         raise ReadingReviewItemNotFoundError("Reading Review item not found")
+    if lock_publication:
+        await _lock_item_publication(db, item)
     return item
 
 
@@ -308,103 +383,32 @@ async def record_ordinary_reading_query(
     metadata: Mapping[str, Any] | None = None,
     increment_occurrence: bool = True,
     commit: bool = True,
-) -> ReadingQueryResult | None:
-    """Persist ordinary Reading evidence and enroll its Unit exactly once."""
+) -> ReadingReviewTarget | None:
+    """Enroll the contextual lexical target, never an additional legacy schedule."""
     observed_at = _aware_utc(observed_at or utc_now())
     unit_source_id = unit_source_id.strip()
     unit_row = await _reading_unit(
         db,
         source_type=source_type,
         unit_source_id=unit_source_id,
+        lock_publication=True,
     )
     if unit_row is None:
         return None
-    unit, source_item = unit_row
     identity = canonicalize_lexical_item(query)
-    sentence_index = max(0, int(sentence_index))
-    evidence_key = build_reading_evidence_key(
-        unit_source_id=unit_source_id,
-        sentence_index=sentence_index,
-        query=identity.canonical_text,
-        query_type=identity.item_type,
-    )
-
-    item = await _item_by_unit(
-        db,
-        user_id=user_id,
-        unit_source_id=unit_source_id,
-    )
-    created = False
-    if item is None:
-        try:
-            async with db.begin_nested():
-                schedule = await create_schedule(db=db, enrolled_at=observed_at)
-                item = ReadingReviewItem(
-                    schedule_id=schedule.id,
-                    user_id=user_id,
-                    source_type=source_type,
-                    unit_source_id=unit_source_id,
-                    title=(title or unit.title or source_item.title).strip(),
-                    subtitle=(subtitle or source_item.title or "").strip() or None,
-                    enrolled_at=observed_at,
-                    metadata_json={
-                        **_cover_metadata(
-                            source_item,
-                            sentence_total=int(unit.progress_total or 0),
-                        ),
-                        **dict(metadata or {}),
-                    },
-                )
-                db.add(item)
-                await db.flush()
-            created = True
-        except IntegrityError:
-            item = await _item_by_unit(
-                db,
-                user_id=user_id,
-                unit_source_id=unit_source_id,
-            )
-            if item is None:
-                raise
-            schedule = await lock_schedule(db, item.schedule_id)
-    else:
-        schedule = await lock_schedule(db, item.schedule_id)
-
-    evidence, _evidence_created = await _upsert_evidence(
+    target = await enroll_target(
         db=db,
-        item=item,
-        evidence_key=evidence_key,
-        query_type=identity.item_type,
-        normalized_query=identity.canonical_text,
+        user_id=user_id,
+        source_id=unit_source_id,
+        source_type=source_type,
         sentence_index=sentence_index,
-        sentence_text=sentence_text.strip() or identity.canonical_text,
-        observed_at=observed_at,
-        metadata=metadata,
-        increment_occurrence=increment_occurrence,
+        sentence_text=sentence_text,
+        kind=identity.item_type,
+        text=identity.canonical_text,
+        enrolled_at=observed_at,
     )
-    mastered = await is_lexical_item_mastered(db, user_id, identity)
-    if created and mastered:
-        pause_schedule(schedule)
-    elif not mastered and schedule.status == "paused":
-        reactivate_schedule(schedule, observed_at=observed_at)
-
     await _finalize_write(db, commit=commit)
-    logger.info(
-        "Reading Review ordinary query: user=%s item=%s evidence=%s "
-        "created=%s schedule_status=%s due_at=%s",
-        user_id,
-        item.id,
-        evidence.id,
-        created,
-        schedule.status,
-        schedule.due_at,
-    )
-    return ReadingQueryResult(
-        item=item,
-        evidence=evidence,
-        schedule=schedule,
-        created=created,
-    )
+    return target
 
 
 async def _unfinished_session(
@@ -472,7 +476,9 @@ async def start_reading_review_session(
     commit: bool = True,
 ) -> ReadingSessionStart:
     started_at = _aware_utc(started_at or utc_now())
-    item = await _item_for_user(db, user_id=user_id, item_id=item_id)
+    item = await _item_for_user(
+        db, user_id=user_id, item_id=item_id, lock_publication=True
+    )
     schedule = await lock_schedule(db, item.schedule_id)
     require_due_schedule(schedule, now=started_at)
     review_targets = await _review_targets(
@@ -548,15 +554,24 @@ async def _session_for_user(
             ReadingReviewItem.user_id == user_id,
         )
     )
+    row = (
+        await db.execute(statement.execution_options(populate_existing=True))
+    ).one_or_none()
+    if row is None:
+        raise ReadingReviewSessionNotFoundError("Reading Review session not found")
     if lock:
+        # Completed responses are immutable history and remain replayable even
+        # after their source is retired. Live writers must first pin publication.
+        if row[0].status != "completed":
+            await _lock_item_publication(db, row[1])
         statement = with_for_update_if_supported(
             statement,
             db,
             of=ReadingReviewSession,
         ).execution_options(populate_existing=True)
-    row = (await db.execute(statement)).one_or_none()
-    if row is None:
-        raise ReadingReviewSessionNotFoundError("Reading Review session not found")
+        row = (await db.execute(statement)).one_or_none()
+        if row is None:
+            raise ReadingReviewSessionNotFoundError("Reading Review session not found")
     return row
 
 
@@ -676,11 +691,12 @@ async def update_reading_review_progress(
     user_id: str,
     session_id: int,
     sentence_index: int | None,
+    expected_unit_source_id: str | None = None,
     updated_at: datetime | None = None,
     commit: bool = True,
 ) -> ReadingReviewSession:
     updated_at = _aware_utc(updated_at or utc_now())
-    session, _item = await _session_for_user(
+    session, item = await _session_for_user(
         db,
         user_id=user_id,
         session_id=session_id,
@@ -690,6 +706,12 @@ async def update_reading_review_progress(
         raise ReadingReviewSessionCompletedError(
             "Reading Review session is already completed"
         )
+    expected = expected_unit_source_id.strip() if expected_unit_source_id else None
+    if (expected is not None and expected != item.unit_source_id) or (
+        (item.metadata_json or {}).get(READING_REVIEW_PROGRESS_SOURCE_REQUIRED)
+        and expected != item.unit_source_id
+    ):
+        raise ReadingReviewSourceChangedError("Reading source changed; reopen Review")
     session.progress_state = {
         "sentence_index": (
             max(0, int(sentence_index)) if sentence_index is not None else None
@@ -742,6 +764,8 @@ async def complete_reading_review_session(
         session_id=session_id,
         lock=False,
     )
+    if unlocked_session.status != "completed":
+        await _lock_item_publication(db, item)
     schedule = await lock_schedule(db, item.schedule_id)
     session, item = await _session_for_user(
         db,
@@ -805,7 +829,7 @@ async def complete_reading_review_session(
 def _queue_view(
     item: ReadingReviewItem,
     schedule: ReviewSchedule,
-    source_item: SourceItem,
+    source_item: SourceItemSummary,
 ) -> ReadingQueueItem:
     metadata = dict(item.metadata_json or {})
     metadata.update(
@@ -843,7 +867,7 @@ async def get_due_reading_queue(
         select(
             ReadingReviewItem,
             ReviewSchedule,
-            SourceItem,
+            *source_item_summary_columns(),
         )
         .join(ReviewSchedule, ReviewSchedule.id == ReadingReviewItem.schedule_id)
         .join(
@@ -854,17 +878,16 @@ async def get_due_reading_queue(
             ),
         )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
             ReadingReviewItem.user_id == user_id,
             ReviewSchedule.status == "active",
-            SourceItemUnit.status == "active",
-            SourceItemUnit.progress_unit == "sentence",
+            *prepared_learning_source_clauses(user_id),
             SourceItemUnit.progress_total > 0,
             or_(
                 SourceItemUnit.content_profile.is_(None),
                 SourceItemUnit.content_profile != "image_pages",
             ),
-            SourceItem.status == "active",
         )
     )
     total_count = int(
@@ -875,7 +898,7 @@ async def get_due_reading_queue(
         .order_by(ReviewSchedule.due_at, ReadingReviewItem.id)
         .limit(min(100, max(1, int(limit))))
     )
-    rows = list((await db.execute(due_statement)).all())
+    rows = (await db.execute(due_statement)).mappings().all()
     due_count = int(
         await db.scalar(
             select(func.count()).select_from(
@@ -886,8 +909,12 @@ async def get_due_reading_queue(
     )
     return (
         [
-            _queue_view(item, schedule, source_item)
-            for item, schedule, source_item in rows
+            _queue_view(
+                row[ReadingReviewItem],
+                row[ReviewSchedule],
+                source_item_summary_from_row(row),
+            )
+            for row in rows
         ],
         due_count,
         total_count,

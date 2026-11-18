@@ -1,8 +1,14 @@
 {
   "library": {
-    "title": "المكتبة المحلية",
-    "subtitle": "تصفّح المحتوى المحلي.",
-    "activityTitle": "مكتبة المصادر",
+    "bookOverlay": {
+      "openPdf": "فتح PDF",
+      "opening": "جارٍ فتح {{mode}}…",
+      "unavailable": "لم يعد هذا الكتاب موجودًا على هذا الرف.",
+      "options": "المزيد من الخيارات لـ {{title}}"
+    },
+    "title": "الكتب",
+    "subtitle": "اقرأ كتبك ونظّمها.",
+    "activityTitle": "مكتبة الكتب",
     "generatedCover": {
       "accessibility": "غلاف مُنشأ لـ {{title}}، النوع {{kind}}",
       "kinds": {
@@ -90,7 +96,6 @@
         "description": "افتح هذا العنصر في وضع التعلّم المحدد."
       },
       "sectionTitle": "أوضاع الدراسة",
-      "selectToStart": "حدّد للبدء",
       "none": "لا يوجد وضع متاح."
     },
     "index": {
@@ -120,7 +125,6 @@
       "notReadyDetail": "هذا الكتاب غير جاهز لأوضاع القراءة بعد.",
       "statusA11y": "حالة الفهرسة: {{status}}"
     },
-    "fallbackSummary": "عنصر المكتبة المحلية جاهز للتعلّم.",
     "noTimestamp": "لا يوجد وقت محلي",
     "actions": {
       "back": "العودة إلى المكتبة",
@@ -147,8 +151,8 @@
     },
     "empty": {
       "shelf": "لا توجد عناصر في رف المصدر هذا بعد.",
-      "sourcesTitle": "لا توجد مصادر مكتبة محلية",
-      "sourcesMessage": "استورد نصًا محليًا أو أضف محتوى إلى مجلدات المكتبة المحلية المعدّة، ثم حدّث الرف."
+      "sourcesTitle": "لا توجد كتب بعد",
+      "sourcesMessage": "أضف ملف EPUB أو PDF، ثم حدّث الرف."
     },
     "a11y": {
       "sourceShelves": "رفوف المصادر",
@@ -159,8 +163,8 @@
       "shelfItems": "عناصر رف {{title}}"
     },
     "errors": {
-      "sourcesTitle": "المصادر غير متاحة",
-      "sourcesMessage": "تعذّر تحميل مصادرك. حاول مرة أخرى.",
+      "sourcesTitle": "الكتب غير متاحة",
+      "sourcesMessage": "تعذّر تحميل كتبك. حاول مرة أخرى.",
       "itemsTitle": "عناصر الرف غير متاحة",
       "itemsMessage": "تعذّر تحميل مزيد من عناصر الرف. حاول مرة أخرى.",
       "searchTitle": "البحث غير متاح",
@@ -171,8 +175,84 @@
       "modeMessage": "تعذّر فتح وضع التعلّم هذا. جرّب وضعًا آخر أو حاول مرة أخرى."
     }
   },
+  "uploads": {
+    "destination": {
+      "title": "اختر مكتبة",
+      "message": "اختر مكان إضافة كل ملف. لن يتم رفع أي ملف حتى تؤكد اختيارك.",
+      "dropMessage": "أضف كتبًا أو قصصًا مصورة أو كتبًا صوتية إلى مكتبتك.",
+      "unsupported": "اختر ملف كتاب أو قصة مصورة أو كتاب صوتي بتنسيق مدعوم.",
+      "formats": "القصص المصورة: CBZ أو CBR أو ZIP أو RAR أو EPUB بصفحات مصورة.",
+      "storage": "تعذر حفظ هذا الملف. لم تتغير مكتبتك. اختره مجددًا أو حاول لاحقًا."
+    },
+    "actions": {
+      "chooseFiles": "إضافة ملفات",
+      "chooseAnother": "اختيار ملف آخر",
+      "retry": "إعادة المحاولة",
+      "retryAll": "إعادة محاولة الكل",
+      "expand": "عرض تفاصيل الرفع",
+      "collapse": "إخفاء تفاصيل الرفع",
+      "dismiss": "إغلاق حالة الرفع",
+      "pause": "إيقاف مؤقت",
+      "resume": "متابعة",
+      "reselect": "إعادة اختيار الملفات"
+    },
+    "drop": {
+      "title": "أفلت للرفع",
+      "message": "ستُضاف ملفاتك تلقائيًا.",
+      "epubA11y": "كتاب EPUB",
+      "pdfA11y": "مستند PDF",
+      "ebookA11y": "كتاب MOBI أو AZW أو AZW3",
+      "supportedA11y": "الملفات المدعومة: EPUB وPDF وMOBI وAZW وAZW3"
+    },
+    "progress": {
+      "regionLabel": "حالة رفع الملفات",
+      "activeTitle": "جارٍ الإضافة إلى مكتبتك",
+      "attentionTitle": "بعض الملفات تحتاج إلى مراجعة",
+      "completeTitle": "تمت إضافة الملفات",
+      "summary": "اكتمل {{finished}} من {{total}}"
+    },
+    "status": {
+      "waiting": "في الانتظار",
+      "uploading": "جارٍ الرفع",
+      "queued": "بانتظار المعالجة",
+      "validating": "جارٍ فحص الملف",
+      "indexing": "جارٍ التحضير للقراءة",
+      "ready": "جاهز",
+      "failed": "لم تتم إضافته",
+      "removed": "تمت إزالته",
+      "paused": "متوقف مؤقتًا",
+      "checking": "جارٍ فحص الكتاب الصوتي",
+      "reselect": "اختر الملفات للمتابعة",
+      "canceled": "تم الإلغاء",
+      "expired": "انتهت الصلاحية"
+    },
+    "selection": {
+      "unsupported": "يمكن إضافة ملفات الكتب الإلكترونية أو الصوتية المدعومة فقط.",
+      "audiobookFormats": "الكتب الصوتية: MP3 أو M4A أو M4B أو WAV أو ZIP.",
+      "audiobookGrouping": "اختر مجلدًا واحدًا لإضافته ككتاب صوتي واحد."
+    },
+    "errors": {
+      "title": "لم تتم إضافة الملف",
+      "defaultMessage": "تعذرت إضافة هذا الملف. لم تتغير مكتبتك. أعد المحاولة.",
+      "invalidFile": "تعذرت قراءة هذا الملف. اختر ملفًا آخر مدعومًا وخاليًا من DRM.",
+      "protectedFile": "هذا الملف محمي. اختر ملفًا خاليًا من DRM.",
+      "unavailable": "الرفع غير متاح على هذا الخادم. أعد المحاولة لاحقًا أو تواصل مع المسؤول.",
+      "removed": "أزال مسؤول الخادم هذا الملف. اختر ملفًا آخر.",
+      "invalidAudiobook": "تعذرت قراءة هذا الكتاب الصوتي. اختر ملفًا أو مجلدًا مدعومًا.",
+      "storage": "لا توجد مساحة تخزين كافية لإضافة هذا الكتاب الصوتي.",
+      "expired": "انتهت صلاحية هذا الرفع. أعد اختيار الملفات."
+    },
+    "mobile": {
+      "tabUploading": "المكتبة، الرفع جارٍ",
+      "tabAttention": "المكتبة، عمليات رفع تحتاج إلى مراجعة"
+    }
+  },
   "organizer": {
     "examples": {
+      "comicLabel": "السلسلة والنوع",
+      "comicInstruction": "اجمع القصص المصورة حسب السلسلة والنوع، وأبقِ أعداد السلسلة نفسها معًا.",
+      "audioLabel": "المؤلف والموضوع",
+      "audioInstruction": "اجمع الكتب الصوتية حسب المؤلف والموضوع، وأبقِ العناوين المرتبطة معًا.",
       "topicLabel": "الموضوع والسلسلة",
       "topicInstruction": "اجمع الكتب حسب الموضوع، وأبقِ كتب السلسلة نفسها معًا.",
       "levelLabel": "مستوى الإنجليزية",
@@ -181,36 +261,36 @@
       "typeInstruction": "افصل بين الأدب والكتب غير الأدبية وكتب تعلّم اللغات والمراجع."
     },
     "counts": {
-      "book_zero": "{{formattedCount}} كتاب",
-      "book_one": "{{formattedCount}} كتاب",
-      "book_two": "{{formattedCount}} كتابان",
-      "book_few": "{{formattedCount}} كتب",
-      "book_many": "{{formattedCount}} كتابًا",
-      "book_other": "{{formattedCount}} كتاب",
+      "book_zero": "{{formattedCount}} عنصر",
+      "book_one": "{{formattedCount}} عنصر",
+      "book_two": "{{formattedCount}} عنصران",
+      "book_few": "{{formattedCount}} عناصر",
+      "book_many": "{{formattedCount}} عنصرًا",
+      "book_other": "{{formattedCount}} عنصر",
       "collection_zero": "{{formattedCount}} مجموعة",
       "collection_one": "{{formattedCount}} مجموعة",
       "collection_two": "{{formattedCount}} مجموعتان",
       "collection_few": "{{formattedCount}} مجموعات",
       "collection_many": "{{formattedCount}} مجموعة",
       "collection_other": "{{formattedCount}} مجموعة",
-      "categorizedBook_zero": "{{formattedCount}} كتاب مصنّف",
-      "categorizedBook_one": "{{formattedCount}} كتاب مصنّف",
-      "categorizedBook_two": "{{formattedCount}} كتابان مصنّفان",
-      "categorizedBook_few": "{{formattedCount}} كتب مصنّفة",
-      "categorizedBook_many": "{{formattedCount}} كتابًا مصنّفًا",
-      "categorizedBook_other": "{{formattedCount}} كتاب مصنّف",
-      "unclassifiedBook_zero": "{{formattedCount}} كتاب غير مصنّف",
-      "unclassifiedBook_one": "{{formattedCount}} كتاب غير مصنّف",
-      "unclassifiedBook_two": "{{formattedCount}} كتابان غير مصنّفين",
-      "unclassifiedBook_few": "{{formattedCount}} كتب غير مصنّفة",
-      "unclassifiedBook_many": "{{formattedCount}} كتابًا غير مصنّف",
-      "unclassifiedBook_other": "{{formattedCount}} كتاب غير مصنّف",
-      "newBook_zero": "{{formattedCount}} كتاب جديد",
-      "newBook_one": "{{formattedCount}} كتاب جديد",
-      "newBook_two": "{{formattedCount}} كتابان جديدان",
-      "newBook_few": "{{formattedCount}} كتب جديدة",
-      "newBook_many": "{{formattedCount}} كتابًا جديدًا",
-      "newBook_other": "{{formattedCount}} كتاب جديد",
+      "categorizedBook_zero": "{{formattedCount}} عنصر مصنّف",
+      "categorizedBook_one": "{{formattedCount}} عنصر مصنّف",
+      "categorizedBook_two": "{{formattedCount}} عنصران مصنّفان",
+      "categorizedBook_few": "{{formattedCount}} عناصر مصنّفة",
+      "categorizedBook_many": "{{formattedCount}} عنصرًا مصنّفًا",
+      "categorizedBook_other": "{{formattedCount}} عنصر مصنّف",
+      "unclassifiedBook_zero": "{{formattedCount}} عنصر غير مصنّف",
+      "unclassifiedBook_one": "{{formattedCount}} عنصر غير مصنّف",
+      "unclassifiedBook_two": "{{formattedCount}} عنصران غير مصنّفين",
+      "unclassifiedBook_few": "{{formattedCount}} عناصر غير مصنّفة",
+      "unclassifiedBook_many": "{{formattedCount}} عنصرًا غير مصنّف",
+      "unclassifiedBook_other": "{{formattedCount}} عنصر غير مصنّف",
+      "newBook_zero": "{{formattedCount}} عنصر جديد",
+      "newBook_one": "{{formattedCount}} عنصر جديد",
+      "newBook_two": "{{formattedCount}} عنصران جديدان",
+      "newBook_few": "{{formattedCount}} عناصر جديدة",
+      "newBook_many": "{{formattedCount}} عنصرًا جديدًا",
+      "newBook_other": "{{formattedCount}} عنصر جديد",
       "existingCollection_zero": "{{formattedCount}} مجموعة حالية",
       "existingCollection_one": "{{formattedCount}} مجموعة حالية",
       "existingCollection_two": "{{formattedCount}} مجموعتان حاليتان",
@@ -228,18 +308,18 @@
       "unclassified": "غير مصنّف: {{formattedCount}}"
     },
     "bookList": {
-      "empty": "لا توجد كتب حاليًا. لا يزال من الممكن استخدام هذه المجموعة للكتب المستقبلية.",
+      "empty": "لا توجد عناصر حاليًا. يمكن استخدام هذه المجموعة للإضافات المستقبلية.",
       "keptUnclassified": "أُبقي غير مصنّف بعد فحوصات الذكاء الاصطناعي"
     },
     "quality": {
       "verifiedTitle": "اكتمل فحص المرحلة الثانية",
       "reviewTitle": "راجع هذه الاقتراحات بعناية",
-      "checked_zero": "تم فحص {{formattedCount}} كتاب قبل عرض هذه المعاينة.",
-      "checked_one": "تم فحص {{formattedCount}} كتاب قبل عرض هذه المعاينة.",
-      "checked_two": "تم فحص {{formattedCount}} كتابين قبل عرض هذه المعاينة.",
-      "checked_few": "تم فحص {{formattedCount}} كتب قبل عرض هذه المعاينة.",
-      "checked_many": "تم فحص {{formattedCount}} كتابًا قبل عرض هذه المعاينة.",
-      "checked_other": "تم فحص {{formattedCount}} كتاب قبل عرض هذه المعاينة.",
+      "checked_zero": "تم فحص {{formattedCount}} عنصر قبل عرض هذه المعاينة.",
+      "checked_one": "تم فحص {{formattedCount}} عنصر قبل عرض هذه المعاينة.",
+      "checked_two": "تم فحص {{formattedCount}} عنصرين قبل عرض هذه المعاينة.",
+      "checked_few": "تم فحص {{formattedCount}} عناصر قبل عرض هذه المعاينة.",
+      "checked_many": "تم فحص {{formattedCount}} عنصرًا قبل عرض هذه المعاينة.",
+      "checked_other": "تم فحص {{formattedCount}} عنصر قبل عرض هذه المعاينة.",
       "unverified": "تعذّر التحقق بشكل مستقل من بعض التعيينات."
     },
     "initial": {
@@ -248,17 +328,17 @@
       "title": "المجموعات المقترحة"
     },
     "pending": {
-      "description": "لن تتغير عضويات الكتب الحالية.",
+      "description": "لن تتغير عضويات المجموعات الحالية.",
       "title": "مراجعة القرارات"
     },
     "rows": {
       "fallback": "احتياطي",
       "unclassified": "غير مصنّف",
-      "unclassifiedSummary": "كتب لا تتطابق بأمان مع مجموعة مؤكدة.",
+      "unclassifiedSummary": "عناصر لا تتطابق بثقة مع مجموعة مؤكدة.",
       "joinExisting": "الانضمام إلى مجموعة حالية",
       "createNew": "إنشاء مجموعة جديدة",
       "keepUnclassified": "الإبقاء دون تصنيف",
-      "keepUnclassifiedSummary": "ستظل هذه الكتب متاحة من «كل الكتب» و«غير مصنّف»."
+      "keepUnclassifiedSummary": "ستظل هذه العناصر متاحة من «كل المجموعات» و«غير مصنّف»."
     },
     "errorTitle": "لم يُنظَّم الرف",
     "mobileErrorTitle": "لم يكتمل التنظيم بالذكاء الاصطناعي",
@@ -283,11 +363,11 @@
       "placeholder": "مثلًا: اجمع حسب الموضوع، وأبقِ السلاسل معًا، وافصل الكتب المرجعية.",
       "hint": "تكفي جملة واحدة.",
       "examples": "أمثلة",
-      "privacy": "يتلقى الذكاء الاصطناعي بيانات وصفية للكتب، مثل العنوان والمؤلف والملخص واللغة والتنسيق واسم المجلد. لا يُرسل محتوى الكتب ولا المسارات المطلقة."
+      "privacy": "يتلقى الذكاء الاصطناعي بيانات وصفية للفهرس، مثل العناوين والمبدعين والسلاسل والملخصات. لا تُرسل المحتويات أو الصور أو الصوت أو النصوص المفرغة أو المسارات المطلقة."
     },
     "a11y": {
-      "expand": "يوسّع قائمة الكتب.",
-      "collapse": "يطوي قائمة الكتب.",
+      "expand": "يوسّع قائمة العناصر.",
+      "collapse": "يطوي قائمة العناصر.",
       "row": "{{title}}، {{count}}",
       "openPreview": "يفتح معاينة لمجموعات الذكاء الاصطناعي قابلة للمراجعة.",
       "closeDialog": "إغلاق مربع الحوار",
@@ -299,10 +379,10 @@
       "reviewNew": "مراجعة {{formattedCount}} جديد",
       "reorganize": "إعادة التنظيم بالذكاء الاصطناعي",
       "organize": "التنظيم بالذكاء الاصطناعي",
-      "pendingTitle": "مراجعة الكتب الجديدة",
-      "reorganizeTitle": "إعادة تنظيم الكتب بالذكاء الاصطناعي",
-      "organizeTitle": "تنظيم الكتب بالذكاء الاصطناعي",
-      "limit": "يدعم التنظيم بالذكاء الاصطناعي ما يصل إلى {{formattedCount}} كتاب في كل معاينة."
+      "pendingTitle": "{{shelf}}: مراجعة العناصر الجديدة",
+      "reorganizeTitle": "{{shelf}}: إعادة التنظيم بالذكاء الاصطناعي",
+      "organizeTitle": "{{shelf}}: التنظيم بالذكاء الاصطناعي",
+      "limit": "يدعم التنظيم بالذكاء الاصطناعي ما يصل إلى {{formattedCount}} عنصر في كل معاينة."
     },
     "errors": {
       "conflict": "تغيّر رفك أثناء فتح هذه المعاينة. أنشئ معاينة جديدة، ثم حاول مرة أخرى.",
@@ -312,8 +392,8 @@
       "tooLarge": "هذا الرف كبير جدًا لتنظيمه دفعة واحدة. نظّم مجموعة أصغر بدلًا منه.",
       "mobileTooLarge": "هذا الرف كبير جدًا لمعاينة تنظيم واحدة بالذكاء الاصطناعي. نظّم رفًا أصغر وحاول مرة أخرى.",
       "default": "تعذّر تنظيم هذا الرف. حاول مرة أخرى.",
-      "mobileTitle": "لم تُنظَّم الكتب",
-      "mobileMessage": "تعذّر تنظيم هذه الكتب. لم تُطبّق أي تغييرات على المجموعات. حاول مرة أخرى."
+      "mobileTitle": "لم تُنظَّم العناصر",
+      "mobileMessage": "تعذّر تنظيم هذه العناصر. لم تُطبّق أي تغييرات على المجموعات. حاول مرة أخرى."
     },
     "appliedInitial_zero": "تم تطبيق {{collections}}. بقي {{unclassified}} في «غير مصنّف».",
     "appliedInitial_one": "تم تطبيق {{collections}}. بقي {{unclassified}} في «غير مصنّف».",

@@ -9,6 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import PodcastEpisode
+from app.services.content.podcast.episode_reads import (
+    PodcastEpisodeSummary,
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.models.content.source_subscription_schemas import (
     LearningMode,
     ModeCapabilityState,
@@ -16,6 +21,7 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.content_service import content_service
 from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
+from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.reading.local_book_library import (
     CONVERTIBLE_FORMATS,
     LocalBookRecord,
@@ -54,7 +60,8 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "epub_unit_aliases",
     "epub_unit_reference_migration",
     "epub_parse_quality_status",
-    "epub_parse_report",
+    "epub_parse_report_id",
+    "epub_parse_warning_count",
     "epub_artifact_candidate",
     "epub_artifact_activation",
     "pdf_unit_model_version",
@@ -342,6 +349,32 @@ def _local_book_mtime_ns(record: LocalBookRecord) -> int | None:
         return None
 
 
+def _is_managed_upload_detail(detail: Any) -> bool:
+    if not isinstance(detail, dict):
+        return False
+    digest = str(detail.get("upload_asset_sha256") or "").strip().lower()
+    return (
+        detail.get("ingest_origin") == "user_upload"
+        and len(digest) == 64
+        and all(character in "0123456789abcdef" for character in digest)
+    )
+
+
+def _managed_upload_refresh_status(
+    existing: SourceItem | None,
+    *,
+    existing_detail: dict[str, Any],
+    source_identity_changed: bool,
+) -> str:
+    if existing is None or source_identity_changed:
+        return "processing"
+    if not _is_managed_upload_detail(existing_detail):
+        return "processing"
+    if existing.status in {"active", "processing", "failed", "inactive"}:
+        return existing.status
+    return "processing"
+
+
 def _local_book_summary(record: LocalBookRecord) -> str:
     if record.primary_format == "epub":
         return "Local EPUB resource"
@@ -384,6 +417,9 @@ def _local_book_entry(
         "metadata_status": metadata.metadata_status,
         "metadata_message": metadata.metadata_message,
     }
+    if record.ingest_origin and record.upload_asset_sha256:
+        detail["ingest_origin"] = record.ingest_origin
+        detail["upload_asset_sha256"] = record.upload_asset_sha256
     if metadata.epub_filename:
         detail["epub_filename"] = metadata.epub_filename
     if record.library_root_kind:
@@ -544,7 +580,7 @@ def _normalize_mode_capabilities(raw: Any) -> Dict[str, str]:
 
 
 def _build_podcast_item_resources(
-    episode: PodcastEpisode,
+    episode: PodcastEpisodeSummary,
 ) -> Dict[str, List[Dict[str, object]]]:
     return {
         "native": [
@@ -579,11 +615,13 @@ async def refresh_podcast_source_items(
     active_item_ids: Set[str] = set()
 
     feed = await podcast_service.get_or_create_feed(db, rss_url)
-    episode_stmt = select(PodcastEpisode).where(PodcastEpisode.feed_id == feed.id)
+    episode_stmt = select(*episode_summary_columns()).where(
+        PodcastEpisode.feed_id == feed.id
+    )
     episode_result = await db.execute(episode_stmt)
-    episodes = episode_result.scalars().all()
 
-    for episode in episodes:
+    for row in episode_result.mappings():
+        episode = episode_summary_from_row(row)
         item_id = episode.guid
         active_item_ids.add(item_id)
         payload_capabilities = _podcast_mode_capabilities()
@@ -683,6 +721,15 @@ async def refresh_reading_source_items(
             summary["skipped_invalid_item_id"] += 1
             continue
         item_id: str = item_id_raw.strip()
+        existing = existing_items.get(item_id)
+        if (
+            existing is not None
+            and (existing.detail_json or {}).get("storage_mode") == "managed"
+        ):
+            # Explicit import/publication owns this item even if an old acquisition
+            # copy still exists. Scans cannot replace its immutable index pointers.
+            active_item_ids.add(item_id)
+            continue
         summary["valid"] += 1
         title: str = item_id
         title_raw = entry.get("title")
@@ -765,6 +812,7 @@ async def refresh_reading_source_items(
         if checksum and (existing is None or "source_checksum" in existing_detail):
             payload_detail["source_checksum"] = checksum
 
+        is_managed_upload = _is_managed_upload_detail(payload_detail)
         if existing is None:
             item = SourceItem(
                 source_db_id=source.id,
@@ -775,7 +823,7 @@ async def refresh_reading_source_items(
                 item_type=item_type,
                 size_bytes=size_bytes,
                 checksum=checksum,
-                status="active",
+                status=("processing" if is_managed_upload else "active"),
                 capabilities_json=capabilities,
                 detail_json=payload_detail,
                 resources_json=resources,
@@ -811,6 +859,11 @@ async def refresh_reading_source_items(
                 db,
                 source_item_id=existing.id,
             )
+            if locked_item is None:
+                continue
+            # The publication fence refreshes metadata only. This writer now
+            # needs authoritative content to preserve unrelated retained fields.
+            locked_item = await get_source_item_content(db, locked_item.id)
             if locked_item is None:
                 continue
             existing = locked_item
@@ -869,6 +922,15 @@ async def refresh_reading_source_items(
                 reset_count,
             )
 
+        next_status = (
+            _managed_upload_refresh_status(
+                existing,
+                existing_detail=existing_detail,
+                source_identity_changed=source_identity_changed,
+            )
+            if is_managed_upload
+            else "active"
+        )
         if _update_source_item_if_changed(
             existing,
             title=title,
@@ -877,7 +939,7 @@ async def refresh_reading_source_items(
             item_type=item_type,
             size_bytes=stored_size_bytes,
             checksum=checksum,
-            status="active",
+            status=next_status,
             capabilities_json=capabilities,
             detail_json=next_detail,
             resources_json=resources,
@@ -932,6 +994,13 @@ async def refresh_audiobook_source_items(
         if not isinstance(item_id_raw, str) or not item_id_raw.strip():
             continue
         item_id = item_id_raw.strip()
+        existing = existing_items.get(item_id)
+        if (
+            existing is not None
+            and (existing.detail_json or {}).get("storage_mode") == "managed"
+        ):
+            active_item_ids.add(item_id)
+            continue
         title_raw = book.get("title")
         title: str = item_id
         if isinstance(title_raw, str):
@@ -962,7 +1031,6 @@ async def refresh_audiobook_source_items(
         payload_resources: Dict[str, List[Dict[str, object]]] = {"native": []}
         payload_capabilities = _audiobook_mode_capabilities()
 
-        existing = existing_items.get(item_id)
         if existing is None:
             db.add(
                 SourceItem(

@@ -4,7 +4,13 @@
     "title": "LumoraLingo",
     "description": "English learning with reading, listening, speaking, and vocabulary practice"
   },
+  "refreshFailures": {
+    "library": "Couldn't refresh the library.",
+    "podcast": "Couldn't check for new episodes.",
+    "statistics": "Couldn't update your stats."
+  },
   "actions": {
+    "add": "Add",
     "back": "Back",
     "cancel": "Cancel",
     "clear": "Clear",

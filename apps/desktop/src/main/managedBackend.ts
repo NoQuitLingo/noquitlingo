@@ -3,6 +3,11 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
+import {
+  spawnOwnedSidecar,
+  stopOwnedProcess,
+  waitForOwnedProcessCleanup,
+} from "./ownedProcess";
 
 const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/readyz";
 
@@ -146,11 +151,21 @@ export function createManagedBackendController({
     return "uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000";
   };
 
-  const waitForBackendReady = async (retries = 30): Promise<boolean> => {
+  const waitForBackendReady = async (retries: number): Promise<boolean> => {
     const healthUrl = getBackendHealthUrl();
     for (let attempt = 1; attempt <= retries; attempt += 1) {
+      if (
+        !managedBackendProcess ||
+        managedBackendProcess.exitCode !== null ||
+        managedBackendProcess.signalCode !== null
+      ) {
+        return false;
+      }
       try {
-        const response = await fetch(healthUrl, { method: "GET" });
+        const response = await fetch(healthUrl, {
+          method: "GET",
+          signal: AbortSignal.timeout(2000),
+        });
         if (response.ok) {
           logDesktop(`Backend health check passed: ${healthUrl}`);
           return true;
@@ -216,27 +231,38 @@ export function createManagedBackendController({
 
     logDesktop(`Starting managed backend process: ${command}`);
 
-    managedBackendProcess = spawn(command, {
+    const spawnOptions = {
       shell: true,
       detached: process.platform !== "win32",
       windowsHide: true,
-      stdio: "pipe",
       env: getManagedBackendEnv(),
-    });
+    };
+    managedBackendProcess =
+      mode === "sidecar"
+        ? spawnOwnedSidecar(command, [], spawnOptions)
+        : spawn(command, spawnOptions);
     attachManagedBackendLogging(managedBackendProcess);
 
-    managedBackendProcess.on("exit", (code, signal) => {
+    const startedProcess = managedBackendProcess;
+    startedProcess.on("exit", (code, signal) => {
       logDesktop(
         `Managed backend exited code=${code ?? "null"} signal=${signal ?? "null"}`,
       );
-      managedBackendProcess = null;
+    });
+    startedProcess.once("close", async () => {
+      await waitForOwnedProcessCleanup(startedProcess);
+      if (managedBackendProcess === startedProcess)
+        managedBackendProcess = null;
     });
 
     managedBackendProcess.on("error", (error) => {
       logDesktop(`Managed backend spawn error: ${error.message}`);
     });
 
-    const ready = await waitForBackendReady();
+    // A cold frozen bundle must extract and import its Python dependencies.
+    // On macOS the first real startup exceeded the old 30-attempt budget.
+    // Keep managed dev startup unchanged and stop early if the owner exits.
+    const ready = await waitForBackendReady(mode === "sidecar" ? 90 : 30);
     if (!ready) {
       logDesktop("Managed backend did not become ready within timeout.");
       await stop();
@@ -252,46 +278,18 @@ export function createManagedBackendController({
   };
 
   const stop = async (): Promise<void> => {
-    const processRef = managedBackendProcess;
-    if (!processRef || processRef.killed) {
-      managedBackendProcess = null;
-      return;
-    }
-
     logDesktop("Stopping managed backend process.");
-
-    const pid = processRef.pid;
-    if (pid && process.platform === "win32") {
-      await new Promise<void>((resolveKill) => {
-        const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
-          windowsHide: true,
-        });
-        killer.once("error", () => {
-          resolveKill();
-        });
-        killer.once("exit", () => {
-          resolveKill();
-        });
-      });
-      managedBackendProcess = null;
-      return;
-    }
-
-    if (pid && process.platform !== "win32") {
-      try {
-        process.kill(-pid, "SIGTERM");
-        managedBackendProcess = null;
-        return;
-      } catch {
-        // Fallback to direct kill below.
-      }
-    }
-
-    processRef.kill("SIGTERM");
-    managedBackendProcess = null;
+    await stopForRecovery();
   };
 
   const isActive = (): boolean => Boolean(managedBackendProcess);
+
+  const stopForRecovery = async (): Promise<void> => {
+    const processRef = managedBackendProcess;
+    if (!processRef) return;
+    await stopOwnedProcess(processRef);
+    if (managedBackendProcess === processRef) managedBackendProcess = null;
+  };
 
   return {
     getBackendHealthUrl,
@@ -299,6 +297,7 @@ export function createManagedBackendController({
     getBackendBaseUrl,
     startIfNeeded,
     stop,
+    stopForRecovery,
     isActive,
   };
 }

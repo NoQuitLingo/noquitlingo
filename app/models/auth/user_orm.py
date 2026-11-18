@@ -1,9 +1,10 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, TIMESTAMP, Index
+from sqlalchemy import String, Integer, Boolean, CheckConstraint, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.db.types import AppDateTime
 
 
 class User(Base):
@@ -16,15 +17,24 @@ class User(Base):
     __table_args__ = (
         Index("idx_users_email", "email", unique=True),
         Index("idx_users_username", "username"),
+        CheckConstraint(
+            "avatar_object_id IS NULL OR avatar_key IS NOT NULL",
+            name="ck_users_avatar_object_requires_key",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    email: Mapped[str] = mapped_column(
-        String(255), unique=True, index=True, nullable=False
-    )
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     username: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     avatar_key: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    avatar_object_id: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        ForeignKey(
+            "managed_objects.id", name="fk_users_avatar_object", ondelete="RESTRICT"
+        ),
+        nullable=True,
+    )
 
     # Role and permissions
     role: Mapped[str] = mapped_column(String(20), default="user")  # user, admin
@@ -33,30 +43,58 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)  # Email verified
 
+    # A single bounded email challenge per account; never persist plaintext codes.
+    email_verification_nonce: Mapped[Optional[str]] = mapped_column(
+        String(32), nullable=True
+    )
+    email_verification_digest: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True
+    )
+    email_verification_expires_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    email_verification_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    email_verification_last_sent_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    email_verification_window_started_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    email_verification_send_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+
+    # Backoff survives a new code, the hourly send-window reset and restarts.
+    email_verification_send_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    email_verification_failures: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    email_verification_retry_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+
     # Security tracking
     token_version: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
     )
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
-    locked_until: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
+    locked_until: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
     last_login_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
 
     # Soft delete
-    deleted_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
 
     @property
     def user_id_str(self) -> str:
@@ -68,3 +106,22 @@ class User(Base):
         if not self.avatar_key:
             return None
         return f"/api/auth/avatars/{self.avatar_key}"
+
+
+class AuthRetryLimit(Base):
+    """Short-lived HMAC-keyed abuse buckets; no raw IPs, emails or credentials."""
+
+    __tablename__ = "auth_retry_limits"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    retry_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    window_started_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    window_count: Mapped[int] = mapped_column(
+        Integer, server_default="0", nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        AppDateTime, nullable=False, index=True
+    )

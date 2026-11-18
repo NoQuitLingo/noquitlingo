@@ -1,0 +1,232 @@
+import { useEffect, useRef, useState } from "react";
+import { authService, feedbackApi, FEEDBACK_LIMITS } from "@lumoralingo/api";
+import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useAuth } from "../../context/AuthContext";
+import { getWebClientCache } from "../../lib/webClientCache";
+
+const buttonClass =
+  "rounded-lg px-4 py-3 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed";
+
+function Preview({ file }: { file: File }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const value = URL.createObjectURL(file);
+    setUrl(value);
+    return () => URL.revokeObjectURL(value);
+  }, [file]);
+  return (
+    <img
+      src={url || undefined}
+      alt={file.name}
+      className="h-24 w-24 object-contain"
+    />
+  );
+}
+export function FeedbackPanel() {
+  const { user } = useAuth();
+  const admission = useCacheAdmission(getWebClientCache());
+  const scope = user ? authService.getSessionScope() : null;
+  return <ScopedFeedback key={admission.epoch} scope={scope} />;
+}
+function ScopedFeedback({ scope }: { scope: string | null }) {
+  const { t, formatter } = useI18n();
+  const capability = useFeedbackCapability(scope);
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<"image" | "send" | null>(null);
+  const [sent, setSent] = useState(false);
+  const submission = useRef<{ id: string; context: string } | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      request.current?.abort();
+    };
+  }, []);
+  const edited = () => {
+    submission.current = null;
+    setSent(false);
+    setError(null);
+  };
+  if (!capability.data?.enabled) return null;
+  const send = async () => {
+    if (pending || !message.trim()) return;
+    const current = authService.captureRuntimeGuard();
+    const controller = new AbortController();
+    request.current = controller;
+    // Locale can change while a failed draft remains open. Keep automatic
+    // metadata with its retry identity so an unchanged report cannot conflict.
+    const attempt = submission.current ?? {
+      id: crypto.randomUUID(),
+      context: JSON.stringify({
+        platform: "web",
+        locale: document.documentElement.lang,
+      }),
+    };
+    submission.current = attempt;
+    const form = new FormData();
+    form.append("message", message.trim());
+    form.append("context", attempt.context);
+    for (const file of files) form.append("screenshots", file);
+    setPending(true);
+    setError(null);
+    try {
+      await feedbackApi.submit(form, attempt.id, { signal: controller.signal });
+      if (!mounted.current || !current()) return;
+      setSent(true);
+      setMessage("");
+      setFiles([]);
+      submission.current = null;
+    } catch {
+      if (mounted.current && current() && !controller.signal.aborted)
+        setError("send");
+    } finally {
+      if (mounted.current) setPending(false);
+    }
+  };
+  return (
+    <section data-testid="settings-feedback" className="space-y-4">
+      <button
+        type="button"
+        aria-expanded={open}
+        className={
+          buttonClass +
+          " bg-action-ghost-bg hover:bg-action-ghost-bgHover text-text-primary"
+        }
+        onClick={() => {
+          if (!open) setSent(false);
+          setOpen(!open);
+        }}
+      >
+        {t("settings:feedback.entry")}
+      </button>
+      {open ? (
+        sent ? (
+          <p role="status" className="text-text-primary">
+            {t("settings:feedback.success")}
+          </p>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+            className="space-y-4"
+          >
+            <h2 className="font-serif text-xl font-semibold text-text-primary">
+              {t("settings:feedback.title")}
+            </h2>
+            <label className="block text-sm font-medium text-text-primary">
+              {t("settings:feedback.message")}
+              <textarea
+                data-testid="feedback-message"
+                value={message}
+                onChange={(event) => {
+                  edited();
+                  setMessage(event.target.value);
+                }}
+                maxLength={FEEDBACK_LIMITS.message}
+                rows={5}
+                required
+                disabled={pending}
+                placeholder={t("settings:feedback.placeholder")}
+                className="mt-2 block w-full rounded-lg border border-input bg-surface-card p-3 text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              />
+            </label>
+            <p className="text-xs text-text-muted">
+              {t("settings:feedback.limits")}
+            </p>
+            <label className="block text-sm text-text-primary">
+              {t("settings:feedback.attach")}
+              <input
+                aria-label={t("settings:feedback.attach")}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                disabled={
+                  pending || files.length >= FEEDBACK_LIMITS.screenshots
+                }
+                className="mt-2 block max-w-full text-sm"
+                onChange={(event) => {
+                  const picked = Array.from(event.target.files || []);
+                  event.target.value = "";
+                  if (!picked.length) return;
+                  if (
+                    files.length + picked.length >
+                      FEEDBACK_LIMITS.screenshots ||
+                    picked.some(
+                      (file) =>
+                        !file.size ||
+                        file.size > FEEDBACK_LIMITS.imageBytes ||
+                        !["image/png", "image/jpeg", "image/webp"].includes(
+                          file.type,
+                        ),
+                    )
+                  ) {
+                    setError("image");
+                    return;
+                  }
+                  edited();
+                  setFiles((previous) => [...previous, ...picked]);
+                }}
+              />
+            </label>
+            {files.map((file, index) => (
+              <div className="flex items-center gap-3" key={index}>
+                <Preview file={file} />
+                <button
+                  type="button"
+                  className={
+                    buttonClass +
+                    " text-text-primary hover:bg-action-ghost-bgHover"
+                  }
+                  disabled={pending}
+                  onClick={() => {
+                    edited();
+                    setFiles(files.filter((_, position) => position !== index));
+                  }}
+                >
+                  {t("settings:feedback.remove", {
+                    number: formatter.formatNumber(index + 1),
+                  })}
+                </button>
+              </div>
+            ))}
+            <p className="text-xs leading-relaxed text-text-muted">
+              {t("settings:feedback.privacy")}
+            </p>
+            {error ? (
+              <p role="alert" className="text-text-secondary">
+                {t(
+                  error === "image"
+                    ? "settings:feedback.imageError"
+                    : "settings:feedback.error",
+                )}
+              </p>
+            ) : null}
+            <button
+              type="submit"
+              disabled={pending || !message.trim()}
+              aria-busy={pending}
+              className={
+                buttonClass +
+                " bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover"
+              }
+            >
+              {t(
+                pending
+                  ? "settings:feedback.sending"
+                  : "settings:feedback.send",
+              )}
+            </button>
+          </form>
+        )
+      ) : null}
+    </section>
+  );
+}

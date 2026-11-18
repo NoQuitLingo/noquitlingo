@@ -9,7 +9,13 @@ import type {
   RealtimeCaptionMode,
 } from "../voice/realtimeCaption";
 import { RealtimeCaptionTranscriptAccumulator } from "../voice/realtimeCaptionTranscript";
-import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  reportSharedActionFailure,
+  getActionFailureFeedback,
+} from "../utils/actionFailureFeedback";
+
+import { isUsageErrorCode } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 export type RealtimeDictationPhase =
   "idle" | "connecting" | "listening" | "finalizing" | "error";
@@ -70,6 +76,7 @@ export function useRealtimeDictationViewModel({
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
+  const { formatMessage } = useI18n();
   const [available, setAvailable] = useState(false);
   const [phase, setPhase] = useState<RealtimeDictationPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -201,12 +208,19 @@ export function useRealtimeDictationViewModel({
         },
         onError: (event) => {
           if (generationRef.current !== generation) return;
+
           reportSharedActionFailure(event, {
             operation: "voice.dictation.stream",
           });
           void stopCapture(false);
           if (mountedRef.current) {
-            setError(toDictationErrorMessage(event.code));
+            setError(
+              isUsageErrorCode(event.code)
+                ? formatMessage(
+                    getActionFailureFeedback(event).messageDescriptor,
+                  )
+                : toDictationErrorMessage(event.code),
+            );
             updatePhase("error");
           }
           if (clientRef.current === client) clientRef.current = null;
@@ -262,7 +276,11 @@ export function useRealtimeDictationViewModel({
       if (clientRef.current === client) clientRef.current = null;
       client?.disconnect();
       if (mountedRef.current && generationRef.current === generation) {
-        setError(toDictationErrorMessage(readErrorCode(cause)));
+        setError(
+          isUsageErrorCode(readErrorCode(cause))
+            ? formatMessage(getActionFailureFeedback(cause).messageDescriptor)
+            : toDictationErrorMessage(readErrorCode(cause)),
+        );
         updatePhase("error");
       }
     }
@@ -272,6 +290,7 @@ export function useRealtimeDictationViewModel({
     capture,
     createClient,
     disabled,
+    formatMessage,
     stopCapture,
     updatePhase,
     value,

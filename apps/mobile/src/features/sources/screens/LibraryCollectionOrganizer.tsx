@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import {
   message as describeMessage,
   type I18nRuntime,
@@ -8,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   ApiError,
+  isUsageErrorCode,
   type LibraryCollectionAIApplyResponse,
   type LibraryCollectionAIPendingPreviewResponse,
   type LibraryCollectionAIPreviewResponse,
@@ -16,6 +18,9 @@ import {
 } from "@lumoralingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
+  getActionFailureFeedback,
+  libraryCollectionOrganizerTitle,
+  libraryCollectionPreviewContext,
   hasConfirmedIntentScheme,
   itemCountForSource,
   pendingItemCount,
@@ -72,6 +77,12 @@ const organizerError = (
     severity: status === 409 ? "warning" : "error",
   });
 
+  if (error instanceof ApiError && isUsageErrorCode(error.code)) {
+    return {
+      message: formatMessage(getActionFailureFeedback(error).messageDescriptor),
+      openSettings: false,
+    };
+  }
   if (status === 409) {
     return {
       message: t("sources:organizer.errors.mobileConflict"),
@@ -140,14 +151,24 @@ const appliedMessage = (
   );
 };
 
-export function LibraryCollectionOrganizer({
+export function LibraryCollectionOrganizer(
+  props: LibraryCollectionOrganizerProps,
+) {
+  return <SourceCollectionOrganizer key={props.source.source_id} {...props} />;
+}
+
+function SourceCollectionOrganizer({
   client = sourcesApi,
   onApplied,
   source,
 }: LibraryCollectionOrganizerProps) {
   const { formatMessage, formatter, t } = useI18n();
   const router = useRouter();
+
   const requestControllerRef = useRef<AbortController | null>(null);
+  const previousPreviewRef = useRef<LibraryCollectionAIPreviewResponse | null>(
+    null,
+  );
   const [visible, setVisible] = useState(false);
   const [mode, setMode] = useState<OrganizerMode>("initial");
   const [step, setStep] = useState<OrganizerStep>("prompt");
@@ -181,12 +202,11 @@ export function LibraryCollectionOrganizer({
     : hasIntentScheme
       ? t("sources:organizer.trigger.reorganize")
       : t("sources:organizer.trigger.organize");
-  const dialogTitle =
-    mode === "pending"
-      ? t("sources:organizer.trigger.pendingTitle")
-      : hasIntentScheme
-        ? t("sources:organizer.trigger.reorganizeTitle")
-        : t("sources:organizer.trigger.organizeTitle");
+  const dialogTitle = libraryCollectionOrganizerTitle(
+    source.source_type,
+    mode === "pending" ? "pending" : hasIntentScheme ? "reorganize" : "initial",
+    t,
+  );
 
   const beginRequest = () => {
     requestControllerRef.current?.abort();
@@ -197,6 +217,7 @@ export function LibraryCollectionOrganizer({
 
   const closeDialog = () => {
     if (step === "applying") return;
+    previousPreviewRef.current = null;
     requestControllerRef.current?.abort();
     requestControllerRef.current = null;
     setVisible(false);
@@ -207,6 +228,8 @@ export function LibraryCollectionOrganizer({
   };
 
   const finishSuccessfully = async (message: string) => {
+    previousPreviewRef.current = null;
+    playMobileHaptic("confirm");
     requestControllerRef.current = null;
     setVisible(false);
     setStep("prompt");
@@ -227,14 +250,23 @@ export function LibraryCollectionOrganizer({
         {
           source_id: source.source_id,
           instruction: normalizedInstruction,
+          ...(previousPreviewRef.current
+            ? {
+                previous_preview: libraryCollectionPreviewContext(
+                  previousPreviewRef.current,
+                ),
+              }
+            : {}),
         },
         controller.signal,
       );
       if (controller.signal.aborted) return;
+      previousPreviewRef.current = preview;
       setInitialPreview(preview);
       setStep("initial-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+
       setError(
         organizerError(
           requestError,
@@ -266,6 +298,7 @@ export function LibraryCollectionOrganizer({
       setStep("pending-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+
       setError(
         organizerError(
           requestError,
@@ -283,6 +316,7 @@ export function LibraryCollectionOrganizer({
   };
 
   const openOrganizer = () => {
+    previousPreviewRef.current = null;
     setVisible(true);
     setError(null);
     setInitialPreview(null);
@@ -329,6 +363,7 @@ export function LibraryCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+
       setError(
         organizerError(
           requestError,
@@ -388,6 +423,7 @@ export function LibraryCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+
       setError(
         organizerError(
           requestError,
@@ -470,6 +506,7 @@ export function LibraryCollectionOrganizer({
 
   return (
     <LibraryCollectionOrganizerSurface
+      sourceType={source.source_type}
       trigger={trigger}
       state={surfaceState}
       actions={{

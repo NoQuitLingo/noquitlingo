@@ -1,78 +1,257 @@
 ---
 name: Voice Integrations
-description: Production speech-synthesis boundary and raw API patterns for external voice providers.
+description: Product voice boundaries, provider isolation, and streaming protocol contracts.
 ---
 
 # Voice Integrations
 
-> **When to use**: 修改产品语音合成，或调用 ElevenLabs、Deepgram、Gemini、Dashscope 等语音 API 时
+Use this playbook when changing product speech synthesis, realtime voice,
+captioning, or an external voice-provider integration.
 
-外部语音 Provider 优先使用 raw `httpx` API，以便稳定控制超时、流、错误映射和依赖体积。只有上游协议不适合 raw HTTP 时才使用官方 SDK。
+Prefer raw `httpx` or WebSocket APIs when the upstream protocol permits it. This
+keeps timeouts, streaming, error mapping, and dependency size under product
+control. Use an official SDK only when the protocol cannot be implemented
+reliably without it.
+
+## Boundary Map
+
+| Capability            | Product boundary                         | Owner                                                  |
+| --------------------- | ---------------------------------------- | ------------------------------------------------------ |
+| Lookup pronunciation  | Synced client/server selection           | Web `WordInspector` / Mobile `DictionaryModal`         |
+| Complete-text TTS     | `POST /api/speech-synthesis`             | `app/services/voice/speech_synthesis/`                 |
+| Realtime conversation | `WS /api/voice/conversation/ws`          | `app/services/voice/realtime_conversation/`            |
+| Incremental TTS       | `WS /api/voice/synthesis/interactive/ws` | `app/services/voice/speech_synthesis/interactive/`     |
+| Realtime captions     | `WS /api/voice/captions/ws`              | `app/services/voice/realtime_caption/`                 |
+| Provider experiments  | Voice Lab only                           | `app/services/voice/voice_lab.py` and provider routers |
+
+For backend-generated speech, product clients call only authenticated
+LumoraLingo boundaries. They never choose an upstream endpoint, submit a provider
+key, or consume provider-private events. Backend provider selection is explicit
+and never silently falls back.
+
+Word/collocation lookup pronunciation has three account-synced preferences:
+`lookupPronunciationSource=client|server` (default `client`),
+`lookupPronunciationServerProvider=default|edge|deepgram|kitten|worker` (default
+`default`), and `lookupPronunciationClientVoice` (default `eleanor`, one of the
+10 Kitten TTS 2 Nano English voice IDs). They affect lookup pronunciation,
+including auto-pronounce, only. Client mode uses local Nano ONNX inference on
+Mobile, Web and Desktop, with the shared English frontend and matching voice
+pack. Mobile uses native ORT; Web/Desktop use WASM. Speech assets are pinned,
+integrity-checked and prepared automatically after the admitted app shell and
+local preferences are ready, on any connection while the app is open. Preparation
+is app/device-wide, survives route changes, reuses verified files, and exposes
+one compact, indented download subrow below the voice row in Learning Settings.
+Use the existing neutral secondary text/icon styling, not colored status accents
+or the height/weight of a normal Settings item. The complete Nano asset set is
+one item, not four file rows. Icon-only Download/Retry actions (with accessible labels) and aggregate
+progress stay inline in that item; do not add visible action text. Downloaded
+status is passive information,
+not a button. Do not attach a status accessory to the voice picker or open a
+preparation dialog, bottom sheet or completion pop-up. It never gates
+startup or loads inference sessions just to download files. A failed attempt
+stays recoverable rather than restarting on every word lookup; foregrounding or
+reconnecting can retry once, and reopening checks actual files again. There is no guarantee of transfer continuation while the OS
+suspends or terminates the app. Client pronunciation observes readiness: automatic
+pronunciation skips incomplete setup, and explicit preparation/retry never queues
+an utterance to play later. Only initialize the speech engine when playback is
+requested; load the tiny G2P sessions only when a dictionary miss needs them.
+Input text/audio never goes to a speech provider. There is no platform/device-
+speech fallback. Keep the heavy engine lazy; Settings uses only light catalog
+and preparation imports. Server mode uses
+the authenticated synthesis API with an optional safe provider ID; the
+legacy/unset `default` omits the override. Settings load the
+connection-local `GET /api/speech-synthesis/providers` metadata, show only enabled
+and locally configured providers, and display the actual backend default instead
+of a separate default option. Resolving that display does not write backend
+metadata into synced preferences. Preserve explicit unavailable selections and
+ask the user to choose a valid provider; never silently replace them.
+Changing the active source/provider/client voice retires the current
+utterance/generation. Neither mode falls back to the other. Nano's phonemizer,
+voice styles and vocabulary must match TTS 2 Nano; the old Kitten SDK's 0.8
+model names are not interchangeable. Cache the complete English path before
+claiming arbitrary unseen words work offline. Preserve local-only lookup
+policy rather than silently invoking a system or remote platform voice.
+Replay, lookup replacement, close, unmount, and Mobile backgrounding retire the
+owned utterance and ignore stale callbacks. Do not switch sentence/paragraph
+playback, dictionary recordings, or Voice Lab to client speech as part of this
+lookup-only path. `expo-speech-recognition` is ASR, not the removed device TTS
+dependency. Native ORT registration and compatibility patches must be maintained
+inputs (config plugin/package patch), not only edits to ignored native projects.
+
+### Nano implementation and native setup
+
+- Shared frontend/synthesis: `packages/shared/src/speech/nano/`. Asset provenance,
+  licenses, pinned sources and regeneration commands are in its
+  [asset README](../../packages/shared/src/speech/nano/assets/README.md).
+- The light shared `speech/nano/preparation` controller owns one observable,
+  device-local preparation job; `speech/nano/integrity` verifies public data
+  without importing NLP/ORT. Startup, Settings and manual retries share the
+  same in-flight preparation promise.
+  Completion means files are available, not that neural sessions are loaded.
+- Mobile: `src/services/NanoPreparationHost.tsx` starts optional work after the
+  admitted ready shell/local settings, only in active client mode. It never
+  holds the splash, route or player. `src/services/NanoSpeechService.ts` lazily
+  loads native ORT and owns verified private model files. The pronunciation hook
+  owns the short-audio lease; native dictation retires that lease before microphone capture.
+- Web/Desktop: `src/services/NanoPreparationHost.tsx` observes hydrated settings,
+  admitted auth, visibility and reconnect. `src/services/nanoSpeech.worker.ts`
+  separates preparation RPC/progress from inference and owns public model/WASM
+  caches off the UI thread. Normal app-shell JS remains PWA-precache owned.
+  If browser cache storage fails, verified bytes may serve only the live worker;
+  show session-only readiness instead of promising a saved/offline package.
+  The client playback session resumes Web Audio in the initiating gesture, before
+  asynchronous inference. Stop cancels
+  the request and only its own source; it must not close the shared context.
+  Do not relax Electron sandbox, CSP or Node integration for pronunciation.
+- `apps/mobile/plugins/with-nano-speech.js` adds a guarded ORT Android package
+  registration on clean Expo prebuilds. `patches/onnxruntime-react-native@1.24.3.patch`
+  preserves Gradle 9 compatibility, pins the matching Android core version,
+  adds 16 KiB JSI link alignment, and retains the existing iOS debug-reload
+  workaround. That debug-only workaround intentionally retains old JSI Env
+  objects: restart the development app after repeated full JS reloads rather
+  than treating it as a production memory-management strategy. Release Env
+  cleanup is unchanged. Link flags are not proof of packaged-device alignment.
+- Dependency/plugin/patch changes need a native prebuild/rebuild; an OTA JS
+  update alone does not apply them. Keep `expo-speech-recognition`; only the
+  device TTS package `expo-speech` is removed.
+- The dev-only `/debug/kitten-tts` screen now accepts arbitrary English with the
+  production Nano engine, the same inline preparation row, ten voices and
+  last-WAV sharing. It is not the old fixed-input Pico/Mini comparison and has
+  no device-speech button.
+
+Public Nano artifacts use their pinned Hugging Face URLs first. A failed download
+or integrity check retries once through `https://hf-mirror.com`, keeping the same
+repository path, revision, byte count, SHA-256 and canonical cache identity. This
+source retry stays inside preparation: no prompt, notification or intermediate
+failed state, and the existing recovery UI appears only if both sources fail.
+Clean native partial files between attempts. Do not mirror cancelled requests,
+bundled frontend/WASM URLs or cache-write failures. This is public-file download
+redundancy, not a fallback between speech providers.
+
+Preparation failure and Retry stay inline in the Learning Settings download
+item. The saved-ready checkmark must not represent browser session-only bytes;
+give those a distinct temporary-state icon and status. Keep already
+verified files and replace only missing/corrupt files; interrupted partial files
+can restart, so do not promise byte-range resume. An automatic lookup must not
+restart a failed download or report the failure on every selected word. Explicit
+preparation/retry actions never queue a term for later speech; readiness changes
+must not restart an auto-pronounce effect. Cached-file loss invalidates readiness
+and returns to the same recovery surface. Download state is not account-synced.
+The app may finish an in-flight transfer best-effort while inactive, but does not
+install an OS background scheduler or promise completion after termination.
+
+The additive client-voice key uses the existing opaque JSON preference schema;
+there is no new generated API shape or SQL migration. Deploy the backend key
+allowlist alongside clients when enabling account sync. Runtime listening,
+first-use/offline behavior, cancellation, audio coexistence and release builds
+still need owner qualification; static checks alone do not prove those paths.
 
 ## Product Speech Synthesis
 
-产品代码只调用经过鉴权的 `POST /api/speech-synthesis`。不要恢复 `GET /api/tts`，也不要在页面或业务 Service 中直接选择 Provider。
+The public route is authenticated `POST /api/speech-synthesis`. Do not restore
+`GET /api/tts` or the removed `POST /api/voice-lab/tts`. Ordinary Voice Lab TTS
+checks also use the product route; only clearly labelled provider experiments
+may keep separate experimental routes.
 
-旧的 `POST /api/voice-lab/tts` 已移除。Voice Lab 的普通合成检查也必须走产品 API；仅明确标记的供应商实验（例如供应商专有的 WebSocket 流）可以保留自己的实验路由。
+Within `app/services/voice/speech_synthesis/`:
 
-正式边界位于 `app/services/voice/speech_synthesis/`：
+- `service.py` owns semantic validation, capability checks, and orchestration.
+- `registry.py` registers an explicit adapter allowlist; there is no dynamic
+  plugin discovery.
+- `providers/` isolates Edge, Deepgram, hosted Kitten, remote-worker, and disabled behavior.
+- `worker_protocol.py` defines LumoraLingo's V1 worker contract.
+- the API router maps HTTP and streams the adapter response without buffering it.
 
-- `service.py` 负责语义校验、能力校验和编排；
-- `registry.py` 只注册显式允许的 Adapter，不做动态插件发现；
-- `providers/edge.py`、`deepgram.py`、`remote_worker.py` 和 `disabled.py` 隔离 Provider 差异；
-- `worker_protocol.py` 定义 LumoraLingo 自有的 V1 Worker 协议；
-- `app/api/routers/voice_interfaces/speech_synthesis.py` 只处理 HTTP 映射和流式响应。
+Stable rules:
 
-关键约束：
-
-- Provider 可由 `SPEECH_SYNTHESIS_PROVIDER` 覆盖，可用值为 `disabled`、`edge`、`deepgram` 或 `worker`；未配置时，后端、标准 Desktop sidecar 和 Self-host 均默认使用无需密钥但需要联网的 `edge`。
-- 不存在 `auto`，Provider 失败后也不允许静默回退。
-- Web 不得在错误时静默降级到浏览器 `SpeechSynthesis`。
-- 交互式文本默认最多 2,000 字符；修改时同步 Service、Worker 和相关测试。
-- Adapter 返回真实异步音频流；路由必须保留实际 `Content-Type`、`X-Accel-Buffering: no`，不能为了计算长度先聚合整段音频。
-- Deepgram 与 Worker Adapter 复用长生命周期 `httpx.AsyncClient`，并由 FastAPI lifespan 在关闭时释放。
-- 不支持的音色模式、控制项或输出格式必须返回 `unsupported_capability`，不能静默忽略。
-- Reference voice 已存在于 Service/Worker 合约中，但首版产品 HTTP API 尚不接受引用音频。
-- Web/Mobile 的播放 owner 必须各自持有 `TtsPlaybackSession`，在重播和卸载时同时取消下载、拒绝旧 generation，并回收 Blob URL、播放器与 Mobile 临时文件；不要直接在组件中维护一个“请求完成后才存在”的 handle。
-- 客户端保持 `output_format=auto`，依据响应 `Content-Type` 播放；不能强制 MP3，因为 Worker 可以只声明 WAV。
-- 诊断只记录请求 ID、Provider/Engine/Model、能力、文本长度、队列等待、首字节/总延迟、字节数、取消和规范化错误；禁止记录文本、参考音频、密钥、带凭据 URL 或本地路径。
-
-主要环境变量：
+- `SPEECH_SYNTHESIS_PROVIDER` is `disabled`, `edge`, `deepgram`, `kitten`, or
+  `worker`. When omitted, backend, standard Desktop sidecar, and Self-host use
+  `edge`, which needs network access but no API key.
+- Lookup requests may select only a safe `provider` ID (`edge`, `deepgram`,
+  `kitten`, or `worker`), never an endpoint or credential. The configured default provider is
+  always included in the allowlist. Additional choices require the operator allowlist
+  `SPEECH_SYNTHESIS_ENABLED_PROVIDERS` (comma-separated or JSON; empty by default).
+  A disabled backend cannot be bypassed by an override. Unavailable/unconfigured
+  choices fail explicitly; credentials and worker configuration remain local to
+  the server. The authenticated providers endpoint exposes only safe provider IDs
+  and the configured default. It filters missing Deepgram or Kitten credentials
+  and invalid worker configuration, and returns no choices when globally disabled. This is
+  configuration discovery, not a live upstream availability/readiness probe.
+  Provider-specific default-voice overrides apply only to the configured default
+  provider, not to another selected engine.
+- There is no `auto` provider and no fallback after a provider failure.
+  Backend-generated TTS must not fall back to browser `SpeechSynthesis`; the
+  explicit lookup pronunciation source selection above is not a fallback.
+- Interactive text is limited to 2,000 characters by default. Keep service,
+  worker, generated API, client settings, and tests aligned when changing it.
+- Preserve the adapter's real `Content-Type` and `X-Accel-Buffering: no`; never
+  collect the entire stream merely to calculate its length.
+- Unsupported voice modes, controls, and formats return
+  `unsupported_capability`; they are not ignored.
+- Reference voice exists in the service/worker contract, but the initial product
+  HTTP route does not accept reference audio.
+- Clients request `output_format=auto` and play according to response
+  `Content-Type`; remote workers may expose WAV only.
+- Each Web/Mobile playback owner holds a `TtsPlaybackSession`. Replay and
+  unmount cancel the download, reject obsolete generations, and dispose blob
+  URLs, players, and Mobile temporary files.
+- Deepgram, Kitten, and worker adapters reuse lifecycle-owned `httpx.AsyncClient`
+  instances and close them during FastAPI shutdown.
+- `kitten` sends English text to the [hosted KittenML speech endpoint](https://docs.kittenml.com/tts/generate-speech) with the
+  fixed `kitten-tts-2-nano` model and defaults to `eleanor_en`. It streams MP3
+  (`auto`) or WAV and follows only same-origin GET continuations; it never
+  retries the synthesis POST. Keep `KITTEN_TTS_API_KEY` on the backend.
+- With `USAGE_ENFORCEMENT=on`, Kitten also requires an admitted `paid_speech`
+  profile matching `kitten`, `https://api.kittenml.com/v1/audio/speech`,
+  `speech_synthesis`, `kitten-tts-2-nano`, and the provider account reference.
+  Use the existing `tts_unicode_v1` contract with a `billable_characters` meter.
+  Configure verified pricing and limits before enablement; no rate is built in.
 
 ```env
-# Edge 是零密钥默认方案，需要联网；只有切换时才配置这一项。
+# Optional override; the default is edge.
 # SPEECH_SYNTHESIS_PROVIDER=deepgram
+# Optional additional providers users may explicitly choose for lookup speech.
+# SPEECH_SYNTHESIS_ENABLED_PROVIDERS=edge,deepgram,kitten,worker
 SPEECH_SYNTHESIS_MAX_TEXT_CHARS=2000
 SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS=120
 SPEECH_SYNTHESIS_DEFAULT_VOICE_ID=
 
-# 仅 provider=deepgram 时填写。
+# Required for the corresponding hosted provider, even when not the default.
 DEEPGRAM_API_KEY=
+KITTEN_TTS_API_KEY=
 
-# 仅 provider=worker 时填写；三项必须与实际 worker 完全匹配。
+# provider=worker only; all three must match the worker
 SPEECH_SYNTHESIS_WORKER_URL=http://127.0.0.1:8021
 SPEECH_SYNTHESIS_WORKER_API_KEY=
 SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID=cosyvoice3
-
 ```
 
-Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同步生成的 API 文档、客户端设置和测试。
+The Edge default voice is `en-US-AndrewMultilingualNeural`.
 
 ## Realtime Conversation
 
-麦克风对话使用独立的 `RealtimeConversationModule`，正式协议入口是经过鉴权和 Origin 检查的 `/api/voice/conversation/ws`。Core 只依赖 `send_audio`、`finish_input`、`interrupt`、标准化 Event Stream 和 `close`，Gemini 的 SDK Event 与命令隔离在 `app/services/voice/realtime_conversation/gemini.py`。
+The authenticated, origin-checked product route is
+`/api/voice/conversation/ws`. The provider-neutral core depends only on
+`send_audio`, `finish_input`, `interrupt`, a normalized event stream, and
+`close`. Gemini SDK commands and events stay inside
+`app/services/voice/realtime_conversation/gemini.py`.
 
-协议 V1 约束：
+Protocol V1:
 
-- 客户端输入是无 Header PCM16 little-endian、16 kHz、单声道 Binary Frame；输出是 24 kHz 同格式 Binary Frame；
-- `session_id`、`turn_id`、`response_id`、`transcript_id` 明确出现在 Control Event；
-- 手动输入结束使用产品级 `input.end`，中断使用 `response.interrupt`，不向客户端暴露 Provider 命令；
-- Response terminal 为 `completed|cancelled|interrupted|failed`，Transcript terminal 为 `final|discarded`；
-- 自然抢话依赖持续上行麦克风音频和 Gemini 自动 VAD；Provider 的 `interrupted` Event 触发本地终止。显式 `response.interrupt` 则立即停止本地播放并使 Backend generation 失效，在有界 reset window 内抑制迟到输出和输入；自动 VAD 模式不得伪造手动 `activityStart`。`response.done` 后不能继续发送该 Response 的 Binary Frame；
-- 全部 JSON/Binary 输出经过一个 Serialized Writer；无自动 Provider fallback；
-- Profile 固定由 Backend 解析为 `gemini-conversation-default`，客户端不能提交 Provider、Model、Endpoint 或 Key。
-
-配置：
+- Input is headerless PCM16 little-endian, 16 kHz, mono binary frames. Output is
+  the same format at 24 kHz.
+- Control events carry explicit `session_id`, `turn_id`, `response_id`, and
+  `transcript_id` values.
+- `input.end` commits manual input; `response.interrupt` interrupts output.
+- Response terminals are `completed|cancelled|interrupted|failed`; transcript
+  terminals are `final|discarded`.
+- Natural barge-in uses continuous microphone upload and provider automatic VAD.
+  An explicit interrupt immediately stops local playback, invalidates the
+  backend generation, and suppresses late input/output during the bounded reset
+  window. No response audio may follow `response.done`.
+- One serialized writer owns all JSON and binary output.
+- The backend resolves the fixed `gemini-conversation-default` profile. Clients
+  cannot provide a provider, model, endpoint, or key.
 
 ```env
 GEMINI_API_KEY=<secret>
@@ -81,153 +260,168 @@ GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME=gemini-3.7-flash
 GEMINI_CONVERSATION_VOICE_NAME=Puck
 ```
 
-Realtime adapter 使用 `google-genai` 2.x 的 `client.aio.live.connect`，显式启用自动 VAD、`START_OF_ACTIVITY_INTERRUPTS` 与 sliding-window context compression。Interactions API 用于离散请求，不能替代持续双工 Live WebSocket。Voice Lab 的诊断 STT 目前仍使用异步 `generateContent` 兼容路径，因为浏览器录制的是 WebM，而 Interactions 音频文档未列出该容器；迁移前必须先输出受支持的音频格式，且未来 Interactions 调用默认使用 `store=false`。
+The Gemini adapter uses `google-genai` 2.x Live API with automatic VAD,
+`START_OF_ACTIVITY_INTERRUPTS`, and sliding-window compression. SDK version,
+model, and VAD setup remain adapter-private and must not change the LumoraLingo
+wire protocol. Interactions API is for discrete requests, not the persistent
+duplex WebSocket. Diagnostic WebM transcription remains on the asynchronous
+`generateContent` compatibility path until it emits a documented Interactions
+audio format; future Interactions calls default to `store=false`.
 
-Google SDK 版本、Live Model 和 VAD Setup 都是 Gemini adapter 的私有实现细节。升级这些内容不得改变 Lumora 的鉴权 WebSocket、ID、Control Event、Canonical PCM、generation gate 或 Browser Client，也不得把 Google Event 暴露到 Provider-neutral Protocol。
+Web, Desktop, and Mobile use V1 directly. Do not restore `/ws/voice`, Base64
+recording-container transport, or token-bootstrap routes. Mobile Voice Practice
+uses `expo-audio` to upload 16 kHz PCM continuously and plays 24 kHz PCM as
+short WAV segments. The pinned native patches preserve iOS voice-chat mode and
+Android communication routing; an attached Bluetooth, hearing-aid, USB, or
+wired communication device takes precedence over the speaker fallback.
 
-Web/Desktop 与 Mobile 都必须直接使用 V1 Route；不得恢复 `/ws/voice`、录音容器/Base64 对话协议或 token bootstrap 路由。学习者使用的 Mobile `/voice` 仍以 `expo-audio` 的 `AudioStream` 持续发送 16 kHz PCM，并以短 WAV segment 队列播放 24 kHz PCM。仓库固定的 `expo-audio` patch 让 iOS 保持 `playAndRecord` + `voiceChat`，并让 Android 双工会话进入 `MODE_IN_COMMUNICATION` 与 `VOICE_COMMUNICATION` 路径。Android 的 `defaultToSpeaker` 只能作为没有外接通信设备时的回退；已连接的 Bluetooth HFP/BLE、助听器、USB 或有线通信设备必须优先。
+The pinned Expo iOS stream patch rejects a zero-rate or zero-channel hardware
+input format before installing either recording tap. AVFAudio raises an
+Objective-C exception for those formats, which Swift `throws` cannot catch.
+A simulator host without a microphone must show recoverable capture feedback,
+close its actual provider session, and remain usable—not crash or claim that
+capture started. Preserve that guard when refreshing the pinned native patch.
 
-Mobile Voice Lab 还可通过产品自有的 `RealtimeVoiceAudioSession` seam 显式选择实验性 RNAA PCM，实现 16 kHz PCM 采集、24 kHz PCM 内存队列播放、立即 clear 和确定性 close。RNAA 不得泄漏到 UI 或 Protocol V1 client，也不得自动替换 `/voice`。固定的 RNAA patch 包含 Android communication input/output 属性、Bluetooth communication-device 选择，以及 Oboe 在通信路由切换期间启动断连时的一次重建；固定的 Expo Audio patch 必须禁用 Android 预编译 publication，否则 native source patch 不会进入 APK。升级任一依赖时，必须先验证 patch 能应用和 native source 确实进入 APK，再在真实设备复验持续采集、播放、自然抢话、输出期间 stop/restart、内置扬声器和 Bluetooth HFP。当前只有 realme RMX3478 Android 16/API 36 的 Android 证据；iOS 未验证，因此 Expo/WAV 继续作为默认实现。
+`RealtimeVoiceAudioSession` is an explicit Voice Lab-only RNAA experiment. It
+must not leak into the product protocol or silently replace `/voice`. When
+upgrading RNAA or Expo Audio, confirm the patches enter the native build, then
+retest continuous capture, playback, natural interruption, stop/restart during
+output, speaker routing, and Bluetooth HFP on real devices. Device-specific
+evidence belongs in local acceptance records, not this playbook.
 
-Mobile 的 `/voice` 是学习者使用的 Voice Practice，`/voice-lab` 才是内部诊断工具；Stats 开发快捷区必须把两者显示为独立入口，不能都叫 `Voice`。Mobile Voice Lab 与 Web 对齐一级信息架构：`Conversation Loop`、`Google Gemini`、`Deepgram`、`ElevenLabs`、`Dashscope`，并保留 Deepgram 的 `Live STT`、`Voice Agent`、`Tools & REST` 二级分区；控件仍使用原生组件而不是复制 Web DOM。功能映射必须保持边界清楚：Conversation Loop 组合录音 STT、共享 LLM 与产品 Request TTS；Google Live 使用 Provider-neutral Conversation V1；Interactive TTS 使用 Synthesis V1；供应商实验 WebSocket 卡片在没有专用 Native 音频实现时只做鉴权 Echo，并必须在界面中明确说明。不得为了视觉一致恢复 Legacy transport、绕过产品 TTS API，或把 Provider 私有事件带进 V1。
+`/voice` is learner-facing Voice Practice; `/voice-lab` is an internal diagnostic
+tool. Keep those entries distinct. Voice Lab may compare providers, but its
+cards must not bypass the product TTS/conversation protocols or claim native
+audio support when they provide only authenticated echo diagnostics.
+
+Voice learning time is owned by `VoiceSession`. When a heartbeat commits
+`total_active_seconds`, or an end request commits final duration, call the shared
+`invalidate_statistics` helper. Counts-only or empty heartbeats do not invalidate
+aggregates. Client mutations also retire account-scoped statistics snapshots;
+cached snapshots are never write authority.
 
 ## Interactive Speech Synthesis
 
-增量文本输入使用独立的 `InteractiveSpeechSynthesisModule`，不能并入完整文本请求的 `SpeechSynthesisModule`，也不能并入带麦克风、转写和对话状态的 `RealtimeConversationModule`。
+Incremental text has its own `InteractiveSpeechSynthesisModule`; do not merge it
+with complete-text TTS or microphone conversation.
 
-正式边界位于 `app/services/voice/speech_synthesis/interactive/`：
+- Clients connect to the authenticated, origin-checked
+  `/api/voice/synthesis/interactive/ws`.
+- `GET /api/voice/synthesis/interactive/profiles` returns safe profiles only—no
+  keys, endpoints, workspaces, or arbitrary provider settings.
+- A session permits one active utterance. `text.append` adds text and `text.end`
+  commits it.
+- Output is headerless PCM16 little-endian, 24 kHz, mono.
+- Interrupt invalidates the generation before attempting upstream cancellation;
+  late provider audio cannot cross `utterance.done`.
+- Qwen uses a disposable upstream stream per utterance. Deepgram Flux reuses a
+  connection only after a confirmed clean idle terminal.
+- There is no provider fallback, client option passthrough, global connection
+  pool, or runtime capability negotiation.
 
-- 客户端连接经过鉴权和 Origin 检查的 `/api/voice/synthesis/interactive/ws`；
-- `GET /api/voice/synthesis/interactive/profiles` 只返回安全 Profile，不返回 Provider 密钥、Endpoint、Workspace 或任意设置字典；
-- 一个 Session 只允许一个 active utterance，文本通过 `text.append` 增量输入，以 `text.end` 结束；
-- 输出固定为无 Header 的 PCM16 little-endian、24 kHz、单声道二进制帧；
-- 中断先使 generation 失效并停止转发，再尽力取消上游；弱取消 Provider 的迟到音频也不能越过 `utterance.done`；
-- `QwenTTSRealtimeAdapter` 每个 utterance 使用一个可丢弃的上游流；`DeepgramFluxTTSAdapter` 只在确认 clean Idle terminal 后复用连接；
-- 不存在自动 Provider fallback、客户端 Provider option passthrough、全局连接池或 runtime capability negotiation。
-
-该能力默认关闭。启用时显式 allowlist Provider，并把普通产品客户端限制在默认 Profile；只有内部 Voice Lab 比较才打开 Profile 选择：
+The capability is disabled by default. Enable an explicit provider allowlist and
+pin the product client to one default profile. Profile selection is Voice
+Lab-only.
 
 ```env
-# 可选值：qwen_tts_realtime,deepgram_flux；留空表示关闭。
 INTERACTIVE_TTS_ENABLED_PROVIDERS=qwen_tts_realtime
 INTERACTIVE_TTS_DEFAULT_PROFILE_ID=qwen-realtime-default
 INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED=false
 
-# Qwen Profile（密钥仍只在 Backend）。
 DASHSCOPE_API_KEY=<secret>
 QWEN_TTS_REALTIME_REGION=china
 QWEN_TTS_REALTIME_MODEL=qwen3-tts-flash-realtime
 QWEN_TTS_REALTIME_VOICE=Cherry
 
-# Deepgram Profile 使用既有 DEEPGRAM_API_KEY。
 DEEPGRAM_API_KEY=<secret>
 DEEPGRAM_FLUX_TTS_MODEL=flux-haley-en
 ```
 
-Deepgram interactive adapter 使用 `/v2/speak`，因此 Model 必须是 `flux-*` Voice；Aura / `aura-*` 只适用于 `/v1/speak`，不能混用。Streaming WebSocket 输出 Raw Audio，不得传入 batch-only `container` 参数。`Flushed` 只表示 Buffer 已 Flush，必须继续读取到 `SpeechMetadata`；Interrupt 则以 `SpeechInterrupted` 作为可复用连接的 clean terminal。若取消发生在任何 Audio Frame 到达之前，Flux 可能忽略 `Interrupt`，Adapter 会丢弃该 Socket 而不是等待一个不会到达的 Terminal Event。
+Deepgram `/v2/speak` requires a `flux-*` voice; `aura-*` belongs to `/v1/speak`.
+The streaming WebSocket emits raw audio and does not accept batch-only
+`container`. Continue reading after `Flushed` until `SpeechMetadata`;
+`SpeechInterrupted` is the reusable-connection interrupt terminal. If Flux
+ignores an interrupt before the first audio frame, discard that socket.
 
-普通产品启用时必须显式设置默认 Profile，Backend 不会按 allowlist 顺序隐式选择。内部 Voice Lab 可在 `PROFILE_SELECTION_ENABLED=true` 时留空默认值，并显式选择 Profiles API 返回的条目。
+Default gates use fake providers and protocol tests. Real-provider smoke tests
+are opt-in and cover short text, multiple chunks, interrupt, and a second
+utterance.
 
-默认 gate 只使用 Fake Provider 和协议级单元测试，不访问外部服务。真实 Provider smoke 必须显式 opt-in，并分别验证短文本、多 chunk、interrupt 和第二 utterance。
+## Synthesis Worker Protocol
 
-### Synthesis Worker Protocol
+Heavy models such as CosyVoice, IndexTTS, and Qwen3-TTS stay out of the main
+backend dependencies and standard Desktop sidecar. Each runs in an isolated,
+pinned worker:
 
-重模型不得进入主后端依赖或标准 Desktop sidecar。CosyVoice、IndexTTS、Qwen3-TTS 等模型各自在独立且固定版本的运行时中实现：
+- `GET /readyz` returns protocol, engine, model, and capabilities.
+- `POST /v1/synthesize` accepts multipart JSON `request` plus optional
+  `reference_audio`, and streams audio.
+- Pre-stream failures use `{ "error": { "code", "message" } }`.
+- No capacity returns 429 immediately and includes `Retry-After` when known.
+- Non-loopback workers require a bearer key; public exposure also requires TLS
+  termination by a trusted proxy or tunnel.
 
-- `GET /readyz`：返回 protocol、engine、model 和 capabilities；
-- `POST /v1/synthesize`：multipart 中包含 JSON `request` 和可选 `reference_audio`，响应为音频流；
-- 流开始前的错误使用稳定 `{ "error": { "code", "message" } }` 包装；
-- 无空闲容量时立即返回 429，并在可用时带 `Retry-After`；
-- 非 loopback Worker 必须配置 Bearer key；公网暴露还必须由受信反向代理或隧道终止 TLS。
+See `apps/services/speech-synthesis/README.md` for implementations and startup.
+New workers must use
+`tests/helpers/speech_synthesis_worker_conformance.py` and remain independent of
+application routers and services. `models.lock.json` pins engine commits, model
+revisions, and auxiliary-file checksums; never substitute a moving `main`.
 
-协议参考实现和开发启动方式位于 `apps/services/speech-synthesis/README.md`。共享一致性 harness 位于 `tests/helpers/speech_synthesis_worker_conformance.py`；新增实际模型 Worker 必须对自己的客户端 fixture 调用它，并通过同一组鉴权、429、超时、取消与版本错配测试，且不得 import 应用 Router 或业务 Service。
+Weights do not belong in Git, repository `.local`, the main backend environment,
+or the standard sidecar. Mount prepared model directories read-only and force
+Hugging Face/Transformers offline. Startup/readiness must fail when files are
+missing; requests never download models. Consumer GPUs run one heavy worker at a
+time with concurrency one. Store machine-specific reports and samples under
+`.local/benchmarks/runs/speech-synthesis/<date>/`.
 
-当前维护的实际 Worker 位于同目录下的 `cosyvoice3/`、`indextts2_5/` 和
-`qwen3_tts/`，共享 host 位于 `worker_common/`：
+## Realtime Captions
 
-- 上游 engine commit、模型 revision、IndexTTS 辅助文件目标和校验值以
-  `models.lock.json` 为准；不得用可移动的 `main` 代替锁定 revision；
-- 模型权重不得进入 Git、仓库 `.local`、主后端环境或标准 Desktop
-  sidecar；Worker 运维方通过 Worker 专属配置把准备好的模型目录只读挂载，
-  并强制 Hugging Face/Transformers 离线；产品只关心 Worker 协议连接；
-- API 请求和容器启动不得隐式下载模型。缺文件时 Worker 必须在 readiness
-  阶段失败；
-- 消费级 GPU 默认一次只运行一个实际模型 Worker，并保持并发上限为 1；
-- 具体下载目录、续传命令、启动/停止、端口、能力矩阵和基准命令维护在
-  Worker README，不在本 playbook 重复；
-- 机器相关的报告、JSON 和试听音频统一放在
-  `.local/benchmarks/runs/speech-synthesis/<date>/`，不得提交 Git；脚本默认
-  按日期和 engine ID 创建子目录。
+`app/services/voice/realtime_caption/` serves Web and Mobile Contextual Lookup
+`dictation` and Podcast Live CC `continuous` modes. Standalone dictionary search
+and follow-up dictation use native Apple recognition on iOS only; Android/Web
+dictation and Live CC
+remain on the caption backend. See
+[Contextual Lookup](contextual-lookup.md#voice-dictation).
 
-## ElevenLabs
+- `GET /api/voice/captions/capability` returns only `enabled`,
+  `mode=streaming`, and `max_seconds`.
+- `WS /api/voice/captions/ws` accepts JSON controls and PCM16 little-endian,
+  16 kHz, mono binary audio.
+- `transcript.partial` is a complete replaceable hypothesis for `segment_id`;
+  accept only increasing revisions. `transcript.final` seals a segment and
+  `session.completed` is the only successful session terminal.
+- Client cleanup must preserve a structured caption error: do not dispatch a
+  generic disconnect first and let consumers discard the specific error code.
+  Closing during connection startup must also settle the pending connect promise.
+  Mobile pause/end retires its connection without treating that cancellation as a
+  failure; resume reconnects instead of leaving an upstream session idle.
+- `REALTIME_CAPTION_PROVIDER` and
+  `REALTIME_CAPTION_ENABLED_PROVIDERS` select an explicit backend profile. The
+  default is disabled and there is no fallback.
+- Provider protocols stay in adapters. Voxtral may use Base64 JSON upstream,
+  Fun-ASR uses the DashScope task protocol, and Xfyun uses signed URLs plus paced
+  binary frames; none are product protocols.
+- Run the opt-in redacted smoke with
+  `uv run python scripts/diagnose_realtime_captions.py`. It may report provider
+  ID, event counts, and transcript presence only—not transcripts, secrets,
+  signed URLs, or raw provider payloads.
 
-文件: `app/services/voice/voice_lab.py`
+Desktop supplies managed-backend caption settings through
+`providerSettings.realtime_caption`. Ordinary clients cannot select providers or
+models.
 
-| 功能 | 端点                              | 方法                          |
-| ---- | --------------------------------- | ----------------------------- |
-| TTS  | `/v1/text-to-speech/{voice_id}`   | POST JSON, streaming response |
-| STT  | `/v1/speech-to-text`              | POST multipart form data      |
-| SFX  | `/v1/sound-generation`            | POST JSON                     |
-| STS  | `/v1/speech-to-speech/{voice_id}` | POST multipart form data      |
+## Provider Notes
 
-**Header**: `xi-api-key: {API_KEY}`
+| Provider    | Stable integration notes                                                                                                                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ElevenLabs  | Voice Lab uses raw endpoints for TTS, STT, sound generation, and speech-to-speech with `xi-api-key`.                                                                  |
+| Deepgram    | Product TTS uses `/v1/speak`; batch STT uses `/v1/listen`; live experiments are proxied WebSockets. `websockets` 15.x uses `additional_headers`, not `extra_headers`. |
+| Gemini      | Realtime conversation is normalized by `realtime_conversation/gemini.py`; browser and mobile clients never hold the key.                                              |
+| DashScope   | Qwen TTS/STT and Fun-ASR use backend-owned `DASHSCOPE_API_KEY`; select Fun-ASR explicitly for captions.                                                               |
+| Xfyun RTASR | Keep app/access credentials on the backend. The adapter signs with HMAC-SHA1, sends 1,280-byte PCM frames every 40 ms, and emits the provider end marker on commit.   |
 
-## Deepgram
-
-文件: `app/api/routers/voice_interfaces/deepgram/` + `app/services/ai_tools/agent_functions.py`
-
-| 功能         | 端点                                                                     | 备注                                         |
-| ------------ | ------------------------------------------------------------------------ | -------------------------------------------- |
-| Product TTS  | `POST https://api.deepgram.com/v1/speak?model={voice}&encoding=mp3`      | 由 `DeepgramSpeechSynthesisAdapter` 统一实现 |
-| STT          | `POST https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true` |                                              |
-| Live STT/TTS | WebSocket                                                                | 使用 `websockets` 库代理                     |
-
-**Header**: `Authorization: Token {API_KEY}`
-
-> **注意**: websockets v15.x 使用 `additional_headers`（不是 `extra_headers`）
-
-## Realtime Caption Module
-
-正式实时字幕/听写边界位于 `app/services/voice/realtime_caption/`，同时服务 Contextual Lookup 语音输入的 `dictation` 模式和 Podcast Live CC 的 `continuous` 模式。
-
-- 能力探测：authenticated `GET /api/voice/captions/capability`，只返回 `enabled`、`mode=streaming`、`max_seconds`；不得返回 provider、model、endpoint 或 secret。
-- 会话入口：authenticated `WS /api/voice/captions/ws`。控制帧为 JSON，音频帧必须是 binary PCM16 little-endian / 16 kHz / mono。
-- `transcript.partial` 是指定 `segment_id` 的完整可替换假设；只接受更高 `revision`。`transcript.final` 固化片段，`session.completed` 是唯一完成终态。
-- 默认 profile 由后端 `REALTIME_CAPTION_PROVIDER` 和 `REALTIME_CAPTION_ENABLED_PROVIDERS` 显式选择；默认配置为 disabled，不做隐式 provider fallback。
-- Web/Mobile 普通产品客户端不得选择 provider、提交上游 URL、传模型名或持有供应商密钥。Desktop 通过正式 `providerSettings.realtime_caption` 启动其 managed backend。
-- 供应商协议只存在于 adapters：Voxtral 可在其上游内部使用 Base64 JSON，Fun-ASR 使用 DashScope task protocol，Xfyun 使用签名 URL 和节奏化 binary frames；这些都不是产品协议。
-- 脱敏真实冒烟使用 `uv run python scripts/diagnose_realtime_captions.py`。输出只允许 provider ID、事件计数和 transcript 是否存在，不得打印密钥、签名 URL、原始供应商 payload 或 transcript 内容。
-
-## Google Gemini
-
-正式麦克风对话 Adapter 位于 `app/services/voice/realtime_conversation/gemini.py`，通过 `google-genai` Live API 产生标准化 Transcript、Response terminal 和 24 kHz PCM。`app/services/voice/voice_lab.py` 仍承载其他 Vendor Lab 实验，不得让 Browser/Mobile 直接持有 Gemini Key。
-
-## Dashscope (Alibaba Cloud)
-
-文件: `app/services/voice_lab.py`
-
-| 功能         | 端点                                                                                               |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| TTS          | `POST https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation` (Qwen3-TTS)  |
-| STT          | `POST https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription` (Qwen3-ASR)          |
-| Realtime STT | `wss://dashscope.aliyuncs.com/api-ws/v1/inference` (Fun-ASR realtime, backend adapter for Live CC) |
-| LLM          | 使用 `AsyncOpenAI` 兼容模式，模型 `qwen3-30b-a3b` "Deep Thinking"                                  |
-
-**Header**: `Authorization: Bearer {API_KEY}`
-
-Fun-ASR Live CC and dictation reuse `DASHSCOPE_API_KEY`; do not expose this key to web or mobile clients. Select it explicitly with `REALTIME_CAPTION_PROVIDER=fun_asr` and include `fun_asr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`; clients still connect only to `/api/voice/captions/ws`.
-
-## Xfyun RTASR
-
-| 功能         | 端点                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------ |
-| Realtime STT | `wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1` (实时语音转写大模型, backend adapter for Live CC) |
-
-Xfyun RTASR keeps `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET` on the backend. Select it explicitly with `REALTIME_CAPTION_PROVIDER=xfyun_rtasr` and include `xfyun_rtasr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`; clients still connect only to `/api/voice/captions/ws`. The adapter signs the WebSocket URL with HMAC-SHA1, forwards PCM16/16 kHz audio as 1280-byte frames paced at 40 ms, and sends Xfyun's `{ "end": true, "sessionId": ... }` marker on final commit.
-
-## 为什么选择 Raw API 而非 SDK？
-
-1. SDK 版本不匹配导致频繁故障（v3 vs v4 vs v5 API 变更）
-2. 文档经常过时；原始 API 规范更可靠
-3. 更好的错误处理和调试可见性
-4. 减少依赖包体积
+Diagnostics may log request ID, provider/engine/model identifiers, declared
+capabilities, input length, queue delay, first-byte/total latency, byte count,
+cancellation, and normalized errors. Never log learner text, transcripts,
+reference audio, secrets, credentialed URLs, raw provider payloads, or local
+paths.

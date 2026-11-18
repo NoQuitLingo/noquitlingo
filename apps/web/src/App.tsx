@@ -4,18 +4,34 @@ import {
   Route,
   Navigate,
   useLocation,
+  useParams,
 } from "react-router-dom";
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
+import { NanoPreparationHost } from "./services/NanoPreparationHost";
+import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
+import { FeatureRoute } from "./components/FeatureRoute";
+import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
+import { resetWebComicOcrRuntime } from "./api/comic";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AnalyticsRuntimeHost } from "./telemetry/AnalyticsRuntimeHost";
+import { AnalyticsInvitationHost } from "./telemetry/AnalyticsInvitationHost";
 import {
   DesktopRuntimeProvider,
   useDesktopRuntime,
 } from "./context/DesktopRuntimeContext";
 import ProtectedRoute from "./components/ProtectedRoute";
-import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
+import {
+  getLoginReturnPath,
+  isAddAccountLoginMode,
+} from "./views/auth/loginRouteMode";
+import {
+  EXTENSION_AUTH_PATH,
+  extensionContinuation,
+} from "./views/auth/extensionAuthorization";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
+import { AuthenticatedWebContentUploadProvider } from "./features/content-upload/ContentUploadExperience";
 
 // Auth Pages
 const LoginPage = lazy(() =>
@@ -25,15 +41,22 @@ const RegisterPage = lazy(() =>
   import("./views/auth").then((mod) => ({ default: mod.RegisterPage })),
 );
 
+const ExtensionAuthorizationPage = lazy(
+  () => import("./views/auth/ExtensionAuthorizationPage"),
+);
+
 // Main Pages
-const PerformanceReport = lazy(() => import("./views/PerformanceReport"));
+// This lightweight route owns its own loading boundary, so loading chart
+// modules cannot replace the entire app (including its titlebar) with a spinner.
+import PerformanceReport from "./views/PerformanceReport";
 const VoiceLab = lazy(() => import("./views/VoiceLab"));
 const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
 // Deprecated legacy route retained temporarily for direct-link compatibility.
 const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
-const SourceLibraryView = lazy(() => import("./views/SourceLibraryView"));
+const BookLibraryView = lazy(() => import("./views/SourceLibraryView"));
+import { SourceLibraryLoading } from "./views/sourceLibrary/SourceLibraryLoading";
 const PdfReaderView = lazy(() => import("./views/pdf/PdfReaderView"));
 const MobilePdfReaderView = lazy(
   () => import("./views/pdf/MobilePdfReaderView"),
@@ -41,7 +64,6 @@ const MobilePdfReaderView = lazy(
 const PracticeView = lazy(() => import("./views/practice/PracticeView"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewHub = lazy(() => import("./views/ReviewHub"));
-const ReviewQueue = lazy(() => import("./views/ReviewQueue"));
 const DebugIndexView = lazy(() => import("./views/debug/DebugIndexView"));
 const AnalyticsTrackerDebugView = lazy(
   () => import("./views/debug/AnalyticsTrackerDebugView"),
@@ -50,12 +72,18 @@ const VoxtralRealtimeDebugView = lazy(
   () => import("./views/debug/VoxtralRealtimeDebugView"),
 );
 const SettingsPage = lazy(() => import("./views/SettingsPage"));
+const DeviceDictionarySettingsPage = lazy(
+  () => import("./views/settings/DeviceDictionarySettingsPage"),
+);
 const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
+import { AudiobookPlaybackProvider } from "./context/AudiobookPlaybackContext";
 
 import PlayerBar from "./components/podcast/PlayerBar";
+import AudiobookPlayerBar from "./components/audiobook/AudiobookPlayerBar";
+import { WebAudiobookActivityBridge } from "./currentActivity/WebAudiobookActivityBridge";
 import { buildRouteActivityContribution } from "./currentActivity/buildRouteActivityContribution";
 import { resolveProductActivityJourney } from "./currentActivity/productActivityJourney";
 import { resolveDesktopRuntimeActivity } from "./currentActivity/desktopRuntimeActivity";
@@ -95,11 +123,13 @@ const AudiobookLibraryView = lazy(() =>
     default: mod.AudiobookLibraryView,
   })),
 );
-const AudiobookPlayerView = lazy(() =>
-  import("./views/audiobook").then((mod) => ({
-    default: mod.AudiobookPlayerView,
-  })),
-);
+function AudiobookBookRedirect() {
+  const { bookId } = useParams();
+  const { search } = useLocation();
+  const origin = new URLSearchParams(search).get("origin") ?? "remote";
+  const params = new URLSearchParams({ resume: bookId ?? "", origin });
+  return <Navigate to={`/audiobook?${params}`} replace />;
+}
 
 // Visual Reading
 const ComicLibraryView = lazy(() =>
@@ -124,8 +154,9 @@ const isAuiEnabled = import.meta.env.VITE_AUI_ENABLED === "true";
  * Public Route - Redirects to nav if already authenticated
  */
 function PublicRoute({ children }: { children: ReactNode }) {
-  const { isAuthenticated, loading } = useAuth() as {
+  const { isAuthenticated, hasRetainedLocalAccess, loading } = useAuth() as {
     isAuthenticated: boolean;
+    hasRetainedLocalAccess: boolean;
     loading: boolean;
   };
   const location = useLocation();
@@ -138,14 +169,30 @@ function PublicRoute({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isAuthenticated && !isAddAccountLoginMode(location.search)) {
-    return <Navigate to="/nav" replace />;
+  const continuation = extensionContinuation(location.search);
+  if (continuation && !continuation.transaction) {
+    return <Navigate to={continuation.path} replace />;
+  }
+  if (
+    (isAuthenticated || hasRetainedLocalAccess) &&
+    !isAddAccountLoginMode(location.search)
+  ) {
+    return (
+      <Navigate
+        to={continuation?.path ?? getLoginReturnPath(location.state?.returnTo)}
+        replace
+      />
+    );
   }
 
   return children;
 }
 
 function AppRoutes() {
+  const comicsEnabled = useFeatureEnabled("comics");
+  useEffect(() => {
+    if (!comicsEnabled) resetWebComicOcrRuntime();
+  }, [comicsEnabled]);
   const { pathname } = useLocation();
   const isDev = import.meta.env.DEV;
 
@@ -180,6 +227,11 @@ function AppRoutes() {
           }
         />
 
+        <Route
+          path={EXTENSION_AUTH_PATH}
+          element={<ExtensionAuthorizationPage />}
+        />
+
         {/* Protected routes */}
         <Route
           path="/nav"
@@ -190,10 +242,12 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/sources"
+          path="/library"
           element={
             <ProtectedRoute>
-              <SourceLibraryView />
+              <Suspense fallback={<SourceLibraryLoading />}>
+                <BookLibraryView />
+              </Suspense>
             </ProtectedRoute>
           }
         />
@@ -268,18 +322,6 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/review/sentences"
-          element={
-            <ProtectedRoute>
-              <ReviewQueue />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/review-queue"
-          element={<Navigate to="/review/sentences" replace />}
-        />
-        <Route
           path="/debug"
           element={
             isDev ? (
@@ -338,6 +380,10 @@ function AppRoutes() {
               <Navigate to="/nav" replace />
             )
           }
+        />
+        <Route
+          path="/settings/device-dictionaries"
+          element={<DeviceDictionarySettingsPage />}
         />
         <Route
           path="/settings"
@@ -442,7 +488,7 @@ function AppRoutes() {
           path="/audiobook/:bookId"
           element={
             <ProtectedRoute>
-              <AudiobookPlayerView />
+              <AudiobookBookRedirect />
             </ProtectedRoute>
           }
         />
@@ -452,7 +498,9 @@ function AppRoutes() {
           path="/comic"
           element={
             <ProtectedRoute>
-              <ComicLibraryView />
+              <FeatureRoute feature="comics">
+                <ComicLibraryView />
+              </FeatureRoute>
             </ProtectedRoute>
           }
         />
@@ -460,7 +508,9 @@ function AppRoutes() {
           path="/comic/:itemId"
           element={
             <ProtectedRoute>
-              <ComicReaderView />
+              <FeatureRoute feature="comics">
+                <ComicReaderView />
+              </FeatureRoute>
             </ProtectedRoute>
           }
         />
@@ -586,6 +636,7 @@ function RuntimeScopedApp() {
   );
   const routeContent = (
     <>
+      <NanoPreparationHost />
       <RouteActivityBridge />
       <ProductActivityJourneyBridge />
       <AppRoutes />
@@ -597,22 +648,34 @@ function RuntimeScopedApp() {
     desktopRuntime.desktopRuntimeMode === "local-only"
   ) {
     return (
-      <GlobalProvider>
-        <PodcastProvider>
-          {routeContent}
-          <PlayerBar />
-        </PodcastProvider>
-      </GlobalProvider>
+      <AuthenticatedWebContentUploadProvider>
+        <GlobalProvider>
+          <PodcastProvider>
+            <AudiobookPlaybackProvider>
+              <WebAudiobookActivityBridge />
+              {routeContent}
+              <PlayerBar />
+              <AudiobookPlayerBar />
+            </AudiobookPlaybackProvider>
+          </PodcastProvider>
+        </GlobalProvider>
+      </AuthenticatedWebContentUploadProvider>
     );
   }
 
   return (
-    <GlobalProvider>
-      <PodcastProvider>
-        {routeContent}
-        <PlayerBar />
-      </PodcastProvider>
-    </GlobalProvider>
+    <AuthenticatedWebContentUploadProvider>
+      <GlobalProvider>
+        <PodcastProvider>
+          <AudiobookPlaybackProvider>
+            <WebAudiobookActivityBridge />
+            {routeContent}
+            <PlayerBar />
+            <AudiobookPlayerBar />
+          </AudiobookPlaybackProvider>
+        </PodcastProvider>
+      </GlobalProvider>
+    </AuthenticatedWebContentUploadProvider>
   );
 }
 
@@ -622,7 +685,11 @@ function App() {
       <AuthProvider>
         <BrowserRouter>
           <DesktopRuntimeGate>
-            <RuntimeScopedApp />
+            <AnalyticsRuntimeHost />
+            <AnalyticsInvitationHost />
+            <BookFinaleProvider>
+              <RuntimeScopedApp />
+            </BookFinaleProvider>
           </DesktopRuntimeGate>
         </BrowserRouter>
       </AuthProvider>

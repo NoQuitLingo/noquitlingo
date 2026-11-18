@@ -1,0 +1,11 @@
+appId: com.lumoralingo.practice
+---
+- runFlow:
+    when:
+      platform: iOS
+      visible: "Open in.*LumoraLingo.*"
+    commands:
+      - tapOn:
+          text: "^Open$"
+          retryTapIfNoChange: true
+      - assertNotVisible: "Open in.*LumoraLingo.*"

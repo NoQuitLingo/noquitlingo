@@ -4,35 +4,69 @@ import copy
 import hashlib
 import posixpath
 from collections import Counter
+from contextlib import ExitStack
 from pathlib import Path
-from collections.abc import Callable
+from io import BytesIO
+from collections.abc import Callable, Sequence
 from typing import Any, Mapping
 
-from app.models.content.content_schemas import BlockType, ContentBlock
-from app.services.content.core.content_catalog_service import get_article_progress_unit
+from app.content_contracts.content_schemas import BlockType, ContentBlock
+from app.services.content.core.zip_members import (
+    ZipMemberArchive,
+    ZipMemberError,
+    ZipMemberLimits,
+)
+from app.services.content_providers.epub.math_images import (
+    MathImages,
+    MathImageRefusal,
+    MATH_IMAGE_MEDIA_TYPES,
+)
+from app.services.content_providers.epub.package_reader import (
+    MAX_EPUB_ENTRY_COUNT,
+    MAX_EPUB_ENTRY_BYTES,
+    MAX_EPUB_EXPANDED_BYTES,
+    MAX_EPUB_COMPRESSION_RATIO,
+)
+from app.services.content.core.epub_article_projection import get_article_progress_unit
 from app.services.content_providers.epub.artifact_codec import (
     build_artifact_fingerprint as _build_artifact_fingerprint,
     compute_artifact_key,
+    _json_value,
 )
-from app.services.content_providers.epub.asset_service import read_resource_bytes
+from app.services.content_providers.epub.asset_service import (
+    read_resource_bytes,
+    scoped_resource_reader,
+)
 from app.services.content_providers.epub.document_parser import (
     failed_document,
     parse_epub_document,
 )
+from app.services.content_providers.epub.document_spool import EpubDocumentSpool
+from app.services.content_providers.epub.fixed_layout_images import FixedLayoutImages
 from app.services.content_providers.epub.logical_units import (
+    _BlockSummary,
     classify_content_profile,
     is_generated_title,
+    is_generated_file_stem,
+    is_filename_like_title,
     plan_logical_units,
-    sentence_anchor_digest,
     toc_path_aliases,
 )
-from app.services.content_providers.epub.projection import project_rich_blocks
+from app.services.content_providers.epub.projection import (
+    project_rich_block,
+)
+from app.services.content_providers.epub.scratch import EpubScratch
+from app.services.content_providers.epub.disk_dom import EPUB_DISK_DOM_THRESHOLD_BYTES
 from app.services.content_providers.epub.rich_content import (
     EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
     ParsedEpubArtifact,
     RichDocument,
 )
-from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
+from app.services.content_providers.epub.types import (
+    EpubPackage,
+    EpubTocItem,
+    package_document_path as _package_document_path,
+)
 from app.services.core.source_id import (
     EPUB_INDEX_SCHEMA_VERSION,
     EPUB_UNIT_MODEL_VERSION,
@@ -43,7 +77,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 6
+EPUB_PARSER_SCHEMA_VERSION = 44
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -97,8 +131,9 @@ def build_parsed_epub_artifact(
     source_sha256: str | None = None,
     source_item_id: str | None = None,
     read_resource: Callable[[str | Path, str], bytes] | None = None,
+    spill_documents: bool = False,
 ) -> ParsedEpubArtifact:
-    """Build one whole-book artifact; every physical document is parsed once."""
+    """Build a whole-book artifact with current text and previous-anchor evidence."""
 
     checksum = source_sha256 or compute_source_sha256(package.epub_path)
     resolved_source_item_id = source_item_id
@@ -110,16 +145,25 @@ def build_parsed_epub_artifact(
             else checksum[:16]
         )
     build_fingerprint = build_artifact_fingerprint(checksum)
-    documents = _parse_documents(
-        package, read_resource=read_resource or read_resource_bytes
-    )
+    with scoped_resource_reader(
+        package.epub_path, read_resource or read_resource_bytes
+    ) as reader:
+        documents = _parse_documents(
+            package,
+            read_resource=reader,
+            spill_documents=spill_documents,
+        )
+    scratch = documents.scratch if isinstance(documents, EpubDocumentSpool) else None
     toc_titles = _build_toc_title_map(package)
+    document_toc_titles = _build_toc_title_map(package, document_only=True)
     physical_articles = [
         _document_article(
             document,
             package=package,
             toc_titles=toc_titles,
+            document_toc_titles=document_toc_titles,
             physical_index=index,
+            scratch=scratch,
         )
         for index, document in enumerate(documents)
         if document.retained
@@ -135,6 +179,7 @@ def build_parsed_epub_artifact(
         package,
         extract_structured_blocks=no_reparse,
         get_block_sentence_count=_article_sentence_count,
+        scratch=scratch,
     )
     # Logical plans own the selected block references now. Release the complete
     # physical article wrappers before artifact hashing and publication.
@@ -249,7 +294,11 @@ def build_parsed_epub_artifact(
             copied["index_schema_version"] = EPUB_INDEX_SCHEMA_VERSION
             copied["parse_report"] = report
             copied["parse_quality_status"] = report.get("quality_status")
-            copied["blocks"] = tuple(article.get("blocks") or ())
+            copied["blocks"] = (
+                (article.get("blocks") or ())
+                if scratch
+                else tuple(article.get("blocks") or ())
+            )
             frozen.append(copied)
         return tuple(frozen)
 
@@ -263,7 +312,7 @@ def build_parsed_epub_artifact(
         unit_model_version=EPUB_UNIT_MODEL_VERSION,
         index_schema_version=EPUB_INDEX_SCHEMA_VERSION,
         package=package,
-        documents=tuple(documents),
+        documents=documents if spill_documents else tuple(documents),
         articles=freeze_articles(parse_report, None),
         parse_report=parse_report,
     )
@@ -284,7 +333,7 @@ def build_parsed_epub_artifact(
         unit_model_version=EPUB_UNIT_MODEL_VERSION,
         index_schema_version=EPUB_INDEX_SCHEMA_VERSION,
         package=package,
-        documents=tuple(documents),
+        documents=documents if spill_documents else tuple(documents),
         articles=freeze_articles(final_report, artifact_key),
         parse_report=final_report,
     )
@@ -292,6 +341,8 @@ def build_parsed_epub_artifact(
 
 def project_artifact_articles(
     artifact: ParsedEpubArtifact,
+    *,
+    for_indexing: bool = False,
 ) -> tuple[dict[str, Any], ...]:
     """Return caller-owned article projections from an immutable artifact."""
 
@@ -306,9 +357,17 @@ def project_artifact_articles(
             if key == "parse_report":
                 payload[key] = shared_parse_report
             elif key == "blocks":
-                payload[key] = [block.model_copy(deep=True) for block in value]
+                # Indexing only reads blocks; disk-backed sequences decode a fresh
+                # block per access. Public projections remain caller-owned lists.
+                payload[key] = (
+                    value
+                    if for_indexing
+                    else [block.model_copy(deep=True) for block in value]
+                )
             else:
-                payload[key] = copy.deepcopy(value)
+                payload[key] = (
+                    copy.deepcopy(value) if for_indexing else _json_value(value)
+                )
         articles.append(payload)
     return tuple(articles)
 
@@ -317,75 +376,195 @@ def _parse_documents(
     package: EpubPackage,
     *,
     read_resource: Callable[[str | Path, str], bytes],
-) -> list[RichDocument]:
-    documents: list[RichDocument] = []
+    spill_documents: bool = False,
+) -> Sequence[RichDocument]:
+    documents: list[RichDocument] | EpubDocumentSpool = (
+        EpubDocumentSpool() if spill_documents else []
+    )
     seen_paths: set[str] = set()
     stylesheet_cache: dict[str, bytes | None] = {}
+    page_images = None
+    if (package.layout or "").strip().lower() == "pre-paginated":
+        path_counts = Counter(
+            resource.normalized_path for resource in package.manifest.values()
+        )
+        page_resources = {
+            resource.normalized_path
+            for resource in package.manifest.values()
+            if path_counts[resource.normalized_path] == 1
+            and str(resource.media_type or "").split(";", 1)[0].strip().lower()
+            in {"image/jpeg", "image/png", "image/webp"}
+        }
 
-    def load_stylesheet(resource_path: str) -> bytes | None:
+        def image_dimensions(resource_path: str) -> tuple[int, int] | None:
+            from PIL import Image
+
+            try:
+                # The normal archive reader retains its path/CRC/entry bounds.
+                # Pillow reads header geometry only; no pixel decode or retained
+                # byte/image cache is introduced beside the current DOM.
+                content = read_resource(package.epub_path, resource_path)
+                with Image.open(BytesIO(content)) as image:
+                    if image.format not in {"JPEG", "PNG", "WEBP"} or getattr(
+                        image, "is_animated", False
+                    ):
+                        return None
+                    return image.size
+            except (OSError, ValueError, Image.DecompressionBombError):
+                return None
+
+        page_images = FixedLayoutImages(page_resources, image_dimensions)
+
+    def load_stylesheet(
+        resource_path: str,
+        *,
+        require_manifest: bool = False,
+        zip_rooted: bool = False,
+    ) -> bytes | None:
         package_path = (
             posixpath.normpath(posixpath.join(package.opf_dir, resource_path))
-            if package.opf_dir
+            if package.opf_dir and not zip_rooted
             else resource_path
         )
+        resource = package.resources_by_path.get(package_path)
+        # Previous-version evidence must not see sheets the old parser ignored,
+        # even when the current loader already cached that archive member.
+        if require_manifest and resource is None:
+            return None
+        media_type = str(resource.media_type or "").lower() if resource else ""
+        resource_path = resource.normalized_path if resource else package_path
+        if media_type.split(";", 1)[
+            0
+        ].strip() != "text/css" and not resource_path.lower().endswith(".css"):
+            return None
         if package_path in stylesheet_cache:
             return stylesheet_cache[package_path]
-        resource = package.resources_by_path.get(package_path)
-        media_type = str(resource.media_type or "").lower() if resource else ""
-        if resource is None or (
-            media_type.split(";", 1)[0].strip() != "text/css"
-            and not resource.normalized_path.lower().endswith(".css")
-        ):
-            stylesheet_cache[package_path] = None
-            return None
         try:
-            content = read_resource(package.epub_path, resource.normalized_path)
+            # Some books link a local CSS member omitted from their manifest.
+            # read_resource still enforces the archive-only safe-path boundary.
+            content = read_resource(package.epub_path, resource_path)
         except (FileNotFoundError, KeyError, OSError, ValueError):
             content = None
         stylesheet_cache[package_path] = content
         return content
 
-    for spine_index, spine_item in enumerate(package.spine):
-        if not spine_item.linear or spine_item.normalized_path in seen_paths:
-            continue
-        if not _is_html_media_type(spine_item.media_type, spine_item.normalized_path):
-            continue
-        seen_paths.add(spine_item.normalized_path)
-        document_path = _package_document_path(package, spine_item.normalized_path)
-        resource = package.manifest.get(
-            spine_item.item_id
-        ) or package.resources_by_path.get(spine_item.normalized_path)
-        if resource is None:
-            documents.append(
-                failed_document(
-                    document_path=document_path,
-                    spine_index=spine_index,
-                    linear=True,
-                    error=KeyError(f"missing manifest resource {spine_item.item_id}"),
+    def load_previous_stylesheet(resource_path: str) -> bytes | None:
+        return load_stylesheet(resource_path, require_manifest=True)
+
+    # Alternative images must be inspected from the same immutable archive
+    # that delivery will serve, not a potentially transformed chapter callback.
+    image_stack = ExitStack()
+    image_archive = None
+    archive_error = None
+    archive_missing = False
+    resource_counts = Counter(
+        item.normalized_path for item in package.manifest.values()
+    )
+    math_resources = {
+        item.normalized_path: str(item.media_type or "")
+        .split(";", 1)[0]
+        .strip()
+        .lower()
+        for item in package.manifest.values()
+        if resource_counts[item.normalized_path] == 1
+        and str(item.media_type or "").split(";", 1)[0].strip().lower()
+        in MATH_IMAGE_MEDIA_TYPES
+    }
+
+    def load_math_image(path: str, max_bytes: int) -> bytes | None:
+        nonlocal image_archive, archive_error, archive_missing
+        if archive_missing:
+            raise MathImageRefusal("image_inspection_unavailable")
+        if archive_error is not None:
+            raise ZipMemberError(archive_error)
+        if image_archive is None:
+            try:
+                image_archive = image_stack.enter_context(
+                    ZipMemberArchive(
+                        Path(package.epub_path),
+                        limits=ZipMemberLimits(
+                            MAX_EPUB_ENTRY_COUNT,
+                            MAX_EPUB_ENTRY_BYTES,
+                            MAX_EPUB_EXPANDED_BYTES,
+                            MAX_EPUB_COMPRESSION_RATIO,
+                        ),
+                    )
                 )
-            )
-            continue
-        try:
-            content = read_resource(package.epub_path, resource.normalized_path)
-            documents.append(
-                parse_epub_document(
-                    content,
-                    document_path=document_path,
-                    spine_index=spine_index,
-                    linear=True,
-                    stylesheet_loader=load_stylesheet,
+            except FileNotFoundError:
+                archive_missing = True
+                raise MathImageRefusal("image_inspection_unavailable") from None
+            except ZipMemberError as exc:
+                # Retain a safe code, not a traceback holding an earlier DOM.
+                archive_error = exc.code
+                raise
+        return image_archive.read_bounded(path, max_bytes=max_bytes)
+
+    math_images = MathImages(math_resources, load_math_image)
+    try:
+        for spine_index, spine_item in enumerate(package.spine):
+            if not spine_item.linear or spine_item.normalized_path in seen_paths:
+                continue
+            if not _is_html_media_type(
+                spine_item.media_type, spine_item.normalized_path
+            ):
+                continue
+            seen_paths.add(spine_item.normalized_path)
+            document_path = _package_document_path(package, spine_item.normalized_path)
+            resource = package.manifest.get(
+                spine_item.item_id
+            ) or package.resources_by_path.get(spine_item.normalized_path)
+            if resource is None:
+                documents.append(
+                    failed_document(
+                        document_path=document_path,
+                        spine_index=spine_index,
+                        linear=True,
+                        error=KeyError(
+                            f"missing manifest resource {spine_item.item_id}"
+                        ),
+                    )
                 )
-            )
-        except Exception as exc:
-            documents.append(
-                failed_document(
-                    document_path=document_path,
-                    spine_index=spine_index,
-                    linear=True,
-                    error=exc,
+                continue
+            try:
+                content = read_resource(package.epub_path, resource.normalized_path)
+                if len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES and not isinstance(
+                    documents, EpubDocumentSpool
+                ):
+                    previous_documents = documents
+                    documents = EpubDocumentSpool()
+                    for previous in previous_documents:
+                        documents.append(previous)
+                    del previous_documents
+                documents.append(
+                    parse_epub_document(
+                        content,
+                        document_path=document_path,
+                        spine_index=spine_index,
+                        linear=True,
+                        stylesheet_loader=lambda path: load_stylesheet(
+                            path, zip_rooted=True
+                        ),
+                        stylesheet_document_path=spine_item.normalized_path,
+                        previous_stylesheet_loader=load_previous_stylesheet,
+                        fixed_layout_images=page_images,
+                        math_images=math_images,
+                        scratch=documents.scratch
+                        if isinstance(documents, EpubDocumentSpool)
+                        else None,
+                    )
                 )
-            )
-    return documents
+            except Exception as exc:
+                documents.append(
+                    failed_document(
+                        document_path=document_path,
+                        spine_index=spine_index,
+                        linear=True,
+                        error=exc,
+                    )
+                )
+        return documents
+    finally:
+        image_stack.close()
 
 
 def _document_article(
@@ -394,13 +573,24 @@ def _document_article(
     package: EpubPackage,
     toc_titles: dict[str, str],
     physical_index: int,
+    document_toc_titles: dict[str, str] | None = None,
+    scratch: EpubScratch | None = None,
 ) -> dict[str, Any]:
-    blocks = project_rich_blocks(document.blocks)
-    sentence_count = _blocks_sentence_count(blocks)
-    image_blocks = [block for block in blocks if block.type == BlockType.IMAGE]
+    summary = _BlockSummary(first_nonempty_preview=True)
+
+    def projected_blocks():
+        for rich_block in document.blocks:
+            block = project_rich_block(rich_block)
+            summary.observe(block)
+            yield block
+
+    blocks = (
+        scratch.sequence(projected_blocks()) if scratch else list(projected_blocks())
+    )
+    sentence_count = summary.sentence_count
     content_profile = classify_content_profile(
         sentence_count=sentence_count,
-        image_count=len(image_blocks),
+        image_count=summary.image_count,
         fixed_layout=(package.layout or "").strip().lower() == "pre-paginated",
     )
     title = (
@@ -408,31 +598,30 @@ def _document_article(
         or document.title
         or document.document_path
     )
+    if document_toc_titles is not None:
+        physical_title = str(document.title or "").strip()
+        descriptive_title = physical_title and not (
+            is_generated_title(physical_title)
+            or is_generated_file_stem(physical_title)
+            or is_filename_like_title(physical_title)
+        )
+        # A generated fragment label such as Title Page describes a range, not
+        # an entire shared story file. Descriptive chapter TOC labels (including
+        # subtitles) and whole-document labels keep their precedence.
+        title = document_toc_titles.get(document.document_path) or (
+            physical_title if descriptive_title and is_generated_title(title) else title
+        )
     title = " ".join(str(title).split()) or document.document_path
-    raw_images = [
-        {
-            "path": block.image_path,
-            "alt": block.alt or "",
-            "caption": block.caption,
-        }
-        for block in image_blocks
-        if block.image_path
-    ]
-    preview_sentence = next(
-        (
-            sentence
-            for block in blocks
-            if block.type == BlockType.PARAGRAPH
-            for sentence in block.sentences
-            if sentence
-        ),
-        None,
-    )
-    previous_pairs = [
+    raw_images = summary.raw_images
+    preview_sentence = summary.preview
+    pairs = (
         [old_index, new_index]
         for old_index, new_index in document.previous_sentence_anchor_pairs
-    ]
-    previous_map = [new_index for _old_index, new_index in previous_pairs]
+    )
+    previous_pairs = scratch.sequence(pairs) if scratch else list(pairs)
+    mapped = (new_index for _old_index, new_index in previous_pairs)
+    previous_map = scratch.sequence(mapped) if scratch else list(mapped)
+    anchor_digest = summary.digest.hexdigest()
     span = {
         "document_path": document.document_path,
         "spine_index": document.spine_index,
@@ -441,7 +630,7 @@ def _document_article(
         "logical_start": 0,
         "logical_end": sentence_count,
         "sentence_count": sentence_count,
-        "sentence_anchor_digest": sentence_anchor_digest(blocks),
+        "sentence_anchor_digest": anchor_digest,
         "previous_unit_model_version": document.previous_unit_model_version,
         "previous_sentence_count": document.previous_sentence_count,
         "previous_sentence_anchor_map": previous_map,
@@ -455,7 +644,7 @@ def _document_article(
         "blocks": blocks,
         "is_toc": _is_toc_document(document, title),
         "block_sentence_count": sentence_count,
-        "sentence_anchor_digest": sentence_anchor_digest(blocks),
+        "sentence_anchor_digest": anchor_digest,
         "previous_unit_model_version": document.previous_unit_model_version,
         "previous_sentence_anchor_map": previous_map,
         "previous_sentence_anchor_pairs": previous_pairs,
@@ -486,13 +675,6 @@ def _blocks_sentence_count(blocks: list[ContentBlock]) -> int:
     )
 
 
-def _package_document_path(package: EpubPackage, normalized_path: str) -> str:
-    prefix = f"{package.opf_dir}/" if package.opf_dir else ""
-    if prefix and normalized_path.startswith(prefix):
-        return normalized_path[len(prefix) :]
-    return normalized_path
-
-
 def _is_html_media_type(media_type: str | None, path: str) -> bool:
     if media_type:
         normalized = media_type.lower().split(";", 1)[0].strip()
@@ -507,10 +689,14 @@ def _iter_toc(items: tuple[EpubTocItem, ...] | list[EpubTocItem]):
         yield from _iter_toc(item.children)
 
 
-def _build_toc_title_map(package: EpubPackage) -> dict[str, str]:
+def _build_toc_title_map(
+    package: EpubPackage, *, document_only: bool = False
+) -> dict[str, str]:
     titles: dict[str, str] = {}
     for item in _iter_toc(package.toc):
-        path = str(item.href or "").partition("#")[0]
+        path, _separator, fragment = str(item.href or "").partition("#")
+        if document_only and fragment:
+            continue
         title = " ".join(str(item.title or "").split())
         if not path or not title:
             continue

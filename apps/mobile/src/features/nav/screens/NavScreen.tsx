@@ -1,193 +1,147 @@
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ComponentType,
+  useSyncExternalStore,
 } from "react";
-import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
-  InteractionManager,
+  Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { authService, readingApi, sourcesApi } from "@lumoralingo/api";
-import { useCurrentUser } from "@lumoralingo/store";
+import { GestureDetector } from "react-native-gesture-handler";
+import Reanimated from "react-native-reanimated";
+import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
+import { useHomeLookupPull } from "../useHomeLookupPull";
+import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
+import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
+import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { authFetch, authService } from "@lumoralingo/api";
 import {
-  hasSentenceStudyCapableUnits,
-  selectReadingResumeSourceId,
-  selectSentenceStudyResumeSourceId,
-  pickRandomPreviewSources,
-  releaseQueuedProtectedCovers,
-  subscribeContentProgressChanged,
+  assertReadRefreshSucceeded,
+  useNavigationReadModel,
+  useStablePreviewSources,
+  type ReadRefreshOutcome,
 } from "@lumoralingo/shared";
-import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
-import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
-import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
-import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
-import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
-import { mobileRoutes } from "../../../navigation/routes";
+import { Download, ListMusic, Search, Settings } from "lucide-react-native";
+
+import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
+import { SavedTabQueriesWarmup } from "../SavedTabQueriesWarmup";
 import {
-  mobileNavQueryKeys,
-  useMobileNavContinueQuery,
-  useMobileNavCollectionSourcesQuery,
-  useMobileNavReadingSourcesQuery,
-  useMobileNavSourceSummaryQuery,
-} from "../queries";
-import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
-import { useNavBackHandler } from "../useNavBackHandler";
-import { useComicOcrItemJobs } from "../useComicOcrItemJobs";
-import {
-  getNoHistoryPrimaryPath,
-  isNavFullyEmpty,
-  isProtectedAssetUrl,
-  PODCAST_SOURCE_ENTRY_PATH,
-  resolveAssetUrl,
-  withAuthNonce,
-} from "../../../utils/navHelpers";
-import {
-  CoverCard,
   NoHistoryTaskHero,
   type NoHistoryTaskHeroAction,
 } from "../../../components/nav/NavCards";
-import {
-  ContinueCardCopyMobile,
-  getContinueCardSlotWidth,
-  StackedContinueCardMobile,
-} from "../stackedContinueCard";
-import {
-  NavSourceDetail,
-  NavSourceResumeDock,
-} from "../components/NavSourceDetail";
-import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
-import { HeaderBackButton } from "../../../components/ui";
-import { ContentEntrance } from "../../../components/ui/ContentEntrance";
-import { mobileCollectionRenderers } from "../collectionRenderers";
-import {
-  NAV_SOURCE_GRID_COLUMN_GAP,
-  NavSourceGrid,
-} from "../components/NavSourceGrid";
-import {
-  NavHomeCollectionLoadingSkeleton,
-  NavHomeLoadingSkeleton,
-} from "../components/NavHomeSkeleton";
-import { HomeCollectionRail } from "../components/HomeCollectionRail";
-import { cacheProtectedCovers } from "../navCoverCache";
-import {
-  type CollectionId,
-  type ContinueItem,
-  type DashboardView,
-  type EpubDetail,
-  type EpubUnitsWithStatusResponse,
-  type LearningMode,
-  type SourceCard,
-} from "../navTypes";
-import {
-  buildCollectionSources,
-  buildContinueItems,
-  buildMobileCollectionCounts,
-  buildReadingSourceCards,
-  buildSourceSummaryPreviewSources,
-  buildSourceModes,
-  shouldRefreshContinueForProgressSource,
-  shouldShowSourceLoadingState,
-} from "../navDashboardBuilders";
-import {
-  BookOpen,
-  Download,
-  Headphones,
-  Images,
-  ListMusic,
-  Radio,
-  ScanText,
-  Search,
-} from "lucide-react-native";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
+import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
+import { startAudiobookListening } from "../../audiobook/startAudiobookListening";
+import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import {
-  getOcrJobLabelState,
-  isActiveOcrJob,
-} from "../../visual-reading/comicOcrJobState";
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../../components/ui/nativeNotice";
+import { mobileRoutes } from "../../../navigation/routes";
+import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import {
-  coverOverlayActionIconSize,
-  coverOverlayActionStylesByTheme,
-} from "../../sources/coverOverlayActionStyles";
+  getNoHistoryPrimaryPath,
+  isNavFullyEmpty,
+  resolveAssetUrl,
+} from "../../../utils/navHelpers";
+import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
+import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { HomeCollectionRail } from "../components/HomeCollectionRail";
+import {
+  NavHomeCollectionLoadingSkeleton,
+  NavHomeLoadingSkeleton,
+} from "../components/NavHomeSkeleton";
+import { NavCoverAuthBoundary } from "../components/NavCoverAuthBoundary";
+import { markStartupPhase } from "../../diagnostics/startupTimeline";
+import {
+  buildContinueItems,
+  buildMobileCollectionCounts,
+  buildSourceSummaryPreviewSources,
+} from "../navDashboardBuilders";
+import type { CollectionId, ContinueItem, SourceCard } from "../navTypes";
+import {
+  ContinueCardCopyMobile,
+  getContinueCardSlotWidth,
+  StackedContinueCardMobile,
+} from "../stackedContinueCard";
+import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
+
+import {
+  featureReleaseStatus,
+  filterNavigationContinueItems,
+  filterNavigationSummary,
+  isNavigationCollectionEnabled,
+} from "@lumoralingo/shared/feature-release";
+import { useBetaFeaturesEnabled } from "../../../hooks/useFeatureEnabled";
 
 const COLLECTION_IDS: CollectionId[] = [
   "reading",
-  "podcast",
   "audiobook",
+  "podcast",
   "visual-reading",
 ];
 
-const COLLECTION_ICONS: Record<
-  CollectionId,
-  ComponentType<{ size?: number; color?: string }>
-> = {
-  reading: BookOpen,
-  podcast: Radio,
-  audiobook: Headphones,
-  "visual-reading": Images,
-};
-
-const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
-  reading: mobileRoutes.tabSources({ tab: "library" }),
-  podcast: mobileRoutes.podcastSearchTab(),
-  audiobook: mobileRoutes.tabSources({ tab: "library" }),
+const COLLECTION_HUB_PATHS: Record<CollectionId, string> = {
+  reading: mobileRoutes.tabLibrary(),
+  audiobook: mobileRoutes.audiobookLibrary(),
+  podcast: mobileRoutes.podcastRoot(),
   "visual-reading": mobileRoutes.visualReadingLibrary(),
 };
 
-const getComicOcrSourceId = (source: SourceCard) => `comic:${source.itemId}:0`;
+const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
+  reading: mobileRoutes.tabLibrary(),
+  audiobook: mobileRoutes.audiobookLibrary(),
+  podcast: mobileRoutes.podcastSearchTab(),
+  "visual-reading": mobileRoutes.visualReadingLibrary(),
+};
 
-const navScreenStyles = createThemedStyles(({ colors, themeId }) => ({
-  collectionListContent: {
-    paddingHorizontal: 20,
-    paddingTop: 28,
+const navScreenStyles = createThemedStyles(({ colors }) => ({
+  body: { flex: 1 },
+  lookupPull: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    pointerEvents: "none",
+  },
+  lookupArrow: {
+    color: colors.action.primaryFg,
+    fontSize: 20,
+    fontWeight: "800",
+    lineHeight: 22,
   },
   continueCardSlot: {
     marginEnd: 12,
   },
+  continueLoadingFrame: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
   continueRailContent: {
     paddingEnd: 8,
     paddingTop: 12,
-  },
-  scrollContent: {
-    paddingBottom: 120,
-  },
-  sourceCoverActionButton: {
-    ...coverOverlayActionStylesByTheme[themeId].actionButton,
-  },
-  sourceCoverStatusBadge: {
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    bottom: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    position: "absolute",
-    end: 8,
-    zIndex: 5,
-  },
-  sourceCoverStatusText: {
-    color: colors.text.secondary,
-    fontSize: 10,
-    fontWeight: "800",
-    textTransform: "uppercase",
   },
   podcastHubHint: {
     alignItems: "center",
@@ -199,20 +153,23 @@ const navScreenStyles = createThemedStyles(({ colors, themeId }) => ({
     justifyContent: "center",
     width: 24,
   },
+  scrollContent: {
+    paddingBottom: 120,
+  },
 }));
 
 function PodcastHubHints({ testID }: { testID: string }) {
   const { colors } = useMobileTheme();
-  const themedNavScreenStyles = useThemedStyles(navScreenStyles);
+  const styles = useThemedStyles(navScreenStyles);
   return (
     <View className="flex-row items-center gap-1" testID={testID}>
-      <View style={themedNavScreenStyles.podcastHubHint}>
+      <View style={styles.podcastHubHint}>
         <Search size={12} color={colors.text.muted} />
       </View>
-      <View style={themedNavScreenStyles.podcastHubHint}>
+      <View style={styles.podcastHubHint}>
         <Download size={12} color={colors.text.muted} />
       </View>
-      <View style={themedNavScreenStyles.podcastHubHint}>
+      <View style={styles.podcastHubHint}>
         <ListMusic size={12} color={colors.text.muted} />
       </View>
     </View>
@@ -228,75 +185,177 @@ const deferNavSideEffect = (callback: () => void) => {
   run();
 };
 
-const findSourceCardById = (
-  sources: SourceCard[],
-  sourceId: string | null,
-): SourceCard | null => {
-  if (!sourceId) return null;
-  const exact = sources.find((item) => item.id === sourceId);
-  if (exact) return exact;
-
-  const sourceIdParts = sourceId.split(":");
-  const rawSourceType = sourceIdParts[0];
-  const fallbackItemId =
-    rawSourceType === "comic"
-      ? sourceId.slice("comic:".length)
-      : sourceIdParts.slice(2).join(":");
-
-  if (!fallbackItemId) return null;
-  return (
-    sources.find(
-      (item) =>
-        item.sourceType === rawSourceType && item.itemId === fallbackItemId,
-    ) || null
-  );
-};
-
-const parseRouteCollectionId = (
-  value: string | string[] | undefined,
-): Exclude<CollectionId, "podcast"> | null => {
-  const text = Array.isArray(value) ? value[0] : value;
-  if (text === "reading" || text === "audiobook" || text === "visual-reading") {
-    return text;
-  }
-  return null;
-};
-
 export default function NavScreen() {
-  const { t, formatMessage, formatter, locale } = useI18n();
+  const cache = getMobileClientCache();
+  const admission = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    useCallback(() => cache.getAdmission(), [cache]),
+  );
+
+  return (
+    <NavCoverAuthBoundary>
+      <ScopedNavContent
+        key={admission.epoch}
+        admitted={admission.scope !== null}
+      />
+    </NavCoverAuthBoundary>
+  );
+}
+
+function ScopedNavContent({ admitted }: { admitted: boolean }) {
+  const focused = useIsFocused();
+  const [homeReady, setHomeReady] = useState(false);
+  useAnalyticsStoppingPoint(admitted && homeReady);
+  const onHomeReady = useCallback(() => setHomeReady(true), []);
+  return (
+    <>
+      {/* Start the bounded local Library restore at admission, so a quick tab
+          switch does not miss its opportunity. Secondary warmups still wait
+          for usable Home data; retain these non-visual owners while hidden. */}
+      {admitted ? (
+        <SavedTabQueriesWarmup secondaryReady={homeReady || !focused} />
+      ) : null}
+      <FocusedScreenContent>
+        <NavDashboard onHomeReady={onHomeReady} />
+      </FocusedScreenContent>
+    </>
+  );
+}
+
+const NavDashboard = memo(function NavDashboard({
+  onHomeReady,
+}: {
+  onHomeReady: () => void;
+}) {
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
-  const collectionMeta = useMemo(
-    () => ({
-      reading: {
-        title: t("navigation:dashboard.collections.reading.title"),
-        subtitle: t("navigation:dashboard.collections.reading.subtitle"),
-        description: t("navigation:dashboard.collections.reading.description"),
-        icon: COLLECTION_ICONS.reading,
-      },
-      podcast: {
-        title: t("navigation:dashboard.collections.podcast.title"),
-        subtitle: t("navigation:dashboard.collections.podcast.subtitle"),
-        description: t("navigation:dashboard.collections.podcast.description"),
-        icon: COLLECTION_ICONS.podcast,
-      },
-      audiobook: {
-        title: t("navigation:dashboard.collections.audiobook.title"),
-        subtitle: t("navigation:dashboard.collections.audiobook.subtitle"),
+  const styles = useThemedStyles(navScreenStyles);
+  const { formatMessage, formatter, locale, t } = useI18n();
+  const router = useRouter();
+  const playIntent = useRef(0);
+  const resumeInFlight = useRef<string | null>(null);
+  const [resolvingAudiobookId, setResolvingAudiobookId] = useState<
+    string | null
+  >(null);
+  const { width: viewportWidth } = useWindowDimensions();
+  const [isNavScreenFocused, setIsNavScreenFocused] = useState(false);
+  const [sourcePreviewSeed] = useState(() =>
+    Math.floor(Math.random() * 0x100000000),
+  );
+
+  const contentWidth = Math.max(280, viewportWidth - 40);
+  const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
+  const continueLoadingMinHeight = continueCardWidth * 1.5 + 48;
+  const sourceCardWidth = Math.max(120, (contentWidth - 14) / 2);
+
+  useEffect(
+    () => () => {
+      playIntent.current += 1;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    markStartupPhase("home-route-mount");
+    trackScreenView("nav_dashboard", { dashboard_view: "home" });
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      markStartupPhase("home-focus", false);
+      setIsNavScreenFocused(true);
+      return () => setIsNavScreenFocused(false);
+    }, []),
+  );
+
+  const betaEnabled = useBetaFeaturesEnabled();
+  const enabledCollectionIds = useMemo(
+    () =>
+      COLLECTION_IDS.filter((id) =>
+        isNavigationCollectionEnabled(id, betaEnabled),
+      ),
+    [betaEnabled],
+  );
+  const navigation = useNavigationReadModel({
+    cache: getMobileClientCache(),
+    request: authFetch,
+    locale,
+  });
+  const { continued: continueQuery, summary: sourceSummaryQuery } =
+    navigation.data;
+  const {
+    refreshContinue: refetchContinue,
+    refreshSummary,
+    revalidate,
+  } = navigation.actions;
+
+  const retryHomeRead = useCallback(
+    async (...reads: Array<() => Promise<ReadRefreshOutcome>>) => {
+      const cache = getMobileClientCache();
+      const admission = cache.getAdmission();
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      try {
+        assertReadRefreshSucceeded(
+          await Promise.all(reads.map((read) => read())),
+        );
+      } catch {
+        if (runtimeCurrent() && cache.getAdmission().epoch === admission.epoch)
+          showRefreshNotice(
+            describeMessage("navigation:dashboard.errors.homeMessage"),
+          );
+      }
+    },
+    [],
+  );
+
+  // Runtime mutation/progress invalidation already targets mounted Query owners.
+  // Focus is ordinary revalidation, never an explicit denial retry.
+  useRefreshDashboardOnFocus({ enabled: true, refetch: revalidate });
+
+  const sourceSummary = useMemo(
+    () =>
+      filterNavigationSummary(sourceSummaryQuery.value ?? null, betaEnabled),
+    [sourceSummaryQuery.value, betaEnabled],
+  );
+  const hasHomeData = Boolean(continueQuery.value || sourceSummary);
+  useEffect(() => {
+    if (hasHomeData) onHomeReady();
+  }, [hasHomeData, onHomeReady]);
+  const collectionCounts = useMemo(
+    () => buildMobileCollectionCounts(sourceSummary),
+    [sourceSummary],
+  );
+  const collections = useMemo(
+    () =>
+      enabledCollectionIds.map((id) => ({
+        id,
+        count: collectionCounts[id] || 0,
+        title:
+          id === "visual-reading" && featureReleaseStatus.comics === "beta"
+            ? t("settings:betaFeatures.label", {
+                title: t(
+                  "navigation:dashboard.collections.visualReading.title",
+                ),
+              })
+            : t(
+                id === "reading"
+                  ? "navigation:dashboard.collections.reading.title"
+                  : id === "audiobook"
+                    ? "navigation:dashboard.collections.audiobook.title"
+                    : id === "podcast"
+                      ? "navigation:dashboard.collections.podcast.title"
+                      : "navigation:dashboard.collections.visualReading.title",
+              ),
         description: t(
-          "navigation:dashboard.collections.audiobook.description",
+          id === "reading"
+            ? "navigation:dashboard.collections.reading.description"
+            : id === "audiobook"
+              ? "navigation:dashboard.collections.audiobook.description"
+              : id === "podcast"
+                ? "navigation:dashboard.collections.podcast.description"
+                : "navigation:dashboard.collections.visualReading.description",
         ),
-        icon: COLLECTION_ICONS.audiobook,
-      },
-      "visual-reading": {
-        title: t("navigation:dashboard.collections.visualReading.title"),
-        subtitle: t("navigation:dashboard.collections.visualReading.subtitle"),
-        description: t(
-          "navigation:dashboard.collections.visualReading.description",
-        ),
-        icon: COLLECTION_ICONS["visual-reading"],
-      },
-    }),
-    [locale, t],
+      })),
+    [collectionCounts, t, enabledCollectionIds],
   );
   const collectionEmptyMeta = useMemo(() => {
     const browseDescription = (count: number) =>
@@ -308,33 +367,29 @@ export default function NavScreen() {
       reading: {
         setupDescription: t("navigation:dashboard.empty.reading.description"),
         setupActionLabel: t("navigation:dashboard.empty.reading.setup"),
-        setupPath: COLLECTION_SETUP_PATHS.reading,
         browseActionLabel: t("navigation:dashboard.empty.reading.browse"),
         browseDescription,
         heroLabel: t("navigation:dashboard.empty.reading.hero"),
       },
-      podcast: {
-        setupDescription: t("navigation:dashboard.empty.podcast.description"),
-        setupActionLabel: t("navigation:dashboard.empty.podcast.setup"),
-        setupPath: COLLECTION_SETUP_PATHS.podcast,
-        browseActionLabel: t("navigation:dashboard.empty.podcast.browse"),
-        browseDescription,
-        heroLabel: t("navigation:dashboard.empty.podcast.hero"),
-      },
       audiobook: {
         setupDescription: t("navigation:dashboard.empty.audiobook.description"),
         setupActionLabel: t("navigation:dashboard.empty.audiobook.setup"),
-        setupPath: COLLECTION_SETUP_PATHS.audiobook,
         browseActionLabel: t("navigation:dashboard.empty.audiobook.browse"),
         browseDescription,
         heroLabel: t("navigation:dashboard.empty.audiobook.hero"),
+      },
+      podcast: {
+        setupDescription: t("navigation:dashboard.empty.podcast.description"),
+        setupActionLabel: t("navigation:dashboard.empty.podcast.setup"),
+        browseActionLabel: t("navigation:dashboard.empty.podcast.browse"),
+        browseDescription,
+        heroLabel: t("navigation:dashboard.empty.podcast.hero"),
       },
       "visual-reading": {
         setupDescription: t(
           "navigation:dashboard.empty.visualReading.description",
         ),
         setupActionLabel: t("navigation:dashboard.empty.visualReading.setup"),
-        setupPath: COLLECTION_SETUP_PATHS["visual-reading"],
         browseActionLabel: t("navigation:dashboard.empty.visualReading.browse"),
         browseDescription,
         heroLabel: t("navigation:dashboard.empty.visualReading.hero"),
@@ -344,570 +399,67 @@ export default function NavScreen() {
       {
         setupDescription: string;
         setupActionLabel: string;
-        setupPath: string;
         browseActionLabel: string;
         browseDescription: (count: number) => string;
         heroLabel: string;
       }
     >;
-  }, [formatter, locale, t]);
-  const themedNavScreenStyles = useThemedStyles(navScreenStyles);
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const routeParams = useLocalSearchParams<{
-    collection?: string | string[];
-  }>();
-  const currentUser = useCurrentUser();
-  const { width: viewportWidth } = useWindowDimensions();
+  }, [formatter, t]);
 
-  const contentWidth = Math.max(280, viewportWidth - 32);
-  const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
-  const sourceCardWidth = Math.max(
-    120,
-    (contentWidth - NAV_SOURCE_GRID_COLUMN_GAP) / 2,
-  );
-  const [view, setView] = useState<DashboardView>("home");
-  const [activeCollectionId, setActiveCollectionId] =
-    useState<CollectionId | null>(null);
-  const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
-  const [isNavScreenFocused, setIsNavScreenFocused] = useState(false);
-
-  const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
-    {},
-  );
-  const epubDetailRequestsRef = useRef<Set<string>>(new Set());
-  const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
-  const [accountCacheScopeKey, setAccountCacheScopeKey] = useState<
-    string | null
-  >(null);
-  const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
-  const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
-    Record<string, string>
-  >({});
-  const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
-  const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
-  const collectionScrollOffsetsRef = useRef<
-    Partial<Record<CollectionId, number>>
-  >({});
-  const readingPageFetchInFlightRef = useRef(false);
-  const shouldAnimateHomeEntranceRef = useRef(true);
-  const routeCollectionId = parseRouteCollectionId(routeParams.collection);
-
-  useEffect(() => {
-    trackScreenView("nav_dashboard", {
-      dashboard_view: view,
-      collection_id: activeCollectionId || undefined,
-      source_id: activeSourceId || undefined,
-    });
-  }, [activeCollectionId, activeSourceId, view]);
-
-  useFocusEffect(
-    useCallback(() => {
-      setIsNavScreenFocused(true);
-      return () => {
-        setIsNavScreenFocused(false);
-      };
-    }, []),
-  );
-
-  const refreshSourcePreviews = useCallback(() => {
-    setSourcePreviewRefreshKey((value) => value + 1);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setAccountCacheScopeKey(null);
-
-    void (async () => {
-      const scope = await getActiveMobilePersistenceScope();
-      if (!cancelled) {
-        setAccountCacheScopeKey(scope.scopeId);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser]);
-
-  useEffect(() => {
-    setView(routeCollectionId ? "collection" : "home");
-    setActiveCollectionId(routeCollectionId);
-    setActiveSourceId(null);
-    setEpubDetails({});
-    setProtectedCoverUriMap({});
-    collectionScrollOffsetsRef.current = {};
-    failedProtectedCoverUrlsRef.current.clear();
-    protectedCoverQueuedRef.current.clear();
-  }, [accountCacheScopeKey, routeCollectionId]);
-
-  const refreshImageAuthToken = useCallback(async (): Promise<
-    string | null
-  > => {
-    let token = await authService.getAccessToken();
-    if (token && (await authService.isTokenExpired())) {
-      try {
-        await authService.refreshAccessToken();
-        token = await authService.getAccessToken();
-      } catch {
-        token = null;
-      }
-    }
-    return token;
-  }, []);
-
-  useEffect(() => {
-    if (!accountCacheScopeKey) {
-      setImageAuthToken(null);
-      return;
-    }
-
-    let mounted = true;
-    void (async () => {
-      const token = await refreshImageAuthToken();
-      if (!mounted) return;
-      setImageAuthToken(token);
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [accountCacheScopeKey, refreshImageAuthToken]);
-
-  useEffect(() => {
-    if (!accountCacheScopeKey) return;
-    return authService.subscribeAccessToken((token) => {
-      setImageAuthToken((current) => (current === token ? current : token));
-    });
-  }, [accountCacheScopeKey]);
-
-  // Re-validate the cached image-auth token every time the nav screen regains
-  // focus. Without this, returning from a long podcast playback session leaves
-  // `imageAuthToken` holding an expired access token, which (a) makes the
-  // inline `<Image>` fallback render 401s and (b) used to poison the prefetch
-  // cache before navCoverCache became self-sourcing. Focus-driven refresh keeps
-  // both render paths aligned with the rest of the API client.
-  useFocusEffect(
-    useCallback(() => {
-      if (!accountCacheScopeKey) return;
-      let cancelled = false;
-      void (async () => {
-        const token = await refreshImageAuthToken();
-        if (cancelled) return;
-        setImageAuthToken((prev) => (prev === token ? prev : token));
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }, [accountCacheScopeKey, refreshImageAuthToken]),
-  );
-
-  useEffect(() => {
-    failedProtectedCoverUrlsRef.current.clear();
-    protectedCoverQueuedRef.current.clear();
-  }, [imageAuthToken]);
-
-  const continueQuery = useMobileNavContinueQuery(accountCacheScopeKey);
-  const sourceSummaryQuery =
-    useMobileNavSourceSummaryQuery(accountCacheScopeKey);
-  const activeCollectionQueryId =
-    view === "collection" || view === "source" ? activeCollectionId : null;
-  const isReadingCollection = activeCollectionQueryId === "reading";
-  const sourcesQuery = useMobileNavCollectionSourcesQuery(
-    accountCacheScopeKey,
-    activeCollectionQueryId,
-    Boolean(activeCollectionQueryId) && !isReadingCollection,
-  );
-  const readingSourcesQuery = useMobileNavReadingSourcesQuery(
-    accountCacheScopeKey,
-    isReadingCollection,
-  );
-  const { refetch: refetchContinue } = continueQuery;
-  const refetchDashboardData = useCallback(() => {
-    if (!accountCacheScopeKey) return;
-
-    void queryClient.refetchQueries(
-      {
-        queryKey: mobileNavQueryKeys.base(accountCacheScopeKey),
-        type: "active",
-        stale: true,
-      },
-      { cancelRefetch: false },
-    );
-  }, [accountCacheScopeKey, queryClient]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!accountCacheScopeKey) return undefined;
-
-      return subscribeContentProgressChanged((event) => {
-        if (!shouldRefreshContinueForProgressSource(event.sourceType)) {
-          return;
-        }
-        void refetchContinue();
-      });
-    }, [accountCacheScopeKey, refetchContinue]),
-  );
-
-  useRefreshDashboardOnFocus({
-    enabled: Boolean(accountCacheScopeKey),
-    refetch: refetchDashboardData,
-  });
-
-  const ensureEpubDetail = useCallback(
-    async (bookId: string) => {
-      if (epubDetails[bookId] || epubDetailRequestsRef.current.has(bookId)) {
-        return;
-      }
-
-      epubDetailRequestsRef.current.add(bookId);
-      setEpubDetails((prev) => {
-        if (prev[bookId]) return prev;
-        return {
-          ...prev,
-          [bookId]: {
-            loading: true,
-            resumeSourceId: null,
-            resumeStudySourceId: null,
-            hasSentenceStudyUnits: false,
-            chapterCount: 0,
-            studiedCount: 0,
-          },
-        };
-      });
-
-      try {
-        const data = (await readingApi.getArticlesWithStatus(
-          bookId,
-        )) as EpubUnitsWithStatusResponse;
-
-        const units = Array.isArray(data.units) ? data.units : [];
-        const resumeSourceId = selectReadingResumeSourceId(units);
-        const resumeStudySourceId = selectSentenceStudyResumeSourceId(units);
-        const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
-        const studiedCount = units.filter(
-          (unit) =>
-            unit.status === "in_progress" || unit.status === "completed",
-        ).length;
-
-        setEpubDetails((prev) => ({
-          ...prev,
-          [bookId]: {
-            loading: false,
-            resumeSourceId,
-            resumeStudySourceId,
-            hasSentenceStudyUnits,
-            chapterCount: units.length,
-            studiedCount,
-          },
-        }));
-      } catch {
-        setEpubDetails((prev) => ({
-          ...prev,
-          [bookId]: {
-            loading: false,
-            resumeSourceId: null,
-            resumeStudySourceId: null,
-            hasSentenceStudyUnits: false,
-            chapterCount: 0,
-            studiedCount: 0,
-          },
-        }));
-      } finally {
-        epubDetailRequestsRef.current.delete(bookId);
-      }
-    },
-    [epubDetails],
-  );
-
-  const continueRecords = continueQuery.data ?? [];
-  const readingSourceCards = useMemo(() => {
-    const seenSourceIds = new Set<string>();
-    return (readingSourcesQuery.data?.pages ?? []).flatMap((page) =>
-      buildReadingSourceCards({
-        assetUrlResolver: resolveAssetUrl,
-        epubDetails,
-        formatNumber: formatter.formatNumber,
-        items: page.source?.items ?? [],
-        t,
-      })
-        .filter((source) => {
-          if (seenSourceIds.has(source.id)) return false;
-          seenSourceIds.add(source.id);
-          return true;
-        })
-        .map((source) => ({
-          ...source,
-          toneIndex: page.offset + source.toneIndex,
-        })),
-    );
-  }, [epubDetails, formatter, readingSourcesQuery.data?.pages, t]);
-  const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
-  const collectionDetailSummary = sourcesQuery.data?.sourceSummary ?? null;
-  const sourceSummary = sourceSummaryQuery.data ?? null;
-  const hasFullSourceData = isReadingCollection
-    ? Boolean(readingSourcesQuery.data)
-    : Boolean(sourcesQuery.data);
-
-  const sourceSummaryPreviewSources = useMemo<
-    Record<CollectionId, SourceCard[]>
-  >(
+  const sourceSummaryPreviewSources = useMemo(
     () =>
       buildSourceSummaryPreviewSources({
         assetUrlResolver: resolveAssetUrl,
-        epubDetails,
         formatNumber: formatter.formatNumber,
         summary: sourceSummary,
         t,
       }),
-    [epubDetails, formatter, sourceSummary, t],
+    [formatter, sourceSummary, t],
   );
+  const homePreviewSources = useStablePreviewSources({
+    sources: sourceSummaryPreviewSources,
+    counts: collectionCounts,
+    limit: 12,
+    seed: sourcePreviewSeed,
+    admission: getMobileClientCache().getAdmission(),
+  });
 
-  const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    const detailedSources = buildCollectionSources({
-      assetUrlResolver: resolveAssetUrl,
-      formatNumber: formatter.formatNumber,
-      podcastFeeds,
-      t,
-    });
-
-    if (activeCollectionQueryId === "reading") {
-      return {
-        ...detailedSources,
-        reading: readingSourceCards,
-      };
-    }
-
-    if (!activeCollectionQueryId || !collectionDetailSummary) {
-      return detailedSources;
-    }
-
-    const summarySources = buildSourceSummaryPreviewSources({
-      assetUrlResolver: resolveAssetUrl,
-      epubDetails,
-      formatNumber: formatter.formatNumber,
-      summary: collectionDetailSummary,
-      t,
-    });
-
-    return {
-      ...detailedSources,
-      [activeCollectionQueryId]: summarySources[activeCollectionQueryId],
-    };
-  }, [
-    activeCollectionQueryId,
-    collectionDetailSummary,
-    epubDetails,
-    formatter,
-    podcastFeeds,
-    readingSourceCards,
-    t,
-  ]);
-
-  const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
-    return buildMobileCollectionCounts(sourceSummary);
-  }, [sourceSummary]);
-
-  const collections = useMemo(
+  const continueItems = useMemo<ContinueItem[]>(
     () =>
-      COLLECTION_IDS.map((id) => ({
-        id,
-        ...collectionMeta[id],
-        count: collectionCounts[id] || 0,
-      })),
-    [collectionCounts, collectionMeta],
+      buildContinueItems({
+        assetUrlResolver: resolveAssetUrl,
+        continueRecords: filterNavigationContinueItems(
+          continueQuery.value?.items ?? [],
+          betaEnabled,
+        ),
+        formatNumber: formatter.formatNumber,
+        t,
+      }),
+    [continueQuery.value, formatter, t, betaEnabled],
   );
-
-  const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    void sourcePreviewRefreshKey;
-    const previewSources = sourceSummaryPreviewSources;
-    return {
-      reading: pickRandomPreviewSources(previewSources.reading, 12),
-      podcast: pickRandomPreviewSources(previewSources.podcast, 12),
-      audiobook: pickRandomPreviewSources(previewSources.audiobook, 12),
-      "visual-reading": pickRandomPreviewSources(
-        previewSources["visual-reading"],
-        12,
-      ),
-    };
-  }, [sourcePreviewRefreshKey, sourceSummaryPreviewSources]);
-
-  const activeCollection =
-    activeCollectionId === null
-      ? null
-      : collections.find((item) => item.id === activeCollectionId) || null;
-
-  const activeSource =
-    activeCollectionId && activeSourceId
-      ? findSourceCardById(
-          collectionSources[activeCollectionId],
-          activeSourceId,
-        ) ||
-        findSourceCardById(
-          sourceSummaryPreviewSources[activeCollectionId],
-          activeSourceId,
-        )
-      : null;
-  const activeCollectionRenderer = activeCollectionId
-    ? mobileCollectionRenderers[activeCollectionId]
-    : null;
-
-  const visualReadingOcrSourceIds = useMemo(
-    () =>
-      activeCollectionId === "visual-reading"
-        ? (collectionSources["visual-reading"] || [])
-            .filter(
-              (source) => source.sourceType === "comic" && !source.isProblem,
-            )
-            .map(getComicOcrSourceId)
-        : [],
-    [activeCollectionId, collectionSources],
-  );
-  const {
-    data: {
-      jobsBySourceId: ocrJobsBySourceId,
-      startingSourceIds: startingOcrSourceIds,
-    },
-    actions: { startJob: startOcrJob },
-  } = useComicOcrItemJobs({ sourceIds: visualReadingOcrSourceIds });
-
-  useEffect(() => {
-    if (
-      view === "source" &&
-      activeSource?.sourceType === "epub" &&
-      !activeSource.isProblem
-    ) {
-      void ensureEpubDetail(activeSource.itemId);
-    }
-  }, [activeSource, ensureEpubDetail, view]);
-
-  const continueItems = useMemo<ContinueItem[]>(() => {
-    return buildContinueItems({
-      assetUrlResolver: resolveAssetUrl,
-      continueRecords,
-      formatNumber: formatter.formatNumber,
-      t,
-    });
-  }, [continueRecords, formatter, t]);
   const continueCardLayoutStyles = useMemo(() => {
-    const slotStyles = new Map<string, { width: number }>();
+    const slots = new Map<string, { width: number }>();
     for (const item of continueItems) {
-      slotStyles.set(item.id, {
+      slots.set(item.id, {
         width: getContinueCardSlotWidth(item, continueCardWidth),
       });
     }
     return {
       content: { alignSelf: "center" as const, width: continueCardWidth },
-      slots: slotStyles,
+      slots,
     };
   }, [continueCardWidth, continueItems]);
-  const hasSourceData = Boolean(sourceSummary);
-  const isNoHistoryAndAllSourcesEmpty =
-    hasSourceData &&
-    isNavFullyEmpty({
-      continueItemsCount: continueItems.length,
-      collectionCounts,
-    });
 
-  const protectedCoverUrls = useMemo(() => {
-    const urls = new Set<string>();
-
-    for (const item of continueItems) {
-      if (item.coverImage && isProtectedAssetUrl(item.coverImage)) {
-        urls.add(withAuthNonce(item.coverImage));
-      }
-    }
-
-    const protectedSourceGroups = hasFullSourceData
-      ? collectionSources
-      : sourceSummaryPreviewSources;
-    for (const group of Object.values(protectedSourceGroups)) {
-      for (const source of group) {
-        if (source.coverImage && isProtectedAssetUrl(source.coverImage)) {
-          urls.add(withAuthNonce(source.coverImage));
-        }
-      }
-    }
-
-    return Array.from(urls);
-  }, [
-    collectionSources,
-    continueItems,
-    hasFullSourceData,
-    sourceSummaryPreviewSources,
-  ]);
-
-  useEffect(() => {
-    if (!accountCacheScopeKey || protectedCoverUrls.length === 0) {
-      return;
-    }
-
-    const pending = protectedCoverUrls.filter(
-      (url) =>
-        !protectedCoverQueuedRef.current.has(url) &&
-        !failedProtectedCoverUrlsRef.current.has(url),
-    );
-    if (pending.length === 0) return;
-
-    // Mark as queued immediately so subsequent renders don't re-trigger
-    for (const url of pending) {
-      protectedCoverQueuedRef.current.add(url);
-    }
-
-    let cancelled = false;
-    const completed = new Set<string>();
-
-    // Defer downloads until after any ongoing navigation/animation finishes
-    const interactionHandle = InteractionManager.runAfterInteractions(() => {
-      void (async () => {
-        const { localUris } = await cacheProtectedCovers({
-          urls: pending,
-          cacheScopeKey: accountCacheScopeKey,
-          isCancelled: () => cancelled,
-          onCompleted: (url) => {
-            completed.add(url);
-          },
-          onFailed: (url) => {
-            failedProtectedCoverUrlsRef.current.add(url);
-          },
-        });
-        if (cancelled || Object.keys(localUris).length === 0) return;
-        // Single batched state update instead of N individual updates
-        setProtectedCoverUriMap((prev) => {
-          const next = { ...prev, ...localUris };
-          // Skip update if nothing actually changed
-          if (Object.keys(next).length === Object.keys(prev).length) {
-            const allSame = Object.entries(localUris).every(
-              ([k, v]) => prev[k] === v,
-            );
-            if (allSame) return prev;
-          }
-          return next;
-        });
-      })();
-    });
-
-    return () => {
-      cancelled = true;
-      interactionHandle.cancel();
-      releaseQueuedProtectedCovers(
-        protectedCoverQueuedRef.current,
-        pending,
-        completed,
-      );
-    };
-  }, [accountCacheScopeKey, imageAuthToken, protectedCoverUrls]);
-
-  const resolveRenderCoverUri = useCallback(
-    (uri?: string) => {
-      if (!uri) return undefined;
-      if (!isProtectedAssetUrl(uri)) return uri;
-      return protectedCoverUriMap[withAuthNonce(uri)] || uri;
-    },
-    [protectedCoverUriMap],
-  );
+  const openDictionary = useCallback(() => {
+    router.push(mobileRoutes.dictionary() as never);
+  }, [router]);
+  const lookup = useHomeLookupPull({
+    enabled: isNavScreenFocused,
+    onOpen: openDictionary,
+  });
 
   const openPath = useCallback(
-    (path: string, origin?: string) => {
+    (path: string, origin = "nav") => {
       let mobilePath = mapBackendRouteToMobile(path);
       if (origin === "continue_card" && mobilePath.startsWith("/reading/")) {
         const separator = mobilePath.includes("?") ? "&" : "?";
@@ -926,242 +478,119 @@ export default function NavScreen() {
           action: "open_route",
           source_type: "mobile_nav",
           content_id: mobilePath,
-          attributes: {
-            path: mobilePath,
-            origin: origin || "nav",
-            original_path: path,
-          },
+          attributes: { path: mobilePath, origin, original_path: path },
         });
       });
     },
     [router],
   );
 
-  const openSetupDestination = useCallback(
+  const resumeAudiobook = useCallback(
+    async (bookId: string) => {
+      if (resumeInFlight.current === bookId) return;
+      const intent = ++playIntent.current;
+      const isCurrent = authService.captureRuntimeGuard();
+      resumeInFlight.current = bookId;
+      setResolvingAudiobookId(bookId);
+      try {
+        const playback = audiobookPlaybackService.getSnapshot();
+        if (playback.activeBookId === bookId) {
+          if (!playback.isAudioPlaying && !playback.isAudioBuffering)
+            await audiobookPlaybackService.resume();
+        } else {
+          await startAudiobookListening({
+            bookId,
+            playbackRate: playback.playbackRate,
+            isCurrent: () => intent === playIntent.current && isCurrent(),
+          });
+        }
+        if (intent !== playIntent.current || !isCurrent()) return;
+        router.push(mobileRoutes.audiobookNowPlaying(bookId) as never);
+      } catch (error) {
+        if (intent !== playIntent.current || !isCurrent()) return;
+        reportMobileActionFailure(error, {
+          operation: "audiobook.home.resume",
+        });
+        showNativeNotice({
+          message: t("content:audiobook.playFailed"),
+          tone: "warning",
+          dedupeKey: `audiobook-home-resume-${bookId}`,
+        });
+      } finally {
+        if (intent === playIntent.current) {
+          resumeInFlight.current = null;
+          setResolvingAudiobookId(null);
+        }
+      }
+    },
+    [router, t],
+  );
+
+  const openCollection = useCallback(
     (collectionId: CollectionId) => {
-      openPath(collectionEmptyMeta[collectionId].setupPath, "collection_setup");
+      if (collectionId === "reading")
+        markStartupPhase("books-navigation-press", false);
+      playMobileHaptic("selection");
+      openPath(COLLECTION_HUB_PATHS[collectionId], "collection_card");
+      deferNavSideEffect(() => {
+        trackEvent({
+          event_name: "nav_open_collection",
+          module: "nav",
+          action: "open_collection",
+          source_type: "mobile_nav",
+          content_id: collectionId,
+        });
+      });
     },
     [openPath],
   );
 
-  const goHome = useCallback(() => {
-    collectionScrollOffsetsRef.current = {};
-    refreshSourcePreviews();
-    setView("home");
-    setActiveCollectionId(null);
-    setActiveSourceId(null);
-  }, [refreshSourcePreviews]);
-
-  const openCollection = useCallback(
+  const openSetupDestination = useCallback(
     (collectionId: CollectionId) => {
-      if (collectionId === "podcast") {
-        openPath(PODCAST_SOURCE_ENTRY_PATH, "collection_card");
-        return;
-      }
-
-      collectionScrollOffsetsRef.current[collectionId] = 0;
-      setActiveCollectionId(collectionId);
-      setActiveSourceId(null);
-      setView("collection");
-      trackEvent({
-        event_name: "nav_open_collection",
-        module: "nav",
-        action: "open_collection",
-        source_type: "mobile_nav",
-        content_id: collectionId,
-      });
+      openPath(COLLECTION_SETUP_PATHS[collectionId], "collection_setup");
     },
     [openPath],
   );
 
   const openSource = useCallback(
     (source: SourceCard) => {
-      if (source.sourceType === "podcast") {
-        openPath(PODCAST_SOURCE_ENTRY_PATH, "source_card");
+      if (source.isProblem || source.sourceType === "epub") {
+        openCollection(source.collectionId);
+        return;
+      }
+      if (source.sourceType === "audiobook") {
+        void resumeAudiobook(source.itemId);
         return;
       }
 
-      if (view !== "collection" || activeCollectionId !== source.collectionId) {
-        collectionScrollOffsetsRef.current[source.collectionId] = 0;
-      }
-      setActiveCollectionId(source.collectionId);
-      setActiveSourceId(source.id);
-      setView("source");
-
-      if (source.sourceType === "epub" && !source.isProblem) {
-        void ensureEpubDetail(source.itemId);
-      }
-
-      trackEvent({
-        event_name: "nav_open_source",
-        module: "nav",
-        action: "open_source",
-        source_type: source.sourceType,
-        content_id: source.itemId,
-        attributes: { source_card_id: source.id },
+      const path =
+        source.sourceType === "podcast"
+          ? mobileRoutes.podcastFeed(source.itemId)
+          : source.sourceType === "comic"
+            ? mobileRoutes.comicReader(source.itemId)
+            : mobileRoutes.pdfReader(source.itemId);
+      openPath(path, "source_card");
+      deferNavSideEffect(() => {
+        trackEvent({
+          event_name: "nav_open_source",
+          module: "nav",
+          action: "open_source",
+          source_type: source.sourceType,
+          content_id: source.itemId,
+          attributes: { source_card_id: source.id },
+        });
       });
     },
-    [activeCollectionId, ensureEpubDetail, openPath, view],
+    [openCollection, openPath, resumeAudiobook],
   );
 
-  const handleCollectionScrollOffsetChange = useCallback(
-    (offset: number) => {
-      if (view !== "collection" || !activeCollectionId) return;
-      collectionScrollOffsetsRef.current[activeCollectionId] = offset;
-    },
-    [activeCollectionId, view],
-  );
-
-  const startVisualReadingOcrJob = useCallback(
-    async (source: SourceCard) => {
-      const job = await startOcrJob(getComicOcrSourceId(source));
-      if (!job) return;
-
-      trackEvent({
-        event_name: "nav_visual_reading_start_comic_ocr_job",
-        module: "nav",
-        action: "start_comic_ocr_job",
-        source_type: "comic",
-        content_id: source.itemId,
-        attributes: { status: job.status, total_targets: job.total_targets },
-      });
-    },
-    [startOcrJob],
-  );
-
-  const renderVisualReadingCoverActions = useCallback(
-    (source: SourceCard) => {
-      if (
-        source.collectionId !== "visual-reading" ||
-        source.sourceType !== "comic" ||
-        source.isProblem
-      ) {
-        return null;
-      }
-
-      const sourceId = getComicOcrSourceId(source);
-      const job = ocrJobsBySourceId[sourceId];
-      const isBusy =
-        Boolean(startingOcrSourceIds[sourceId]) || isActiveOcrJob(job);
-
-      return (
-        <TouchableOpacity
-          accessibilityLabel={t(
-            "navigation:dashboard.visualReading.ocrStartA11y",
-            {
-              title: source.title,
-            },
-          )}
-          accessibilityRole="button"
-          activeOpacity={0.85}
-          disabled={isBusy}
-          onPress={(event) => {
-            event?.stopPropagation?.();
-            void startVisualReadingOcrJob(source);
-          }}
-          style={themedNavScreenStyles.sourceCoverActionButton}
-        >
-          {isBusy ? (
-            <ActivityIndicator size="small" color={colors.text.primary} />
-          ) : (
-            <ScanText
-              size={coverOverlayActionIconSize}
-              color={colors.text.inverse}
-            />
-          )}
-        </TouchableOpacity>
-      );
-    },
-    [
-      colors,
-      ocrJobsBySourceId,
-      startVisualReadingOcrJob,
-      startingOcrSourceIds,
-      themedNavScreenStyles,
-    ],
-  );
-
-  const renderVisualReadingCoverStatus = useCallback(
-    (source: SourceCard) => {
-      if (
-        source.collectionId !== "visual-reading" ||
-        source.sourceType !== "comic" ||
-        source.isProblem
-      ) {
-        return null;
-      }
-
-      const sourceId = getComicOcrSourceId(source);
-      const labelState = getOcrJobLabelState(
-        ocrJobsBySourceId[sourceId],
-        false,
-      );
-      const label = startingOcrSourceIds[sourceId]
-        ? t("content:comic.ocrWorking")
-        : labelState
-          ? t(
-              labelState.kind === "queued"
-                ? "content:comic.ocrQueued"
-                : labelState.kind === "processing"
-                  ? "content:comic.ocrProgress"
-                  : labelState.kind === "failed"
-                    ? "content:comic.ocrFailed"
-                    : labelState.kind === "ready"
-                      ? "content:comic.ocrJobReady"
-                      : labelState.kind === "cancelled"
-                        ? "content:comic.ocrCancelled"
-                        : "content:comic.ocrWholeComic",
-              {
-                progress:
-                  labelState.kind === "processing"
-                    ? formatter.formatNumber(labelState.progressPercent / 100, {
-                        style: "percent",
-                      })
-                    : undefined,
-              },
-            )
-          : null;
-      if (!label) return null;
-
-      return (
-        <View style={themedNavScreenStyles.sourceCoverStatusBadge}>
-          <Text style={themedNavScreenStyles.sourceCoverStatusText}>
-            {label}
-          </Text>
-        </View>
-      );
-    },
-    [
-      formatter,
-      ocrJobsBySourceId,
-      startingOcrSourceIds,
-      t,
-      themedNavScreenStyles,
-    ],
-  );
-
-  const goBack = useCallback(() => {
-    if (view === "source") {
-      if (activeCollectionId) {
-        setView("collection");
-        setActiveSourceId(null);
-      } else {
-        goHome();
-      }
-      return;
-    }
-    goHome();
-  }, [activeCollectionId, goHome, view]);
-
-  useNavBackHandler({
-    enabled: view !== "home",
-    onBack: goBack,
-  });
-
-  const handleNoHistoryPrimaryStart = (sourceType: CollectionId) => {
-    openPath(getNoHistoryPrimaryPath(sourceType), "no_history_primary");
-  };
-
+  const hasSourceData = Boolean(sourceSummary);
+  const isNoHistoryAndAllSourcesEmpty =
+    hasSourceData &&
+    isNavFullyEmpty({
+      continueItemsCount: continueItems.length,
+      collectionCounts,
+    });
   const noHistoryHeroProps: {
     title?: string;
     description?: string;
@@ -1179,22 +608,26 @@ export default function NavScreen() {
             variant: "primary",
           },
           {
-            id: "sources",
+            id: "library",
             label: t("navigation:dashboard.actions.openSources"),
             onPress: () => openSetupDestination("reading"),
           },
-          {
-            id: "visual-reading",
-            label: t("navigation:dashboard.actions.openVisualReading"),
-            onPress: () => openSetupDestination("visual-reading"),
-          },
+          ...(isNavigationCollectionEnabled("visual-reading", betaEnabled)
+            ? [
+                {
+                  id: "comics",
+                  label: t("navigation:dashboard.actions.openVisualReading"),
+                  onPress: () => openSetupDestination("visual-reading"),
+                },
+              ]
+            : []),
         ],
       };
     }
 
     if (hasSourceData) {
       const actions: NoHistoryTaskHeroAction[] = [];
-      for (const collectionId of COLLECTION_IDS) {
+      for (const collectionId of enabledCollectionIds) {
         if ((collectionCounts[collectionId] || 0) <= 0) continue;
         actions.push({
           id: collectionId,
@@ -1204,7 +637,6 @@ export default function NavScreen() {
         });
         if (actions.length >= 3) break;
       }
-
       return {
         title: t("navigation:dashboard.home.firstSessionTitle"),
         description: t("navigation:dashboard.home.firstSessionDescription"),
@@ -1223,74 +655,64 @@ export default function NavScreen() {
     }
 
     return {
-      actions: [
-        {
-          id: "reading",
-          label: t("navigation:dashboard.actions.startReading"),
-          onPress: () => handleNoHistoryPrimaryStart("reading"),
-          variant: "primary",
-        },
-        {
-          id: "podcast",
-          label: t("navigation:dashboard.actions.startPodcast"),
-          onPress: () => handleNoHistoryPrimaryStart("podcast"),
-        },
-        {
-          id: "audiobook",
-          label: t("navigation:dashboard.actions.startAudiobook"),
-          onPress: () => handleNoHistoryPrimaryStart("audiobook"),
-        },
-      ],
+      actions: enabledCollectionIds.slice(0, 3).map((collectionId, index) => ({
+        id: collectionId,
+        label: t(
+          collectionId === "reading"
+            ? "navigation:dashboard.actions.startReading"
+            : collectionId === "audiobook"
+              ? "navigation:dashboard.actions.startAudiobook"
+              : "navigation:dashboard.actions.startPodcast",
+        ),
+        onPress: () =>
+          openPath(getNoHistoryPrimaryPath(collectionId), "no_history_primary"),
+        variant: index === 0 ? "primary" : "secondary",
+      })),
     };
   })();
 
-  const sourceModes = useMemo<LearningMode[]>(() => {
-    return buildSourceModes({ activeSource, epubDetails, t });
-  }, [activeSource, epubDetails, locale, t]);
-  const resumeMode = sourceModes.find((mode) => mode.id === "resume-last");
-  const handleOpenSourceMode = useCallback(
-    (mode: LearningMode) => {
-      if (!activeSource) return;
-      trackEvent({
-        event_name: "nav_open_source_mode",
-        module: "nav",
-        action: "open_source_mode",
-        source_type: activeSource.sourceType,
-        content_id: activeSource.itemId,
-        attributes: { mode_id: mode.id, path: mode.path },
-      });
-      openPath(mode.path, "source_mode");
-    },
-    [activeSource, openPath],
+  const isOnline = useSyncExternalStore(
+    (listener) => onlineManager.subscribe(listener),
+    () => onlineManager.isOnline(),
+    () => true,
   );
-
-  const loading =
-    !accountCacheScopeKey || (continueQuery.isLoading && !continueQuery.data);
-  const error = !continueQuery.data ? continueQuery.error : null;
+  const isAppFocused = useSyncExternalStore(
+    (listener) => focusManager.subscribe(listener),
+    () => focusManager.isFocused(),
+    () => true,
+  );
+  const waitingForForeground = !isAppFocused && isOnline;
+  const continueLoading =
+    !continueQuery.value &&
+    (continueQuery.isLoading ||
+      continueQuery.isRefreshing ||
+      (waitingForForeground && continueQuery.isDeferred));
+  const continueError =
+    !continueQuery.value && !continueLoading ? continueQuery.error : null;
   const homeSourcesLoading =
-    Boolean(accountCacheScopeKey) &&
-    sourceSummaryQuery.isLoading &&
-    !sourceSummary;
-  const homeSourcesError = !sourceSummary ? sourceSummaryQuery.error : null;
-  const collectionSourcesLoading =
-    Boolean(accountCacheScopeKey) &&
-    (isReadingCollection
-      ? readingSourcesQuery.isLoading && !readingSourcesQuery.data
-      : sourcesQuery.isLoading && !sourcesQuery.data);
-  const collectionSourcesError = isReadingCollection
-    ? !readingSourcesQuery.data
-      ? readingSourcesQuery.error
-      : null
-    : !sourcesQuery.data
-      ? sourcesQuery.error
-      : null;
-  const sourceViewLoading = shouldShowSourceLoadingState({
-    activeSource,
-    hasFullSourceData,
-    hasSourceDataError: Boolean(collectionSourcesError),
-    isSourceDataLoading: collectionSourcesLoading,
-    view,
-  });
+    !sourceSummary &&
+    (sourceSummaryQuery.isLoading ||
+      sourceSummaryQuery.isRefreshing ||
+      (waitingForForeground && sourceSummaryQuery.isDeferred));
+  const homeSourcesError =
+    !sourceSummary && !homeSourcesLoading ? sourceSummaryQuery.error : null;
+  // A settled Continue miss cannot fail the dashboard while its saved source
+  // summary is still restoring. Either admitted section can end global loading.
+  const loading =
+    !continueQuery.value &&
+    !sourceSummary &&
+    !homeSourcesError &&
+    (continueLoading || homeSourcesLoading);
+  const error = !sourceSummary && !loading ? continueError : null;
+  const hasReadingMetadata =
+    collectionCounts.reading > 0 && homePreviewSources.reading.length > 0;
+  useEffect(() => {
+    if (hasReadingMetadata) markStartupPhase("home-metadata-admitted");
+  }, [hasReadingMetadata]);
+  useEffect(() => {
+    if (isNavScreenFocused && hasReadingMetadata && !loading && !error)
+      markStartupPhase("home-metadata-commit", false);
+  }, [isNavScreenFocused, hasReadingMetadata, loading, error]);
   const formatSourcesFailureMessage = useCallback(
     (failure: unknown) =>
       formatMessage(
@@ -1305,600 +727,381 @@ export default function NavScreen() {
       ),
     [formatMessage],
   );
-  const animateHomeEntrance = shouldAnimateHomeEntranceRef.current;
-  const handleLoadMoreCollectionSources = useCallback(() => {
-    if (
-      !isReadingCollection ||
-      !readingSourcesQuery.hasNextPage ||
-      readingSourcesQuery.isFetchingNextPage ||
-      readingPageFetchInFlightRef.current
-    ) {
-      return;
-    }
-
-    readingPageFetchInFlightRef.current = true;
-    void readingSourcesQuery.fetchNextPage().then(
-      () => {
-        readingPageFetchInFlightRef.current = false;
-      },
-      () => {
-        readingPageFetchInFlightRef.current = false;
-      },
-    );
-  }, [
-    isReadingCollection,
-    readingSourcesQuery.fetchNextPage,
-    readingSourcesQuery.hasNextPage,
-    readingSourcesQuery.isFetchingNextPage,
-  ]);
-  const refetchCollectionSources = useCallback(() => {
-    if (isReadingCollection) {
-      void readingSourcesQuery.refetch();
-      return;
-    }
-    void sourcesQuery.refetch();
-  }, [isReadingCollection, readingSourcesQuery.refetch, sourcesQuery.refetch]);
-
-  useEffect(() => {
-    if (view === "home" && !loading && !error) {
-      shouldAnimateHomeEntranceRef.current = false;
-    }
-  }, [error, loading, view]);
-
-  const activeCollectionSources = activeCollectionId
-    ? collectionSources[activeCollectionId]
-    : [];
-  const shouldRenderVirtualizedCollection = Boolean(
-    !loading &&
-    !error &&
-    view === "collection" &&
-    activeCollectionId &&
-    activeCollection &&
-    !collectionSourcesLoading &&
-    !collectionSourcesError &&
-    activeCollectionSources.length > 0,
+  const resolveRenderCoverUri = useCallback(
+    (uri?: string | null) => uri ?? null,
+    [],
   );
-  const collectionHeader = activeCollection ? (
-    <View
-      className="mb-5 mt-3 flex-row items-center"
-      testID="nav-collection-header"
+  const downloadsRecoveryAction = (
+    <TouchableOpacity
+      accessibilityRole="button"
+      testID="mobile-home-downloads-recovery"
+      className="self-start flex-row items-center gap-2 px-3 py-3 mt-3 rounded-lg border border-border-default"
+      style={nativeWindFallbacks.borderDefault}
+      onPress={() => router.push(mobileRoutes.podcastDownloadsTab() as never)}
     >
-      <HeaderBackButton
-        accessibilityLabel={t("navigation:actions.goHome")}
-        className="-ml-2 mr-1"
-        onPress={goBack}
-        testID="nav-collection-back-button"
-      />
+      <Download size={18} color={colors.text.secondary} />
+      <Text className="text-text-secondary font-semibold">
+        {t("podcast:tabs.downloads")}
+      </Text>
+    </TouchableOpacity>
+  );
 
-      <View className="flex-1">
-        <Text className="text-text-primary text-[32px] font-bold tracking-tight">
-          {activeCollection.title}
+  const dashboardStatus = loading ? (
+    <NavHomeLoadingSkeleton contentWidth={contentWidth} />
+  ) : error ? (
+    <View
+      className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <Text className="text-text-primary font-semibold">
+        {t("navigation:dashboard.errors.dashboardTitle")}
+      </Text>
+      <Text className="text-text-muted text-xs mt-1 leading-5">
+        {formatMessage(
+          getMobileActionFailureFeedback(error, {
+            titleDescriptor: describeMessage(
+              "navigation:dashboard.errors.dashboardTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "navigation:dashboard.errors.dashboardMessage",
+            ),
+          }).messageDescriptor,
+        )}
+      </Text>
+      <TouchableOpacity
+        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+        style={nativeWindFallbacks.borderDefault}
+        onPress={() => void retryHomeRead(refetchContinue, refreshSummary)}
+      >
+        <Text className="text-text-secondary text-[11px] font-bold uppercase">
+          {t("common:actions.retry")}
         </Text>
-      </View>
+      </TouchableOpacity>
+      {downloadsRecoveryAction}
     </View>
   ) : null;
 
   return (
-    <SafeAreaView
-      edges={["top", "left", "right"]}
-      className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
-    >
+    <MobileTabScreen testID="mobile-home-screen">
       <MobileNavBackdrop />
-
-      {shouldRenderVirtualizedCollection ? (
-        <NavSourceGrid
-          imageAuthToken={imageAuthToken}
-          initialScrollOffset={
-            activeCollectionId
-              ? (collectionScrollOffsetsRef.current[activeCollectionId] ?? 0)
-              : 0
-          }
-          onScrollOffsetChange={handleCollectionScrollOffsetChange}
-          onEndReached={
-            isReadingCollection ? handleLoadMoreCollectionSources : undefined
-          }
-          isLoadingMore={
-            isReadingCollection && readingSourcesQuery.isFetchingNextPage
-          }
-          sources={activeCollectionSources}
-          sourceCardWidth={sourceCardWidth}
-          resolveRenderCoverUri={resolveRenderCoverUri}
-          onOpenSource={openSource}
-          renderSourceCard={activeCollectionRenderer?.renderSourceCard}
-          renderCoverActions={renderVisualReadingCoverActions}
-          renderCoverStatus={renderVisualReadingCoverStatus}
-          ListHeaderComponent={collectionHeader}
-          contentContainerStyle={themedNavScreenStyles.collectionListContent}
-          style={surfaces.pageBackground}
-        />
-      ) : (
-        <ScrollView
-          className="relative flex-1 px-5 pt-7"
-          style={surfaces.pageBackground}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={themedNavScreenStyles.scrollContent}
-        >
-          {loading ? (
-            <NavHomeLoadingSkeleton contentWidth={contentWidth} />
-          ) : error ? (
-            <View
-              className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-primary font-semibold">
-                {t("navigation:dashboard.errors.dashboardTitle")}
-              </Text>
-              <Text className="text-text-muted text-xs mt-1 leading-5">
-                {formatMessage(
-                  getMobileActionFailureFeedback(error, {
-                    titleDescriptor: describeMessage(
-                      "navigation:dashboard.errors.dashboardTitle",
-                    ),
-                    messageDescriptor: describeMessage(
-                      "navigation:dashboard.errors.dashboardMessage",
-                    ),
-                  }).messageDescriptor,
-                )}
-              </Text>
-              <TouchableOpacity
-                className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
-                style={nativeWindFallbacks.borderDefault}
-                onPress={() => {
-                  refetchDashboardData();
+      <View style={styles.body}>
+        <GestureDetector gesture={lookup.gesture}>
+          <Reanimated.ScrollView
+            onScroll={lookup.onScroll}
+            scrollEventThrottle={16}
+            testID="mobile-home-scroll"
+            className="relative flex-1 px-5 pt-7"
+            style={surfaces.pageBackground}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+          >
+            <View className="mb-2 mt-3 flex-row items-center gap-1">
+              <Text
+                className="flex-1 text-text-primary text-2xl leading-8 font-bold tracking-tight"
+                accessibilityRole="header"
+                accessibilityActions={[
+                  { name: "lookup", label: t("dictionary:lookup.open") },
+                ]}
+                onAccessibilityAction={({ nativeEvent }) => {
+                  if (nativeEvent.actionName === "lookup") lookup.open();
                 }}
               >
-                <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                  {t("common:actions.retry")}
-                </Text>
-              </TouchableOpacity>
+                {t("navigation:dashboard.home.continueTitle")}
+              </Text>
+              {Platform.OS !== "web" ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={t("navigation:tabs.settings")}
+                  className="shrink-0 p-3 -me-3"
+                  testID="mobile-home-settings"
+                  onPress={() =>
+                    router.push(mobileRoutes.tabSettings() as never)
+                  }
+                >
+                  <Settings size={22} color={colors.text.primary} />
+                </TouchableOpacity>
+              ) : null}
             </View>
-          ) : null}
+            {dashboardStatus}
 
-          {!loading && !error && view === "home" ? (
-            <>
-              <ContentEntrance animate={animateHomeEntrance} index={0}>
-                <View className="mb-2 mt-3">
-                  <Text className="text-text-primary text-2xl font-bold tracking-tight">
-                    {t("navigation:dashboard.home.continueTitle")}
-                  </Text>
+            {!sourceSummary && !isOnline && !error && !homeSourcesError ? (
+              <View
+                className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
+                style={nativeWindFallbacks.borderDefault}
+                testID="mobile-home-offline-recovery"
+              >
+                <Text className="text-text-muted text-sm">
+                  {t("errors:connection.message")}
+                </Text>
+                {downloadsRecoveryAction}
+              </View>
+            ) : null}
+
+            {!loading && !error ? (
+              <>
+                <View>
+                  {continueError ? (
+                    <View testID="mobile-home-continue-error">
+                      <Text className="text-text-muted text-xs mt-1 leading-5">
+                        {t("navigation:dashboard.errors.homeMessage")}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => void retryHomeRead(refetchContinue)}
+                      >
+                        <Text className="text-text-secondary text-xs py-3">
+                          {t("common:actions.retry")}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : continueLoading ? (
+                    <View
+                      testID="mobile-home-continue-loading"
+                      style={[
+                        styles.continueLoadingFrame,
+                        { minHeight: continueLoadingMinHeight },
+                      ]}
+                    >
+                      <ActivityIndicator
+                        accessibilityLabel={t("common:status.loading")}
+                        color={colors.text.primary}
+                      />
+                    </View>
+                  ) : continueItems.length === 0 ? (
+                    <NoHistoryTaskHero
+                      title={noHistoryHeroProps.title}
+                      description={noHistoryHeroProps.description}
+                      actions={noHistoryHeroProps.actions}
+                    />
+                  ) : (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.continueRailContent}
+                    >
+                      {continueItems.slice(0, 5).map((item, index) => {
+                        const record = continueQuery.value?.items.find(
+                          (candidate) => candidate.id === item.id,
+                        );
+                        const path =
+                          record?.mode === "audiobook_casual"
+                            ? mobileRoutes.audiobookNowPlaying(
+                                record.content_id,
+                              )
+                            : mapBackendRouteToMobile(item.path);
+                        return (
+                          <View
+                            key={item.id}
+                            style={[
+                              styles.continueCardSlot,
+                              continueCardLayoutStyles.slots.get(item.id),
+                            ]}
+                          >
+                            <TouchableOpacity
+                              activeOpacity={0.72}
+                              disabled={
+                                resolvingAudiobookId === record?.content_id
+                              }
+                              onPress={() => {
+                                if (record?.mode === "audiobook_casual")
+                                  void resumeAudiobook(record.content_id);
+                                else openPath(item.path, "continue_card");
+                                deferNavSideEffect(() => {
+                                  trackEvent({
+                                    event_name: "nav_continue_open",
+                                    module: "nav",
+                                    action: "open_continue_item",
+                                    source_type: item.type,
+                                    content_id: item.id,
+                                    attributes: {
+                                      mode_badge: item.modeBadge,
+                                      path,
+                                    },
+                                  });
+                                });
+                              }}
+                            >
+                              <View style={continueCardLayoutStyles.content}>
+                                <StackedContinueCardMobile
+                                  item={item}
+                                  isActive={isNavScreenFocused}
+                                  recyclingKey={item.id}
+                                  resolveCoverUri={(uri) => uri}
+                                  toneIndex={index + 1}
+                                />
+                                <ContinueCardCopyMobile item={item} />
+                              </View>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  )}
                 </View>
 
-                {continueItems.length === 0 ? (
-                  <NoHistoryTaskHero
-                    title={noHistoryHeroProps.title}
-                    description={noHistoryHeroProps.description}
-                    actions={noHistoryHeroProps.actions}
-                  />
-                ) : (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={
-                      themedNavScreenStyles.continueRailContent
-                    }
-                  >
-                    {continueItems.slice(0, 5).map((item, index) => {
-                      const path = mapBackendRouteToMobile(item.path);
-
-                      return (
-                        <View
-                          key={item.id}
-                          style={[
-                            themedNavScreenStyles.continueCardSlot,
-                            continueCardLayoutStyles.slots.get(item.id),
-                          ]}
-                        >
-                          <TouchableOpacity
-                            activeOpacity={0.72}
-                            onPress={() => {
-                              openPath(item.path, "continue_card");
-                              deferNavSideEffect(() => {
-                                trackEvent({
-                                  event_name: "nav_continue_open",
-                                  module: "nav",
-                                  action: "open_continue_item",
-                                  source_type: item.type,
-                                  content_id: item.id,
-                                  attributes: {
-                                    mode_badge: item.modeBadge,
-                                    path,
-                                  },
-                                });
-                              });
-                            }}
-                          >
-                            <View style={continueCardLayoutStyles.content}>
-                              <StackedContinueCardMobile
-                                item={item}
-                                imageAuthToken={imageAuthToken}
-                                isActive={isNavScreenFocused && view === "home"}
-                                recyclingKey={item.id}
-                                resolveCoverUri={resolveRenderCoverUri}
-                                toneIndex={index + 1}
-                              />
-                              <ContinueCardCopyMobile item={item} />
-                            </View>
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
-                  </ScrollView>
-                )}
-              </ContentEntrance>
-
-              <ContentEntrance animate={animateHomeEntrance} index={1}>
-                {homeSourcesLoading ? (
-                  <NavHomeCollectionLoadingSkeleton />
-                ) : homeSourcesError ? (
-                  <View
-                    className="bg-surface-card border border-border-default rounded-2xl p-4"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <Text className="text-text-primary font-semibold">
-                      {t("navigation:dashboard.errors.sourcesTitle")}
-                    </Text>
-                    <Text className="text-text-muted text-xs mt-1 leading-5">
-                      {formatSourcesFailureMessage(homeSourcesError)}
-                    </Text>
-                    <TouchableOpacity
-                      className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+                <View>
+                  {homeSourcesLoading ? (
+                    <NavHomeCollectionLoadingSkeleton />
+                  ) : homeSourcesError ? (
+                    <View
+                      className="bg-surface-card border border-border-default rounded-2xl p-4"
                       style={nativeWindFallbacks.borderDefault}
-                      onPress={() => {
-                        void sourceSummaryQuery.refetch();
-                      }}
                     >
-                      <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                        {t("navigation:dashboard.actions.retrySources")}
+                      <Text className="text-text-primary font-semibold">
+                        {t("navigation:dashboard.errors.sourcesTitle")}
                       </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View className="mt-4" testID="mobile-home-collections">
-                    {collections.map((collection) => {
-                      const sourceList = homePreviewSources[collection.id];
-                      const emptyMeta = collectionEmptyMeta[collection.id];
-                      const hasAvailableSources = collection.count > 0;
-
-                      return (
-                        <View
-                          key={collection.id}
-                          className="border-t border-border-default py-5"
-                          style={nativeWindFallbacks.borderDefault}
-                          testID={`mobile-home-collection-strip-${collection.id}`}
-                        >
-                          <TouchableOpacity
-                            activeOpacity={0.76}
-                            testID={`mobile-home-collection-header-${collection.id}`}
-                            onPress={() => openCollection(collection.id)}
+                      <Text className="text-text-muted text-xs mt-1 leading-5">
+                        {formatSourcesFailureMessage(homeSourcesError)}
+                      </Text>
+                      <TouchableOpacity
+                        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+                        style={nativeWindFallbacks.borderDefault}
+                        onPress={() => void retryHomeRead(refreshSummary)}
+                      >
+                        <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                          {t("navigation:dashboard.actions.retrySources")}
+                        </Text>
+                      </TouchableOpacity>
+                      {downloadsRecoveryAction}
+                    </View>
+                  ) : (
+                    <View className="mt-4" testID="mobile-home-collections">
+                      {collections.map((collection) => {
+                        const sourceList = homePreviewSources[collection.id];
+                        const emptyMeta = collectionEmptyMeta[collection.id];
+                        const hasAvailableSources = collection.count > 0;
+                        return (
+                          <View
+                            key={collection.id}
+                            className="border-t border-border-default py-5"
+                            style={nativeWindFallbacks.borderDefault}
+                            testID={`mobile-home-collection-strip-${collection.id}`}
                           >
-                            <View className="flex-row items-start justify-between gap-3">
-                              <View className="flex-1">
-                                <Text
-                                  className="text-text-primary text-base font-bold"
-                                  numberOfLines={1}
-                                >
-                                  {collection.title}
-                                </Text>
-                                <Text
-                                  className="text-text-muted text-xs leading-5"
-                                  numberOfLines={2}
-                                >
-                                  {collection.description}
-                                </Text>
-                              </View>
-                              <View className="mt-0.5 flex-row items-center gap-2">
-                                {collection.id === "podcast" ? (
-                                  <PodcastHubHints testID="mobile-home-collection-hub-hints-podcast" />
-                                ) : null}
-                                <View
-                                  className="flex-row items-center rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
-                                  style={nativeWindFallbacks.borderDefault}
-                                >
-                                  <Text className="text-text-muted text-[10px] font-bold uppercase me-1">
-                                    {t("navigation:dashboard.sourceCount", {
-                                      count: collection.count,
-                                      formattedCount: formatter.formatNumber(
-                                        collection.count,
-                                      ),
-                                    })}
-                                  </Text>
-                                  <ForwardArrowIcon
-                                    size={12}
-                                    color={colors.text.muted}
-                                  />
-                                </View>
-                              </View>
-                            </View>
-                          </TouchableOpacity>
-
-                          {sourceList.length > 0 ? (
-                            <HomeCollectionRail
-                              collectionId={collection.id}
-                              imageAuthToken={imageAuthToken}
-                              onEnterCollection={openCollection}
-                              onOpenSource={openSource}
-                              resolveRenderCoverUri={resolveRenderCoverUri}
-                              sourceCardWidth={sourceCardWidth}
-                              sources={sourceList}
-                            />
-                          ) : (
                             <TouchableOpacity
                               activeOpacity={0.76}
-                              accessibilityLabel={
-                                hasAvailableSources
-                                  ? emptyMeta.browseActionLabel
-                                  : emptyMeta.setupActionLabel
-                              }
-                              accessibilityRole="button"
-                              className="mt-4 rounded-2xl border border-border-default bg-surface-card px-4 py-4"
-                              style={nativeWindFallbacks.borderDefault}
-                              onPress={() =>
-                                hasAvailableSources
-                                  ? openCollection(collection.id)
-                                  : openSetupDestination(collection.id)
-                              }
+                              accessibilityLabel={t(
+                                "navigation:dashboard.a11y.openCollection",
+                                { title: collection.title },
+                              )}
+                              testID={`mobile-home-collection-header-${collection.id}`}
+                              onPress={() => openCollection(collection.id)}
                             >
-                              <Text className="text-text-primary text-sm font-bold">
-                                {hasAvailableSources
-                                  ? emptyMeta.browseActionLabel
-                                  : emptyMeta.setupActionLabel}
-                              </Text>
-                              <Text className="text-text-muted text-xs mt-2 leading-5">
-                                {hasAvailableSources
-                                  ? emptyMeta.browseDescription(
-                                      collection.count,
-                                    )
-                                  : emptyMeta.setupDescription}
-                              </Text>
-                              <Text className="text-action-primary-bg text-[11px] font-bold uppercase mt-3">
-                                {hasAvailableSources
-                                  ? t("navigation:dashboard.actions.browse")
-                                  : t(
-                                      "navigation:dashboard.actions.startSetup",
-                                    )}
-                              </Text>
+                              <View className="flex-row items-start justify-between gap-3">
+                                <View className="flex-1">
+                                  <Text
+                                    className="text-text-primary text-base font-bold"
+                                    numberOfLines={1}
+                                  >
+                                    {collection.title}
+                                  </Text>
+                                  {!hasAvailableSources ? (
+                                    <Text
+                                      className="text-text-muted text-xs leading-5"
+                                      numberOfLines={2}
+                                    >
+                                      {collection.description}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                                <View className="mt-0.5 flex-row items-center gap-2">
+                                  {collection.id === "podcast" ? (
+                                    <PodcastHubHints testID="mobile-home-collection-hub-hints-podcast" />
+                                  ) : null}
+                                  <View
+                                    className="flex-row items-center rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
+                                    style={nativeWindFallbacks.borderDefault}
+                                  >
+                                    <Text className="text-text-muted text-[10px] font-bold uppercase me-1">
+                                      {t("navigation:dashboard.sourceCount", {
+                                        count: collection.count,
+                                        formattedCount: formatter.formatNumber(
+                                          collection.count,
+                                        ),
+                                      })}
+                                    </Text>
+                                    <ForwardArrowIcon
+                                      size={12}
+                                      color={colors.text.muted}
+                                    />
+                                  </View>
+                                </View>
+                              </View>
                             </TouchableOpacity>
-                          )}
-                        </View>
-                      );
-                    })}
-                  </View>
-                )}
-              </ContentEntrance>
-            </>
-          ) : null}
 
-          {!loading &&
-          !error &&
-          view === "collection" &&
-          activeCollectionId &&
-          activeCollection ? (
-            <>
-              {collectionHeader}
-
-              {collectionSourcesLoading ? (
-                activeCollectionRenderer ? (
-                  <activeCollectionRenderer.LoadingSkeleton />
-                ) : null
-              ) : collectionSourcesError ? (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {t("navigation:dashboard.errors.sourcesTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {formatSourcesFailureMessage(collectionSourcesError)}
-                  </Text>
-                  <TouchableOpacity
-                    className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={refetchCollectionSources}
-                  >
-                    <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      {t("navigation:dashboard.actions.retrySources")}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : collectionSources[activeCollectionId].length === 0 ? (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {activeCollectionId === "visual-reading"
-                      ? t("navigation:dashboard.visualReading.emptyTitle")
-                      : t("navigation:dashboard.source.noneTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {activeCollectionId === "visual-reading"
-                      ? t("navigation:dashboard.visualReading.emptyMessage")
-                      : t("navigation:dashboard.source.noneMessage")}
-                  </Text>
-                  <TouchableOpacity
-                    className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() =>
-                      openPath(
-                        activeCollectionId === "visual-reading"
-                          ? "/comic"
-                          : "/sources?tab=library",
-                        "collection_empty",
-                      )
-                    }
-                  >
-                    <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      {activeCollectionId === "visual-reading"
-                        ? t("navigation:dashboard.actions.openVisualReading")
-                        : t("navigation:dashboard.actions.openSources")}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View className="mt-4 flex-row flex-wrap justify-between">
-                  {collectionSources[activeCollectionId].map((source) => (
-                    <View
-                      key={source.id}
-                      className="mb-2"
-                      style={{ width: sourceCardWidth }}
-                    >
-                      {activeCollectionRenderer?.renderSourceCard ? (
-                        activeCollectionRenderer.renderSourceCard({
-                          source,
-                          sourceCardWidth,
-                          resolveRenderCoverUri,
-                          onOpenSource: openSource,
-                        })
-                      ) : (
-                        <TouchableOpacity onPress={() => openSource(source)}>
-                          <CoverCard
-                            title={source.title}
-                            subtitle={source.subtitle}
-                            coverGlyph={source.coverGlyph}
-                            coverImage={resolveRenderCoverUri(
-                              source.coverImage,
+                            {sourceList.length > 0 ? (
+                              <HomeCollectionRail
+                                collectionId={collection.id}
+                                imageAuthToken={null}
+                                onEnterCollection={openCollection}
+                                onOpenSource={openSource}
+                                resolveRenderCoverUri={resolveRenderCoverUri}
+                                sourceCardWidth={sourceCardWidth}
+                                sources={sourceList}
+                              />
+                            ) : (
+                              <TouchableOpacity
+                                activeOpacity={0.76}
+                                accessibilityLabel={
+                                  hasAvailableSources
+                                    ? emptyMeta.browseActionLabel
+                                    : emptyMeta.setupActionLabel
+                                }
+                                accessibilityRole="button"
+                                className="mt-4 rounded-2xl border border-border-default bg-surface-card px-4 py-4"
+                                style={nativeWindFallbacks.borderDefault}
+                                onPress={() =>
+                                  hasAvailableSources
+                                    ? openCollection(collection.id)
+                                    : openSetupDestination(collection.id)
+                                }
+                              >
+                                <Text className="text-text-primary text-sm font-bold">
+                                  {hasAvailableSources
+                                    ? emptyMeta.browseActionLabel
+                                    : emptyMeta.setupActionLabel}
+                                </Text>
+                                <Text className="text-text-muted text-xs mt-2 leading-5">
+                                  {hasAvailableSources
+                                    ? emptyMeta.browseDescription(
+                                        collection.count,
+                                      )
+                                    : emptyMeta.setupDescription}
+                                </Text>
+                                <Text className="text-action-primary-bg text-[11px] font-bold uppercase mt-3">
+                                  {hasAvailableSources
+                                    ? t("navigation:dashboard.actions.browse")
+                                    : t(
+                                        "navigation:dashboard.actions.startSetup",
+                                      )}
+                                </Text>
+                              </TouchableOpacity>
                             )}
-                            imageAuthToken={imageAuthToken}
-                            toneIndex={source.toneIndex}
-                            typeLabel={
-                              source.sourceType === "epub"
-                                ? "EPUB"
-                                : source.sourceType.toUpperCase()
-                            }
-                            problemLabel={
-                              source.isProblem
-                                ? t("navigation:dashboard.source.failed")
-                                : undefined
-                            }
-                            recyclingKey={source.id}
-                            showBorder={false}
-                          />
-                          <View className="mt-2 min-h-[48px]">
-                            <Text
-                              className="text-text-primary text-xs font-bold"
-                              numberOfLines={2}
-                            >
-                              {source.title}
-                            </Text>
-                            <Text
-                              className="text-text-muted text-[11px] mt-0.5"
-                              numberOfLines={1}
-                            >
-                              {source.subtitle}
-                            </Text>
                           </View>
-                        </TouchableOpacity>
-                      )}
+                        );
+                      })}
                     </View>
-                  ))}
+                  )}
                 </View>
-              )}
-            </>
-          ) : null}
-
-          {!loading &&
-          !error &&
-          view === "source" &&
-          !activeSource &&
-          activeCollectionId ? (
-            <>
-              <HeaderBackButton
-                accessibilityLabel={t(
-                  "navigation:dashboard.source.backToSources",
-                )}
-                className="-ml-2 mb-1 mt-3"
-                onPress={goBack}
-                testID="nav-source-back-button"
-              />
-
-              {sourceViewLoading ? (
-                activeCollectionRenderer ? (
-                  <activeCollectionRenderer.LoadingSkeleton />
-                ) : null
-              ) : collectionSourcesError ? (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {t("navigation:dashboard.errors.sourcesTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {formatSourcesFailureMessage(collectionSourcesError)}
-                  </Text>
-                  <TouchableOpacity
-                    className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={refetchCollectionSources}
-                  >
-                    <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      {t("navigation:dashboard.actions.retrySources")}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {t("navigation:dashboard.errors.sourceNotFoundTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {t("navigation:dashboard.errors.sourceNotFoundMessage")}
-                  </Text>
-                </View>
-              )}
-            </>
-          ) : null}
-
-          {!loading &&
-          !error &&
-          view === "source" &&
-          activeSource &&
-          activeCollectionId ? (
-            <>
-              <HeaderBackButton
-                accessibilityLabel={t(
-                  "navigation:dashboard.source.backToSources",
-                )}
-                className="-ml-2 mb-1 mt-3"
-                onPress={goBack}
-                testID="nav-source-back-button"
-              />
-
-              <NavSourceDetail
-                collectionTitle={collectionMeta[activeCollectionId].title}
-                epubDetailLoading={Boolean(
-                  activeSource.sourceType === "epub" &&
-                  epubDetails[activeSource.itemId]?.loading,
-                )}
-                imageAuthToken={imageAuthToken}
-                onOpenMode={handleOpenSourceMode}
-                resolveCoverUri={resolveRenderCoverUri}
-                source={activeSource}
-                sourceModes={sourceModes}
-              />
-            </>
-          ) : null}
-        </ScrollView>
-      )}
-
-      {!loading &&
-      !error &&
-      view === "source" &&
-      activeSource &&
-      activeCollectionId &&
-      !activeSource.isProblem &&
-      resumeMode ? (
-        <NavSourceResumeDock
-          key={resumeMode.path}
-          onOpenMode={handleOpenSourceMode}
-          resumeMode={resumeMode}
-        />
-      ) : null}
-    </SafeAreaView>
+              </>
+            ) : null}
+          </Reanimated.ScrollView>
+        </GestureDetector>
+        <View
+          style={styles.lookupPull}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <PullProgressAffordance
+            direction="down"
+            reducedMotion={lookup.reducedMotion}
+            pullValue={lookup.pullProgress}
+            translateDistance={12}
+            progressRingTestID="mobile-home-lookup-progress-ring"
+            testID="mobile-home-lookup-affordance"
+          >
+            <Text style={styles.lookupArrow}>↓</Text>
+          </PullProgressAffordance>
+        </View>
+      </View>
+    </MobileTabScreen>
   );
-}
+});

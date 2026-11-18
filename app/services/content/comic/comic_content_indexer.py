@@ -1,7 +1,7 @@
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -96,6 +96,12 @@ async def _cleanup_stale_source_items(
     result = await db.execute(
         update(SourceItem)
         .where(SourceItem.source_db_id == source_db_id)
+        .where(
+            func.coalesce(
+                SourceItem.catalog_metadata_json["storage_mode"].as_string(), ""
+            )
+            != "managed"
+        )
         .where(SourceItem.status != "inactive")
         .where(SourceItem.item_id.not_in(active_item_ids or {"__none__"}))
         .values(status="inactive", updated_at=utc_now())
@@ -104,15 +110,20 @@ async def _cleanup_stale_source_items(
     return int(result.rowcount or 0)
 
 
+async def scan_comic_content() -> list[dict[str, Any]]:
+    """Read catalog metadata without acquiring a business database session."""
+    return await run_in_threadpool(lambda: ComicProvider().list_books())
+
+
 async def index_comic_content(
     db: AsyncSession,
     *,
     generation: int,
+    books: list[dict[str, Any]],
 ) -> dict[str, Any]:
+    """Publish prepared metadata in the caller's transaction; never scan files."""
     await db.flush()
     source = await ensure_builtin_visual_reading_source(db)
-    provider = ComicProvider()
-    books = await run_in_threadpool(provider.list_books)
     existing_items = await _source_items_by_id(db, source.id)
     capabilities = build_comic_capabilities()
     active_item_ids: set[str] = set()
@@ -129,6 +140,12 @@ async def index_comic_content(
         book = dict(raw_book)
         item_id = _comic_item_id(book, index)
         active_item_ids.add(item_id)
+        item = existing_items.get(item_id)
+        if (
+            item is not None
+            and (item.catalog_metadata_json or {}).get("storage_mode") == "managed"
+        ):
+            continue
         filename = (
             book.get("filename") if isinstance(book.get("filename"), str) else None
         )
@@ -149,6 +166,7 @@ async def index_comic_content(
             "filename": filename,
             "format": book.get("format"),
             "page_count": page_count,
+            "document_revision": book.get("document_revision"),
             "cover_asset_path": book.get("cover_asset_path"),
             "metadata": metadata,
             "index_status": index_status,
@@ -161,7 +179,6 @@ async def index_comic_content(
         if problem_reason:
             detail_json["problem_reason"] = problem_reason
 
-        item = existing_items.get(item_id)
         if item is None:
             item = SourceItem(
                 source_db_id=source.id,

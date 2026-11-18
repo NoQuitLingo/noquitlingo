@@ -8,7 +8,14 @@ import {
   type DownloadProgressData,
 } from "expo-file-system/legacy";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import { authService, type PodcastEpisode } from "@lumoralingo/api";
+import {
+  assertSecurePodcastAudioUrl,
+  INSECURE_PODCAST_AUDIO,
+  InsecurePodcastAudioError,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
+import { playMobileHaptic } from "../lib/mobileHaptics";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   podcastActivity,
@@ -136,7 +143,7 @@ class DownloadService {
   /**
    * Retry a paused/failed download
    */
-  async retryDownload(episodeId: number) {
+  async retryDownload(episodeId: number, feedback = false) {
     const store = useDownloadStore.getState();
     const scope = await this.getDownloadScope();
     const activeDownload = getScopedPodcastActiveDownload(
@@ -159,10 +166,13 @@ class DownloadService {
 
     // Remove old active download and start fresh
     store.removeActiveDownload(episodeId, scope.scopeId);
-    await this.downloadEpisode(activeDownload.episode);
+    await this.downloadEpisode(activeDownload.episode, feedback);
   }
 
-  async downloadEpisode(episode: PodcastEpisode) {
+  async downloadEpisode(episode: PodcastEpisode, feedback = false) {
+    // Only explicit Download/Retry entry points opt in. Intensive preparation,
+    // restored tasks and ordinary progress publication must remain silent.
+    const runtimeCurrent = authService.captureRuntimeGuard();
     const scope = await this.getDownloadScope();
     const scopeId = scope.scopeId;
     const downloadKey = buildDownloadKey(scopeId, episode.id);
@@ -260,6 +270,7 @@ class DownloadService {
     };
 
     try {
+      if (episode.audio_url) assertSecurePodcastAudioUrl(episode.audio_url);
       const podcastDir = await this.ensurePodcastDirectory(scopeId);
       if (!isDownloadStillActive()) {
         return;
@@ -317,6 +328,15 @@ class DownloadService {
               severity: "warning",
             });
           }
+          if (
+            Object.entries(result.headers || {}).some(
+              ([name, value]) =>
+                name.toLowerCase() === "x-podcast-error-code" &&
+                value === INSECURE_PODCAST_AUDIO,
+            )
+          ) {
+            throw new InsecurePodcastAudioError();
+          }
           throw Object.assign(
             new Error("The download could not be completed."),
             {
@@ -346,6 +366,7 @@ class DownloadService {
         store.addDownload(episode, result.uri, size, scopeId);
         store.removeActiveDownload(episode.id, scopeId);
         podcastTaskActivity.downloadCompleted(activityRef);
+        if (feedback) playMobileHaptic("complete", runtimeCurrent);
         delete this.downloadActivityRefs[downloadKey];
       }
     } catch (error) {
@@ -357,18 +378,27 @@ class DownloadService {
           episode.id,
           {
             status: "error",
-            error: "connection_interrupted",
+            error: isInsecurePodcastAudioError(error)
+              ? INSECURE_PODCAST_AUDIO
+              : "connection_interrupted",
             scopeId,
           },
           scopeId,
         );
         podcastTaskActivity.downloadFailed({
           ...activityRef,
-          errorCode: "download_failed",
+          errorCode: isInsecurePodcastAudioError(error)
+            ? INSECURE_PODCAST_AUDIO
+            : "download_failed",
         });
+        if (feedback) playMobileHaptic("error", runtimeCurrent);
         showNativeNotice({
           title: describeMessage("podcast:player.download.failedTitle"),
-          message: describeMessage("podcast:player.download.failedMessage"),
+          message: describeMessage(
+            isInsecurePodcastAudioError(error)
+              ? "podcast:audioSecurity.message"
+              : "podcast:player.download.failedMessage",
+          ),
           tone: "warning",
           dedupeKey: `podcast-download-failed:${episode.id}`,
         });
@@ -443,9 +473,8 @@ class DownloadService {
     await this.retryDownload(episodeId);
   }
 
-  async cancelDownload(episodeId: number) {
-    const scope = await this.getDownloadScope();
-    const scopeId = scope.scopeId;
+  async cancelDownload(episodeId: number, capturedScopeId?: string) {
+    const scopeId = capturedScopeId ?? (await this.getDownloadScope()).scopeId;
     const downloadKey = buildDownloadKey(scopeId, episodeId);
 
     const pendingCleanup = this.downloadCleanupPromises[downloadKey];
@@ -503,6 +532,27 @@ class DownloadService {
       if (this.downloadCleanupPromises[downloadKey] === cleanup) {
         delete this.downloadCleanupPromises[downloadKey];
       }
+    }
+  }
+
+  async purgeScope(scopeId: string) {
+    const store = useDownloadStore.getState();
+    const active = Object.values(store.activeDownloads).filter(
+      (item) => item.scopeId === scopeId,
+    );
+    for (const item of active)
+      await this.cancelDownload(item.episodeId, scopeId);
+    const records = Object.values(useDownloadStore.getState().downloads);
+    for (const item of records.filter((record) => record.scopeId === scopeId)) {
+      // Old scope hashes were only 32 bits. Never erase a colliding owner's file.
+      if (
+        !records.some(
+          (other) =>
+            other.scopeId !== scopeId && other.localPath === item.localPath,
+        )
+      )
+        await deleteAsync(item.localPath, { idempotent: true });
+      useDownloadStore.getState().removeDownload(item.episode.id, scopeId);
     }
   }
 

@@ -1,4 +1,4 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useState, type ComponentProps } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePodcastClipPlan } from "@lumoralingo/shared";
@@ -72,7 +72,11 @@ function SharedControllerSurfaces() {
   );
 }
 
-function ControlledPlan({ onSave }: { onSave: ReturnType<typeof vi.fn> }) {
+function ControlledPlan({
+  onSave,
+}: {
+  onSave: ComponentProps<typeof PodcastClipPlan>["onSave"];
+}) {
   const [coverage, setCoverage] = useState<PodcastClipCoverage>(1);
   return (
     <PodcastClipPlan
@@ -92,7 +96,22 @@ describe("Podcast Review V1 surfaces", () => {
   });
 
   it("uses one shared plan request for responsive duplicate surfaces", async () => {
-    planApiMocks.createPlan.mockResolvedValue(planFixture);
+    planApiMocks.createPlan
+      .mockResolvedValueOnce(planFixture)
+      .mockResolvedValue({
+        ...planFixture,
+        id: 18,
+        batch_number: 2,
+        candidate_count: 16,
+        manual_count: 0,
+        selected_count: 0,
+        candidates: planFixture.candidates
+          .slice(18)
+          .map((candidate, index) => ({
+            ...candidate,
+            minimum_coverage: index < 9 ? 2 : 3,
+          })),
+      });
     planApiMocks.confirmPlan.mockResolvedValue({
       plan: {
         ...planFixture,
@@ -125,9 +144,20 @@ describe("Podcast Review V1 surfaces", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: "18 clips saved" }),
+        screen.getAllByRole("button", { name: "Save 0 clips" }),
       ).toHaveLength(2),
     );
+    for (const button of screen.getAllByRole("button", {
+      name: "Save 0 clips",
+    })) {
+      expect(button).toBeDisabled();
+    }
+    const slider = screen.getAllByRole("slider", { name: "Coverage" })[0];
+    expect(slider).toBeEnabled();
+    fireEvent.change(slider, { target: { value: "2" } });
+    expect(
+      screen.getAllByRole("button", { name: "Save 9 clips" }),
+    ).toHaveLength(2);
     expect(planApiMocks.confirmPlan).toHaveBeenCalledOnce();
     expect(planApiMocks.confirmPlan).toHaveBeenCalledWith(
       17,
@@ -160,7 +190,7 @@ describe("Podcast Review V1 surfaces", () => {
       ).toHaveLength(2),
     );
     for (const slider of screen.getAllByRole("slider", { name: "Coverage" })) {
-      expect(slider).toBeDisabled();
+      expect(slider).toBeEnabled();
     }
     expect(planApiMocks.confirmPlan).toHaveBeenCalledOnce();
     expect(planApiMocks.confirmPlan).toHaveBeenCalledWith(17, {

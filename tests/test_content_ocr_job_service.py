@@ -1,11 +1,12 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
 
 from app.models.content.content_orm import ContentOcrJob
 from app.models.content.content_schemas import ContentOcrTarget
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
 from app.services.content.ocr.content_ocr_service import (
@@ -22,13 +23,30 @@ class _ComicProvider:
         self.reads: list[tuple[str, str, str | None]] = []
         self.repository = self
 
+    def get_manifest(self, filename, *, item_id=None):
+        return SimpleNamespace(
+            page_count=20,
+            fingerprint=SimpleNamespace(
+                document_revision="sha256:" + "c" * 64,
+                size_bytes=1024,
+                modified_ns=123,
+            ),
+        )
+
     def resolve_scoped_filepath(self, filename: str) -> str | None:
         return filename if filename == "comic.cbz" else None
 
     def resolve_item_reference(self, item_reference: str) -> str | None:
         return "comic.cbz" if item_reference == "comic-id" else None
 
-    def get_image(self, filename: str, image_path: str, *, item_id: str | None = None):
+    def get_image(
+        self,
+        filename: str,
+        image_path: str,
+        *,
+        item_id: str | None = None,
+        expected_document_revision=None,
+    ):
         self.reads.append((filename, image_path, item_id))
         return b"fake-image", "image/jpeg"
 
@@ -38,23 +56,33 @@ class _MemoryResultStore:
         self.results = {}
 
     async def get_latest(self, _db, *, user_id, resolved):
-        return self.results.get((user_id, resolved.source_id, resolved.target.kind, resolved.target.id))
+        return self.results.get(
+            (user_id, resolved.source_id, resolved.target.kind, resolved.target.id)
+        )
 
     async def save(self, _db, *, user_id, result):
-        self.results[(user_id, result.source_id, result.target.kind, result.target.id)] = result
+        self.results[
+            (user_id, result.source_id, result.target.kind, result.target.id)
+        ] = result
         return result
 
 
 async def _seed_indexed_comic(db_session, *, item_id: str = "comic-id"):
-    source = ContentSource(
-        source_id="builtin:visual-reading:local",
-        source_type="visual-reading",
-        title="Local Comic Library",
-        detail_json={"provider": "builtin_local"},
-        status="active",
+    source = await db_session.scalar(
+        select(ContentSource).where(
+            ContentSource.source_id == "builtin:visual-reading:local"
+        )
     )
-    db_session.add(source)
-    await db_session.flush()
+    if source is None:
+        source = ContentSource(
+            source_id="builtin:visual-reading:local",
+            source_type="visual-reading",
+            title="Local Comic Library",
+            detail_json={"provider": "builtin_local"},
+            status="active",
+        )
+        db_session.add(source)
+        await db_session.flush()
     item = SourceItem(
         source_db_id=source.id,
         item_id=item_id,
@@ -65,6 +93,8 @@ async def _seed_indexed_comic(db_session, *, item_id: str = "comic-id"):
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
+    await db_session.commit()
     return item
 
 
@@ -72,8 +102,13 @@ class _ReadyOcrService:
     def __init__(self):
         self.pages: list[int] = []
 
-    async def scan_page_for_job(self, *, source_id, page_index, user_id, db, force=False):
-        from app.models.content.content_schemas import ContentOcrResponse, ContentOcrTarget
+    async def scan_page_for_job(
+        self, *, source_id, page_index, user_id, db, force=False
+    ):
+        from app.models.content.content_schemas import (
+            ContentOcrResponse,
+            ContentOcrTarget,
+        )
 
         assert force is False
         self.pages.append(page_index)
@@ -85,13 +120,17 @@ class _ReadyOcrService:
 
 
 class _FailingOcrService:
-    async def scan_page_for_job(self, *, source_id, page_index, user_id, db, force=False):
+    async def scan_page_for_job(
+        self, *, source_id, page_index, user_id, db, force=False
+    ):
         _ = (source_id, page_index, user_id, db, force)
         raise RuntimeError("OCR provider unavailable")
 
 
 class _CancellingOcrService:
-    async def scan_page_for_job(self, *, source_id, page_index, user_id, db, force=False):
+    async def scan_page_for_job(
+        self, *, source_id, page_index, user_id, db, force=False
+    ):
         _ = (source_id, page_index, user_id, db, force)
         raise asyncio.CancelledError()
 
@@ -114,6 +153,25 @@ class _FakeJobDB:
 
     async def refresh(self, _job):
         return None
+
+
+@pytest.fixture(autouse=True)
+async def admitted_scheduler_fixtures(db_session, monkeypatch):
+    await _seed_indexed_comic(db_session, item_id="book-one")
+    await _seed_indexed_comic(db_session, item_id="book-two")
+    from app.services.content.ocr import content_ocr_job_service as module
+
+    resolve = module.resolve_indexed_comic_filename
+
+    async def resolve_fake_db(db, *, item_id, user_id):
+        # Scheduler-only doubles explicitly stand in for the admission boundary.
+        # Real DB tests still execute actual SQL against seeded private entries.
+        if isinstance(db, _FakeJobDB):
+            assert user_id == "u1" and item_id == "book-one"
+            return "comic.cbz"
+        return await resolve(db, item_id=item_id, user_id=user_id)
+
+    monkeypatch.setattr(module, "resolve_indexed_comic_filename", resolve_fake_db)
 
 
 class _CancellingRefreshJobDB(_FakeJobDB):
@@ -543,7 +601,9 @@ async def test_content_ocr_job_service_marks_all_page_failures_as_failed(db_sess
 
 
 @pytest.mark.asyncio
-async def test_content_ocr_job_service_reuses_durable_result_without_rescanning(db_session):
+async def test_content_ocr_job_service_reuses_durable_result_without_rescanning(
+    db_session,
+):
     provider = _ComicProvider()
     await _seed_indexed_comic(db_session)
     result_store = _MemoryResultStore()

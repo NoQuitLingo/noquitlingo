@@ -2,12 +2,12 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Optional, Set, Tuple
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content.subscription import source_subscription_service
-from app.services.core.source_id import derive_epub_artifact_key, parse_source_id
+from app.services.content.core.library_entries import accessible_indexed_item_clause
+from app.services.core.source_id import parse_source_id
 
 
 _INTERNAL_EPUB_SOURCE_TITLE_PATTERN = re.compile(
@@ -73,10 +73,10 @@ async def build_source_title_info_map(
 ) -> Dict[Tuple[str, str], SourceTitleInfo]:
     """Resolve persisted source labels without touching content files.
 
-    Title lookup uses indexed metadata only and must never fall back to EPUB/PDF
-    content parsing in an API request. Historical EPUB unit-model ids may resolve
-    through another active indexed unit for the same artifact. Candidate source
-    items still pass through the normal reading access check.
+    Resolve exact active unit identities under the normal reading access check.
+    Unavailable identities remain unresolved: vocabulary title snapshots, not a
+    guessed neighboring chapter, own their historical presentation. Never parse
+    content files in a title lookup.
     """
 
     normalized_keys = {
@@ -95,12 +95,12 @@ async def build_source_title_info_map(
             SourceItemUnit.source_id,
             SourceItemUnit.source_type,
             SourceItemUnit.title.label("chapter_title"),
-            SourceItem,
-            ContentSource,
+            SourceItem.title.label("source_title"),
         )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItemUnit.source_id.in_(source_ids))
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type.in_(source_types))
         .where(SourceItemUnit.status == "active")
         .where(SourceItem.status == "active")
@@ -109,102 +109,21 @@ async def build_source_title_info_map(
     rows = (await db.execute(stmt)).all()
 
     title_map: Dict[Tuple[str, str], SourceTitleInfo] = {}
-    access_by_item_id: Dict[int, bool] = {}
-
-    async def can_access_item(item: SourceItem, source: ContentSource) -> bool:
-        can_access = access_by_item_id.get(item.id)
-        if can_access is None:
-            can_access = await source_subscription_service._user_can_access_source_item(
-                db,
-                user_id=user_id,
-                item=item,
-                source=source,
-            )
-            access_by_item_id[item.id] = can_access
-        return can_access
-
-    for source_id_value, source_type_value, chapter_title, item, source in rows:
+    for source_id_value, source_type_value, chapter_title, source_title in rows:
         source_id = str(source_id_value)
         source_type = str(source_type_value)
         key = (source_type, source_id)
-        if key not in normalized_keys or not await can_access_item(item, source):
+        if key not in normalized_keys:
             continue
 
         info = SourceTitleInfo(
-            source_title=(item.title or "").strip() or None,
+            source_title=(source_title or "").strip() or None,
             chapter_title=(chapter_title or "").strip() or None,
             canonical_source_id=source_id,
         )
         title_map[key] = info
 
-    unresolved_epub_keys_by_artifact: Dict[str, Set[Tuple[str, str]]] = {}
-    for key in normalized_keys:
-        source_type, source_id = key
-        if source_type != "epub" or key in title_map:
-            continue
-        artifact_key = derive_epub_artifact_key(source_id)
-        if artifact_key:
-            unresolved_epub_keys_by_artifact.setdefault(artifact_key, set()).add(key)
-
-    if unresolved_epub_keys_by_artifact:
-        artifact_item_ids = {
-            artifact_key.split(":", 1)[1]
-            for artifact_key in unresolved_epub_keys_by_artifact
-        }
-        source_id_predicates = []
-        for item_id in artifact_item_ids:
-            source_id_predicates.extend(
-                (
-                    SourceItemUnit.source_id.like(f"epub:{item_id}:%"),
-                    SourceItemUnit.source_id.like(f"epub:{item_id}@u%:%"),
-                )
-            )
-        fallback_stmt = (
-            select(
-                SourceItemUnit.source_id,
-                SourceItemUnit.source_type,
-                SourceItemUnit.title.label("chapter_title"),
-                SourceItem,
-                ContentSource,
-            )
-            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
-            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-            .where(or_(*source_id_predicates))
-            .where(SourceItemUnit.source_type == "epub")
-            .where(SourceItemUnit.status == "active")
-            .where(SourceItem.status == "active")
-            .where(ContentSource.status == "active")
-            .order_by(SourceItemUnit.source_id)
-        )
-        fallback_rows = (await db.execute(fallback_stmt)).all()
-        for (
-            source_id_value,
-            _source_type,
-            _chapter_title,
-            item,
-            source,
-        ) in fallback_rows:
-            source_id = str(source_id_value)
-            artifact_key = derive_epub_artifact_key(source_id)
-            target_keys = unresolved_epub_keys_by_artifact.get(
-                artifact_key or "", set()
-            )
-            source_title = (item.title or "").strip() or None
-            if not target_keys or not source_title:
-                continue
-            if not await can_access_item(item, source):
-                continue
-            for target_key in target_keys:
-                title_map.setdefault(
-                    target_key,
-                    SourceTitleInfo(
-                        source_title=source_title,
-                        canonical_source_id=source_id,
-                    ),
-                )
-
-    # RSS labels were historically derived from their stable source id and do not
-    # require file-backed metadata. Preserve that cheap compatibility fallback.
+    # RSS labels derive directly from their stable source id without file reads.
     for source_type, source_id in normalized_keys:
         if (source_type, source_id) in title_map or source_type != "rss":
             continue

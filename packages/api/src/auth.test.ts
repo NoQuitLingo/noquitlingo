@@ -13,6 +13,40 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("AuthService refresh token fallback", () => {
+  it("sends and rotates the stored refresh token", async () => {
+    const values = new Map([["refresh_token", "stored-refresh-token"]]);
+    const service = new AuthService({
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    });
+    service.setBaseUrl("https://api.example.com");
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({
+        access_token: "new-access-token",
+        refresh_token: "new-refresh-token",
+        expires_in: 3600,
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await service.refreshAccessToken();
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.example.com/api/auth/refresh",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({ refresh_token: "stored-refresh-token" }),
+      }),
+    );
+    expect(values.get("refresh_token")).toBe("new-refresh-token");
+  });
+});
+
 describe("AuthService API errors", () => {
   it("does not promote legacy detail payloads into product-facing errors", async () => {
     const service = new AuthService(memoryStorage);
@@ -79,7 +113,151 @@ describe("AuthService API errors", () => {
   });
 });
 
+describe("AuthService multipart forms", () => {
+  it("posts FormData without overriding its multipart boundary", async () => {
+    const service = new AuthService(memoryStorage);
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(Response.json({ status: "queued" }, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    const formData = new FormData();
+    formData.append("file", new Blob(["book"]), "book.epub");
+
+    await expect(
+      service.postForm("/api/content/uploads", formData, {
+        mutationNotification: "none",
+      }),
+    ).resolves.toEqual({ status: "queued" });
+
+    const [, request] = fetch.mock.calls[0];
+    expect(request).toMatchObject({ method: "POST", body: formData });
+    expect(request.headers).toBeInstanceOf(Headers);
+    expect(request.headers.has("content-type")).toBe(false);
+    expect(request).not.toHaveProperty("mutationNotification");
+  });
+});
+
+describe("AuthService local admission fences", () => {
+  it("retires credential work on expiry without retiring an admitted local owner", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setSessionScope("account-a");
+    const local = service.captureLocalAdmissionGuard();
+    const remote = service.captureRuntimeGuard();
+    await service.clearTokens("expired");
+    expect(remote()).toBe(false);
+    expect(local()).toBe(true);
+    await service.clearTokens("revoked");
+    expect(local()).toBe(false);
+  });
+
+  it("defers credentialless native account HTTP without treating a cookie/401 as local authority", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setRetainedLocalAccessEnabled(true);
+    service.setSessionScope("native-account");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      service.authFetch("/api/content/bundle"),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the admitted host missing-bearer fence installed during expired token deletion", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setTokenRefreshOwner("host");
+    service.setHostTokenRefreshHandler(vi.fn());
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await service.clearTokens("expired");
+    await expect(
+      service.authFetch("/api/content/bundle"),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("retires A -> B -> A, explicit removal, logout, storage and origin changes", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setSessionScope("account-a");
+    const oldA = service.captureLocalAdmissionGuard();
+    service.setSessionScope("account-b");
+    service.setSessionScope("account-a");
+    expect(oldA()).toBe(false);
+    const beforeRemoval = service.captureLocalAdmissionGuard();
+    await service.forgetCachedSession();
+    expect(beforeRemoval()).toBe(false);
+    const beforeLogout = service.captureLocalAdmissionGuard();
+    await service.clearTokens("logout");
+    expect(beforeLogout()).toBe(false);
+    const beforeStorage = service.captureLocalAdmissionGuard();
+    service.setStorage({ ...memoryStorage });
+    expect(beforeStorage()).toBe(false);
+    const beforeOrigin = service.captureLocalAdmissionGuard();
+    service.setBaseUrl("https://other.example.test");
+    expect(beforeOrigin()).toBe(false);
+  });
+});
+
 describe("AuthService access token subscriptions", () => {
+  it.each([401, 200])(
+    "leaves host-owned token refresh to native even for expired tokens and HTTP %s",
+    async (status) => {
+      const storage = {
+        ...memoryStorage,
+        getItem: vi.fn((key: string) =>
+          key === "access_token"
+            ? "native-access"
+            : key === "refresh_token"
+              ? "unrelated-refresh"
+              : "1",
+        ),
+      };
+      const service = new AuthService(storage);
+      service.setBaseUrl("https://native.example.test");
+      service.setTokenRefreshOwner("host");
+      const fetch = vi.fn().mockResolvedValue(new Response(null, { status }));
+      vi.stubGlobal("fetch", fetch);
+      const response = await service.authFetch("/api/content/bundle", {
+        credentials: "include",
+      });
+      expect(response.status).toBe(status);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [url, options] = fetch.mock.calls[0];
+      expect(url).toBe("https://native.example.test/api/content/bundle");
+      expect(options.credentials).toBe("omit");
+      expect(options.headers.get("authorization")).toBe("Bearer native-access");
+      await expect(service.refreshAccessToken()).rejects.toMatchObject({
+        name: "AuthSessionExpiredError",
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(storage.removeItem).not.toHaveBeenCalled();
+    },
+  );
+
+  it("defers credentialless native HTTP without a request or renewal, but keeps tokenless Local-Only", async () => {
+    const storage = { ...memoryStorage, getItem: vi.fn(() => null) };
+    const service = new AuthService(storage);
+    service.setBaseUrl("https://native.example.test");
+    service.setTokenRefreshOwner("host");
+    const renewal = vi.fn();
+    service.setHostTokenRefreshHandler(renewal);
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      service.authFetch("/api/content/bundle", { credentials: "include" }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(renewal).not.toHaveBeenCalled();
+    expect(storage.removeItem).not.toHaveBeenCalled();
+    service.setHostTokenRefreshHandler(null);
+    await expect(
+      service.authFetch("/api/content/bundle"),
+    ).resolves.toMatchObject({ status: 204 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].credentials).toBe("omit");
+  });
+
   it("publishes persisted token changes and stops after unsubscribe", async () => {
     const service = new AuthService(memoryStorage);
     const listener = vi.fn();

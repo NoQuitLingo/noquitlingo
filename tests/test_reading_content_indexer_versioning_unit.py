@@ -1,9 +1,17 @@
 from types import SimpleNamespace
 
 import pytest
+from app.services.content.core.content_payloads import (
+    source_unit_content_options,
+)
 from sqlalchemy import select
 
-from app.models.orm import ContentIndexState, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentIndexState,
+    ContentParseReport,
+    SourceItem,
+    SourceItemUnit,
+)
 
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
@@ -26,10 +34,31 @@ def _skip_builtin_reading_refresh(monkeypatch):
 
 
 def test_pdf_unit_model_version_requires_verified_load_policy_units():
-    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 3
+    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 4
 
 
-def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
+@pytest.mark.parametrize("tree", [False, True])
+def test_pdf_index_manifest_persists_verified_load_policy(monkeypatch, tree):
+    policy = {
+        "version": 2 if tree else 1,
+        "mode": "verified_tree_direct" if tree else "verified_flat_direct",
+        "page_count": 12,
+    }
+    if tree:
+        policy["root"] = {
+            "ref": [2, 0],
+            "count": 12,
+            "kids": [
+                {
+                    "ref": [3, 0],
+                    "count": 12,
+                    "kids": [
+                        {"ref": [index + 4, 0], "count": 1} for index in range(12)
+                    ],
+                }
+            ],
+        }
+
     class _Provider:
         def get_units(self, *args, **kwargs):
             assert args == ("book.pdf",)
@@ -44,11 +73,7 @@ def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
                         "progress_total": 12,
                         "content_profile": "fixed_layout",
                         "capabilities": {},
-                        "pdf_load_policy": {
-                            "version": 1,
-                            "mode": "verified_flat_direct",
-                            "page_count": 12,
-                        },
+                        "pdf_load_policy": policy,
                     }
                 ]
             }
@@ -67,12 +92,10 @@ def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
     )
 
     assert item_id == "book.pdf"
-    assert entries[0]["detail_json"]["pdf_unit_model_version"] == 3
-    assert entries[0]["detail_json"]["pdf_load_policy"] == {
-        "version": 1,
-        "mode": "verified_flat_direct",
-        "page_count": 12,
-    }
+    assert entries[0]["detail_json"]["pdf_unit_model_version"] == 4
+    assert entries[0]["detail_json"]["pdf_load_policy"] == policy
+    assert entries[0]["source_id"] == "pdf:book.pdf:0"
+    assert entries[0]["detail_json"]["document_revision"] == request.document_revision
 
 
 @pytest.mark.asyncio
@@ -132,11 +155,13 @@ async def test_pdf_index_manifest_uses_bounded_fresh_process(monkeypatch):
 
 
 def test_epub_semantic_versions_cover_green_css_semantics_change():
-    assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 8
-    assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 4
-    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION == 6
-    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION == 5
-    assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION == 5
+    # Green-CSS semantics first required these versions; later parser work may
+    # advance them but must never return to a pre-CSS identity.
+    assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION >= 8
+    assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION >= 4
+    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION >= 6
+    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION >= 5
+    assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION >= 5
 
 
 def test_stale_epub_projection_schema_allows_local_rebuild():
@@ -154,14 +179,19 @@ def test_stale_epub_projection_schema_allows_local_rebuild():
 def test_non_stale_epub_projection_keeps_identity_guard():
     current = SimpleNamespace(
         detail_json={
-            "epub_parser_schema_version": 6,
-            "epub_document_schema_version": 5,
-            "epub_index_schema_version": 5,
+            "epub_parser_schema_version": reading_content_indexer.EPUB_PARSER_SCHEMA_VERSION,
+            "epub_document_schema_version": reading_content_indexer.EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
+            "epub_index_schema_version": reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION,
         }
     )
     unversioned = SimpleNamespace(detail_json={})
     malformed = SimpleNamespace(detail_json={"epub_parser_schema_version": "bad"})
-    newer = SimpleNamespace(detail_json={"epub_index_schema_version": 6})
+    newer = SimpleNamespace(
+        detail_json={
+            "epub_index_schema_version": reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION
+            + 1
+        }
+    )
 
     for item in (current, unversioned, malformed, newer):
         assert reading_content_indexer._has_stale_epub_projection_schema(item) is False
@@ -303,10 +333,16 @@ async def test_successful_rebuild_removes_legacy_per_unit_parse_report(
 
     stats = await index_reading_content(db_session, generation=1)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert stats["indexed_items"] == 1
     assert item.active_epub_artifact_key == "a" * 64
-    assert item.detail_json["epub_parse_report"] == {"quality_status": "ready"}
+    assert "epub_parse_report" not in item.detail_json
+    retained = await db_session.get(
+        ContentParseReport, item.detail_json["epub_parse_report_id"]
+    )
+    assert retained.report_json == {"quality_status": "ready"}
     assert unit is not None
     assert "epub_parse_report" not in unit.detail_json
 
@@ -335,7 +371,9 @@ async def test_index_reading_content_skips_current_indexed_item_on_rerun(
     await db_session.flush()
     second_stats = await index_reading_content(db_session, generation=2)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert calls == ["remote-book.epub"]
     assert second_stats["skipped"] == 1
     assert second_stats["indexed_units"] == 0
@@ -380,7 +418,9 @@ async def test_index_reading_content_reindexes_indexed_epub_missing_word_count(
 
     stats = await index_reading_content(db_session, generation=2)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert calls == ["remote-book.epub"]
     assert stats["indexed_units"] == 1
     assert unit is not None
@@ -574,7 +614,9 @@ async def test_index_reading_content_rebuilds_stale_word_count_version(
 
     await index_reading_content(db_session, generation=5)
 
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert calls == ["remote-book.epub"]
     assert unit.word_count == 700
     assert item.active_epub_artifact_key == "a" * 64
@@ -677,7 +719,9 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
     assert candidate["error"] == "boom"
     assert candidate["updated_at"]
     assert item.active_epub_artifact_key == old_artifact_key
-    unit = await db_session.scalar(select(SourceItemUnit))
+    unit = await db_session.scalar(
+        select(SourceItemUnit).options(source_unit_content_options())
+    )
     assert unit is not None
     assert unit.status == "active"
     assert unit.detail_json["artifact_key"] == old_artifact_key

@@ -32,6 +32,12 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 
 Use a temp user data directory per test run and keep desktop external dependencies off by default. Keep Chromium's sandbox enabled on Windows and macOS. Linux fixture hosts may use `getElectronTestSandboxArgs()` when their test environment requires `--no-sandbox`; never hardcode that switch for every platform. On Windows, passing the switch has reproduced an Electron 43 native `0xC0000005` before Playwright's `firstWindow()`.
 
+Set `LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION=false` for isolated automation,
+including packaged tests. Custom app/user-data directories do not isolate OS
+deep-link registration. Leave `LUMORALINGO_DESKTOP_AUTO_LAUNCH` unset so tests do
+not modify login-item settings. Test protocol registration separately with a
+stub App object, not by overwriting the user's installed handler.
+
 ```text
 LUMORALINGO_DESKTOP_BACKEND_MODE=off
 LUMORALINGO_DESKTOP_AUTO_UPDATE=false
@@ -44,12 +50,22 @@ LUMORALINGO_DESKTOP_APP_DATA_DIR=<temp-dir>
 
 Set both temporary directory variables. Isolating only Electron `userData` does not isolate feature data stored under `app.getPath("appData")`, such as Podcast offline indexes.
 
+Sandboxed preload must remain self-contained apart from Electron's supported
+imports. A TypeScript-only contract import is safe; an external runtime
+`require("@lumoralingo/...")` is not. Keep payload validation in the trusted main
+owner or bundle a genuinely self-contained helper. The desktop smoke gate checks
+the compiled preload, then writes/reads a scoped cover through real SQLite IPC,
+decodes the private image scheme in Chromium, reloads and verifies invalidation.
+Node-only adapter tests cannot substitute for this runtime boundary.
+
 Set `LUMORALINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the same origin as the later full-page route. A wait page is useful because it lets the test seed settings and inject init scripts before navigating to the real Web route.
 
 ## Mock Server Rules
 
 - Mock `/api/**` explicitly and throw on unexpected API routes.
-- Keep fixture payloads small but realistic: stable IDs, session IDs, timestamps, route-specific metadata, and deterministic content.
+- Keep fixture payloads small but realistic: stable IDs, session IDs, timestamps, route-specific metadata, and deterministic content. Auth fixtures must include nullable profile fields such as `avatar_url`; missing fields can fail session admission even when `/auth/me` returns 200. Seed a token whose subject matches the fixture user and mirror desktop settings into `user_settings` before Web bootstrap.
+- Full-page Podcast fixtures must cover preferences, active wordbook entries, highlight state, episode metadata, transcript revisions, and Clip evidence. Record unhandled routes and fail the run, not only the individual HTTP response.
+- Before comparing real subtitle geometry, await `document.fonts.ready` and finite entry animations. Otherwise a late font or route animation can change the baseline independently of the interaction under test.
 - For media-dependent flows, install a deterministic `Audio` stub before the real route loads.
 - For analytics flows, assert the request body received by the local server, including event name, source, content/session IDs, position, input method, and feature-specific attributes.
 
@@ -57,7 +73,7 @@ Set `LUMORALINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the
 
 Use the Activity Journey Runner for exploratory audits where an agent opens real feature pages, chooses semantically meaningful controls, performs the interactions in a real Electron window, and checks whether Current Activity captured the expected domain result.
 
-The runner is `apps/desktop/scripts/activity-journey-runner.mjs`; reusable lifecycle and evidence capture live in `activity-journey-runner-lib.mjs`. Scenarios live under `apps/desktop/scripts/activity-journeys/`. The baseline scenario is `home-review-sentence.mjs`.
+The runner is `apps/desktop/scripts/activity-journey-runner.mjs`; reusable lifecycle and evidence capture live in `activity-journey-runner-lib.mjs`. Scenarios live under `apps/desktop/scripts/activity-journeys/`. The baseline scenario is `home-review-hub.mjs`; it covers account and main navigation plus Reading/Podcast category selection, not target grading.
 
 Start the local Web app first. The default scenario and Catalog use deterministic authenticated fixtures and do not require a backend or credentials:
 
@@ -128,7 +144,11 @@ pnpm --filter @lumoralingo/desktop test:activity-journey-runner
 
 ### Journey Catalog And Orchestration
 
-`apps/desktop/scripts/activity-journey-catalog.mjs` is the audit plan. It loads the 27 product routes and records scenarios by Current Activity domain, implementation lifecycle, prerequisite, state, semantic control, expected Context, capability ID, mutation type, risk, and reset policy. The current baseline has 20 implemented safe fixture scenarios covering all 9 Current Activity domains and all 27 registered routes. Keep future planned scenarios in the catalog so gaps remain visible; only bind a module and mark a scenario `implemented` when its readiness and reset contract are executable.
+`apps/desktop/scripts/activity-journey-catalog.mjs` is the executable audit plan.
+It records routes and scenarios by Current Activity domain, lifecycle,
+prerequisite, state, semantic control, expected Context, capability ID, mutation
+type, risk, and reset policy. Keep planned scenarios in the catalog so gaps remain
+visible; mark one `implemented` only when its readiness and reset contracts run.
 
 The Orchestrator runs implemented scenarios sequentially, with a fresh Electron profile per scenario:
 
@@ -141,7 +161,7 @@ pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --all
 
 # Run one domain or one scenario.
 pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --domain review
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --scenario review.home-to-sentence
+pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --scenario review.home-to-hub
 
 # Resume the latest failed/interrupted run, or name its directory.
 pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume
@@ -169,7 +189,11 @@ Use this expansion loop instead of a blind DOM crawler:
 
 Every V1 scenario installs its authenticated browser state, API interception, media capabilities, and fixture data before application bootstrap. Undeclared `/api/**` requests receive `501` and become `fixture_api_unhandled` findings. Fixture mutations are isolated to one client profile; real account mutations still require `--include-mutations` plus a seeded/reset contract. Media Facts continue to cross the browser media authority (`playing`, `pause`, seek, `ended`) rather than being injected directly.
 
-The current baseline is 20/20 scenarios, 71/71 states, 59/59 planned semantic controls, 27/27 routes, and 9/9 domains with zero findings. Setup/navigation steps may contribute route evidence without being counted as planned semantic controls. The larger observed-control inventory is discovery evidence, not a requirement to click every visible control.
+Treat generated `coverage.json` and `COVERAGE.md` as the current coverage count.
+Do not copy those mutable totals into this playbook. Setup/navigation steps may
+contribute route evidence without becoming planned semantic controls; the larger
+observed-control inventory is discovery evidence, not a requirement to click
+every visible control.
 
 Journey linkage alone is not semantic evidence. A capability marked `journey` in the shared domain manifest must be listed in `capabilityIds`, and the scenario's `expectedContext.factTypes` must explicitly include every Fact associated with that capability. Capabilities that are deterministic without UI, including bounded cross-route task lifecycles, may instead use focused `contract` evidence. Run the semantic recall gate whenever either manifest or catalog changes:
 
@@ -225,6 +249,7 @@ The Podcast Downloads scenario is `apps/desktop/scripts/podcast-downloads.perfor
 ```powershell
 $env:LL_PERF_APP_URL = "http://127.0.0.1:5173"
 $env:LL_PERF_BACKEND_URL = "https://backend.example.com"
+$env:LL_PERF_ACCOUNT_ID = "<saved account profile ID from the exported index scope>"
 $env:LL_PERF_EMAIL = "diagnostic-user@example.com"
 $env:LL_PERF_PASSWORD = "<password>"
 $env:LL_PERF_CONTENT_ROOT = "C:\content"
@@ -233,7 +258,18 @@ $env:LL_PERF_EXPECTED_DOWNLOADS = "7"
 pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads
 ```
 
-The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
+The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `LL_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
+
+The Library IA has an opt-in real-backend Electron journey. It starts the current Web renderer behind a local Vite proxy, launches the real Electron shell with an isolated profile, verifies all four Home category destinations, and requires a subscribed RSS audiobook to appear in the Audiobooks hub:
+
+```powershell
+$env:LUMORALINGO_LIBRARY_E2E_BACKEND_URL = "https://backend.example.com"
+$env:LUMORALINGO_LIBRARY_E2E_EMAIL = "diagnostic-user@example.com"
+$env:LUMORALINGO_LIBRARY_E2E_PASSWORD = "<password>"
+pnpm test:desktop:library-live
+```
+
+This journey is read-oriented and on-demand; do not add it to the credential-free PR gate.
 
 Never commit credentials, tokens, exported offline indexes, or remote diagnostic reports. Reports redact URL credentials and sensitive query parameters, but scenario metadata must also avoid account-specific values.
 

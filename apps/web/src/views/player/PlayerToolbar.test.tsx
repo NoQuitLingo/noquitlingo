@@ -25,7 +25,6 @@ const baseProps = {
   onToggleHotkeyHelp: vi.fn(),
   keymapMode: "standard" as const,
   onSetKeymapMode: vi.fn(),
-  focusReplayNotice: null,
 };
 
 afterEach(() => {

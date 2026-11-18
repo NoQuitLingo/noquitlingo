@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "Đóng sách",
+    "pull": "Kéo lên để đóng sách",
+    "release": "Thả tay để ăn mừng",
+    "dismiss": "Ẩn bìa sách"
+  },
+  "progressConflict": {
+    "title": "Chọn vị trí đọc",
+    "description": "Chọn vị trí cần giữ cho chương này. Chỉ xử lý các bản ghi vị trí chưa đồng bộ này; câu trả lời và lịch sử học vẫn được giữ.",
+    "keepRemote": "Giữ vị trí trên máy chủ",
+    "useLocal": "Dùng vị trí trên thiết bị: câu {{number}}",
+    "busy": "Đang xử lý vị trí đọc…",
+    "failed": "Vị trí đã thay đổi hoặc không thể đồng bộ. Tiến độ còn lại trên thiết bị được giữ nguyên. Hãy làm mới trước khi chọn lại.",
+    "refresh": "Làm mới lựa chọn"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise cho mọi cụm từ kết hợp",
+    "includeUnhighlightedCollocationsDescription": "Hiển thị gợi ý cả cho các cụm từ kết hợp được phát hiện nhưng chưa tô sáng.",
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "Hiển thị gợi ý WordWise",
+    "description": "Hiển thị nghĩa ngắn bằng tiếng Anh cho các từ và cụm từ được tô sáng khi đọc.",
+    "shortcut": "Nhấn Ctrl/⌘ hai lần để bật hoặc tắt WordWise. Dùng Ctrl/⌘+nhấp để tô sáng và hiển thị gợi ý.",
+    "unavailable": "Không có nghĩa ngắn cho ngữ cảnh này",
+    "failed": "Gợi ý không khả dụng. Phần tô sáng của bạn không thay đổi.",
+    "automaticPaused": "{{reason}} Đã tạm dừng giải thích tự động. Bạn có thể tiếp tục đọc."
+  },
   "title": "Đọc",
   "modeTitle": "Chế độ Đọc",
   "articleReview": "Ôn tập Bài viết",
@@ -122,6 +148,8 @@
     "restoring": "Đang khôi phục vị trí đã lưu…"
   },
   "loadState": {
+    "previewWaiting": "Đang hiển thị văn bản đã lưu. Đang kiểm tra vị trí đọc của bạn…",
+    "previewFailed": "Văn bản đã lưu vẫn có sẵn nhưng không thể kiểm tra vị trí đọc của bạn. Hãy thử lại để tiếp tục.",
     "loadingBook": "Đang tải sách",
     "loadError": "Lỗi tải sách",
     "migration": "Di chuyển dữ liệu học tập",
@@ -268,6 +296,11 @@
     "preparing": "Sách này vẫn đang được chuẩn bị. Vui lòng thử lại sau giây lát.",
     "notInLibrary": "Sách này không có trong thư viện hiện tại.",
     "unavailableTitle": "Sách không khả dụng",
-    "loadFailed": "Chúng tôi không thể tải sách này. Hãy thử lại."
+    "loadFailed": "Chúng tôi không thể tải sách này. Hãy thử lại.",
+    "refreshFailed": "Không thể cập nhật thông tin đọc. Bạn vẫn có thể tiếp tục đọc. Vui lòng thử lại."
+  },
+  "math": {
+    "sourceImage": "Hình công thức của nhà xuất bản",
+    "imageUnavailable": "Không thể hiển thị hình công thức"
   }
 }

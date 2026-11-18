@@ -1,4 +1,4 @@
-import { StyleSheet, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, type ViewStyle } from "react-native";
 
 import { rgbaToken } from "../../styles/tokens";
 import { statusToViewStyle } from "../../styles/status";
@@ -53,11 +53,28 @@ export const podcastStylesByTheme = createThemedValues(
       } satisfies ViewStyle,
       STYLE_PLAYER_PRIMARY_BUTTON: {
         backgroundColor: ACCENT_PRIMARY_HEX,
-        shadowColor: ACCENT_PRIMARY_HEX,
-        shadowOpacity: 0.24,
-        shadowRadius: 14,
-        shadowOffset: { width: 0, height: 8 },
-        elevation: 5,
+        // Android elevation paints a separate native outline during ancestor
+        // fades, leaving a polygonal hollow flash in both player sizes. Paint
+        // the shadow with the button so they share the transition's alpha.
+        ...(Platform.OS === "android" && Number(Platform.Version) >= 28
+          ? {
+              elevation: 0,
+              boxShadow: [
+                {
+                  offsetX: 0,
+                  offsetY: 8,
+                  blurRadius: 14,
+                  color: rgbaToken(ACCENT_PRIMARY_RGB, 0.24),
+                },
+              ],
+            }
+          : {
+              shadowColor: ACCENT_PRIMARY_HEX,
+              shadowOpacity: 0.24,
+              shadowRadius: 14,
+              shadowOffset: { width: 0, height: 8 },
+              elevation: 5,
+            }),
       } satisfies ViewStyle,
       STYLE_PLAYER_COVER_FALLBACK: {
         backgroundColor: colors.surface.subtle,

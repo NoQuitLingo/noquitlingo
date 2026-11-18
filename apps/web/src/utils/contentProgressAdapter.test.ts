@@ -8,7 +8,14 @@ const { authMock } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../api/auth", () => authMock);
+vi.mock("../api/auth", async (original) => ({
+  ...(await original<typeof import("../api/auth")>()),
+  ...authMock,
+}));
+vi.mock("../../../../packages/api/src/auth", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  ...authMock,
+}));
 
 import {
   contentProgressAdapter,
@@ -65,13 +72,17 @@ describe("contentProgressAdapter", () => {
       source_id: "book-1",
       anchor: { kind: "sentence", index: 3 },
     });
-    expect(authMock.apiPost).toHaveBeenCalledWith("/api/content/activity", {
-      source_type: "epub",
-      source_id: "book-1",
-      mode: "reading",
-      local_date: "2026-07-02",
-      active_seconds_delta: 30,
-    });
+    expect(authMock.apiPost).toHaveBeenCalledWith(
+      "/api/content/activity",
+      {
+        source_type: "epub",
+        source_id: "book-1",
+        mode: "reading",
+        local_date: "2026-07-02",
+        active_seconds_delta: 30,
+      },
+      undefined,
+    );
   });
 
   it("intercepts only content progress calls in ReadingTracker-style clients", async () => {
@@ -113,12 +124,54 @@ describe("contentProgressAdapter", () => {
       source_id: "book-1",
       anchor: { kind: "sentence", index: 8 },
     });
-    expect(authMock.apiPost).toHaveBeenCalledWith("/api/content/activity", {
-      source_type: "epub",
-      source_id: "book-1",
-      mode: "reading",
-      local_date: "2026-07-02",
-      active_seconds_delta: 5,
-    });
+    expect(authMock.apiPost).toHaveBeenCalledWith(
+      "/api/content/activity",
+      {
+        source_type: "epub",
+        source_id: "book-1",
+        mode: "reading",
+        local_date: "2026-07-02",
+        active_seconds_delta: 5,
+      },
+      undefined,
+    );
+  });
+
+  it("forwards the bounded request signal through intercepted and fallback writes", async () => {
+    const options = { signal: new AbortController().signal };
+    const fallback = { put: vi.fn(), post: vi.fn() };
+    const client = createContentProgressApiClient(fallback);
+    await client.put(
+      "/api/content/progress",
+      { anchor: { kind: "sentence", index: 2 } },
+      options,
+    );
+    await client.post(
+      "/api/content/activity",
+      { active_seconds_delta: 3 },
+      options,
+    );
+    await client.put("/api/custom", { value: 1 }, options);
+    await client.post("/api/custom", { value: 2 }, options);
+    expect(authMock.apiPut).toHaveBeenCalledWith(
+      "/api/content/progress",
+      expect.anything(),
+      options,
+    );
+    expect(authMock.apiPost).toHaveBeenCalledWith(
+      "/api/content/activity",
+      expect.anything(),
+      options,
+    );
+    expect(fallback.put).toHaveBeenCalledWith(
+      "/api/custom",
+      { value: 1 },
+      options,
+    );
+    expect(fallback.post).toHaveBeenCalledWith(
+      "/api/custom",
+      { value: 2 },
+      options,
+    );
   });
 });

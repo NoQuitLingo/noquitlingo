@@ -4,7 +4,8 @@ Designed for future public deployment with proper validation.
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
+from app.config import settings
 from pydantic import BaseModel, EmailStr, Field, field_validator
 import re
 
@@ -18,6 +19,7 @@ class UserRegister(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
     username: Optional[str] = Field(None, min_length=3, max_length=50)
+    turnstile_token: str | None = Field(default=None, max_length=2048, repr=False)
 
     @field_validator("password")
     @classmethod
@@ -87,7 +89,72 @@ class PasswordChange(BaseModel):
         return v
 
 
+class AccountDeletionRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128, repr=False)
+    request_id: str = Field(
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    )
+
+
+class AccountDeletionResponse(BaseModel):
+    user_id: str
+    request_id: str
+    status: str = Field(pattern="^(pending|complete)$")
+
+
+class EmailVerificationConfirm(BaseModel):
+    # Format rejection belongs to the serialized service so failed requests also
+    # persist their retry deadline. Keep the transport payload bounded.
+    code: str = Field(max_length=64, repr=False)
+
+
+class EmailVerificationSend(BaseModel):
+    turnstile_token: str | None = Field(default=None, max_length=2048, repr=False)
+
+
+class SecurityRetryReport(BaseModel):
+    reason: Literal["widget_failure"] = "widget_failure"
+
+    model_config = {"extra": "forbid"}
+
+
+class AuthRetryStatus(BaseModel):
+    retry_after_seconds: int = Field(default=0, ge=0)
+
+
+class EmailVerificationStatus(BaseModel):
+    is_verified: bool
+    available: bool
+    retry_after_seconds: int = Field(default=0, ge=0)
+    verification_retry_after_seconds: int = Field(default=0, ge=0)
+    attempts_remaining: int = Field(default=3, ge=0, le=3)
+    code_active: bool = False
+    turnstile_required: bool = False
+    turnstile_site_key: str | None = None
+    challenge_page_url: str | None = None
+
+
+class EmailVerificationSent(BaseModel):
+    is_verified: bool = False
+    expires_in: int = Field(ge=0)
+    retry_after_seconds: int = Field(ge=0)
+
+
+class EmailVerificationConfirmed(BaseModel):
+    is_verified: bool = True
+
+
 # --- Response Schemas ---
+
+
+class RegistrationStatusResponse(BaseModel):
+    registration_allowed: bool
+    message: str
+    turnstile_required: bool = False
+    turnstile_site_key: str | None = None
+    challenge_page_url: str | None = None
+    retry_after_seconds: int = Field(default=0, ge=0)
+    email_verification_required: bool = False
 
 
 class UserResponse(BaseModel):
@@ -99,6 +166,11 @@ class UserResponse(BaseModel):
     avatar_url: Optional[str] = None
     role: str = "user"
     is_active: bool = True
+    is_verified: bool = False
+    # Deployment policy, not proof of ownership; self-host explicitly opts out.
+    email_verification_required: bool = Field(
+        default_factory=lambda: settings.AUTH_EMAIL_VERIFICATION_ENABLED
+    )
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -133,6 +205,9 @@ class TokenData(BaseModel):
     role: str = "user"
     token_type: str = "access"  # "access" or "refresh"
     token_version: int = 0
+    expires_at: int | None = None
+    session_id: str | None = None
+    client_id: str | None = None
 
 
 # --- Profile Update ---

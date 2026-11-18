@@ -1,4 +1,25 @@
 {
+  "shutdown": {
+    "title": "No se pudo cerrar de forma segura",
+    "message": "Un servicio local aún no se detuvo. Intenta cerrar de nuevo o cancela para mantener la aplicación abierta.",
+    "retry": "Volver a intentar cerrar"
+  },
+  "localRecovery": {
+    "archive": "Archivo de recuperación completo",
+    "create": "Crear archivo de recuperación",
+    "restore": "Restaurar desde un archivo",
+    "confirmTitle": "¿Reemplazar los datos locales?",
+    "confirm": "¿Restaurar “{{incoming}}” y reemplazar el perfil local actual “{{current}}” y todos los datos locales de la aplicación? Se conservarán una copia de seguridad de los datos actuales, los archivos de contenido originales y las cuentas remotas. La aplicación se reiniciará.",
+    "currentData": "Datos locales actuales",
+    "cancel": "Cancelar",
+    "description": "Incluye la identidad local, los datos de aprendizaje, el contenido y los diccionarios. El archivo no está cifrado; guárdalo de forma privada.",
+    "working": "Procesando…",
+    "created": "Se guardó el archivo de recuperación.",
+    "failed": "No se pudo completar la operación. Revisa el archivo seleccionado, espera a que terminen las importaciones activas y vuelve a intentarlo.",
+    "unavailable": "La recuperación completa requiere el modo exclusivamente local administrado por la aplicación.",
+    "title": "La restauración local necesita atención",
+    "blocked": "No se abrieron los datos locales porque la restauración no pudo completarse de forma segura. Cierra y reinicia la aplicación para volver a intentarlo. Se conservaron los archivos existentes y las copias de recuperación."
+  },
   "menu": {
     "file": "Archivo",
     "view": "Ver",

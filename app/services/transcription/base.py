@@ -5,9 +5,27 @@ All transcription engines must implement this interface.
 """
 
 from abc import ABC, abstractmethod
+import hashlib
+import json
 from typing import Optional
 
 from .schemas import AudioInput, TranscriptionResult
+
+
+def transcription_reuse_fingerprint(
+    policy: str, *options: str | int | float | bool | None
+) -> str:
+    """Opaque compatibility evidence, not public model/configuration metadata.
+
+    Bump the engine policy when decoding, segmentation or normalization semantics
+    change. Only audited server-owned engines opt in; arbitrary remote names/URLs
+    do not prove compatible generation and must not be used as fingerprints.
+    """
+    return hashlib.sha256(
+        json.dumps(
+            [policy, *options], separators=(",", ":"), ensure_ascii=True
+        ).encode()
+    ).hexdigest()
 
 
 class BaseTranscriptionEngine(ABC):
@@ -17,6 +35,10 @@ class BaseTranscriptionEngine(ABC):
     All transcription engines (SenseVoice, Whisper, Deepgram, etc.)
     must implement this interface to ensure consistent behavior.
     """
+
+    # URL-capable providers fetch public audio themselves. File-only engines
+    # remain the conservative default; callers own temporary-file acquisition.
+    supports_url_input: bool = False
 
     @property
     @abstractmethod
@@ -51,6 +73,16 @@ class BaseTranscriptionEngine(ABC):
         """
         pass
 
+    @property
+    def reuse_fingerprint(self) -> str | None:
+        """Compatibility for server-verified input reuse; unknown engines opt out.
+
+        This describes generation policy, not byte-for-byte deterministic ASR.
+        Domain callers still bind input bytes, language, coverage, normalization
+        version and current membership. User-supplied engine overrides opt out.
+        """
+        return None
+
     def is_available(self) -> bool:
         """
         Check if the engine is available and ready to use.
@@ -65,6 +97,9 @@ class BaseTranscriptionEngine(ABC):
             True if the engine is ready, False otherwise
         """
         return True
+
+    def close(self) -> None:
+        """Release engine-owned resources; stateless engines need no cleanup."""
 
     def get_supported_languages(self) -> Optional[list[str]]:
         """

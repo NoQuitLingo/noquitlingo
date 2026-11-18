@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
@@ -8,6 +14,19 @@ import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
 
 const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
+
+vi.mock("../../services/NanoSpeechService", () => ({
+  webNanoPreparation: {
+    getStatus: () => "ready",
+    subscribe: () => () => undefined,
+    retry: vi.fn().mockResolvedValue(true),
+  },
+  NanoPlaybackSession: class {
+    play = vi.fn().mockResolvedValue(undefined);
+    stop = vi.fn();
+    unlock = vi.fn();
+  },
+}));
 
 vi.mock("../../api/client", () => ({
   getWordContexts: vi.fn().mockResolvedValue([]),
@@ -23,10 +42,18 @@ const baseProps = {
   inspectorData: { found: false },
   isInspecting: false,
   onClose: vi.fn(),
-  onPlayAudio: vi.fn(),
   onMarkAsKnown: vi.fn(),
   onAddToReview: vi.fn(),
   currentSentenceContext: "She remained tenacious during practice.",
+};
+
+const usageItem = {
+  word: "tenacious",
+  source_type: "epub",
+  source_id: "epub:book-a@u2:3",
+  source_title: "Usage book",
+  created_at: "2026-07-14T12:00:00Z",
+  context_sentence: "A tenacious learner kept going.",
 };
 
 const dictionarySourceIds = [
@@ -70,7 +97,315 @@ const getRenderedParagraph = (text: string) =>
       element?.tagName.toLowerCase() === "p" && element.textContent === text,
   );
 
+describe("WordInspector activity and focus", () => {
+  it("reports activity for interactions inside the inspector", async () => {
+    const user = userEvent.setup();
+    const onUserActivity = vi.fn();
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        selectedWord="speculation"
+        currentSentenceContext="Speculation mounted."
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "free_ecdict",
+              displayName: "Free ECDICT",
+              found: true,
+              entries: [{ headword: "speculation" }],
+            },
+            {
+              sourceId: "local_collins",
+              displayName: "Collins",
+              found: true,
+              entries: [{ headword: "speculation" }],
+            },
+          ],
+        }}
+        onUserActivity={onUserActivity}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /collins/i }));
+    fireEvent.scroll(container.querySelector(".custom-scrollbar")!);
+    fireEvent.keyDown(
+      screen.getByRole("dialog", { name: /lookup speculation/i }),
+      {
+        key: "ArrowDown",
+      },
+    );
+
+    expect(onUserActivity).toHaveBeenCalledTimes(4);
+  });
+
+  it("focuses the dialog shell without highlighting TTS and traps Tab navigation", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <>
+        <button>Background control</button>
+        <WordInspector
+          {...baseProps}
+          selectedWord="speculation"
+          currentSentenceContext="Speculation mounted."
+          inspectorData={{
+            found: true,
+            sources: [
+              {
+                sourceId: "free_ecdict",
+                displayName: "Free ECDICT",
+                found: true,
+                entries: [{ headword: "speculation" }],
+              },
+            ],
+          }}
+        />
+      </>,
+    );
+
+    const dialog = screen.getByRole("dialog", {
+      name: /lookup speculation/i,
+    });
+    const playButton = container.querySelector(
+      "button[title='Play pronunciation']",
+    ) as HTMLButtonElement;
+    const addToReviewButton = screen.getByRole("button", {
+      name: /add to review/i,
+    });
+
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+    expect(document.activeElement).not.toBe(playButton);
+
+    await user.tab();
+    expect(document.activeElement).toBe(playButton);
+
+    addToReviewButton.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(playButton);
+
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(addToReviewButton);
+    expect(document.activeElement).not.toBe(
+      screen.getByRole("button", { name: /background control/i }),
+    );
+  });
+});
+
 describe("WordInspector behavior", () => {
+  it("offers unmarking for a known word", () => {
+    render(<WordInspector {...baseProps} isWordKnown />);
+    expect(screen.getByRole("button", { name: "Unmark Known" })).toBeEnabled();
+  });
+
+  it("loads history when dictionary data arrives without a loading-flag change", async () => {
+    const { rerender } = render(
+      <WordInspector {...baseProps} inspectorData={null} />,
+    );
+    expect(getWordContexts).not.toHaveBeenCalled();
+
+    rerender(<WordInspector {...baseProps} />);
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    expect(getWordContexts).toHaveBeenCalledWith("tenacious", { limit: 30 });
+  });
+
+  it("does not restart pending history as partial dictionary data changes", async () => {
+    let resolveHistory!: (
+      value: Awaited<ReturnType<typeof getWordContexts>>,
+    ) => void;
+    vi.mocked(getWordContexts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHistory = resolve;
+        }),
+    );
+    const { rerender } = render(<WordInspector {...baseProps} />);
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    rerender(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{ found: true, sources: makeDictionarySources() }}
+      />,
+    );
+    await act(async () => {
+      resolveHistory([
+        {
+          word: "tenacious",
+          source_type: "epub",
+          source_id: "epub:book-a@u2:3",
+          source_title: "Preserved history",
+          created_at: "2026-07-14T12:00:00Z",
+          context_sentence: baseProps.currentSentenceContext,
+        },
+      ]);
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+    expect(screen.getByText("Preserved history")).toBeVisible();
+    expect(getWordContexts).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores history and usages from a retired lookup source", async () => {
+    let resolveHistory!: (
+      value: Awaited<ReturnType<typeof getWordContexts>>,
+    ) => void;
+    vi.mocked(getWordContexts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHistory = resolve;
+        }),
+    );
+    let resolveUsages!: (
+      value: Awaited<ReturnType<typeof getWordUsages>>,
+    ) => void;
+    vi.mocked(getWordUsages).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUsages = resolve;
+        }),
+    );
+    const inspectorData = { found: true, sources: makeDictionarySources() };
+    const { rerender } = render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        lookupSourceMeta={{ sourceType: "epub", sourceId: "book-a" }}
+      />,
+    );
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    rerender(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        lookupSourceMeta={{ sourceType: "epub", sourceId: "book-b" }}
+      />,
+    );
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      resolveHistory([
+        {
+          word: "tenacious",
+          source_type: "epub",
+          source_id: "book-a",
+          source_title: "Retired history",
+          created_at: "2026-07-14T12:00:00Z",
+          context_sentence: baseProps.currentSentenceContext,
+        },
+      ]);
+    });
+    await act(async () => {
+      resolveUsages([usageItem]);
+    });
+    await userEvent.click(screen.getByRole("button", { name: /history/i }));
+    expect(screen.queryByText("Retired history")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /usages/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders saved definitions while lookup logging delays history, then loads the new history", async () => {
+    const inspectorData = {
+      found: true,
+      sources: makeDictionarySources(),
+    };
+    const { rerender } = render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        isInspecting
+      />,
+    );
+    expect(screen.getByText("the past")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /history/i }));
+    expect(getWordContexts).not.toHaveBeenCalled();
+    rerender(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        isInspecting={false}
+      />,
+    );
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+  });
+  it("shows loading instead of a read failure while unavailable definitions are still pending", () => {
+    const retry = vi.fn();
+    const { rerender } = render(
+      <WordInspector
+        {...baseProps}
+        isInspecting
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
+    expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByText("Retrieving data…")).toBeVisible();
+
+    rerender(
+      <WordInspector
+        {...baseProps}
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: true,
+          sources: makeDictionarySources(),
+        }}
+      />,
+    );
+    expect(screen.getByText("the past")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps usable definitions quiet and offers retry only for an unavailable lookup", async () => {
+    const retry = vi.fn();
+    const { rerender } = render(
+      <WordInspector
+        {...baseProps}
+        isInspecting
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: true,
+          refreshFailed: true,
+          sources: [
+            {
+              sourceId: "free_demo",
+              displayName: "Dictionary",
+              found: true,
+              entry: {
+                headword: "tenacious",
+                senses: [{ definition: "A saved definition." }],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("A saved definition.")).toBeVisible();
+    expect(
+      screen.queryByText(
+        "Couldn't refresh definitions. Showing saved definitions.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+    rerender(
+      <WordInspector
+        {...baseProps}
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -119,7 +454,7 @@ describe("WordInspector behavior", () => {
       await screen.findByRole("button", { name: /history \(1\)/i }),
     );
 
-    expect(screen.getByText("Lookup History")).toBeInTheDocument();
+    expect(screen.queryByText("Lookup History")).not.toBeInTheDocument();
     expect(screen.getByText("A Test Book")).toBeInTheDocument();
     expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
   });
@@ -178,6 +513,7 @@ describe("WordInspector behavior", () => {
   });
 
   it("reports pronunciation and inspector-section semantics", async () => {
+    vi.mocked(getWordUsages).mockResolvedValueOnce([usageItem]);
     const user = userEvent.setup();
     const onLookupInteraction = vi.fn();
     render(
@@ -191,7 +527,7 @@ describe("WordInspector behavior", () => {
     await user.click(
       screen.getByRole("button", { name: /play pronunciation/i }),
     );
-    await user.click(screen.getByRole("button", { name: /usages/i }));
+    await user.click(await screen.findByRole("button", { name: /usages/i }));
 
     expect(onLookupInteraction).toHaveBeenNthCalledWith(1, {
       type: "pronunciation_requested",
@@ -249,43 +585,46 @@ describe("WordInspector behavior", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("loads usages only after opening the usages tab with current-book scope", async () => {
+  it("discovers usages in the background with current-book scope and hides the tab again for an empty lookup", async () => {
     const user = userEvent.setup();
+    vi.mocked(getWordUsages).mockResolvedValueOnce([usageItem]);
+    const props = {
+      ...baseProps,
+      inspectorData: { found: true, sources: makeDictionarySources() },
+      lookupSourceMeta: { sourceType: "epub", sourceId: "epub:book-a@u2:3" },
+    };
+    const { rerender } = render(<WordInspector {...props} />);
 
-    render(
-      <WordInspector
-        {...baseProps}
-        inspectorData={{
-          found: true,
-          sources: [
-            {
-              sourceId: "free_ecdict",
-              displayName: "Free ECDICT",
-              found: true,
-              entries: [{ headword: "tenacious" }],
-            },
-          ],
-        }}
-        lookupSourceMeta={{ sourceType: "epub", sourceId: "epub:book-a@u2:3" }}
-      />,
-    );
-
-    expect(getWordUsages).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: /usages/i }));
-
-    await waitFor(() => {
-      expect(getWordUsages).toHaveBeenCalledWith("tenacious", {
-        limit: 10,
-        excludeSentence: "She remained tenacious during practice.",
-        sourceType: "epub",
-        sourceId: "epub:book-a@u2:3",
-        scope: "current_book",
-      });
+    expect(
+      screen.queryByRole("button", { name: /usages/i }),
+    ).not.toBeInTheDocument();
+    const usagesTab = await screen.findByRole("button", {
+      name: /usages \(1\)/i,
     });
+    expect(getWordUsages).toHaveBeenCalledWith("tenacious", {
+      limit: 10,
+      excludeSentence: "She remained tenacious during practice.",
+      sourceType: "epub",
+      sourceId: "epub:book-a@u2:3",
+      scope: "current_book",
+    });
+    await user.click(usagesTab);
+    for (const title of screen.getAllByText("Usage book")) {
+      expect(title).toBeVisible();
+    }
+    await user.click(screen.getByRole("button", { name: /free_ecdict/i }));
+    await user.click(usagesTab);
+    expect(getWordUsages).toHaveBeenCalledTimes(1);
+
+    rerender(<WordInspector {...props} selectedWord="resilient" />);
+    await waitFor(() => expect(getWordUsages).toHaveBeenCalledTimes(2));
+    expect(
+      screen.queryByRole("button", { name: /usages/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("the past")).toBeVisible();
   });
 
-  it("keeps usage and history tabs visible when many dictionary sources are active", () => {
+  it("hides empty usages while keeping dictionary sources and history visible", async () => {
     const { container } = render(
       <WordInspector
         {...baseProps}
@@ -297,14 +636,21 @@ describe("WordInspector behavior", () => {
       ".reading-dictionary-tab-scrollbar",
     );
     expect(dictionaryTabScroller).not.toBeNull();
-    expect(dictionaryTabScroller).toHaveClass("overflow-x-auto");
+    expect(dictionaryTabScroller).toHaveClass(
+      "overflow-x-auto",
+      "border-e",
+      "border-border-subtle",
+    );
     expect(screen.getByRole("button", { name: /free_ecdict/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /local_collins/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /usages/i })).toBeTruthy();
+    await waitFor(() => expect(getWordUsages).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole("button", { name: /usages/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /history/i })).toBeTruthy();
   });
 
-  it("splits the tab bar between usages and history when every dictionary misses", async () => {
+  it("gives history the full tab bar when every dictionary misses and usages are empty", async () => {
     vi.mocked(getWordContexts).mockResolvedValueOnce([
       {
         word: "dysmorphia",
@@ -335,14 +681,15 @@ describe("WordInspector behavior", () => {
     const historyTab = await screen.findByRole("button", {
       name: /history \(1\)/i,
     });
-    const usagesTab = screen.getByRole("button", { name: /usages \(0\)/i });
+    expect(
+      screen.queryByRole("button", { name: /usages/i }),
+    ).not.toBeInTheDocument();
 
     expect(
       container.querySelector(".reading-dictionary-tab-scrollbar"),
     ).toBeNull();
     expect(historyTab.parentElement).toHaveClass("flex-1");
     expect(historyTab).toHaveClass("flex-1");
-    expect(usagesTab).toHaveClass("flex-1");
   });
 
   it("renders Wiktextract source display labels from dictionary metadata", () => {
@@ -368,11 +715,23 @@ describe("WordInspector behavior", () => {
     expect(screen.getByRole("button", { name: /^Wiktextract$/i })).toBeTruthy();
   });
 
-  it("rotates dictionary tabs from the selected source for quick next-source clicks", async () => {
+  it("rotates dictionary tabs and independently admits each visited source", async () => {
     const user = userEvent.setup();
+    const onMeaningExposure = vi
+      .fn<
+        (
+          word: string,
+          sentence: string | null,
+          kind: "full_meaning" | "follow_up",
+          eventId: string,
+        ) => Promise<boolean>
+      >()
+      .mockResolvedValue(true);
     const { container } = render(
       <WordInspector
         {...baseProps}
+        meaningExposureKey="attempt-1"
+        onMeaningExposure={onMeaningExposure}
         inspectorData={{ found: true, sources: makeDictionarySources() }}
       />,
     );
@@ -385,6 +744,17 @@ describe("WordInspector behavior", () => {
       );
 
     expect(tabLabels()).toEqual(dictionarySourceIds);
+    await waitFor(() => expect(screen.getByText("the past")).toBeVisible());
+    expect(onMeaningExposure).toHaveBeenCalledTimes(1);
+    const firstEventId = onMeaningExposure.mock.calls[0][3];
+    expect(firstEventId).toMatch(/^[a-f0-9-]{36}$/);
+    let allow!: (accepted: boolean) => void;
+    onMeaningExposure.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          allow = resolve;
+        }),
+    );
 
     await user.click(
       screen.getByRole("button", { name: /free_wiktextract_en/i }),
@@ -396,6 +766,10 @@ describe("WordInspector behavior", () => {
       "local_collins",
       "free_ecdict",
     ]);
+    expect(onMeaningExposure).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("the past")).not.toBeInTheDocument();
+    await act(async () => allow(true));
+    expect(screen.getByText("the past")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: /local_ldoce/i }));
 
@@ -404,6 +778,18 @@ describe("WordInspector behavior", () => {
       "local_collins",
       "free_ecdict",
       "free_wiktextract_en",
+    ]);
+    expect(onMeaningExposure).toHaveBeenCalledTimes(3);
+    expect(
+      new Set(onMeaningExposure.mock.calls.map((call) => call[3])).size,
+    ).toBe(3);
+    await user.click(screen.getByRole("button", { name: /free_ecdict/i }));
+    expect(onMeaningExposure).toHaveBeenCalledTimes(4);
+    expect(onMeaningExposure.mock.calls[3]).toEqual([
+      baseProps.selectedWord,
+      baseProps.currentSentenceContext,
+      "full_meaning",
+      firstEventId,
     ]);
   });
 

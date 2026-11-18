@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "暫不支援此音源連線",
+    "status": "音源連線不安全",
+    "message": "節目目前提供的音訊連線未加密，應用程式暫不支援。請選擇其他節目。"
+  },
   "title": "Podcast",
   "subtitle": "聽力學習",
   "tabs": {
@@ -130,6 +135,7 @@
     "emptyMessage": "這個來源目前只有目前單集可以播放。"
   },
   "downloads": {
+    "failedNotSaved": "下載失敗的單集尚未儲存到此裝置。",
     "activityTitle": "Podcast下載",
     "unavailableTitle": "下載暫不可用",
     "unavailableMessage": "無法載入你的下載。請檢查網路連線後重試。",
@@ -352,6 +358,8 @@
     "failedMessage": "無法匯出你的訂閱，請稍後重試。"
   },
   "player": {
+    "episodeUnavailableTitle": "無法載入單集",
+    "episodeUnavailableMessage": "無法載入此單集。已儲存的播放位置未變更。請檢查網路連線後重試。",
     "episode": "Podcast單集",
     "episodeTitleA11y": "Podcast單集標題",
     "activityTitle": "Podcast播放器",
@@ -381,6 +389,7 @@
     "list": "列表",
     "openList": "開啟目前Podcast列表",
     "openPlayer": "開啟Podcast播放器",
+    "expandMiniPlayer": "展開迷你播放器：{{title}}",
     "closeMiniPlayer": "關閉Podcast迷你播放器",
     "seek": "跳轉Podcast進度",
     "nextUnavailableTitle": "下一集不可用",
@@ -479,17 +488,12 @@
   "intensive": {
     "backToEpisode": "返回單集",
     "sessionTools": "工作階段工具",
-    "settingsSavedHint": "標記行為會儲存到設定中。",
-    "saved": "已儲存",
     "replayAfterMark": "標記後重播",
-    "replayDescription": "回到目前窗口起點，並按所選總次數播放。",
     "replayCount": "重播次數",
     "totalPlays": "總播放次數",
     "revealFinal": "最後一次重播時顯示",
     "revealFinalA11y": "最後一次重播時顯示語境",
-    "revealDescription": "只顯示與重播窗口重疊的字幕。已顯示范圍會保持展開，直到通過“顯示 → 遮罩”重置。",
     "subtitleTiming": "字幕時間",
-    "subtitleTimingStep": "每次調整 0.25 秒。",
     "decreaseSubtitleOffset": "減小字幕偏移",
     "resetSubtitleOffset": "重置字幕偏移",
     "increaseSubtitleOffset": "增大字幕偏移",
@@ -502,6 +506,10 @@
     "visibility": {
       "show": "顯示",
       "mask": "遮罩"
+    },
+    "visibilityAction": {
+      "show": "顯示轉錄文字",
+      "mask": "遮罩轉錄文字"
     },
     "replayStatus": "第 {{round}}/{{total}} 次重播",
     "replayContextStatus": "{{replay}} · 已顯示語境",
@@ -714,7 +722,7 @@
     "replay": "重播",
     "slowerReplay": "慢速重播",
     "completeTitle": "複習完成",
-    "completeMessage": "你的回答已安排到下次複習。",
+    "completeMessage": "你的複習回答已儲存。",
     "savingAnswer": "正在儲存回答…",
     "queues": {
       "new": "新片段",

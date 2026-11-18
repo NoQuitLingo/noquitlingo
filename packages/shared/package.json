@@ -6,6 +6,110 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./speech/nano/use-preparation": {
+      "types": "./src/speech/nano/usePreparation.ts",
+      "default": "./src/speech/nano/usePreparation.ts"
+    },
+    "./speech/nano/preparation": {
+      "types": "./src/speech/nano/preparation.ts",
+      "default": "./src/speech/nano/preparation.ts"
+    },
+    "./speech/nano/integrity": {
+      "types": "./src/speech/nano/integrity.ts",
+      "default": "./src/speech/nano/integrity.ts"
+    },
+    "./speech/nano": {
+      "types": "./src/speech/nano/index.ts",
+      "default": "./src/speech/nano/index.ts"
+    },
+    "./speech/nano/catalog": {
+      "types": "./src/speech/nano/catalog.ts",
+      "default": "./src/speech/nano/catalog.ts"
+    },
+    "./telemetry/activity": {
+      "types": "./src/telemetry/activity.ts",
+      "default": "./src/telemetry/activity.ts"
+    },
+    "./telemetry": {
+      "types": "./src/telemetry/index.ts",
+      "default": "./src/telemetry/index.ts"
+    },
+    "./local-dictionaries/presentation": {
+      "types": "./src/localDictionaries/presentation/index.ts",
+      "default": "./src/localDictionaries/presentation/index.ts"
+    },
+    "./local-dictionaries/presentation-view-model": {
+      "types": "./src/hooks/useDictionaryPresentation.ts",
+      "default": "./src/hooks/useDictionaryPresentation.ts"
+    },
+    "./local-dictionaries/entries-view-model": {
+      "types": "./src/hooks/useDeviceDictionaryEntries.ts",
+      "default": "./src/hooks/useDeviceDictionaryEntries.ts"
+    },
+    "./local-dictionaries/view-model": {
+      "types": "./src/hooks/useDeviceDictionaryCatalog.ts",
+      "default": "./src/hooks/useDeviceDictionaryCatalog.ts"
+    },
+    "./local-dictionaries/reader": {
+      "types": "./src/localDictionaries/reader.ts",
+      "default": "./src/localDictionaries/reader.ts"
+    },
+    "./local-dictionaries": {
+      "types": "./src/localDictionaries/index.ts",
+      "default": "./src/localDictionaries/index.ts"
+    },
+    "./feature-release": {
+      "types": "./src/featureRelease.ts",
+      "default": "./src/featureRelease.ts"
+    },
+    "./accounts": {
+      "types": "./src/accounts.ts",
+      "default": "./src/accounts.ts"
+    },
+    "./podcast-media": {
+      "types": "./src/podcastMedia.ts",
+      "default": "./src/podcastMedia.ts"
+    },
+    "./feedback": {
+      "types": "./src/utils/actionFailureFeedback.ts",
+      "default": "./src/utils/actionFailureFeedback.ts"
+    },
+    "./navigation-icon-motion": {
+      "types": "./src/navigationIconMotion.ts",
+      "default": "./src/navigationIconMotion.ts"
+    },
+    "./mini-player-bloom": {
+      "types": "./src/miniPlayerBloom.ts",
+      "default": "./src/miniPlayerBloom.ts"
+    },
+    "./page-progress": {
+      "types": "./src/pageProgress.ts",
+      "default": "./src/pageProgress.ts"
+    },
+    "./reading-progress": {
+      "types": "./src/readingProgress.ts",
+      "default": "./src/readingProgress.ts"
+    },
+    "./reader-chrome": {
+      "types": "./src/hooks/useReaderChrome.ts",
+      "default": "./src/hooks/useReaderChrome.ts"
+    },
+    "./pdf-annotations": {
+      "types": "./src/pdfAnnotations/index.ts",
+      "default": "./src/pdfAnnotations/index.ts"
+    },
+    "./pdf-reader": {
+      "types": "./src/pdfReader.ts",
+      "default": "./src/pdfReader.ts"
+    },
+    "./local-data": {
+      "types": "./src/localData/index.ts",
+      "default": "./src/localData/index.ts"
+    },
+    "./client-cache": {
+      "types": "./src/clientCache/index.ts",
+      "default": "./src/clientCache/index.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
@@ -24,16 +128,24 @@
     }
   },
   "scripts": {
-    "test": "node ../../scripts/run-vitest.mjs run"
+    "test": "node ../../scripts/run-vitest.mjs run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
-    "@tanstack/react-query": "^5.102.4",
-    "axios": "^1.19.0",
-    "zustand": "^4.5.7"
+    "@noble/hashes": "^2.3.0",
+    "@posthog/core": "1.64.0",
+    "@tanstack/react-query": "^5.105.0",
+    "axios": "^1.21.0",
+    "compromise": "14.18.0",
+    "css-tree": "3.2.1",
+    "fflate": "0.8.2",
+    "parse5": "7.3.0",
+    "zustand": "^5.0.16"
   },
   "devDependencies": {
+    "@types/css-tree": "2.3.11",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "typescript": "^5.9.3"

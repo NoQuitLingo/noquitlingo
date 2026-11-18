@@ -176,6 +176,10 @@ export function createReactNativeMock(ReactModule: ReactModule) {
   }
 
   return {
+    AccessibilityInfo: {
+      addEventListener: () => createEventSubscription(),
+      isReduceMotionEnabled: () => Promise.resolve(false),
+    },
     ActivityIndicator: createHostComponent(ReactModule, "ActivityIndicator"),
     Animated: {
       View: createHostComponent(ReactModule, "Animated.View"),
@@ -265,6 +269,7 @@ export function createReactNativeMock(ReactModule: ReactModule) {
         panHandlers: {
           onStartShouldSetResponder: config.onStartShouldSetPanResponder,
           onMoveShouldSetResponder: config.onMoveShouldSetPanResponder,
+          onResponderGrant: config.onPanResponderGrant,
           onResponderMove: config.onPanResponderMove,
           onResponderRelease: config.onPanResponderRelease,
           onResponderTerminate: config.onPanResponderTerminate,

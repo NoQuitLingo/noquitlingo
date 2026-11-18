@@ -426,7 +426,7 @@ export function getStudyBasketItemCardClass(
 }
 
 export function getStudyBasketActionButtonClass(_isScrolling = false) {
-  return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-surface-raised";
+  return "h-7 px-2 rounded border border-border text-[11px] leading-none text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover";
 }
 
 interface LookupStudyBasketCardProps {
@@ -657,17 +657,20 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
         </button>
         {focusTranscriptRevealOnDemand && (
           <button
+            aria-label={t(
+              showSentence
+                ? "player:transcript.hideUnclear"
+                : "player:transcript.showUnclear",
+            )}
             onClick={(event) => {
               event.stopPropagation();
               toggleRevealUnclearSentence(item.key);
             }}
             className={getStudyBasketActionButtonClass(isScrolling)}
           >
-            {t(
-              showSentence
-                ? "player:transcript.hideUnclear"
-                : "player:transcript.showUnclear",
-            )}
+            {showSentence
+              ? t("player:transcript.mask")
+              : t("player:transcript.show")}
           </button>
         )}
       </div>
@@ -713,14 +716,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
 
   return (
     <>
-      <div className="text-[11px] text-text-muted leading-relaxed lg:pt-3">
-        {t("player:basket.description")}
-      </div>
       {lastJumpPosition && (
         <button
           onClick={returnToLastJumpPosition}
           className={`w-full px-2 py-1.5 rounded border border-border bg-surface-card text-xs text-text-secondary ${
-            isScrolling ? "" : "hover:bg-surface-raised"
+            isScrolling ? "" : "hover:bg-surface-raisedHover"
           }`}
         >
           {t("player:basket.backToPrevious")}
@@ -914,7 +914,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   activeSegmentIndex,
   currentTime,
 }: StudyBasketPanelProps) {
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const [localSelectedStudyBasketItemKey, setLocalSelectedStudyBasketItemKey] =
     useState<string | null>(null);
   const selectedStudyBasketItemKey =
@@ -1062,7 +1062,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       {!showStudySidebarDesktop && (
         <button
           onClick={() => setShowStudySidebarDesktop(true)}
-          className="hidden lg:flex fixed end-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raised transition-colors"
+          className="hidden lg:flex fixed end-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raisedHover transition-colors"
           title={t("player:basket.expand")}
         >
           <ListChecks className="w-4 h-4" />
@@ -1089,7 +1089,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               {podcastClipTrigger}
               <button
                 onClick={() => setShowStudySidebarDesktop(false)}
-                className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
+                className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-colors"
                 title={t("player:basket.collapse")}
               >
                 <ForwardArrowIcon className="w-3.5 h-3.5" />
@@ -1198,13 +1198,6 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             ref={mobileDrawerScrollRef}
             className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
           >
-            <div className="text-xs text-text-muted">
-              {t("player:basket.summary", {
-                lookups: formatter.formatNumber(lookupItems.length),
-                sentences: formatter.formatNumber(bookmarkedSentences.length),
-                unclear: formatter.formatNumber(sortedUnclearMarks.length),
-              })}
-            </div>
             <StudyBasketContent
               lastJumpPosition={lastJumpPosition}
               returnToLastJumpPosition={returnToLastJumpPosition}
@@ -1378,6 +1371,10 @@ export function HotkeyHelpModal({
             </div>
             <div className="text-text-muted">{t("player:hotkeys.seek")}</div>
             <div className="font-mono">{t("player:hotkeys.arrows")}</div>
+            <div className="text-text-muted">
+              {t("player:actions.backToPlaying")}
+            </div>
+            <div className="font-mono">F</div>
             <div className="text-text-muted">
               {t("player:hotkeys.loopSentence")}
             </div>

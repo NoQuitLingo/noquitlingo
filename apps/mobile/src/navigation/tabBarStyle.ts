@@ -1,12 +1,33 @@
 import type { TextStyle, ViewStyle } from "react-native";
 
-import type { ColorTokens } from "../styles/tokens";
+import { rgbaToken, type ColorTokens } from "../styles/tokens";
 
-export const FLOATING_TAB_BAR_HEIGHT = 60;
-export const FLOATING_TAB_ICON_SIZE = 14;
+export const FLOATING_TAB_BAR_HEIGHT = 62;
+export const FLOATING_TAB_BAR_RADIUS = FLOATING_TAB_BAR_HEIGHT / 2;
+export const FLOATING_TAB_BAR_INNER_INSET = 6;
+export const FLOATING_TAB_ICON_SIZE = 20;
+
+function getFloatingTabBarBottom(bottomInset: number) {
+  return Math.max(8, bottomInset);
+}
+
+/** Distance from the screen bottom to the top of the floating bar. */
+export function getFloatingTabBarInset(bottomInset: number) {
+  return getFloatingTabBarBottom(bottomInset) + FLOATING_TAB_BAR_HEIGHT;
+}
+
+export function getPlayerBarBottomOffset(
+  bottomInset: number,
+  isTabScreen: boolean,
+) {
+  return isTabScreen
+    ? getFloatingTabBarInset(bottomInset) + 12
+    : Math.max(0, bottomInset) + 24;
+}
 
 type FloatingTabBarOptions = {
   safeAreaInsets: { bottom: number };
+  tabBarLabelPosition: "below-icon";
   tabBarStyle: ViewStyle;
   tabBarItemStyle: ViewStyle;
   tabBarLabelStyle: TextStyle;
@@ -17,52 +38,67 @@ type FloatingTabBarOptions = {
 };
 
 export function createFloatingTabBarOptions(
-  _bottomInset: number,
+  bottomInset: number,
   colors: ColorTokens,
 ): FloatingTabBarOptions {
-  const verticalPadding = 6;
+  const verticalPadding = FLOATING_TAB_BAR_INNER_INSET;
+  const itemMargin = 1;
+  const bottom = getFloatingTabBarBottom(bottomInset);
 
   return {
-    safeAreaInsets: { bottom: 0 },
+    // Include the external gap in the navigator's keyboard-hide travel.
+    // The explicit padding below keeps it out of the visible capsule.
+    safeAreaInsets: { bottom },
+    tabBarLabelPosition: "below-icon",
     tabBarStyle: {
       position: "absolute",
-      left: 0,
-      right: 0,
+      start: 12,
+      end: 12,
       marginHorizontal: 0,
-      bottom: 0,
+      // The gesture inset is outside the visible capsule, never inside a tab.
+      bottom,
       height: FLOATING_TAB_BAR_HEIGHT,
-      paddingHorizontal: 6,
+      // The end item's margin completes the same inset as the top and bottom.
+      paddingHorizontal: verticalPadding - itemMargin,
       paddingTop: verticalPadding,
       paddingBottom: verticalPadding,
-      borderTopWidth: 1,
-      borderColor: colors.border.default,
-      backgroundColor: colors.surface.canvas,
-      alignItems: "center",
+      borderTopWidth: 0,
+      borderRadius: FLOATING_TAB_BAR_RADIUS,
+      backgroundColor: "transparent",
+      elevation: 0,
+      boxShadow: [
+        {
+          offsetX: 0,
+          offsetY: 2,
+          blurRadius: 12,
+          color: rgbaToken(colors.overlay.scrimRgb, 0.06),
+        },
+      ],
+      alignItems: "stretch",
     },
     tabBarItemStyle: {
-      height: 48,
-      borderRadius: 12,
-      marginHorizontal: 2,
+      height: FLOATING_TAB_BAR_HEIGHT - verticalPadding * 2,
+      marginHorizontal: itemMargin,
       marginVertical: 0,
       justifyContent: "center",
       paddingTop: 0,
       paddingBottom: 0,
-      overflow: "hidden",
     },
     tabBarLabelStyle: {
       fontFamily: "Inter",
       fontSize: 10,
-      fontWeight: "700",
-      lineHeight: 11,
-      marginTop: -1,
+      fontWeight: "600",
+      lineHeight: 12,
+      marginTop: 1,
       marginBottom: 0,
     },
     tabBarIconStyle: {
-      marginTop: -2,
-      marginBottom: -1,
+      height: 24,
+      marginTop: 0,
+      marginBottom: 0,
     },
-    tabBarActiveBackgroundColor: colors.action.primaryBg,
-    tabBarActiveTintColor: colors.text.inverse,
-    tabBarInactiveTintColor: colors.text.muted,
+    tabBarActiveBackgroundColor: "transparent",
+    tabBarActiveTintColor: colors.text.primary,
+    tabBarInactiveTintColor: rgbaToken(colors.action.primaryBgRgb, 0.76),
   };
 }

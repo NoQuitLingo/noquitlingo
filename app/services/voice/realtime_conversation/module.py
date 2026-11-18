@@ -190,6 +190,7 @@ class _ConversationClientSession:
         self.reset_watchdog: asyncio.Task[None] | None = None
         self.abort_event = asyncio.Event()
         self.closing = False
+        self.client_close_started = False
         self.gracefully_closed = False
 
     async def run(self) -> None:
@@ -273,7 +274,11 @@ class _ConversationClientSession:
         )
         try:
             async with asyncio.timeout(self.limits.provider_open_timeout_seconds):
-                self.provider_session = await adapter.open(
+                from app.services.usage.live import open_metered_session
+
+                self.provider_session = await open_metered_session(
+                    "realtime_conversation",
+                    adapter,
                     self.profile.settings,
                     metadata,
                 )
@@ -291,11 +296,13 @@ class _ConversationClientSession:
         await self.writer.send_json(input_ready_message(self.current_turn_id))
 
     async def _run_duplex(self) -> None:
+        provider = self._require_provider()
         client_task = asyncio.create_task(
             self._client_loop(), name=f"conversation-client-{self.session_id}"
         )
         provider_task = asyncio.create_task(
-            self._provider_loop(), name=f"conversation-provider-{self.session_id}"
+            self._provider_loop(provider),
+            name=f"conversation-provider-{self.session_id}",
         )
         abort_task = asyncio.create_task(
             self.abort_event.wait(), name=f"conversation-abort-{self.session_id}"
@@ -310,6 +317,10 @@ class _ConversationClientSession:
                 task.result()
             if abort_task in done:
                 raise _ConversationEnded
+            if self.client_close_started:
+                # Closing the provider ends its event stream before settlement
+                # and session.closed finish. Let the client task complete both.
+                await client_task
             if provider_task in done and not self.closing:
                 raise VoiceError(
                     "provider_unavailable",
@@ -458,8 +469,9 @@ class _ConversationClientSession:
         )
         self._start_reset_watchdog()
 
-    async def _provider_loop(self) -> None:
-        provider = self._require_provider()
+    async def _provider_loop(
+        self, provider: RealtimeConversationProviderSession
+    ) -> None:
         try:
             async for event in provider.events():
                 await self._handle_provider_event(event)
@@ -489,6 +501,10 @@ class _ConversationClientSession:
             raise _ConversationEnded from exc
 
     async def _handle_provider_event(self, event: ConversationProviderEvent) -> None:
+        from .models import ConversationUsage
+
+        if isinstance(event, ConversationUsage):
+            return  # Consumed by the hosted wrapper; harmless in self-hosted mode.
         if isinstance(event, ConversationResponseTerminal):
             if self.suppress_provider_output:
                 self.suppress_provider_output = False
@@ -685,6 +701,7 @@ class _ConversationClientSession:
     async def _graceful_close(self) -> None:
         if self.gracefully_closed:
             return
+        self.client_close_started = True
         self.closing = True
         self._cancel_reset_watchdog()
         active = self.active_response

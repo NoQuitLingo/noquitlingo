@@ -1,4 +1,25 @@
 {
+  "shutdown": {
+    "title": "Could not close safely",
+    "message": "A local service has not stopped. Retry closing the app, or cancel to keep it open.",
+    "retry": "Retry closing"
+  },
+  "localRecovery": {
+    "archive": "Full recovery archive",
+    "create": "Create recovery archive",
+    "restore": "Restore recovery archive",
+    "confirmTitle": "Replace local data?",
+    "confirm": "Restore “{{incoming}}” and replace the current local profile “{{current}}” and all local business data? A safety copy of current data, original content files and remote accounts will be kept. The app will restart.",
+    "currentData": "Current local data",
+    "cancel": "Cancel",
+    "description": "Includes local identity, learning data, content and dictionaries. This archive is not encrypted; keep it private.",
+    "working": "Working…",
+    "created": "Recovery archive saved.",
+    "failed": "The operation could not finish. Check the selected file, finish active imports, and try again.",
+    "unavailable": "Full recovery requires the app-managed Local-Only runtime.",
+    "title": "Local recovery needs attention",
+    "blocked": "Local data has not been opened because recovery could not finish safely. Quit and restart to retry. Existing files and recovery copies have been kept."
+  },
   "menu": {
     "file": "File",
     "view": "View",

@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
-import { Image, type ImageProps } from "expo-image";
+import { type ImageProps } from "expo-image";
+import { CachedCoverImage } from "../../components/CachedCoverImage";
+import { BookCoverArtworkSkeleton } from "../../components/library/BookCoverArtworkSkeleton";
 import { Headphones } from "lucide-react-native";
 
 import {
@@ -10,11 +12,15 @@ import {
 import { createThemedStyles } from "../../theme/mobileTheme";
 type PodcastArtworkImageProps = {
   uri?: string | null;
+  cacheOnly?: boolean;
   uris?: readonly (string | null | undefined)[];
   className?: string;
   style?: ImageProps["style"];
   contentFit?: "cover" | "contain" | "fill" | "none" | "scale-down";
   fallbackIconSize?: number;
+  revealOnDisplay?: boolean;
+  onDisplay?: () => void;
+  onSourceDisplay?: (uri: string) => void;
   testID?: string;
   fallbackTestID?: string;
 };
@@ -27,6 +33,10 @@ const styles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surface.raised,
+  },
+  placeholder: {
+    ...StyleSheet.absoluteFill,
+    opacity: 1,
   },
   imageFill: {
     ...StyleSheet.absoluteFill,
@@ -43,15 +53,8 @@ const cleanUri = (value?: string | null) => {
 export function PodcastArtworkImage({
   uri,
   uris,
-  className,
-  style,
-  contentFit = "cover",
-  fallbackIconSize = 24,
-  testID = "podcast-artwork-image",
-  fallbackTestID = "podcast-artwork-fallback",
+  ...props
 }: PodcastArtworkImageProps) {
-  const { colors } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
   const imageUris = useMemo(
     () =>
       [uri, ...(uris ?? [])]
@@ -62,70 +65,112 @@ export function PodcastArtworkImage({
         ),
     [uri, uris],
   );
-  const imageUrisKey = imageUris.join("\n");
-  const lastImageUrisKeyRef = useRef<string | null>(null);
-  const imageUrisGenerationRef = useRef(0);
-  if (lastImageUrisKeyRef.current !== imageUrisKey) {
-    lastImageUrisKeyRef.current = imageUrisKey;
-    imageUrisGenerationRef.current += 1;
-  }
-  const imageUrisGeneration = imageUrisGenerationRef.current;
-  const [failedUriState, setFailedUriState] = useState<{
-    generation: number;
-    uris: string[];
-  }>({ generation: -1, uris: [] });
-  const failedUris =
-    failedUriState.generation === imageUrisGeneration
-      ? failedUriState.uris
-      : [];
+
+  // Keep successful secondary artwork on metadata updates, but reset failures
+  // and reveal readiness before a recycled card displays a different cover.
+  return (
+    <PodcastArtworkImageContent
+      key={imageUris[0] ?? ""}
+      imageUris={imageUris}
+      {...props}
+    />
+  );
+}
+
+function PodcastArtworkImageContent({
+  imageUris,
+  cacheOnly,
+  className,
+  style,
+  contentFit = "cover",
+  fallbackIconSize = 24,
+  revealOnDisplay = false,
+  onDisplay,
+  onSourceDisplay,
+  testID = "podcast-artwork-image",
+  fallbackTestID = "podcast-artwork-fallback",
+}: Omit<PodcastArtworkImageProps, "uri" | "uris"> & {
+  imageUris: string[];
+}) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const [failedUris, setFailedUris] = useState<string[]>([]);
+  const [displayState, setDisplayState] = useState<
+    "loading" | "displayed" | "unavailable"
+  >("loading");
   const imageUri = imageUris.find(
     (candidate) => !failedUris.includes(candidate),
   );
-  const shouldRenderImage = Boolean(imageUri);
-
-  if (!shouldRenderImage) {
-    return (
-      <View
-        className={className}
-        style={[
-          themedStyles.frame,
-          themedStyles.fallback,
-          style as StyleProp<ViewStyle>,
-        ]}
-        testID={fallbackTestID}
-      >
-        <Headphones size={fallbackIconSize} color={colors.text.muted} />
-      </View>
-    );
-  }
+  const currentImageUriRef = useRef(imageUri);
+  currentImageUriRef.current = imageUri;
+  const showFallback = !imageUri || displayState === "unavailable";
 
   return (
     <View
       className={className}
-      style={[themedStyles.frame, style as StyleProp<ViewStyle>]}
-      testID="podcast-artwork-frame"
+      style={[
+        themedStyles.frame,
+        showFallback && themedStyles.fallback,
+        style as StyleProp<ViewStyle>,
+      ]}
+      testID={showFallback ? fallbackTestID : "podcast-artwork-frame"}
     >
-      <Image
-        contentFit={contentFit}
-        onError={() => {
-          if (imageUri) {
-            setFailedUriState((current) => {
-              const currentUris =
-                current.generation === imageUrisGeneration ? current.uris : [];
-              if (currentUris.includes(imageUri)) {
-                return current;
-              }
-              return {
-                generation: imageUrisGeneration,
-                uris: [...currentUris, imageUri],
-              };
-            });
+      {showFallback ? (
+        <Headphones size={fallbackIconSize} color={colors.text.muted} />
+      ) : null}
+      {/* Keep the animated Four Points loader below the native bitmap so
+          artwork can reveal without waiting for a JS animation or fade. */}
+      {revealOnDisplay && imageUri && displayState === "loading" ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          style={themedStyles.placeholder}
+          testID="podcast-artwork-placeholder"
+        >
+          <BookCoverArtworkSkeleton />
+        </View>
+      ) : null}
+      {imageUri ? (
+        <CachedCoverImage
+          cacheOnly={cacheOnly}
+          contentFit={contentFit}
+          onDisplay={
+            revealOnDisplay || onDisplay || onSourceDisplay
+              ? () => {
+                  if (currentImageUriRef.current !== imageUri) return;
+                  if (revealOnDisplay) setDisplayState("displayed");
+                  onDisplay?.();
+                  onSourceDisplay?.(imageUri);
+                }
+              : undefined
           }
-        }}
-        source={{ uri: imageUri }}
-        style={[themedStyles.imageFill, style]}
-        testID={testID}
-      />
+          onSettled={
+            revealOnDisplay
+              ? () => {
+                  if (currentImageUriRef.current === imageUri) {
+                    setDisplayState((current) =>
+                      current === "loading" ? "unavailable" : current,
+                    );
+                  }
+                }
+              : undefined
+          }
+          onError={() => {
+            if (currentImageUriRef.current !== imageUri) return;
+            // An unmanaged failure can try the next candidate. Its subsequent
+            // settled callback must not reveal the still-pending replacement.
+            currentImageUriRef.current = undefined;
+            setFailedUris((current) =>
+              current.includes(imageUri) ? current : [...current, imageUri],
+            );
+          }}
+          source={{ uri: imageUri }}
+          style={[themedStyles.imageFill, style]}
+          testID={testID}
+          transition={revealOnDisplay ? 0 : undefined}
+        />
+      ) : null}
     </View>
   );
 }

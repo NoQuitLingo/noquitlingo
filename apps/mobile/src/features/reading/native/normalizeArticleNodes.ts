@@ -1,13 +1,26 @@
+import {
+  getMathImageCompanion,
+  getSourceTextLayout,
+} from "@lumoralingo/shared";
 import type {
   NativeReadingArticle,
   NativeReadingNode,
   NormalizedArticleNodes,
 } from "./types";
 import { formatReadingMetaLine } from "../readingHeader";
-import { getNativeSentenceInlineSpans } from "./inlineSemantics";
+import { buildNativeBlockSentenceInlineSpans } from "./inlineSemantics";
+
+const AUTHORED_SPACING_RE =
+  /[\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/u;
 
 const normalizeSentences = (sentences?: string[]): string[] =>
-  (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
+  (sentences || [])
+    // Non-ASCII spaces include their authored separator run. Trimming even a
+    // neighboring ASCII space changes that run and its inline offsets.
+    .map((sentence) =>
+      AUTHORED_SPACING_RE.test(sentence) ? sentence : sentence.trim(),
+    )
+    .filter(Boolean);
 
 const PARAGRAPH_SENTENCES_PER_NODE = 2;
 
@@ -66,6 +79,7 @@ export const normalizeArticleNodes = (
   article.blocks.forEach((block, blockIndex) => {
     if (block.type === "paragraph") {
       const sentences = normalizeSentences(block.sentences);
+      const mathImage = getMathImageCompanion(block);
       if (!sentences.length) {
         if (block.text) {
           nodes.push({
@@ -75,7 +89,9 @@ export const normalizeArticleNodes = (
             blockId: block.block_id,
             anchorId: block.anchor_id,
             text: block.text,
+            ...getSourceTextLayout(block),
             inlineSpans: block.inline_spans,
+            ...(mathImage ? { mathImage } : {}),
             semanticRole: block.semantic_role,
             whiteSpace: block.white_space,
           });
@@ -83,6 +99,7 @@ export const normalizeArticleNodes = (
         return;
       }
 
+      const sentenceInlineSpans = buildNativeBlockSentenceInlineSpans(block);
       const chunkCount = Math.ceil(
         sentences.length / PARAGRAPH_SENTENCES_PER_NODE,
       );
@@ -106,6 +123,7 @@ export const normalizeArticleNodes = (
           blockId: block.block_id,
           anchorId: block.anchor_id,
           sentences: chunkSentences,
+          ...getSourceTextLayout(block, chunkIndex === 0),
           listKind: block.list_kind,
           listLevel: block.list_level,
           listIndex: block.list_index,
@@ -113,9 +131,11 @@ export const normalizeArticleNodes = (
           sentenceEndIndex,
           paragraphChunkIndex: chunkIndex,
           paragraphChunkCount: chunkCount,
-          sentenceInlineSpans: chunkSentences.map((_sentence, offset) =>
-            getNativeSentenceInlineSpans(block, chunkStart + offset),
+          sentenceInlineSpans: chunkSentences.map(
+            (_sentence, offset) =>
+              sentenceInlineSpans[chunkStart + offset] || [],
           ),
+          ...(mathImage && chunkIndex === chunkCount - 1 ? { mathImage } : {}),
           semanticRole: block.semantic_role,
           whiteSpace: block.white_space,
         });
@@ -157,6 +177,7 @@ export const normalizeArticleNodes = (
         imagePath: block.image_path || "",
         alt: block.alt,
         caption: block.caption,
+        semanticRole: block.semantic_role,
       });
       return;
     }
@@ -170,6 +191,8 @@ export const normalizeArticleNodes = (
         );
         headingIndex += 1;
         if (duplicateTitleHeading) {
+          const header = nodes.find((node) => node.kind === "article-header");
+          if (header) Object.assign(header, getSourceTextLayout(block));
           return;
         }
       }
@@ -181,6 +204,7 @@ export const normalizeArticleNodes = (
         blockId: block.block_id,
         anchorId: block.anchor_id,
         text: block.text || "",
+        ...getSourceTextLayout(block),
         level: block.level,
         inlineSpans: block.inline_spans,
       });

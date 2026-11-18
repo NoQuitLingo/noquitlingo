@@ -1,8 +1,14 @@
 {
   "library": {
-    "title": "Local Library",
-    "subtitle": "Browse local content.",
-    "activityTitle": "Source library",
+    "bookOverlay": {
+      "openPdf": "Open PDF",
+      "opening": "Opening {{mode}}…",
+      "unavailable": "This book is no longer on this shelf.",
+      "options": "More options for {{title}}"
+    },
+    "title": "Books",
+    "subtitle": "Read and organize your books.",
+    "activityTitle": "Books library",
     "generatedCover": {
       "accessibility": "Generated cover for {{title}}, {{kind}}",
       "kinds": {
@@ -74,7 +80,6 @@
         "description": "Open this item in the selected learning mode."
       },
       "sectionTitle": "Study Modes",
-      "selectToStart": "Select to start",
       "none": "No available mode."
     },
     "index": {
@@ -104,7 +109,6 @@
       "notReadyDetail": "This book is not ready for reading modes yet.",
       "statusA11y": "Index status: {{status}}"
     },
-    "fallbackSummary": "Local library item ready for learning.",
     "noTimestamp": "No local timestamp",
     "actions": {
       "back": "Back to Library",
@@ -131,8 +135,8 @@
     },
     "empty": {
       "shelf": "No items in this source shelf yet.",
-      "sourcesTitle": "No local library sources",
-      "sourcesMessage": "Import local text or add content under the configured local library folders, then refresh the shelf."
+      "sourcesTitle": "No books yet",
+      "sourcesMessage": "Add an EPUB or PDF, then refresh the shelf."
     },
     "a11y": {
       "sourceShelves": "Source shelves",
@@ -143,8 +147,8 @@
       "shelfItems": "{{title}} shelf items"
     },
     "errors": {
-      "sourcesTitle": "Sources unavailable",
-      "sourcesMessage": "We couldn't load your sources. Try again.",
+      "sourcesTitle": "Books unavailable",
+      "sourcesMessage": "We couldn't load your books. Try again.",
       "itemsTitle": "Shelf items unavailable",
       "itemsMessage": "We couldn't load more shelf items. Try again.",
       "searchTitle": "Search unavailable",
@@ -155,8 +159,84 @@
       "modeMessage": "We couldn't open this learning mode. Try another mode or try again."
     }
   },
+  "uploads": {
+    "destination": {
+      "title": "Choose a library",
+      "message": "Choose where to add each file. Nothing uploads until you confirm.",
+      "dropMessage": "Add books, comics, or audiobooks to your library.",
+      "unsupported": "Choose a supported book, comic, or audiobook file.",
+      "formats": "Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB.",
+      "storage": "We couldn't store this file. Your library is unchanged. Select it again or try later."
+    },
+    "actions": {
+      "chooseFiles": "Add files",
+      "chooseAnother": "Try another file",
+      "retry": "Try again",
+      "retryAll": "Try again",
+      "expand": "Show upload details",
+      "collapse": "Hide upload details",
+      "dismiss": "Dismiss upload status",
+      "pause": "Pause",
+      "resume": "Resume",
+      "reselect": "Select files"
+    },
+    "drop": {
+      "title": "Release to upload",
+      "message": "Your files will be added automatically.",
+      "epubA11y": "EPUB book",
+      "pdfA11y": "PDF document",
+      "ebookA11y": "MOBI, AZW, or AZW3 ebook",
+      "supportedA11y": "Supported files: EPUB, PDF, MOBI, AZW, and AZW3"
+    },
+    "progress": {
+      "regionLabel": "File upload status",
+      "activeTitle": "Adding to your library",
+      "attentionTitle": "Some files need attention",
+      "completeTitle": "Files added",
+      "summary": "{{finished}} of {{total}} finished"
+    },
+    "status": {
+      "waiting": "Waiting",
+      "uploading": "Uploading",
+      "queued": "Waiting to process",
+      "validating": "Checking file",
+      "indexing": "Preparing for reading",
+      "ready": "Ready",
+      "failed": "Not added",
+      "removed": "Removed",
+      "paused": "Paused",
+      "checking": "Checking audiobook",
+      "reselect": "Select files to continue",
+      "canceled": "Canceled",
+      "expired": "Expired"
+    },
+    "selection": {
+      "unsupported": "Only supported ebook or audiobook files can be added.",
+      "audiobookFormats": "Audiobooks: MP3, M4A, M4B, WAV, or ZIP.",
+      "audiobookGrouping": "Select one folder to add it as one audiobook."
+    },
+    "errors": {
+      "title": "File not added",
+      "defaultMessage": "We couldn't add this file. Your library was not changed. Try again.",
+      "invalidFile": "This file couldn't be read. Choose another supported, DRM-free file.",
+      "protectedFile": "This file is protected. Choose a DRM-free file.",
+      "unavailable": "Uploads aren't available on this server. Try again later or ask its administrator.",
+      "removed": "This file was removed by the server administrator. Choose another file.",
+      "invalidAudiobook": "This audiobook couldn't be read. Choose a supported file or folder.",
+      "storage": "There isn't enough storage to add this audiobook.",
+      "expired": "This upload expired. Select the files again."
+    },
+    "mobile": {
+      "tabUploading": "Library, upload in progress",
+      "tabAttention": "Library, uploads need attention"
+    }
+  },
   "organizer": {
     "examples": {
+      "comicLabel": "Series & genre",
+      "comicInstruction": "Group comics by series and genre, keeping issues of the same series together.",
+      "audioLabel": "Author & topic",
+      "audioInstruction": "Group audiobooks by author and topic, keeping related titles together.",
       "topicLabel": "Topic & series",
       "topicInstruction": "Group by topic, and keep books from the same series together.",
       "levelLabel": "English level",
@@ -165,16 +245,16 @@
       "typeInstruction": "Separate fiction, nonfiction, language learning, and reference books."
     },
     "counts": {
-      "book_one": "{{formattedCount}} book",
-      "book_other": "{{formattedCount}} books",
+      "book_one": "{{formattedCount}} item",
+      "book_other": "{{formattedCount}} items",
       "collection_one": "{{formattedCount}} collection",
       "collection_other": "{{formattedCount}} collections",
-      "categorizedBook_one": "{{formattedCount}} categorized book",
-      "categorizedBook_other": "{{formattedCount}} categorized books",
-      "unclassifiedBook_one": "{{formattedCount}} unclassified book",
-      "unclassifiedBook_other": "{{formattedCount}} unclassified books",
-      "newBook_one": "{{formattedCount}} new book",
-      "newBook_other": "{{formattedCount}} new books",
+      "categorizedBook_one": "{{formattedCount}} categorized item",
+      "categorizedBook_other": "{{formattedCount}} categorized items",
+      "unclassifiedBook_one": "{{formattedCount}} unclassified item",
+      "unclassifiedBook_other": "{{formattedCount}} unclassified items",
+      "newBook_one": "{{formattedCount}} new item",
+      "newBook_other": "{{formattedCount}} new items",
       "existingCollection_one": "{{formattedCount}} existing collection",
       "existingCollection_other": "{{formattedCount}} existing collections",
       "newCollection_one": "{{formattedCount}} new collection",
@@ -184,14 +264,14 @@
       "unclassified": "{{formattedCount}} unclassified"
     },
     "bookList": {
-      "empty": "No current books. This collection can still be used for future books.",
+      "empty": "No current items. This collection can still be used for future additions.",
       "keptUnclassified": "Kept unclassified after AI checks"
     },
     "quality": {
       "verifiedTitle": "Second-pass check completed",
       "reviewTitle": "Review these suggestions carefully",
-      "checked_one": "{{formattedCount}} book was checked before this preview was returned.",
-      "checked_other": "{{formattedCount}} books were checked before this preview was returned.",
+      "checked_one": "{{formattedCount}} item was checked before this preview was returned.",
+      "checked_other": "{{formattedCount}} items were checked before this preview was returned.",
       "unverified": "Some assignments could not be independently verified."
     },
     "initial": {
@@ -200,17 +280,17 @@
       "title": "Proposed collections"
     },
     "pending": {
-      "description": "Existing book memberships will not change.",
+      "description": "Existing collection memberships will not change.",
       "title": "Review decisions"
     },
     "rows": {
       "fallback": "Fallback",
       "unclassified": "Unclassified",
-      "unclassifiedSummary": "Books that do not safely match a confirmed collection.",
+      "unclassifiedSummary": "Items that do not safely match a confirmed collection.",
       "joinExisting": "Join existing collection",
       "createNew": "Create new collection",
       "keepUnclassified": "Keep unclassified",
-      "keepUnclassifiedSummary": "These books will remain available from All books and Unclassified."
+      "keepUnclassifiedSummary": "These items will remain available from All collections and Unclassified."
     },
     "errorTitle": "Shelf not organized",
     "mobileErrorTitle": "AI organization was not completed",
@@ -235,11 +315,11 @@
       "placeholder": "For example: group by topic, keep series together, and separate reference books.",
       "hint": "One sentence is enough.",
       "examples": "Examples",
-      "privacy": "AI receives book metadata such as title, author, summary, language, format, and folder label. Book contents and absolute paths are not sent."
+      "privacy": "AI receives catalog metadata such as titles, creators, series, and summaries. Content, images, audio, transcripts, and absolute paths are not sent."
     },
     "a11y": {
-      "expand": "Expands the book list.",
-      "collapse": "Collapses the book list.",
+      "expand": "Expands the item list.",
+      "collapse": "Collapses the item list.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Opens a reviewable AI collection preview.",
       "closeDialog": "Close dialog",
@@ -251,10 +331,10 @@
       "reviewNew": "Review {{formattedCount}} new",
       "reorganize": "Reorganize with AI",
       "organize": "Organize with AI",
-      "pendingTitle": "Review new books",
-      "reorganizeTitle": "Reorganize books with AI",
-      "organizeTitle": "Organize books with AI",
-      "limit": "AI organization supports up to {{formattedCount}} books per preview."
+      "pendingTitle": "{{shelf}}: review new items",
+      "reorganizeTitle": "{{shelf}}: reorganize with AI",
+      "organizeTitle": "{{shelf}}: organize with AI",
+      "limit": "AI organization supports up to {{formattedCount}} items per preview."
     },
     "errors": {
       "conflict": "Your shelf changed while this preview was open. Create a new preview, then try again.",
@@ -264,8 +344,8 @@
       "tooLarge": "This shelf is too large to organize at once. Organize a smaller collection instead.",
       "mobileTooLarge": "This shelf is too large for one AI organization preview. Organize a smaller shelf and try again.",
       "default": "We couldn't organize this shelf. Try again.",
-      "mobileTitle": "Books not organized",
-      "mobileMessage": "We couldn't organize these books. No collection changes were applied. Try again."
+      "mobileTitle": "Shelf not organized",
+      "mobileMessage": "We couldn't organize these items. No collection changes were applied. Try again."
     },
     "appliedInitial_one": "{{collections}} applied. {{unclassified}} remains in Unclassified.",
     "appliedInitial_other": "{{collections}} applied. {{unclassified}} remain in Unclassified.",

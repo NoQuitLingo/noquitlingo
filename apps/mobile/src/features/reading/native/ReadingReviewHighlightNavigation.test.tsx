@@ -29,6 +29,47 @@ describe("ReadingReviewHighlightNavigation", () => {
     expect(onJumpToSentence).toHaveBeenNthCalledWith(2, 11);
   });
 
+  it("uses task navigation without treating task IDs as sentence indexes", () => {
+    const onNext = vi.fn();
+    renderWithProviders(
+      <ReadingReviewHighlightNavigation
+        kind="task"
+        orientation="vertical"
+        onNext={onNext}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("reading-review-previous-highlight"));
+    expect(onNext).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId("reading-review-next-highlight"));
+    expect(onNext).toHaveBeenCalledOnce();
+    expect(
+      screen.getByTestId("reading-review-next-highlight").props
+        .accessibilityHint,
+    ).toBeUndefined();
+  });
+
+  it("blocks repeat navigation while busy without fading the arrows", () => {
+    const onNext = vi.fn();
+    const view = renderWithProviders(
+      <ReadingReviewHighlightNavigation kind="task" onNext={onNext} />,
+    );
+    const before = screen.getByTestId("reading-review-next-highlight").props
+      .style;
+    view.rerender(
+      <ReadingReviewHighlightNavigation kind="task" onNext={onNext} busy />,
+    );
+    const next = screen.getByTestId("reading-review-next-highlight");
+    expect(next.props.disabled).toBe(true);
+    expect(
+      typeof next.props.style === "function"
+        ? next.props.style({ pressed: false })
+        : next.props.style,
+    ).toEqual(
+      typeof before === "function" ? before({ pressed: false }) : before,
+    );
+  });
+
   it("disables a direction when there is no highlight to visit", () => {
     const onJumpToSentence = vi.fn();
     renderWithProviders(

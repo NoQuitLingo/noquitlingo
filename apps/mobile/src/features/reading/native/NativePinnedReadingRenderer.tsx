@@ -1,4 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
   forwardRef,
   useCallback,
@@ -20,6 +22,7 @@ import { rgbaToken } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import {
   getNativeInlineSemanticStyle,
   type NativeInteractiveLookupScope,
@@ -30,6 +33,7 @@ import {
   useReadingContinuation,
   type ReadingContinuationLink,
 } from "./ReadingContinuation";
+import { ReadingFinaleFooter } from "./ReadingFinalePull";
 import type {
   NativeReadingBenchmarkEvent,
   NativeReadingNode,
@@ -61,6 +65,8 @@ interface NativePinnedReadingRendererProps {
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
+  documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   showHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
@@ -92,6 +98,12 @@ interface NativePinnedReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
+  onScrollPositionChange?: (
+    offset: number,
+    viewportHeight?: number,
+    userDriven?: boolean,
+  ) => void;
+  contentTopInset?: number;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   debugLabel?: string;
   showChunkMarkers?: boolean;
@@ -279,6 +291,8 @@ const NativePinnedReadingRendererBase = forwardRef<
     sourceId,
     baseUrl = "",
     accessToken,
+    documentRevision,
+    imageDeliveryUrls,
     showHighlights = true,
     interactiveLookupScope = "all",
     emphasizedStudyWordSet,
@@ -297,6 +311,8 @@ const NativePinnedReadingRendererBase = forwardRef<
     onViewableSentenceAnchorChange,
     onViewableItemRangeChange,
     onScrollActivityChange,
+    onScrollPositionChange,
+    contentTopInset = 0,
     onBenchmarkEvent,
     debugLabel,
     showChunkMarkers = false,
@@ -346,6 +362,7 @@ const NativePinnedReadingRendererBase = forwardRef<
     contentKey: `${nodes.length}:${nodes.at(-1)?.nodeId || "empty"}`,
     nextSection: visibleNextSection,
     onNavigateToSection,
+    allowFinale: isFinalChunkMounted,
   });
   const scrollRef = useRef<ScrollView | null>(null);
   const chunkLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
@@ -1216,7 +1233,19 @@ const NativePinnedReadingRendererBase = forwardRef<
       return (
         <View style={themedStyles.header}>
           <Text style={themedStyles.eyebrow}>{t("reading:modeTitle")}</Text>
-          <Text style={themedStyles.title}>{node.title}</Text>
+          <Text
+            style={[
+              themedStyles.title,
+              getNativeSourceTextStyle(node.textAlign),
+            ]}
+          >
+            <NativeFirstLineIndent
+              em={node.firstLineIndentEm}
+              fontSize={32}
+              inline
+            />
+            {node.title}
+          </Text>
           {node.metaLine ? (
             <Text style={themedStyles.meta}>{node.metaLine}</Text>
           ) : null}
@@ -1228,6 +1257,18 @@ const NativePinnedReadingRendererBase = forwardRef<
       return (
         <NativeParagraphBlock
           node={node}
+          mathImageUrl={
+            node.mathImage
+              ? buildReadingAssetUrl({
+                  baseUrl,
+                  sourceId,
+                  assetPath: node.mathImage.imagePath,
+                  accessToken,
+                  documentRevision,
+                  imageDeliveryUrls,
+                })
+              : undefined
+          }
           itemIndex={itemIndex}
           showHighlights={showHighlights}
           interactiveLookupScope={interactiveLookupScope}
@@ -1277,12 +1318,15 @@ const NativePinnedReadingRendererBase = forwardRef<
           <Text
             style={[
               themedStyles.nonSentenceText,
-              node.semanticRole === "blockquote"
-                ? themedStyles.blockquoteText
-                : undefined,
               isPreformatted ? themedStyles.preformattedText : undefined,
+              getNativeSourceTextStyle(node.textAlign),
             ]}
           >
+            <NativeFirstLineIndent
+              em={node.firstLineIndentEm}
+              fontSize={isPreformatted ? 14 : 18}
+              inline
+            />
             {runs.map((run) => (
               <Text
                 key={run.key}
@@ -1295,6 +1339,20 @@ const NativePinnedReadingRendererBase = forwardRef<
               </Text>
             ))}
           </Text>
+          {node.mathImage ? (
+            <NativeMathImageCompanion
+              companion={node.mathImage}
+              imageUrl={buildReadingAssetUrl({
+                baseUrl,
+                sourceId,
+                assetPath: node.mathImage.imagePath,
+                accessToken,
+                documentRevision,
+                imageDeliveryUrls,
+              })}
+              testID={`${node.nodeId}:math-image`}
+            />
+          ) : null}
         </View>
       );
     }
@@ -1305,6 +1363,8 @@ const NativePinnedReadingRendererBase = forwardRef<
         sourceId,
         assetPath: node.imagePath,
         accessToken,
+        documentRevision,
+        imageDeliveryUrls,
       });
       return (
         <NativeImageBlock
@@ -1318,12 +1378,18 @@ const NativePinnedReadingRendererBase = forwardRef<
     return (
       <View style={themedStyles.heading}>
         <Text
-          style={
+          style={[
             node.kind === "subtitle"
               ? themedStyles.subtitleText
-              : themedStyles.headingText
-          }
+              : themedStyles.headingText,
+            getNativeSourceTextStyle(node.textAlign),
+          ]}
         >
+          <NativeFirstLineIndent
+            em={node.firstLineIndentEm}
+            fontSize={node.kind === "subtitle" ? 18 : 26}
+            inline
+          />
           {buildNativeInlineTextRuns(
             node.text,
             node.inlineSpans,
@@ -1347,7 +1413,13 @@ const NativePinnedReadingRendererBase = forwardRef<
         ref={scrollRef}
         testID="pinned-reading-renderer"
         style={themedStyles.scrollView}
-        contentContainerStyle={themedStyles.contentContainer}
+        contentContainerStyle={[
+          themedStyles.contentContainer,
+          visibleNextSection || continuation.isFinale
+            ? themedStyles.continuationContentContainer
+            : null,
+          { paddingTop: contentTopInset },
+        ]}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="always"
         onScrollBeginDrag={() => {
@@ -1390,6 +1462,11 @@ const NativePinnedReadingRendererBase = forwardRef<
         onScroll={(event) => {
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
+          onScrollPositionChange?.(
+            contentOffset.y,
+            layoutMeasurement?.height,
+            isDraggingRef.current || isMomentumRef.current,
+          );
           const nextOffsetY = contentOffset.y;
           const previousOffsetY = scrollOffsetRef.current;
           // Scroll events can carry geometry from before an appended chunk was
@@ -1456,7 +1533,6 @@ const NativePinnedReadingRendererBase = forwardRef<
             });
           }
         }}
-        onTouchCancel={continuation.resetPullProgress}
       >
         {debugLabel ? (
           <View style={themedStyles.summaryPill}>
@@ -1508,6 +1584,11 @@ const NativePinnedReadingRendererBase = forwardRef<
             requestNextSection={continuation.requestNextSection}
             status={continuation.status}
           />
+        ) : continuation.isFinale ? (
+          <ReadingFinaleFooter
+            pullProgress={continuation.pullProgress}
+            onFinish={continuation.requestNextSection}
+          />
         ) : null}
       </ScrollView>
     </GestureDetector>
@@ -1525,6 +1606,9 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
   contentContainer: {
     ...surfaces.pageBackground,
     paddingBottom: 72,
+  },
+  continuationContentContainer: {
+    paddingBottom: 24,
   },
   summaryPill: {
     alignSelf: "center",
@@ -1624,11 +1708,8 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
   },
   blockquote: {
     borderStartColor: colors.border.default,
-    borderStartWidth: 3,
+    borderStartWidth: 2,
     paddingStart: 12,
-  },
-  blockquoteText: {
-    fontStyle: "italic",
   },
   preformatted: {
     backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.06),

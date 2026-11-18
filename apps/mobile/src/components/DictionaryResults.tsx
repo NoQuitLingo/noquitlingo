@@ -39,7 +39,7 @@ type DictionaryPhrasalVerb =
   | {
       phrase?: string;
       definition?: string;
-      definition_cn?: string;
+      primaryTranslation?: string;
       definitions?: Array<{ text?: string; translation?: string }>;
       translations?: string[];
       examples?: Array<{ text?: string; translation?: string }>;
@@ -64,7 +64,7 @@ type DictionaryCollocation = {
   phrase?: string;
   part_of_speech?: string;
   translation?: string;
-  definition_cn?: string;
+  primaryTranslation?: string;
   translations?: string[];
   definitions?: Array<{ translation?: string }>;
   examples?: DictionaryExampleLike[];
@@ -79,10 +79,15 @@ type DictionaryAudioLabels = {
 };
 
 const DICTIONARY_LIST_BATCH_SIZE = 10;
-const DICTIONARY_INITIAL_SENSE_COUNT = 1;
+const DICTIONARY_INITIAL_SENSE_COUNT = 5;
 const DICTIONARY_SENSE_BATCH_SIZE = 3;
 const DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT = 2;
 const DICTIONARY_HEAVY_ENTRY_ITEM_LIMIT = 60;
+
+const dictionaryLayoutStyles = StyleSheet.create({
+  compactHeader: { paddingVertical: 8 },
+  compactBody: { paddingVertical: 12 },
+});
 
 const itemCount = (value: unknown) => (Array.isArray(value) ? value.length : 0);
 
@@ -124,7 +129,7 @@ const getPhraseDefinition = (phrase: DictionaryPhrasalVerb) => {
 const getPhraseTranslation = (phrase: DictionaryPhrasalVerb) => {
   if (typeof phrase === "string") return undefined;
   return (
-    phrase.definition_cn ||
+    phrase.primaryTranslation ||
     phrase.translations?.find(Boolean) ||
     phrase.definitions?.find((item) => item.translation)?.translation
   );
@@ -166,7 +171,7 @@ const getCollocationDisplay = (collocation: DictionaryCollocation) => {
   );
   const explicitTranslation = firstNonEmptyText([
     collocation.translation,
-    collocation.definition_cn,
+    collocation.primaryTranslation,
     ...(collocation.translations || []),
     ...(collocation.definitions || []).map(
       (definition) => definition.translation,
@@ -697,7 +702,9 @@ const LinksSection = memo(function LinksSection({
                 textClassName="text-text-secondary text-xs"
                 onLookupTerm={onLookupTerm}
               >
-                {link.relation ? `${labelText(link.relation)}: ` : ""}
+                {link.relation && link.relation !== "cross_reference"
+                  ? `${labelText(link.relation)}: `
+                  : ""}
                 {text}
               </LookupTermPressable>
             </View>
@@ -1022,13 +1029,28 @@ const ExampleLine = memo(function ExampleLine({
   );
 });
 
-const EntryHeader = memo(function EntryHeader({ entry }: { entry: any }) {
+const EntryHeader = memo(function EntryHeader({
+  entry,
+  plain = false,
+  compact = false,
+}: {
+  entry: any;
+  plain?: boolean;
+  compact?: boolean;
+}) {
   const { t, formatter } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
-      className="px-4 py-3 bg-surface-raised border-b border-border"
-      style={nativeWindFallbacks.borderBottomDefault}
+      className={
+        plain
+          ? "py-3 border-b border-border"
+          : "px-4 py-3 bg-surface-raised border-b border-border"
+      }
+      style={[
+        nativeWindFallbacks.borderBottomDefault,
+        compact && dictionaryLayoutStyles.compactHeader,
+      ]}
     >
       <View className="flex-row items-center gap-2 flex-wrap">
         <Text className="font-bold text-text-primary">{entry.headword}</Text>
@@ -1104,7 +1126,7 @@ const SenseItem = memo(function SenseItem({
             <Text className="text-text-muted text-xs mr-2">{sense.domain}</Text>
           )}
           <Text className="text-text-primary">{sense.definition}</Text>
-          <RevealableTranslation text={sense.definition_cn} />
+          <RevealableTranslation text={sense.primaryTranslation} />
           <FieldChips
             values={[...(sense.labels || []), ...(sense.tags || [])]}
           />
@@ -1914,11 +1936,15 @@ const DictionaryResults = memo(function DictionaryResults({
   word,
   entries = [],
   onLookupTerm,
+  variant = "card",
+  compact = false,
 }: {
   word: string;
   source: string;
   entries: any[];
   onLookupTerm?: LookupTermHandler;
+  variant?: "card" | "plain";
+  compact?: boolean;
 }) {
   const { t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
@@ -1930,11 +1956,14 @@ const DictionaryResults = memo(function DictionaryResults({
     Record<string, boolean>
   >({});
 
+  const plain = variant === "plain";
   if (!entries || entries.length === 0) {
     return (
       <View
-        className="p-4 bg-surface-raised border border-border rounded"
-        style={nativeWindFallbacks.borderDefault}
+        className={
+          plain ? "py-4" : "p-4 bg-surface-raised border border-border rounded"
+        }
+        style={plain ? undefined : nativeWindFallbacks.borderDefault}
       >
         <Text className="text-text-muted">
           {t("dictionary:status.loadingFor", { word })}
@@ -1960,12 +1989,19 @@ const DictionaryResults = memo(function DictionaryResults({
         return (
           <View
             key={idx}
-            className="bg-surface-card border border-border rounded-lg overflow-hidden"
-            style={nativeWindFallbacks.borderDefault}
+            className={
+              plain
+                ? undefined
+                : "bg-surface-card border border-border rounded-lg overflow-hidden"
+            }
+            style={plain ? undefined : nativeWindFallbacks.borderDefault}
           >
-            <EntryHeader entry={entry} />
+            <EntryHeader entry={entry} plain={plain} compact={compact} />
 
-            <View className="p-4 space-y-4">
+            <View
+              className={plain ? "py-4 space-y-4" : "p-4 space-y-4"}
+              style={compact ? dictionaryLayoutStyles.compactBody : undefined}
+            >
               {senses
                 .slice(0, visibleSenseCount)
                 .map((sense: any, sIdx: number) => (
@@ -2091,7 +2127,7 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingVertical: 10,
   },
   collocationExampleDivider: {
-    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
+    borderTopColor: colors.border.default,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   incrementalListControl: {
@@ -2116,7 +2152,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   extraExampleSeparatedRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
+    borderTopColor: colors.border.default,
     marginTop: 10,
     paddingTop: 10,
   },

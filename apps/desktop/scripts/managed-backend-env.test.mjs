@@ -22,6 +22,34 @@ for (const keyParts of [
   assert.equal(env[keyParts.join("_")], undefined);
 }
 
+const inheritedNetworkEnv = { PODCAST_TRUSTED_DNS_CIDRS: '["198.19.0.0/16"]' };
+assert.equal(
+  buildManagedBackendContentEnv(inheritedNetworkEnv, "")
+    .PODCAST_TRUSTED_DNS_CIDRS,
+  inheritedNetworkEnv.PODCAST_TRUSTED_DNS_CIDRS,
+);
+const networkEnv = buildManagedBackendContentEnv(inheritedNetworkEnv, "", "", {
+  network: { trustedDnsCidrs: ["198.18.0.0/16"] },
+});
+assert.equal(networkEnv.PODCAST_TRUSTED_DNS_CIDRS, '["198.18.0.0/16"]');
+assert.equal(
+  inheritedNetworkEnv.PODCAST_TRUSTED_DNS_CIDRS,
+  '["198.19.0.0/16"]',
+);
+assert.equal(
+  buildManagedBackendContentEnv(inheritedNetworkEnv, "", "", {
+    network: { trustedDnsCidrs: [] },
+  }).PODCAST_TRUSTED_DNS_CIDRS,
+  "[]",
+);
+assert.throws(
+  () =>
+    buildManagedBackendContentEnv({}, "", "", {
+      network: { trustedDnsCidrs: ["198.18.0.1/16"] },
+    }),
+  TypeError,
+);
+
 const emptyEnv = buildManagedBackendContentEnv(
   { CONTENT_ROOT: "from-parent" },
   " ",
@@ -62,8 +90,17 @@ assert.equal(
   "sqlite+aiosqlite:///C:/Users/Ada/AppData/Roaming/LumoraLingo/local/lumoralingo.sqlite",
 );
 
+const inheritedLlmEnv = {
+  LLM_PRIMARY_BASE_URL: "https://primary.invalid/v1",
+  LLM_PRIMARY_API_KEY: "private-primary",
+  LLM_PRIMARY_MODEL: "primary-model",
+  LLM_FALLBACK_BASE_URL: "https://backup.invalid/v1",
+  LLM_FALLBACK_API_KEY: "private-backup",
+  LLM_FALLBACK_MODEL: "backup-model",
+  LLM_FALLBACK_EXTRA_BODY: '{"provider_option":true}',
+};
 const localOnlyEnv = buildManagedBackendContentEnv(
-  { DATABASE_URL: "postgresql+asyncpg://localhost/cloud" },
+  { DATABASE_URL: "postgresql+asyncpg://localhost/cloud", ...inheritedLlmEnv },
   root,
   "",
   {
@@ -87,6 +124,13 @@ assert.equal(localOnlyEnv.MINIMAX_API_KEY, "");
 assert.equal(localOnlyEnv.DASHSCOPE_API_KEY, "");
 assert.equal(localOnlyEnv.ZHIPU_API_KEY, "");
 assert.equal(localOnlyEnv.ENABLE_IMAGE_GENERATION, "false");
+for (const role of ["PRIMARY", "FALLBACK"]) {
+  for (const field of ["BASE_URL", "API_KEY", "MODEL"]) {
+    assert.equal(localOnlyEnv[`LLM_${role}_${field}`], "");
+  }
+  assert.equal(localOnlyEnv[`LLM_${role}_EXTRA_BODY`], "{}");
+}
+assert.equal(inheritedLlmEnv.LLM_PRIMARY_API_KEY, "private-primary");
 
 const cloudEnv = buildManagedBackendContentEnv(
   { DATABASE_URL: "postgresql+asyncpg://localhost/cloud" },
@@ -100,7 +144,7 @@ const cloudEnv = buildManagedBackendContentEnv(
 assert.equal(cloudEnv.DATABASE_URL, "postgresql+asyncpg://localhost/cloud");
 assert.equal(cloudEnv.LUMORALINGO_LOCAL_DATABASE_PATH, undefined);
 
-const providerEnv = buildManagedBackendContentEnv({}, root, "", {
+const providerEnv = buildManagedBackendContentEnv(inheritedLlmEnv, root, "", {
   desktopRuntimeMode: "local-only",
   localDatabasePath,
   providerSettings: {
@@ -135,6 +179,8 @@ const providerEnv = buildManagedBackendContentEnv({}, root, "", {
   },
 });
 assert.equal(providerEnv.LLM_PROVIDER, "deepseek");
+assert.equal(providerEnv.LLM_PRIMARY_BASE_URL, "");
+assert.equal(providerEnv.LLM_FALLBACK_API_KEY, "");
 assert.equal(providerEnv.DEEPSEEK_BASE_URL, "http://127.0.0.1:11434/v1");
 assert.equal(providerEnv.SPEECH_SYNTHESIS_PROVIDER, undefined);
 assert.equal(providerEnv.CONTENT_OCR_PROVIDER, "local");
@@ -146,6 +192,21 @@ assert.equal(
 assert.equal(providerEnv.REALTIME_CAPTION_PROVIDER, "fun_asr");
 assert.equal(providerEnv.REALTIME_CAPTION_ENABLED_PROVIDERS, "fun_asr");
 assert.equal(providerEnv.REALTIME_CAPTION_DEFAULT_WS_URL, undefined);
+
+for (const alignedProvider of ["qwen3_asr", "cohere_transcribe"]) {
+  const alignedProviderEnv = buildManagedBackendContentEnv({}, root, "", {
+    desktopRuntimeMode: "local-only",
+    localDatabasePath,
+    providerSettings: {
+      transcription: {
+        mode: "local",
+        provider: alignedProvider,
+        configured: true,
+      },
+    },
+  });
+  assert.equal(alignedProviderEnv.TRANSCRIPTION_LOCAL_ENGINE, alignedProvider);
+}
 
 const captionOnlyEnv = buildManagedBackendContentEnv(
   { DASHSCOPE_API_KEY: "caption-only-key" },

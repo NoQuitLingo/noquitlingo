@@ -1,4 +1,10 @@
-import { authFetch } from "@lumoralingo/api";
+import {
+  authFetch,
+  apiErrorFromResponse,
+  ApiError,
+  isUsageErrorCode,
+  safeUsageParams,
+} from "@lumoralingo/api";
 import type {
   ExplainWordPayload,
   WordExplanationPrefetcher,
@@ -42,7 +48,12 @@ export const streamWebExplanation: WordExplanationStreamer = (
       if (cancelled || !handlers.isCurrent()) return;
       if (!response.ok) {
         reportedError = true;
-        handlers.onError(new Error("Initial AI explanation is unavailable."));
+        handlers.onError(
+          await apiErrorFromResponse(
+            response,
+            "Initial AI explanation is unavailable.",
+          ),
+        );
         return;
       }
 
@@ -70,11 +81,17 @@ export const streamWebExplanation: WordExplanationStreamer = (
             if (!reportedError) {
               reportedError = true;
               handlers.onError(
-                new Error(
-                  typeof value.message === "string"
-                    ? value.message
-                    : "Initial AI explanation failed.",
-                ),
+                isUsageErrorCode(value.code)
+                  ? new ApiError(429, "AI unavailable", undefined, {
+                      code: value.code,
+                      params: safeUsageParams(value.params),
+                      retryable: false,
+                    })
+                  : new Error(
+                      typeof value.message === "string"
+                        ? value.message
+                        : "Initial AI explanation failed.",
+                    ),
               );
             }
             return true;
@@ -123,5 +140,21 @@ export const prefetchWebExplanation: WordExplanationPrefetcher = async (
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (response.ok) await response.text();
+  if (!response.ok)
+    throw await apiErrorFromResponse(response, "AI explanation unavailable");
+  await readJsonSseResponse(response, {
+    signal: new AbortController().signal,
+    onRecord(value) {
+      if (
+        isRecord(value) &&
+        value.type === "error" &&
+        isUsageErrorCode(value.code)
+      )
+        throw new ApiError(429, "AI unavailable", undefined, {
+          code: value.code,
+          params: safeUsageParams(value.params),
+          retryable: false,
+        });
+    },
+  });
 };

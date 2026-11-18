@@ -3,13 +3,15 @@ import react from "@vitejs/plugin-react";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { VitePWA } from "vite-plugin-pwa";
 import { tokens } from "@lumoralingo/ui-tokens/generated/ts";
+import { pdfRuntimeAssetsPlugin } from "./scripts/pdf-runtime-assets.mjs";
 
 function resolveTokenColor(tokenPath) {
   const token = tokens.find((entry) => entry.path.join(".") === tokenPath);
-  if (!token || typeof token.resolvedValue !== "string") {
+  const value = token?.resolvedValuesByTarget.web.light;
+  if (typeof value !== "string") {
     throw new Error(`Missing generated color token: ${tokenPath}`);
   }
-  return token.resolvedValue;
+  return value;
 }
 
 const pwaThemeColor = resolveTokenColor("color.action.primary.bg");
@@ -171,7 +173,11 @@ function resolveManualChunk(moduleId) {
 }
 
 // https://vitejs.dev/config/
-const plugins = [react(), localizedPwaManifestPlugin()];
+const plugins = [
+  react(),
+  localizedPwaManifestPlugin(),
+  pdfRuntimeAssetsPlugin(),
+];
 // Only enable SSL if explicitly requested via HTTPS=true
 // Default is HTTP
 const useHttps = process.env.HTTPS === "true";
@@ -187,6 +193,9 @@ if (!isStorybook) {
   plugins.push(
     VitePWA({
       registerType: "autoUpdate",
+      // Browser runtime owns registration. Injecting it into the common HTML
+      // makes native PDF startup download the entire offline app unnecessarily.
+      injectRegister: false,
       includeAssets: ["lumoralingo-icon-bubble.svg"],
       manifest: {
         name: "LumoraLingo",
@@ -211,59 +220,29 @@ if (!isStorybook) {
         ],
       },
       workbox: {
+        // Manual registration must retain the auto-update worker's lifecycle;
+        // the plugin infers these only when its HTML injection is enabled.
+        skipWaiting: true,
+        clientsClaim: true,
         // The offline-first app bundles every authored locale catalog.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Nano owns verified, first-use caching of its large WASM binary.
+        // Keep it out of the ordinary app precache rather than raising its budget.
+        globIgnores: ["**/ort-wasm-simd-threaded-*.wasm"],
 
         // Allow offline navigation (SPA fallback)
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api/, /^\/dict/, /^\/ws/],
-
-        // Cache API responses
-        runtimeCaching: [
-          {
-            // Cache podcast episode audio files (mp3, m4a, ogg)
-            urlPattern: ({ request, url }) =>
-              request.destination === "audio" ||
-              url.pathname.startsWith("/api/podcast/episode/") ||
-              /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "podcast-audio-cache",
-              expiration: {
-                maxEntries: 50, // Limit max cached episodes
-                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
-              },
-              cacheableResponse: {
-                statuses: [200, 206], // Only cache transparent responses (NOT opaque status 0)
-              },
-              rangeRequests: true, // CRITICAL: Enable Range Request support for seeking
-            },
-          },
-          {
-            // Cache API responses (feeds, episodes list)
-            urlPattern: /\/api\/podcast\/(feeds|feed\/\d+|recently-played)/,
-            handler: "StaleWhileRevalidate",
-            options: {
-              cacheName: "podcast-api-cache",
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 24 * 60 * 60, // 1 day
-              },
-            },
-          },
-          {
-            // Cache podcast images
-            urlPattern: /\.(jpg|jpeg|png|gif|webp)$/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "images-cache",
-              expiration: {
-                maxEntries: 200,
-                maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
-              },
-            },
-          },
+        navigateFallbackDenylist: [
+          /^\/api/,
+          /^\/dict/,
+          /^\/ws/,
+          /^\/auth\/extension\//,
         ],
+        // Domain-owned JSON/media caches enforce scope, expiry and invalidation.
+        // Explicit downloaded audio remains in offline.ts's scoped Cache Storage
+        // and uses Blob URLs (including browser-native Range/seek handling).
+        runtimeCaching: [],
+        importScripts: ["client-cache-upgrade.js"],
       },
     }),
   );
@@ -280,10 +259,30 @@ const targetBase =
 
 export default defineConfig({
   plugins: plugins,
+  optimizeDeps: {
+    // Discover the lazy PDF runtime and its worker together. Late discovery
+    // otherwise reloads cold readers while their scoped session is initializing.
+    include: ["pdfjs-dist", "pdfjs-dist/build/pdf.worker.mjs"],
+  },
   server: {
+    // Concurrent builds/reports can replace locked files on Windows. These
+    // outputs are not HMR inputs; .gitignore does not exclude them from Vite.
+    watch: {
+      ignored: [
+        "**/storybook-static/**",
+        "**/playwright-report/**",
+        "**/coverage/**",
+      ],
+    },
     host: true, // Listen on all addresses (0.0.0.0)
     https: useHttps, // Enable/Disable HTTPS server
     proxy: {
+      // Preserve the website Host for the authorization endpoint's Origin check.
+      "/api/auth/extension": {
+        target: targetBase,
+        changeOrigin: false,
+        secure: false,
+      },
       "/api": {
         target: targetBase,
         changeOrigin: true,

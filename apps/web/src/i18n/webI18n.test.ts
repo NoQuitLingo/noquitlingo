@@ -85,6 +85,22 @@ describe("web i18n bootstrap", () => {
     ).toBe("/manifest.ar-SA.webmanifest");
   });
 
+  it("keeps the latest selection when reverting during a catalog load", async () => {
+    const { runtime } = await initializeWebI18n({ preference: "en-US" });
+
+    const earlier = synchronizeWebUiLocale("zh-CN");
+    await synchronizeWebUiLocale("en-US");
+    await earlier;
+
+    expect(runtime.locale).toBe("en-US");
+    expect(runtime.t("common:actions.retry")).toBe("Try again");
+    expect(localStorage.getItem(UI_LOCALE_BOOTSTRAP_STORAGE_KEY)).toBe("en-US");
+    expect(document.documentElement.lang).toBe("en-US");
+    expect(
+      document.querySelector('link[rel="manifest"]')?.getAttribute("href"),
+    ).toBe("/manifest.en-US.webmanifest");
+  });
+
   it("re-resolves system preference when platform languages change", async () => {
     await initializeWebI18n({ preferredLanguages: ["en-US"] });
 

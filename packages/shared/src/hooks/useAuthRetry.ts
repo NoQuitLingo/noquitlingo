@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, authService } from "@lumoralingo/api";
+
+/** Countdown is advisory; backend counters remain authoritative across reloads. */
+export function useRetryCountdown(scope: string, initialSeconds = 0) {
+  const state = useRef({ scope, failures: 0, until: 0 });
+  if (state.current.scope !== scope)
+    state.current = { scope, failures: 0, until: 0 };
+  const [now, setNow] = useState(Date.now);
+  const [until, setUntil] = useState(0);
+  const wait = useCallback((seconds: number) => {
+    const instant = Date.now();
+    state.current.until = Math.max(
+      state.current.until,
+      instant + Math.max(0, seconds) * 1000,
+    );
+    setNow(instant);
+    setUntil(state.current.until);
+  }, []);
+  useEffect(() => {
+    if (initialSeconds > 0) wait(initialSeconds);
+  }, [scope, initialSeconds, wait]);
+  useEffect(() => {
+    if (until <= Date.now()) return;
+    const timer = setInterval(() => {
+      const instant = Date.now();
+      setNow(instant);
+      if (instant >= until) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+  const fail = useCallback(
+    (error?: unknown) => {
+      state.current.failures = Math.min(3, state.current.failures + 1);
+      const seconds =
+        error instanceof ApiError &&
+        typeof error.params.retry_after_seconds === "number"
+          ? error.params.retry_after_seconds
+          : [60, 120, 300][state.current.failures - 1]!;
+      wait(seconds);
+    },
+    [wait],
+  );
+  return {
+    retrySeconds: Math.max(0, Math.ceil((state.current.until - now) / 1000)),
+    wait,
+    fail,
+  };
+}
+
+/** A widget failure can add a server wait, but can never produce security proof. */
+export function useSecurityRetry(scope: string, attempt: number) {
+  const countdown = useRetryCountdown(scope);
+  const [revision, setRevision] = useState(0);
+  const key = `${scope}\u0000${attempt}\u0000${revision}`;
+  const [phase, setPhase] = useState<{
+    key: string;
+    status: "loading" | "ready" | "failed";
+  }>({ key: "", status: "loading" });
+  const active = useRef<{
+    key: string;
+    current: () => boolean;
+    controller: AbortController;
+    failed: boolean;
+  } | null>(null);
+  const wait = countdown.wait;
+  const fail = countdown.fail;
+  useEffect(() => {
+    const controller = new AbortController();
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const owner = {
+      key,
+      controller,
+      failed: false,
+      current: () =>
+        !controller.signal.aborted &&
+        active.current === owner &&
+        runtimeCurrent(),
+    };
+    active.current = owner;
+    setPhase({ key, status: "loading" });
+    void authService.getSecurityRetry(controller.signal).then(
+      (result) => {
+        if (!owner.current()) return;
+        const seconds = result.retry_after_seconds ?? 0;
+        wait(seconds);
+        setPhase({ key, status: seconds > 0 ? "failed" : "ready" });
+      },
+      () => {
+        if (!owner.current()) return;
+        fail();
+        setPhase({ key, status: "failed" });
+      },
+    );
+    return () => controller.abort();
+  }, [key, wait, fail]);
+  const failure = useCallback(() => {
+    const owner = active.current;
+    if (!owner?.current() || owner.failed) return;
+    owner.failed = true;
+    setPhase({ key: owner.key, status: "failed" });
+    // Hold the UI immediately, even if the failure-report request cannot connect.
+    fail();
+    void authService.reportSecurityFailure(owner.controller.signal).then(
+      (result) => {
+        if (owner.current()) wait(result.retry_after_seconds ?? 60);
+      },
+      () => undefined,
+    );
+  }, [fail, wait]);
+  return {
+    ready:
+      phase.key === key &&
+      phase.status === "ready" &&
+      countdown.retrySeconds === 0,
+    loading: phase.key !== key || phase.status === "loading",
+    failed: phase.key === key && phase.status === "failed",
+    retrySeconds: countdown.retrySeconds,
+    failure,
+    retry: () => {
+      if (countdown.retrySeconds === 0) setRevision((value) => value + 1);
+    },
+  };
+}

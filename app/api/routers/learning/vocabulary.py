@@ -47,6 +47,7 @@ from app.services.learning.lexical_mastery_service import (
 )
 from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
 from app.services.learning.reading_review_service import (
+    lock_reading_review_query_source,
     record_ordinary_reading_query,
 )
 
@@ -85,6 +86,13 @@ async def log_vocabulary_lookup(
 ):
     """Create or update one vocabulary lookup record per source context."""
     try:
+        reading_source_admitted = False
+        if payload.source_id and payload.sentence_index is not None:
+            reading_source_admitted = await lock_reading_review_query_source(
+                db,
+                source_type=payload.source_type,
+                unit_source_id=payload.source_id,
+            )
         result = await record_vocabulary_lookup(
             db=db,
             user_id=user_id,
@@ -96,7 +104,11 @@ async def log_vocabulary_lookup(
             chapter_title=payload.chapter_title,
             commit=False,
         )
-        if payload.source_id and payload.sentence_index is not None:
+        if (
+            reading_source_admitted
+            and payload.source_id
+            and payload.sentence_index is not None
+        ):
             await record_ordinary_reading_query(
                 db=db,
                 user_id=user_id,

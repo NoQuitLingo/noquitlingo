@@ -29,7 +29,9 @@ def _session_for_dialect(name: str):
 
 
 def test_capabilities_detect_postgresql_and_sqlite_urls():
-    assert dialect_name_from_url("postgresql+asyncpg://u:p@localhost/db") == "postgresql"
+    assert (
+        dialect_name_from_url("postgresql+asyncpg://u:p@localhost/db") == "postgresql"
+    )
     assert dialect_name_from_url("sqlite+aiosqlite:///local.db") == "sqlite"
 
     postgres = capabilities_for_url("postgresql+asyncpg://u:p@localhost/db")
@@ -244,6 +246,9 @@ def test_portable_uuid_round_trips_as_uuid_instances():
 
 def test_portable_datetime_normalizes_sqlite_values_to_utc():
     app_datetime = AppDateTime()
+    assert app_datetime.timezone is True
+    assert app_datetime.dialect_impl(postgresql.dialect()).impl.timezone is True
+    assert app_datetime.dialect_impl(sqlite.dialect()).impl.timezone is False
     aware = datetime(2026, 7, 3, 8, 30, tzinfo=timezone.utc)
 
     sqlite_value = app_datetime.process_bind_param(aware, sqlite.dialect())

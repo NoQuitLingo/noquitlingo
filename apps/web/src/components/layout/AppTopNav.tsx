@@ -1,12 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, User } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
-import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
+import { AnimatedNavIcon } from "./AnimatedNavIcon";
+import {
+  getServerTopNavMotionSelection,
+  getTopNavMotionSelection,
+  requestTopNavMotion,
+  subscribeTopNavMotion,
+  type TopNavMotionSelection,
+} from "./appTopNavMotion";
 import { AppTitlebarBrand, DesktopWindowControls } from "./AppTitlebarChrome";
 import {
   desktopDragRegionStyle,
@@ -25,10 +33,12 @@ export function AppTopNavTabList({
   activeTab,
   variant,
   onTabClick,
+  motionSelection,
 }: {
   activeTab: TopNavTabId;
   variant: "desktop" | "mobile";
   onTabClick: (tabId: TopNavTabId, path: string | null) => void;
+  motionSelection?: TopNavMotionSelection | null;
 }) {
   const { t } = useI18n();
 
@@ -41,20 +51,25 @@ export function AppTopNavTabList({
         }}
       >
         {APP_TOP_NAV_TABS.map((tab) => {
-          const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
             <button
               key={`mobile-${tab.id}`}
               type="button"
+              aria-current={active ? "page" : undefined}
               onClick={() => onTabClick(tab.id, tab.path)}
               className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold ${
                 active
                   ? "bg-action-primary-bg text-text-inverse"
-                  : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                  : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <AnimatedNavIcon
+                icon={tab.id}
+                active={active}
+                selection={motionSelection}
+                className="h-3.5 w-3.5"
+              />
               <span className="truncate">{t(tab.messageId)}</span>
             </button>
           );
@@ -65,25 +80,30 @@ export function AppTopNavTabList({
 
   return (
     <div
-      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 lg:flex"
+      className="hidden items-center gap-1 lg:flex"
       style={desktopNoDragRegionStyle}
     >
       {APP_TOP_NAV_TABS.map((tab) => {
-        const Icon = tab.icon;
         const active = activeTab === tab.id;
+        // Route-owned headers remount under the pointer; do not replay a background fade.
         return (
           <button
             key={tab.id}
             type="button"
             aria-current={active ? "page" : undefined}
             onClick={() => onTabClick(tab.id, tab.path)}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-[color] hover:bg-action-ghost-bgHover active:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
               active
                 ? "text-action-primary-bg"
                 : "text-text-muted hover:text-text-primary"
             }`}
           >
-            <Icon className="h-4 w-4" />
+            <AnimatedNavIcon
+              icon={tab.id}
+              active={active}
+              selection={motionSelection}
+              className="h-4 w-4"
+            />
             <span>{t(tab.messageId)}</span>
           </button>
         );
@@ -98,6 +118,16 @@ export default function AppTopNav({
   onTabClick,
 }: AppTopNavProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const selection = useSyncExternalStore(
+    subscribeTopNavMotion,
+    getTopNavMotionSelection,
+    getServerTopNavMotionSelection,
+  );
+  const motionSelection =
+    selection?.tab === activeTab && selection.fromLocationKey !== location.key
+      ? selection
+      : null;
   const { t } = useI18n();
   const { user } = useAuth() as {
     user?: {
@@ -112,11 +142,7 @@ export default function AppTopNav({
     user?.username ||
     user?.email?.split("@")[0] ||
     t("navigation:account.learnerFallback");
-  const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, {
-        accessTokenFallback: "never",
-      })
-    : "";
+  const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
   const desktopShell = getDesktopWindowControls();
   const isMacDesktop = isMacDesktopShell();
 
@@ -129,6 +155,7 @@ export default function AppTopNav({
   };
 
   const handleTabClick = (tabId: TopNavTabId, path: string | null) => {
+    if (tabId !== activeTab) requestTopNavMotion(tabId, location.key);
     if (onTabClick) {
       onTabClick(tabId, path);
       return;
@@ -197,7 +224,7 @@ export default function AppTopNav({
     <>
       <nav
         data-lumoralingo-app-top-nav="true"
-        className="sticky top-0 z-50 hidden border-b border-border-default/80 bg-surface-canvas/90 py-2.5 backdrop-blur-md lg:block"
+        className="sticky top-0 z-50 hidden border-b border-surface-desktopCanvas bg-surface-desktopCanvas py-2.5 lg:block"
         style={desktopShell ? desktopDragRegionStyle : undefined}
       >
         <div className="relative flex min-h-10 w-full items-center px-5 lg:px-10">
@@ -222,6 +249,7 @@ export default function AppTopNav({
               activeTab={activeTab}
               onTabClick={handleTabClick}
               variant="desktop"
+              motionSelection={motionSelection}
             />
           </div>
 
@@ -295,6 +323,7 @@ export default function AppTopNav({
           activeTab={activeTab}
           onTabClick={handleTabClick}
           variant="mobile"
+          motionSelection={motionSelection}
         />
       </nav>
     </>

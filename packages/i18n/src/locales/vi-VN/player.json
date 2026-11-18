@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "Hỏi về đoạn này…",
+    "saved": "Đã lưu",
+    "pending": "Đã lưu trên thiết bị này. Đang chờ tải lên.",
+    "saveFailed": "Không thể lưu đoạn này. Hãy thử lại.",
+    "action": "Chép lời 15 giây vừa nghe",
+    "title": "15 giây gần nhất",
+    "loading": "Đang chép lời…",
+    "notReady": "Hãy phát liên tục ít nhất 15 giây rồi thử lại.",
+    "shakeNotReady": "Thời gian phát chưa đủ 15 giây",
+    "empty": "Không nhận dạng được lời nói. Hãy thử lại khi có người nói.",
+    "unavailable": "Tính năng chép lời đoạn âm thanh không khả dụng với nguồn âm thanh hoặc dịch vụ này."
+  },
+  "alignment": {
+    "action": "Căn chỉnh phụ đề",
+    "busy": "Đang căn chỉnh…",
+    "aligned": "Đã căn chỉnh phụ đề.",
+    "notReady": "Tiếp tục phát rồi thử lại.",
+    "noMatch": "Chưa tìm thấy đoạn khớp rõ ràng. Hãy thử lại khi có lời nói.",
+    "unavailable": "Hiện chưa thể căn chỉnh. Hãy thử lại sau."
+  },
   "status": {
     "loadingContent": "Đang tải nội dung…",
     "contentUnavailable": "Nội dung không khả dụng",
@@ -42,7 +63,9 @@
     "skipBack": "Lùi 15 giây",
     "skipForward": "Tiến 15 giây",
     "playAudio": "Phát âm thanh",
-    "pauseAudio": "Tạm dừng âm thanh"
+    "pauseAudio": "Tạm dừng âm thanh",
+    "backToPlaying": "Quay lại câu đang phát",
+    "seekAudio": "Thay đổi vị trí phát âm thanh"
   },
   "state": {
     "on": "Bật",
@@ -76,7 +99,10 @@
     "pauseAudio": "Chúng tôi không thể tạm dừng âm thanh. Âm thanh có thể vẫn đang phát. Hãy thử lại.",
     "playAudio": "Chúng tôi không thể phát âm thanh. Âm thanh vẫn đang tạm dừng. Hãy thử lại.",
     "seekAudio": "Chúng tôi không thể di chuyển vị trí phát. Vị trí trước đã được khôi phục. Hãy thử lại.",
-    "playbackRate": "Tốc độ phát chưa được thay đổi. Hãy thử lại."
+    "playbackRate": "Tốc độ phát chưa được thay đổi. Hãy thử lại.",
+    "refreshContentMessage": "Không thể cập nhật bản chép lời hoặc thông tin nội dung. Nội dung hiện tại vẫn khả dụng. Vui lòng thử lại.",
+    "transcriptLoadMessage": "Không thể tải bản chép lời. Bạn vẫn có thể tiếp tục nghe. Vui lòng thử lại.",
+    "progressLoadMessage": "Không thể khôi phục vị trí phát. Bạn vẫn có thể tiếp tục nghe. Vui lòng thử lại."
   },
   "notices": {
     "selectionAdded": "Đã thêm phần đã chọn vào hàng đợi ôn tập.",
@@ -89,6 +115,7 @@
   },
   "transcript": {
     "visibility": "Hiển thị bản chép lời",
+    "revealSentence": "Hiện câu",
     "show": "Hiện",
     "mask": "Che",
     "showA11y": "Hiện bản chép lời",
@@ -108,11 +135,8 @@
     "replayAfterMark": "Phát lại sau khi Đánh dấu",
     "replayCount": "Số lần phát lại",
     "replayCountA11y_other": "Phát lại với tổng cộng {{count}} lượt phát",
-    "countHint": "Đây là tổng số lượt phát, không phải số lần lặp thêm.",
     "revealFinal": "Hiện ngữ cảnh ở lần phát lại cuối",
-    "revealFinalHint": "Chỉ cửa sổ phát lại mới nhất được bỏ che.",
     "subtitleOffset": "Độ lệch phụ đề",
-    "subtitleOffsetHint": "Tinh chỉnh thời gian bản chép lời.",
     "decreaseOffset": "Giảm độ lệch phụ đề",
     "resetOffset": "Đặt lại độ lệch phụ đề",
     "increaseOffset": "Tăng độ lệch phụ đề",
@@ -143,7 +167,6 @@
   "basket": {
     "title": "Giỏ Học tập",
     "shortTitle": "Giỏ",
-    "description": "Thu thập lịch sử tra cứu, các dòng đã lưu và dấu chưa rõ trong khi học.",
     "noContextSentence": "(Không có câu ngữ cảnh)",
     "noTranscriptText": "(Không có văn bản chép lời)",
     "lookups": "Tra cứu",
@@ -164,7 +187,6 @@
     "saveHint": "Lưu câu đã chọn để giữ lại khi bạn vào lại.",
     "backToPrevious": "Quay lại Vị trí Trước",
     "desktopMarkHint": "Nhấn M trên máy tính hoặc chạm Đánh dấu để ghi lại những lúc chưa rõ (tua lại {{seconds}} giây).",
-    "summary": "Tra cứu: {{lookups}} | Câu: {{sentences}} | Chưa rõ: {{unclear}}",
     "open": "Mở giỏ học tập",
     "close": "Đóng giỏ học tập",
     "expand": "Mở rộng giỏ học tập",
@@ -209,6 +231,7 @@
     "mode": "Chế độ:",
     "playPause": "Phát/Tạm dừng",
     "space": "Phím cách",
+    "shortcutHint": "{{action}} (phím tắt: {{shortcut}})",
     "prevNextSentence": "Câu trước/tiếp theo",
     "prevNextBasket": "Mục giỏ trước/tiếp theo (trình phát)",
     "seek": "Tua −/+ 2 giây",

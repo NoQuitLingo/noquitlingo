@@ -1,6 +1,13 @@
 .git
 .gitignore
 .env
+.env.*
+.dev.vars
+.dev.vars.*
+**/.env
+**/.env.*
+**/.dev.vars
+**/.dev.vars.*
 .venv
 __pycache__
 *.pyc
@@ -10,6 +17,9 @@ __pycache__
 .coverage
 htmlcov
 .local/
+.agents/
+.pi/
+.argent/
 dist
 build
 *.egg-info
@@ -17,6 +27,7 @@ build
 node_modules
 apps/web/node_modules
 apps/web/dist
+apps/web/candidate_ui/
 packages/*/node_modules
 dev.db
 practice.db

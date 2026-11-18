@@ -1,5 +1,11 @@
 import { authService, type FetchImplementation } from "../auth";
 import type { components } from "../schema";
+import { runWithRequestDeadline } from "../requestDeadline";
+import {
+  USAGE_ERROR_MESSAGES,
+  safeUsageParams,
+  isUsageErrorCode,
+} from "../usageErrors";
 
 export const SPEECH_SYNTHESIS_PATH = "/api/speech-synthesis" as const;
 
@@ -12,6 +18,17 @@ export type SpeechSynthesisRequest = Omit<
 > & {
   output_format?: GeneratedSpeechSynthesisRequest["output_format"];
 };
+
+export type SpeechSynthesisProviders =
+  components["schemas"]["SpeechSynthesisProvidersResponse"];
+export type SpeechSynthesisProviderId =
+  SpeechSynthesisProviders["providers"][number];
+
+const isProviderId = (value: unknown): value is SpeechSynthesisProviderId =>
+  value === "edge" ||
+  value === "deepgram" ||
+  value === "kitten" ||
+  value === "worker";
 
 export type SpeechSynthesisRequestOptions = {
   signal?: AbortSignal;
@@ -37,6 +54,7 @@ export type SpeechSynthesisErrorPayload = {
 };
 
 const SPEECH_SYNTHESIS_ERROR_MESSAGES = {
+  ...USAGE_ERROR_MESSAGES,
   "speech.synthesis.request.invalid":
     "Check the text and voice settings, then try again.",
   "speech.synthesis.capability.unsupported":
@@ -75,6 +93,7 @@ export class SpeechSynthesisApiError extends Error {
   readonly retryable: boolean;
   readonly requestId?: string;
   readonly response: Response;
+  readonly params: Readonly<Record<string, unknown>>;
 
   constructor(
     response: Response,
@@ -83,6 +102,7 @@ export class SpeechSynthesisApiError extends Error {
     retryAfterSeconds: number | null,
     retryable: boolean,
     requestId?: string,
+    params: Readonly<Record<string, unknown>> = {},
   ) {
     super(message);
     this.name = "SpeechSynthesisApiError";
@@ -92,6 +112,7 @@ export class SpeechSynthesisApiError extends Error {
     this.retryable = retryable;
     this.requestId = requestId;
     this.response = response;
+    this.params = params;
   }
 }
 
@@ -192,10 +213,12 @@ export async function requireSpeechSynthesisSuccess(
   let code: SpeechSynthesisErrorCode = "speech.synthesis.failed";
   let retryable = response.status >= 500 || response.status === 429;
   let requestId: string | undefined;
+  let params: Record<string, unknown> = {};
   try {
     const payload =
       (await response.json()) as Partial<SpeechSynthesisErrorPayload>;
     code = getSafeSpeechSynthesisErrorCode(payload.error);
+    if (isUsageErrorCode(code)) params = safeUsageParams(payload.params);
     retryable = payload.retryable === true;
     requestId =
       typeof payload.request_id === "string" && payload.request_id.trim()
@@ -212,6 +235,7 @@ export async function requireSpeechSynthesisSuccess(
     optionalPositiveInteger(response.headers.get("retry-after")),
     retryable,
     requestId,
+    params,
   );
 }
 
@@ -234,6 +258,34 @@ export function buildSpeechSynthesisRequestInit(
 }
 
 export const speechSynthesisApi = {
+  listProviders(
+    options: { signal?: AbortSignal } = {},
+  ): Promise<SpeechSynthesisProviders> {
+    return runWithRequestDeadline(
+      async (signal) => {
+        const data = await authService.get<SpeechSynthesisProviders>(
+          `${SPEECH_SYNTHESIS_PATH}/providers`,
+          { signal },
+        );
+        if (
+          !data ||
+          !Array.isArray(data.providers) ||
+          !data.providers.every(isProviderId) ||
+          (data.default_provider !== null &&
+            !isProviderId(data.default_provider))
+        ) {
+          throw new Error("Invalid speech provider configuration");
+        }
+        return {
+          default_provider: data.default_provider,
+          providers: [...new Set(data.providers)],
+        };
+      },
+      10_000,
+      options.signal,
+    );
+  },
+
   async synthesize(
     request: SpeechSynthesisRequest,
     options: SpeechSynthesisRequestOptions = {},

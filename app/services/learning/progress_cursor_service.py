@@ -45,6 +45,7 @@ async def upsert_progress_cursor(
     last_mode: str | None = None,
     locator: dict[str, Any] | None = None,
     keep_max_position: bool = False,
+    preserve_finished: bool = False,
 ) -> ContentProgressCursor:
     result = await db.execute(
         select(ContentProgressCursor).where(
@@ -94,7 +95,7 @@ async def upsert_progress_cursor(
     cursor.duration_seconds = safe_duration
     cursor.is_finished = bool(
         safe_finished
-        or (previous_finished and should_preserve_position)
+        or (previous_finished and (should_preserve_position or preserve_finished))
         or (safe_duration > 0 and effective_position >= safe_duration)
     )
     if last_mode is not None:

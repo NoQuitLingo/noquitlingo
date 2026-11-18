@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type {
   PodcastFeedActivityInput,
   PodcastLiveCaptionActivityInput,
@@ -47,6 +47,17 @@ export function useMobilePodcastActivityMetadata(): MobilePodcastActivityMetadat
     getMobilePodcastActivityMetadata,
     getMobilePodcastActivityMetadata,
   );
+}
+
+// The normal player owns caption metadata only for its mounted lifetime.
+// Unrelated player renders must not clear it between publication effects.
+export function usePublishMobilePodcastActivityMetadata(
+  metadata: MobilePodcastActivityMetadata,
+): void {
+  useEffect(() => {
+    setMobilePodcastActivityMetadata(metadata);
+  }, [metadata]);
+  useEffect(() => clearMobilePodcastLiveCaptionMetadata, []);
 }
 
 export function resetMobilePodcastActivityMetadata(): void {

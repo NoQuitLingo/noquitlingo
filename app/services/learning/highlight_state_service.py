@@ -13,6 +13,7 @@ from app.models.learning.highlight_state_schemas import (
 )
 from app.models.orm import (
     SentenceReviewItem,
+    ReadingReviewTarget,
     SentenceLearningRecord,
     UserMasteredLexicalItem,
     VocabLearningLog,
@@ -161,6 +162,26 @@ async def _collect_unfamiliar_and_mastered(
                 unfamiliar_phrases,
             )
         cursor = rows[-1].id
+
+    target_cursor = ""
+    while True:
+        rows = (
+            await db.execute(
+                select(ReadingReviewTarget.id, ReadingReviewTarget.lexical_key)
+                .where(
+                    ReadingReviewTarget.user_id == user_id,
+                    ReadingReviewTarget.kind.in_(["word", "phrase"]),
+                    ReadingReviewTarget.id > target_cursor,
+                )
+                .order_by(ReadingReviewTarget.id)
+                .limit(HIGHLIGHT_STATE_BATCH_SIZE)
+            )
+        ).all()
+        if not rows:
+            break
+        for row in rows:
+            _add_candidate(row.lexical_key, unfamiliar_words, unfamiliar_phrases)
+        target_cursor = rows[-1].id
 
     unfamiliar_words.difference_update(mastered_words)
     unfamiliar_phrases.difference_update(mastered_phrases)

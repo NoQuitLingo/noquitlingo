@@ -108,6 +108,31 @@ def test_reader_bootstrap_deduplicates_repeated_toc_source_ids():
     }
 
 
+@pytest.mark.parametrize(
+    "navigation",
+    [
+        {"previous": None, "next": None},
+        {"previous": None, "next": {"source_id": "epub:book@u8:1", "title": "Next"}},
+    ],
+)
+def test_indexed_navigation_never_traverses_unused_toc(navigation):
+    class DeferredToc(list):
+        def __iter__(self):
+            raise AssertionError("indexed bootstrap must not flatten shared context")
+
+    result = build_reader_bootstrap(
+        payload={"id": "epub:book@u8:0", "metadata": {"toc": DeferredToc()}},
+        source_id="epub:alias:0",
+        core_revision="core",
+        study_revision="study",
+        lookup_count=1,
+        lookup_count_capped=False,
+        indexed_navigation=navigation,
+    )
+    assert result["navigation"] == navigation
+    assert result["lookup"] == {"count": 1, "capped": False}
+
+
 @pytest.mark.asyncio
 async def test_indexed_reader_navigation_projects_generated_unit_neighbors():
     class Result:

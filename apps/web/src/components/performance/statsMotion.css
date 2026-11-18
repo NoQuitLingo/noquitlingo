@@ -1,0 +1,57 @@
+.stats-reveal-clip {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stats-reveal-cover {
+  position: absolute;
+  inset: 0 -64px 0 0;
+  background: linear-gradient(
+    to right,
+    rgb(var(--color-surface-card-rgb) / 0) 0,
+    rgb(var(--color-surface-card-rgb) / 0.15) 16px,
+    rgb(var(--color-surface-card-rgb) / 0.85) 48px,
+    rgb(var(--color-surface-card-rgb)) 64px
+  );
+  transform: translateX(-64px);
+}
+.stats-reveal-entered {
+  animation: stats-graph-reveal calc(var(--motion-duration-splash) * 2)
+    cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes stats-graph-reveal {
+  from {
+    transform: translateX(-64px);
+  }
+  to {
+    transform: translateX(calc(100% - 64px));
+  }
+}
+.stats-ranking-pending > li {
+  opacity: 0;
+}
+.stats-ranking-entered > li {
+  animation: stats-ranking-enter var(--motion-duration-standard) ease-out both;
+  animation-delay: var(--stats-row-delay);
+}
+@keyframes stats-ranking-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-entrance));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stats-reveal-clip {
+    display: none;
+  }
+  .stats-ranking-pending > li,
+  .stats-ranking-entered > li {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

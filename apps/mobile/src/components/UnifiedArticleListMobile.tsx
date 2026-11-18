@@ -278,7 +278,7 @@ export const getMobileBookArticleCountLabel = (
   }
 
   const count = getBookArticleCount(book, articleCountsByBookKey);
-  if (count === null) return localization.t("reading:library.loading.articles");
+  if (count === null) return "";
   return localization.t("reading:library.counts.article", {
     count,
     formattedCount: localization.formatter.formatNumber(count),
@@ -489,9 +489,9 @@ interface UnifiedArticleListMobileProps {
 }
 
 export interface UnifiedArticleListMobileDataSource {
-  getBooks: (
-    ...args: Parameters<typeof sentenceStudyApi.getBooks>
-  ) => ReturnType<typeof sentenceStudyApi.getBooks>;
+  getBooks: (options?: {
+    refresh?: boolean;
+  }) => ReturnType<typeof sentenceStudyApi.getBooks>;
   getArticles: (
     itemId?: string,
     options?: { limit?: number; offset?: number },
@@ -567,7 +567,7 @@ export default function UnifiedArticleListMobile({
   const articleDataSource = useMemo<UnifiedArticleListMobileDataSource>(
     () =>
       dataSource ?? {
-        getBooks: (...args) => sentenceStudyApi.getBooks(...args),
+        getBooks: () => sentenceStudyApi.getBooks(),
         getArticles: (itemId) => sentenceStudyApi.getArticles(itemId),
         putProgress: (...args) => contentProgressApi.putProgress(...args),
       },
@@ -590,41 +590,46 @@ export default function UnifiedArticleListMobile({
     loadedArticleCountRef.current = articles.length;
   }, [articles.length]);
 
-  const loadBooks = useCallback(async () => {
-    setIsLoadingBooks(true);
-    setBookLoadFailed(false);
-    try {
-      const data = await articleDataSource.getBooks();
-      const items = (data.items || data.books || []) as BookItem[];
-      booksRef.current = items;
-      setBooks(items);
-      setArticleCountsByBookKey((prev) => {
-        const next = { ...prev };
-        items.forEach((item) => {
-          const count = getBookInlineArticleCount(item);
-          if (count !== null) {
-            setBookArticleCountAliases(next, item, count);
-          }
+  const loadBooks = useCallback(
+    async (refresh = false) => {
+      setIsLoadingBooks(true);
+      setBookLoadFailed(false);
+      try {
+        const data = await (refresh
+          ? articleDataSource.getBooks({ refresh: true })
+          : articleDataSource.getBooks());
+        const items = (data.items || data.books || []) as BookItem[];
+        booksRef.current = items;
+        setBooks(items);
+        setArticleCountsByBookKey((prev) => {
+          const next = { ...prev };
+          items.forEach((item) => {
+            const count = getBookInlineArticleCount(item);
+            if (count !== null) {
+              setBookArticleCountAliases(next, item, count);
+            }
+          });
+          return next;
         });
-        return next;
-      });
-      setSelectedBookId((prev) => {
-        return resolveMobileSelectedBookId(
-          items,
-          initialBookId,
-          prev,
-          metricType,
-        );
-      });
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "reading.book_catalog.load",
-      });
-      setBookLoadFailed(true);
-    } finally {
-      setIsLoadingBooks(false);
-    }
-  }, [articleDataSource, initialBookId, metricType]);
+        setSelectedBookId((prev) => {
+          return resolveMobileSelectedBookId(
+            items,
+            initialBookId,
+            prev,
+            metricType,
+          );
+        });
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "reading.book_catalog.load",
+        });
+        setBookLoadFailed(true);
+      } finally {
+        setIsLoadingBooks(false);
+      }
+    },
+    [articleDataSource, initialBookId, metricType],
+  );
 
   useEffect(() => {
     void loadBooks();
@@ -636,72 +641,6 @@ export default function UnifiedArticleListMobile({
       resolveMobileSelectedBookId(books, initialBookId, null, metricType),
     );
   }, [books, initialBookId, metricType]);
-
-  useEffect(() => {
-    if (!isBookModalVisible || books.length === 0) return;
-
-    const missingBooks = books.filter(
-      (book) =>
-        getMobileBookKey(book) &&
-        !isMobileBookUnavailable(book, metricType) &&
-        getBookArticleCount(book, articleCountsByBookKey) === null,
-    );
-    if (missingBooks.length === 0) return;
-
-    let cancelled = false;
-
-    const loadBookCounts = async () => {
-      const results = await Promise.all(
-        missingBooks.map(async (book) => {
-          const bookKey = getMobileBookKey(book);
-          if (!bookKey) return null;
-          try {
-            const data = (await articleDataSource.getArticles(
-              bookKey,
-              metricType === "words" ? { limit: 1, offset: 0 } : undefined,
-            )) as Record<string, unknown>;
-            const count = resolveArticleCountFromResponse(data);
-            return count === null ? null : { book, count };
-          } catch (error) {
-            reportMobileActionFailure(error, {
-              operation: "reading.book_article_count.load",
-              severity: "warning",
-            });
-            return null;
-          }
-        }),
-      );
-
-      if (cancelled) return;
-
-      setArticleCountsByBookKey((prev) => {
-        const next = { ...prev };
-        let changed = false;
-        results.forEach((result) => {
-          if (!result) return;
-          getMobileBookAliases(result.book).forEach((alias) => {
-            if (next[alias] !== result.count) {
-              next[alias] = result.count;
-              changed = true;
-            }
-          });
-        });
-        return changed ? next : prev;
-      });
-    };
-
-    void loadBookCounts();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    articleCountsByBookKey,
-    articleDataSource,
-    books,
-    isBookModalVisible,
-    metricType,
-  ]);
 
   const loadArticles = useCallback(
     async ({
@@ -1248,7 +1187,7 @@ export default function UnifiedArticleListMobile({
                   >
                     {item.chapter || fallbackChapterLabel}
                   </Text>
-                  {item.status === "completed" && statusLabel && (
+                  {isCompleted && shouldGroupArticlesByToc && statusLabel && (
                     <View style={mobileArticleRowStyles.status}>
                       <CheckCircle size={12} color={colors.text.primary} />
                       <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
@@ -1268,21 +1207,18 @@ export default function UnifiedArticleListMobile({
                     </View>
                   )}
                 </View>
-                {showMarkRead && (
+                {showMarkRead && !isCompleted && (
                   <Pressable
                     testID={`article-mark-read-${sourceId}`}
-                    accessibilityLabel={t(
-                      isCompleted
-                        ? "reading:library.a11y.alreadyMarkedRead"
-                        : "reading:library.a11y.markAsRead",
-                      { title: item.title },
-                    )}
+                    accessibilityLabel={t("reading:library.a11y.markAsRead", {
+                      title: item.title,
+                    })}
                     accessibilityRole="button"
                     style={[
                       mobileArticleRowStyles.markReadAction,
-                      { opacity: isCompleted || !canMarkRead ? 0.6 : 1 },
+                      { opacity: !canMarkRead ? 0.6 : 1 },
                     ]}
-                    disabled={isCompleted || isMarkingRead || !canMarkRead}
+                    disabled={isMarkingRead || !canMarkRead}
                     hitSlop={4}
                     onPress={() => {
                       void handleMarkArticleRead(item, sourceId);
@@ -1298,11 +1234,9 @@ export default function UnifiedArticleListMobile({
                     )}
                     <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
                       {t(
-                        isCompleted
-                          ? "reading:library.actions.read"
-                          : isMarkingRead
-                            ? "reading:library.actions.saving"
-                            : "reading:library.actions.markRead",
+                        isMarkingRead
+                          ? "reading:library.actions.saving"
+                          : "reading:library.actions.markRead",
                       )}
                     </Text>
                   </Pressable>
@@ -1407,7 +1341,7 @@ export default function UnifiedArticleListMobile({
           <TouchableOpacity
             accessibilityRole="button"
             className="rounded-lg bg-action-primary-bg px-5 py-3"
-            onPress={() => void loadBooks()}
+            onPress={() => void loadBooks(true)}
           >
             <Text className="text-sm font-semibold text-text-inverse">
               {t("reading:actions.tryAgain")}

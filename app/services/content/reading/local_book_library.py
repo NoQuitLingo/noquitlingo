@@ -14,6 +14,7 @@ SUPPORTED_COVER_STEMS = ("cover", "folder", "poster", "thumbnail", "front")
 SUPPORTED_COVER_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 IGNORED_DIR_NAMES = {".caltrash", "__pycache__"}
 IGNORED_DIR_SUFFIXES = (".tmp", ".download", ".part")
+MANAGED_UPLOADS_DIR_NAME = "managed-uploads"
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,8 @@ class LocalBookRecord:
     library_folder_key: str | None = None
     library_rel_path: str | None = None
     original_parent_dirs: tuple[str, ...] = ()
+    ingest_origin: str | None = None
+    upload_asset_sha256: str | None = None
 
 
 def parse_calibre_metadata_opf(path: Path) -> dict[str, str | None]:
@@ -156,7 +159,9 @@ def scan_local_book_library(
                     )
                 )
 
-    return sorted(records, key=lambda record: (record.title.lower(), str(record.folder)))
+    return sorted(
+        records, key=lambda record: (record.title.lower(), str(record.folder))
+    )
 
 
 def _record_from_group(
@@ -188,13 +193,20 @@ def _record_from_group(
         primary_path,
         prefix=library_folder_prefix,
     )
+    upload_sha256 = (
+        _managed_upload_sha256(root, primary_path)
+        if library_folder_prefix is None
+        else None
+    )
     return LocalBookRecord(
         id=_build_record_id(
             root,
             folder,
             metadata,
             primary_path,
-            identity_prefix=f"folder:{library_folder_prefix}" if library_folder_prefix else None,
+            identity_prefix=f"folder:{library_folder_prefix}"
+            if library_folder_prefix
+            else None,
         ),
         root=root,
         folder=folder,
@@ -211,7 +223,33 @@ def _record_from_group(
         library_folder_key=folder_key,
         library_rel_path=rel_path,
         original_parent_dirs=parent_dirs,
+        ingest_origin="user_upload" if upload_sha256 else None,
+        upload_asset_sha256=upload_sha256,
     )
+
+
+def _managed_upload_sha256(root: Path, primary_path: Path | None) -> str | None:
+    if primary_path is None:
+        return None
+    try:
+        relative = primary_path.resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        return None
+    parts = relative.parts
+    if len(parts) != 4 or parts[0] != MANAGED_UPLOADS_DIR_NAME:
+        return None
+    prefix, digest, filename = parts[1], parts[2], parts[3]
+    if filename.lower() != f"content{primary_path.suffix.lower()}":
+        return None
+    normalized_digest = digest.lower()
+    if (
+        len(prefix) != 2
+        or prefix.lower() != normalized_digest[:2]
+        or len(normalized_digest) != 64
+        or any(character not in "0123456789abcdef" for character in normalized_digest)
+    ):
+        return None
+    return normalized_digest
 
 
 def _library_folder_metadata(
@@ -278,7 +316,9 @@ def _supported_files(file_paths: list[Path]) -> tuple[Path, ...]:
     )
 
 
-def _pick_primary_format(formats: tuple[LocalBookFormat, ...]) -> LocalBookFormat | None:
+def _pick_primary_format(
+    formats: tuple[LocalBookFormat, ...],
+) -> LocalBookFormat | None:
     for preferred in FORMAT_PREFERENCE:
         for item in formats:
             if item.format == preferred:
@@ -327,7 +367,11 @@ def _build_record_id(
         except ValueError:
             relative = primary_path or folder
         relative_key = relative.as_posix()
-        key = f"path:{identity_prefix}/{relative_key}" if identity_prefix else f"path:{relative_key}"
+        key = (
+            f"path:{identity_prefix}/{relative_key}"
+            if identity_prefix
+            else f"path:{relative_key}"
+        )
     if identity_prefix and not key.startswith("path:"):
         key = f"{identity_prefix}/{key}"
     digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]

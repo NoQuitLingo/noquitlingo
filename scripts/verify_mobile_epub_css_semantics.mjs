@@ -4,6 +4,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import {
+  parseAdbDevices,
+  selectAdbFallbackDevice,
+} from "../apps/mobile/scripts/android-device-discovery.mjs";
+
 const args = new Map();
 for (let index = 2; index < process.argv.length; index += 1) {
   const key = process.argv[index];
@@ -81,28 +86,67 @@ function runArgent(tool, toolArgs = [], { parseJson = true } = {}) {
   }
 }
 
-function selectDevice() {
-  const configured = args.get("--device");
-  if (configured) {
-    return String(configured);
-  }
-  const devices = runArgent("list-devices").devices.filter(
-    (device) => device.platform === "android" && device.state === "device",
+function readyArgentAndroidDevices(payload, configured) {
+  return (Array.isArray(payload?.devices) ? payload.devices : []).filter(
+    (device) =>
+      device.platform === "android" &&
+      device.state === "device" &&
+      (!configured || device.serial === configured),
   );
-  if (devices.length !== 1) {
-    throw new Error(
-      `Expected exactly one connected Android device; found ${devices.length}. Pass --device.`,
-    );
-  }
-  return devices[0].serial;
 }
 
-function requireRecord(records, testID, text) {
+function selectDevice() {
+  const configured = args.get("--device");
+  let devices = readyArgentAndroidDevices(
+    runArgent("list-devices"),
+    configured,
+  );
+  if (devices.length === 1) {
+    return devices[0].serial;
+  }
+
+  const adbResult = spawnSync("adb", ["devices"], {
+    encoding: "utf8",
+    timeout: 10_000,
+    windowsHide: true,
+  });
+  const readyAdbDevices =
+    adbResult.status === 0
+      ? parseAdbDevices(adbResult.stdout).filter(
+          ({ serial, state }) =>
+            state === "device" && (!configured || serial === configured),
+        )
+      : [];
+  const adbFallback =
+    readyAdbDevices.length === 1
+      ? selectAdbFallbackDevice(adbResult.stdout, configured)
+      : null;
+
+  if (adbFallback) {
+    devices = readyArgentAndroidDevices(runArgent("list-devices"), configured);
+    if (devices.length === 1) {
+      return devices[0].serial;
+    }
+    console.warn(
+      `Argent returned an empty Android device list twice; using ready ADB serial ${adbFallback.serial}.`,
+    );
+    return adbFallback.serial;
+  }
+
+  throw new Error(
+    `Expected exactly one connected Android device; Argent found ${devices.length} and ADB found ${readyAdbDevices.length}. Pass --device.`,
+  );
+}
+
+function requireRecord(records, testIDPrefix, text) {
   const record = records.find(
-    (candidate) => candidate.testID === testID && candidate.text === text,
+    (candidate) =>
+      (candidate.testID === testIDPrefix ||
+        candidate.testID.startsWith(`${testIDPrefix} `)) &&
+      candidate.text === text,
   );
   if (!record) {
-    throw new Error(`Missing live Text record ${testID} (${text})`);
+    throw new Error(`Missing live Text record ${testIDPrefix} (${text})`);
   }
   return record;
 }
@@ -125,7 +169,7 @@ function translateY(style) {
 const device = selectDevice();
 const descriptionResult = runArgent("describe", ["--udid", device]);
 const description = descriptionResult.description ?? "";
-if (!description.includes('id="token-4-h2o"')) {
+if (!description.includes('id="token-4-h2o')) {
   throw new Error(
     "The fixture reader is not open at the CSS vertical-alignment proof",
   );

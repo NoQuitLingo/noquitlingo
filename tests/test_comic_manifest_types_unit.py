@@ -13,6 +13,7 @@ def test_comic_manifest_types_hold_page_and_metadata_contract():
         resolved_path="C:/books/comic.cbz",
         size_bytes=123,
         modified_ns=456,
+        document_revision="sha256:" + "a" * 64,
     )
     metadata = ComicMetadata(title="Title", series="Series", reading_direction="rtl")
     page = ComicPageEntry(

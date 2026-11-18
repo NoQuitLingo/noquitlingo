@@ -20,6 +20,7 @@ class GeminiConversationSettings:
     model: str
     voice_name: str
     system_instruction: str
+    max_output_tokens: int | None = None
 
     def __post_init__(self) -> None:
         if not self.model.strip():
@@ -66,8 +67,16 @@ class ConversationResponseTerminal:
     status: ConversationResponseStatus
 
 
+@dataclass(frozen=True)
+class ConversationUsage:
+    quantities: dict[str, int]
+
+
 ConversationProviderEvent: TypeAlias = (
-    ConversationAudioChunk | ConversationTranscriptDelta | ConversationResponseTerminal
+    ConversationAudioChunk
+    | ConversationTranscriptDelta
+    | ConversationResponseTerminal
+    | ConversationUsage
 )
 
 

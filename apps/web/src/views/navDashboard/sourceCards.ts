@@ -1,5 +1,6 @@
 import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 import type { SourceShelfItem } from "@lumoralingo/api";
+import { getContentDisplayTitle } from "@lumoralingo/shared";
 
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { titleGlyph, withTone } from "./coverCard";
@@ -292,7 +293,12 @@ export const buildSourceSummaryPreviewSources = (
         sourceType: item.source_type,
         itemId: item.item_id,
         collectionId,
-        title: safeTitle(item.title, t("navigation:dashboard.source.untitled")),
+        title: getContentDisplayTitle(
+          item,
+          item.source_type === "pdf"
+            ? t("content:pdf.title")
+            : t("navigation:dashboard.source.untitled"),
+        ),
         subtitle: safeTitle(item.subtitle, collectionLabels[collectionId]),
         summary:
           problemCopy?.detail || item.summary || collectionLabels[collectionId],

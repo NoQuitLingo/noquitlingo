@@ -76,10 +76,15 @@ opencode.json
 .ocx/
 
 /docs/evals/*
+/docs/guides/*
 docs/plans/pending/
 /docs/local/*
 !/docs/local/README.md
 docs/research/
+
+# Local reports
+/docs/reports/
+apps/web/candidate_ui/
 
 .claude
 .codex
@@ -93,9 +98,16 @@ apps/mobile/build-*.apk
 # Repository-local generated state, private configuration, and benchmarks
 /.local/
 
+# Generated native dictionary host (built per platform/architecture).
+/apps/desktop/resources/mdict/
+/apps/mobile/modules/local-dictionaries/android/build/
+/apps/mobile/modules/local-dictionaries/android/src/main/jniLibs/
+
 # Generated native desktop sidecars (built per platform/architecture).
 /apps/desktop/resources/backend/lumoralingo-backend
 /apps/desktop/resources/backend/lumoralingo-dictionary-service
+/apps/desktop/resources/backend/lumoralingo-backend.exe
+/apps/desktop/resources/backend/lumoralingo-dictionary-service.exe
 
 # Accidental Windows reserved-device file created by Bash commands
 nul

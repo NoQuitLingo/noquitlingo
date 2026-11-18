@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDesktopProfileStore } from "../out/main/desktopProfileStore.js";
@@ -16,6 +16,11 @@ const store = createDesktopProfileStore({
 });
 
 try {
+  const damaged = join(tempRoot, "damaged-profile.sqlite");
+  writeFileSync(damaged, "not a SQLite database");
+  assert.throws(() => createDesktopProfileStore({ databasePath: damaged }));
+  // Windows refuses this rename while a failed initializer retains a handle.
+  renameSync(damaged, join(tempRoot, "retained-damaged-profile.sqlite"));
   assert.equal(process.env.DATABASE_URL, originalDatabaseUrl);
 
   const initialStatus = store.getStatus();

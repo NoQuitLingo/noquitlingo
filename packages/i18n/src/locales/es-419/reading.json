@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "Cerrar libro",
+    "pull": "Desliza hacia arriba para cerrar el libro",
+    "release": "Suelta para celebrar",
+    "dismiss": "Cerrar la portada"
+  },
+  "progressConflict": {
+    "title": "Elige una posición de lectura",
+    "description": "Elige qué posición conservar para este capítulo. Solo se resuelven estos registros de posición sin sincronizar; las respuestas y el historial de aprendizaje se conservan.",
+    "keepRemote": "Conservar posición del servidor",
+    "useLocal": "Usar posición del dispositivo: oración {{number}}",
+    "busy": "Resolviendo la posición de lectura…",
+    "failed": "La posición cambió o no se pudo sincronizar. El progreso restante del dispositivo se conserva. Actualiza antes de volver a elegir.",
+    "refresh": "Actualizar opciones"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise para todas las colocaciones",
+    "includeUnhighlightedCollocationsDescription": "Muestra también pistas para las colocaciones detectadas sin resaltar.",
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "Mostrar pistas de WordWise",
+    "description": "Muestra significados breves en inglés para las palabras y frases resaltadas mientras lees.",
+    "shortcut": "Presiona Ctrl/⌘ dos veces para alternar WordWise. Usa Ctrl/⌘+clic para resaltar y mostrar una pista.",
+    "unavailable": "No hay un significado breve para este contexto",
+    "failed": "La pista no está disponible. Tus resaltados no cambiaron.",
+    "automaticPaused": "{{reason}} Las explicaciones automáticas están en pausa. Puedes seguir leyendo."
+  },
   "title": "Lectura",
   "modeTitle": "Modo Lectura",
   "articleReview": "Repaso de artículos",
@@ -130,6 +156,8 @@
     "restoring": "Restaurando tu posición guardada…"
   },
   "loadState": {
+    "previewWaiting": "Mostrando el texto guardado. Comprobando dónde te quedaste…",
+    "previewFailed": "El texto guardado está disponible, pero no pudimos comprobar dónde te quedaste. Reintenta para continuar.",
     "loadingBook": "Cargando libro",
     "loadError": "Error al cargar el libro",
     "migration": "Migración de aprendizaje",
@@ -201,7 +229,10 @@
     "empty": "No hay objetivos de repaso disponibles para esta sesión. Las consultas se siguen guardando automáticamente.",
     "jumpToSentence": "Ir a {{target}}, oración {{sentence}}",
     "targetMeta": "{{type}} · oración {{sentence}}",
-    "queryTypes": { "word": "palabra", "phrase": "frase" },
+    "queryTypes": {
+      "word": "palabra",
+      "phrase": "frase"
+    },
     "lookedUpAgain": "Consultado de nuevo",
     "toReview": "Por repasar",
     "noSentenceContext": "Sin contexto de oración",
@@ -283,6 +314,11 @@
     "preparing": "Este libro aún se está preparando. Inténtalo de nuevo en un momento.",
     "notInLibrary": "Este libro no está disponible en la biblioteca actual.",
     "unavailableTitle": "Libro no disponible",
-    "loadFailed": "No pudimos cargar este libro. Inténtalo de nuevo."
+    "loadFailed": "No pudimos cargar este libro. Inténtalo de nuevo.",
+    "refreshFailed": "No pudimos actualizar tus datos de lectura. Puedes seguir leyendo. Inténtalo de nuevo."
+  },
+  "math": {
+    "sourceImage": "Imagen de la fórmula del editor",
+    "imageUnavailable": "Imagen de la fórmula no disponible"
   }
 }

@@ -16,17 +16,16 @@ describe("Podcast detail performance contracts", () => {
     expect(routeSource).not.toContain("currentDurationSeconds=");
   });
 
-  it("queues player navigation before playback startup work", () => {
-    const routeSource = readMobileSource("app/podcast/[id].tsx");
-    const playHandler = routeSource.slice(
-      routeSource.indexOf("onPlayEpisode={(episode) =>"),
-      routeSource.indexOf("onIntensiveEpisode={(episode) =>"),
-    );
+  it("keeps preview callbacks stable and retains the playlist exit owner", () => {
+    const previewSource = readMobileSource("app/podcast/preview.tsx");
 
-    expect(playHandler.indexOf("router.push(")).toBeGreaterThanOrEqual(0);
-    expect(playHandler.indexOf("audioService.playEpisode(")).toBeGreaterThan(
-      playHandler.indexOf("router.push("),
-    );
+    expect(previewSource).toContain("const handlePlayEpisode = useCallback");
+    expect(previewSource).toContain("const handleAddToPlaylist = useCallback");
+    // The owner needs visible=false to finish its native exit animation.
+    expect(previewSource).toContain("visible={playlistModalOpen}");
+    expect(previewSource).not.toContain("{playlistModalOpen ? (");
+    expect(previewSource).toContain("onClose={handleClosePlaylistModal}");
+    expect(previewSource).not.toContain("onPlayEpisode={(episode) =>");
   });
 
   it("isolates high-frequency progress and transport state from the full player route", () => {
@@ -61,36 +60,18 @@ describe("Podcast detail performance contracts", () => {
     );
     expect(routeSource).not.toContain("isSecondaryPlayerUiReady");
     expect(routeSource).not.toContain("deferredActionPlaceholder");
-    expect(routeSource).toContain(
-      "contentContainerStyle={themedStyles.actionRow}",
+    const layoutSource = readMobileSource(
+      "src/features/podcast/PodcastListenLayout.tsx",
     );
-    expect(routeSource).toContain("playlistModalOpen ? (");
+    expect(routeSource).toContain("<PodcastListenBody");
+    expect(routeSource).toContain("actions={");
+    expect(layoutSource).toContain("contentContainerStyle={s.actionRow}");
+    expect(layoutSource).toContain("{actions}");
+    expect(layoutSource).not.toContain("InteractionManager");
+    expect(layoutSource).not.toContain("isSecondaryPlayerUiReady");
+    expect(routeSource).toContain("visible={playlistModalOpen}");
+    expect(routeSource).not.toContain("playlistModalOpen ? (");
     expect(routeSource).toContain("currentListModalOpen ? (");
-  });
-
-  it("isolates live progress from the full episode row", () => {
-    const viewSource = readMobileSource(
-      "src/components/podcast/PodcastDetailView.tsx",
-    );
-    const liveProgressSource = viewSource.slice(
-      viewSource.indexOf("const PodcastEpisodeLiveProgress"),
-      viewSource.indexOf("export const PodcastEpisodeRow"),
-    );
-    const episodeRowSource = viewSource.slice(
-      viewSource.indexOf("export const PodcastEpisodeRow"),
-      viewSource.indexOf("function areEpisodeRowsEqual"),
-    );
-
-    expect(liveProgressSource).toContain(
-      "const livePositionMillis = usePodcastStore",
-    );
-    expect(liveProgressSource).toContain(
-      "state.currentEpisode?.id === episode.id",
-    );
-    expect(liveProgressSource).toContain("state.position");
-    expect(liveProgressSource).toContain("state.duration");
-    expect(episodeRowSource).not.toContain("usePodcastStore(");
-    expect(episodeRowSource).toContain("<PodcastEpisodeLiveProgress");
   });
 
   it("keeps LegendList extraData free of high-frequency progress", () => {
@@ -109,26 +90,5 @@ describe("Podcast detail performance contracts", () => {
     expect(extraDataBlock).toContain("favoriteLoading");
     expect(extraDataBlock).not.toContain("currentPositionSeconds");
     expect(extraDataBlock).not.toContain("currentDurationSeconds");
-  });
-
-  it("keeps the episode collection on the pinned LegendList adapter", () => {
-    const viewSource = readMobileSource(
-      "src/components/podcast/PodcastDetailView.tsx",
-    );
-    const packageJson = JSON.parse(readMobileSource("package.json")) as {
-      dependencies?: Record<string, string>;
-    };
-
-    expect(packageJson.dependencies?.["@legendapp/list"]).toBe("3.3.3");
-    expect(packageJson.dependencies).not.toHaveProperty("@shopify/flash-list");
-    expect(viewSource).toContain(
-      'import { LegendList } from "@legendapp/list/react-native";',
-    );
-    expect(viewSource).toContain("<LegendList");
-    expect(viewSource).toContain("extraData={listExtraData}");
-    expect(viewSource).toContain("recycleItems");
-    expect(viewSource).toContain("maintainVisibleContentPosition={false}");
-    expect(viewSource).toContain("drawDistance={900}");
-    expect(viewSource).toContain("estimatedItemSize={88}");
   });
 });

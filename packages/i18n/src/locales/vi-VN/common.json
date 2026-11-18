@@ -4,7 +4,13 @@
     "title": "LumoraLingo",
     "description": "Học tiếng Anh qua đọc, nghe, nói và luyện từ vựng"
   },
+  "refreshFailures": {
+    "library": "Không thể làm mới thư viện.",
+    "podcast": "Không thể kiểm tra tập mới.",
+    "statistics": "Không thể cập nhật số liệu thống kê của bạn."
+  },
   "actions": {
+    "add": "Thêm",
     "back": "Quay lại",
     "cancel": "Hủy",
     "clear": "Xóa",

@@ -1,0 +1,246 @@
+import {
+  ClientReadCache,
+  createClientCacheRuntime,
+  createClientReadQueryClient,
+  deferMediaStorage,
+  deferClientCacheStorage,
+  bindClientCacheMutations,
+} from "@lumoralingo/shared/client-cache";
+import {
+  getDesktopClientCache,
+  getDesktopMediaCache,
+  isDesktopRuntime,
+} from "../utils/desktopBridge";
+import { createIndexedDbClientCache } from "./indexedDbClientCache";
+import { buildContentAssetUrl, buildContentImageUrl } from "../utils/mediaUrl";
+import { createWebPodcastClipAudioStorage } from "./webPodcastClipAudio";
+import {
+  productFeatureRegistry,
+  registerPodcastClips,
+  registerPdfAnnotations,
+} from "@lumoralingo/shared/local-data";
+import {
+  bindLocalDataRuntime,
+  createIndexedDbLocalDataStorage,
+  registerPodcastPreparation,
+  registerLibraryPreparation,
+  registerReadingPreparation,
+  localImageOwner,
+  registerThumbnailPreparation,
+  registerNavigationPreparation,
+  bindLocalDataLifecycle,
+  registerActivityCommands,
+  registerStatisticsPreparation,
+  registerPodcastActivity,
+  registerReviewActivity,
+  registerPodcastLists,
+  registerNotes,
+  registerVocabulary,
+  registerLearning,
+  registerVisualPreparation,
+  registerAudioContent,
+} from "@lumoralingo/shared/local-data";
+import { createWebChapterDelivery } from "./webChapterDelivery";
+import { createWebImageResource } from "./webImageResource";
+import { resolveBackendOrigin } from "../utils/backendEndpoint";
+import { bindReadingBookmarkSync } from "@lumoralingo/shared/reading-progress";
+import { getWebReadingProgressStorage } from "../utils/webReadingProgressStorage";
+import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
+import { bindPageProgressSync } from "@lumoralingo/shared/page-progress";
+import { authFetch } from "../api/auth";
+import { authService } from "@lumoralingo/api";
+import { getWebPageProgressStore } from "./webPageProgress";
+import { createWebMediaStorage } from "./webMediaStorage";
+import { getNativePdfSession } from "./nativePdfSession";
+import { createNativePdfCacheStorage } from "./nativePdfCacheStorage";
+
+let runtime: ReturnType<typeof createClientCacheRuntime> | undefined;
+let liveQueries: ReturnType<typeof createClientReadQueryClient> | undefined;
+let nativeCache: ClientReadCache | undefined;
+
+export function getWebClientCache(): ClientReadCache {
+  const nativeSession = getNativePdfSession();
+  if (nativeSession) {
+    if (!nativeCache) {
+      const storage = createNativePdfCacheStorage(nativeSession);
+      const cache = new ClientReadCache(storage);
+      nativeCache = cache;
+      import.meta.hot?.dispose(() => {
+        cache.dispose();
+        storage.dispose();
+        liveQueries?.dispose();
+      });
+    }
+    return nativeCache;
+  }
+  if (runtime) return runtime.cache;
+  runtime = createClientCacheRuntime(
+    deferClientCacheStorage(async () => {
+      const bridge = getDesktopClientCache();
+      if (!bridge) {
+        if (isDesktopRuntime()) throw new Error("Client cache unavailable");
+        return createIndexedDbClientCache();
+      }
+      return createDesktopClientCacheStorage(bridge);
+    }),
+    deferMediaStorage(async () => {
+      const bridge = getDesktopMediaCache();
+      if (!bridge) {
+        if (isDesktopRuntime()) throw new Error("Media cache unavailable");
+        return createWebMediaStorage();
+      }
+      return {
+        async read(scope, key) {
+          const result = await bridge.read(scope, key);
+          return {
+            ...result,
+            file: result.file ? { ...result.file, release() {} } : null,
+          };
+        },
+        commit: (entry, bytes, generation) =>
+          bridge.commit(entry, bytes, generation),
+        revalidate: (entry, generation) => bridge.revalidate(entry, generation),
+        invalidate: (scope, key, reason) =>
+          bridge.invalidate(scope, key, reason),
+        subscribe: (listener) => bridge.subscribe(listener),
+        usage: (scope) => bridge.usage(scope),
+        repair: () => bridge.repair(),
+      };
+    }),
+  );
+  const activeRuntime = runtime;
+  const cache = runtime.cache;
+  authService.setAccountDeletionHandler(async (scope, result, storage) => {
+    const { eraseWebAccount } = await import("./accountDeletion");
+    await eraseWebAccount(scope, result, storage);
+  });
+  const localData = bindLocalDataRuntime(cache, async () => {
+    if (isDesktopRuntime()) {
+      const bridge = window.lumoraDesktop?.localData;
+      if (!bridge) throw new Error("Local data unavailable");
+      return bridge;
+    }
+    return createIndexedDbLocalDataStorage();
+  });
+  localData.useFeatureRegistry(
+    productFeatureRegistry,
+    isDesktopRuntime() ? "desktop" : "browser",
+  );
+  const unbindLifecycle = bindLocalDataLifecycle(localData);
+  const unbindActivity = registerActivityCommands(localData);
+  registerReviewActivity(localData);
+  const unbindPodcastActivity = registerPodcastActivity(localData);
+  const unbindPodcastLists = registerPodcastLists(localData);
+  const unregisterNotes = registerNotes(localData);
+  const unregisterAnnotations = registerPdfAnnotations(localData);
+  const unregisterVocabulary = registerVocabulary(localData);
+  const unregisterAudio = registerAudioContent(localData, cache, authFetch);
+  const unregisterClips = registerPodcastClips(
+    localData,
+    createWebPodcastClipAudioStorage(),
+    authFetch,
+  );
+  const unregisterStatistics = registerStatisticsPreparation(localData);
+  const unregisterPodcast = registerPodcastPreparation(localData, authFetch);
+  const unregisterLibrary = registerLibraryPreparation(localData, authFetch);
+  const images = localImageOwner({
+    cache: () => activeRuntime.media,
+    resource: (uri, _kind, version) =>
+      createWebImageResource(uri, resolveBackendOrigin(), version),
+  });
+  const unregisterLearning = registerLearning(localData, {
+    cache,
+    request: authFetch,
+    delivery: createWebChapterDelivery(() => !!localData.getAdmission()),
+    images,
+  });
+  const unregisterThumbnails = registerThumbnailPreparation(localData, images);
+  const unregisterVisual = registerVisualPreparation(
+    localData,
+    authFetch,
+    cache,
+    images,
+    (sourceId, path, revision, hints) =>
+      sourceId.startsWith("comic:")
+        ? buildContentImageUrl(sourceId, path, {
+            kind: "comic",
+            documentRevision: revision,
+            imageDeliveryUrls: hints,
+          })
+        : buildContentAssetUrl(sourceId, path, { documentRevision: revision }),
+  );
+  const unregisterNavigation = registerNavigationPreparation(
+    localData,
+    authFetch,
+    getWebReadingProgressStorage(),
+    isDesktopRuntime(),
+  );
+  const unregisterReading = registerReadingPreparation(
+    localData,
+    authFetch,
+    cache,
+    createWebChapterDelivery(() => !!localData.getAdmission()),
+    images,
+    false,
+  );
+  localData.assertFeatureComposition();
+  const unbindBookmarks = bindReadingBookmarkSync(
+    cache,
+    getWebReadingProgressStorage(),
+  );
+  const unsubscribeMutations = bindClientCacheMutations(cache, {
+    localRecords: true,
+  });
+  const unsubscribePageProgress = bindPageProgressSync(
+    cache,
+    getWebPageProgressStore(),
+    (path, init) => authFetch(path, init),
+  );
+  // Durable activity/catalog observers and the existing bookmark owner publish
+  // progress changes; do not also run the superseded screen-cache invalidation.
+  import.meta.hot?.dispose(() => {
+    unsubscribeMutations();
+    unsubscribePageProgress();
+    liveQueries?.dispose();
+    unregisterPodcast();
+    unregisterLibrary();
+    unregisterReading();
+    unregisterThumbnails();
+    unregisterNavigation();
+    unbindBookmarks();
+    unbindLifecycle();
+    unbindActivity();
+    unbindPodcastActivity();
+    unregisterStatistics();
+    unbindPodcastLists();
+    unregisterNotes();
+    unregisterAnnotations();
+    unregisterVocabulary();
+    unregisterLearning();
+    unregisterVisual();
+    unregisterAudio();
+    unregisterClips();
+    localData.dispose();
+    activeRuntime.dispose();
+  });
+  return cache;
+}
+
+/** Query's focus/reconnect lifecycle is mounted only when a query-backed Web
+ * consumer needs it; the existing plain view models and image owner are unchanged. */
+export function getWebClientReadQueryClient() {
+  liveQueries ??= createClientReadQueryClient(getWebClientCache());
+  return liveQueries.client;
+}
+
+export function getWebMediaCache() {
+  getWebClientCache();
+  if (!runtime) throw new Error("Native PDF media is owned by the host");
+  return runtime!.media;
+}
+
+export function getWebClientCacheDiagnostics() {
+  getWebClientCache();
+  if (!runtime) throw new Error("Native PDF diagnostics are owned by the host");
+  return runtime.diagnostics;
+}

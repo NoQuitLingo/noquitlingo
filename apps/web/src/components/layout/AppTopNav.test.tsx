@@ -73,141 +73,22 @@ describe("AppTopNav localization", () => {
     );
 
     expect(screen.getAllByText("首页")).toHaveLength(2);
-    expect(screen.getAllByText("资源")).toHaveLength(2);
+    expect(screen.getAllByText("资料库")).toHaveLength(2);
+    expect(screen.getAllByText("播客")).toHaveLength(2);
     expect(screen.getAllByText("复习")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "返回首页" })).not.toBeNull();
   });
 });
 
-describe("AppTopNav desktop contrast styling", () => {
-  it("shows a thin avatar ring without the full account capsule by default", () => {
+describe("AppTopNav navigation", () => {
+  it("renders the six desktop navigation tabs", () => {
     renderNav();
-
-    const accountButton = screen.getByRole("button", { name: /ada/i });
-    const accountAvatar = accountButton.querySelector(
-      '[data-lumoralingo-account-avatar="true"]',
-    );
-    const classArray = accountButton.className.split(" ");
-
-    expect(classArray).toContain("bg-transparent");
-    expect(classArray).toContain("border-transparent");
-    expect(classArray).not.toContain("bg-surface-card");
-    expect(classArray).not.toContain("border-border-default");
-    expect(accountAvatar?.className.split(" ")).toContain("ring-1");
-    expect(accountAvatar?.className.split(" ")).toContain(
-      "ring-border-default",
-    );
-  });
-
-  it("restores the raised capsule chrome on hover and keyboard focus", () => {
-    renderNav();
-
-    const accountButton = screen.getByRole("button", { name: /ada/i });
-    expect(accountButton.className).toContain(
-      "group-hover/account-control:bg-surface-raised",
-    );
-    expect(accountButton.className).toContain(
-      "group-hover/account-control:border-border-default",
-    );
-    expect(accountButton.className).toContain(
-      "group-focus-within/account-control:bg-surface-raised",
-    );
-    expect(accountButton.className).toContain(
-      "group-focus-within/account-control:border-border-default",
-    );
-  });
-
-  it("shows only the avatar with compact padding until hovered or focused", () => {
-    renderNav();
-
-    const accountButton = screen.getByRole("button", { name: /ada/i });
-    const accountDetails = accountButton.querySelector(
-      '[data-lumoralingo-account-details="true"]',
-    );
-
-    expect(accountButton.className).toContain("overflow-hidden");
-    expect(accountButton.className.split(" ")).toContain("p-1.5");
-    expect(accountButton.className).toContain(
-      "group-hover/account-control:px-3",
-    );
-    expect(accountButton.className).toContain(
-      "group-focus-within/account-control:px-3",
-    );
-    expect(accountDetails?.className).toContain("max-w-0");
-    expect(accountDetails?.className).toContain("opacity-0");
-    expect(accountDetails?.className).toContain(
-      "group-hover/account-control:max-w-[9.5rem]",
-    );
-    expect(accountDetails?.className).toContain(
-      "group-hover/account-control:opacity-100",
-    );
-    expect(accountDetails?.className).toContain(
-      "group-focus-within/account-control:max-w-[9.5rem]",
-    );
-    expect(accountDetails?.className).toContain(
-      "group-focus-within/account-control:opacity-100",
-    );
-  });
-
-  it("uses one account-colored rail without per-tab backgrounds", () => {
-    renderNav();
-
     const tabRegion = document.querySelector("[data-lumoralingo-top-nav-tabs]");
-    const navButtons = Array.from(tabRegion?.querySelectorAll("button") ?? []);
-    const tabList = navButtons[0]?.parentElement;
-
-    expect(navButtons).toHaveLength(5);
-    expect(tabList?.className).toContain("bg-surface-card");
-
-    navButtons.forEach((button) => {
-      const backgroundClasses = button.className
-        .split(" ")
-        .filter((className) => /^(?:hover:)?bg-/.test(className));
-      expect(backgroundClasses).toEqual([]);
-    });
-  });
-
-  it("preserves mobile nav button styling independently", () => {
-    render(
-      <MemoryRouter>
-        <AppTopNav activeTab="home" />
-      </MemoryRouter>,
-    );
-
-    const mobileNav = screen.getAllByRole("navigation")[1];
-    const mobileButtons = mobileNav.querySelectorAll("button");
-
-    // Mobile buttons should have their own independent styling
-    expect(mobileButtons.length).toBeGreaterThan(0);
-    mobileButtons.forEach((button) => {
-      // Mobile inactive buttons should show secondary text color with hover changes
-      const className = button.className;
-      const isActive = className.includes("bg-action-primary-bg");
-      if (!isActive) {
-        expect(
-          className.includes("text-text-muted") ||
-            className.includes("text-text-secondary"),
-        ).toBe(true);
-      }
-    });
+    expect(tabRegion?.querySelectorAll("button")).toHaveLength(6);
   });
 });
 
 describe("AppTopNav brand", () => {
-  it("uses the product icon as the desktop-only home brand mark", () => {
-    renderNav();
-
-    const homeButton = screen.getByRole("button", { name: "Go home" });
-    const brandIcon = homeButton.querySelector("img");
-
-    expect(homeButton.textContent).toBe("");
-    expect(brandIcon?.getAttribute("src")).toBe("/lumoralingo-icon-bubble.svg");
-    expect(homeButton.querySelector("svg")).toBeNull();
-    expect(homeButton.closest("nav")?.className).toContain("hidden");
-    expect(homeButton.closest("nav")?.className).toContain("lg:block");
-    expect(homeButton.closest("nav")?.className).toContain("py-2.5");
-  });
-
   it("keeps desktop window controls out of the regular web header", () => {
     renderNav();
 
@@ -241,7 +122,7 @@ describe("AppTopNav brand", () => {
     expect(minimizeWindow).toHaveBeenCalledTimes(1);
     expect(toggleMaximizeWindow).toHaveBeenCalledTimes(1);
     expect(closeWindow).toHaveBeenCalledTimes(1);
-    expect(closeButton.className).toContain("hover:bg-surface-raised");
+    expect(closeButton.className).toContain("hover:bg-surface-raisedHover");
     expect(closeButton.className).toContain("hover:text-status-error-fg");
     expect(
       screen
@@ -268,44 +149,6 @@ describe("AppTopNav brand", () => {
       screen.queryByRole("button", { name: "Maximize window" }),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Close window" })).toBeNull();
-
-    const desktopNav = screen
-      .getByRole("button", { name: "Go home" })
-      .closest("nav");
-    const brandRail = desktopNav?.querySelector(
-      "[data-lumoralingo-top-nav-brand]",
-    );
-    const accountRail = desktopNav?.querySelector(
-      "[data-lumoralingo-top-nav-account]",
-    );
-    expect(brandRail?.className ?? "").toContain("right-3");
-    expect(brandRail?.className ?? "").not.toContain("left-3");
-    expect(accountRail?.className ?? "").toContain("right-16");
-  });
-
-  it("pins the desktop brand and account rail while centering the tabs", () => {
-    renderNav();
-
-    const homeButton = screen.getByRole("button", { name: "Go home" });
-    const desktopNav = homeButton.closest("nav");
-    const brandRail = desktopNav?.querySelector(
-      "[data-lumoralingo-top-nav-brand]",
-    );
-    const tabRail = desktopNav?.querySelector(
-      "[data-lumoralingo-top-nav-tabs]",
-    );
-    const accountRail = desktopNav?.querySelector(
-      "[data-lumoralingo-top-nav-account]",
-    );
-
-    expect(brandRail).not.toBeNull();
-    expect(tabRail).not.toBeNull();
-    expect(accountRail).not.toBeNull();
-    expect(brandRail?.className ?? "").toContain("absolute");
-    expect(brandRail?.className ?? "").toContain("left-3");
-    expect(tabRail?.className ?? "").toContain("justify-center");
-    expect(accountRail?.className ?? "").toContain("absolute");
-    expect(accountRail?.className ?? "").toContain("right-3");
   });
 
   it("keeps a portaled account confirmation mounted through its confirm click", async () => {

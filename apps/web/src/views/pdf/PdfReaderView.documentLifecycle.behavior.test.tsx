@@ -1,4 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import {
+  getPdfReadModelTestCache,
+  restartPdfReadModelTestRuntime,
+} from "./pdfReadModelTestAdapter";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -59,18 +63,42 @@ const clipboardMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
-vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+// Canvas/thumbnail scheduling is the subject; media persistence has its own gates.
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
+  ...mediaUrlMocks,
+}));
 
 vi.mock("../../api/client", () => apiClientMocks);
 
-vi.mock("../../api/auth", () => authApiMocks);
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  ...authApiMocks,
+}));
 
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
-vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...contentAnnotationMocks,
+  ...(
+    await import("./pdfAnnotationApiTestAdapter")
+  ).createPdfAnnotationApiTestAdapter(contentAnnotationMocks),
+  subscribeContentAnnotations: () => () => {},
+  newPdfAnnotationClientId: () => crypto.randomUUID(),
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -267,9 +295,14 @@ describe("PdfReaderView document lifecycle and progress", () => {
     await waitFor(() => expect(pdfDocument.destroy).toHaveBeenCalledOnce());
   });
 
-  it("does not flash the fallback page image while the PDF.js document is loading", async () => {
+  it("retains the revision-bound raster while PDF.js is pending and replaces it with the matching canvas", async () => {
+    let finishDocument!: (
+      document: ReturnType<typeof createPdfDocumentMock>,
+    ) => void;
     pdfDocumentLoaderMocks.loadPdfDocument.mockReturnValueOnce(
-      new Promise(() => undefined),
+      new Promise((resolve) => {
+        finishDocument = resolve;
+      }),
     );
 
     renderReader();
@@ -281,11 +314,103 @@ describe("PdfReaderView document lifecycle and progress", () => {
       expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalled(),
     );
 
-    expect(screen.queryByLabelText("Page 1")).toBeNull();
+    expect(await screen.findByAltText("Page 1")).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    );
+    expect(screen.queryByLabelText("PDF page 1 canvas")).toBeNull();
+    await act(async () => {
+      finishDocument(createPdfDocumentMock(2));
+    });
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
     expect(
       document.querySelector('[data-pdf-page-frame] img[src*="pages%2F0"]'),
     ).toBeNull();
-    expect(screen.getByText("Loading PDF document…")).toBeVisible();
+  });
+
+  it.each([0, 3_600_001])(
+    "keeps a %i ms old cached PDF silent when resume is ready",
+    async (age) => {
+      const first = renderReader();
+      await screen.findByLabelText("PDF page 1 canvas");
+      await waitFor(async () =>
+        expect((await getPdfReadModelTestCache().usage()).entries).toBe(1),
+      );
+      first.unmount();
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + age);
+      restartPdfReadModelTestRuntime();
+      let release!: (value: unknown) => void;
+      pdfApiMocks.getPdfBundle.mockClear().mockReturnValue(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+      pdfApiMocks.getPdfProgress.mockClear();
+      try {
+        renderReader();
+        await screen.findByLabelText("PDF page 1 canvas");
+        await waitFor(() =>
+          expect(pdfApiMocks.getPdfProgress).toHaveBeenCalledOnce(),
+        );
+        await waitFor(() =>
+          expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
+        );
+        expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledTimes(
+          age === 0 ? 0 : 1,
+        );
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        await userEvent.click(
+          screen.getByRole("button", { name: "Next page" }),
+        );
+        await waitFor(() =>
+          expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+            "pdf:sample-pdf:0",
+            1,
+            PDF_DOCUMENT_REVISION,
+          ),
+        );
+      } finally {
+        release(createPdfBundleMock());
+      }
+    },
+  );
+
+  it("retains readable pages silently when only the manifest refresh fails", async () => {
+    const first = renderReader();
+    await screen.findByLabelText("PDF page 1 canvas");
+    await waitFor(async () =>
+      expect((await getPdfReadModelTestCache().usage()).entries).toBe(1),
+    );
+    first.unmount();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
+    restartPdfReadModelTestRuntime();
+    pdfApiMocks.getPdfBundle.mockRejectedValueOnce(
+      new Error("private refresh detail"),
+    );
+    renderReader();
+    await screen.findByLabelText("PDF page 1 canvas");
+    await waitFor(() =>
+      expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
+    );
+    expect(
+      screen.queryByText(
+        "We couldn't refresh this PDF. You can keep reading. Try again.",
+      ),
+    ).toBeNull();
+    expect(screen.queryByText("private refresh detail")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+        PDF_DOCUMENT_REVISION,
+      ),
+    );
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
   });
 
   it("moves between pages and persists PDF page progress", async () => {
@@ -315,6 +440,61 @@ describe("PdfReaderView document lifecycle and progress", () => {
       ),
     );
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+  });
+
+  it("displays and browses a PDF while resume is held without saving a default cursor or jumping back on its late response", async () => {
+    const user = userEvent.setup();
+    let release!: (value: unknown) => void;
+    pdfApiMocks.getPdfProgress.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    renderReader();
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+    release({ anchor: { kind: "page", index: 0 } });
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          "You can browse this PDF. Page progress is not saved until your reading position is confirmed.",
+        ),
+      ).toBeNull(),
+    );
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        0,
+        PDF_DOCUMENT_REVISION,
+      ),
+    );
+  });
+
+  it("withdraws a rendered preview when its live resume read reports forbidden access", async () => {
+    let reject!: (reason: unknown) => void;
+    pdfApiMocks.getPdfProgress.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    renderReader();
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    reject(
+      Object.assign(new Error("private backend details"), { status: 403 }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText("PDF page 1 canvas")).toBeNull(),
+    );
+    expect(screen.queryByText("Sample PDF")).toBeNull();
+    expect(screen.queryByText("private backend details")).toBeNull();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
   });
 
   it("restores saved PDF page progress when opening reading mode directly", async () => {

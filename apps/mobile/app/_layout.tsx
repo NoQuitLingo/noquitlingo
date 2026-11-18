@@ -2,27 +2,30 @@ import "react-native-gesture-handler";
 import {
   Stack,
   useGlobalSearchParams,
+  usePathname,
   useRouter,
   useSegments,
 } from "expo-router";
 import "../global.css";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
-  useFonts,
-  Merriweather_400Regular,
-  Merriweather_700Bold,
-} from "@expo-google-fonts/merriweather";
-import {
-  JetBrainsMono_400Regular,
-  JetBrainsMono_700Bold,
-} from "@expo-google-fonts/jetbrains-mono";
-import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
+// Package-root imports make Metro bundle every weight and style.
+import { Merriweather_400Regular } from "@expo-google-fonts/merriweather/400Regular";
+import { Merriweather_700Bold } from "@expo-google-fonts/merriweather/700Bold";
+import { useFonts } from "@expo-google-fonts/merriweather/useFonts";
+import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono/400Regular";
+import { JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono/700Bold";
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useLocales } from "expo-localization";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { View, ActivityIndicator, AppState } from "react-native";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { View, ActivityIndicator, AppState, Platform } from "react-native";
 import type { I18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider, useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -30,46 +33,96 @@ import {
   useCurrentUser,
   usePodcastStore,
   useSettingsStore,
+  waitForSettingsStoreHydration,
 } from "@lumoralingo/store";
 import {
   initializeAuthRuntimeFromStorage,
   initializePlatformAdapters,
+  waitForMobilePreferenceLocalWrites,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
-import { NativeDialogHost, NativeNoticeHost } from "../src/components/ui";
+import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPodcastArtwork";
+import { getPodcastPlayerPresentation } from "../src/features/podcast/podcastPlayerPresentation";
+import {
+  PodcastCoverReturnProvider,
+  PodcastPlayerSurfaceHost,
+} from "../src/features/podcast/PodcastCoverReturnTransition";
+import { BookFinaleProvider } from "../src/features/reading/native/BookFinaleProvider";
+import { isLocalDictionaryAvailable } from "../modules/local-dictionaries";
+import {
+  isTabNavigatorPath,
+  shouldHideGlobalPlayerBar,
+} from "../src/navigation/routes";
+import { NativeDialogHost } from "../src/components/ui";
+import { ReauthenticationNoticeHost } from "../src/features/auth/reauthentication-notice-host";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
+import { NanoPreparationHost } from "../src/services/NanoPreparationHost";
+import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
+import { useAudiobookPlayback } from "../src/features/audiobook/useAudiobookPlayback";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
+import { audiobookDownloadService } from "../src/services/AudiobookDownloadService";
 import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
 import {
   getMobileAuthGuardRedirect,
   getMobileAuthGuardRedirectRequestKey,
+  isMobileStandaloneLookupRoute,
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
+import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
+import { startMobileUsageAnalytics } from "../src/telemetry/admission";
+import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHost";
+import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
+import { getMobileClientCache } from "../src/lib/mobileClientCache";
+import { bindClientReadQueryCache } from "@lumoralingo/shared";
+import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
+import { bindMobileLibraryReadDiagnostics } from "../src/features/diagnostics/libraryReadDiagnostics";
+import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
 import { motionTokens } from "../src/styles/tokens";
+import { settingsTransition } from "../src/navigation/settingsTransition";
 import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
+import { MobileAudiobookActivityBridge } from "../src/currentActivity/MobileAudiobookActivityBridge";
+import {
+  MobileContentUploadProvider,
+  useMobileContentUploadSnapshot,
+} from "../src/features/content-upload/MobileContentUploadProvider";
+import { MobileContentUploadProgressBubble } from "../src/features/content-upload/MobileContentUploadProgressBubble";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
 import { resetPodcastPlaybackContextSnapshot } from "../src/features/podcast/podcastPlaybackContextSnapshot";
+import {
+  resetMobileOcrRuntime,
+  resetMobileComicOcrRuntime,
+} from "../src/features/visual-reading/comicApi";
+import { useFeatureEnabled } from "../src/hooks/useFeatureEnabled";
 import {
   resetCurrentActivityRuntime,
   useSemanticBackgroundActivitySources,
 } from "@lumoralingo/shared/current-activity";
 
+import { markStartupPhase } from "../src/features/diagnostics/startupTimeline";
+import { createReadyShellSplashHandoff } from "../src/utils/readyShellSplash";
+import { useExternalLookupRouting } from "../src/features/dictionary/useExternalLookupRouting";
+import { NativeLookupProjectionHost } from "../src/features/dictionary/NativeLookupProjectionHost";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  getMobileI18nRuntime,
   initializeMobileI18n,
+  MobileLayoutDirectionRestartError,
   synchronizeMobileUiLocale,
 } from "../src/i18n/mobileI18n";
+import { MobileLayoutDirectionRecovery } from "../src/i18n/MobileLayoutDirectionRecovery";
 
+markStartupPhase("root-module");
 // Create a client
 const queryClient = new QueryClient();
 
 // Initialize platform adapters and the first-paint locale before app content.
 initializePlatformAdapters();
+markStartupPhase("platform-ready");
 const mobileI18nBootstrap = initializeMobileI18n();
 // Default to localhost for now, user can change later or we can detect
 // setApiBaseUrl("http://localhost:8000");
@@ -86,27 +139,162 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
   });
 });
 
+function MobileGlobalFeedbackHosts() {
+  const pathname = usePathname();
+  const { review_workspace } = useGlobalSearchParams<{
+    review_workspace?: string | string[];
+  }>();
+  const segments = useSegments();
+  const hasPlayerEpisode = usePodcastStore((state) =>
+    Boolean(state.currentEpisode),
+  );
+  const audiobookPlayback = useAudiobookPlayback();
+  const hasGlobalPlayer =
+    hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
+  const insets = useSafeAreaInsets();
+  const isTabScreen = isTabNavigatorPath(pathname, segments);
+  const bottomOffset =
+    getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
+    (isTabScreen ? 12 : 0) +
+    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(pathname, review_workspace)
+      ? 76
+      : 0);
+  const uploadSnapshot = useMobileContentUploadSnapshot();
+  const noticeBottomOffset =
+    bottomOffset + (uploadSnapshot.totalCount > 0 ? 88 : 0);
+
+  return (
+    <>
+      <ReauthenticationNoticeHost bottomOffset={noticeBottomOffset} />
+      <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
+    </>
+  );
+}
+
+function offlineAudiobookRoute(pathname: string): {
+  eligible: boolean;
+  bookId: string | null;
+} {
+  if (pathname === "/audiobook" || pathname === "/audiobook/") {
+    return { eligible: true, bookId: null };
+  }
+  const details = /^\/audiobook\/([^/]+)\/?$/.exec(pathname);
+  const listening = /^\/audiobook\/listen\/([^/]+)\/?$/.exec(pathname);
+  const player = /^\/player\/audiobook\/([^/]+)\/?$/.exec(pathname);
+  const encodedBookId = details?.[1] ?? listening?.[1] ?? player?.[1];
+  if (!encodedBookId) return { eligible: false, bookId: null };
+  try {
+    return { eligible: true, bookId: decodeURIComponent(encodedBookId) };
+  } catch {
+    return { eligible: false, bookId: null };
+  }
+}
+
 function RootContent() {
+  const comicsEnabled = useFeatureEnabled("comics");
+  useEffect(() => {
+    if (!comicsEnabled) resetMobileComicOcrRuntime();
+  }, [comicsEnabled]);
+  const clientReadStorageProbeStarted = useRef(false);
+  useEffect(
+    () => bindClientReadQueryCache(queryClient, getMobileClientCache()),
+    [],
+  );
+  useEffect(
+    () => bindMobileClientReadDiagnostics(queryClient, getMobileClientCache()),
+    [],
+  );
+  useEffect(
+    () => bindMobileLibraryReadDiagnostics(queryClient, getMobileClientCache()),
+    [],
+  );
+  useEffect(
+    () =>
+      bindMobileClientReadStorageProbe(
+        getMobileClientCache(),
+        clientReadStorageProbeStarted,
+      ),
+    [],
+  );
   useSemanticBackgroundActivitySources("mobile", "mobile");
   const { locale } = useI18n();
+  const noticePathname = usePathname();
+  useEffect(() => {
+    if (noticePathname === "/nav")
+      markStartupPhase("home-route-selected", false);
+    if (noticePathname === "/library")
+      markStartupPhase("books-route-selected", false);
+  }, [noticePathname]);
   const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
+  const authSessionScope = useAuthStore((state) => state.sessionScope);
   const initializeAuth = useAuthStore((state) => state._initialize);
   const user = useCurrentUser();
   const notificationsEnabled = useSettingsStore(
     (state) => state.notificationsEnabled,
   );
   const reminderTime = useSettingsStore((state) => state.reminderTime);
-  const backendOverrideEnabled = useSettingsStore(
-    (state) => state.backendOverrideEnabled,
-  );
-  const backendBaseUrl = useSettingsStore((state) => state.backendBaseUrl);
   const segments = useSegments();
   const params = useGlobalSearchParams<{ mode?: string | string[] }>();
   const authMode = params.mode;
   const router = useRouter();
   const queryCacheScopeRef = useRef<string | null>(null);
   const authRedirectRequestRef = useRef<string | null>(null);
+  const offlineRoute = offlineAudiobookRoute(noticePathname);
+  const offlineAdmissionKey = `${authSessionScope ?? "unbound"}\u0000${noticePathname}`;
+  const [offlineAdmission, setOfflineAdmission] = useState<{
+    key: string;
+    status: "checking" | "allowed" | "denied" | "not-applicable";
+  }>({ key: "", status: "not-applicable" });
+  const effectiveOfflineAdmission =
+    offlineAdmission.key === offlineAdmissionKey
+      ? offlineAdmission.status
+      : "checking";
+
+  useEffect(() => {
+    let cancelled = false;
+    if (user) {
+      setOfflineAdmission({
+        key: offlineAdmissionKey,
+        status: "not-applicable",
+      });
+      void audiobookDownloadService.restoreOfflineAdmission();
+      return;
+    }
+    if (!offlineRoute.eligible) {
+      setOfflineAdmission({
+        key: offlineAdmissionKey,
+        status: "not-applicable",
+      });
+      return;
+    }
+    setOfflineAdmission({ key: offlineAdmissionKey, status: "checking" });
+    void audiobookDownloadService
+      .hasOfflineAdmission(offlineRoute.bookId)
+      .then((allowed) => {
+        if (!cancelled) {
+          setOfflineAdmission({
+            key: offlineAdmissionKey,
+            status: allowed ? "allowed" : "denied",
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOfflineAdmission({ key: offlineAdmissionKey, status: "denied" });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authSessionScope,
+    offlineAdmissionKey,
+    offlineRoute.bookId,
+    offlineRoute.eligible,
+    user,
+  ]);
 
   // Load Fonts
   const [fontsLoaded] = useFonts({
@@ -117,12 +305,30 @@ function RootContent() {
     Inter: Inter_400Regular,
     "Inter-Bold": Inter_700Bold,
   });
+  const hasPendingExternalLookup = useExternalLookupRouting(fontsLoaded);
+
+  useEffect(() => {
+    markStartupPhase("root-content-mount");
+  }, []);
+  useEffect(() => {
+    if (fontsLoaded) markStartupPhase("fonts-ready");
+  }, [fontsLoaded]);
 
   // Init Auth & Services & AppState Listener
   useEffect(() => {
+    const stopQueryLifecycle = startMobileQueryLifecycle();
     void (async () => {
+      markStartupPhase("auth-runtime-start");
       await initializeAuthRuntimeFromStorage();
+      markStartupPhase("auth-runtime-ready");
       await initializeAuth();
+      markStartupPhase("auth-initialize-ready");
+      await audiobookPlaybackService.init().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "audiobook.audio_service.initialize",
+          severity: "warning",
+        });
+      });
       void warmAuthenticatedSseHeader().catch((error) => {
         reportMobileActionFailure(error, {
           operation: "auth.sse_header.warm",
@@ -148,12 +354,21 @@ function RootContent() {
     });
     initAnalyticsTracker();
 
-    // Sync podcast progress when app goes to background
+    // Reconcile native elapsed playback before foreground resumes or functional
+    // progress reconciliation yields. Reuse this listener; never keep JS awake.
+    setMobileActiveUseVisible(AppState.currentState === "active");
     const subscription = AppState.addEventListener("change", (nextAppState) => {
+      setMobileActiveUseVisible(nextAppState === "active");
       if (nextAppState.match(/inactive|background/)) {
         void audioService.checkpoint().catch((error) => {
           reportMobileActionFailure(error, {
             operation: "podcast.playback.background_checkpoint",
+            severity: "warning",
+          });
+        });
+        void audiobookPlaybackService.checkpoint().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "audiobook.playback.background_checkpoint",
             severity: "warning",
           });
         });
@@ -162,6 +377,8 @@ function RootContent() {
 
     return () => {
       subscription.remove();
+      setMobileActiveUseVisible(false);
+      stopQueryLifecycle();
     };
   }, [initializeAuth]);
 
@@ -177,42 +394,72 @@ function RootContent() {
   }, [locale, reminderTime, notificationsEnabled]);
 
   useEffect(() => {
-    if (!isInitialized) return;
+    const synchronize = () => {
+      const state = useAuthStore.getState();
+      const nextScope = `${state.sessionScope ?? "unbound"}:${state.user?.id ?? "anonymous"}`;
+      const previousScope = queryCacheScopeRef.current;
+      queryCacheScopeRef.current = nextScope;
 
-    const backendScope = backendOverrideEnabled
-      ? backendBaseUrl.trim()
-      : "default-backend";
-    const nextScope = `${user?.id ?? "anonymous"}:${user?.email ?? ""}:${backendScope}`;
-    const previousScope = queryCacheScopeRef.current;
-    queryCacheScopeRef.current = nextScope;
-
-    if (previousScope !== null && previousScope !== nextScope) {
-      usePodcastStore.getState().reset();
-      resetPodcastPlaybackContextSnapshot();
-      resetMobilePodcastActivityMetadata();
-      resetCurrentActivityRuntime();
-      queryClient.clear();
-      void audioService.unload().catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "podcast.playback.stop_for_account_change",
-          severity: "warning",
+      if (previousScope !== null && previousScope !== nextScope) {
+        usePodcastStore.getState().reset();
+        resetPodcastPlaybackContextSnapshot();
+        resetMobilePodcastActivityMetadata();
+        resetCurrentActivityRuntime();
+        resetMobileOcrRuntime();
+        queryClient.clear();
+        void audioService.unload().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "podcast.playback.stop_for_account_change",
+            severity: "warning",
+          });
         });
-      });
-    }
-  }, [
-    backendBaseUrl,
-    backendOverrideEnabled,
-    isInitialized,
-    user?.email,
-    user?.id,
-  ]);
+      }
+    };
+    synchronize();
+    return useAuthStore.subscribe(synchronize);
+  }, []);
 
   // Auth Guard
   useEffect(() => {
-    if (!isInitialized || !fontsLoaded) return;
+    if (!fontsLoaded) return;
+    // This route starts with device-only capabilities, including while the
+    // first session resolves. Its owner separately requires remote admission.
+    if (hasPendingExternalLookup || isMobileStandaloneLookupRoute(segments)) {
+      authRedirectRequestRef.current = null;
+      return;
+    }
+    if (!isInitialized) return;
+    // Only this exact device-only page bypasses remote auth; account/server
+    // settings retain their existing guards and never mount here.
+    if (
+      isLocalDictionaryAvailable() &&
+      segments.join("/") === "settings/device-dictionaries"
+    ) {
+      authRedirectRequestRef.current = null;
+      return;
+    }
+    if (isAuthLoading && !user) return;
+    if (
+      !user &&
+      offlineRoute.eligible &&
+      effectiveOfflineAdmission === "checking"
+    ) {
+      return;
+    }
+    if (
+      !user &&
+      offlineRoute.eligible &&
+      effectiveOfflineAdmission === "allowed"
+    ) {
+      authRedirectRequestRef.current = null;
+      return;
+    }
 
     const redirectTarget = getMobileAuthGuardRedirect({
       hasUser: Boolean(user),
+      requiresVerification: Boolean(
+        user?.email_verification_required && user.is_verified !== true,
+      ),
       segments,
       mode: authMode,
     });
@@ -234,15 +481,38 @@ function RootContent() {
     if (redirectTarget) {
       router.replace(redirectTarget as never);
     }
-  }, [user, segments, authMode, isInitialized, fontsLoaded, router]);
+  }, [
+    user,
+    segments,
+    authMode,
+    isInitialized,
+    isAuthLoading,
+    fontsLoaded,
+    hasPendingExternalLookup,
+    router,
+    offlineRoute.eligible,
+    effectiveOfflineAdmission,
+  ]);
 
-  useEffect(() => {
-    if (fontsLoaded && isInitialized) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, isInitialized]);
+  const onReadyShellLayout = useMemo(
+    () =>
+      createReadyShellSplashHandoff(
+        () => SplashScreen.hideAsync(),
+        (error) =>
+          reportMobileActionFailure(error, {
+            operation: "app.splash_screen.hide",
+            severity: "warning",
+          }),
+      ),
+    [],
+  );
 
-  if (!fontsLoaded || !isInitialized) {
+  if (
+    !fontsLoaded ||
+    (!isInitialized &&
+      !isMobileStandaloneLookupRoute(segments) &&
+      !hasPendingExternalLookup)
+  ) {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
@@ -253,43 +523,99 @@ function RootContent() {
     );
   }
 
-  return (
-    <View style={surfaces.appRoot}>
-      <Stack
-        screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
-      >
-        <Stack.Screen name="nav" />
-        <Stack.Screen name="(tabs)" dangerouslySingular />
-        <Stack.Screen name="auth" />
-        <Stack.Screen name="reading" />
-        <Stack.Screen name="podcast" />
-        <Stack.Screen name="audiobook" />
-        <Stack.Screen name="performance" />
-        <Stack.Screen name="voice" />
-        <Stack.Screen name="voice-lab" />
-        <Stack.Screen name="sources" />
-        <Stack.Screen
-          name="settings"
-          options={{ animation: "slide_from_right" }}
-        />
-        <Stack.Screen name="sentence-study" />
-        <Stack.Screen name="review-queue" />
-        <Stack.Screen name="weak-points" />
-        <Stack.Screen name="debug/design-system" />
-        <Stack.Screen name="study/[id]" />
-        <Stack.Screen name="books" />
-        <Stack.Screen name="books/[filename]" />
-        <Stack.Screen name="player/[sourceType]/[contentId]" />
-      </Stack>
-      <MobileRouteActivityBridge />
-      <MobilePodcastActivityBridge />
-      <PodcastPlaybackErrorAlert />
-      <NativeDialogHost />
-      <NativeNoticeHost />
-      <PlayerBar />
-    </View>
-  );
+  return <ReadyAppShell onLayout={onReadyShellLayout} />;
 }
+
+// Auth/route guards update on every navigation. Keep those updates from
+// rebuilding the navigator, retained screens and global artwork providers.
+const ReadyAppShell = memo(function ReadyAppShell({
+  onLayout,
+}: {
+  onLayout: () => void;
+}) {
+  const { surfaces } = useMobileTheme();
+  // Optional composition starts after the ready shell, never gates its paint.
+  useEffect(() => startMobileUsageAnalytics(), []);
+  const requiresVerification = useAuthStore((state) =>
+    Boolean(
+      state.user?.email_verification_required &&
+      state.user.is_verified !== true,
+    ),
+  );
+  return (
+    <MobileContentUploadProvider>
+      <BookFinaleProvider>
+        <CurrentPodcastArtworkProvider>
+          <PodcastCoverReturnProvider>
+            <View style={surfaces.appRoot} onLayout={onLayout}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: surfaces.page,
+                }}
+              >
+                <Stack.Screen name="auth" />
+                <Stack.Screen name="dictionary" />
+                <Stack.Protected guard={!requiresVerification}>
+                  {/* Expo auto-adds undeclared routes outside protected groups.
+                      Keep every root learning route inside this boundary. */}
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="comic/index" />
+                  <Stack.Screen name="comic/[itemId]" />
+                  <Stack.Screen name="pdf/[itemId]" />
+                  <Stack.Screen name="pdf-visual/[itemId]" />
+                  <Stack.Screen name="pdf-webview/[itemId]" />
+                  <Stack.Screen name="review/podcast-clips" />
+                  <Stack.Screen name="review/podcast/[itemId]" />
+                  <Stack.Screen name="nav" />
+                  <Stack.Screen name="(tabs)" dangerouslySingular />
+                  <Stack.Screen name="reading" />
+                  <Stack.Screen
+                    name="podcast"
+                    // Match the nested podcast stack. A second native animation
+                    // would move the prepared cover destination during the handoff.
+                    options={{
+                      animation: "none",
+                      presentation: getPodcastPlayerPresentation(Platform.OS)
+                        .presentation,
+                      contentStyle: { backgroundColor: "transparent" },
+                    }}
+                  />
+                  <Stack.Screen name="audiobook" />
+                  <Stack.Screen name="performance" />
+                  <Stack.Screen name="voice" />
+                  <Stack.Screen name="voice-lab" />
+                  <Stack.Screen name="settings" options={settingsTransition} />
+                  <Stack.Screen name="sentence-study" />
+                  <Stack.Screen name="weak-points" />
+                  <Stack.Screen name="debug/design-system" />
+                  <Stack.Screen name="study/[id]" />
+                  <Stack.Screen name="books" />
+                  <Stack.Screen name="books/[filename]" />
+                  <Stack.Screen name="player/[sourceType]/[contentId]" />
+                </Stack.Protected>
+              </Stack>
+              {!requiresVerification ? (
+                <>
+                  <NanoPreparationHost />
+                  <PodcastPlayerSurfaceHost />
+                  <MobileRouteActivityBridge />
+                  <MobilePodcastActivityBridge />
+                  <MobileAudiobookActivityBridge />
+                  <PodcastPlaybackErrorAlert />
+                  <NativeDialogHost />
+                  <AnalyticsInvitationHost />
+                  <MobileGlobalFeedbackHosts />
+                  <PlayerBar />
+                </>
+              ) : null}
+            </View>
+          </PodcastCoverReturnProvider>
+        </CurrentPodcastArtworkProvider>
+      </BookFinaleProvider>
+    </MobileContentUploadProvider>
+  );
+});
 
 function MobileThemeStatusBar() {
   const { colorScheme } = useMobileTheme();
@@ -303,6 +629,7 @@ function ThemedRootContent() {
   return (
     <MobileAppThemeScope preference={theme} style={{ flex: 1 }}>
       <MobileThemeStatusBar />
+      <NativeLookupProjectionHost />
       <RootContent />
     </MobileAppThemeScope>
   );
@@ -320,14 +647,31 @@ function LocaleSynchronizedApp() {
   const preferredLanguagesKey = preferredLanguages.join("\u0000");
 
   useEffect(() => {
-    void synchronizeMobileUiLocale(localePreference, {
-      preferredLanguages,
-    }).catch((error) => {
-      reportMobileActionFailure(error, {
-        operation: "settings.ui_locale.apply",
-        severity: "warning",
-      });
+    let current = true;
+    void (async () => {
+      // The first render can still contain Zustand's default `system`. Never
+      // overwrite the synchronous bootstrap locale with that unhydrated value,
+      // or tear down React before an account's pending locale edit is durable.
+      await waitForSettingsStoreHydration();
+      await waitForMobilePreferenceLocalWrites();
+      if (!current) return;
+      await synchronizeMobileUiLocale(
+        useSettingsStore.getState().uiLocalePreference,
+        {
+          preferredLanguages,
+          isCurrent: () => current,
+        },
+      );
+    })().catch((error) => {
+      if (current)
+        reportMobileActionFailure(error, {
+          operation: "settings.ui_locale.apply",
+          severity: "warning",
+        });
     });
+    return () => {
+      current = false;
+    };
   }, [localePreference, preferredLanguages, preferredLanguagesKey]);
 
   return <ThemedRootContent />;
@@ -335,17 +679,37 @@ function LocaleSynchronizedApp() {
 
 export default function RootLayout() {
   const [i18nRuntime, setI18nRuntime] = useState<I18nRuntime | null>(null);
+  const [directionRestartFailed, setDirectionRestartFailed] = useState(false);
+  const onRecoveryLayout = useMemo(
+    () =>
+      createReadyShellSplashHandoff(
+        () => SplashScreen.hideAsync(),
+        (error) =>
+          reportMobileActionFailure(error, {
+            operation: "app.splash_screen.hide",
+            severity: "warning",
+          }),
+      ),
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
     void mobileI18nBootstrap
       .then(({ runtime }) => {
+        markStartupPhase("i18n-ready");
         if (!cancelled) setI18nRuntime(runtime);
       })
       .catch((error) => {
         reportMobileActionFailure(error, {
           operation: "app.i18n.initialize",
         });
+        if (!cancelled && error instanceof MobileLayoutDirectionRestartError) {
+          // Catalog bootstrap succeeded. Present a localized, explicit recovery
+          // instead of hiding the failed native direction behind the splash.
+          setI18nRuntime(getMobileI18nRuntime());
+          setDirectionRestartFailed(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -359,7 +723,16 @@ export default function RootLayout() {
       <I18nProvider runtime={i18nRuntime}>
         <QueryClientProvider client={queryClient}>
           <SafeAreaProvider>
-            <LocaleSynchronizedApp />
+            {directionRestartFailed ? (
+              <MobileAppThemeScope
+                preference={useSettingsStore.getState().theme}
+                style={{ flex: 1 }}
+              >
+                <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
+              </MobileAppThemeScope>
+            ) : (
+              <LocaleSynchronizedApp />
+            )}
           </SafeAreaProvider>
         </QueryClientProvider>
       </I18nProvider>

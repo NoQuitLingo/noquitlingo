@@ -40,6 +40,9 @@ class _FakeDocumentWithPages:
     def __getitem__(self, index: int):
         return self.pages[index]
 
+    def get_page_size(self, index: int):
+        return self.pages[index].get_size()
+
     def close(self):
         self.closed = True
 
@@ -55,6 +58,11 @@ class _PartiallyBrokenDocument:
         if index == 1:
             raise RuntimeError("Failed to load page.")
         return _FakePage(500 + index, 700 + index)
+
+    def get_page_size(self, index: int):
+        if index == 1:
+            raise RuntimeError("Failed to read page dimensions.")
+        return 500 + index, 700 + index
 
     def close(self):
         self.closed = True

@@ -1,9 +1,11 @@
+from dataclasses import fields
 from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.dialects import sqlite
 
+from app.services.content.podcast.episode_reads import PodcastEpisodeSummary
 from app.services.content.podcast.podcast_favorite_service import PodcastFavoriteService
 
 
@@ -27,6 +29,20 @@ class _ExecResult:
 
     def all(self):
         return list(self._all_rows)
+
+    def mappings(self):
+        return [
+            {
+                **{
+                    f"episode__{field.name}": getattr(episode, field.name, None)
+                    for field in fields(PodcastEpisodeSummary)
+                },
+                "PodcastFavoriteEpisode": favorite,
+                "PodcastFeed": feed,
+                "PodcastEpisodeProgress": progress,
+            }
+            for favorite, episode, feed, progress in self._all_rows
+        ]
 
 
 class _FakeDB:

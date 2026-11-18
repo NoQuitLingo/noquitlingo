@@ -1,0 +1,8 @@
+# Gateway startup must follow the selected upstream, not the retired app slot.
+services:
+  gateway:
+    depends_on: !override
+      blue:
+        condition: service_healthy
+  blue:
+    profiles: !reset []

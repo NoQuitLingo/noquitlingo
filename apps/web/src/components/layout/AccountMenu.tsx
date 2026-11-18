@@ -1,4 +1,10 @@
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -19,20 +25,25 @@ import {
   activateAccountById,
   changePassword,
   getCurrentUser,
-  initializeAuthBaseUrlFromStorage,
+  removeAccountById,
   uploadAvatar,
 } from "../../api/auth";
 import {
   readAccountRegistry,
-  removeAccountProfile,
   type AccountProfile,
 } from "../../auth/accountProfiles";
 import { useAuth } from "../../context/AuthContext";
 import { buildAddAccountLoginPath } from "../../views/auth/loginRouteMode";
 import { ConfirmDialog } from "../ui";
-import { MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
-import { getServerHostLabel, isLocalServerAddress } from "@lumoralingo/shared";
-import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { authService, MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
+import {
+  getServerHostLabel,
+  isLocalServerAddress,
+  useCacheAdmission,
+} from "@lumoralingo/shared";
+import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
+import { EmailVerificationStatus } from "./EmailVerificationCard";
+import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
@@ -40,18 +51,34 @@ import {
 
 type AccountMenuMode = "menu" | "settings";
 
+type AvatarSelection = {
+  id: number;
+  controller: AbortController;
+  isCurrent: () => boolean;
+  uploading: boolean;
+};
+
 export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const navigate = useNavigate();
   const { t, formatMessage } = useI18n();
-  const { user, logout, setUser } = useAuth() as {
+  const {
+    user,
+    logout,
+    setUser,
+    restoreRetainedLocalAccess,
+    revalidateUserProfile,
+  } = useAuth() as {
     user?: {
       username?: string;
       email?: string;
       avatar_url?: string | null;
       isLocalProfile?: boolean;
+      is_verified?: boolean;
     } | null;
     logout: () => Promise<void>;
     setUser: (nextUser: unknown | null) => void;
+    restoreRetainedLocalAccess: () => Promise<boolean>;
+    revalidateUserProfile: () => Promise<void>;
   };
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
@@ -68,10 +95,34 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [avatarMessage, setAvatarMessage] = useState<MessageDescriptor | null>(
-    null,
-  );
+  const cache = getWebClientCache();
+  const admission = useCacheAdmission(cache);
+  const [avatarRuntime, setAvatarRuntime] = useState(() => ({
+    isCurrent: authService.captureRuntimeGuard(),
+    generation: 0,
+  }));
+  if (!avatarRuntime.isCurrent()) {
+    setAvatarRuntime({
+      isCurrent: authService.captureRuntimeGuard(),
+      generation: avatarRuntime.generation + 1,
+    });
+  }
+  const avatarOwnerRef = useRef<{
+    isCurrent: () => boolean;
+    selection: AvatarSelection | null;
+  } | null>(null);
+  const [avatarSelection, setAvatarSelection] =
+    useState<AvatarSelection | null>(null);
+  const [avatarStatus, setAvatarStatus] = useState<{
+    selection: AvatarSelection;
+    uploading: boolean;
+    message: MessageDescriptor | null;
+  } | null>(null);
+  const currentAvatarStatus = avatarStatus?.selection.isCurrent()
+    ? avatarStatus
+    : null;
+  const isUploadingAvatar = currentAvatarStatus?.uploading ?? false;
+  const avatarMessage = currentAvatarStatus?.message;
   const [accountMessage, setAccountMessage] =
     useState<MessageDescriptor | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
@@ -117,19 +168,66 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         t("auth:account.unknownServer"),
       )
     : t("auth:account.noServerSelected");
-  const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, {
-        accessTokenFallback: "never",
-      })
-    : "";
+  const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
   const canEditAvatar = user?.isLocalProfile !== true;
+
+  useEffect(() => {
+    let retired = false;
+    const owner = {
+      selection: null as AvatarSelection | null,
+      isCurrent: () =>
+        !retired &&
+        canEditAvatar &&
+        Boolean(admission.scope) &&
+        cache.getAdmission() === admission &&
+        avatarRuntime.isCurrent(),
+    };
+    avatarOwnerRef.current = owner;
+    const retire = () => {
+      retired = true;
+      owner.selection?.controller.abort();
+      if (avatarOwnerRef.current === owner) avatarOwnerRef.current = null;
+    };
+    const unsubscribe = cache.subscribe(() => {
+      if (!owner.isCurrent()) retire();
+    });
+    return () => {
+      unsubscribe();
+      retire();
+    };
+  }, [cache, admission, avatarRuntime, canEditAvatar]);
+
+  const handlePickAvatar = () => {
+    const owner = avatarOwnerRef.current;
+    if (!owner?.isCurrent() || owner.selection?.uploading) return;
+    owner.selection?.controller.abort();
+    const controller = new AbortController();
+    const selection: AvatarSelection = {
+      id: (owner.selection?.id ?? 0) + 1,
+      controller,
+      uploading: false,
+      isCurrent: () =>
+        owner.isCurrent() &&
+        owner.selection === selection &&
+        !controller.signal.aborted,
+    };
+    owner.selection = selection;
+    setAvatarStatus(null);
+    setAvatarSelection(selection);
+  };
+
+  useLayoutEffect(() => {
+    // Each picker uses a new committed input. A late change event from a retired
+    // dialog cannot borrow another selection, even within the same account.
+    if (avatarSelection?.isCurrent()) avatarInputRef.current?.click();
+  }, [avatarSelection]);
 
   const handleAddAccount = () => {
     navigate(buildAddAccountLoginPath());
   };
 
   const handleLogout = async () => {
-    if (isLoggingOut) {
+    if (isLoggingOut || isSwitchingAccount || removingAccountId) {
       return;
     }
 
@@ -166,6 +264,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     setAccountMessage(null);
     try {
       activateAccountById(account.id);
+      if (await restoreRetainedLocalAccess()) {
+        refreshAccounts();
+        navigate("/nav");
+        return;
+      }
       const nextUser = await getCurrentUser();
       if (!nextUser) {
         setUser(null);
@@ -223,8 +326,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         }
       }
 
-      const registry = removeAccountProfile(account.id);
-      initializeAuthBaseUrlFromStorage();
+      const registry = removeAccountById(account.id);
       refreshAccounts();
 
       if (!deletingActive) {
@@ -237,6 +339,10 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         return;
       }
 
+      if (await restoreRetainedLocalAccess()) {
+        navigate("/nav", { replace: true });
+        return;
+      }
       const nextUser = await getCurrentUser();
       if (!nextUser) {
         setUser(null);
@@ -309,23 +415,37 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
   const handleAvatarFileChange = async (
     event: ChangeEvent<HTMLInputElement>,
+    selection: AvatarSelection | null,
   ) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || isUploadingAvatar || !canEditAvatar) return;
+    if (
+      !file ||
+      event.target !== avatarInputRef.current ||
+      !selection?.isCurrent() ||
+      selection.uploading
+    )
+      return;
     if (file.size > MAX_AVATAR_FILE_BYTES) {
-      setAvatarMessage(describeMessage("auth:account.avatar.tooLarge"));
+      setAvatarStatus({
+        selection,
+        uploading: false,
+        message: describeMessage("auth:account.avatar.tooLarge"),
+      });
       return;
     }
 
-    setIsUploadingAvatar(true);
-    setAvatarMessage(null);
+    selection.uploading = true;
+    setAvatarStatus({ selection, uploading: true, message: null });
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const nextUser = await uploadAvatar(formData);
-      setUser(nextUser);
+      const nextUser = await uploadAvatar(formData, {
+        signal: selection.controller.signal,
+      });
+      if (selection.isCurrent()) setUser(nextUser);
     } catch (error) {
+      if (!selection.isCurrent()) return;
       const feedback = resolveWebActionFailure(
         error,
         {
@@ -338,9 +458,20 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         },
         { operation: "account.avatar.update" },
       );
-      setAvatarMessage(feedback.messageDescriptor);
+      setAvatarStatus({
+        selection,
+        uploading: true,
+        message: feedback.messageDescriptor,
+      });
     } finally {
-      setIsUploadingAvatar(false);
+      if (selection.isCurrent()) {
+        selection.uploading = false;
+        setAvatarStatus((status) =>
+          status?.selection === selection
+            ? { ...status, uploading: false }
+            : status,
+        );
+      }
     }
   };
 
@@ -357,7 +488,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             type="button"
             aria-label={t("auth:account.avatar.label")}
             disabled={!canEditAvatar || isUploadingAvatar}
-            onClick={() => avatarInputRef.current?.click()}
+            onClick={handlePickAvatar}
             className="group relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-text-primary text-2xl font-bold text-text-inverse disabled:cursor-default md:h-16 md:w-16 md:text-xl"
           >
             {avatarUrl ? (
@@ -370,7 +501,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               profileInitial
             )}
             {canEditAvatar ? (
-              <span className="absolute -bottom-0.5 -end-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-primary shadow-sm transition-colors group-hover:bg-surface-card">
+              <span className="absolute -bottom-0.5 -end-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-primary shadow-sm transition-colors group-hover:bg-surface-raisedHover">
                 {isUploadingAvatar ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border border-border-default border-t-action-primary-bg" />
                 ) : (
@@ -381,11 +512,14 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
           </button>
           {canEditAvatar ? (
             <input
+              key={`${admission.epoch}:${avatarRuntime.generation}:${avatarSelection?.id ?? 0}`}
               ref={avatarInputRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
               className="hidden"
-              onChange={(event) => void handleAvatarFileChange(event)}
+              onChange={(event) =>
+                void handleAvatarFileChange(event, avatarSelection)
+              }
             />
           ) : null}
           <div className="min-w-0 max-w-full md:flex-1">
@@ -394,6 +528,27 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                 activeAccount?.email ||
                 t("auth:account.noActiveSession")}
             </p>
+            {userEmail ? (
+              <div className="mt-1 flex min-h-9 max-w-full items-center justify-center gap-1 md:justify-start">
+                <p
+                  className="min-w-0 truncate text-sm text-text-secondary"
+                  dir="auto"
+                >
+                  {userEmail}
+                </p>
+                {canEditAvatar &&
+                typeof user?.is_verified === "boolean" &&
+                admission.scope ? (
+                  <EmailVerificationStatus
+                    key={`${admission.scope}:${avatarRuntime.generation}`}
+                    scope={admission.scope}
+                    email={userEmail}
+                    verified={user.is_verified}
+                    onVerified={revalidateUserProfile}
+                  />
+                ) : null}
+              </div>
+            ) : null}
             <p className="mt-1 max-w-full truncate text-sm text-text-muted">
               {activeServerLabel}
             </p>
@@ -416,7 +571,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         {accountMessage ? (
           <p
             role="status"
-            className="rounded-xl border border-border-default bg-surface-raised px-3 py-2 text-sm text-text-secondary"
+            className="rounded-xl border border-border-default bg-surface-card px-3 py-2 text-sm text-text-secondary"
           >
             {formatMessage(accountMessage)}
           </p>
@@ -427,7 +582,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
               {t("auth:account.sections.savedAccounts")}
             </h3>
-            <div className="overflow-hidden rounded-xl border border-border-default bg-surface-raised/70">
+            <div className="overflow-hidden rounded-xl border border-border-default bg-surface-card">
               <div className="divide-y divide-border-default">
                 {switchableAccounts.map((account) => {
                   const isRemovingThis = removingAccountId === account.id;
@@ -435,7 +590,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                   return (
                     <div
                       key={account.id}
-                      className="flex items-center gap-3 px-3 py-4"
+                      className="flex items-center gap-3 px-3 py-4 transition-colors hover:bg-surface-raisedHover"
                     >
                       <button
                         type="button"
@@ -458,9 +613,6 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                                 account.backendBaseUrl,
                                 t("auth:account.unknownServer"),
                               )}
-                        </p>
-                        <p className="mt-1 truncate text-xs text-text-muted">
-                          {t("auth:account.actions.tapToSwitch")}
                         </p>
                       </button>
                       <ArrowLeftRight className="h-4 w-4 shrink-0 text-text-muted" />
@@ -639,11 +791,13 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             <button
               type="button"
               role="menuitem"
-              onClick={() => setAccountPendingRemoval(activeAccount)}
-              disabled={isLoggingOut || Boolean(removingAccountId)}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={t("auth:account.actions.removeActiveFromDevice")}
-              title={t("auth:account.actions.removeFromDevice")}
+              onClick={() => void handleLogout()}
+              disabled={
+                isLoggingOut || isSwitchingAccount || Boolean(removingAccountId)
+              }
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label={t("auth:account.actions.logOut")}
+              title={t("auth:account.actions.logOut")}
             >
               {isLoggingOut || removingAccountId === activeAccount.id ? (
                 <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -680,7 +834,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                     role="menuitem"
                     onClick={() => void handleSwitchAccount(account)}
                     disabled={isSwitchingAccount || Boolean(removingAccountId)}
-                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm text-text-primary transition-colors duration-200 hover:bg-surface-cardHover disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <ArrowLeftRight className="h-4 w-4 text-text-muted" />
                     <span className="min-w-0 flex-1">
@@ -701,7 +855,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                     role="menuitem"
                     onClick={() => setAccountPendingRemoval(account)}
                     disabled={Boolean(removingAccountId)}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
                     aria-label={t(
                       "auth:account.actions.removeNamedFromDevice",
                       { email: account.email },
@@ -728,11 +882,26 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         disabled={
           isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)
         }
-        className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-cardHover disabled:cursor-not-allowed disabled:opacity-60"
       >
         <UserPlus className="h-4 w-4" />
         <span>{t("auth:account.actions.addAccountCompact")}</span>
       </button>
+      {activeAccount ? (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => setAccountPendingRemoval(activeAccount)}
+          disabled={
+            isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)
+          }
+          aria-label={t("auth:account.actions.removeActiveFromDevice")}
+          className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Trash2 className="h-4 w-4" />
+          <span>{t("auth:account.actions.removeFromDevice")}</span>
+        </button>
+      ) : null}
       <ConfirmDialog
         isOpen={accountPendingRemoval !== null}
         onClose={() => setAccountPendingRemoval(null)}

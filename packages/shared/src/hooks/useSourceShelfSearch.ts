@@ -1,5 +1,10 @@
-import type { LocalSourceLibrarySource, SourceShelfItem } from "@lumoralingo/api";
+import type {
+  LocalSourceLibrarySource,
+  SourceShelfItem,
+} from "@lumoralingo/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
+import type { ClientReadCache } from "../clientCache/clientReadCache";
 
 export type SourceShelfSearchRequest = {
   sourceId: string;
@@ -21,11 +26,16 @@ type SourceShelfSearchResult = {
 };
 
 type UseSourceShelfSearchOptions = {
+  cache: ClientReadCache;
   collectionKey: string | null;
   debounceMs?: number;
   pageSize: number;
   query: string;
-  search: (request: SourceShelfSearchRequest) => Promise<SourceShelfSearchResponse>;
+  /** Committed shelf snapshot; refresh the loaded window when it changes. */
+  revision?: unknown;
+  search: (
+    request: SourceShelfSearchRequest,
+  ) => Promise<SourceShelfSearchResponse>;
   sourceId: string | null;
 };
 
@@ -39,33 +49,47 @@ const mergeSearchItems = (
 };
 
 export function useSourceShelfSearch({
+  cache,
   collectionKey,
   debounceMs = 250,
   pageSize,
   query,
+  revision,
   search,
   sourceId,
 }: UseSourceShelfSearchOptions) {
+  const { scope, epoch } = useCacheAdmission(cache);
   const normalizedQuery = query.trim();
   const searchKey = useMemo(
     () =>
-      sourceId && normalizedQuery
-        ? JSON.stringify([sourceId, collectionKey, normalizedQuery])
+      scope && sourceId && normalizedQuery
+        ? JSON.stringify([
+            scope,
+            epoch,
+            sourceId,
+            collectionKey,
+            normalizedQuery,
+          ])
         : null,
-    [collectionKey, normalizedQuery, sourceId],
+    [scope, epoch, collectionKey, normalizedQuery, sourceId],
   );
   const [result, setResult] = useState<SourceShelfSearchResult | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [failure, setFailure] = useState<{ key: string; error: Error } | null>(
+    null,
+  );
+  const error = failure?.key === searchKey ? failure.error : null;
   const [isInitialLoading, setIsInitialLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [retryVersion, setRetryVersion] = useState(0);
   const requestVersionRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
+  const windowRef = useRef({ key: searchKey, limit: pageSize });
 
   useEffect(() => {
     const requestVersion = ++requestVersionRef.current;
     loadMoreInFlightRef.current = false;
     setIsLoadingMore(false);
-    setError(null);
+    setFailure(null);
 
     if (!searchKey || !sourceId) {
       setResult(null);
@@ -73,11 +97,14 @@ export function useSourceShelfSearch({
       return;
     }
 
+    if (windowRef.current.key !== searchKey) {
+      windowRef.current = { key: searchKey, limit: pageSize };
+    }
     setIsInitialLoading(true);
     const timer = setTimeout(() => {
       void search({
         collectionKey,
-        itemsLimit: pageSize,
+        itemsLimit: Math.max(pageSize, windowRef.current.limit),
         itemsOffset: 0,
         searchQuery: normalizedQuery,
         sourceId,
@@ -97,9 +124,13 @@ export function useSourceShelfSearch({
         })
         .catch((reason: unknown) => {
           if (requestVersionRef.current !== requestVersion) return;
-          setError(
-            reason instanceof Error ? reason : new Error("Failed to search shelf."),
-          );
+          setFailure({
+            key: searchKey,
+            error:
+              reason instanceof Error
+                ? reason
+                : new Error("Failed to search shelf."),
+          });
           setResult({
             hasMoreItems: false,
             itemCount: 0,
@@ -120,60 +151,91 @@ export function useSourceShelfSearch({
         requestVersionRef.current += 1;
       }
     };
-  }, [collectionKey, debounceMs, normalizedQuery, pageSize, search, searchKey, sourceId]);
+  }, [
+    collectionKey,
+    debounceMs,
+    normalizedQuery,
+    pageSize,
+    retryVersion,
+    revision,
+    search,
+    searchKey,
+    sourceId,
+  ]);
 
   const activeResult = result?.key === searchKey ? result : null;
 
-  const loadMore = useCallback(async () => {
-    if (
-      !searchKey ||
-      !sourceId ||
-      !activeResult?.hasMoreItems ||
-      loadMoreInFlightRef.current
-    ) {
-      return;
-    }
+  const loadMore = useCallback(
+    async (force = false) => {
+      if (
+        !searchKey ||
+        !sourceId ||
+        !activeResult?.hasMoreItems ||
+        loadMoreInFlightRef.current ||
+        (error && !force)
+      ) {
+        return;
+      }
 
-    const requestVersion = requestVersionRef.current;
-    loadMoreInFlightRef.current = true;
-    setIsLoadingMore(true);
-    setError(null);
-    try {
-      const response = await search({
-        collectionKey,
-        itemsLimit: pageSize,
-        itemsOffset: activeResult.items.length,
-        searchQuery: normalizedQuery,
-        sourceId,
-      });
-      if (requestVersionRef.current !== requestVersion) return;
-      const source = response.sources.find(
-        (candidate) => candidate.source_id === sourceId,
-      );
-      const incomingItems = source?.items ?? [];
-      setResult((current) => {
-        if (current?.key !== searchKey) return current;
-        const items = mergeSearchItems(current.items, incomingItems);
-        return {
-          hasMoreItems: Boolean(source?.has_more_items),
-          itemCount: source?.item_count ?? items.length,
-          items,
-          key: searchKey,
-        };
-      });
-    } catch (reason) {
-      if (requestVersionRef.current === requestVersion) {
-        setError(
-          reason instanceof Error ? reason : new Error("Failed to search shelf."),
+      const requestVersion = requestVersionRef.current;
+      loadMoreInFlightRef.current = true;
+      windowRef.current = {
+        key: searchKey,
+        limit: activeResult.items.length + pageSize,
+      };
+      setIsLoadingMore(true);
+      setFailure(null);
+      try {
+        const response = await search({
+          collectionKey,
+          itemsLimit: pageSize,
+          itemsOffset: activeResult.items.length,
+          searchQuery: normalizedQuery,
+          sourceId,
+        });
+        if (requestVersionRef.current !== requestVersion) return;
+        const source = response.sources.find(
+          (candidate) => candidate.source_id === sourceId,
         );
+        const incomingItems = source?.items ?? [];
+        setResult((current) => {
+          if (current?.key !== searchKey) return current;
+          const items = mergeSearchItems(current.items, incomingItems);
+          return {
+            hasMoreItems: Boolean(source?.has_more_items),
+            itemCount: source?.item_count ?? items.length,
+            items,
+            key: searchKey,
+          };
+        });
+      } catch (reason) {
+        if (requestVersionRef.current === requestVersion) {
+          setFailure({
+            key: searchKey,
+            error:
+              reason instanceof Error
+                ? reason
+                : new Error("Failed to search shelf."),
+          });
+        }
+      } finally {
+        if (requestVersionRef.current === requestVersion) {
+          loadMoreInFlightRef.current = false;
+          setIsLoadingMore(false);
+        }
       }
-    } finally {
-      if (requestVersionRef.current === requestVersion) {
-        loadMoreInFlightRef.current = false;
-        setIsLoadingMore(false);
-      }
-    }
-  }, [activeResult, collectionKey, normalizedQuery, pageSize, search, searchKey, sourceId]);
+    },
+    [
+      activeResult,
+      collectionKey,
+      error,
+      normalizedQuery,
+      pageSize,
+      search,
+      searchKey,
+      sourceId,
+    ],
+  );
 
   const isActive = searchKey !== null;
   const data = useMemo(
@@ -188,7 +250,12 @@ export function useSourceShelfSearch({
     }),
     [activeResult, error, isActive, isInitialLoading, isLoadingMore],
   );
-  const actions = useMemo(() => ({ loadMore }), [loadMore]);
+  const retry = useCallback(() => {
+    if (activeResult?.hasMoreItems) return loadMore(true);
+    setRetryVersion((value) => value + 1);
+    return Promise.resolve();
+  }, [activeResult?.hasMoreItems, loadMore]);
+  const actions = useMemo(() => ({ loadMore, retry }), [loadMore, retry]);
 
   return {
     data,

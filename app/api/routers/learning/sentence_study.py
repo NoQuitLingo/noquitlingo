@@ -11,6 +11,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from typing import Any, Dict, Optional, List
+from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
 from app.config import settings
@@ -26,6 +27,7 @@ from app.services.learning.sentence_study_service import (
     sentence_study_service,
 )
 from app.services.learning import sentence_study_recording_service
+from app.services.learning.sentence_study_projection import study_projection
 from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
@@ -34,7 +36,6 @@ from app.models.learning.sentence_study_schemas import (
     SimplifyRequest,
     ExplainWordRequest,
     LastSessionResponse,
-    UnclearSentenceInfo,
     StudyHighlightsResponse,
     DetectCollocationsRequest,
     DetectCollocationsResponse,
@@ -56,6 +57,7 @@ from app.services.learning.collocation_detection_service import (
     collocation_detection_coordinator,
 )
 from app.services.learning.sentence_study_service import CollocationGenerationError
+from app.services.usage.runtime import current_scope, owned_usage_scope
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
 logger = logging.getLogger(__name__)
@@ -101,32 +103,51 @@ async def _get_or_detect_collocations_bounded(
 async def _prefetch_collocation_batch(
     sentences: List[str],
     session_factory: AsyncSessionFactory,
+    *,
+    account_key: str,
+    usage_key: str,
 ) -> None:
-    for sentence in sentences:
-        try:
-            await collocation_detection_coordinator.prefetch(
-                sentence,
-                session_factory,
-            )
-        except Exception as exc:
-            report_exception(
-                logger,
-                "collocation.prefetch.failed",
-                exc,
-                level=logging.WARNING,
-                fields={"sentence_hash": fingerprint_text(sentence)},
-            )
+    # The response may finish before the first cache miss. The batch owns its
+    # admission and cleanup independently of the completed HTTP scope.
+    async with owned_usage_scope(account_key, usage_key, sentences):
+        for sentence in sentences:
+            try:
+                await collocation_detection_coordinator.prefetch(
+                    sentence,
+                    session_factory,
+                )
+            except Exception as exc:
+                report_exception(
+                    logger,
+                    "collocation.prefetch.failed",
+                    exc,
+                    level=logging.WARNING,
+                    fields={"sentence_hash": fingerprint_text(sentence)},
+                )
+                if isinstance(exc, ApplicationError) and exc.code.startswith("usage."):
+                    return
 
 
 def _start_prefetch_batch(
     sentences: List[str],
     session_factory: AsyncSessionFactory,
+    *,
+    account_key: str,
 ) -> bool:
     max_prefetch = max(0, settings.COLLOCATION_PREFETCH_MAX_CONCURRENT)
     if max_prefetch <= 0 or len(_collocation_prefetch_running) >= max_prefetch:
         return False
 
-    task = asyncio.create_task(_prefetch_collocation_batch(sentences, session_factory))
+    request_scope = current_scope.get()
+    usage_key = request_scope.idempotency_key if request_scope else uuid4().hex
+    task = asyncio.create_task(
+        _prefetch_collocation_batch(
+            sentences,
+            session_factory,
+            account_key=account_key,
+            usage_key=usage_key,
+        )
+    )
     _collocation_prefetch_running.append(task)
 
     def _finish(done_task: asyncio.Task[Any]) -> None:
@@ -242,43 +263,9 @@ async def get_study_progress(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get study progress for an article."""
-    # Count studied sentences and clear count
-    result = await db.execute(
-        select(
-            func.count(func.distinct(SentenceLearningRecord.sentence_index)).label(
-                "total"
-            ),
-            func.sum(
-                case((SentenceLearningRecord.initial_response == "clear", 1), else_=0)
-            ).label("clear_count"),
-        )
-        .where(SentenceLearningRecord.source_id == source_id)
-        .where(SentenceLearningRecord.user_id == user_id)
-    )
-    row = result.first()
-
-    studied = row.total if row and row.total else 0
-    clear = int(row.clear_count) if row and row.clear_count else 0
-
-    # Get last studied index to determine current position
-    last_result = await db.execute(
-        select(SentenceLearningRecord.sentence_index)
-        .where(SentenceLearningRecord.source_id == source_id)
-        .where(SentenceLearningRecord.user_id == user_id)
-        .order_by(SentenceLearningRecord.sentence_index.desc())
-        .limit(1)
-    )
-    last_row = last_result.first()
-    current_index = (last_row.sentence_index + 1) if last_row else 0
-
-    return StudyProgressResponse(
-        source_id=source_id,
-        studied_count=studied,
-        clear_count=clear,
-        unclear_count=studied - clear,
-        current_index=current_index,
-    )
+    """Count distinct sentences using their latest observation."""
+    progress, _, _, _ = await study_projection(db, user_id, source_id)
+    return StudyProgressResponse(**progress)
 
 
 @router.get(
@@ -294,58 +281,10 @@ async def get_study_highlights(
 
     Used for the 'COMPLETED' view to highlight all looked-up items in the full article.
     """
-    # Fetch all learning records for this article
-    result = await db.execute(
-        select(SentenceLearningRecord)
-        .where(SentenceLearningRecord.source_id == source_id)
-        .where(SentenceLearningRecord.user_id == user_id)
-        .order_by(SentenceLearningRecord.sentence_index)
-    )
-    records = result.scalars().all()
-
-    # Aggregate all word/phrase clicks and collect unclear sentences
-    all_word_clicks = set()
-    all_phrase_clicks = set()
-    unclear_sentences = []
-    clear_count = 0
-
-    for record in records:
-        if record.word_clicks:
-            all_word_clicks.update(record.word_clicks)
-        if record.phrase_clicks:
-            all_phrase_clicks.update(record.phrase_clicks)
-        if record.initial_response == "clear":
-            clear_count += 1
-        else:
-            # Record is unclear - collect info for highlighting
-            # Determine max_simplify_stage from interaction_log if available
-            max_stage = 0
-            if record.interaction_log:
-                for event in record.interaction_log:
-                    if event.get("action") == "simplify_stage":
-                        stage = event.get("stage", 0)
-                        if stage > max_stage:
-                            max_stage = stage
-            unclear_sentences.append(
-                UnclearSentenceInfo(
-                    sentence_index=record.sentence_index,
-                    unclear_choice=record.unclear_choice,
-                    max_simplify_stage=max_stage,
-                )
-            )
-
-    studied_count = len(records)
-    # Determine if complete: all sentences studied (based on total_sentences from frontend)
-    is_complete = studied_count >= total_sentences > 0
-
+    progress, _, highlights, _ = await study_projection(db, user_id, source_id)
     return StudyHighlightsResponse(
-        source_id=source_id,
-        word_clicks=list(all_word_clicks),
-        phrase_clicks=list(all_phrase_clicks),
-        unclear_sentences=unclear_sentences,
-        studied_count=studied_count,
-        clear_count=clear_count,
-        is_complete=is_complete,
+        **highlights,
+        is_complete=progress["studied_count"] >= total_sentences > 0,
     )
 
 
@@ -549,6 +488,8 @@ async def explain_word_sync(
             "type": "complete",
             "content": explanation,
         }
+    except ApplicationError:
+        raise
     except Exception as exc:
         logger.error(
             "[explain-word-sync] error_type=%s",
@@ -595,7 +536,6 @@ async def prefetch_collocations(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Background prefetch collocations for upcoming sentences (lookahead)."""
-    _ = user_id
     capped_sentences = req.sentences[:5]
     dropped = max(0, len(req.sentences) - len(capped_sentences))
     seen_keys = set()
@@ -622,6 +562,7 @@ async def prefetch_collocations(
         started = _start_prefetch_batch(
             sentences_to_prefetch,
             _resolve_session_factory(session_factory),
+            account_key=user_id,
         )
         if not started:
             dropped += len(sentences_to_prefetch)

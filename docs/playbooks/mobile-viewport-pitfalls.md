@@ -1,9 +1,9 @@
 # Mobile Viewport & Full-Screen Layout Pitfalls (Web)
 
-> Web 端全屏页面在真机移动浏览器上的视口陷阱 (2026-02)
+> Viewport pitfalls for full-screen Web pages in physical mobile browsers (2026-02).
 >
-> 适用于：精听播放器、Audiobook 播放器等 `overflow-hidden` 全屏布局页面。
-> Chrome DevTools 设备模拟器无法复现这些问题——必须在真机上验证。
+> Applies to full-screen pages with `overflow-hidden` layouts, such as intensive listening and Audiobook players.
+> Chrome DevTools device emulation cannot reproduce these issues—verify them on a physical device.
 
 ---
 
@@ -11,41 +11,41 @@
 
 ### Symptom
 
-底部控件（SEG / A-B / 速度按钮）在真机 Chrome 上被裁掉，只能看到部分 UI；DevTools 模拟器完全正常。
+Bottom controls (SEG / A-B / speed buttons) are clipped in Chrome on a physical device, leaving only part of the UI visible. DevTools device emulation looks normal.
 
 ### Root Cause
 
 ```css
 /* BAD */
 .container {
-  height: 100dvh; /* 动态视口高度，地址栏可见时较小 */
-  min-height: 100vh; /* 大视口高度，包含地址栏后面的区域 */
+  height: 100dvh; /* Dynamic viewport height: smaller while the address bar is visible */
+  min-height: 100vh; /* Large viewport height: includes the area behind the address bar */
 }
 ```
 
-CSS 规则：**当 `min-height > height` 时，`min-height` 胜出**。
+CSS rule: **When `min-height > height`, `min-height` wins**.
 
-真机上地址栏可见时 `100vh > 100dvh`，所以 `min-h-screen` 把容器撑到大视口尺寸，超出可见区域的部分被 `overflow-hidden` 裁掉。
+On a physical device with the address bar visible, `100vh > 100dvh`. As a result, `min-h-screen` stretches the container to the large viewport size, and `overflow-hidden` clips the part outside the visible area.
 
-DevTools 模拟器没有真实地址栏，`100vh == 100dvh`，所以永远看不到这个 bug。
+DevTools emulation has no real address bar, so `100vh == 100dvh` and the bug never appears there.
 
 ### Fix
 
-使用 CSS 级联 fallback，**不用 `min-height`**：
+Use a CSS cascade fallback, **not `min-height`**:
 
 ```css
-/* GOOD — 在 index.css @layer utilities 中定义 */
+/* GOOD — define in index.css under @layer utilities */
 .h-safe-viewport {
-  height: 100vh; /* 不支持 dvh 的浏览器用这行 */
-  height: 100dvh; /* 支持 dvh 的浏览器第二行覆盖第一行 */
+  height: 100vh; /* Fallback for browsers without dvh support */
+  height: 100dvh; /* Overrides the first line in browsers that support dvh */
 }
 ```
 
-Tailwind 用法：直接写 `className="h-safe-viewport"` 代替 `h-dvh min-h-screen`。
+In Tailwind, use `className="h-safe-viewport"` instead of `h-dvh min-h-screen`.
 
 ### Key Rule
 
-> **绝对不要把 `min-h-screen` 当作 `h-dvh` 的 fallback，它们是冲突的。**
+> **Never use `min-h-screen` as a fallback for `h-dvh`; they conflict.**
 
 ---
 
@@ -53,26 +53,26 @@ Tailwind 用法：直接写 `className="h-safe-viewport"` 代替 `h-dvh min-h-sc
 
 ### Symptom
 
-全屏页面在真机上可以整体上下滑动，触发地址栏显示/隐藏，整个 UI 跟着晃动。DevTools 模拟器无此现象。
+The entire full-screen page can be swiped vertically on a physical device, showing or hiding the address bar and moving the whole UI with it. This does not happen in DevTools emulation.
 
-典型变体（Reading 详情页）：首次进入 `/reading?source_id=...` 时顶部工具栏（返回按钮 / 高频词开关）看不到，轻微上滑（例如在 collocation 档位区域触发滚动）后才出现。
+A typical variant on the Reading detail page: on first entering `/reading?source_id=...`, the top toolbar (back button / frequent-word toggle) is missing. It appears only after a slight upward swipe, such as scrolling in the collocation-level area.
 
 ### Root Cause
 
-两个因素叠加：
+Two factors combine:
 
-1. **`body { min-height: 100vh }`**（全局 CSS）— 在移动端 `100vh` = 大视口，body 比可见区域高，浏览器认为 document 可滚动，允许滑动手势操控地址栏。
-2. **Overscroll chaining** — 内部滚动区（如字幕列表）滑到顶/底边界后，scroll 事件冒泡到 document 层，同样触发地址栏手势。
+1. **`body { min-height: 100vh }`** in global CSS: on mobile, `100vh` is the large viewport height. The body exceeds the visible area, so the browser treats the document as scrollable and allows swipe gestures to control the address bar.
+2. **Overscroll chaining**: when an inner scroll area, such as a subtitle list, reaches its top or bottom boundary, scrolling propagates to the document and triggers the address-bar gesture.
 
-### Fix — 三层防御（缺一不可）
+### Fix — Three Required Layers
 
-| Layer             | Technique                                         | Purpose                                             |
-| ----------------- | ------------------------------------------------- | --------------------------------------------------- |
-| Root container    | `fixed inset-0` (不用 `h-dvh`/`h-safe-viewport`)  | 脱离文档流，尺寸锁定到视觉视口，document 无内容可滚 |
-| html/body         | `useEffect` 挂载时设 `overflow: hidden`，卸载恢复 | 从 document 层彻底禁止滚动（与 modal 库同一模式）   |
-| Inner scroll area | `overscroll-y-contain`                            | 阻断滚动链：内部滚到边界不冒泡到 document           |
+| Layer             | Technique                                                                | Purpose                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Root container    | `fixed inset-0` (not `h-dvh`/`h-safe-viewport`)                          | Remove it from document flow, lock its dimensions to the visual viewport, and leave no document content to scroll |
+| html/body         | Set `overflow: hidden` in `useEffect` on mount and restore it on unmount | Disable scrolling at the document level, using the same pattern as modal libraries                                |
+| Inner scroll area | `overscroll-y-contain`                                                   | Break the scroll chain so reaching an inner boundary does not propagate to the document                           |
 
-Root container 额外加 `overscroll-none` 作为保险。
+Also add `overscroll-none` to the root container as a safeguard.
 
 #### Code: Root container
 
@@ -84,7 +84,7 @@ Root container 额外加 `overscroll-none` 作为保险。
 #### Code: Body lock useEffect
 
 ```tsx
-// 在组件顶层
+// At the top level of the component
 useEffect(() => {
   const html = document.documentElement;
   const body = document.body;
@@ -102,24 +102,24 @@ useEffect(() => {
 #### Code: Inner scroll area
 
 ```tsx
-// AudioContentRenderer.tsx — 字幕滚动区域
+// AudioContentRenderer.tsx — subtitle scroll area
 <div className="flex-1 overflow-y-auto overscroll-y-contain ...">
 ```
 
 ### Why `fixed inset-0` instead of `h-safe-viewport`?
 
-`h-safe-viewport`（`height: 100dvh`）解决了高度计算问题，但容器仍然在文档流中。只要 `body` 比视口大（全局 `min-height: 100vh` 导致），浏览器就能在 document 层发起滚动。`fixed inset-0` 直接把容器从文档流中移除，釜底抽薪。
+`h-safe-viewport` (`height: 100dvh`) fixes height calculation, but the container remains in document flow. As long as the body is larger than the viewport because of the global `min-height: 100vh`, the browser can still initiate document-level scrolling. `fixed inset-0` removes the container from document flow and addresses the source of the problem.
 
 ### Reading case notes
 
-- `/reading` 的文章详情区（ReaderView）虽然不是播放器，但同样属于“单页全屏 + 内部滚动”结构，在真机上会触发同类问题。
-- 根容器应使用 fixed 壳（桌面壳需保留标题栏偏移）：
+- The article detail area on `/reading` (ReaderView) is not a player, but it has the same full-screen page with inner scrolling structure and can trigger the same issue on a physical device.
+- Use a fixed root shell, preserving the title-bar offset in the Desktop shell:
 
 ```tsx
 <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none">
 ```
 
-- 同时在 mount 阶段锁定 `html/body` 滚动并在 unmount 恢复；必要时先执行 `window.scrollTo(0, 0)` 清理继承滚动位。
+- Lock `html/body` scrolling on mount and restore it on unmount. If necessary, first call `window.scrollTo(0, 0)` to clear an inherited scroll position.
 
 ---
 
@@ -127,42 +127,42 @@ useEffect(() => {
 
 ### Symptom
 
-底部播放控件在移动端堆叠 3-4 行，总高度超出可用空间，底部按钮被裁掉或挤压。
+Bottom playback controls stack into 3–4 rows on mobile, exceeding the available space and clipping or squeezing the bottom buttons.
 
 ### Root Cause
 
-桌面端一行放得下的控件，在 `< sm` 断点下 `flex-col` 堆叠后高度翻倍。加上地址栏/底部工具栏占用，可用空间比预期少 100-120px。
+Controls that fit in a single desktop row double in height when stacked with `flex-col` below the `sm` breakpoint. The address bar and bottom toolbar further reduce available space by 100–120px.
 
-### Fix — Spotify / Apple Podcasts 布局范式
+### Fix — Spotify / Apple Podcasts Layout Pattern
 
 ```
- 0:42 ──────── progress ──────── 21:11    ← 时间两端对齐进度条
-       [-30s]  [|<]  [▶]  [>|]  [+30s]   ← 播放按钮居中（纯对称）
-      [SEG] [A] [B] [A-B] [CLR] [1x]     ← 辅助工具居中
+ 0:42 ──────── progress ──────── 21:11    ← Times aligned to either end of the progress bar
+       [-30s]  [|<]  [▶]  [>|]  [+30s]   ← Playback buttons centered symmetrically
+      [SEG] [A] [B] [A-B] [CLR] [1x]     ← Auxiliary tools centered
 ```
 
-关键原则：
+Key principles:
 
-- **时间显示紧贴进度条**（`justify-between`），不独占一行
-- **播放按钮行只放 transport 控件**，保证 Play 按钮完美居中
-- **辅助操作另起一行**，小按钮、等间距、居中
-- **冗余状态文字移动端隐藏**（按钮高亮已传达状态，如 Loop 模式）
-- 移动端适当缩小 padding/gap/icon size（`py-1.5`/`gap-1.5`/`w-4 h-4`），桌面端用 `sm:` 恢复
+- **Place time labels beside the progress bar** (`justify-between`), not in a separate row.
+- **Keep only transport controls in the playback-button row** so Play stays perfectly centered.
+- **Give auxiliary actions their own row**, with small, evenly spaced, centered buttons.
+- **Hide redundant status text on mobile** when button highlighting already conveys the state, such as Loop mode.
+- Reduce padding, gaps, and icon sizes on mobile (`py-1.5`/`gap-1.5`/`w-4 h-4`), restoring desktop sizes with `sm:`.
 
 ### Reference
 
-- `AudioContentRenderer.tsx` — `PlayerControls` 组件
+- `AudioContentRenderer.tsx` — `PlayerControls` component
 - `UnifiedPlayerView.tsx` — root container
 
 ---
 
 ## Quick Checklist
 
-新建全屏页面时检查：
+When creating a full-screen page:
 
-- [ ] Root container 用 `fixed inset-0`，不用 `h-dvh`/`h-screen`/`min-h-screen`
-- [ ] 组件 mount 时 lock `html/body` overflow，unmount 恢复
-- [ ] Root container 加 `overflow-hidden overscroll-none`
-- [ ] 内部唯一可滚动区域加 `overscroll-y-contain`
-- [ ] 移动端控件紧凑化（时间贴进度条、按钮行纯居中、冗余文字隐藏）
-- [ ] **在真机上验证**，不要只看 DevTools 模拟器
+- [ ] Use `fixed inset-0` for the root container, not `h-dvh`/`h-screen`/`min-h-screen`.
+- [ ] Lock `html/body` overflow on mount and restore it on unmount.
+- [ ] Add `overflow-hidden overscroll-none` to the root container.
+- [ ] Add `overscroll-y-contain` to the sole inner scroll area.
+- [ ] Keep mobile controls compact: time labels beside the progress bar, a purely centered button row, and no redundant text.
+- [ ] **Verify on a physical device**, not only in DevTools emulation.

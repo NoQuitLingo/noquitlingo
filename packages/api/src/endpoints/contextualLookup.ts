@@ -4,8 +4,18 @@ import type { components } from "../schema";
 export const CONTEXTUAL_LOOKUP_FOLLOW_UP_PATH =
   "/api/contextual-lookup/follow-up" as const;
 
-export type ContextualLookupTurnRequest =
+type GeneratedTurnRequest =
   components["schemas"]["ContextualLookupTurnRequest"];
+export type ContextualLookupTurnRequest = Omit<
+  GeneratedTurnRequest,
+  "context"
+> & {
+  context: Omit<GeneratedTurnRequest["context"], "target"> & {
+    target: Omit<GeneratedTurnRequest["context"]["target"], "kind"> & {
+      kind?: "lexical" | "sentence";
+    };
+  };
+};
 
 export function buildContextualLookupFollowUpRequestInit(
   request: ContextualLookupTurnRequest,

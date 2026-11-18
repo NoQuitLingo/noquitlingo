@@ -253,7 +253,9 @@ describe("UnifiedArticleListMobile mark read action", () => {
       });
     });
     expect(onArticlePress).not.toHaveBeenCalled();
-    expect(await screen.findByText("Read")).toBeTruthy();
+    expect(await screen.findByText("01. Completed")).toBeTruthy();
+    expect(screen.queryByTestId("article-mark-read-epub:book-a:0")).toBeNull();
+    expect(screen.queryByText("Completed")).toBeNull();
     expect(progressEvents).toContainEqual({
       sourceType: "epub",
       sourceId: "epub:book-a:0",
@@ -345,11 +347,11 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     ).toEqual(["book-a"]);
   });
 
-  it("loads missing article counts lazily after the book picker opens", async () => {
+  it("uses catalog counts when opening the picker without loading other books", async () => {
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [
         { id: "book-a", title: "Book A", article_count: 1 },
-        { id: "book-b", title: "Book B" },
+        { id: "book-b", title: "Book B", article_count: 7 },
       ],
     });
     mockSentenceStudyApi.getArticles.mockImplementation(
@@ -371,12 +373,10 @@ describe("UnifiedArticleListMobile loading transitions", () => {
 
     fireEvent.press(screen.getByText("Book A"));
 
-    await waitFor(() => {
-      expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledWith("book-b");
-    });
-    await waitFor(() => {
-      expect(screen.getAllByText("1 article").length).toBeGreaterThanOrEqual(2);
-    });
+    expect(await screen.findByText("7 articles")).toBeTruthy();
+    expect(
+      mockSentenceStudyApi.getArticles.mock.calls.map(([bookId]) => bookId),
+    ).toEqual(["book-a"]);
   });
 
   it("hides previously loaded chapters immediately when the requested book changes", async () => {
@@ -453,6 +453,43 @@ describe("UnifiedArticleListMobile loading transitions", () => {
       "ebook-convert",
     );
     consoleWarn.mockRestore();
+  });
+
+  it("explicitly refreshes the retained catalog when retrying a failed admission", async () => {
+    const consoleWarn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
+    const getBooks = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("Catalog unavailable"))
+      .mockResolvedValue({
+        items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+      });
+    const getArticles = jest.fn().mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+    try {
+      renderReadingList({
+        dataSource: { getBooks, getArticles, putProgress: jest.fn() },
+      });
+      expect(await screen.findByText("Books unavailable")).toBeTruthy();
+      expect(getBooks).toHaveBeenNthCalledWith(1);
+
+      fireEvent.press(screen.getByText("Try again"));
+
+      await screen.findByText("Chapter 1");
+      expect(getBooks).toHaveBeenNthCalledWith(2, { refresh: true });
+    } finally {
+      consoleWarn.mockRestore();
+    }
   });
 
   it("does not request chapters for books already marked as failed in the catalog", async () => {
@@ -648,7 +685,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await freshEventResponse.promise;
     });
-    expect(await screen.findByText("Completed")).toBeTruthy();
+    expect(await screen.findByText("01. Completed")).toBeTruthy();
 
     await act(async () => {
       staleFocusResponse.resolve({
@@ -664,7 +701,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await staleFocusResponse.promise;
     });
-    expect(screen.getByText("Completed")).toBeTruthy();
+    expect(screen.getByText("01. Completed")).toBeTruthy();
     cleanupFocus();
   });
 

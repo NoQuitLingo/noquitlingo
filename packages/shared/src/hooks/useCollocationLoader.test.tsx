@@ -15,7 +15,8 @@ const apiMocks = vi.hoisted(() => ({
   prefetchCollocations: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   sentenceStudyApi: {
     detectCollocationsBatch: apiMocks.detectCollocationsBatch,
     prefetchCollocations: apiMocks.prefetchCollocations,
@@ -52,6 +53,7 @@ afterAll(() => {
 
 function HookHarness({
   onValue,
+  enabled = true,
   prefetchAhead = 5,
   foregroundDemandPolicy,
   publishCacheVersion,
@@ -60,6 +62,7 @@ function HookHarness({
   publishDiagnostics,
 }: {
   onValue: (value: UseCollocationLoaderReturn) => void;
+  enabled?: boolean;
   prefetchAhead?: number;
   foregroundDemandPolicy?: "replace" | "serialize";
   publishCacheVersion?: boolean;
@@ -68,7 +71,7 @@ function HookHarness({
   publishDiagnostics?: boolean;
 }) {
   const value = useCollocationLoader({
-    enabled: true,
+    enabled,
     prefetchAhead,
     foregroundDemandPolicy,
     publishCacheVersion,
@@ -306,6 +309,134 @@ describe("useCollocationLoader", () => {
 
     expect(apiMocks.prefetchCollocations).not.toHaveBeenCalled();
   });
+
+  it("resumes deferred prefetch after foreground settles without another caller event", async () => {
+    vi.useFakeTimers();
+    let loader!: UseCollocationLoaderReturn;
+    const request = deferred<{ results: Record<string, never[]> }>();
+    apiMocks.detectCollocationsBatch.mockReturnValue(request.promise);
+    apiMocks.prefetchCollocations.mockResolvedValue({ count: 1 });
+    let renderer!: ReturnType<typeof create>;
+    act(() => {
+      renderer = create(<HookHarness onValue={(value) => (loader = value)} />);
+    });
+    let load!: Promise<void>;
+    act(() => {
+      load = loader.loadCollocations(["Visible sentence."]);
+      loader.prefetchCollocations(["Visible sentence.", "Upcoming sentence."]);
+      vi.advanceTimersByTime(250);
+    });
+    expect(apiMocks.prefetchCollocations).not.toHaveBeenCalled();
+    await act(async () => {
+      request.resolve({ results: { "Visible sentence.": [] } });
+      await load;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(apiMocks.prefetchCollocations).toHaveBeenCalledExactlyOnceWith(
+      ["Upcoming sentence."],
+      expect.objectContaining({ signal: expect.any(Object) }),
+    );
+    act(() => renderer.unmount());
+  });
+
+  it("retains only the latest prefetch window and lets queued foreground work finish first", async () => {
+    vi.useFakeTimers();
+    let loader!: UseCollocationLoaderReturn;
+    const first = deferred<{ results: Record<string, never[]> }>();
+    const second = deferred<{ results: Record<string, never[]> }>();
+    apiMocks.detectCollocationsBatch
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    apiMocks.prefetchCollocations.mockResolvedValue({ count: 1 });
+    let renderer!: ReturnType<typeof create>;
+    act(() => {
+      renderer = create(
+        <HookHarness
+          foregroundDemandPolicy="serialize"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    let firstLoad!: Promise<void>;
+    let secondLoad!: Promise<void>;
+    act(() => {
+      firstLoad = loader.loadCollocations(["First visible."]);
+      loader.prefetchCollocations(["Stale upcoming."]);
+      vi.advanceTimersByTime(250);
+      secondLoad = loader.loadCollocations(["Next visible."]);
+      loader.prefetchCollocations(["Next visible.", "Latest upcoming."]);
+      vi.advanceTimersByTime(250);
+    });
+    await act(async () => {
+      first.resolve({ results: { "First visible.": [] } });
+      await firstLoad;
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+    expect(apiMocks.prefetchCollocations).not.toHaveBeenCalled();
+    await act(async () => {
+      second.resolve({ results: { "Next visible.": [] } });
+      await secondLoad;
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(apiMocks.prefetchCollocations).toHaveBeenCalledExactlyOnceWith(
+      ["Latest upcoming."],
+      expect.objectContaining({ signal: expect.any(Object) }),
+    );
+    act(() => renderer.unmount());
+  });
+
+  it.each(["scope", "disable", "unmount"] as const)(
+    "discards deferred prefetch on %s cleanup",
+    async (cleanup) => {
+      vi.useFakeTimers();
+      let loader!: UseCollocationLoaderReturn;
+      const request = deferred<{ results: Record<string, never[]> }>();
+      apiMocks.detectCollocationsBatch.mockReturnValue(request.promise);
+      apiMocks.prefetchCollocations.mockResolvedValue({ count: 1 });
+      let renderer!: ReturnType<typeof create>;
+      const onValue = (value: UseCollocationLoaderReturn) => (loader = value);
+      act(() => {
+        renderer = create(
+          <HookHarness cacheScopeKey="source-a" onValue={onValue} />,
+        );
+      });
+      let load!: Promise<void>;
+      act(() => {
+        load = loader.loadCollocations(["Visible sentence."]);
+        loader.prefetchCollocations(["Old upcoming."]);
+        vi.advanceTimersByTime(250);
+      });
+      act(() => {
+        if (cleanup === "unmount") renderer.unmount();
+        else
+          renderer.update(
+            <HookHarness
+              cacheScopeKey={cleanup === "scope" ? "source-b" : "source-a"}
+              enabled={cleanup !== "disable"}
+              onValue={onValue}
+            />,
+          );
+      });
+      if (cleanup === "disable") {
+        // Re-enabling before the old provider promise resolves must not resurrect demand.
+        act(() =>
+          renderer.update(
+            <HookHarness cacheScopeKey="source-a" onValue={onValue} />,
+          ),
+        );
+      }
+      await act(async () => {
+        request.resolve({ results: {} });
+        await load;
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(apiMocks.prefetchCollocations).not.toHaveBeenCalled();
+      if (cleanup !== "unmount") act(() => renderer.unmount());
+    },
+  );
 
   it("debounces prefetch calls so the latest window wins and caps the batch at five", () => {
     vi.useFakeTimers();
@@ -794,6 +925,59 @@ describe("useCollocationLoader", () => {
     expect(loader.isLoaded(sentence)).toBe(true);
     randomSpy.mockRestore();
   });
+
+  it.each([
+    [429, "usage.quota_exhausted"],
+    [503, "usage.temporarily_unavailable"],
+  ])(
+    "keeps usage rejection %s terminal across later viewport and prefetch demand until the source changes",
+    async (status, code) => {
+      vi.useFakeTimers();
+      let loader!: UseCollocationLoaderReturn;
+      apiMocks.detectCollocationsBatch.mockRejectedValue(
+        Object.assign(new Error("AI unavailable"), { status, code }),
+      );
+      let renderer!: ReturnType<typeof create>;
+      act(() => {
+        renderer = create(
+          <HookHarness
+            cacheScopeKey="source-A"
+            onValue={(value) => (loader = value)}
+          />,
+        );
+      });
+      act(() => {
+        loader.prefetchCollocations(["Queued prefetch."]);
+      });
+      await act(async () => {
+        await loader.loadCollocations([
+          "A quota-rejected sentence.",
+          "A later sentence.",
+        ]);
+      });
+      expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+      expect(loader.isLoaded("A quota-rejected sentence.")).toBe(false);
+      await act(async () => {
+        await loader.loadCollocations(["New viewport."]);
+        loader.prefetchCollocations(["New prefetch."]);
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+      expect(apiMocks.prefetchCollocations).not.toHaveBeenCalled();
+      await act(async () => {
+        renderer.update(
+          <HookHarness
+            cacheScopeKey="source-B"
+            onValue={(value) => (loader = value)}
+          />,
+        );
+      });
+      await act(async () => {
+        await loader.loadCollocations(["A new source."]);
+      });
+      expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("aborts foreground transport when the hook unmounts", () => {
     let loader!: UseCollocationLoaderReturn;

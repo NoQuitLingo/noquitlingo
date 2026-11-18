@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const sourceRoot = dirname(fileURLToPath(import.meta.url));
 
 const titlebarAwareViewportFiles = [
-  "../../views/audiobook/AudiobookPlayerView.tsx",
+  "../../views/audiobook/AudiobookPlayerShell.tsx",
   "./views/CompletedView.tsx",
   "./views/BookShelfView.tsx",
 ];

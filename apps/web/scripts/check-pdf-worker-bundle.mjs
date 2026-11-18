@@ -3,7 +3,18 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { verifyPdfFlatPageTreePatch } from "./verify-pdf-flat-page-tree-patch.mjs";
+import {
+  verifyPdfFlatPageTreePatch,
+  verifyPdfHttpFetchPatch,
+} from "./verify-pdf-flat-page-tree-patch.mjs";
+
+import { verifyPdfHierarchicalPageTreePatch } from "./verify-pdf-hierarchical-page-tree-patch.mjs";
+import { verifyPdfHeadProbePatch } from "./verify-pdf-head-probe-patch.mjs";
+import {
+  installedPdfRuntimeDirectory,
+  pdfImageDecoderFiles,
+  pdfRuntimeAssetPrefix,
+} from "./pdf-runtime-assets.mjs";
 
 const unresolvedWorkerSpecifier = "pdfjs-dist/build/pdf.worker.mjs";
 const assetsDirectory = fileURLToPath(
@@ -31,6 +42,29 @@ if (
 ) {
   violations.push(
     "installed PDF.js display build is missing the verified page-tree option",
+  );
+}
+if (
+  !installedPdfSource.includes("rawLumoraVerifiedPageTree") ||
+  !installedWorkerSource.includes("normalizeLumoraVerifiedPageTree") ||
+  !installedWorkerSource.includes("getLumoraVerifiedPageDict") ||
+  !installedWorkerSource.includes(
+    "LumoraLingo verified page-tree fast path rejected",
+  )
+) {
+  violations.push("installed PDF.js is missing verified hierarchical lookup");
+}
+if (
+  !installedPdfSource.includes("lumoraUseHeadProbe") ||
+  !installedPdfSource.includes('useHead ? "HEAD" : "GET"')
+) {
+  violations.push(
+    "installed PDF display build is missing the bounded HEAD probe",
+  );
+}
+if (!installedPdfSource.includes('typeof src.lumoraFetch === "function"')) {
+  violations.push(
+    "installed PDF.js display build is missing the scoped HTTP fetch callback",
   );
 }
 if (
@@ -70,6 +104,38 @@ for (const assetName of moduleAssetNames) {
   }
 }
 
+if (
+  ![...moduleAssets.values()].some(
+    (contents) =>
+      contents.includes(".lumoraFetch") && contents.includes("._source"),
+  )
+) {
+  violations.push(
+    "emitted PDF.js display bundle is missing the scoped HTTP fetch seam",
+  );
+}
+
+// A bundled worker alone is insufficient for scanned PDFs: missing codecs can
+// resolve image objects to null and still fulfill a completely white canvas.
+for (const name of pdfImageDecoderFiles) {
+  try {
+    const bundled = await readFile(
+      new URL(`../dist/${pdfRuntimeAssetPrefix}${name}`, import.meta.url),
+    );
+    const installed = await readFile(
+      path.join(installedPdfRuntimeDirectory, name),
+    );
+    if (!bundled.equals(installed)) {
+      violations.push(
+        `PDF decoder ${name} differs from the installed PDF.js version`,
+      );
+    }
+  } catch {
+    violations.push(
+      `missing bundled PDF decoder ${pdfRuntimeAssetPrefix}${name}`,
+    );
+  }
+}
 const compatibilityWorkerNames = moduleAssetNames.filter((name) =>
   /^pdfWorkerCompat-.+\.(?:js|mjs)$/.test(name),
 );
@@ -92,6 +158,14 @@ if (compatibilityWorkerNames.length !== 1) {
     violations.push(
       `${compatibilityWorkerName} references missing asset ${bundledWorkerImport}`,
     );
+  } else if (
+    !moduleAssets
+      .get(path.posix.basename(bundledWorkerImport))
+      ?.includes("LumoraLingo verified page-tree fast path rejected")
+  ) {
+    violations.push(
+      "emitted PDF worker is missing verified hierarchical lookup",
+    );
   }
 
   const configuredByApplication = [...moduleAssets].some(
@@ -108,9 +182,15 @@ if (compatibilityWorkerNames.length !== 1) {
 
 try {
   await verifyPdfFlatPageTreePatch();
+  await verifyPdfHttpFetchPatch();
+  console.log("PDF HEAD probe:", await verifyPdfHeadProbePatch());
+  console.log(
+    "PDF hierarchical lookup:",
+    await verifyPdfHierarchicalPageTreePatch(),
+  );
 } catch (error) {
   violations.push(
-    `verified flat page-tree behavior check failed: ${error instanceof Error ? error.message : String(error)}`,
+    `PDF patch behavior check failed: ${error instanceof Error ? error.message : String(error)}`,
   );
 }
 

@@ -25,10 +25,9 @@ const withQuery = (
 
 export const tabNavigatorRoutes = Object.freeze({
   home: "/(tabs)/nav",
-  sources: "/(tabs)/sources",
-  podcast: "/(tabs)/podcast",
+  library: "/(tabs)/library",
   review: "/(tabs)",
-  settings: "/(tabs)/settings",
+  settings: "/settings/home",
   stats: "/(tabs)/stats",
 });
 
@@ -37,13 +36,18 @@ export const mobileRoutes = Object.freeze({
   authLogin: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/auth/login", query),
   authAddAccount: () => "/auth/add-account",
+  authReauthenticate: (returnTo: string = tabNavigatorRoutes.home) =>
+    withQuery("/auth/login", { mode: "reauthenticate", returnTo }),
   authRegister: () => "/auth/register",
   nav: () => "/nav",
-  reviewQueue: () => "/review-queue",
   podcastClipReview: (queue: "due" | "new") =>
     withQuery("/review/podcast-clips", { queue }),
-  sources: (query?: Record<string, RouteQueryValue>) =>
-    withQuery("/sources", query),
+  podcastEpisodeReview: (
+    episode: number,
+    query?: Record<string, RouteQueryValue>,
+  ) => withQuery("/review/podcast-clips", { ...query, episode }),
+  readingChapter: (sourceId: string, query?: Record<string, RouteQueryValue>) =>
+    withQuery(`/reading/${toPathSegment(sourceId)}`, query),
   readingIndex: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/reading", query),
   sentenceStudy: (query?: Record<string, RouteQueryValue>) =>
@@ -57,8 +61,8 @@ export const mobileRoutes = Object.freeze({
   performanceAnalyticsDebug: () => "/performance/analytics-debug",
   designSystem: () => "/debug/design-system",
   tabHome: () => tabNavigatorRoutes.home,
-  tabSources: (query?: Record<string, RouteQueryValue>) =>
-    withQuery(tabNavigatorRoutes.sources, query),
+  tabLibrary: (query?: Record<string, RouteQueryValue>) =>
+    withQuery(tabNavigatorRoutes.library, query),
   tabReview: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.review, query),
   tabSettings: () => tabNavigatorRoutes.settings,
@@ -66,11 +70,6 @@ export const mobileRoutes = Object.freeze({
     withQuery(tabNavigatorRoutes.stats, query),
   podcastRoot: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/podcast", query),
-  podcastFromNavSource: () =>
-    withQuery("/podcast", {
-      from: "nav",
-      collection: "podcast",
-    }),
   podcastFeed: (
     feedId: string | number,
     query?: Record<string, RouteQueryValue>,
@@ -92,11 +91,15 @@ export const mobileRoutes = Object.freeze({
       ...(returnTo ? { returnTo } : {}),
     },
   }),
-  audiobookLibrary: () => "/audiobook",
+  audiobookLibrary: () =>
+    withQuery(tabNavigatorRoutes.library, { category: "audiobooks" }),
   audiobookDetail: (bookId: string) => `/audiobook/${toPathSegment(bookId)}`,
+  audiobookNowPlaying: (bookId: string) =>
+    `/audiobook/listen/${toPathSegment(bookId)}`,
   audiobookPlayer: (bookId: string) =>
     `/player/audiobook/${toPathSegment(bookId)}`,
-  visualReadingLibrary: () => "/comic",
+  visualReadingLibrary: () =>
+    withQuery(tabNavigatorRoutes.library, { category: "comics" }),
   comicReader: (itemId: string) => `/comic/${toPathSegment(itemId)}`,
   pdfReader: (itemId: string) => `/pdf/${toPathSegment(itemId)}`,
   visualPdfReader: (itemId: string) => `/pdf-visual/${toPathSegment(itemId)}`,
@@ -119,7 +122,8 @@ export const getPodcastPlayerCollapseFallback = (
 const tabNavigatorPublicPaths = new Set<string>([
   "/",
   "/nav",
-  "/sources",
+  "/library",
+  "/podcast",
   "/stats",
   "/settings",
 ]);
@@ -132,10 +136,17 @@ export const isTabNavigatorPath = (
   tabNavigatorPublicPaths.has(pathname) ||
   pathname.startsWith("/(tabs)");
 
-export const shouldHideGlobalPlayerBar = (pathname: string) =>
+export const shouldHideGlobalPlayerBar = (
+  pathname: string,
+  reviewWorkspace?: string | string[],
+) =>
+  (pathname.startsWith("/reading/") && reviewWorkspace === "1") ||
+  pathname === "/review/podcast-clips" ||
   pathname.includes("/podcast/player") ||
+  pathname.startsWith("/audiobook/listen/") ||
   pathname.startsWith("/player/") ||
   pathname.startsWith("/comic") ||
   pathname.startsWith("/pdf") ||
+  pathname.startsWith("/study/") ||
   pathname.startsWith("/debug/design-system") ||
   pathname.startsWith("/auth/");

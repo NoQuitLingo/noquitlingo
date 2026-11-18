@@ -1,7 +1,12 @@
 """Speech-synthesis orchestration boundary."""
 
 from .base import ReferenceAudio, SynthesisRequest, SynthesisStream
-from .errors import InvalidSynthesisRequestError, UnsupportedCapabilityError
+from .errors import (
+    InvalidSynthesisRequestError,
+    ProviderNotConfiguredError,
+    SynthesisDisabledError,
+    UnsupportedCapabilityError,
+)
 from .registry import SpeechSynthesisRegistry
 
 
@@ -12,14 +17,49 @@ class SpeechSynthesisService:
         provider_id: str,
         registry: SpeechSynthesisRegistry,
         max_text_chars: int,
+        enabled_provider_ids: frozenset[str] = frozenset(),
+        configured_provider_ids: frozenset[str] | None = None,
     ) -> None:
         self._provider_id = provider_id
+        self._enabled_provider_ids = enabled_provider_ids | {provider_id}
+        self._configured_provider_ids = (
+            self._enabled_provider_ids
+            if configured_provider_ids is None
+            else configured_provider_ids
+        )
         self._registry = registry
         self._max_text_chars = max_text_chars
 
     @property
     def provider_id(self) -> str:
         return self._provider_id
+
+    @property
+    def available_provider_ids(self) -> tuple[str, ...]:
+        """Enabled and locally configured providers; never probe upstream here."""
+        if self._provider_id == "disabled":
+            return ()
+        allowed = self._enabled_provider_ids & self._configured_provider_ids
+        from app.services.usage.runtime import get_usage_runtime
+        from app.services.core.observability import ApplicationError
+
+        runtime = get_usage_runtime()
+        if runtime.hosted:
+            try:
+                allowed &= {
+                    p.binding.provider
+                    for p in runtime.service.offered_profiles("paid_speech")
+                    if p.binding.account_ref
+                    == runtime.settings.USAGE_PROVIDER_ACCOUNT_REF
+                }
+            except ApplicationError:
+                return ()
+        public_providers = ("edge", "deepgram", "kitten", "worker")
+        return tuple(
+            provider
+            for provider in dict.fromkeys((self._provider_id, *public_providers))
+            if provider in allowed and provider in public_providers
+        )
 
     async def aclose(self) -> None:
         await self._registry.aclose()
@@ -29,6 +69,7 @@ class SpeechSynthesisService:
         request: SynthesisRequest,
         *,
         reference_audio: ReferenceAudio | None = None,
+        provider_id: str | None = None,
     ) -> SynthesisStream:
         if not request.text.strip():
             raise InvalidSynthesisRequestError("Text is required")
@@ -80,7 +121,15 @@ class SpeechSynthesisService:
                 "target_duration_ms must be greater than zero"
             )
 
-        adapter = self._registry.get(self._provider_id)
+        selected_provider = provider_id or self._provider_id
+        if provider_id is not None:
+            if self._provider_id == "disabled":
+                raise SynthesisDisabledError("Speech synthesis is disabled")
+            if provider_id not in self._enabled_provider_ids:
+                raise ProviderNotConfiguredError(
+                    "The selected speech provider is not enabled"
+                )
+        adapter = self._registry.get(selected_provider)
         capabilities = await adapter.capabilities()
         if request.voice.mode not in capabilities.voice_modes:
             raise UnsupportedCapabilityError(
@@ -118,7 +167,11 @@ class SpeechSynthesisService:
                 f"Provider {adapter.provider_id!r} does not support "
                 f"output format {request.output_format!r}"
             )
-        return await adapter.synthesize(request, reference_audio=reference_audio)
+        from app.services.usage.speech import synthesize_with_usage
+
+        return await synthesize_with_usage(
+            adapter, request, reference_audio=reference_audio
+        )
 
 
 def _language_is_accepted(requested: str, accepted_languages: frozenset[str]) -> bool:

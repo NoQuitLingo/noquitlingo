@@ -10,10 +10,15 @@ import { AlertCircle, BookOpenText, Loader2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
 import { authFetch } from "../../api/auth";
+import {
+  apiErrorFromResponse,
+  usageFailureFromPayload,
+} from "@lumoralingo/api";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useGlobalState } from "../../context/GlobalContext";
 import { ForwardChevronIcon } from "../ui/DirectionalIcons";
+import { openSavedTextResult } from "@lumoralingo/shared/local-data";
 
 // Get difficulty type label and color
 
@@ -153,27 +158,45 @@ const SentenceInspector = ({
       }
 
       try {
+        const input = {
+          sentence: sentence ?? "",
+          simplify_type: unclearInfo?.unclear_choice || "both",
+          workflow: "reading" as const,
+          stage,
+          learning_language: settings.learningLanguage,
+          explanation_locale: settings.explanationLocale,
+        };
+        const saved = await openSavedTextResult({
+          kind: "sentence-simplification",
+          ...input,
+        }).catch(() => null);
+        const restored = await saved?.read().catch(() => null);
+        if (controller.signal.aborted) return;
+        if (restored) {
+          explanationsRef.current = {
+            ...explanationsRef.current,
+            [stage]: restored,
+          };
+          setExplanations(explanationsRef.current);
+          completedStagesRef.current.add(stage);
+          return;
+        }
         const response = await authFetch("/api/sentence-study/simplify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sentence,
-            simplify_type: unclearInfo?.unclear_choice || "both",
-            workflow: "reading",
-            stage,
-            learning_language: settings.learningLanguage,
-            explanation_locale: settings.explanationLocale,
-          }),
+          body: JSON.stringify(input),
           signal: controller.signal,
         });
 
-        if (!response.ok) throw new Error("Failed to fetch explanation");
+        if (!response.ok)
+          throw await apiErrorFromResponse(response, "Explanation unavailable");
         if (!response.body) throw new Error("Streaming body not available");
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let accumulated = "";
         let buffered = "";
+        let completed = false;
 
         while (true) {
           const { done, value } = await reader.read();
@@ -199,9 +222,12 @@ const SentenceInspector = ({
                     [stage]: accumulated,
                   };
                   setExplanations(explanationsRef.current);
+                } else if (data.type === "done") {
+                  completed = true;
                 } else if (data.type === "error") {
-                  throw new Error(
-                    data.message || "Failed to generate explanation",
+                  throw (
+                    usageFailureFromPayload(data) ??
+                    new Error("Explanation unavailable")
                   );
                 }
               } catch (streamError) {
@@ -215,7 +241,9 @@ const SentenceInspector = ({
           }
         }
         if (!controller.signal.aborted) {
+          if (!completed) throw new Error("incomplete_explanation");
           completedStagesRef.current.add(stage);
+          await saved?.save(accumulated).catch(() => undefined);
         }
       } catch (errorValue: unknown) {
         if (
@@ -405,7 +433,8 @@ const SentenceInspector = ({
                   {t("learning:study.retry")}
                 </button>
               </div>
-            ) : explanations[currentStage] ? (
+            ) : null}
+            {explanations[currentStage] ? (
               <ReactMarkdown components={markdownComponents}>
                 {explanations[currentStage]}
               </ReactMarkdown>
@@ -423,7 +452,7 @@ const SentenceInspector = ({
                   {t("learning:sentenceAssistance.generating")}
                 </span>
               </div>
-            ) : (
+            ) : error ? null : (
               <div className="text-text-muted text-center py-4">
                 {t("learning:sentenceAssistance.inspector.empty")}
               </div>

@@ -90,7 +90,7 @@ function nowIso(): string {
   return value || DEFAULT_NOW_ISO;
 }
 
-function createAccountId(): string {
+export function createAccountId(): string {
   const random = Math.random().toString(36).slice(2, 10);
   return `acct_${Date.now().toString(36)}_${random}`;
 }
@@ -698,6 +698,12 @@ export async function rollbackLoginAccountAttempt(
   if (!attempt.createdNewAccount) {
     return;
   }
+  // Verification may have committed a canonical owner, or a later account may
+  // have been selected. An obsolete attempt cannot roll either one back.
+  if (
+    (await readAccountRegistry(storage)).activeAccountId !== attempt.accountId
+  )
+    return;
 
   await removeAccountProfile(attempt.accountId, storage);
   if (attempt.previousActiveAccountId) {
@@ -743,6 +749,8 @@ export function rollbackLoginAccountAttemptSync(
   if (!attempt.createdNewAccount) {
     return;
   }
+  if (readAccountRegistrySync(storage).activeAccountId !== attempt.accountId)
+    return;
 
   removeAccountProfileSync(attempt.accountId, storage);
   if (attempt.previousActiveAccountId) {
@@ -840,7 +848,9 @@ export function migrateLegacySingleAccountSync(
   const legacyToken = storage.getItem(LEGACY_ACCESS_TOKEN_KEY)?.trim();
   const legacyRefreshToken =
     storage.getItem(LEGACY_REFRESH_TOKEN_KEY)?.trim() || "";
-  const legacyExpiry = parseTokenExpiry(storage.getItem(LEGACY_TOKEN_EXPIRY_KEY));
+  const legacyExpiry = parseTokenExpiry(
+    storage.getItem(LEGACY_TOKEN_EXPIRY_KEY),
+  );
 
   if (!legacyToken) {
     const next = {

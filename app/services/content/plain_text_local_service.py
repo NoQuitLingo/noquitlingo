@@ -17,6 +17,10 @@ from app.models.content.source_subscription_schemas import (
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.content_catalog_service import count_article_words
+from app.services.content.core.content_payloads import (
+    source_item_content_options,
+    source_unit_content_options,
+)
 from app.services.content.subscription.source_subscription_service import (
     BUILTIN_LOCAL_PROVIDER,
     BUILTIN_READING_SOURCE_ID,
@@ -49,7 +53,9 @@ def _preview(text: str) -> str:
 
 
 def _item_id_for(user_id: str, title: str, text: str) -> str:
-    digest = hashlib.sha256(f"{user_id}\n{title}\n{text}".encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha256(f"{user_id}\n{title}\n{text}".encode("utf-8")).hexdigest()[
+        :16
+    ]
     return f"plain-text-{digest}"
 
 
@@ -79,7 +85,9 @@ def _build_blocks(text: str, provider: PlainTextProvider) -> list[dict[str, Any]
 
 async def _ensure_builtin_reading_source(db: AsyncSession) -> ContentSource:
     source = await db.scalar(
-        select(ContentSource).where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        select(ContentSource).where(
+            ContentSource.source_id == BUILTIN_READING_SOURCE_ID
+        )
     )
     detail_json = {
         "provider": BUILTIN_LOCAL_PROVIDER,
@@ -129,7 +137,9 @@ def _unit_payload(unit: SourceItemUnit) -> dict[str, Any]:
     }
 
 
-def _bundle_payload(item: SourceItem, unit: SourceItemUnit, *, include_sentences: bool) -> dict[str, Any]:
+def _bundle_payload(
+    item: SourceItem, unit: SourceItemUnit, *, include_sentences: bool
+) -> dict[str, Any]:
     detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
     item_detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
     blocks = detail.get("blocks") if isinstance(detail.get("blocks"), list) else []
@@ -161,6 +171,7 @@ def _bundle_payload(item: SourceItem, unit: SourceItemUnit, *, include_sentences
         "source_item_id": item.item_id,
         "filename": item_detail.get("filename") or item.item_id,
         "source_format": PLAIN_TEXT_SOURCE_FORMAT,
+        "document_revision": item.checksum,
         "content_profile": unit.content_profile or "prose",
         "progress_unit": unit.progress_unit,
         "capabilities": dict(unit.capabilities_json or {}),
@@ -322,8 +333,12 @@ async def import_plain_text_content(
             "title": item.title,
             "size_bytes": item.size_bytes or 0,
             "source_type": PLAIN_TEXT_SOURCE_FORMAT,
-            "created_at": item.created_at.isoformat() if item.created_at else now.isoformat(),
-            "updated_at": item.updated_at.isoformat() if item.updated_at else now.isoformat(),
+            "created_at": item.created_at.isoformat()
+            if item.created_at
+            else now.isoformat(),
+            "updated_at": item.updated_at.isoformat()
+            if item.updated_at
+            else now.isoformat(),
         },
         "unit": _unit_payload(unit),
         "bundle": _bundle_payload(item, unit, include_sentences=True),
@@ -342,6 +357,7 @@ async def get_plain_text_bundle(
         raise HTTPException(status_code=400, detail="Invalid plain_text source_id")
     result = await db.execute(
         select(SourceItem, SourceItemUnit)
+        .options(source_item_content_options(), source_unit_content_options())
         .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)

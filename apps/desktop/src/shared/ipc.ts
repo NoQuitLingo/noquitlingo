@@ -1,5 +1,18 @@
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
+import type { LocalDataStorage } from "@lumoralingo/shared/local-data";
+import type {
+  CacheEntry,
+  CacheDomain,
+  CacheDenialReason,
+  CacheInvalidation,
+  CacheStorageSnapshot,
+  CacheStorageReadOptions,
+  CacheCommitResult,
+  CacheUsage,
+  MediaEntry,
+  MediaInvalidation,
+} from "@lumoralingo/shared/client-cache";
 import type {
   ActivityHubSnapshotV1,
   ActivityNarrationItemV1,
@@ -7,6 +20,10 @@ import type {
 } from "@lumoralingo/shared/current-activity";
 import { CONTEXT_INSPECTOR_IPC_CHANNELS } from "./contextInspectorIpcChannels";
 import { MAIN_IPC_CHANNELS } from "./mainIpcChannels";
+
+export type DesktopNetworkSettings = {
+  trustedDnsCidrs: string[];
+};
 
 export const IPC_CHANNELS = {
   ...MAIN_IPC_CHANNELS,
@@ -21,7 +38,15 @@ export type CurrentActivityInspectorStateV1 = CurrentActivityHubStateV1 & {
   uiLocale: SupportedUiLocale;
 };
 
-export type ContextInspectorPointerMode = "interactive" | "passthrough";
+export type ContextInspectorPointerMode =
+  "interactive" | "passthrough" | "dragging";
+
+export type ContextInspectorSurfaceRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 export type ContextInspectorCursorPoint = { x: number; y: number };
 
@@ -31,6 +56,7 @@ export type LumoraContextInspectorApi = {
     listener: (state: CurrentActivityInspectorStateV1) => void,
   ) => () => void;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
+  setSurfaceRegions: (regions: ContextInspectorSurfaceRect[]) => void;
   getCursorScreenPoint: () => Promise<ContextInspectorCursorPoint>;
   ready: () => void;
   close: () => void;
@@ -80,6 +106,7 @@ export type DesktopProviderSettingsPatch = Partial<
 >;
 
 export type DesktopSettingsPatch = Record<string, unknown> & {
+  network?: DesktopNetworkSettings;
   desktopRuntimeMode?: DesktopRuntimeMode;
   uiLocalePreference?: UiLocalePreference;
   resolvedUiLocale?: SupportedUiLocale;
@@ -93,6 +120,7 @@ export type DesktopSettingsPatch = Record<string, unknown> & {
 };
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
+  network?: DesktopNetworkSettings;
   desktopRuntimeMode: DesktopRuntimeMode;
   uiLocalePreference: UiLocalePreference;
   resolvedUiLocale: SupportedUiLocale;
@@ -127,6 +155,10 @@ export type RuntimeInfo = {
 
 export type LocalProfileBindingState =
   "local_only" | "cloud_login_no_merge" | "merge_pending" | "merged";
+
+export type DesktopLocalRecoveryResult =
+  | { status: "completed" | "cancelled" }
+  | { status: "failed"; reason: "busy" | "unavailable" | "failed" };
 
 export type DesktopLocalProfile = {
   localProfileId: string;
@@ -246,10 +278,58 @@ export type PodcastDownloadProgressPayload = {
   total: number;
 };
 
+export type DesktopAudiobookDownloadIdentity = {
+  ownerScope: string;
+  bookId: string;
+  trackId: string;
+  sourceRevision: string;
+};
+
+export type StoreDesktopAudiobookDownloadRequest =
+  DesktopAudiobookDownloadIdentity & {
+    transferId: string;
+    /** Same-backend signed download-source capability, never a publisher URL. */
+    sourceUrl: string;
+  };
+
+export type DesktopAudiobookDownloadProgressPayload = {
+  transferId: string;
+  received: number;
+  total: number | null;
+};
+
+export type DesktopAudiobookDownloadResult = {
+  ok: boolean;
+  storageRef?: string;
+  byteSize?: number;
+  sha256?: string;
+  contentType?: string;
+  errorCode?:
+    | "source_unavailable"
+    | "account_changed"
+    | "cancelled"
+    | "invalid_request"
+    | "network_failed"
+    | "verification_failed"
+    | "write_failed";
+};
+
+export type CancelDesktopAudiobookDownloadRequest = {
+  transferId: string;
+};
+
+export type DesktopAudiobookDownloadStorageRequest =
+  DesktopAudiobookDownloadIdentity;
+
+export type DesktopAudiobookOwnerRequest = {
+  ownerScope: string;
+};
+
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed" | "cancelled";
+  errorCode?:
+    "invalid_request" | "write_failed" | "cancelled" | "insecure_audio_source";
 };
 
 export type DesktopNotificationRequest = {
@@ -277,13 +357,78 @@ export type DesktopDirectoryEntry = {
   mtimeMs: number;
 };
 
+export type DesktopDirectoryPage =
+  | {
+      status: "complete" | "unavailable";
+      entries: DesktopDirectoryEntry[];
+      nextCursor: null;
+    }
+  | {
+      status: "partial";
+      entries: DesktopDirectoryEntry[];
+      nextCursor: string;
+    };
+
 export type LumoraDesktopApi = {
+  localDictionaries: import("@lumoralingo/shared/local-dictionaries").LocalDictionaryPort;
+  mediaCache: {
+    read(
+      scope: string,
+      key: string,
+    ): Promise<{
+      generation: number;
+      entry: MediaEntry | null;
+      file: { uri: string; bytes: number } | null;
+    }>;
+    commit(
+      entry: Omit<MediaEntry, "fileId">,
+      bytes: Uint8Array,
+      generation: number,
+    ): Promise<"stored" | "obsolete" | "rejected">;
+    revalidate(
+      entry: MediaEntry,
+      generation: number,
+    ): Promise<"stored" | "obsolete" | "rejected">;
+    invalidate(
+      scope: string,
+      key?: string,
+      reason?: CacheDenialReason,
+    ): Promise<void>;
+    subscribe(listener: (change: MediaInvalidation) => void): () => void;
+    usage(scope?: string): Promise<CacheUsage>;
+    repair(): Promise<void>;
+  };
+  localData: LocalDataStorage;
+  clientCache: {
+    read: (
+      scope: string,
+      key: string,
+      options?: CacheStorageReadOptions,
+    ) => Promise<CacheStorageSnapshot>;
+    commit: (
+      entry: CacheEntry,
+      generation: number,
+    ) => Promise<CacheCommitResult>;
+    invalidate: (
+      scope: string,
+      domains?: readonly CacheDomain[],
+      reason?: CacheDenialReason,
+      mode?: CacheInvalidation["mode"],
+    ) => Promise<void>;
+    usage: (
+      scope?: string,
+      domains?: readonly CacheDomain[],
+    ) => Promise<CacheUsage>;
+    subscribe: (listener: (change: CacheInvalidation) => void) => () => void;
+  };
   platform: NodeJS.Platform;
   retryLoad: () => void;
   writeRendererLog: (payload: DesktopRendererLogPayload) => Promise<boolean>;
   openLogDir: () => Promise<string>;
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
+  createLocalRecoveryArchive: () => Promise<DesktopLocalRecoveryResult>;
+  restoreLocalRecoveryArchive: () => Promise<DesktopLocalRecoveryResult>;
   profileStoreGetStatus: () => Promise<DesktopProfileStoreStatus>;
   getLocalProfile: () => Promise<DesktopLocalProfile | null>;
   ensureLocalProfile: (
@@ -308,6 +453,28 @@ export type LumoraDesktopApi = {
   cancelPodcastEpisodeDownloadToPath: (
     request: CancelPodcastEpisodeDownloadToPathRequest,
   ) => Promise<boolean>;
+  storeAudiobookDownload: (
+    request: StoreDesktopAudiobookDownloadRequest,
+    onProgress?: (payload: DesktopAudiobookDownloadProgressPayload) => void,
+  ) => Promise<DesktopAudiobookDownloadResult>;
+  cancelAudiobookDownload: (
+    request: CancelDesktopAudiobookDownloadRequest,
+  ) => Promise<boolean>;
+  removeAudiobookDownload: (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) => Promise<boolean>;
+  hasAudiobookDownload: (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) => Promise<boolean>;
+  admitAudiobookDownloadOwner: (
+    request: DesktopAudiobookOwnerRequest,
+  ) => Promise<boolean>;
+  purgeAudiobookDownloadOwner: (request: {
+    ownerScope: string;
+  }) => Promise<boolean>;
+  revokeAudiobookDownloadOwner: (
+    request: DesktopAudiobookOwnerRequest,
+  ) => Promise<boolean>;
   getSettingsSnapshot: () => Promise<DesktopSettingsSnapshot | null>;
   patchSettingsSnapshot: (
     patch: DesktopSettingsPatch,
@@ -325,11 +492,23 @@ export type LumoraDesktopApi = {
   readTextFile: (filePath: string) => Promise<string | null>;
   readBinaryFile: (filePath: string) => Promise<ReadBinaryFilePayload | null>;
   createLocalMediaUrl: (filePath: string) => Promise<string | null>;
+  createPodcastMediaUrl: (url: string) => Promise<string | null>;
+  releasePodcastMediaUrl: (url: string) => Promise<void>;
+  onPodcastMediaFailure: (
+    listener: (payload: {
+      mediaUrl: string;
+      errorCode: "insecure_audio_source";
+    }) => void,
+  ) => () => void;
   writeTextFile: (request: WriteTextFileRequest) => Promise<boolean>;
   deletePath: (filePath: string) => Promise<boolean>;
   pathExists: (filePath: string) => Promise<boolean>;
   statPath: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
+  listDirectoryPage: (
+    directoryPath: string,
+    after?: string,
+  ) => Promise<DesktopDirectoryPage>;
   minimizeWindow: () => Promise<boolean>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<boolean>;

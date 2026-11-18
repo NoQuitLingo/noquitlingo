@@ -90,6 +90,18 @@ Use these ownership rules when turning the workflow into scripts or agent automa
 
 Do not hide fallback evidence behind Argent wrappers. If Argent cannot discover a device, continue with ADB/CDP and record that Argent device discovery failed. If only Argent device discovery fails but Metro has a React Native CDP target, Argent debugger tools may still be useful after the app runtime is ready.
 
+### Foreground And Automation Pitfalls
+
+- Avoid `adb exec-out screencap -p > ...` in automated agent flows unless the user explicitly asks for screenshots; prefer logcat/text verification.
+- Use `lumoralingo://nav` for explicit Home and assert the resulting `/nav` pathname. `/` can resolve to the Review Hub or a retained landing state; a successful `open-url` response is not a foreground-ready assertion. Pair the router path with scenario-owned controls before profiling, not during the measured interaction.
+- React Navigation retains inactive routes. A component tree containing a button does not prove that button is on the active screen. Conversely, aggressive on-screen filtering can prune tall RN parent containers and hide valid descendants. Use route, host and control evidence together.
+- Native modal/sheet tree coordinates may be relative to the modal host rather than the full screen. Verify physical gestures through the selected row or dismissed sheet. Rediscover dynamic Home/Continue cards before each replay instead of reusing stale coordinates.
+- Use a fresh JS runtime after editing lifetime-sensitive code. Fast Refresh can retain refs through effect cleanup, leaving stale store/probe references or invalid mount-lifetime observations. Wait for the actual foreground route and loaded current store, and confirm the controlled transport boundary before verification.
+- On multi-display Android devices, a successful gesture response can still target the wrong display. Verify the intended control changed; if needed, use `adb -s <device> shell input -d <display-id> tap <x> <y>` with the verified app display and measured screen coordinates.
+- Accessibility trees include off-screen nodes with negative bounds. Preserve coordinate signs and require visible, non-empty bounds before tapping; the node's presence or accessibility class alone is not proof of an actionable target.
+- In Windows Git Bash, slash-prefixed Node arguments such as `/library` may be converted to Windows paths. Scope `MSYS_NO_PATHCONV=1` to route-assertion commands, or use PowerShell; an assertion failure from argument conversion is a preflight failure, not a routing regression.
+- A debugger evaluator may serialize an RN promise wrapper (for example `_x`/`_y` fields) instead of awaiting it. Use an owned, bounded completion probe; collect the sanitized result and delete the probe. Validate required result fields and persist a valid restoration snapshot on the host **before** changing accounts or settings. Never treat a returned promise object as a completed operation, infer missing restoration state from timestamps, or add debugger polling inside a timed interaction.
+
 ### Dedicated WebView Automation Pitfalls
 
 A dedicated WebView is part of a native navigation boundary, not a general browser tab:
@@ -98,8 +110,11 @@ A dedicated WebView is part of a native navigation boundary, not a general brows
 - Do not use CDP `page.goto(...)` to force the WebView onto a route that the native navigation allowlist would reject. Such a run may isolate Web code, but it must be labeled synthetic rather than reported as a native journey.
 - When attached to an app-owned Android WebView, disconnect the CDP session instead of calling Playwright/Puppeteer `browser.close()`. Closing the attached browser can destroy the inspected WebView rather than merely detach the debugger.
 - For repeated WebView-creation timing, first leave the screen and confirm the previous target disappeared. React Navigation may retain an off-screen WebView; restart the app between runs when target lifetime is uncertain.
+- Rebuilding hosted Web assets does not prove a WebView loaded them: a PWA service worker can still serve the previous shell. Compare the live entry-module hash with the current build and inspect service-worker control. Reset registrations only on an explicitly isolated test origin; do not clear personal cookies, caches, or business stores to make a test pass.
 - Discover dynamic cards and controls from the RN component tree or semantic labels immediately before interaction. Home/Continue ordering can change with recent activity, so fixed tap coordinates are not a stable benchmark entry.
 - Use Canvas pixels, semantic state, CDP events, and native timing as readiness evidence. Do not add screenshot capture to a timed path; capture visual evidence separately only when required.
+- A compressed UIAutomator tree can omit a visible WebView's controls. Check the resumed application and use an uncompressed, app-scoped tree before declaring the reader empty. Ignore off-screen or empty bounds.
+- Reader bridge events are nested in the session envelope's `message`; counting only top-level `type` silently misses them. Keep metadata observers bounded and never retain raw credential, cache, or progress payloads.
 
 If automation temporarily changes screen timeout or keep-awake state, record the previous values and restore them during teardown.
 
@@ -122,6 +137,24 @@ adb devices -l
 ```
 
 Continue after `sys.boot_completed` returns `1` and the device state is `device`.
+
+### Real Backend Outage Tests
+
+Removing or replacing an `adb reverse` mapping does not necessarily terminate
+already-established HTTP connections. A successful reverse-table change is not
+proof that the app lost backend access. Keep Metro reachable separately, and use
+a test-owned loopback forwarding proxy that can destroy existing connections and
+reject new ones. Successful responses must still come from the real backend.
+Observe server progress through an independent host-side client so a still-working
+native connection cannot be mistaken for an offline local save. Reconnect plus a
+real foreground transition can exercise the native sync lifecycle without faking
+NetInfo events. Restore only the reverse mappings and processes the test owned.
+
+After native restart, wait for the requested sentence to be visible, not merely
+for any sentence node to appear: initial layout can briefly show the start of the
+chapter before restoration finishes. Verify that this layout phase does not write
+progress. Use stable persisted write identity/ACK state before stopping a scrolling
+reader, rather than racing momentum or the first intermediate save.
 
 ## 2. Start Dev Client
 
@@ -176,6 +209,15 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8081/json/version"
 
 Use the `webSocketDebuggerUrl` when a custom CDP probe is needed.
 
+Before wrapping runtime methods in an evaluated probe, smoke-test closure capture
+in that exact evaluator without I/O. An observed Android/Hermes debugger evaluation
+made closures created by `for (const key of keys)` all capture the final key.
+Use a parameterized wrapper factory or `keys.forEach((key) => ...)`, and verify
+that each wrapper forwards to its original method with unchanged arguments.
+This is especially important for storage: a misrouted read probe can invoke an
+invalidation instead. Keep a complete teardown, stop on unexpected behavior, and
+exclude faulty-probe runs from acceptance evidence.
+
 ## 5. Capture Console Fallback
 
 ```powershell
@@ -212,6 +254,15 @@ adb shell rm /sdcard/window.xml
 ```
 
 Prefer visible text, `content-desc`, console, and network evidence together. RN/Fabric UI XML can be incomplete.
+
+For a retained Preview screen that goes blank while its tabs still work, capture
+`adb shell dumpsys activity com.lumoralingo.practice/.MainActivity` **before**
+switching tabs or restarting. Where the device includes `alpha` in `View Hierarchy`,
+check the content's ancestor views: mounted text/images below an `alpha=0.0`
+wrapper indicate invisible content, not missing query data or detached children.
+Compare the same wrapper after tab-switch recovery. A frozen background process
+may not provide a client dump until foregrounded. Mocked animation tests cannot
+verify this native state; repeat the background/resume check on the rebuilt APK.
 
 ## 8. Capture Native Performance
 

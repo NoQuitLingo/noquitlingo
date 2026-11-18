@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -16,11 +16,17 @@ from app.models.learning.podcast_review_orm import (
 )
 from app.models.learning.learning_orm import StudyBasketState, UserActionEvent
 from app.models.learning.review_scheduling_orm import ReviewSchedule, ReviewTransition
+from app.services.learning.podcast_review_planner import (
+    candidate_from_dict,
+    select_clip_candidates,
+)
 from app.services.learning.podcast_review_service import (
+    PodcastReviewConflictError,
     answer_session_item,
     build_plan,
     confirm_plan,
     get_inventory,
+    get_episode_for_review,
     start_session,
 )
 
@@ -59,6 +65,29 @@ async def _episode(db_session) -> PodcastEpisode:
     return episode
 
 
+@pytest.mark.asyncio
+async def test_review_reader_hydrates_a_cached_metadata_only_episode(db_session):
+    seeded = await _episode(db_session)
+    episode_id = seeded.id
+    db_session.expunge_all()
+    metadata = await db_session.get(PodcastEpisode, episode_id)
+    assert "transcript_segments" in inspect(metadata).unloaded
+
+    episode = await get_episode_for_review(db_session, episode_id=episode_id)
+    assert episode is metadata
+    assert len(episode.transcript_segments) == 30
+    assert episode.transcript_segments[0] == {
+        "index": 0,
+        "start_time": 0.0,
+        "end_time": 3.5,
+        "text": "Sentence 0.",
+    }
+    episode.transcript_segments = []
+    await db_session.flush()
+    with pytest.raises(PodcastReviewConflictError):
+        await get_episode_for_review(db_session, episode_id=episode_id)
+
+
 async def _confirm(db_session, *, user_id: str, plan, coverage: int):
     return await confirm_plan(
         db_session,
@@ -68,7 +97,11 @@ async def _confirm(db_session, *, user_id: str, plan, coverage: int):
         plan_revision=plan.revision,
         idempotency_key=f"confirm:{user_id}:{plan.id}",
         selected_candidate_keys=[
-            candidate["candidate_key"] for candidate in plan.candidate_snapshot
+            candidate.candidate_key
+            for candidate in select_clip_candidates(
+                [candidate_from_dict(value) for value in plan.candidate_snapshot],
+                coverage=coverage,
+            )
         ],
     )
 
@@ -241,9 +274,235 @@ async def test_existing_clip_is_not_offered_again_in_a_later_plan(db_session):
         coverage=3,
     )
 
-    assert later.id == first.id
-    assert later.status == "confirmed"
-    assert later.selected_count == 1
+    assert later.id != first.id
+    assert later.status == "draft"
+    assert later.candidate_snapshot == []
+    assert later.selected_count == 0
+
+
+@pytest.mark.asyncio
+async def test_overlapping_manual_windows_in_a_long_segment_can_be_saved(db_session):
+    episode = await _episode(db_session)
+    episode.transcript_segments = [
+        {
+            "start_time": 0,
+            "end_time": 120,
+            "text": "A long transcript without a semantic sentence boundary",
+        }
+    ]
+    scope = f"podcast-episode:{episode.id}"
+    first = await build_plan(
+        db_session,
+        user_id="u-overlapping",
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=0,
+        observations=[
+            {
+                "session_key": scope,
+                "evidence_key": f"manual:{position}",
+                "kind": "manual_clip",
+                "position_seconds": position,
+            }
+            for position in (40, 43)
+        ],
+    )
+    assert len(first.candidate_snapshot) == first.selected_count == 1
+    _, clips = await _confirm(
+        db_session, user_id="u-overlapping", plan=first, coverage=0
+    )
+    assert len(clips) == 1
+    assert (clips[0].start_seconds, clips[0].end_seconds) == (25, 55)
+    _, retry = await _confirm(
+        db_session, user_id="u-overlapping", plan=first, coverage=0
+    )
+    assert [clip.id for clip in retry] == [clips[0].id]
+    later = await build_plan(
+        db_session,
+        user_id="u-overlapping",
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=3,
+    )
+    assert later.candidate_snapshot == []
+    assert later.selected_count == 0
+
+
+@pytest.mark.asyncio
+async def test_coverage_adds_only_the_missing_target_and_preserves_review_progress(
+    db_session,
+):
+    episode = await _episode(db_session)
+    scope = f"podcast-episode:{episode.id}"
+    first = await build_plan(
+        db_session,
+        user_id="u-cumulative",
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=0,
+        observations=[
+            {
+                "session_key": scope,
+                "evidence_key": f"unclear:{position}",
+                "kind": "unclear",
+                "position_seconds": position,
+            }
+            for position in (10, 38, 66, 94)
+        ],
+    )
+    assert len(first.candidate_snapshot) == 4
+    _, initial = await _confirm(
+        db_session, user_id="u-cumulative", plan=first, coverage=0
+    )
+    assert len(initial) == 1
+    clip = initial[0]
+    asset = PodcastReviewClipAsset(
+        owner_user_id="u-cumulative",
+        sha256="c" * 64,
+        source_sha256="3" * 64,
+        relative_path="test/cumulative.m4a",
+        mime_type="audio/mp4",
+        byte_size=100,
+        duration_seconds=clip.end_seconds - clip.start_seconds,
+    )
+    db_session.add(asset)
+    await db_session.flush()
+    clip.asset_id = asset.id
+    clip.status = "ready_new"
+    await db_session.flush()
+    session = await start_session(
+        db_session, user_id="u-cumulative", queue_kind="new", limit=20
+    )
+    _, schedule, _ = await answer_session_item(
+        db_session,
+        user_id="u-cumulative",
+        session_id=session.id,
+        session_item_id=session.items[0].id,
+        outcome="understood",
+        assistance={},
+    )
+    progress = (
+        clip.id,
+        clip.asset_id,
+        clip.status,
+        schedule.id,
+        schedule.due_at,
+        schedule.last_review_at,
+    )
+
+    second = await build_plan(
+        db_session,
+        user_id="u-cumulative",
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=0,
+    )
+    assert second.selected_count == 0
+    assert [value["minimum_coverage"] for value in second.candidate_snapshot] == [
+        1,
+        2,
+        3,
+    ]
+    _, added = await _confirm(
+        db_session, user_id="u-cumulative", plan=second, coverage=1
+    )
+    assert len(added) == 1
+    assert added[0].id != clip.id
+    _, retry = await _confirm(
+        db_session, user_id="u-cumulative", plan=second, coverage=1
+    )
+    assert [value.id for value in retry] == [value.id for value in added]
+
+    third = await build_plan(
+        db_session,
+        user_id="u-cumulative",
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=1,
+    )
+    assert third.selected_count == 0
+    _, remainder = await _confirm(
+        db_session, user_id="u-cumulative", plan=third, coverage=3
+    )
+    assert len(remainder) == 2
+    empty = await build_plan(
+        db_session,
+        user_id="u-cumulative",
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=3,
+    )
+    assert empty.candidate_snapshot == []
+    assert empty.selected_count == 0
+    assert (
+        await db_session.scalar(select(func.count()).select_from(PodcastReviewClip))
+        == 4
+    )
+    await db_session.refresh(clip)
+    await db_session.refresh(schedule)
+    assert (
+        clip.id,
+        clip.asset_id,
+        clip.status,
+        schedule.id,
+        schedule.due_at,
+        schedule.last_review_at,
+    ) == progress
+    assert (
+        await db_session.scalar(select(func.count()).select_from(ReviewSchedule)) == 1
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed_key", [False, True])
+async def test_stale_plan_reuses_exact_clip_or_rejects_a_changed_overlapping_key(
+    db_session, changed_key
+):
+    episode = await _episode(db_session)
+
+    async def draft(scope):
+        return await build_plan(
+            db_session,
+            user_id="u-stale",
+            episode_id=episode.id,
+            session_key=scope,
+            coverage=3,
+            observations=[
+                {
+                    "session_key": scope,
+                    "evidence_key": "manual:one",
+                    "kind": "manual_clip",
+                    "position_seconds": 42,
+                }
+            ],
+        )
+
+    first = await draft("session:device-a")
+    if changed_key:
+        episode.transcript_segments = [
+            dict(segment, text=segment["text"] + " Revised.")
+            for segment in episode.transcript_segments
+        ]
+        await db_session.flush()
+    second = await draft("session:device-b")
+    _, original = await _confirm(db_session, user_id="u-stale", plan=first, coverage=3)
+    if changed_key:
+        assert (
+            first.candidate_snapshot[0]["candidate_key"]
+            != second.candidate_snapshot[0]["candidate_key"]
+        )
+        with pytest.raises(PodcastReviewConflictError, match="refresh the plan"):
+            await _confirm(db_session, user_id="u-stale", plan=second, coverage=3)
+        assert second.status == "draft"
+    else:
+        _, reused = await _confirm(
+            db_session, user_id="u-stale", plan=second, coverage=3
+        )
+        assert [clip.id for clip in reused] == [clip.id for clip in original]
+    assert (
+        await db_session.scalar(select(func.count()).select_from(PodcastReviewClip))
+        == 1
+    )
 
 
 @pytest.mark.asyncio

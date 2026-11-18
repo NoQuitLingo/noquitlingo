@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import settings
 from app.db.capabilities import dialect_name_from_session
+from app.db.pragmas import begin_sqlite_write
 from app.models.orm import UserWordbook, UserWordbookEntry
 from app.services.desktop_local_mutation_service import (
     append_desktop_local_mutation_without_commit,
@@ -57,7 +58,7 @@ async def run_wordbook_command(
     for attempt in range(3):
         async with session_factory() as command_db:
             try:
-                await command_db.execute(text("BEGIN IMMEDIATE"))
+                await begin_sqlite_write(command_db)
                 result = await command(command_db)
                 await command_db.commit()
                 return result
@@ -114,7 +115,7 @@ class WordbookSettingsService:
     async def _lock_user(self, db: AsyncSession, user_id: str) -> None:
         dialect = dialect_name_from_session(db)
         if dialect == "sqlite" and not db.in_transaction():
-            await db.execute(text("BEGIN IMMEDIATE"))
+            await begin_sqlite_write(db)
         elif dialect == "postgresql":
             digest = hashlib.sha256(user_id.encode("utf-8")).digest()[:8]
             key = int.from_bytes(digest, byteorder="big", signed=True)
@@ -126,8 +127,12 @@ class WordbookSettingsService:
         counts = (
             select(
                 UserWordbookEntry.book_id,
-                func.sum(case((UserWordbookEntry.kind == "word", 1), else_=0)).label("words"),
-                func.sum(case((UserWordbookEntry.kind == "phrase", 1), else_=0)).label("phrases"),
+                func.sum(case((UserWordbookEntry.kind == "word", 1), else_=0)).label(
+                    "words"
+                ),
+                func.sum(case((UserWordbookEntry.kind == "phrase", 1), else_=0)).label(
+                    "phrases"
+                ),
             )
             .group_by(UserWordbookEntry.book_id)
             .subquery()
@@ -171,7 +176,9 @@ class WordbookSettingsService:
         if created:
             book_count = int(
                 await db.scalar(
-                    select(func.count(UserWordbook.id)).where(UserWordbook.user_id == user_id)
+                    select(func.count(UserWordbook.id)).where(
+                        UserWordbook.user_id == user_id
+                    )
                 )
                 or 0
             )
@@ -198,7 +205,9 @@ class WordbookSettingsService:
                 )
             ).all()
         )
-        incoming = [entry for entry in parsed.entries if entry.comparison_value not in existing]
+        incoming = [
+            entry for entry in parsed.entries if entry.comparison_value not in existing
+        ]
         duplicate_count = parsed.duplicate_count + len(parsed.entries) - len(incoming)
         if len(existing) + len(incoming) > self.max_entries_per_book:
             raise WordbookQuotaError(
@@ -255,8 +264,13 @@ class WordbookSettingsService:
                 db,
                 user_id,
                 book.id,
+                book.lifetime_id,
                 "import_entries",
-                {"imported_count": inserted_count, "entry_count": counts.total, "is_active": True},
+                {
+                    "imported_count": inserted_count,
+                    "entry_count": counts.total,
+                    "is_active": True,
+                },
             )
         await db.refresh(book)
         return WordbookImportResult(
@@ -264,7 +278,7 @@ class WordbookSettingsService:
         )
 
     async def _get_wordbook(
-        self, db: AsyncSession, user_id: str, book_id: int
+        self, db: AsyncSession, user_id: str, book_id: int, lifetime_id: str
     ) -> UserWordbook:
         book = await db.scalar(
             select(UserWordbook).where(
@@ -273,6 +287,10 @@ class WordbookSettingsService:
         )
         if book is None:
             raise LookupError("Wordbook not found")
+        if book.lifetime_id != lifetime_id:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=409, detail="wordbook_lifetime_changed")
         return book
 
     async def _counts(self, db: AsyncSession, book_id: int) -> WordbookCounts:
@@ -291,6 +309,7 @@ class WordbookSettingsService:
         db: AsyncSession,
         user_id: str,
         book_id: int,
+        lifetime_id: str,
         operation: str,
         payload: dict,
     ) -> None:
@@ -302,30 +321,140 @@ class WordbookSettingsService:
             entity_type="wordbook",
             entity_id=str(book_id),
             operation=operation,
-            payload={"book_id": book_id, **payload},
+            payload={"book_id": book_id, "book_lifetime_id": lifetime_id, **payload},
         )
 
     async def set_wordbook_active(
-        self, db: AsyncSession, user_id: str, book_id: int, is_active: bool
+        self,
+        db: AsyncSession,
+        user_id: str,
+        book_id: int,
+        lifetime_id: str,
+        is_active: bool,
     ) -> tuple[UserWordbook, WordbookCounts]:
         await self._lock_user(db, user_id)
-        book = await self._get_wordbook(db, user_id, book_id)
+        book = await self._get_wordbook(db, user_id, book_id, lifetime_id)
         changed = book.is_active != is_active
         book.is_active = is_active
         counts = await self._counts(db, book.id)
         if changed:
             await self._append_outbox(
-                db, user_id, book.id, "set_active", {"is_active": is_active}
+                db,
+                user_id,
+                book.id,
+                book.lifetime_id,
+                "set_active",
+                {"is_active": is_active},
             )
         await db.flush()
         await db.refresh(book)
         return book, counts
 
-    async def delete_wordbook(self, db: AsyncSession, user_id: str, book_id: int) -> None:
+    async def delete_wordbook(
+        self, db: AsyncSession, user_id: str, book_id: int, lifetime_id: str
+    ) -> None:
         await self._lock_user(db, user_id)
-        book = await self._get_wordbook(db, user_id, book_id)
+        book = await self._get_wordbook(db, user_id, book_id, lifetime_id)
         await db.delete(book)
-        await self._append_outbox(db, user_id, book_id, "delete", {})
+        await self._append_outbox(db, user_id, book_id, lifetime_id, "delete", {})
+
+    async def get_entries_page(
+        self,
+        db,
+        user_id: str,
+        book_id: int,
+        lifetime_id: str,
+        offset: int,
+        limit: int,
+        revision: str | None = None,
+    ):
+        # Import, active and delete share this short transaction lock. A page is
+        # bound to the same entry revision even with a concurrent import.
+        from fastapi import HTTPException
+
+        await self._lock_user(db, user_id)
+        await self._get_wordbook(db, user_id, book_id, lifetime_id)
+        # Entries are append-only within a book; imports never rewrite existing
+        # entry identity. Count/max therefore bind pages without loading the book.
+        count, last_id = (
+            await db.execute(
+                select(
+                    func.count(UserWordbookEntry.id), func.max(UserWordbookEntry.id)
+                ).where(UserWordbookEntry.book_id == book_id)
+            )
+        ).one()
+        current_revision = f"wordbook-v2:{lifetime_id}:{book_id}:{count}:{last_id or 0}"
+        if revision is not None and revision != current_revision:
+            raise HTTPException(status_code=409, detail="wordbook_revision_changed")
+        rows = (
+            await db.execute(
+                select(UserWordbookEntry.kind, UserWordbookEntry.comparison_value)
+                .where(UserWordbookEntry.book_id == book_id)
+                .order_by(UserWordbookEntry.kind, UserWordbookEntry.comparison_value)
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        ).all()
+        return current_revision, rows
+
+    async def replay_local_command(self, db, user_id: str, command):
+        from app.services.core.local_command_receipts import claim_local_command
+        from app.models.learning.wordbook_schemas import WordbookSummary
+
+        receipt, fresh = await claim_local_command(
+            db,
+            user_id=user_id,
+            operation_id=command.operation_id,
+            domain="wordbooks",
+            payload=command.model_dump(mode="json"),
+        )
+        if not fresh:
+            return receipt.result
+        # Receipt claims and lifetime checks share the caller's transaction.
+        # An absent target is not evidence that this particular lifetime was deleted.
+        from fastapi import HTTPException
+
+        lifetime_id = str(command.book_lifetime_id)
+        await self._lock_user(db, user_id)
+        try:
+            await self._get_wordbook(db, user_id, command.book_id, lifetime_id)
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=409, detail="wordbook_lifetime_unavailable"
+            ) from exc
+        if command.action == "active":
+            book, counts = await self.set_wordbook_active(
+                db, user_id, command.book_id, lifetime_id, command.is_active
+            )
+            summary = WordbookSummary(
+                id=book.id,
+                lifetime_id=book.lifetime_id,
+                name=book.name,
+                is_active=book.is_active,
+                word_count=counts.words,
+                phrase_count=counts.phrases,
+                entry_count=counts.total,
+                created_at=book.created_at,
+                updated_at=book.updated_at,
+            )
+            result = {
+                "operation_id": command.operation_id,
+                "book_id": command.book_id,
+                "book_lifetime_id": lifetime_id,
+                "item": summary.model_dump(mode="json"),
+                "deleted": False,
+            }
+        else:
+            await self.delete_wordbook(db, user_id, command.book_id, lifetime_id)
+            result = {
+                "operation_id": command.operation_id,
+                "book_id": command.book_id,
+                "book_lifetime_id": lifetime_id,
+                "item": None,
+                "deleted": True,
+            }
+        receipt.result = result
+        return result
 
     async def get_active_entries(
         self, db: AsyncSession, user_id: str

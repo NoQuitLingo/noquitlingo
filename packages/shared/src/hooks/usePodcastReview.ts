@@ -1,19 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   podcastReviewApi,
+  authService,
+  getLocalPodcastClipAccess,
   type PodcastReviewInventoryResponse,
   type PodcastReviewSessionResponse,
 } from "@lumoralingo/api";
+import { LocalDataError } from "../localData/contracts";
 
 export type PodcastReviewQueueKind = "new" | "due";
 export type PodcastReviewOutcome = "understood" | "still_unclear";
 
 export interface UsePodcastReviewOptions {
   queueKind?: PodcastReviewQueueKind;
-  sessionId?: number | null;
+  sessionId?: string | number | null;
   autoStart?: boolean;
   limit?: number;
+  episodeId?: number;
+  preferredClipId?: number;
 }
+
+const captureReviewGuard = () =>
+  getLocalPodcastClipAccess()
+    ? authService.captureLocalAdmissionGuard()
+    : authService.captureRuntimeGuard();
 
 export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
   const [inventory, setInventory] =
@@ -21,81 +31,232 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
   const [session, setSession] = useState<PodcastReviewSessionResponse | null>(
     null,
   );
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const requestIdRef = useRef(0);
+  const busyRef = useRef<number | null>(null);
+  const observationErrorRef = useRef<unknown>(null);
 
   const refreshInventory = useCallback(async () => {
+    const guard = captureReviewGuard();
+    const requestId = requestIdRef.current;
     const value = await podcastReviewApi.getInventory();
-    setInventory(value);
+    if (guard() && requestId === requestIdRef.current) setInventory(value);
     return value;
   }, []);
 
-  const load = useCallback(async () => {
-    const requestId = ++requestIdRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const inventoryValue = await podcastReviewApi.getInventory();
-      let sessionValue: PodcastReviewSessionResponse | null = null;
-      if (options.sessionId) {
-        sessionValue = await podcastReviewApi.getSession(options.sessionId);
-      } else if (options.autoStart && options.queueKind) {
-        const queueCount =
-          options.queueKind === "new"
-            ? inventoryValue.new_count
-            : inventoryValue.due_count;
-        if (queueCount > 0) {
-          sessionValue = await podcastReviewApi.startSession(
+  const load = useCallback(
+    async (retry = false) => {
+      const requestId = ++requestIdRef.current;
+      const guard = captureReviewGuard();
+      const current = () => guard() && requestId === requestIdRef.current;
+      busyRef.current = requestId;
+      setLoading(true);
+      setSubmitting(false);
+      setError(null);
+      try {
+        const local = getLocalPodcastClipAccess();
+        if (retry && local) {
+          const queues = options.queueKind
+            ? [options.queueKind]
+            : (["new", "due"] as const);
+          for (const queue of queues) {
+            if (options.episodeId) await local.retry(queue, options.episodeId);
+            else await local.retry(queue);
+          }
+        }
+        if (!current()) return null;
+        let sessionValue: PodcastReviewSessionResponse | null = null;
+        if (options.sessionId) {
+          sessionValue = await podcastReviewApi.getSession(options.sessionId);
+        } else if (
+          (options.autoStart || options.episodeId) &&
+          options.queueKind &&
+          local
+        ) {
+          sessionValue = await local.resume(
             options.queueKind,
-            options.limit ?? 20,
+            options.episodeId,
           );
         }
+        if (!current()) return null;
+        // Session evidence survives an empty or unavailable queue snapshot. Restore
+        // it without making inventory acquisition a prerequisite for continuing.
+        if (sessionValue) {
+          setSession(sessionValue);
+          void refreshInventory().catch(() => undefined);
+          return sessionValue;
+        }
+        const inventoryValue = await podcastReviewApi.getInventory();
+        if (!current()) return null;
+        if (options.autoStart && options.queueKind) {
+          const count =
+            options.queueKind === "new"
+              ? inventoryValue.new_count
+              : inventoryValue.due_count;
+          if (count > 0) {
+            sessionValue = await podcastReviewApi.startSession(
+              options.queueKind,
+              options.limit ?? 20,
+              options.episodeId,
+              options.preferredClipId,
+            );
+          }
+        }
+        if (!current()) return null;
+        setInventory(inventoryValue);
+        setSession(sessionValue);
+        return sessionValue;
+      } catch (loadError) {
+        if (current()) setError(loadError);
+        return null;
+      } finally {
+        if (busyRef.current === requestId) busyRef.current = null;
+        if (current()) setLoading(false);
       }
-      if (requestId !== requestIdRef.current) return null;
-      setInventory(inventoryValue);
-      setSession(sessionValue);
-      return sessionValue;
-    } catch (loadError) {
-      if (requestId === requestIdRef.current) setError(loadError);
-      return null;
-    } finally {
-      if (requestId === requestIdRef.current) setLoading(false);
-    }
-  }, [options.autoStart, options.limit, options.queueKind, options.sessionId]);
+    },
+    [
+      options.autoStart,
+      options.limit,
+      options.queueKind,
+      options.sessionId,
+      options.episodeId,
+      options.preferredClipId,
+      refreshInventory,
+    ],
+  );
 
   useEffect(() => {
     void load();
     return () => {
       requestIdRef.current += 1;
+      busyRef.current = null;
     };
   }, [load]);
 
+  const sessionId = session?.id;
+  useEffect(() => {
+    const local = getLocalPodcastClipAccess();
+    if (!local) return;
+    let observation = 0;
+    let disposed = false;
+    const observe = () => {
+      if (busyRef.current !== null) return;
+      const currentObservation = ++observation;
+      const requestId = requestIdRef.current;
+      const guard = captureReviewGuard();
+      const publish = () =>
+        !disposed &&
+        guard() &&
+        currentObservation === observation &&
+        requestId === requestIdRef.current &&
+        busyRef.current === null;
+      void Promise.allSettled([
+        local.inventory({ localOnly: true }),
+        sessionId ? local.session(sessionId) : Promise.resolve(null),
+      ]).then(([inventoryResult, sessionResult]) => {
+        if (!publish()) return;
+        if (inventoryResult.status === "fulfilled")
+          setInventory(inventoryResult.value);
+        if (sessionResult.status === "fulfilled") {
+          if (sessionResult.value) setSession(sessionResult.value);
+          const previous = observationErrorRef.current;
+          if (previous) {
+            setError((value: unknown) => (value === previous ? null : value));
+            observationErrorRef.current = null;
+          }
+        } else if (
+          sessionResult.reason instanceof LocalDataError &&
+          ["restricted", "conflict", "retired"].includes(
+            sessionResult.reason.code,
+          )
+        ) {
+          observationErrorRef.current = sessionResult.reason;
+          setError(sessionResult.reason);
+        }
+        // A temporary inventory or storage read failure cannot withdraw an
+        // admitted session or turn a successfully saved answer into a failure.
+      });
+    };
+    const unsubscribe = local.subscribe((change) => {
+      if (disposed) return;
+      if (change === "scope") {
+        observation++;
+        requestIdRef.current++;
+        busyRef.current = null;
+        observationErrorRef.current = null;
+        setInventory(null);
+        setSession(null);
+        setError(null);
+        setSubmitting(false);
+        void load();
+      } else observe();
+    });
+    // Close the gap between the action's last read/commit and this subscription.
+    observe();
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [sessionId, loading, submitting, load]);
+
+  const scopedItems = useMemo(
+    () =>
+      session?.items.filter(
+        (item) =>
+          !options.episodeId || item.clip.episode_id === options.episodeId,
+      ) ?? [],
+    [session, options.episodeId],
+  );
   const currentItem = useMemo(
-    () => session?.items.find((item) => item.status === "pending") ?? null,
-    [session],
+    () =>
+      scopedItems.find((item) => item.id === selectedItemId) ??
+      scopedItems.find((item) => item.status === "pending") ??
+      (options.episodeId ? scopedItems.at(-1) : null) ??
+      null,
+    [scopedItems, selectedItemId, options.episodeId],
+  );
+  const select = useCallback(
+    (itemId: number) => {
+      if (
+        busyRef.current === null &&
+        scopedItems.some((item) => item.id === itemId)
+      )
+        setSelectedItemId(itemId);
+    },
+    [scopedItems],
   );
 
   const start = useCallback(
-    async (queueKind: PodcastReviewQueueKind) => {
+    async (queueKind: PodcastReviewQueueKind, preferredClipId?: number) => {
+      if (busyRef.current !== null) return null;
+      const requestId = ++requestIdRef.current;
+      const guard = captureReviewGuard();
+      const current = () => guard() && requestId === requestIdRef.current;
+      busyRef.current = requestId;
       setLoading(true);
       setError(null);
       try {
         const value = await podcastReviewApi.startSession(
           queueKind,
           options.limit ?? 20,
+          options.episodeId,
+          preferredClipId ?? options.preferredClipId,
         );
+        if (!current()) return null;
         setSession(value);
         return value;
       } catch (startError) {
-        setError(startError);
+        if (current()) setError(startError);
         return null;
       } finally {
-        setLoading(false);
+        if (busyRef.current === requestId) busyRef.current = null;
+        if (current()) setLoading(false);
       }
     },
-    [options.limit],
+    [options.limit, options.episodeId, options.preferredClipId],
   );
 
   const answer = useCallback(
@@ -103,7 +264,17 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
       outcome: PodcastReviewOutcome,
       assistance: Record<string, boolean> = {},
     ) => {
-      if (!session || !currentItem || submitting) return null;
+      if (
+        !session ||
+        !currentItem ||
+        currentItem.status !== "pending" ||
+        busyRef.current !== null
+      )
+        return null;
+      const requestId = ++requestIdRef.current;
+      const guard = captureReviewGuard();
+      const current = () => guard() && requestId === requestIdRef.current;
+      busyRef.current = requestId;
       setSubmitting(true);
       setError(null);
       try {
@@ -112,17 +283,31 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
           currentItem.id,
           { outcome, assistance },
         );
+        if (!current()) return null;
         setSession(value.session);
-        await refreshInventory();
+        const eligible = value.session.items.filter(
+          (item) =>
+            !options.episodeId || item.clip.episode_id === options.episodeId,
+        );
+        const next =
+          eligible.find(
+            (item) =>
+              item.status === "pending" && item.position > currentItem.position,
+          ) ?? eligible.find((item) => item.status === "pending");
+        setSelectedItemId(
+          next?.id ?? (options.episodeId ? currentItem.id : null),
+        );
+        void refreshInventory().catch(() => undefined);
         return value;
       } catch (answerError) {
-        setError(answerError);
+        if (current()) setError(answerError);
         return null;
       } finally {
-        setSubmitting(false);
+        if (busyRef.current === requestId) busyRef.current = null;
+        if (current()) setSubmitting(false);
       }
     },
-    [currentItem, refreshInventory, session, submitting],
+    [currentItem, refreshInventory, session, options.episodeId],
   );
 
   return {
@@ -133,13 +318,12 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
       loading,
       submitting,
       error,
-      completed: session?.status === "completed",
+      items: scopedItems,
+      completed: options.episodeId
+        ? scopedItems.length > 0 &&
+          scopedItems.every((item) => item.status === "answered")
+        : session?.status === "completed",
     },
-    actions: {
-      load,
-      refreshInventory,
-      start,
-      answer,
-    },
+    actions: { load, refreshInventory, start, answer, select },
   };
 }

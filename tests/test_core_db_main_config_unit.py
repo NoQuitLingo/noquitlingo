@@ -194,8 +194,59 @@ def test_podcast_artwork_cache_cleanup_settings_defaults(monkeypatch):
     assert settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED is True
 
 
+def test_content_upload_settings_defaults(monkeypatch):
+    for name in (
+        "CONTENT_UPLOADS_ENABLED",
+        "CONTENT_UPLOAD_MAX_BYTES",
+        "CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES",
+        "CONTENT_UPLOAD_SESSION_TTL_SECONDS",
+        "CONTENT_UPLOAD_MAX_ACTIVE_PER_USER",
+        "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL",
+        "CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR",
+        "CONTENT_UPLOAD_MIN_FREE_BYTES",
+        "CONTENT_UPLOAD_STALE_PART_SECONDS",
+        "AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.CONTENT_UPLOADS_ENABLED is True
+    assert settings.CONTENT_UPLOAD_MAX_BYTES == 256 * 1024 * 1024
+    assert settings.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES == 2 * 1024 * 1024 * 1024
+    assert settings.CONTENT_UPLOAD_SESSION_TTL_SECONDS == 12 * 60 * 60
+    assert settings.CONTENT_UPLOAD_MAX_ACTIVE_PER_USER == 1
+    assert settings.CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL == 2
+    assert settings.CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR == 10
+    assert settings.CONTENT_UPLOAD_MIN_FREE_BYTES == 2 * 1024 * 1024 * 1024
+    assert settings.CONTENT_UPLOAD_STALE_PART_SECONDS == 24 * 60 * 60
+    assert settings.AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES == 12 * 60
+
+
+def test_content_upload_settings_reject_invalid_admission_values():
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, CONTENT_UPLOAD_MAX_BYTES=0)
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES=0)
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, CONTENT_UPLOAD_SESSION_TTL_SECONDS=0)
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES=0)
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=0)
+    with pytest.raises(ValueError, match="cannot exceed"):
+        Settings(
+            _env_file=None,
+            CONTENT_UPLOAD_MAX_ACTIVE_PER_USER=3,
+            CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=2,
+        )
+
+
 def test_background_work_cap_settings_defaults(monkeypatch):
     for name in (
+        "TRANSCRIPTION_COHERE_BATCH_SIZE",
+        "TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED",
+        "TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS",
         "TRANSCRIPTION_MAX_CONCURRENT_JOBS",
         "TRANSCRIPTION_MAX_QUEUED_JOBS",
         "CONTENT_OCR_MAX_CONCURRENT_JOBS",
@@ -211,6 +262,9 @@ def test_background_work_cap_settings_defaults(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=None)
 
+    assert settings.TRANSCRIPTION_COHERE_BATCH_SIZE == 1
+    assert settings.TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED is False
+    assert settings.TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS == 600
     assert settings.TRANSCRIPTION_MAX_CONCURRENT_JOBS == 1
     assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
     assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
@@ -231,11 +285,19 @@ def test_background_work_cap_settings_defaults(monkeypatch):
         ("PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS", 0),
         ("PDFIUM_MAX_QUEUED_OPERATIONS", -1),
         ("CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS", float("nan")),
+        ("TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS", 0),
+        ("TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS", -1),
     ],
 )
-def test_pdf_and_ocr_admission_settings_reject_invalid_values(name, value):
+def test_background_work_settings_reject_invalid_values(name, value):
     with pytest.raises(ValueError):
         Settings(_env_file=None, **{name: value})
+
+
+@pytest.mark.parametrize("value", [0, 9])
+def test_cohere_batch_size_rejects_values_outside_processor_row_limit(value):
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, TRANSCRIPTION_COHERE_BATCH_SIZE=value)
 
 
 def test_llm_request_body_logging_defaults_off(monkeypatch):

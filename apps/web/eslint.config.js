@@ -22,6 +22,8 @@ const prohibitedDecorativeIconImports = [
 
 export default defineConfig([
   globalIgnores([
+    ".local",
+    ".local/**",
     "dist",
     "candidate_ui",
     "candidate_ui/**",
@@ -46,7 +48,8 @@ export default defineConfig([
     },
     rules: {
       "no-restricted-imports": prohibitedDecorativeIconImports,
-      "no-unused-vars": ["error", { varsIgnorePattern: "^[A-Z_]" }],
+      // ESLint 10 tracks JSX references; uppercase names no longer need an exemption.
+      "no-unused-vars": ["error", { varsIgnorePattern: "^_" }],
       // Enforce semantic color tokens - prevent hardcoded Tailwind colors
       "no-restricted-syntax": [
         "warn",
@@ -76,6 +79,8 @@ export default defineConfig([
         sourceType: "module",
         ecmaFeatures: { jsx: true },
         project: "./tsconfig.eslint.json",
+        // ESLint 10 discovers configs from each file, even from the repo root.
+        tsconfigRootDir: import.meta.dirname,
       },
       globals: globals.browser,
     },
@@ -104,6 +109,34 @@ export default defineConfig([
       "react-hooks/preserve-manual-memoization": "off",
       "react-refresh/only-export-components": "warn",
     },
+  },
+  {
+    files: ["src/**/*.{js,jsx,ts,tsx}"],
+    ignores: ["src/test/**", "src/**/*.test.*", "src/**/*.spec.*"],
+    rules: {
+      "no-console": "error",
+      "no-restricted-globals": ["error", "alert", "confirm", "prompt"],
+      "no-restricted-properties": [
+        "error",
+        ...["window", "globalThis", "self"].flatMap((object) =>
+          ["alert", "confirm", "prompt"].map((property) => ({
+            object,
+            property,
+            message:
+              "Use a shared accessible dialog rather than a native browser dialog.",
+          })),
+        ),
+      ],
+    },
+  },
+  {
+    // These sinks sanitize and bound diagnostics; callers must use their APIs.
+    files: [
+      "src/components/content/registry.ts",
+      "src/utils/actionFailureReporting.ts",
+      "src/utils/logBridge.ts",
+    ],
+    rules: { "no-console": "off" },
   },
   {
     files: ["vite.config.js", "postcss.config.js", "tailwind.config.js"],

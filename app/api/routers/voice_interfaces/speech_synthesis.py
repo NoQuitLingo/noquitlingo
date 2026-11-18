@@ -14,7 +14,10 @@ from fastapi.routing import APIRoute
 from starlette.types import Receive, Scope, Send
 
 from app.api.deps.auth import get_current_user_id
-from app.models.voice.speech_synthesis_schemas import SpeechSynthesisRequestBody
+from app.models.voice.speech_synthesis_schemas import (
+    SpeechSynthesisProvidersResponse,
+    SpeechSynthesisRequestBody,
+)
 from app.services.core.observability import ApplicationError
 from app.services.voice.speech_synthesis.configured import (
     speech_synthesis_service,
@@ -129,6 +132,22 @@ def get_speech_synthesis_service() -> SpeechSynthesisService:
     return speech_synthesis_service
 
 
+@router.get("/providers", response_model=SpeechSynthesisProvidersResponse)
+async def list_speech_synthesis_providers(
+    user_id: str = Depends(get_current_user_id),
+    service: SpeechSynthesisService = Depends(get_speech_synthesis_service),
+) -> SpeechSynthesisProvidersResponse:
+    _ = user_id
+    return SpeechSynthesisProvidersResponse(
+        default_provider=(
+            service.provider_id
+            if service.provider_id in {"edge", "deepgram", "kitten", "worker"}
+            else None
+        ),
+        providers=list(service.available_provider_ids),
+    )
+
+
 @router.post("")
 async def synthesize_speech(
     payload: SpeechSynthesisRequestBody,
@@ -145,14 +164,18 @@ async def synthesize_speech(
         if getattr(domain_request.controls, name) is not None
     )
     try:
-        stream = await service.synthesize(domain_request)
+        stream = (
+            await service.synthesize(domain_request, provider_id=payload.provider)
+            if payload.provider is not None
+            else await service.synthesize(domain_request)
+        )
     except SpeechSynthesisError as exc:
         logger.warning(
             "speech_synthesis request_id=%s status=failed provider=%s "
             "error_code=%s text_chars=%s voice_mode=%s controls=%s "
             "output_format=%s reference_audio_bytes=0 latency_ms=%.1f",
             request_id,
-            service.provider_id,
+            payload.provider or service.provider_id,
             exc.code,
             len(domain_request.text),
             domain_request.voice.mode,

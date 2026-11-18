@@ -24,7 +24,9 @@ MAX_EPUB_ENTRY_COUNT = 10_000
 MAX_EPUB_EXPANDED_BYTES = 512 * 1024 * 1024
 MAX_EPUB_COMPRESSION_RATIO = 100
 MAX_EPUB_ENTRY_BYTES = 64 * 1024 * 1024
-MAX_EPUB_XHTML_BYTES = 8 * 1024 * 1024
+# Large XHTML uses worker-private disk-backed DOM/records, not a whole
+# BeautifulSoup chapter in RAM. Keep the same hard expanded-entry ceiling.
+MAX_EPUB_XHTML_BYTES = MAX_EPUB_ENTRY_BYTES
 _XHTML_SUFFIXES = (".xhtml", ".html", ".htm")
 _WINDOWS_DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:")
 
@@ -407,7 +409,13 @@ def _decode_uri_path(path: str) -> str:
     if "%2f" in lowered or "%5c" in lowered:
         raise ValueError(f"Unsafe EPUB path: {path}")
     decoded = unquote(path)
-    if decoded != path and ".." in decoded.split("/"):
+    # Reject parent steps INTRODUCED by decoding, not a literal relative step
+    # combined with an independently escaped filename. The caller still resolves
+    # the decoded path against its owner and enforces the ZIP-root boundary.
+    if any(
+        original != ".." and value == ".."
+        for original, value in zip(path.split("/"), decoded.split("/"), strict=True)
+    ):
         raise ValueError(f"Unsafe EPUB path: {path}")
     if "\\" in decoded:
         raise ValueError(f"Unsafe EPUB path: {path}")

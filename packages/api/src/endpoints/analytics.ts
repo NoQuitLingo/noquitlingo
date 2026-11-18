@@ -52,8 +52,15 @@ export interface UserActivityBasicStats {
 export const analyticsApi = {
   async batchEvents(
     payload: AnalyticsBatchRequest,
+    options?: { signal?: AbortSignal },
   ): Promise<AnalyticsBatchResponse> {
-    return apiPost("/api/analytics/events/batch", payload);
+    const changesPerformance = payload.events.some(
+      (event) => event.event_name === "review_active_delta",
+    );
+    return apiPost("/api/analytics/events/batch", payload, {
+      signal: options?.signal,
+      mutationNotification: changesPerformance ? "auto" : "none",
+    });
   },
 
   async getEvents(params?: {

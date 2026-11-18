@@ -5,7 +5,7 @@ Kept: /api/performance (simplified)
 """
 
 from typing import Literal
-from fastapi import APIRouter, Query, Depends
+from fastapi import APIRouter, Query, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from app.api.deps.auth import get_current_user_id
@@ -14,7 +14,27 @@ from app.database import (
     get_performance_data,
     get_daily_study_time,
 )
-from app.core.db import get_db, AsyncSessionLocal
+from app.database.performance import PerformanceDataUnavailable
+from app.core.db import (
+    get_db,
+    AsyncSessionLocal,
+    AsyncSessionFactory,
+    get_async_session_factory,
+)
+from app.models.core.local_statistics_schemas import (
+    StatisticsCandidatePageRequest,
+    StatisticsCandidateSetResponse,
+    StatisticsSnapshotRequest,
+    StatisticsSnapshotResponse,
+    StatisticsFeedPage,
+    StatisticsReceiptPage,
+)
+from app.services.learning.local_statistics_service import (
+    create_statistics_snapshot,
+    register_statistics_candidates,
+    read_statistics_feed_page,
+    read_statistics_receipt_page,
+)
 from app.models.core.performance_schemas import (
     PerformanceResponse,
     StudyTimeDetailResponse,
@@ -22,7 +42,77 @@ from app.models.core.performance_schemas import (
 
 router = APIRouter()
 
-_PERFORMANCE_SCHEMA_VERSION = "review-breakdown-v1"
+
+@router.post(
+    "/api/performance/candidates", response_model=StatisticsCandidateSetResponse
+)
+async def create_local_statistics_candidates(
+    request: StatisticsCandidatePageRequest,
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    return await register_statistics_candidates(session_factory, user_id, request)
+
+
+@router.put(
+    "/api/performance/candidates/{candidate_set_id}",
+    response_model=StatisticsCandidateSetResponse,
+)
+async def append_local_statistics_candidates(
+    candidate_set_id: str,
+    request: StatisticsCandidatePageRequest,
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    return await register_statistics_candidates(
+        session_factory, user_id, request, candidate_set_id
+    )
+
+
+@router.post("/api/performance/snapshots", response_model=StatisticsSnapshotResponse)
+async def create_local_statistics_snapshot(
+    request: StatisticsSnapshotRequest,
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    try:
+        ZoneInfo(request.timezone)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422, detail="invalid_statistics_timezone"
+        ) from exc
+    return await create_statistics_snapshot(session_factory, user_id, request)
+
+
+@router.get(
+    "/api/performance/snapshots/{snapshot_id}/feeds", response_model=StatisticsFeedPage
+)
+async def get_local_statistics_feeds(
+    snapshot_id: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await read_statistics_feed_page(db, user_id, snapshot_id, offset, limit)
+
+
+@router.get(
+    "/api/performance/snapshots/{snapshot_id}/receipts",
+    response_model=StatisticsReceiptPage,
+)
+async def get_local_statistics_receipts(
+    snapshot_id: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await read_statistics_receipt_page(db, user_id, snapshot_id, offset, limit)
+
+
+# Retire older cache entries which could encode a DB failure as zero activity.
+_PERFORMANCE_SCHEMA_VERSION = "review-breakdown-v2"
 
 
 def _normalize_timezone(tz: str) -> tuple[str, str | None]:
@@ -74,8 +164,11 @@ async def api_get_performance(
     if cached is not None:
         return cached
 
-    async with AsyncSessionLocal() as perf_db:
-        data = await get_performance_data(days=days, user_id=user_id, db=perf_db)
+    try:
+        async with AsyncSessionLocal() as perf_db:
+            data = await get_performance_data(days=days, user_id=user_id, db=perf_db)
+    except PerformanceDataUnavailable as exc:
+        raise HTTPException(status_code=503, detail="performance_unavailable") from exc
     await cache_service.set(cache_key, data, ttl_seconds=45)
     return data
 
@@ -135,6 +228,8 @@ async def api_get_study_time_detail(
         granularity=granularity,
         db=db,
     )
+    if isinstance(payload.get("meta"), dict) and payload["meta"].get("db_error"):
+        raise HTTPException(status_code=503, detail="performance_unavailable")
 
     if tz_warning:
         meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}

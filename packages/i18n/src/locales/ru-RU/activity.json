@@ -194,6 +194,8 @@
       "itemOpenedWithTitle": "Открыто «{{title}}»"
     },
     "media": {
+      "subtitleRevealed": "Показан субтитр",
+      "subtitleRevealedNumbered": "Показан субтитр {{segment}}",
       "segmentReplayed": "Фрагмент воспроизведён повторно",
       "segmentReplayedNumbered": "Фрагмент {{segment}} воспроизведён повторно",
       "segmentRepeated": "Один и тот же фрагмент воспроизведён {{count}} раз за {{window}} секунд",

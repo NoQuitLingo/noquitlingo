@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  authService,
+  podcastApi,
+  type PodcastRecentTranscriptionResponse,
+} from "@lumoralingo/api";
+import { usePodcastRecentTranscription } from "./usePodcastRecentTranscription";
+
+const response: PodcastRecentTranscriptionResponse = {
+  text: "I'd listen again.",
+  media_start_seconds: 100,
+  media_end_seconds: 115,
+};
+function options() {
+  return {
+    episodeId: 1,
+    identity: "source-a",
+    snapshot: vi.fn(async () => ({
+      pcmBase64: "actual-playback",
+      mediaStartSeconds: 100,
+      mediaEndSeconds: 115,
+      isCurrent: () => true,
+      isSameSource: () => true,
+    })),
+  };
+}
+beforeEach(() => {
+  authService.setSessionScope("recent-account-a");
+  vi.spyOn(podcastApi, "recentTranscriptionCapability").mockResolvedValue({
+    available: true,
+    window_seconds: 15,
+    prepared_audio: true,
+    tempo_restoration: true,
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  authService.setSessionScope(null);
+});
+
+it("reports unsupported native binaries and unreadable sources without submitting ASR", async () => {
+  const input = options();
+  input.snapshot.mockRejectedValue(new Error("capture_unavailable"));
+  const post = vi.spyOn(podcastApi, "transcribeRecent");
+  const { result } = renderHook(() => usePodcastRecentTranscription(input));
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  expect(result.current.state).toEqual({ status: "unavailable" });
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps empty prepared recognition unsaveable", async () => {
+  const input = options();
+  const window = await input.snapshot();
+  vi.spyOn(podcastApi, "transcribeRecent").mockResolvedValue({
+    ...response,
+    text: " ",
+    prepared_audio: {
+      pcm_base64: "prepared",
+      duration_seconds: 15,
+      sample_rate_hz: 16000,
+      channels: 1,
+      encoding: "pcm_s16le",
+    },
+  });
+  const { result } = renderHook(() =>
+    usePodcastRecentTranscription({
+      ...input,
+      prepareAudio: true,
+      snapshot: async () => ({
+        ...window,
+        captureStage: "pre_speed",
+        playbackRate: 1,
+      }),
+    }),
+  );
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  expect(result.current.state.status).toBe("empty");
+  expect(result.current.state.segment).toBeUndefined();
+});
+
+it("transcribes one frozen 15-second window without requiring an existing transcript", async () => {
+  const input = options();
+  const post = vi
+    .spyOn(podcastApi, "transcribeRecent")
+    .mockResolvedValue(response);
+  const { result } = renderHook(() => usePodcastRecentTranscription(input));
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  expect(input.snapshot).toHaveBeenCalledWith(15);
+  expect(post).toHaveBeenCalledWith(
+    1,
+    {
+      pcm_base64: "actual-playback",
+      media_start_seconds: 100,
+      media_end_seconds: 115,
+    },
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  );
+  expect(result.current.state).toEqual({ status: "ready", result: response });
+});
+
+it("retries preparation against the same capture and pauses only when taking the snapshot", async () => {
+  const input = options();
+  const window = await input.snapshot();
+  const snapshot = vi.fn(async () => ({
+    ...window,
+    captureStage: "pre_speed" as const,
+    playbackRate: 1.5,
+  }));
+  const pause = vi.fn();
+  const post = vi
+    .spyOn(podcastApi, "transcribeRecent")
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({
+      ...response,
+      prepared_audio: {
+        pcm_base64: "prepared",
+        duration_seconds: 15,
+        sample_rate_hz: 16000,
+        channels: 1,
+        encoding: "pcm_s16le",
+      },
+    });
+  const { result } = renderHook(() =>
+    usePodcastRecentTranscription({
+      ...input,
+      snapshot,
+      pause,
+      prepareAudio: true,
+    }),
+  );
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  await act(() => result.current.transcribe());
+  expect(snapshot).toHaveBeenCalledTimes(1);
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][1]).toEqual(post.mock.calls[1][1]);
+  expect(post.mock.calls[1][1]).toMatchObject({
+    prepare_audio: true,
+    capture_stage: "pre_speed",
+    capture_playback_rate: 1.5,
+  });
+  expect(result.current.state.segment).toMatchObject({
+    episodeId: 1,
+    startSeconds: 100,
+    endSeconds: 115,
+    transcript: response.text,
+    audio: { pcm_base64: "prepared" },
+  });
+});
+
+it("does not upload incomplete history and lets the user retry after more playback", async () => {
+  const input = options();
+  input.snapshot.mockResolvedValueOnce(null as never);
+  const post = vi
+    .spyOn(podcastApi, "transcribeRecent")
+    .mockResolvedValue({ ...response, text: "" });
+  const pause = vi.fn();
+  const { result } = renderHook(() =>
+    usePodcastRecentTranscription({ ...input, waitForCapture: true, pause }),
+  );
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  expect(result.current.state.status).toBe("notReady");
+  expect(post).not.toHaveBeenCalled();
+  expect(pause).not.toHaveBeenCalled();
+  await act(() => result.current.transcribe());
+  expect(pause).toHaveBeenCalledOnce();
+  expect(result.current.state.status).toBe("empty");
+});
+
+it.each(["close", "source", "account"])(
+  "rejects late text after %s and prevents duplicate uploads",
+  async (reason) => {
+    let finish!: (value: PodcastRecentTranscriptionResponse) => void;
+    const post = vi.spyOn(podcastApi, "transcribeRecent").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const input = options();
+    const { result, rerender } = renderHook(
+      (props) => usePodcastRecentTranscription(props),
+      { initialProps: input },
+    );
+    await waitFor(() => expect(result.current.available).toBe(true));
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.transcribe();
+    });
+    await waitFor(() => expect(post).toHaveBeenCalledOnce());
+    await act(() => result.current.transcribe());
+    expect(post).toHaveBeenCalledOnce();
+    act(() => {
+      if (reason === "close") result.current.clear();
+      if (reason === "source") rerender({ ...input, identity: "source-b" });
+      if (reason === "account") {
+        authService.setSessionScope("b");
+        authService.setSessionScope("recent-account-a");
+      }
+      finish(response);
+    });
+    await act(async () => {
+      await pending;
+    });
+    expect(result.current.state.result).toBeUndefined();
+    expect(result.current.busy).toBe(false);
+  },
+);
+
+it("retains a safe quota error and permits an explicit retry", async () => {
+  const post = vi
+    .spyOn(podcastApi, "transcribeRecent")
+    .mockRejectedValueOnce({ code: "usage.quota_exhausted" })
+    .mockResolvedValueOnce(response);
+  const { result } = renderHook(() => usePodcastRecentTranscription(options()));
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  expect(result.current.state).toEqual({
+    status: "error",
+    message: { id: "errors:usage.quotaExhausted" },
+  });
+  await act(() => result.current.transcribe());
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(result.current.state.status).toBe("ready");
+});

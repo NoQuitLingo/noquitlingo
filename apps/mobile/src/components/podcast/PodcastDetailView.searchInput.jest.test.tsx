@@ -10,7 +10,7 @@ jest.mock("lucide-react-native", () => {
     BookOpen: Icon,
     Check: Icon,
     CheckCircle2: Icon,
-    CloudOff: Icon,
+    CheckCheck: Icon,
     Download: Icon,
     ExternalLink: Icon,
     Heart: Icon,

@@ -1,4 +1,5 @@
-import { apiGet, apiPost, apiPut } from "../auth";
+import { apiGet } from "../auth";
+import { getLocalLearningAccess } from "./local-learning";
 
 export interface ReadingReviewItem {
   id: number;
@@ -36,7 +37,7 @@ export interface ReadingReviewQueueResponse {
 }
 
 export interface StartReadingReviewSessionResponse {
-  session_id: number;
+  session_id: number | string;
   item: ReadingReviewItem;
   resumed: boolean;
   progress?: { sentence_index?: number | null } | null;
@@ -65,41 +66,9 @@ export interface CompleteReadingReviewSessionResponse {
 
 export const readingReviewApi = {
   async getQueue(limit = 20): Promise<ReadingReviewQueueResponse> {
-    return apiGet(`/api/reading-review/queue?limit=${limit}`);
-  },
-
-  async startSession(
-    itemId: string | number,
-  ): Promise<StartReadingReviewSessionResponse> {
-    return apiPost(
-      `/api/reading-review/items/${encodeURIComponent(String(itemId))}/sessions`,
-      {},
-    );
-  },
-
-  async recordSignal(
-    sessionId: string | number,
-    payload: ReadingReviewSignalRequest,
-  ): Promise<ReadingReviewSignal> {
-    return apiPost(
-      `/api/reading-review/sessions/${encodeURIComponent(String(sessionId))}/signals`,
-      payload,
-    );
-  },
-
-  async saveProgress(sessionId: string | number, sentenceIndex: number | null) {
-    return apiPut(
-      `/api/reading-review/sessions/${encodeURIComponent(String(sessionId))}/progress`,
-      { progress: { sentence_index: sentenceIndex } },
-    );
-  },
-
-  async completeSession(
-    sessionId: string | number,
-  ): Promise<CompleteReadingReviewSessionResponse> {
-    return apiPost(
-      `/api/reading-review/sessions/${encodeURIComponent(String(sessionId))}/complete`,
-      {},
+    return (
+      getLocalLearningAccess()?.read({ type: "reading.queue", limit }) ??
+      apiGet(`/api/reading-review/queue?limit=${limit}`)
     );
   },
 };

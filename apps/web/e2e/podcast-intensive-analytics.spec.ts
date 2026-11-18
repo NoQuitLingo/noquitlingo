@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { installPodcastTestAudio } from "./helpers/podcastTestAudio";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillDictionaryRoute,
@@ -8,6 +9,12 @@ import {
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  fulfillPlayerCore,
+  fulfillIdleInteractionRoute,
+  fulfillActivityReceipt,
+  readCommittedBusinessRows,
+} from "./helpers/interactionLocalData";
 
 const podcastEpisodeId = "9307";
 const podcastSegments = [
@@ -48,76 +55,6 @@ type AnalyticsBatchBody = {
     attributes?: Record<string, unknown>;
   }>;
 };
-
-async function installPodcastTestAudio(page: Page) {
-  await page.addInitScript(() => {
-    class FakeAudio extends EventTarget {
-      preload = "";
-      duration = 180;
-      playbackRate = 1;
-      paused = true;
-      ended = false;
-      privateSrc = "";
-      privateCurrentTime = 0;
-
-      constructor(src?: string) {
-        super();
-        const testWindow = window as Window & {
-          __podcastTestAudios?: FakeAudio[];
-        };
-        testWindow.__podcastTestAudios ??= [];
-        testWindow.__podcastTestAudios.push(this);
-        if (src) this.src = src;
-      }
-
-      get src() {
-        return this.privateSrc;
-      }
-
-      set src(value: string) {
-        this.privateSrc = value;
-        this.paused = true;
-        this.ended = false;
-        window.setTimeout(() => {
-          this.dispatchEvent(new Event("loadedmetadata"));
-          this.dispatchEvent(new Event("canplay"));
-        }, 0);
-      }
-
-      get currentTime() {
-        return this.privateCurrentTime;
-      }
-
-      set currentTime(value: number) {
-        this.privateCurrentTime = Math.max(0, Number(value) || 0);
-        this.dispatchEvent(new Event("timeupdate"));
-      }
-
-      async play() {
-        this.paused = false;
-        this.dispatchEvent(new Event("play"));
-        this.dispatchEvent(new Event("playing"));
-      }
-
-      pause() {
-        if (this.paused) return;
-        this.paused = true;
-        this.dispatchEvent(new Event("pause"));
-      }
-
-      load() {
-        this.dispatchEvent(new Event("loadedmetadata"));
-        this.dispatchEvent(new Event("canplay"));
-      }
-    }
-
-    Object.defineProperty(window, "Audio", {
-      configurable: true,
-      writable: true,
-      value: FakeAudio,
-    });
-  });
-}
 
 test("podcast intensive interactions emit normalized analytics events", async ({
   page,
@@ -161,8 +98,12 @@ test("podcast intensive interactions emit normalized analytics events", async ({
         route.request().method() === "GET"
       ) {
         await fulfillJson(route, {
+          schema_version: 1,
           revision: 1,
-          preferences: { autoPronounce: true },
+          preferences: {
+            autoPronounce: true,
+            lookupPronunciationSource: "server",
+          },
           field_updated_at: {},
           updated_at: null,
         });
@@ -175,19 +116,47 @@ test("podcast intensive interactions emit normalized analytics events", async ({
 
       switch (url.pathname) {
         case `/api/content/player/podcast/${podcastEpisodeId}`:
-          await fulfillJson(route, {
-            id: podcastEpisodeId,
+          await fulfillPlayerCore(route, {
+            id: `podcast:${podcastEpisodeId}`,
             source_type: "podcast",
             title: "Analytics Podcast Episode",
             audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
             blocks: podcastSegments,
             metadata: {
               episode_id: Number(podcastEpisodeId),
+              transcript_revision: "legacy",
               feed_id: 17,
               feed_title: "Analytics Feed",
               duration_seconds: 14,
               position_seconds: 6,
               is_finished: false,
+            },
+          });
+          return true;
+        case "/api/podcast/episodes/batch":
+          await fulfillJson(route, [
+            {
+              episode: {
+                id: Number(podcastEpisodeId),
+                guid: "analytics-podcast-fixture",
+                title: "Analytics Podcast Episode",
+                audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+                duration_seconds: 14,
+                transcript_status: "completed",
+              },
+              feed: { id: 17, title: "Analytics Feed" },
+            },
+          ]);
+          return true;
+        case "/api/podcast/transcription-jobs/batch":
+          expect(route.request().method()).toBe("POST");
+          expect(await readJsonBody(route)).toEqual({
+            episode_ids: [Number(podcastEpisodeId)],
+          });
+          await fulfillJson(route, {
+            jobs: {},
+            transcripts: {
+              [podcastEpisodeId]: { revision: "legacy", available: true },
             },
           });
           return true;
@@ -228,33 +197,25 @@ test("podcast intensive interactions emit normalized analytics events", async ({
           });
           return true;
         }
-        case "/api/sentence-study/prefetch-collocations":
+        case "/api/podcast/current-list/context":
+          expect(route.request().method()).toBe("POST");
+          sessionStartCount += 1;
+          await fulfillJson(route, { status: "ok" });
+          return true;
+        case "/api/podcast/session/local-activity":
         case "/api/content/activity":
+          await fulfillActivityReceipt(route);
+          return true;
+        case "/api/sentence-study/prefetch-collocations":
           await fulfillJson(route, {});
           return true;
-        case "/api/podcast/session/start-v2":
-          sessionStartCount += 1;
-          await fulfillJson(route, {
-            session_id: 930700,
-            session_token: "podcast-intensive-token",
-            tracking_version: 2,
-            started_at: "2026-07-07T00:00:00.000Z",
-          });
-          return true;
-        case "/api/podcast/session/ingest-v2":
-        case "/api/podcast/session/end-v2":
-          await fulfillJson(route, {
-            accepted: true,
-            applied_delta_seconds: 0,
-            server_total_active_seconds: 0,
-            last_seq: 1,
-          });
-          return true;
+        // Session start/ingest-v2 are retired here: the actual local context
+        // command and activity receipt above own identity and delivery.
         case `/api/podcast/episode/${podcastEpisodeId}/position/sync`:
           await fulfillJson(route, { ok: true });
           return true;
         default:
-          return false;
+          return fulfillIdleInteractionRoute(route, url);
       }
     },
   );
@@ -266,9 +227,9 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await expect.poll(() => sessionStartCount).toBeGreaterThan(0);
 
   await expect(
-    page.getByRole("group", { name: "Transcript visibility" }),
+    page.getByRole("button", { name: "Show transcript" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Show" }).click();
+  await page.getByRole("button", { name: "Show transcript" }).click();
   const firstTranscriptWord = page
     .locator('[data-audio-segment-index="0"] span[data-word]')
     .first();
@@ -629,11 +590,21 @@ test("podcast intensive interactions emit normalized analytics events", async ({
     (event) => event.action === "save_sentence",
   );
 
+  const sessions = await readCommittedBusinessRows(page, "activity-sessions");
+  const intensiveSession = sessions.find(
+    (row) => row.id === seekEvent?.session_id,
+  );
+  expect(intensiveSession).toMatchObject({
+    value: { episodeId: Number(podcastEpisodeId), mode: "intensive" },
+  });
+  expect(
+    controlEvents.every((event) => event.session_id === intensiveSession!.id),
+  ).toBe(true);
   expect(seekEvent).toMatchObject({
     module: "podcast",
     source_type: "podcast",
     content_id: podcastEpisodeId,
-    session_id: "930700",
+    session_id: intensiveSession!.id,
     attributes: expect.objectContaining({
       input_method: "keyboard",
       key: "ArrowLeft",

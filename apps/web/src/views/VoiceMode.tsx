@@ -26,7 +26,7 @@ const VoiceMode = () => {
       <header className="relative z-10 flex h-16 items-center border-b border-border-default bg-surface-canvas/90 px-6 backdrop-blur-xl">
         <button
           onClick={() => navigateBackOr(navigate)}
-          className="flex items-center justify-center w-10 h-10 -ms-2 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-card transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+          className="flex items-center justify-center w-10 h-10 -ms-2 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-cardHover transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
           aria-label={t("voice:legacyPractice.backToDashboard")}
         >
           <BackChevronIcon className="w-5 h-5" />

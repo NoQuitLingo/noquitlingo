@@ -2,110 +2,96 @@ from datetime import timedelta
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select
 
-from app.core.datetime_utils import utc_now
-from app.models.orm import ReviewTransition
+from app.core.datetime_utils import parse_datetime_string, utc_now
+from app.models.orm import ReviewSchedule
 from app.services.learning.review_command_service import enroll_sentence_review_item
+from tests.review_test_factory import readable_review_source
 
 
 @pytest.mark.asyncio
-async def test_sentence_review_api_answers_and_corrects_the_same_transition(
+async def test_target_workspace_reads_due_time_only_from_shared_schedule(
     client: AsyncClient,
     db_session,
+    monkeypatch,
 ):
-    item = await enroll_sentence_review_item(
+    from app.services.learning import review_workspace_service as workspace
+
+    now = utc_now()
+    monkeypatch.setattr(workspace, "utc_now", lambda: now)
+    for name in ("due", "future"):
+        await readable_review_source(
+            db_session, source_id=f"plain_text:{name}:0", source_type="plain_text"
+        )
+    due_enrollment = await enroll_sentence_review_item(
         db=db_session,
         user_id="default_user",
-        source_id="test:sentence-review",
-        sentence_index=0,
-        sentence_text="Test sentence.",
-        highlighted_items=["test"],
-        difficulty_type="vocabulary",
-        enrollment_reasons=["explicit_sentence"],
-        enrolled_at=utc_now() - timedelta(days=2),
-    )
-    await db_session.commit()
-
-    completed = await client.post(
-        "/api/review/complete",
-        json={"item_id": item.id, "action": "remembered"},
-    )
-    assert completed.status_code == 200
-    completed_body = completed.json()
-    assert completed_body["item_id"] == item.id
-    assert completed_body["rating"] == "Good"
-    assert completed_body["transition_id"] > 0
-    assert completed_body["next_due_at"]
-
-    corrected = await client.post(
-        "/api/review/correct",
-        json={
-            "item_id": item.id,
-            "transition_id": completed_body["transition_id"],
-            "action": "easy",
-        },
-    )
-    assert corrected.status_code == 200
-    corrected_body = corrected.json()
-    assert corrected_body["transition_id"] == completed_body["transition_id"]
-    assert corrected_body["rating"] == "Easy"
-
-    transition_count = await db_session.scalar(
-        select(func.count()).select_from(ReviewTransition)
-    )
-    assert transition_count == 1
-
-
-@pytest.mark.asyncio
-async def test_sentence_review_api_rejects_numeric_quality_contract(
-    client: AsyncClient,
-):
-    response = await client.post(
-        "/api/review/complete",
-        json={"item_id": 1, "quality": 3},
-    )
-
-    assert response.status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_sentence_queue_reads_due_time_only_from_shared_schedule(
-    client: AsyncClient,
-    db_session,
-):
-    due_item = await enroll_sentence_review_item(
-        db=db_session,
-        user_id="default_user",
-        source_id="manual:due",
+        source_id="plain_text:due:0",
         sentence_index=0,
         sentence_text="Due sentence.",
         highlighted_items=[],
         difficulty_type="meaning",
         enrollment_reasons=["explicit_sentence"],
-        enrolled_at=utc_now() - timedelta(days=2),
+        enrolled_at=now - timedelta(days=2),
     )
-    await enroll_sentence_review_item(
+    future_enrollment = await enroll_sentence_review_item(
         db=db_session,
         user_id="default_user",
-        source_id="manual:future",
+        source_id="plain_text:future:0",
         sentence_index=1,
         sentence_text="Future sentence.",
         highlighted_items=[],
         difficulty_type="meaning",
         enrollment_reasons=["explicit_sentence"],
-        enrolled_at=utc_now(),
+        enrolled_at=now,
     )
+    (due_target,) = due_enrollment.targets
+    (future_target,) = future_enrollment.targets
+    due_schedule = await db_session.get(ReviewSchedule, due_target.schedule_id)
+    future_schedule = await db_session.get(ReviewSchedule, future_target.schedule_id)
+    assert due_schedule is not None and future_schedule is not None
+    assert due_schedule.id != future_schedule.id
+    assert due_schedule.due_at == now - timedelta(days=1)
+    assert future_schedule.due_at == now + timedelta(days=1)
     await db_session.commit()
 
-    response = await client.get("/api/review/queue?limit=20")
-
+    response = await client.get("/api/review-workspace/tasks?category=reading&limit=20")
     assert response.status_code == 200
     body = response.json()
-    returned_by_id = {item["id"]: item for item in body["items"]}
-    assert due_item.id in returned_by_id
-    assert all(item["source_id"] != "manual:future" for item in body["items"])
-    assert returned_by_id[due_item.id]["is_first_review"] is True
-    assert returned_by_id[due_item.id]["due_at"]
-    assert "interval_days" not in returned_by_id[due_item.id]
-    assert "repetition" not in returned_by_id[due_item.id]
+    assert body["entry_count"] == 2
+    assert body["eligible_task_count"] == body["total_count"] == 1
+    (task,) = body["items"]
+    assert task["key"] == f"reading_target:{due_target.id}"
+    assert task["kind"] == "reading_target"
+    assert task["item_id"] == due_target.id
+    assert task["unit_id"] == "plain_text:due:0"
+    assert task["eligible"] is True
+    assert task["cycle"] == 0
+    assert parse_datetime_string(task["due_at"]) == due_schedule.due_at
+    assert "interval_days" not in task
+    assert "repetition" not in task
+
+    entries_response = await client.get(
+        "/api/review-workspace/entries?category=reading&limit=20"
+    )
+    assert entries_response.status_code == 200
+    entries = {
+        entry["task"]["item_id"]: entry for entry in entries_response.json()["items"]
+    }
+    assert set(entries) == {due_target.id, future_target.id}
+    assert entries[due_target.id]["kind"] == "sentence"
+    assert entries[due_target.id]["text"] == "Due sentence."
+    future_task = entries[future_target.id]["task"]
+    assert future_task["eligible"] is False
+    assert parse_datetime_string(future_task["due_at"]) == future_schedule.due_at
+
+    # A schedule-only change, not enrollment age, switches due authority.
+    due_schedule.due_at = now + timedelta(days=3)
+    future_schedule.due_at = now - timedelta(minutes=1)
+    await db_session.commit()
+    changed = await client.get("/api/review-workspace/tasks?category=reading&limit=20")
+    assert changed.status_code == 200
+    (changed_task,) = changed.json()["items"]
+    assert changed_task["item_id"] == future_target.id
+    assert changed_task["unit_id"] == "plain_text:future:0"
+    assert parse_datetime_string(changed_task["due_at"]) == future_schedule.due_at

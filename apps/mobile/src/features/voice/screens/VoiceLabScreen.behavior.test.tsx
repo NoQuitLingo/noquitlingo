@@ -7,6 +7,8 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { createMobileAudioRecorder } from "../../../utils/mobileAudio";
 import { playAuthenticatedTts } from "../../../utils/ttsAudio";
+import { showNativeAlert } from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import VoiceLabScreen from "./VoiceLabScreen";
 
 const harness = vi.hoisted(() => ({
@@ -68,7 +70,8 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: vi.fn(async () => undefined),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   apiGet: vi.fn(async () => ({
     google: {
       voices: [{ id: "google-voice", name: "Google voice" }],
@@ -91,7 +94,13 @@ vi.mock("@lumoralingo/api", () => ({
   authService: { getAccessToken: vi.fn(async () => "token") },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({}),
+}));
+
+vi.mock("@lumoralingo/shared", async () => ({
+  ...(await import("@lumoralingo/shared/feedback")),
+  useCacheAdmission: () => ({ scope: "voice-lab-test", epoch: 1 }),
   createBackendResolver: vi.fn(() => ({
     resolveWsUrl: (path: string) => `ws://localhost:8000${path}`,
   })),
@@ -109,6 +118,10 @@ vi.mock("../../../utils/mobileAudio", () => ({
 vi.mock("../../../utils/ttsAudio", () => ({
   playAuthenticatedTts: vi.fn(async () => ({ id: "player" })),
   stopTtsPlayback: vi.fn(async () => undefined),
+}));
+
+vi.mock("../../../components/ui/nativeNotice", () => ({
+  showNativeNotice: vi.fn(),
 }));
 
 vi.mock("../../../components/ui/nativeDialog", () => ({
@@ -220,6 +233,57 @@ describe("VoiceLabScreen Web-aligned hierarchy", () => {
     await waitFor(() =>
       expect(screen.getByText(/uses the Qwen3 voice models/)).toBeTruthy(),
     );
+  });
+
+  it("shows a speech quota denial inline and permits another intentional request", async () => {
+    vi.mocked(playAuthenticatedTts).mockRejectedValueOnce(
+      Object.assign(new Error("AI unavailable"), {
+        code: "usage.quota_exhausted",
+        status: 429,
+      }),
+    );
+    renderVoiceLab();
+    fireEvent.press(screen.getByText("Generate and play audio"));
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "There isn\u0027t enough allowance to complete this action.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(showNativeAlert).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Generate and play audio"));
+    await waitFor(() => expect(playAuthenticatedTts).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("voice-lab-tts-validation")).toBeNull();
+  });
+
+  it("reports a recorded transcription denial with one notice and keeps the recording", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "usage.quota_exhausted" }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    renderVoiceLab();
+    fireEvent.press(screen.getByTestId("voice-lab-tab-google"));
+    fireEvent.press(screen.getByText("Start microphone"));
+    await waitFor(() =>
+      expect(createMobileAudioRecorder).toHaveBeenCalledTimes(1),
+    );
+    fireEvent.press(screen.getByText("Stop recording"));
+    await waitFor(() => expect(screen.getByText("Record again")).toBeTruthy());
+    fireEvent.press(screen.getByText("Transcribe"));
+    await waitFor(() =>
+      expect(showNativeNotice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: { id: "errors:usage.quotaExhausted" },
+          tone: "warning",
+        }),
+      ),
+    );
+    expect(showNativeAlert).not.toHaveBeenCalled();
+    expect(screen.getByText("Record again")).toBeTruthy();
+    expect(screen.getByText("Transcribe")).toBeTruthy();
   });
 
   it("runs captured speech through the complete conversation flow", async () => {

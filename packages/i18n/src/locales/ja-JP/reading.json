@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "本を閉じる",
+    "pull": "上に引いて本を閉じる",
+    "release": "指を離して読了を祝う",
+    "dismiss": "表紙を閉じる"
+  },
+  "progressConflict": {
+    "title": "読む位置を選択",
+    "description": "この章で保持する位置を選んでください。対象は未同期の位置記録のみです。学習の回答や履歴は保持されます。",
+    "keepRemote": "サーバーの位置を保持",
+    "useLocal": "端末の位置を使用：{{number}} 文目",
+    "busy": "読む位置を処理中…",
+    "failed": "位置が変わったか、同期できませんでした。端末の残りの進捗は保持されています。更新してから再度選んでください。",
+    "refresh": "選択肢を更新"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "すべての連語に WordWise を表示",
+    "includeUnhighlightedCollocationsDescription": "検出された連語には、ハイライトされていなくてもヒントを表示します。",
+    "annotationLabel": "{{term}}：{{meaning}}",
+    "toggle": "WordWise ヒントを表示",
+    "description": "読書中に、ハイライトされた単語やフレーズの短い英語の意味を表示します。",
+    "shortcut": "Ctrl/⌘ を2回押すと WordWise を切り替えます。Ctrl/⌘ を押しながらクリックするとハイライトしてヒントを表示します。",
+    "unavailable": "この文脈の短い意味はありません",
+    "failed": "ヒントを表示できません。ハイライトは変更されていません。",
+    "automaticPaused": "{{reason}} 自動解説を一時停止しました。引き続き読書できます。"
+  },
   "title": "リーディング",
   "modeTitle": "リーディングモード",
   "articleReview": "記事の復習",
@@ -14,7 +40,10 @@
       "new": "新着",
       "done": "完了"
     },
-    "sections": { "toRead": "{{order}}. 未読", "completed": "{{order}}. 完了" },
+    "sections": {
+      "toRead": "{{order}}. 未読",
+      "completed": "{{order}}. 完了"
+    },
     "labels": {
       "unit": "ユニット",
       "chapter": "章",
@@ -119,6 +148,8 @@
     "restoring": "保存した位置を復元しています…"
   },
   "loadState": {
+    "previewWaiting": "保存済みの本文を表示しています。読書位置を確認中…",
+    "previewFailed": "保存済みの本文は表示できますが、読書位置を確認できませんでした。再試行して続けてください。",
     "loadingBook": "本を読み込み中",
     "loadError": "本の読み込みエラー",
     "migration": "学習データの移行",
@@ -184,7 +215,10 @@
     "empty": "このセッションには復習対象がありません。検索は引き続き自動保存されます。",
     "jumpToSentence": "{{target}}、文 {{sentence}} へ移動",
     "targetMeta": "{{type}} · 文 {{sentence}}",
-    "queryTypes": { "word": "単語", "phrase": "フレーズ" },
+    "queryTypes": {
+      "word": "単語",
+      "phrase": "フレーズ"
+    },
     "lookedUpAgain": "再検索済み",
     "toReview": "要復習",
     "noSentenceContext": "文脈なし",
@@ -262,6 +296,11 @@
     "preparing": "この本はまだ準備中です。しばらくしてからもう一度お試しください。",
     "notInLibrary": "この本は現在のライブラリでは利用できません。",
     "unavailableTitle": "本を利用できません",
-    "loadFailed": "この本を読み込めませんでした。もう一度お試しください。"
+    "loadFailed": "この本を読み込めませんでした。もう一度お試しください。",
+    "refreshFailed": "読書情報を更新できませんでした。引き続き読めます。もう一度お試しください。"
+  },
+  "math": {
+    "sourceImage": "出版社の数式画像",
+    "imageUnavailable": "数式画像を表示できません"
   }
 }

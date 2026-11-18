@@ -30,9 +30,19 @@ def test_runtime_source_contains_host_management_files_only() -> None:
         "lumora",
         "compose.yml",
         "compose.https.yml",
+        "compose.config.yml",
+        "compose.rolling.yml",
+        "compose.gateway-blue.yml",
+        "compose.gateway-green.yml",
+        "scripts/bluegreen.py",
+        "compose.pgbackrest.yml",
         "compose.override.yml.example",
         ".env.example",
         "scripts/backup.sh",
+        "scripts/database.py",
+        "scripts/recovery.py",
+        "scripts/pgbackrest.sh",
+        "scripts/pgbackrest.py",
     ):
         assert required in installer
     assert "gateway/" not in installer
@@ -65,7 +75,11 @@ def test_cross_revision_update_uses_target_backup_validator(tmp_path: Path) -> N
     script = r"""
 source "$1"
 env_value() {
-  printf '%s\n' "$TEST_BACKUP_ROOT"
+  case "$2" in
+    BACKUP_ROOT) printf '%s\n' "$TEST_BACKUP_ROOT" ;;
+    BACKUP_INCLUDE_CONTENT) printf '%s\n' true ;;
+    *) return 1 ;;
+  esac
 }
 bootstrap_value() {
   case "$2" in
@@ -74,6 +88,11 @@ bootstrap_value() {
     *) return 1 ;;
   esac
 }
+prepare_database_access() { :; }
+verify_backup_destination() { :; }
+verify_recovery_mounts() { :; }
+verify_writers_stopped() { :; }
+verify_database_quiescent() { :; }
 compose_for() {
   printf '%s\n' 'Database backup complete: /backups/snapshot.sql.gz'
 }
@@ -100,6 +119,97 @@ create_backup "/releases/source" "pre-update-v2.0.0" \
         'create_backup "$source" "pre-update-$target_version" "$source" "$target"'
         in lumora_source
     )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The runtime targets Linux Bash.")
+def test_retention_keeps_latest_database_and_latest_complete_backups(tmp_path):
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    names = [
+        "lumoralingo-20000101-obsolete.sql.gz",
+        "lumoralingo-20000102-complete.sql.gz",
+        "lumoralingo-20000103-database.sql.gz",
+    ]
+    for name in names:
+        for suffix in ("", ".manifest.json", ".podcast-clips.tar.gz"):
+            path = backup_root / (name + suffix)
+            path.write_bytes(b"retention fixture")
+            os.utime(path, (946684800, 946684800))
+    library = _write_sourceable_lumora(tmp_path)
+    script = r"""
+source "$1"
+env_value() {
+  case "$2" in
+    BACKUP_ROOT) printf '%s\n' "$TEST_BACKUP_ROOT" ;;
+    BACKUP_RETENTION_DAYS) printf '%s\n' 14 ;;
+    *) return 1 ;;
+  esac
+}
+verify_backup_destination() { :; }
+current_release() { printf '%s\n' /release; }
+metadata_validate_backup() { [[ "$2" == "$TEST_COMPLETE_BACKUP" ]]; }
+cleanup_backup_retention "$TEST_LATEST_BACKUP"
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "lumora-test", str(library)],
+        env={
+            **os.environ,
+            "LUMORA_ROOT": str(tmp_path / "lumora"),
+            "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+            "TEST_BACKUP_ROOT": str(backup_root),
+            "TEST_COMPLETE_BACKUP": str(backup_root / names[1]),
+            "TEST_LATEST_BACKUP": str(backup_root / names[2]),
+        },
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert sorted(path.name for path in backup_root.glob("*.sql.gz")) == names[1:]
+    assert not (backup_root / (names[0] + ".manifest.json")).exists()
+    assert not (backup_root / (names[0] + ".podcast-clips.tar.gz")).exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The runtime targets Linux Bash.")
+@pytest.mark.parametrize("failure", ["render", "admin"])
+def test_migration_stops_if_database_preparation_fails_in_conditional(
+    tmp_path, failure
+):
+    library = _write_sourceable_lumora(tmp_path)
+    commands = tmp_path / "commands"
+    script = r"""
+source "$1"
+prepare_service_environment() {
+  [[ "$TEST_FAILURE" != render ]] || return 17
+}
+compose_for() {
+  printf '%s\n' "$*" >> "$TEST_COMMANDS"
+  [[ "$*" != *db-admin* || "$TEST_FAILURE" != admin ]] || return 18
+}
+if run_migrations /release upgrade revision; then
+  exit 99
+else
+  status=$?
+fi
+[[ "$status" == "$TEST_EXPECTED" ]]
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "lumora-test", str(library)],
+        env={
+            **os.environ,
+            "LUMORA_ROOT": str(tmp_path / "lumora"),
+            "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+            "TEST_FAILURE": failure,
+            "TEST_EXPECTED": "17" if failure == "render" else "18",
+            "TEST_COMMANDS": str(commands),
+        },
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    recorded = commands.read_text(encoding="utf-8") if commands.exists() else ""
+    assert "alembic" not in recorded
 
 
 @pytest.mark.skipif(
@@ -138,6 +248,12 @@ def test_runtime_installer_activates_versioned_cli(tmp_path: Path) -> None:
     assert version_result.returncode == 0, version_result.stderr
     assert version_result.stdout.strip() == version
     assert (root / "active-runtime").stat().st_mode & 0o055 == 0o055
+    for relative in (
+        "compose.pgbackrest.yml",
+        "scripts/pgbackrest.sh",
+        "scripts/pgbackrest.py",
+    ):
+        assert (root / "active-runtime" / relative).is_file()
 
 
 @pytest.mark.skipif(

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createCacheScope } from "../../../packages/shared/src/clientCache/identity.ts";
 import {
   existsSync,
   mkdirSync,
@@ -217,6 +219,7 @@ function installApiRoutes(page, sourceAudioBytes, state) {
         id: "e2e-user",
         email: "e2e@example.com",
         username: "e2e",
+        avatar_url: null,
         role: "user",
         is_active: true,
         created_at: "2026-08-29T00:00:00.000Z",
@@ -324,6 +327,21 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       );
       return;
     }
+    if (url.pathname === `/api/podcast/episode/${episodeId}/artwork`) {
+      await route.fulfill({
+        status: 200,
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#888"/></svg>',
+      });
+      return;
+    }
+    if (url.pathname === "/api/podcast/transcription-jobs/batch") {
+      await json(route, {
+        jobs: {},
+        transcripts: { [episodeId]: { revision: "legacy", available: true } },
+      });
+      return;
+    }
     if (url.pathname === "/api/review/queue") {
       await json(route, { items: [], count: 0 });
       return;
@@ -334,13 +352,14 @@ function installApiRoutes(page, sourceAudioBytes, state) {
     }
     if (url.pathname === `/api/content/player/podcast/${episodeId}`) {
       await json(route, {
-        id: episodeId,
+        id: `podcast:${episodeId}`,
         source_type: "podcast",
         title: podcastTitle,
         audio_url: `/api/podcast/episode/${episodeId}/audio`,
         blocks: transcriptSegments,
         metadata: {
           episode_id: Number(episodeId),
+          transcript_revision: "legacy",
           feed_id: 93,
           feed_title: "Clip Verification Feed",
           duration_seconds: staleRssDurationSeconds,
@@ -583,14 +602,38 @@ async function run() {
   const userDataDir = mkdtempSync(
     join(tmpdir(), "lumoralingo-desktop-podcast-clip-"),
   );
+  const accountId = "desktop-clip-e2e";
+  const scope = createCacheScope(baseUrl, accountId);
+  const scopeDigest = createHash("sha256").update(scope).digest("hex");
   const contentRoot = join(userDataDir, "content");
   const podcastDownloadDir = join(contentRoot, "downloads", "podcasts");
   const localAudioPath = join(
     podcastDownloadDir,
-    `${episodeId}_${podcastTitle}.webm`,
+    `${episodeId}_${podcastTitle}.lumora-${scopeDigest}.webm`,
   );
   mkdirSync(podcastDownloadDir, { recursive: true });
   writeFileSync(localAudioPath, sourceAudioBytes);
+  // Downloads are account/backend-scoped; an arbitrary legacy filename is not
+  // sufficient evidence that this profile owns playable local audio.
+  const indexDirectory = join(userDataDir, "lumoralingo");
+  mkdirSync(indexDirectory, { recursive: true });
+  writeFileSync(
+    join(indexDirectory, `desktop_exported_audio_map_v2_${scopeDigest}.json`),
+    JSON.stringify({
+      version: 2,
+      scope,
+      records: {
+        [episodeId]: {
+          path: localAudioPath,
+          size: sourceAudioBytes.length,
+          mtimeMs: statSync(localAudioPath).mtimeMs,
+          updatedAt: new Date().toISOString(),
+          sourceTitle: podcastTitle,
+          ownsFile: true,
+        },
+      },
+    }),
+  );
 
   const rendererErrors = [];
   let electronApp;
@@ -612,6 +655,7 @@ async function run() {
         LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
         LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         LUMORALINGO_DESKTOP_TRAY: "false",
         LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
         LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
@@ -632,7 +676,7 @@ async function run() {
     );
 
     const configured = await page.evaluate(
-      async (desktopContentDownloadDir) => {
+      async ({ desktopContentDownloadDir, accountId, baseUrl }) => {
         const settings = {
           desktopRuntimeMode: "cloud",
           backendBaseUrl: "",
@@ -648,13 +692,36 @@ async function run() {
           "access_token",
           "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJlMmUtdXNlciIsImVtYWlsIjoiZTJlQGV4YW1wbGUuY29tIiwidXNlcm5hbWUiOiJlMmUiLCJleHAiOjQxNDI0NDQ4MDB9.e2e",
         );
+        const tokenExpiry = Date.now() + 60 * 60 * 1000;
+        window.localStorage.setItem("token_expiry", String(tokenExpiry));
+        const now = new Date().toISOString();
         window.localStorage.setItem(
-          "token_expiry",
-          String(Date.now() + 60 * 60 * 1000),
+          "auth_account_registry_v1",
+          JSON.stringify({
+            version: 1,
+            activeAccountId: accountId,
+            accounts: [
+              {
+                id: accountId,
+                email: "e2e@example.com",
+                backendBaseUrl: baseUrl,
+                status: "active",
+                createdAt: now,
+                lastUsedAt: now,
+              },
+            ],
+            tokensByAccountId: {
+              [accountId]: {
+                accessToken: window.localStorage.getItem("access_token"),
+                tokenExpiry,
+              },
+            },
+            migratedLegacy: true,
+          }),
         );
         return saved === true;
       },
-      contentRoot,
+      { desktopContentDownloadDir: contentRoot, accountId, baseUrl },
     );
     assert.equal(configured, true, "Desktop settings should save through IPC");
 
@@ -777,7 +844,7 @@ async function run() {
       .getByRole("heading", { name: "Create review clips" })
       .first()
       .waitFor({ state: "visible", timeout: 15_000 });
-    await page.getByRole("button", { name: "Save 1 clips" }).first().click();
+    await page.getByRole("button", { name: "Save 1 clip" }).first().click();
     await page.getByText("1 Clips ready to review", { exact: true }).waitFor({
       state: "visible",
       timeout: 45_000,

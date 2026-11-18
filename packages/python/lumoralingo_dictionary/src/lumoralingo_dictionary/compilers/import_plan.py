@@ -129,7 +129,9 @@ def select_plan_sources(
         sources = [source for source in sources if source.get("source_id") in wanted]
         missing = sorted(wanted - {str(source.get("source_id")) for source in sources})
         if missing:
-            raise ValueError(f"source_id not found in import plan: {', '.join(missing)}")
+            raise ValueError(
+                f"source_id not found in import plan: {', '.join(missing)}"
+            )
     if max_sources is not None:
         sources = sources[:max_sources]
     return sources

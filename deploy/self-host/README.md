@@ -6,8 +6,9 @@ archive or a registry. PostgreSQL and protected data remain host-owned runtime
 state.
 
 Supported hosts are `linux/amd64` and `linux/arm64`. The host needs Bash, Docker
-Engine, Docker Compose v2, `cmp`, `gzip`, `realpath`, `sort`, and `flock`. It
-does not need source code, Git, Node.js, Python, `uv`, or pnpm.
+Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, and `flock`.
+Backend blue/green deployment additionally requires Python 3.10 or newer on the
+host. Source code, Git, Node.js, `uv`, and pnpm are not needed on the host.
 
 ## Install Runtime
 
@@ -76,6 +77,13 @@ image IDs and platform.
 `shared/.env` is written once at install and remains user-owned.
 `shared/runtime.env` is CLI-owned and stores the active PostgreSQL ref plus its
 expected immutable image ID.
+`shared/service-envs/` contains CLI-generated, root-readable per-service database
+credentials. App receives only backend settings and the DML runtime identity;
+`DB_USER`/`DB_PASSWORD` remain bootstrap/restore administrator inputs. One-shot
+`migrator` and `db-admin` services provision schema ownership/grants and run exact
+Alembic targets without giving App those credentials. Preserve this generated
+directory together with host configuration. Runtime, migration and backup roles
+have separate durable statement/lock/idle transaction budgets.
 Release descriptors never contain secrets or persistent data.
 
 `current` is the selected App Release. `previous` is its only rollback target
@@ -85,6 +93,38 @@ data, podcast cache, or backups. App updates also leave installed Runtime
 versions in place.
 
 ## Update
+
+After adopting a deployment-protocol-1 App/Gateway baseline, compatible
+backend-only updates keep the Gateway running and reload its destination.
+Copy `deploy/deployment-targets.example.json` to a private file outside Git,
+then configure your SSH target and staging directory. SSH keys remain in
+OpenSSH; target JSON does not store passwords. The local deployment Skill
+supplies its own Git-ignored configuration when used as the entrypoint.
+`--target` selects a configured target or alias; otherwise `default_target` is
+used. See [adding deployment targets](../../docs/playbooks/self-host-release.md#deployment-targets)
+for fields, SSH/sudo setup and validation. This helper updates an existing
+PostgreSQL 17 installation and currently supports `linux/amd64`; initialize a
+fresh host with [First Install](#first-install) before using it.
+
+```bash
+# In the source checkout; builds backend and reuses the current Gateway/Web:
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
+# If old connections or jobs outlive the observation timeout, use the same target:
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
+```
+
+On the host use `lumora update ... --blue-green [--drain-timeout 300]` and
+`lumora drain [--timeout 900]`. A timeout retains both Apps with new traffic
+on the new instance; it does not force-stop old work. `lumora status --json`
+includes the unfinished deployment. The default observation timeout is 300
+seconds. There is no background watcher or automatic retry after the command
+exits; run `--drain` on the same target to continue checking and stop the old App
+once safe. Schema/Gateway changes use maintenance.
+The default additional-memory admission budget is 1024 MiB available; tune
+`BLUE_GREEN_MIN_AVAILABLE_MB` from actual startup measurements. Blue/green
+requires both Apps to share the same local persistent mounts. See
+[the release playbook](../../docs/playbooks/self-host-release.md#backend-bluegreen-updates)
+for recovery and compatibility constraints.
 
 With a local image archive:
 
@@ -102,13 +142,82 @@ sudo lumora update ./release-manifest.json
 Use `--yes` for non-interactive automation. Update accepts only a greater
 SemVer.
 
-When Alembic revision is unchanged, `lumora` updates only App,
-dictionary-service, backup-cron, and Gateway. It does not create a deployment
-backup or restart PostgreSQL. When revision changes, it enters maintenance,
-stops writers, creates a verified backup, upgrades the database, and exits
-maintenance only after health passes.
+Compatible unchanged-schema/Gateway updates use blue/green. Other updates enter
+maintenance. With unchanged Alembic revision, `lumora` updates App,
+dictionary-service and Gateway, stops the legacy container backup scheduler,
+and refreshes the host schedule. It does not create a deployment backup or
+restart PostgreSQL; Gateway replacement can interrupt connections. When revision
+changes, it stops writers, creates a verified backup, upgrades the database,
+and exits maintenance only after health passes.
+
+### Keep Maintenance Until An Offline Migration Is Complete
+
+Runtime 2.4.4 or newer supports a stopped-writer handoff after Release selection
+and any required schema migration:
+
+```bash
+sudo lumora update ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
+  --keep-maintenance --defer-start
+# Complete the authorized offline work and independent data gates with writers stopped.
+sudo lumora resume
+```
+
+`--keep-maintenance` alone (Runtime 2.1.9+) holds public ingress closed but still
+starts target services, verifies internal health and performs normal Release/image
+cleanup. Maintenance blocks public traffic, **not background writers**; stopping
+App afterward does not prevent its startup/background work.
+
+`--defer-start` requires `--keep-maintenance` and is rejected without it before
+update preparation. Managed writers are stopped and verified before target selection,
+including same-revision updates. Normal schema-change safety backups and exact-target
+migrations through the migrator role are unchanged; same-revision updates still do
+not create a deployment backup or run migrations. Success then returns **before**
+application startup, health checks and Release/image cleanup. Maintenance remains
+held and managed writers remain stopped; this reports a staged/deferred Release,
+not a healthy or fully deployed application. No new persistent startup block is
+created, so do not start services before the data gates pass.
+
+Stop any additional operator-managed/external writers before the update and keep
+them stopped during offline work. The command does not perform or validate that
+work. Older Release descriptors and App/Gateway tags remain available, even outside
+`current`/`previous`; resume also leaves them intact. A later ordinary update or
+`lumora cleanup` can still prune them, so avoid those commands while the artifacts
+are required. Omit both flags to retain ordinary update behavior.
+
+`lumora resume` accepts no arguments and holds the normal lifecycle lock. It enables
+maintenance before service checks, validates `current`, starts the application
+services if needed, and runs the complete health gate. Internal/startup failure
+leaves maintenance enabled; ingress/Web-root failure re-enables it. Only successful
+internal and ingress checks leave traffic open. Resume never migrates or restores
+SQL, changes `current`/`previous`, removes archives or Releases, or invokes recovery.
+It cannot repair a failed schema migration.
 
 ## Rollback, Backup, And Restore
+
+Runtime 2.4.0 also offers optional online PostgreSQL backup and time-target
+recovery exports through `lumora pgbackrest`. See the
+[online backup runbook](../../docs/playbooks/postgres-online-backup.md) for image
+preparation, separate repository credentials, passphrase escrow, enablement and
+isolated replay. When enabled, the schedule uses online database-only backups;
+manual and lifecycle SQL/content safety backups remain available.
+
+Runtime 2.3.0 introduced complete SQL/content backups. By default, scheduled backups run through
+the host cron daemon and the same
+exclusive lifecycle lock as manual `lumora backup`. Keep host cron running.
+`BACKUP_SCHEDULE` uses host time and five numeric cron fields, defaults to
+`0 2 * * *`, and accepts `disabled`. The CLI maintains a root entry under
+`/etc/cron.d`; the old `backup-cron` container is now a one-shot tool.
+
+Manual and default scheduled SQL/content backups enter maintenance, stop and verify writers, and reject other
+database clients before dumping. Stop any external writers as well. Success
+restores only previously running App/dictionary services and the previous
+maintenance state. Failure keeps maintenance enabled and writers stopped; inspect
+the error before running `lumora resume`. Backup validates source paths and
+capacity, captures SQL, managed local/S3 objects and the legacy content/upload
+tree, then publishes a version 3 manifest after independent hash checks. An
+interrupted export leaves a partial SQL/clip artifact; it never counts as complete.
+Keep `BACKUP_ROOT` separate from application, cache, resource and dictionary mounts.
 
 ```bash
 sudo lumora rollback --dry-run
@@ -130,23 +239,42 @@ sudo lumora restore <backup.sql.gz> \
   --image-archive <matching-images.tar.gz>
 ```
 
-Each SQL gzip backup has a sidecar manifest containing its hash, size, database,
-Release, Alembic revision, and PostgreSQL version. SQL backup does not include
-App files, resources, dictionaries, TLS files, or cache.
-
-Backup pairs use these names:
+Each backup binds its SQL hash, database, Release, Alembic revision and PostgreSQL
+version to verified managed-object bytes and the legacy `library`, `downloads`,
+`cache`, `staging`, `review` and `book-archive` content trees. The content manifest
+also retains logical object identities and source receipts as private recovery
+metadata. Keep all adjacent files together:
 
 ```text
 lumoralingo-<UTC timestamp>-<label>.sql.gz
 lumoralingo-<UTC timestamp>-<label>.sql.gz.manifest.json
+lumoralingo-<UTC timestamp>-<label>.sql.gz.podcast-clips.tar.gz
+lumoralingo-<UTC timestamp>-<label>.sql.gz.content/
 ```
 
-The default schedule is 02:00 UTC with 14-day retention. Configure
-`BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`. Restore verifies
-the backup pair, requires the same PostgreSQL major, creates a safety backup of
-the current database, imports with stop-on-error semantics, and selects the
-exact Release recorded by the backup. Updating to a newer Release is a separate
-operation after restore.
+The default schedule is 02:00 in the host timezone with 14-day retention. Configure
+`BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`. Retention preserves
+the newest complete backup even when it is older than the configured period.
+Restore verifies every required file before replacing SQL, requires the same
+PostgreSQL major and selects the exact recorded Release. It creates a safety
+backup, imports with stop-on-error semantics, then stages and verifies content
+before activating it. Every managed row is rebound to the canonical local store;
+local recovery mode clears source S3 configuration in generated service files.
+The original operator environment remains preserved.
+
+A successful complete restore starts App and dictionary-service for acceptance
+and **keeps maintenance enabled**. Verify ordinary authenticated login, retained
+learning state, content reads and audio Range access, then run `sudo lumora resume`.
+An incomplete recovery marker blocks startup and resume until complete content
+has been activated. Updating to a newer Release is a separate operation.
+
+Older SQL/clip version 1/2 backups require explicit `--database-only`. This imports
+SQL for diagnosis, retains maintenance and the incomplete marker, and leaves App
+stopped. A retry after an incomplete recovery retains an explicitly partial
+forensic SQL archive without a recovery manifest. This preserves evidence even
+when the interrupted import has no Alembic table. If an earlier attempt already
+dropped the database, the CLI explicitly reports that no forensic SQL is available
+and recreates it from the verified complete input.
 
 ## Status And Compose
 
@@ -289,6 +417,62 @@ curl --fail --show-error https://<public-ip>/health
 Confirm that the Certbot installation schedules `certbot renew` at least twice
 per day through its systemd timer, Snap timer, or cron integration.
 
+### Migrate legacy stop/start renewal hooks
+
+An existing Certbot lineage can retain `authenticator = standalone` and hooks
+that stop Gateway before renewal and run `lumora compose up ... gateway` after
+it. Updating Lumora does not rewrite operator-owned Certbot configuration.
+These hooks interrupt ingress, and older Runtimes can start the retired `app`
+slot instead of the active blue/green backend. Certificate renewal can succeed
+while the post-hook fails and leaves Gateway stopped; inspect hook errors as
+well as the renewal service's exit status.
+
+On the selected host, inspect `/etc/letsencrypt/renewal/<cert-name>.conf`, the
+`/etc/letsencrypt/renewal-hooks/` directories and any custom scheduler. Back up
+the lineage configuration outside the renewal directory, then remove the
+legacy Gateway stop/start `pre_hook` and `post_hook` entries and equivalent
+hook scripts. Preserve unrelated certificate settings and hooks.
+
+With Gateway running and its HTTP-01 webroot reachable, use Certbot 5.4 or
+newer to test and save the replacement configuration (substitute the actual
+certificate name and configured data root):
+
+```bash
+sudo certbot reconfigure --cert-name lumoralingo-ip \
+  --webroot --webroot-path /opt/lumoralingo/shared/data/acme \
+  --deploy-hook '/usr/local/bin/lumora reload-tls'
+sudo certbot renew --cert-name lumoralingo-ip --dry-run
+sudo lumora reload-tls
+sudo lumora status
+```
+
+Require successful reconfiguration and dry-run, confirm the saved lineage uses
+`webroot` without the old stop/start hooks, and verify authenticated API/media
+requests. `reload-tls` validates Nginx configuration, reloads it gracefully and
+checks ingress. Runtime 2.5.3 also makes Gateway's startup dependency follow the
+active backend; this protects Gateway startup but does not make standalone
+renewal interruption-free. Install that Runtime through the normal installer,
+not by editing an installed immutable version.
+
+If Gateway was already left stopped, first verify the selected backend and
+routing with `lumora status` and inspect all backend containers. After confirming
+the selected backend is healthy, recover Gateway without starting dependencies:
+
+```bash
+sudo lumora compose up -d --no-build --no-deps gateway
+sudo lumora status
+```
+
+Do not stop a second backend merely because it exists: an unfinished deployment
+may still be draining admitted work. A proven accidentally started container
+should be addressed by its exact identity; `lumora compose ... app` resolves to
+the active backend slot and can stop the healthy serving instance.
+
+Cloudflare Origin CA certificates use a separate lifecycle. Do not install
+Certbot stop/start hooks for them. Track the source certificate's actual expiry
+and replace/reload it before that date; Cloudflare's edge-certificate renewal
+does not replace the certificate installed on the origin.
+
 ## Dictionaries
 
 The App image does not include compiled dictionaries or import raw MDX/MDD
@@ -366,8 +550,8 @@ publishing an unreachable loopback URL. See
 
 ## Filesystem Backups
 
-`lumora backup` protects only PostgreSQL. Use host snapshots or another backup
-tool for at least:
+`lumora backup` protects PostgreSQL and the supported content tree. Use host
+snapshots or another backup tool for host configuration and other durable files:
 
 ```text
 /opt/lumoralingo/shared/.env
@@ -381,18 +565,20 @@ tool for at least:
 ```
 
 Back up an external `TLS_CERTS_PATH`, such as `/etc/letsencrypt`, separately.
-Coordinate filesystem and SQL backups when database rows refer to uploaded
-files. Do not copy a live PostgreSQL data directory as an ordinary filesystem
-backup; use `lumora backup` or a storage snapshot with PostgreSQL-consistent
-quiescing. ACME challenge files and podcast cache are disposable.
+The content exporter refuses private-key paths, symlinks and unknown content
+roots; host configuration, dictionaries, resources and TLS follow the operator's
+separate backup policy. Do not copy a live PostgreSQL data directory as an ordinary
+filesystem backup; use `lumora backup` or a storage snapshot with PostgreSQL-consistent
+quiescing. ACME challenge files and the Gateway podcast cache are disposable.
 
 ## Failed Operations
 
 A failed same-revision update leaves the target as `current` and the old Release
-as `previous`. It does not proactively enter maintenance because no database
-mutation runs, but a failed final ingress check enables maintenance as a
-fail-closed health response. Inspect logs and use `lumora rollback` when
-returning to `previous`.
+as `previous`. Without `--keep-maintenance`, it does not proactively enter
+maintenance because no database mutation runs, but a failed final ingress check
+enables maintenance as a fail-closed health response. With `--keep-maintenance`,
+maintenance stays enabled even when internal health succeeds. Inspect logs and use
+`lumora rollback` when returning to `previous`.
 
 A failed database-changing operation leaves maintenance enabled and prints its
 verified safety backup. Inspect state before recovery:

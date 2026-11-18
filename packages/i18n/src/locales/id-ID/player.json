@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "Tanyakan tentang cuplikan ini…",
+    "saved": "Tersimpan",
+    "pending": "Tersimpan di perangkat ini. Menunggu unggahan.",
+    "saveFailed": "Cuplikan ini tidak dapat disimpan. Coba lagi.",
+    "action": "Transkripsikan 15 detik terakhir",
+    "title": "15 detik terakhir",
+    "loading": "Mentranskripsikan…",
+    "notReady": "Putar setidaknya 15 detik tanpa jeda, lalu coba lagi.",
+    "shakeNotReady": "Pemutaran kurang dari 15 detik",
+    "empty": "Tidak ada ucapan yang dikenali. Coba lagi saat ada percakapan.",
+    "unavailable": "Transkripsi cuplikan tidak tersedia untuk sumber audio atau layanan ini."
+  },
+  "alignment": {
+    "action": "Selaraskan subtitel",
+    "busy": "Menyelaraskan…",
+    "aligned": "Subtitel sudah selaras.",
+    "notReady": "Lanjutkan pemutaran, lalu coba lagi.",
+    "noMatch": "Tidak ada kecocokan yang jelas. Coba lagi saat ada percakapan.",
+    "unavailable": "Belum bisa menyelaraskan. Coba lagi nanti."
+  },
   "status": {
     "loadingContent": "Memuat konten…",
     "contentUnavailable": "Konten tidak tersedia",
@@ -42,7 +63,9 @@
     "skipBack": "Mundur 15 detik",
     "skipForward": "Maju 15 detik",
     "playAudio": "Putar audio",
-    "pauseAudio": "Jeda audio"
+    "pauseAudio": "Jeda audio",
+    "backToPlaying": "Kembali ke kalimat yang diputar",
+    "seekAudio": "Ubah posisi audio"
   },
   "state": {
     "on": "Nyala",
@@ -76,7 +99,10 @@
     "pauseAudio": "Kami tidak dapat menjeda audio. Audio mungkin masih diputar. Coba lagi.",
     "playAudio": "Kami tidak dapat memutar audio. Audio tetap dijeda. Coba lagi.",
     "seekAudio": "Kami tidak dapat memindahkan pemutaran. Posisi sebelumnya dipulihkan. Coba lagi.",
-    "playbackRate": "Kecepatan pemutaran tidak diubah. Coba lagi."
+    "playbackRate": "Kecepatan pemutaran tidak diubah. Coba lagi.",
+    "refreshContentMessage": "Transkrip atau informasi konten tidak dapat diperbarui. Konten saat ini masih tersedia. Coba lagi.",
+    "transcriptLoadMessage": "Transkrip tidak dapat dimuat. Anda dapat terus mendengarkan. Coba lagi.",
+    "progressLoadMessage": "Posisi pemutaran tidak dapat dipulihkan. Anda dapat terus mendengarkan. Coba lagi."
   },
   "notices": {
     "selectionAdded": "Pilihan ditambahkan ke antrean ulasan.",
@@ -89,6 +115,7 @@
   },
   "transcript": {
     "visibility": "Visibilitas transkrip",
+    "revealSentence": "Tampilkan kalimat",
     "show": "Tampilkan",
     "mask": "Samarkan",
     "showA11y": "Tampilkan transkrip",
@@ -108,11 +135,8 @@
     "replayAfterMark": "Putar ulang setelah Menandai",
     "replayCount": "Jumlah putar ulang",
     "replayCountA11y_other": "Putar ulang dengan total {{count}} pemutaran",
-    "countHint": "Jumlah adalah total pemutaran, bukan pengulangan tambahan.",
     "revealFinal": "Tampilkan konteks pada putar ulang terakhir",
-    "revealFinalHint": "Hanya jendela putar ulang terbaru yang tidak disamarkan.",
     "subtitleOffset": "Offset subtitel",
-    "subtitleOffsetHint": "Sesuaikan waktu transkrip dengan tepat.",
     "decreaseOffset": "Kurangi offset subtitel",
     "resetOffset": "Setel ulang offset subtitel",
     "increaseOffset": "Tambah offset subtitel",
@@ -143,7 +167,6 @@
   "basket": {
     "title": "Keranjang Belajar",
     "shortTitle": "Keranjang",
-    "description": "Kumpulkan riwayat pencarian, baris tersimpan, dan tanda belum jelas saat Anda belajar.",
     "noContextSentence": "(Tidak ada kalimat konteks)",
     "noTranscriptText": "(Tidak ada teks transkrip)",
     "lookups": "Pencarian",
@@ -164,7 +187,6 @@
     "saveHint": "Simpan kalimat yang dipilih agar tetap ada saat masuk kembali.",
     "backToPrevious": "Kembali ke Posisi Sebelumnya",
     "desktopMarkHint": "Tekan M di desktop atau ketuk Tandai untuk menandai momen yang belum jelas (mundur {{seconds}}d).",
-    "summary": "Pencarian: {{lookups}} | Kalimat: {{sentences}} | Belum jelas: {{unclear}}",
     "open": "Buka keranjang belajar",
     "close": "Tutup keranjang belajar",
     "expand": "Perluas keranjang belajar",
@@ -209,6 +231,7 @@
     "mode": "Mode:",
     "playPause": "Putar/Jeda",
     "space": "Spasi",
+    "shortcutHint": "{{action}} (pintasan: {{shortcut}})",
     "prevNextSentence": "Kalimat sebelumnya/berikutnya",
     "prevNextBasket": "Item keranjang sebelumnya/berikutnya (pemutar)",
     "seek": "Mundur/maju −/+ 2d",

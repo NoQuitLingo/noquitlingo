@@ -3,6 +3,7 @@ from httpx import AsyncClient
 from unittest.mock import patch, AsyncMock
 
 from app.api.routers.core import stats as stats_router
+from app.database.performance import PerformanceDataUnavailable
 
 
 @pytest.mark.asyncio
@@ -53,3 +54,46 @@ async def test_api_get_performance(client: AsyncClient):
         assert perf_kwargs["days"] == 30
         assert perf_kwargs["user_id"] == "default_user"
         assert "db" in perf_kwargs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("detail", [False, True])
+async def test_failed_statistics_are_unavailable_and_never_cached(
+    client: AsyncClient, detail
+):
+    failing_read = (
+        AsyncMock(
+            return_value={
+                "daily": [],
+                "podcast_channels": [],
+                "meta": {"db_error": True, "warnings": ["private SQL path"]},
+            }
+        )
+        if detail
+        else AsyncMock(side_effect=PerformanceDataUnavailable("private SQL path"))
+    )
+    with (
+        patch.object(
+            stats_router,
+            "get_daily_study_time" if detail else "get_performance_data",
+            failing_read,
+        ),
+        patch.object(
+            stats_router.cache_service, "get", new_callable=AsyncMock, return_value=None
+        ),
+        patch.object(stats_router.cache_service, "set", new_callable=AsyncMock) as save,
+    ):
+        response = await client.get(
+            "/api/performance/study-time?days=30"
+            if detail
+            else "/api/performance?days=30"
+        )
+        assert response.status_code == 503
+        error = response.json()
+        assert error["error"] == "service.unavailable"
+        assert error["retryable"] is True
+        assert error["params"] == {}
+        assert error["request_id"]
+        assert "private SQL path" not in response.text
+        assert "daily" not in error and "study_time" not in error
+        save.assert_not_awaited()

@@ -8,7 +8,7 @@ const isStorybookRuntimeEnabled =
 
 export default function DesignSystemStorybookRoute() {
   if (!isStorybookRuntimeEnabled) {
-    return <Redirect href="/(tabs)/settings" />;
+    return <Redirect href="/settings/home" />;
   }
 
   const StorybookUIRoot = require("../../.rnstorybook").default;

@@ -1,100 +1,51 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
+import { useToast } from "../ui/Toast";
 import {
   Clock,
   BookOpen,
   FileText,
   AlertTriangle,
-  Target,
+  CalendarDays,
   Download,
 } from "lucide-react";
 import {
+  assertReadRefreshSucceeded,
   getPerformanceWindowDays,
+  usePerformanceStats,
+  useStudyTimeDetail,
+  useStatisticsCalendar,
+  useCacheAdmission,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
-import { type MessageDescriptor, type MessageKey } from "@lumoralingo/i18n";
+import { type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import Card from "./cards/Card";
 import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
-import PerformanceReportSkeleton from "./PerformanceReportSkeleton";
+import {
+  LearningTrendsSkeleton,
+  LearningActivitySkeleton,
+  PodcastRankingSkeleton,
+} from "./PerformanceReportSkeleton";
+import { StatsMetricValue } from "./StatsMetricValue";
+import { useStatsEntrance } from "./useStatsEntrance";
+import { useStatsScrollContinuity } from "./useStatsScrollContinuity";
 import {
   buildLearningTrendsCsv,
   selectLearningActivityDailyData,
 } from "./learningActivityData";
 
-import { apiGet } from "../../api/auth";
+import { authFetch } from "../../api/auth";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
 import AppTopNav from "../layout/AppTopNav";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
-import {
-  reportWebActionFailure,
-  resolveWebActionFailure,
-} from "../../utils/actionFailureReporting";
-
-interface StudyTimeSummary {
-  total_minutes: number;
-  breakdown?: {
-    youtube?: number;
-    sentence_review?: number;
-    article_review?: number;
-    review?: number;
-  };
-}
-
-interface DailyStudyEntry {
-  date: string;
-  label?: string;
-  period_start?: string;
-  period_end?: string;
-  total: number;
-  reading: number;
-  visual_reading?: number;
-  youtube?: number;
-  sentence_study: number;
-  voice: number;
-  sentence_review?: number;
-  article_review?: number;
-  review?: number;
-  podcast?: number;
-  podcast_normal?: number;
-  podcast_intensive?: number;
-}
-
-interface StudyTimeDetailData {
-  daily: DailyStudyEntry[];
-  podcast_channels: PodcastChannelEntry[];
-}
-
-interface PodcastChannelEntry {
-  feed_id: number;
-  title: string;
-  image_url?: string | null;
-  total_seconds: number;
-  total_minutes: number;
-}
-
-interface ReadingStats {
-  total_words: number;
-  articles_count: number;
-}
-
-interface SentenceProfile {
-  recommendation?: string;
-  clear_rate?: number;
-  unclear_count: number;
-  vocab_gap_count: number;
-  grammar_gap_count: number;
-  meaning_gap_count?: number;
-  collocation_gap_count: number;
-  total_sentences_studied: number;
-  clear_count: number;
-}
-
-interface PerformanceData {
-  study_time: StudyTimeSummary;
-  reading_stats: ReadingStats;
-}
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
   day: "learning:performance.granularity.day",
@@ -102,91 +53,124 @@ const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
   month: "learning:performance.granularity.month",
 };
 
+// Recovery presentation for missing report data, not retained refresh failures.
+export function PerformanceRefreshNotice({
+  showingSavedData,
+  onRetry,
+}: {
+  showingSavedData: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      role="alert"
+      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
+    >
+      <span>{t("learning:performance.errors.unavailableMessage")}</span>
+      {showingSavedData ? (
+        <span>{t("learning:performance.errors.previousShown")}</span>
+      ) : null}
+      <button
+        type="button"
+        className="font-semibold underline underline-offset-2"
+        onClick={onRetry}
+      >
+        {t("learning:performance.actions.retry")}
+      </button>
+    </div>
+  );
+}
+
 /**
  * Unified Learning Analytics Dashboard
- * Combines: Study Time, Reading Stats, and Sentence Study Profile
+ * Combines: Study Time, Reading Stats, and Active Days
  */
 const PerformanceReport = () => {
-  const { formatMessage, formatter, t } = useI18n();
-  const [data, setData] = useState<PerformanceData | null>(null);
-  const [profile, setProfile] = useState<SentenceProfile | null>(null);
-  const [studyTimeDetail, setStudyTimeDetail] =
-    useState<StudyTimeDetailData | null>(null);
-  const [contributionDaily, setContributionDaily] = useState<DailyStudyEntry[]>(
-    [],
-  );
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<MessageDescriptor | null>(null);
-  const [reloadVersion, setReloadVersion] = useState(0);
-  const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
+  const { formatter, t, locale } = useI18n();
+  const [{ granularity, visit }, setPeriod] = useState({
+    granularity: "day" as PerformanceGranularity,
+    visit: 0,
+  });
   const days = getPerformanceWindowDays(granularity);
-  const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
+  const calendar = useStatisticsCalendar();
+  const runtime = {
+    cache: getWebClientCache(),
+    queryClient: getWebClientReadQueryClient(),
+    request: authFetch,
+    calendar,
+    locale,
+  };
+  const admission = useCacheAdmission(runtime.cache);
+  const scopeKey = `${admission.scope}:${admission.epoch}:${calendar.timezone}`;
+  const visitKey = `${scopeKey}:${visit}`;
+  const { scrollRef, contentRef, capture } = useStatsScrollContinuity(scopeKey);
+  const {
+    stats: data,
+    activeDays,
+    isLoading,
+    error,
+    refetch,
+  } = usePerformanceStats(days, granularity, runtime);
+  const detailQuery = useStudyTimeDetail(days, granularity, runtime);
+  const yearQuery = useStudyTimeDetail(365, "day", runtime);
+  const studyTimeDetail = detailQuery.data;
+  const contributionDaily = yearQuery.data?.daily ?? [];
+  const hasData = Boolean(data || studyTimeDetail || yearQuery.data);
+  const loading =
+    !hasData && (isLoading || detailQuery.isLoading || yearQuery.isLoading);
+  const {
+    ref: kpiRef,
+    entered,
+    reducedMotion,
+  } = useStatsEntrance(visitKey, Boolean(data));
+  const metricMotion = { visitKey, entered, reducedMotion };
+  const loadError = error || detailQuery.error || yearQuery.error;
+  const refresh = () =>
     Promise.all([
-      apiGet(`/api/performance?days=${days}&granularity=${granularity}`),
-      apiGet("/api/sentence-study/profile"),
-      apiGet(
-        `/api/performance/study-time?days=${days}&granularity=${granularity}&tz=${encodeURIComponent(userTimezone)}`,
-      ),
-    ])
-      .then(([performanceData, profileData, studyTimeData]) => {
-        if (cancelled) return;
-        setData(performanceData as PerformanceData);
-        setProfile(profileData as SentenceProfile);
-        setStudyTimeDetail(studyTimeData as StudyTimeDetailData);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setLoadError(
-          resolveWebActionFailure(
-            error,
-            {
-              titleDescriptor: {
-                id: "learning:performance.errors.unavailableTitle",
-              },
-              messageDescriptor: {
-                id: "learning:performance.errors.unavailableMessage",
-              },
-            },
-            { operation: "performance.insights.load" },
-          ).messageDescriptor,
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [days, granularity, reloadVersion, userTimezone]);
-
+      refetch(),
+      detailQuery.refetch({ cancelRefetch: false }),
+      yearQuery.refetch({ cancelRefetch: false }),
+    ]);
+  const { addToast } = useToast();
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshFlight = useRef<object | null>(null);
   useEffect(() => {
-    let cancelled = false;
-
-    apiGet(
-      `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
-    )
-      .then((studyTimeData) => {
-        if (cancelled) return;
-        const payload = studyTimeData as StudyTimeDetailData;
-        setContributionDaily(payload.daily || []);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        reportWebActionFailure(error, {
-          operation: "performance.contribution.load",
-          severity: "warning",
-        });
-      });
-
+    setRefreshing(false);
     return () => {
-      cancelled = true;
+      refreshFlight.current = null;
     };
-  }, [userTimezone]);
+  }, [granularity]);
+  const manualRefresh = async () => {
+    if (refreshFlight.current) return;
+    const flight = {};
+    refreshFlight.current = flight;
+    const isCurrent = authService.captureRuntimeGuard();
+    setRefreshing(true);
+    try {
+      assertReadRefreshSucceeded(await refresh());
+    } catch {
+      if (refreshFlight.current === flight && isCurrent())
+        addToast(t("common:refreshFailures.statistics"), "info", 4500);
+    } finally {
+      if (refreshFlight.current === flight) {
+        refreshFlight.current = null;
+        setRefreshing(false);
+      }
+    }
+  };
+  useEffect(() => {
+    if (loadError)
+      reportWebActionFailure(loadError, {
+        operation: "performance.insights.load",
+        severity: "warning",
+      });
+  }, [loadError]);
+  const unavailableSection = (
+    <p className="py-8 text-center text-sm text-text-muted">
+      {t("learning:performance.errors.sectionUnavailable")}
+    </p>
+  );
 
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
@@ -205,48 +189,61 @@ const PerformanceReport = () => {
             studyMinutes: study_time?.total_minutes,
             totalWords: reading_stats?.total_words,
             articles: reading_stats?.articles_count,
-            sentencesStudied: profile?.total_sentences_studied,
-            clearRate: profile?.clear_rate,
+            activeDays,
           }
         : undefined,
     },
   });
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="stats" />
-      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-surface-canvas">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
+      <section
+        ref={scrollRef}
+        data-stats-scroll=""
+        style={{ scrollbarGutter: "stable", overflowAnchor: "none" }}
+        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-surface-canvas lg:bg-surface-desktopCanvas"
+      >
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 opacity-[0.02] pointer-events-none"
+          className="fixed inset-0 opacity-[0.02] pointer-events-none lg:hidden"
           style={{
             backgroundImage:
-              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+              "linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)",
             backgroundSize: "80px 80px",
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-7xl p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-5 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
+        <div
+          ref={contentRef}
+          className="relative z-10 mx-auto max-w-7xl p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-5 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-12 md:pt-4 md:pb-12"
+        >
           {/* Header */}
-          <header className="mb-3 flex flex-col justify-between gap-4 sm:mb-4 sm:gap-6">
+          <header className="sticky top-0 z-20 mb-3 flex flex-col justify-between gap-4 bg-surface-canvas/95 backdrop-blur-xl sm:mb-4 sm:gap-6 lg:bg-surface-desktopCanvas/95">
             {/* Date Range Selector */}
-            <div className="flex flex-col items-end gap-4">
-              <div className="flex rounded-xl border border-border-default bg-surface-raised p-1 backdrop-blur-sm">
+            <div className="flex items-center justify-between gap-4">
+              <div className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto sm:gap-1">
                 {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                   <button
                     key={option.value}
+                    type="button"
+                    aria-pressed={granularity === option.value}
                     onClick={() => {
-                      setLoading(true);
-                      setGranularity(option.value);
+                      if (granularity === option.value) return;
+                      capture();
+                      setPeriod({
+                        granularity: option.value,
+                        visit: visit + 1,
+                      });
                     }}
-                    className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
+                    className={`inline-flex shrink-0 items-center whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus-ring/50 sm:px-4 sm:py-3 ${
                       granularity === option.value
-                        ? "bg-action-primary-bg text-text-inverse shadow-accent"
-                        : "text-text-muted hover:bg-surface-card hover:text-text-primary"
+                        ? "border-action-primary-bg text-action-primary-bg"
+                        : "rounded-t-lg border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover"
                     }`}
                   >
                     {t(GRANULARITY_LABEL_KEYS[option.value])}
@@ -255,27 +252,7 @@ const PerformanceReport = () => {
               </div>
             </div>
           </header>
-          {loadError && data ? (
-            <div
-              role="alert"
-              className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
-            >
-              <span>
-                {formatMessage(loadError)}{" "}
-                {t("learning:performance.errors.previousShown")}
-              </span>
-              <button
-                type="button"
-                className="font-semibold underline underline-offset-2"
-                onClick={() => setReloadVersion((version) => version + 1)}
-              >
-                {t("learning:performance.actions.retry")}
-              </button>
-            </div>
-          ) : null}
-          {loading ? (
-            <PerformanceReportSkeleton />
-          ) : !data ? (
+          {!loading && !hasData ? (
             <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-status-error-fg">
               <div
                 role="alert"
@@ -286,14 +263,13 @@ const PerformanceReport = () => {
                   {t("learning:performance.errors.unavailableTitle")}
                 </div>
                 <div className="text-sm opacity-80">
-                  {loadError
-                    ? formatMessage(loadError)
-                    : t("learning:performance.errors.unavailableMessage")}
+                  {t("learning:performance.errors.unavailableMessage")}
                 </div>
                 <button
                   type="button"
-                  className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg"
-                  onClick={() => setReloadVersion((version) => version + 1)}
+                  className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg disabled:opacity-50"
+                  disabled={refreshing}
+                  onClick={() => void manualRefresh()}
                 >
                   {t("learning:performance.actions.retry")}
                 </button>
@@ -301,8 +277,23 @@ const PerformanceReport = () => {
             </div>
           ) : (
             <>
-              {/* KPI Cards Row */}
-              <div className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
+              {loading ? (
+                <span
+                  className="sr-only"
+                  role="status"
+                  aria-busy="true"
+                  aria-label={t("learning:performance.loading.dashboard")}
+                >
+                  {t("learning:performance.loading.dashboard")}
+                </span>
+              ) : null}
+              {/* Labels remain visible while each metric awaits its own data. */}
+              <div
+                ref={kpiRef}
+                data-stats-section="summary"
+                data-testid="stats-kpi-grid"
+                className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6"
+              >
                 {/* Study Time Card */}
                 <div
                   data-testid="stats-kpi-card"
@@ -314,10 +305,18 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatDuration(
-                        (study_time?.total_minutes || 0) * 60,
-                        { maxUnits: 2, unitDisplay: "narrow" },
-                      )}
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={
+                          study_time ? study_time.total_minutes * 60 : null
+                        }
+                        format={(value) =>
+                          formatter.formatDuration(Math.round(value), {
+                            maxUnits: 2,
+                            unitDisplay: "narrow",
+                          })
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.totalTime")}
@@ -336,10 +335,16 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatNumber(reading_stats?.total_words || 0, {
-                        notation: "compact",
-                        maximumFractionDigits: 1,
-                      })}
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={reading_stats?.total_words ?? null}
+                        format={(value) =>
+                          formatter.formatNumber(Math.round(value), {
+                            notation: "compact",
+                            maximumFractionDigits: 1,
+                          })
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.wordsRead")}
@@ -358,9 +363,13 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatNumber(
-                        reading_stats?.articles_count || 0,
-                      )}
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={reading_stats?.articles_count ?? null}
+                        format={(value) =>
+                          formatter.formatNumber(Math.round(value))
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.articles")}
@@ -368,36 +377,43 @@ const PerformanceReport = () => {
                   </div>
                 </div>
 
-                {/* Clear Rate Card */}
+                {/* Active Days Card */}
                 <div
                   data-testid="stats-kpi-card"
                   className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6"
                 >
-                  <Target
+                  <CalendarDays
                     className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatNumber(profile?.clear_rate || 0, {
-                        style: "percent",
-                        maximumFractionDigits: 0,
-                      })}
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={activeDays}
+                        format={(value) =>
+                          formatter.formatNumber(Math.round(value))
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                      {t("learning:performance.kpis.clearRate")}
+                      {t("learning:performance.kpis.activeDays")}
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="mb-8 sm:mb-10 md:mb-12">
+              <div
+                data-stats-section="trends"
+                className="mb-8 sm:mb-10 md:mb-12"
+              >
                 <Card
                   title={t("learning:performance.sections.trends")}
                   action={
                     <button
                       aria-label={t("learning:performance.actions.export")}
                       title={t("learning:performance.actions.export")}
+                      disabled={!studyTimeDetail}
                       onClick={() => {
                         const csv = buildLearningTrendsCsv(
                           studyTimeDetail?.daily || [],
@@ -424,34 +440,70 @@ const PerformanceReport = () => {
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted transition-all hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary"
                     >
                       <Download className="w-3.5 h-3.5" />
                     </button>
                   }
                 >
                   <div className="pt-2">
-                    <StudyTimeChart dailyData={studyTimeDetail?.daily || []} />
+                    {studyTimeDetail ? (
+                      <StudyTimeChart
+                        dailyData={studyTimeDetail.daily}
+                        visitKey={visitKey}
+                      />
+                    ) : detailQuery.error && !detailQuery.isLoading ? (
+                      unavailableSection
+                    ) : (
+                      <div aria-hidden="true">
+                        <LearningTrendsSkeleton />
+                      </div>
+                    )}
                   </div>
                 </Card>
               </div>
 
-              <div className="mb-8 sm:mb-10 md:mb-12">
+              <div
+                data-stats-section="activity"
+                className="mb-8 sm:mb-10 md:mb-12"
+              >
                 <Card title={t("learning:performance.sections.activity")}>
-                  <StudyContributionGraph
-                    dailyData={selectLearningActivityDailyData({
-                      contributionDaily,
-                      trendDaily: studyTimeDetail?.daily || [],
-                    })}
-                  />
+                  {yearQuery.data ? (
+                    <StudyContributionGraph
+                      key={scopeKey}
+                      visitKey={visitKey}
+                      dailyData={selectLearningActivityDailyData({
+                        contributionDaily,
+                        trendDaily: [],
+                      })}
+                    />
+                  ) : yearQuery.error && !yearQuery.isLoading ? (
+                    unavailableSection
+                  ) : (
+                    <div aria-hidden="true">
+                      <LearningActivitySkeleton />
+                    </div>
+                  )}
                 </Card>
               </div>
 
-              <div className="mb-8 sm:mb-10 md:mb-12">
+              <div
+                data-stats-section="ranking"
+                className="mb-8 sm:mb-10 md:mb-12"
+              >
                 <Card title={t("learning:performance.sections.podcastRanking")}>
-                  <PodcastChannelRanking
-                    channels={studyTimeDetail?.podcast_channels || []}
-                  />
+                  {studyTimeDetail ? (
+                    <PodcastChannelRanking
+                      channels={studyTimeDetail.podcast_channels}
+                      visitKey={visitKey}
+                    />
+                  ) : detailQuery.error && !detailQuery.isLoading ? (
+                    unavailableSection
+                  ) : (
+                    <div aria-hidden="true">
+                      <PodcastRankingSkeleton />
+                    </div>
+                  )}
                 </Card>
               </div>
             </>

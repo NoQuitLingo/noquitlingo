@@ -1,8 +1,14 @@
-import { authService } from "@lumoralingo/api";
+import { PodcastEpisodeReviewScreen } from "./PodcastEpisodeReviewScreen";
+import { useAuthStore } from "@lumoralingo/store";
+import { authService, getLocalPodcastClipAccess } from "@lumoralingo/api";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { usePodcastReview } from "@lumoralingo/shared";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  parseReviewPodcastLocation,
+  usePodcastReview,
+} from "@lumoralingo/shared";
+import { useLocalSearchParams, useRoute, useRouter } from "expo-router";
 import {
   createAudioPlayer,
   type AudioPlayer,
@@ -22,6 +28,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -30,7 +37,6 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -55,7 +61,67 @@ const absoluteAssetUrl = (assetUrl: string) => {
     : `${baseUrl}/${assetUrl}`;
 };
 
+const capturePlaybackGuard = () =>
+  getLocalPodcastClipAccess()
+    ? authService.captureLocalAdmissionGuard()
+    : authService.captureRuntimeGuard();
+
 export default function PodcastClipReviewScreen() {
+  const params = useLocalSearchParams<{
+    episode?: string;
+    clip?: string;
+    query?: string;
+    review_scope?: string;
+    review_source?: string;
+  }>();
+  const userId = useAuthStore((state) => state.user?.id);
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const router = useRouter();
+  const { params: routeParams } = useRoute();
+  // Preserve escapes in the nested return path, including the # bucket.
+  const route = parseReviewPodcastLocation({
+    ...params,
+    returnTo: (routeParams as Record<string, unknown> | undefined)?.returnTo,
+  });
+  const episode = route.episodeId;
+  if (route.invalid)
+    return (
+      <SafeScreen>
+        <View style={{ padding: 24, gap: 16 }}>
+          <Text
+            accessibilityRole="alert"
+            style={{ color: colors.text.primary }}
+          >
+            {t("learning:reviewWorkspace.selectionUnavailable")}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.replace(route.returnTo as never)}
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.text.primary }}>
+              {t("learning:reviewWorkspace.back")}
+            </Text>
+          </Pressable>
+        </View>
+      </SafeScreen>
+    );
+  if (Number.isSafeInteger(episode) && episode > 0)
+    return (
+      <PodcastEpisodeReviewScreen
+        key={`${userId}:${episode}`}
+        episodeId={episode}
+        initialClipId={route.initialClipId}
+        query={route.query}
+        scope={route.scope}
+        returnTo={route.returnTo}
+      />
+    );
+  return <LegacyPodcastClipReviewScreen />;
+}
+
+function LegacyPodcastClipReviewScreen() {
   const { nativeWindFallbacks, colors } = useMobileTheme();
   const { formatMessage, formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
@@ -75,8 +141,20 @@ export default function PodcastClipReviewScreen() {
   const [contextVisible, setContextVisible] = useState(false);
   const [replayed, setReplayed] = useState(false);
   const [audioError, setAudioError] = useState(false);
+  const [audioAttempt, setAudioAttempt] = useState(0);
   const current = data.currentItem;
-  const clip = current?.clip;
+  const clip = data.error || data.loading ? undefined : current?.clip;
+  const assetId = clip?.asset_id;
+  const assetSha256 = clip?.asset_sha256;
+  const remoteAssetUrl = clip?.asset_url;
+  const audioClip = useMemo(
+    () => ({
+      asset_id: assetId,
+      asset_sha256: assetSha256,
+      asset_url: remoteAssetUrl,
+    }),
+    [assetId, assetSha256, remoteAssetUrl],
+  );
   const reviewError = data.error
     ? getMobileActionFailureFeedback(data.error, {
         titleDescriptor: describeMessage("podcast:review.unavailableTitle"),
@@ -87,48 +165,82 @@ export default function PodcastClipReviewScreen() {
     : null;
 
   useEffect(() => {
-    let cancelled = false;
-    setPlaying(false);
-    setPlayerReady(false);
     setPlaybackRate(1);
     setTranscriptVisible(false);
     setContextVisible(false);
     setReplayed(false);
+  }, [current?.id, data.session?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const guard = capturePlaybackGuard();
+    setPlaying(false);
+    setPlayerReady(false);
     setAudioError(false);
     let subscription: { remove: () => void } | null = null;
+    let ownedPlayer: AudioPlayer | null = null;
+    let releaseAudio: (() => void) | undefined;
 
     const release = () => {
-      subscription?.remove();
-      subscription = null;
-      const player = playerRef.current;
-      playerRef.current = null;
-      if (!player) return;
       try {
-        player.pause();
-        player.remove();
+        subscription?.remove();
       } catch {
-        // Native teardown can race with a just-finished short Clip.
+        /* The native observer may be gone. */
       }
+      subscription = null;
+      const player = ownedPlayer;
+      ownedPlayer = null;
+      if (playerRef.current === player) playerRef.current = null;
+      try {
+        player?.pause();
+      } catch {
+        /* A stopped player may already be detached. */
+      }
+      try {
+        player?.remove();
+      } catch {
+        /* Native teardown can race completion. */
+      }
+      releaseAudio?.();
+      releaseAudio = undefined;
     };
     release();
-    if (!clip?.asset_url) return release;
+    if (!audioClip.asset_id && !audioClip.asset_url) return release;
 
-    void authService
-      .getAccessToken()
-      .then((token) => {
-        if (cancelled) return;
-        const player = createAudioPlayer(
-          {
-            uri: absoluteAssetUrl(clip.asset_url!),
-            ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
-          },
-          { downloadFirst: true, updateInterval: 200 },
-        );
+    const acquire = async () => {
+      const local = getLocalPodcastClipAccess();
+      if (local) {
+        const lease = await local.audio(audioClip);
+        if (cancelled || !guard()) {
+          lease.release();
+          return null;
+        }
+        releaseAudio = lease.release;
+        return { uri: lease.uri };
+      }
+      const token = await authService.getAccessToken();
+      if (cancelled || !guard()) return null;
+      return {
+        uri: absoluteAssetUrl(audioClip.asset_url!),
+        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      };
+    };
+    void acquire()
+      .then((source) => {
+        if (cancelled || !guard() || !source) {
+          release();
+          return;
+        }
+        const player = createAudioPlayer(source, {
+          downloadFirst: true,
+          updateInterval: 200,
+        });
+        ownedPlayer = player;
         playerRef.current = player;
         subscription = player.addListener(
           "playbackStatusUpdate",
           (status: AudioStatus) => {
-            if (cancelled || playerRef.current !== player) return;
+            if (cancelled || !guard() || playerRef.current !== player) return;
             setPlayerReady(status.isLoaded && !status.error);
             setPlaying(status.playing);
             if (status.error) setAudioError(true);
@@ -136,43 +248,71 @@ export default function PodcastClipReviewScreen() {
         );
       })
       .catch(() => {
-        if (!cancelled) setAudioError(true);
+        release();
+        if (!cancelled && guard()) setAudioError(true);
       });
 
     return () => {
       cancelled = true;
       release();
     };
-  }, [clip?.asset_url, current?.id]);
+  }, [audioClip, current?.id, data.session?.id, audioAttempt]);
+
+  useEffect(() => {
+    if (playerReady) playerRef.current?.setPlaybackRate(playbackRate);
+  }, [playbackRate, playerReady]);
 
   const togglePlay = useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
-    if (playing) player.pause();
-    else player.play();
+    try {
+      if (playing) player.pause();
+      else player.play();
+    } catch {
+      setAudioError(true);
+    }
   }, [playing]);
 
   const replay = useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
+    const guard = capturePlaybackGuard();
     setReplayed(true);
-    void player.seekTo(0).then(() => player.play());
+    void player
+      .seekTo(0)
+      .then(() => {
+        if (guard() && playerRef.current === player) player.play();
+      })
+      .catch(() => {
+        if (guard() && playerRef.current === player) setAudioError(true);
+      });
   }, []);
 
   const toggleSpeed = useCallback(() => {
     const next = playbackRate === 1 ? 0.8 : 1;
     setPlaybackRate(next);
     playerRef.current?.setPlaybackRate(next);
+    playMobileHaptic("selection");
   }, [playbackRate]);
 
   const answer = useCallback(
     (outcome: "understood" | "still_unclear") => {
-      void actions.answer(outcome, {
-        transcript: transcriptVisible,
-        context: contextVisible,
-        slow_playback: playbackRate < 1,
-        replay: replayed,
-      });
+      const current = capturePlaybackGuard();
+      void actions
+        .answer(outcome, {
+          transcript: transcriptVisible,
+          context: contextVisible,
+          slow_playback: playbackRate < 1,
+          replay: replayed,
+        })
+        .then((result) => {
+          if (result) {
+            playMobileHaptic(
+              result.session.status === "completed" ? "complete" : "confirm",
+              current,
+            );
+          }
+        });
     },
     [actions, contextVisible, playbackRate, replayed, transcriptVisible],
   );
@@ -247,6 +387,15 @@ export default function PodcastClipReviewScreen() {
             <Text className="mt-2 text-sm leading-5 text-text-secondary">
               {reviewError ? formatMessage(reviewError) : null}
             </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void actions.load(true)}
+              className="mt-3 min-h-11 justify-center"
+            >
+              <Text className="text-center font-semibold text-text-primary">
+                {t("podcast:actions.tryAgain")}
+              </Text>
+            </Pressable>
           </View>
         ) : data.completed || !current || !clip ? (
           <View
@@ -286,6 +435,7 @@ export default function PodcastClipReviewScreen() {
             <View className="mt-6 flex-row justify-center gap-3">
               <RoundAction
                 label={t("podcast:clip.replayTitle")}
+                disabled={!playerReady}
                 onPress={replay}
                 icon={<Repeat2 size={18} color={colors.text.secondary} />}
               />
@@ -325,9 +475,20 @@ export default function PodcastClipReviewScreen() {
               />
             </View>
             {audioError ? (
-              <Text className="mt-3 text-center text-xs text-status-error-fg">
-                {t("podcast:review.audio.clipLoadMessage")}
-              </Text>
+              <View className="mt-3">
+                <Text className="text-center text-xs text-status-error-fg">
+                  {t("podcast:review.audio.clipLoadMessage")}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setAudioAttempt((value) => value + 1)}
+                  className="min-h-11 justify-center"
+                >
+                  <Text className="text-center font-semibold text-text-primary">
+                    {t("podcast:actions.tryAgain")}
+                  </Text>
+                </Pressable>
+              </View>
             ) : null}
 
             <View className="mt-6 flex-row gap-2">

@@ -5,7 +5,6 @@ from sqlalchemy import (
     Integer,
     Float,
     Text,
-    TIMESTAMP,
     ForeignKey,
     Index,
     BigInteger,
@@ -13,12 +12,15 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     UniqueConstraint,
+    Computed,
+    column,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 from app.core.datetime_utils import utc_now
 from app.core.db import Base
 from app.db.types import AppDateTime, AppJSON
+from app.db.source_item_catalog_v2 import catalog_metadata_expression_v2
 
 
 class ContextResource(Base):
@@ -35,7 +37,7 @@ class ContextResource(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    word: Mapped[str] = mapped_column(Text, index=True)
+    word: Mapped[str] = mapped_column(Text)
     sense_label: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True
     )  # e.g., "v. to cook gently"
@@ -50,9 +52,7 @@ class ContextResource(Base):
 
     audio_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
 
     # Relationships
     learning_records: Mapped[List["ContextLearningRecord"]] = relationship(
@@ -80,7 +80,7 @@ class ContextLearningRecord(Base):
         Text, default="unseen"
     )  # unseen / learning / mastered
     last_practiced_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
     practice_count: Mapped[int] = mapped_column(Integer, default=0)
 
@@ -144,11 +144,9 @@ class ContentSource(Base):
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(Text, default="active")
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -191,13 +189,11 @@ class UserLibraryCollection(Base):
     home_sort_order: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(Text, default="active")
     customized_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
     source: Mapped["ContentSource"] = relationship("ContentSource")
@@ -224,11 +220,9 @@ class LibraryCollectionGenerationState(Base):
     model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     groups_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -259,11 +253,9 @@ class LibraryCollectionIntent(Base):
     model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     pending_item_ids_json: Mapped[List[str]] = mapped_column(JSON, default=list)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
     source: Mapped["ContentSource"] = relationship("ContentSource")
@@ -291,13 +283,65 @@ class SourceItem(Base):
     active_epub_artifact_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, default="active")
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    resources_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        default=dict,
+        deferred=True,
+        deferred_group="source_item_content",
+        deferred_raiseload=True,
     )
+    # Database-owned catalog fields keep directory reads independent of the
+    # diagnostics/alias graph, with no application-side synchronization.
+    catalog_metadata_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        Computed(catalog_metadata_expression_v2(), persisted=True),
+        nullable=False,
+    )
+    # Inventory and admission queries must not detoast the full diagnostics JSON.
+    # Stored generation keeps every ORM/Core/raw-SQL writer atomic with detail_json.
+    source_format: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["source_format"].as_string(), persisted=True
+        ),
+    )
+    index_status: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["index_status"].as_string(), persisted=True
+        ),
+    )
+    local_book_id: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["local_book_id"].as_string(), persisted=True
+        ),
+    )
+    # Only the private plain-text admission branch uses this value. Imported
+    # content still requires an active LibraryEntry, regardless of JSON ownership.
+    plain_text_owner_user_id: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["owner_user_id"].as_string(), persisted=True
+        ),
+    )
+    library_folder_key: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["library_folder_key"].as_string(),
+            persisted=True,
+        ),
+    )
+    resources_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        default=dict,
+        deferred=True,
+        deferred_group="source_item_content",
+        deferred_raiseload=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
     source: Mapped["ContentSource"] = relationship("ContentSource")
@@ -331,17 +375,19 @@ class SourceItemUnit(Base):
     word_count: Mapped[int] = mapped_column(Integer, default=0)
     content_profile: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        default=dict,
+        deferred=True,
+        deferred_group="source_unit_content",
+        deferred_raiseload=True,
+    )
     status: Mapped[str] = mapped_column(Text, default="active")
     indexed_generation: Mapped[int] = mapped_column(Integer, default=0)
-    indexed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    indexed_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
     item: Mapped["SourceItem"] = relationship("SourceItem")
@@ -364,9 +410,14 @@ class ContentAnnotation(Base):
             "source_id",
             "document_revision",
         ),
+        Index(
+            "uq_content_annotations_user_client_id", "user_id", "client_id", unique=True
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    client_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -388,11 +439,9 @@ class ContentAnnotation(Base):
         JSON, nullable=True
     )
     selector: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -465,17 +514,11 @@ class ContentIndexState(Base):
     last_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     stats_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    started_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    completed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    started_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -492,6 +535,7 @@ class ContentOcrJob(Base):
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     source_type: Mapped[str] = mapped_column(Text, nullable=False, default="comic")
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    document_revision: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     target_scope: Mapped[str] = mapped_column(Text, nullable=False, default="item")
     trigger: Mapped[str] = mapped_column(
         Text, nullable=False, default="manual_item_batch"
@@ -504,17 +548,11 @@ class ContentOcrJob(Base):
     failed_targets: Mapped[int] = mapped_column(Integer, default=0)
     force_rescan: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    started_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    completed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    started_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -560,12 +598,8 @@ class ContentOcrResultRecord(Base):
     engine_signature: Mapped[str] = mapped_column(Text, nullable=False)
     normalization_signature: Mapped[str] = mapped_column(Text, nullable=False)
     result_json: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False)
-    generated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    generated_at: Mapped[datetime] = mapped_column(AppDateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )

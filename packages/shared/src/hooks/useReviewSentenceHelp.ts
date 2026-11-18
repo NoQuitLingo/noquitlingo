@@ -1,0 +1,546 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { authService, type ReadingTargetHelpKind } from "@lumoralingo/api";
+import type { ExplanationLocale } from "../language/explanationLanguage";
+import type {
+  ContextualLookupStreamClient,
+  ContextualLookupStreamHandlers,
+  ContextualLookupSseEvent,
+} from "../contextualLookup/contracts";
+import {
+  useFollowUpConversation,
+  type FollowUpTurn,
+} from "../contextualLookup/useContextualLookupConversation";
+import { openSavedTextResult } from "../localData/features/savedResults";
+import { newLocalEvidenceId } from "../localData/identity";
+import { disclosureEventId } from "./useHelpDisclosure";
+
+export interface ReviewSentenceHelpTarget {
+  /** Include the attempt identity when the same sentence belongs to a new attempt. */
+  key: string;
+  text: string;
+  sourceId: string;
+  sourceType?: string;
+  revision?: string | null;
+  sentenceIndex?: number | null;
+  previousSentence?: string | null;
+  nextSentence?: string | null;
+}
+export interface ReviewHelpExplanationClient {
+  streamTurn(
+    request: Record<string, unknown>,
+    handlers: ContextualLookupStreamHandlers,
+  ): () => void;
+}
+
+/** One bounded memory buffer and one durable disclosure per logical response.
+ * Empty failures never call expose; a partial release remains admitted on cancel. */
+function releaseAfterExposure(
+  start: (handlers: ContextualLookupStreamHandlers) => () => void,
+  handlers: ContextualLookupStreamHandlers,
+  current: () => boolean,
+  expose?: () => Promise<boolean>,
+) {
+  let cancelled = false;
+  let stop: (() => void) | undefined;
+  let admitted = !expose,
+    pending = false,
+    failed = false,
+    ended = false;
+  let buffered = "";
+  let terminal: ContextualLookupSseEvent | undefined;
+  let transport:
+    | Parameters<ContextualLookupStreamHandlers["onTransportError"]>[0]
+    | undefined;
+  const active = () => !cancelled && current();
+  const failAdmission = () => {
+    if (!active()) return;
+    failed = true;
+    buffered = "";
+    handlers.onTransportError({ code: "protocol_error", retryable: true });
+    stop?.();
+  };
+  const release = () => {
+    if (!active() || failed) return;
+    if (buffered) handlers.onEvent({ type: "chunk", content: buffered });
+    buffered = "";
+    if (terminal) handlers.onEvent(terminal);
+    if (transport) handlers.onTransportError(transport);
+  };
+  const forwarding: ContextualLookupStreamHandlers = {
+    onEvent(event) {
+      if (!active() || failed || ended) return;
+      if (event.type !== "chunk") ended = true;
+      if (admitted) {
+        handlers.onEvent(event);
+        return;
+      }
+      if (event.type !== "chunk") {
+        if (pending) terminal = event;
+        else handlers.onEvent(event);
+        return;
+      }
+      if (!event.content) return;
+      buffered += event.content;
+      if (buffered.length > 12000) {
+        failAdmission();
+        return;
+      }
+      if (pending || !buffered.trim()) return;
+      pending = true;
+      // Invoke synchronously so the target owner blocks Complete immediately.
+      try {
+        void expose!().then((ok) => {
+          if (!active() || failed) return;
+          if (!ok) {
+            failAdmission();
+            return;
+          }
+          admitted = true;
+          release();
+        }, failAdmission);
+      } catch {
+        failAdmission();
+      }
+    },
+    onTransportError(error) {
+      if (!active() || failed || ended) return;
+      ended = true;
+      if (pending && !admitted) transport = error;
+      else handlers.onTransportError(error);
+    },
+  };
+  try {
+    stop = start(forwarding);
+  } catch (failure) {
+    // If content already arrived, admit and release that partial response before
+    // reporting transport failure. An empty failed request remains neutral.
+    if (!pending) throw failure;
+    forwarding.onTransportError({ code: "network_error", retryable: true });
+  }
+  if (failed) stop?.();
+  return () => {
+    cancelled = true;
+    buffered = "";
+    stop?.();
+  };
+}
+
+/** beforeReveal admits the selection/readiness only; disclosure owns assistance. */
+export function useReviewSentenceHelp({
+  target,
+  learningLanguage,
+  explanationLocale,
+  explanationClient,
+  followUpClient,
+  beforeReveal,
+  onHelpExposure,
+  reviewTargetKind,
+}: {
+  target: ReviewSentenceHelpTarget | null;
+  /** Only set for the admitted target in this exact canonical context. */
+  reviewTargetKind?: "word" | "phrase" | "sentence";
+  learningLanguage: string;
+  explanationLocale: ExplanationLocale;
+  explanationClient: ReviewHelpExplanationClient;
+  followUpClient: ContextualLookupStreamClient;
+  beforeReveal: () => Promise<boolean>;
+  /** The event binds this exact attempt to one response or explicit action.
+   * The evidence owner must retain it when retrying a failed admission. */
+  onHelpExposure?: (
+    kind: ReadingTargetHelpKind,
+    eventId: string,
+  ) => Promise<boolean>;
+}) {
+  const identity = JSON.stringify([
+    target?.key,
+    target?.sourceId,
+    target?.revision,
+    target?.sentenceIndex,
+    target?.text,
+    reviewTargetKind,
+    learningLanguage,
+    explanationLocale,
+  ]);
+  const currentIdentity = useRef(identity);
+  const gate = useRef(beforeReveal);
+  const exposure = useRef(onHelpExposure);
+  useLayoutEffect(() => {
+    currentIdentity.current = identity;
+    gate.current = beforeReveal;
+    exposure.current = onHelpExposure;
+  }, [identity, beforeReveal, onHelpExposure]);
+  const [stage, setStage] = useState(1);
+  const [results, setResults] = useState<Record<number, string>>({});
+  const resultsRef = useRef(results);
+  useLayoutEffect(() => {
+    resultsRef.current = results;
+  }, [results]);
+  const [loading, setLoading] = useState(false);
+  const [gating, setGating] = useState(false);
+  const [reportedUnclear, setReportedUnclear] = useState(false);
+  const [unclearError, setUnclearError] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const stream = useRef<(() => void) | null>(null);
+  const generation = useRef(0);
+  const gateBusy = useRef(false);
+  const cancelExplanation = useCallback(() => {
+    generation.current++;
+    stream.current?.();
+    stream.current = null;
+    gateBusy.current = false;
+    setGating(false);
+    setLoading(false);
+  }, []);
+  useLayoutEffect(() => {
+    cancelExplanation();
+    gateBusy.current = false;
+    setGating(false);
+    setStage(1);
+    setResults({});
+    setReportedUnclear(false);
+    setUnclearError(false);
+    setError(null);
+    return cancelExplanation;
+  }, [identity, cancelExplanation]);
+  const admit = useCallback(async () => {
+    if (!target || gateBusy.current) return false;
+    if (target.text.length > 1200) {
+      setError(new Error("review_sentence_too_long"));
+      return false;
+    }
+    const guard = authService.captureLocalAdmissionGuard();
+    const epoch = generation.current;
+    const current = () =>
+      guard() &&
+      epoch === generation.current &&
+      currentIdentity.current === identity;
+    gateBusy.current = true;
+    setGating(true);
+    setError(null);
+    try {
+      return (await gate.current()) && current();
+    } catch (failure) {
+      if (current()) setError(failure);
+      return false;
+    } finally {
+      if (epoch === generation.current) {
+        gateBusy.current = false;
+        setGating(false);
+      }
+    }
+  }, [identity, target]);
+  const reportStillUnclear = useCallback(async () => {
+    const recordExposure = exposure.current;
+    if (
+      !target ||
+      !reviewTargetKind ||
+      !recordExposure ||
+      reportedUnclear ||
+      gateBusy.current ||
+      currentIdentity.current !== identity
+    )
+      return false;
+    const guard = authService.captureLocalAdmissionGuard();
+    const epoch = generation.current;
+    const current = () =>
+      guard() &&
+      epoch === generation.current &&
+      currentIdentity.current === identity &&
+      recordExposure === exposure.current;
+    gateBusy.current = true;
+    setGating(true);
+    setError(null);
+    setUnclearError(false);
+    try {
+      // This explicit statement is the evidence, not a request for generated help.
+      // The exposure callback validates the exact selection and synchronously
+      // enters the target owner's write boundary, blocking completion immediately.
+      const admitted = await recordExposure(
+        "still_unclear",
+        disclosureEventId(JSON.stringify([identity, "still_unclear"])),
+      );
+      if (!current()) return false;
+      if (!admitted) {
+        setError(new Error("review_help_not_saved"));
+        setUnclearError(true);
+        return false;
+      }
+      setReportedUnclear(true);
+      return true;
+    } catch (failure) {
+      if (current()) {
+        setError(failure);
+        setUnclearError(true);
+      }
+      return false;
+    } finally {
+      if (
+        epoch === generation.current &&
+        currentIdentity.current === identity
+      ) {
+        gateBusy.current = false;
+        setGating(false);
+      }
+    }
+  }, [identity, reportedUnclear, reviewTargetKind, target]);
+  const requestStage = useCallback(
+    async (requested: number) => {
+      if (
+        !target ||
+        !Number.isInteger(requested) ||
+        requested < 1 ||
+        requested > 4 ||
+        !(await admit())
+      )
+        return false;
+      if (currentIdentity.current !== identity) return false;
+      setUnclearError(false);
+      cancelExplanation();
+      const epoch = ++generation.current;
+      const guard = authService.captureLocalAdmissionGuard();
+      const recordExposure = exposure.current;
+      const current = () =>
+        epoch === generation.current &&
+        currentIdentity.current === identity &&
+        recordExposure === exposure.current &&
+        guard();
+      // Vocabulary definitions reveal a lexical answer, but are only a hint
+      // for a whole sentence. Structure stays limited; paraphrases reveal meaning.
+      const kind: ReadingTargetHelpKind =
+        requested >= 3 ||
+        (requested === 1 && reviewTargetKind && reviewTargetKind !== "sentence")
+          ? "full_meaning"
+          : "hint";
+      setStage(requested);
+      setLoading(true);
+      const payload = {
+        sentence: target.text,
+        simplify_type: "meaning",
+        workflow: "review" as const,
+        stage: requested,
+        learning_language: learningLanguage,
+        explanation_locale: explanationLocale,
+        prev_sentence:
+          target.previousSentence && target.previousSentence.length <= 1200
+            ? target.previousSentence
+            : undefined,
+        next_sentence:
+          target.nextSentence && target.nextSentence.length <= 1200
+            ? target.nextSentence
+            : undefined,
+      };
+      const saved = await openSavedTextResult({
+        kind: "sentence-simplification",
+        ...payload,
+      }).catch(() => null);
+      const restored = await saved?.readResponse().catch(() => null);
+      if (!current()) return false;
+      // Allocate once before streaming; terminal cache metadata retains this
+      // identity so revealing the same response cannot create another event.
+      const responseId = restored?.text.trim()
+        ? restored.responseId
+        : newLocalEvidenceId();
+      const eventId = disclosureEventId(
+        JSON.stringify([identity, kind, requested, responseId]),
+      );
+      if (restored?.text.trim()) {
+        try {
+          if (recordExposure && !(await recordExposure(kind, eventId))) {
+            if (current()) {
+              setError(new Error("review_help_not_saved"));
+              setLoading(false);
+            }
+            return false;
+          }
+          if (!current()) return false;
+          setResults((values) => ({ ...values, [requested]: restored.text }));
+          setLoading(false);
+          return true;
+        } catch (failure) {
+          if (current()) {
+            setError(failure);
+            setLoading(false);
+          }
+          return false;
+        }
+      }
+      let text = "",
+        failed = false;
+      setResults((values) => ({ ...values, [requested]: "" }));
+      const fail = (failure: unknown) => {
+        if (!current()) return;
+        failed = true;
+        setError(failure);
+        setLoading(false);
+      };
+      try {
+        stream.current = releaseAfterExposure(
+          (handlers) => explanationClient.streamTurn(payload, handlers),
+          {
+            onEvent(event) {
+              if (!current()) return;
+              if (event.type === "chunk" && !failed) {
+                text += event.content;
+                setResults((values) => ({ ...values, [requested]: text }));
+              } else if (event.type === "error") fail(event);
+              else if (event.type === "done" && !failed) {
+                setLoading(false);
+                if (text)
+                  void saved?.save(text, responseId).catch(() => undefined);
+              }
+            },
+            onTransportError: fail,
+          },
+          current,
+          recordExposure ? () => recordExposure(kind, eventId) : undefined,
+        );
+      } catch (failure) {
+        fail(failure);
+        return false;
+      }
+      return true;
+    },
+    [
+      admit,
+      cancelExplanation,
+      target,
+      identity,
+      reviewTargetKind,
+      learningLanguage,
+      explanationLocale,
+      explanationClient,
+    ],
+  );
+  const context = useMemo(
+    () =>
+      target
+        ? {
+            version: 1 as const,
+            target: { kind: "sentence" as const, text: target.text, stage },
+            source: {
+              type: target.sourceType ?? "epub",
+              id: target.sourceId,
+              locator_id: target.sourceId,
+              revision: target.revision ?? undefined,
+            },
+            selection: {
+              sentence: target.text,
+              sentence_index: target.sentenceIndex ?? undefined,
+            },
+            scene: {
+              kind: "review" as const,
+              snippets: [target.previousSentence, target.nextSentence]
+                .filter(
+                  (value): value is string =>
+                    Boolean(value) && value!.length <= 1200,
+                )
+                .map((text) => ({ text })),
+            },
+          }
+        : null,
+    [target, stage],
+  );
+  const conversationClient = useMemo(
+    () =>
+      context
+        ? {
+            streamTurn(
+              turn: FollowUpTurn,
+              handlers: ContextualLookupStreamHandlers,
+            ) {
+              const guard = authService.captureLocalAdmissionGuard();
+              const recordExposure = exposure.current;
+              // A retry starts an actual new provider response, even when the
+              // conversation reuses the assistant message slot or question.
+              const eventId = disclosureEventId(
+                JSON.stringify([identity, "follow_up", newLocalEvidenceId()]),
+              );
+              const current = () =>
+                currentIdentity.current === identity &&
+                recordExposure === exposure.current &&
+                guard();
+              return releaseAfterExposure(
+                (guarded) =>
+                  followUpClient.streamTurn(
+                    {
+                      context,
+                      learning_language: learningLanguage as "en",
+                      explanation_locale: explanationLocale,
+                      dictionary_source_ids: [],
+                      initial_explanation: (
+                        resultsRef.current[stage] ?? ""
+                      ).slice(0, 3000),
+                      ...turn,
+                    },
+                    guarded,
+                  ),
+                handlers,
+                current,
+                recordExposure
+                  ? () => recordExposure("follow_up", eventId)
+                  : undefined,
+              );
+            },
+          }
+        : undefined,
+    [
+      context,
+      identity,
+      stage,
+      followUpClient,
+      learningLanguage,
+      explanationLocale,
+    ],
+  );
+  const conversation = useFollowUpConversation({
+    session: target ? { key: identity, sceneKind: "review" } : null,
+    ready: !loading,
+    streamClient: conversationClient,
+  });
+  const submit = useCallback(
+    async (question: string) => {
+      if (!question.trim() || !conversation.data.canSubmit || !(await admit()))
+        return false;
+      conversation.actions.submit(question);
+      return true;
+    },
+    [admit, conversation.actions, conversation.data.canSubmit],
+  );
+  const reveal = useCallback(
+    async (requested: number) => {
+      conversation.actions.cancel();
+      return requestStage(requested);
+    },
+    [conversation.actions, requestStage],
+  );
+  const cancel = useCallback(() => {
+    cancelExplanation();
+    conversation.actions.cancel();
+  }, [cancelExplanation, conversation.actions]);
+  return {
+    stage,
+    results,
+    loading,
+    gating,
+    error,
+    reportedUnclear,
+    unclearError,
+    reportStillUnclear,
+    requestStage: reveal,
+    cancel,
+    conversation: {
+      ...conversation,
+      data: {
+        ...conversation.data,
+        canSubmit: conversation.data.canSubmit && !gating,
+      },
+      actions: {
+        ...conversation.actions,
+        submit: (question: string) => {
+          void submit(question);
+        },
+        submitAccepted: submit,
+      },
+    },
+  };
+}

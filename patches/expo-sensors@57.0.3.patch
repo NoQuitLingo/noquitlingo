@@ -1,0 +1,17 @@
+diff --git a/android/src/main/java/expo/modules/sensors/SensorSubscription.kt b/android/src/main/java/expo/modules/sensors/SensorSubscription.kt
+--- a/android/src/main/java/expo/modules/sensors/SensorSubscription.kt
++++ b/android/src/main/java/expo/modules/sensors/SensorSubscription.kt
+@@ -19,8 +19,9 @@ class SensorSubscription(
+   private var mSensor: Sensor? = null
+   private val mSensorManager: SensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+   private val samplingPeriodUs: Int
+-    get() = if (hasHighSamplingRateSensorsPermission()) {
+-      SensorManager.SENSOR_DELAY_FASTEST
+-    } else {
+-      SensorManager.SENSOR_DELAY_NORMAL
++    get() = when {
++      hasHighSamplingRateSensorsPermission() -> SensorManager.SENSOR_DELAY_FASTEST
++      // A 5 Hz subscription can miss the reversals in a short shake.
++      sensorType == Sensor.TYPE_ACCELEROMETER -> SensorManager.SENSOR_DELAY_GAME
++      else -> SensorManager.SENSOR_DELAY_NORMAL
+     }

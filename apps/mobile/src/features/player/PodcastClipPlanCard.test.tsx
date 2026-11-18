@@ -54,6 +54,7 @@ const PLAN = {
       reasons: ["manual_clip"],
       score: 100,
       is_manual: true,
+      minimum_coverage: 0,
     },
     ...Array.from({ length: 3 }, (_, index) => ({
       candidate_key: `auto-${index}`,
@@ -65,31 +66,64 @@ const PLAN = {
       reasons: ["lookup"],
       score: 10 - index,
       is_manual: false,
+      minimum_coverage: index + 1,
     })),
   ],
   created_at: "2026-08-29T10:00:00Z",
   confirmed_at: null,
 };
 
+const NEXT_DRAFT = {
+  ...PLAN,
+  id: 18,
+  batch_number: 2,
+  coverage: 2,
+  coverage_label: "Deep",
+  candidate_count: 1,
+  selected_count: 0,
+  manual_count: 0,
+  candidates: PLAN.candidates.slice(3),
+};
+
 describe("PodcastClipPlanCard", () => {
   beforeEach(() => {
     planMocks.createPlan.mockReset();
     planMocks.confirmPlan.mockReset();
-    planMocks.createPlan.mockResolvedValue(PLAN);
-    planMocks.confirmPlan.mockResolvedValue({
-      plan: {
-        ...PLAN,
-        status: "confirmed",
-        coverage: 2,
-        coverage_label: "Deep",
-        selected_count: 3,
-        confirmed_at: "2026-08-29T10:05:00Z",
-      },
-      clips: [],
-    });
+    planMocks.createPlan
+      .mockResolvedValueOnce(PLAN)
+      .mockResolvedValueOnce(NEXT_DRAFT)
+      .mockResolvedValue({
+        ...NEXT_DRAFT,
+        id: 19,
+        batch_number: 3,
+        coverage: 3,
+        candidates: [],
+        candidate_count: 0,
+      });
+    planMocks.confirmPlan
+      .mockResolvedValueOnce({
+        plan: {
+          ...PLAN,
+          status: "confirmed",
+          coverage: 2,
+          coverage_label: "Deep",
+          selected_count: 3,
+          confirmed_at: "2026-08-29T10:05:00Z",
+        },
+        clips: [],
+      })
+      .mockResolvedValueOnce({
+        plan: {
+          ...NEXT_DRAFT,
+          status: "confirmed",
+          coverage: 3,
+          selected_count: 1,
+        },
+        clips: [],
+      });
   });
 
-  it("builds a dynamic plan and confirms the selected coverage", async () => {
+  it("continues higher coverage without repeating saved Clips", async () => {
     render(<PodcastClipPlanCard episodeId={42} />);
 
     await waitFor(() => {
@@ -117,10 +151,23 @@ describe("PodcastClipPlanCard", () => {
         idempotencyKey: "podcast-clip:podcast-episode:42:1",
         selectedCandidateKeys: ["manual-one", "auto-0", "auto-1"],
       });
-      expect(screen.getByText("3 clips saved")).toBeTruthy();
+      expect(screen.getByText("Save 0 clips")).toBeTruthy();
       expect(
         screen.getByLabelText("Clip coverage").props.accessibilityState,
-      ).toEqual({ disabled: true });
+      ).toEqual({ disabled: false });
+    });
+    fireEvent(screen.getByLabelText("Clip coverage"), "accessibilityAction", {
+      nativeEvent: { actionName: "increment" },
+    });
+    fireEvent.press(screen.getByText("Save 1 clip"));
+    await waitFor(() => {
+      expect(planMocks.confirmPlan).toHaveBeenNthCalledWith(2, 18, {
+        coverage: 3,
+        planRevision: 1,
+        idempotencyKey: "podcast-clip:podcast-episode:42:2",
+        selectedCandidateKeys: ["auto-2"],
+      });
+      expect(screen.getByText("Save 0 clips")).toBeTruthy();
     });
   });
 });

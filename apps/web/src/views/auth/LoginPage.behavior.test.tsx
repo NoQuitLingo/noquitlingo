@@ -4,9 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import LoginPage from "./LoginPage";
+import RegisterPage from "./RegisterPage";
+import {
+  extensionAuthorizationPath,
+  startExtensionTransaction,
+} from "./extensionAuthorization";
 
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
+  register: vi.fn(),
   navigate: vi.fn(),
   updateSetting: vi.fn(),
   beginLoginAccountAttempt: vi.fn(),
@@ -16,6 +22,8 @@ const authMocks = vi.hoisted(() => ({
   initializeAuthBaseUrlFromSettings: vi.fn(),
   initializeAuthBaseUrlFromStorage: vi.fn(),
   getCurrentUser: vi.fn(),
+  restoreRetainedLocalAccess: vi.fn(),
+  setUser: vi.fn(),
   readAccountRegistry: vi.fn(),
 }));
 
@@ -30,6 +38,8 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
     login: authMocks.login,
+    restoreRetainedLocalAccess: authMocks.restoreRetainedLocalAccess,
+    setUser: authMocks.setUser,
   }),
 }));
 
@@ -46,6 +56,7 @@ vi.mock("../../api/auth", async (importOriginal) => ({
   activateAccountById: authMocks.activateAccountById,
   checkRegistrationStatus: authMocks.checkRegistrationStatus,
   getCurrentUser: authMocks.getCurrentUser,
+  register: authMocks.register,
   initializeAuthBaseUrlFromSettings:
     authMocks.initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage: authMocks.initializeAuthBaseUrlFromStorage,
@@ -53,10 +64,6 @@ vi.mock("../../api/auth", async (importOriginal) => ({
 
 vi.mock("../../auth/accountProfiles", () => ({
   readAccountRegistry: authMocks.readAccountRegistry,
-}));
-
-vi.mock("../../utils/runtimeOrigin", () => ({
-  getRuntimeOrigin: () => "http://127.0.0.1:8000",
 }));
 
 vi.mock("./loginAccountPersistence", () => ({
@@ -86,9 +93,12 @@ describe("LoginPage behavior", () => {
     authMocks.initializeAuthBaseUrlFromSettings.mockReset();
     authMocks.initializeAuthBaseUrlFromStorage.mockReset();
     authMocks.getCurrentUser.mockReset();
+    authMocks.restoreRetainedLocalAccess.mockReset().mockResolvedValue(false);
+    authMocks.setUser.mockReset();
     authMocks.readAccountRegistry.mockReset();
 
     authMocks.login.mockResolvedValue(undefined);
+    authMocks.register.mockReset().mockResolvedValue(undefined);
     authMocks.beginLoginAccountAttempt.mockReturnValue({
       accountId: "account-1",
     });
@@ -108,16 +118,37 @@ describe("LoginPage behavior", () => {
     });
   });
 
-  it("submits credentials through the public login form", async () => {
+  it("prefills the expired account and returns to its intended route after sign-in", async () => {
     const user = userEvent.setup();
-
+    const registry = authMocks.readAccountRegistry();
+    registry.activeAccountId = "account-1";
+    registry.accounts = [
+      {
+        id: "account-1",
+        email: "admin@test.com",
+        backendBaseUrl: "http://localhost",
+      },
+    ];
     render(
-      <MemoryRouter>
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/login",
+            state: {
+              reauthenticate: true,
+              returnTo: "/reading/book?chapter=2#sentence-3",
+            },
+          },
+        ]}
+      >
         <LoginPage />
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
+    expect(screen.getByRole("heading", { name: "Sign in again" })).toBeTruthy();
+    expect(screen.getByLabelText(/email address/i)).toHaveValue(
+      "admin@test.com",
+    );
     await user.type(screen.getByLabelText("Password"), "secret-password");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
@@ -128,7 +159,152 @@ describe("LoginPage behavior", () => {
       );
     });
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("account-1");
-    expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+    expect(authMocks.navigate).toHaveBeenCalledWith(
+      "/reading/book?chapter=2#sentence-3",
+      { replace: true },
+    );
+  });
+
+  it("returns extension sign-in to authorization and pins credentials to this website", async () => {
+    const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
+    const state = "s".repeat(32);
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            request_token: "request",
+            expires_at: Math.floor(Date.now() / 1000) + 900,
+            cancel_url: `${callback}?error=access_denied&state=${state}`,
+          }),
+        ),
+      )
+      .mockResolvedValue(
+        new Response(JSON.stringify({ registration_allowed: true })),
+      );
+    const handle = await startExtensionTransaction(
+      `?${new URLSearchParams({ redirect_uri: callback, state })}`,
+      new AbortController().signal,
+    );
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://different.example",
+      }),
+    );
+    try {
+      render(
+        <MemoryRouter
+          initialEntries={[`/login?mode=add-account&extension=${handle}`]}
+        >
+          <LoginPage />
+        </MemoryRouter>,
+      );
+      await userEvent.type(
+        screen.getByLabelText(/email address/i),
+        "reader@test.com",
+      );
+      await userEvent.type(
+        screen.getByLabelText("Password"),
+        "secret-password",
+      );
+      await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+      await waitFor(() =>
+        expect(authMocks.navigate).toHaveBeenCalledWith(
+          extensionAuthorizationPath(handle),
+          { replace: true },
+        ),
+      );
+      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+        email: "reader@test.com",
+        backendBaseUrl: new URL(globalThis.location.href).origin,
+      });
+      await userEvent.click(
+        screen.getByRole("button", { name: /create account/i }),
+      );
+      expect(authMocks.navigate).toHaveBeenCalledWith(
+        `/register?mode=add-account&extension=${handle}`,
+      );
+    } finally {
+      fetchMock.mockRestore();
+      sessionStorage.clear();
+    }
+  });
+
+  it("preserves extension authorization after registration and uses this website's policy", async () => {
+    const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
+    const state = "s".repeat(32);
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            request_token: "request",
+            expires_at: Math.floor(Date.now() / 1000) + 900,
+            cancel_url: `${callback}?error=access_denied&state=${state}`,
+          }),
+        ),
+      )
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            registration_allowed: true,
+            turnstile_required: false,
+          }),
+        ),
+      );
+    const handle = await startExtensionTransaction(
+      `?${new URLSearchParams({ redirect_uri: callback, state })}`,
+      new AbortController().signal,
+    );
+    try {
+      render(
+        <MemoryRouter
+          initialEntries={[`/register?mode=add-account&extension=${handle}`]}
+        >
+          <RegisterPage />
+        </MemoryRouter>,
+      );
+      await userEvent.type(
+        await screen.findByLabelText(/email/i),
+        "new@test.com",
+      );
+      await userEvent.type(
+        screen.getByLabelText(/^password \*$/i),
+        "Password123",
+      );
+      await userEvent.type(
+        screen.getByLabelText(/confirm password/i),
+        "Password123",
+      );
+      expect(screen.getByRole("link", { name: /sign in/i })).toHaveAttribute(
+        "href",
+        `/login?mode=add-account&extension=${handle}`,
+      );
+      await userEvent.click(
+        screen.getByRole("button", { name: /create account/i }),
+      );
+      await waitFor(() =>
+        expect(authMocks.navigate).toHaveBeenCalledWith(
+          extensionAuthorizationPath(handle),
+        ),
+      );
+      expect(authMocks.register).toHaveBeenCalledWith(
+        "new@test.com",
+        "Password123",
+        null,
+        null,
+      );
+      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+        email: "new@test.com",
+        backendBaseUrl: new URL(globalThis.location.href).origin,
+      });
+      expect(authMocks.checkRegistrationStatus).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+      sessionStorage.clear();
+    }
   });
 
   it("reuses the backend selected during Desktop first-run setup", async () => {
@@ -343,7 +519,9 @@ describe("LoginPage behavior", () => {
 
     loginRequest.resolve();
     await waitFor(() => {
-      expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+      expect(authMocks.navigate).toHaveBeenCalledWith("/nav", {
+        replace: true,
+      });
     });
   });
 
@@ -493,7 +671,12 @@ describe("LoginPage behavior", () => {
     );
 
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("acct-b");
-    expect(authMocks.getCurrentUser).toHaveBeenCalled();
+    expect(authMocks.restoreRetainedLocalAccess).toHaveBeenCalledOnce();
+    expect(authMocks.getCurrentUser).toHaveBeenCalledOnce();
+    expect(authMocks.setUser).toHaveBeenCalledWith({
+      email: "reader@test.com",
+      username: "Reader",
+    });
     expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
   });
 

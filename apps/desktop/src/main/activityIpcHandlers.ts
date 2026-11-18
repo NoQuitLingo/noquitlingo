@@ -102,7 +102,7 @@ export function registerActivityIpcHandlers({
 
   ipcMain.handle(IPC_CHANNELS.contextInspectorGetState, (event) => {
     assertCurrentInspectorSender(event, IPC_CHANNELS.contextInspectorGetState);
-    return hub.getState();
+    return inspector.getState();
   });
 
   ipcMain.on(
@@ -114,8 +114,26 @@ export function registerActivityIpcHandlers({
         );
         return;
       }
-      if (mode !== "interactive" && mode !== "passthrough") return;
+      if (
+        mode !== "interactive" &&
+        mode !== "passthrough" &&
+        mode !== "dragging"
+      )
+        return;
       inspector.setPointerMode(mode);
+    },
+  );
+
+  ipcMain.on(
+    IPC_CHANNELS.contextInspectorSetSurfaceRegions,
+    (event, regions: unknown) => {
+      if (!isCurrentInspectorSender(event)) {
+        logDesktop(
+          "Blocked Context Inspector surface request from unknown sender",
+        );
+        return;
+      }
+      inspector.setSurfaceRegions(regions);
     },
   );
 

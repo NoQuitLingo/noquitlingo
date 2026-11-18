@@ -1,4 +1,30 @@
 {
+  "finale": {
+    "close": "Buch schließen",
+    "pull": "Nach oben ziehen, um das Buch zu schließen",
+    "release": "Loslassen und feiern",
+    "dismiss": "Buchcover ausblenden"
+  },
+  "progressConflict": {
+    "title": "Leseposition auswählen",
+    "description": "Wähle die Position, die für dieses Kapitel beibehalten werden soll. Nur diese nicht synchronisierten Positionsdaten werden verarbeitet. Lernantworten und Verlauf bleiben erhalten.",
+    "keepRemote": "Serverposition beibehalten",
+    "useLocal": "Geräteposition verwenden: Satz {{number}}",
+    "busy": "Leseposition wird abgeglichen…",
+    "failed": "Die Position hat sich geändert oder konnte nicht synchronisiert werden. Der verbleibende Fortschritt auf dem Gerät bleibt erhalten. Aktualisiere vor einer neuen Auswahl.",
+    "refresh": "Auswahl aktualisieren"
+  },
+  "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise für alle Kollokationen",
+    "includeUnhighlightedCollocationsDescription": "Auch Hinweise für erkannte, nicht hervorgehobene Kollokationen anzeigen.",
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "WordWise-Hinweise anzeigen",
+    "description": "Zeigt beim Lesen kurze englische Bedeutungen für markierte Wörter und Wendungen an.",
+    "shortcut": "Drücke zweimal Strg/⌘, um WordWise umzuschalten. Mit Strg/⌘+Klick markierst du Text und zeigst einen Hinweis an.",
+    "unavailable": "Keine kurze Bedeutung für diesen Kontext",
+    "failed": "Hinweis nicht verfügbar. Deine Markierungen bleiben unverändert.",
+    "automaticPaused": "{{reason}} Automatische Erklärungen sind pausiert. Du kannst weiterlesen."
+  },
   "title": "Lesen",
   "modeTitle": "Lesemodus",
   "articleReview": "Artikelwiederholung",
@@ -126,6 +152,8 @@
     "restoring": "Ihre gespeicherte Position wird wiederhergestellt…"
   },
   "loadState": {
+    "previewWaiting": "Gespeicherter Text wird angezeigt. Leseposition wird geprüft…",
+    "previewFailed": "Der gespeicherte Text ist verfügbar, aber deine Leseposition konnte nicht geprüft werden. Versuche es erneut, um fortzufahren.",
     "loadingBook": "Buch wird geladen",
     "loadError": "Fehler beim Laden des Buchs",
     "migration": "Lernmigration",
@@ -277,6 +305,11 @@
     "preparing": "Dieses Buch wird noch vorbereitet. Versuchen Sie es in Kürze erneut.",
     "notInLibrary": "Dieses Buch ist in der aktuellen Bibliothek nicht verfügbar.",
     "unavailableTitle": "Buch nicht verfügbar",
-    "loadFailed": "Dieses Buch konnte nicht geladen werden. Versuchen Sie es erneut."
+    "loadFailed": "Dieses Buch konnte nicht geladen werden. Versuchen Sie es erneut.",
+    "refreshFailed": "Deine Leseinformationen konnten nicht aktualisiert werden. Du kannst weiterlesen. Versuche es erneut."
+  },
+  "math": {
+    "sourceImage": "Formelabbildung des Verlags",
+    "imageUnavailable": "Formelabbildung nicht verfügbar"
   }
 }

@@ -35,8 +35,20 @@ async def get_realtime_caption_capability(
 ) -> RealtimeCaptionCapabilitySchema:
     del user_id
     resolver = get_realtime_caption_profile_resolver()
+    enabled = resolver.is_available()
+    from app.services.usage.runtime import get_usage_runtime
+    from app.services.core.observability import ApplicationError
+
+    runtime = get_usage_runtime()
+    if runtime.hosted:
+        try:
+            enabled = enabled and bool(
+                runtime.service.offered_profiles("realtime_captions")
+            )
+        except ApplicationError:
+            enabled = False
     return RealtimeCaptionCapabilitySchema(
-        enabled=resolver.is_available(),
+        enabled=enabled,
         mode="streaming",
         max_seconds=max(1, int(settings.REALTIME_CAPTION_MAX_SECONDS)),
     )

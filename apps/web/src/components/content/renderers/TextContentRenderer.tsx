@@ -2,6 +2,10 @@
 
 import React, { useRef, useEffect, useCallback } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  getMathImageCompanion,
+  getSourceTextLayout,
+} from "@lumoralingo/shared";
 import { Loader2 } from "lucide-react";
 import type {
   ContentRenderer,
@@ -14,8 +18,13 @@ import {
   renderInlineTextRange,
 } from "../shared/richText";
 import { sliceBlocksForVisibleCount } from "./textProgressive";
-import { buildContentAssetUrl } from "../../../utils/mediaUrl";
+import {
+  getReadingSentenceStyle,
+  getReadingTextStyle,
+} from "../shared/sourceTextLayout";
+import { buildContentImageUrl } from "../../../utils/mediaUrl";
 import { resolveReadingClickAction } from "../../reading/clickDelegation";
+import { MathImageCompanion } from "../../reading/MathImageCompanion";
 import type { Collocation } from "../types";
 
 type LegacySentenceItem = string | { text?: string };
@@ -194,9 +203,20 @@ function TextContentRendererComponent({
   // 构建图片 URL
   const buildImageUrl = useCallback(
     (imagePath: string) => {
-      return buildContentAssetUrl(bundle.id, imagePath);
+      return buildContentImageUrl(bundle.id, imagePath, {
+        kind: "epub",
+        documentRevision:
+          typeof bundle.metadata?.artifact_key === "string"
+            ? bundle.metadata.artifact_key
+            : undefined,
+        imageDeliveryUrls: bundle.metadata?.image_delivery_urls,
+      });
     },
-    [bundle.id],
+    [
+      bundle.id,
+      bundle.metadata?.artifact_key,
+      bundle.metadata?.image_delivery_urls,
+    ],
   );
 
   // 渲染内容
@@ -210,6 +230,11 @@ function TextContentRendererComponent({
       let globalSentenceIndex = 0;
 
       return visibleBlocks.map((block, blockIdx) => {
+        const sourceLayout = getSourceTextLayout(block);
+        const sourceStyle = getReadingTextStyle(
+          sourceLayout,
+          block.semantic_role,
+        );
         switch (block.type) {
           case "heading":
             return (
@@ -218,6 +243,7 @@ function TextContentRendererComponent({
                 text={block.text || ""}
                 level={block.level || 2}
                 inlineSpans={block.inline_spans}
+                {...getSourceTextLayout(block)}
               />
             );
 
@@ -241,6 +267,19 @@ function TextContentRendererComponent({
             const startIdx = globalSentenceIndex;
             const paragraphSentences = block.sentences || [];
             globalSentenceIndex += paragraphSentences.length;
+            const companion = getMathImageCompanion(block);
+            const mathImage = companion ? (
+              <MathImageCompanion
+                companion={companion}
+                sourceId={bundle.id}
+                documentRevision={
+                  typeof bundle.metadata?.artifact_key === "string"
+                    ? bundle.metadata.artifact_key
+                    : undefined
+                }
+                imageDeliveryUrls={bundle.metadata?.image_delivery_urls}
+              />
+            ) : null;
 
             if (!paragraphSentences.length) {
               const text = block.text || "";
@@ -257,27 +296,32 @@ function TextContentRendererComponent({
                 block.semantic_role === "preformatted"
               ) {
                 return (
-                  <pre
-                    key={`p-${blockIdx}`}
-                    className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed"
-                  >
-                    {content}
-                  </pre>
+                  <React.Fragment key={`p-${blockIdx}`}>
+                    <pre
+                      className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed"
+                      style={sourceStyle}
+                    >
+                      {content}
+                    </pre>
+                    {mathImage}
+                  </React.Fragment>
                 );
               }
               if (block.semantic_role === "blockquote") {
                 return (
                   <blockquote
                     key={`p-${blockIdx}`}
-                    className="my-4 border-s-4 border-border ps-4 italic text-text-secondary"
+                    className="my-4 border-s-2 border-border text-text-secondary"
+                    style={sourceStyle}
                   >
                     {content}
                   </blockquote>
                 );
               }
               return (
-                <div key={`p-${blockIdx}`} className="mb-4">
+                <div key={`p-${blockIdx}`} className="mb-4" style={sourceStyle}>
                   {content}
+                  {mathImage}
                 </div>
               );
             }
@@ -292,8 +336,10 @@ function TextContentRendererComponent({
                     key={`s-${globalIdx}`}
                     data-sentence-idx={globalIdx}
                     data-sentence-text={sentence}
+                    style={getReadingSentenceStyle(sourceLayout, sentIdx)}
                   >
                     <SentenceBlock
+                      inline
                       text={sentence}
                       highlightSet={highlightSet}
                       studyWordSet={studyWordSet}
@@ -308,7 +354,8 @@ function TextContentRendererComponent({
                       unclearInfo={unclearSentenceMap[globalIdx]}
                       compactSpacing={Boolean(block.list_kind)}
                       inlineSpans={getSentenceInlineSpans(block, sentIdx)}
-                    />{" "}
+                    />
+                    {/[\s\u0085]$/u.test(sentence) ? null : " "}
                   </span>
                 );
               },
@@ -334,21 +381,29 @@ function TextContentRendererComponent({
                   >
                     {marker}
                   </span>
-                  <div className="min-w-0 flex-1">{sentenceContent}</div>
+                  <div className="min-w-0 flex-1" style={sourceStyle}>
+                    {sentenceContent}
+                    {mathImage}
+                  </div>
                 </div>
               );
             }
 
             const paragraphClassName =
               block.semantic_role === "blockquote"
-                ? "mb-4 border-s-4 border-border ps-4 italic text-text-secondary"
+                ? "mb-4 border-s-2 border-border text-text-secondary"
                 : block.semantic_role === "table_cell" ||
                     block.semantic_role === "table_header"
                   ? "mb-2 border border-border/60 px-3 py-2"
                   : "mb-4";
             return (
-              <div key={`p-${blockIdx}`} className={paragraphClassName}>
+              <div
+                key={`p-${blockIdx}`}
+                className={paragraphClassName}
+                style={sourceStyle}
+              >
                 {sentenceContent}
+                {mathImage}
               </div>
             );
           }
@@ -358,6 +413,7 @@ function TextContentRendererComponent({
               <div
                 key={`sub-${blockIdx}`}
                 className="text-lg italic text-text-secondary mb-4 font-serif"
+                style={sourceStyle}
               >
                 {block.text}
               </div>

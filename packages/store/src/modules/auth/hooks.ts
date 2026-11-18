@@ -4,6 +4,7 @@
  * These hooks provide commonly used selectors for auth state.
  */
 
+import { useShallow } from "zustand/react/shallow";
 import {
   useAuthStore,
   selectUser,
@@ -40,10 +41,12 @@ export const useAuthError = () => useAuthStore((state) => state.error);
  * Get auth actions only (for components that don't need to re-render on state changes)
  */
 export const useAuthActions = () =>
-  useAuthStore((state) => ({
-    login: state.login,
-    logout: state.logout,
-    register: state.register,
-    refreshUser: state.refreshUser,
-    clearError: state.clearError,
-  }));
+  useAuthStore(
+    useShallow((state) => ({
+      login: state.login,
+      logout: state.logout,
+      register: state.register,
+      refreshUser: state.refreshUser,
+      clearError: state.clearError,
+    })),
+  );

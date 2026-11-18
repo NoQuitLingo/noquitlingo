@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { authService, getLocalPodcastClipAccess } from "@lumoralingo/api";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   getActionFailureFeedback,
+  parseReviewPodcastLocation,
   usePodcastReview,
 } from "@lumoralingo/shared";
 import {
@@ -14,13 +16,45 @@ import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
-import { ReviewWorkspaceHeader } from "../reviewWorkspace/ReviewWorkspaceHeader";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
 
+const capturePlaybackGuard = () =>
+  getLocalPodcastClipAccess()
+    ? authService.captureLocalAdmissionGuard()
+    : authService.captureRuntimeGuard();
+
+import { PodcastEpisodeReviewWorkspace } from "./PodcastEpisodeReviewWorkspace";
+
 export default function PodcastClipReviewView() {
+  const [params] = useSearchParams();
+  const { t } = useI18n();
+  const route = parseReviewPodcastLocation(params);
+  const { episodeId } = route;
+  if (route.invalid)
+    return (
+      <main className="space-y-4 p-6">
+        <p role="alert">{t("learning:reviewWorkspace.selectionUnavailable")}</p>
+        <Link to={route.returnTo}>{t("learning:reviewWorkspace.back")}</Link>
+      </main>
+    );
+  if (Number.isSafeInteger(episodeId) && episodeId > 0)
+    return (
+      <PodcastEpisodeReviewWorkspace
+        key={episodeId}
+        episodeId={episodeId}
+        initialClipId={route.initialClipId}
+        query={route.query}
+        scope={route.scope}
+        returnTo={route.returnTo}
+      />
+    );
+  return <LegacyPodcastClipReviewView />;
+}
+
+function LegacyPodcastClipReviewView() {
   const navigate = useNavigate();
   const { formatMessage, formatter, t } = useI18n();
   const [searchParams] = useSearchParams();
@@ -31,6 +65,7 @@ export default function PodcastClipReviewView() {
     limit: 20,
   });
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioGenerationRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<0.8 | 1>(1);
   const [transcriptVisible, setTranscriptVisible] = useState(false);
@@ -41,16 +76,66 @@ export default function PodcastClipReviewView() {
   );
   const reportedErrorRef = useRef<unknown>(null);
   const current = data.currentItem;
-  const clip = current?.clip;
-  const assetUrl = useMemo(
-    () =>
-      clip?.asset_url
-        ? resolveBackendResourceUrl(clip.asset_url, {
-            accessTokenFallback: "auto",
-          })
-        : "",
-    [clip?.asset_url],
+  const clip = data.error || data.loading ? undefined : current?.clip;
+  const assetId = clip?.asset_id;
+  const assetSha256 = clip?.asset_sha256;
+  const remoteAssetUrl = clip?.asset_url;
+  const audioClip = useMemo(
+    () => ({
+      asset_id: assetId,
+      asset_sha256: assetSha256,
+      asset_url: remoteAssetUrl,
+    }),
+    [assetId, assetSha256, remoteAssetUrl],
   );
+  const [assetUrl, setAssetUrl] = useState("");
+  const [audioAttempt, setAudioAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    let release: (() => void) | undefined;
+    const element = audioRef.current;
+    const guard = capturePlaybackGuard();
+    audioGenerationRef.current++;
+    setAssetUrl("");
+    setPlaying(false);
+    setPlaybackError(null);
+    const local = getLocalPodcastClipAccess();
+    if (audioClip.asset_id && local) {
+      void local
+        .audio(audioClip)
+        .then((lease) => {
+          if (cancelled || !guard()) {
+            lease.release();
+            return;
+          }
+          release = lease.release;
+          setAssetUrl(lease.uri);
+        })
+        .catch(() => {
+          if (!cancelled && guard())
+            setPlaybackError(
+              describeMessage("podcast:review.audio.clipPlayMessage"),
+            );
+        });
+    } else if (audioClip.asset_url && !local) {
+      setAssetUrl(
+        resolveBackendResourceUrl(audioClip.asset_url, {
+          accessTokenFallback: "auto",
+        }),
+      );
+    }
+    return () => {
+      cancelled = true;
+      audioGenerationRef.current++;
+      try {
+        element?.pause();
+        element?.removeAttribute("src");
+        element?.load();
+      } finally {
+        release?.();
+      }
+    };
+  }, [audioClip, current?.id, data.session?.id, audioAttempt]);
 
   useEffect(() => {
     setPlaying(false);
@@ -65,7 +150,7 @@ export default function PodcastClipReviewView() {
       audio.currentTime = 0;
       audio.playbackRate = 1;
     }
-  }, [current?.id]);
+  }, [current?.id, data.session?.id]);
 
   useEffect(() => {
     if (!data.error || reportedErrorRef.current === data.error) return;
@@ -84,30 +169,45 @@ export default function PodcastClipReviewView() {
       }).messageDescriptor
     : null;
 
+  const playAudio = (replay = false) => {
+    const audio = audioRef.current;
+    if (!audio || !assetUrl) return;
+    const generation = audioGenerationRef.current;
+    const guard = capturePlaybackGuard();
+    if (replay) {
+      audio.currentTime = 0;
+      setReplayed(true);
+    }
+    setPlaybackError(null);
+    void audio.play().catch((playError) => {
+      if (!guard() || generation !== audioGenerationRef.current) return;
+      setPlaying(false);
+      const feedback = resolveWebActionFailure(
+        playError,
+        {
+          titleDescriptor: describeMessage(
+            "podcast:review.audio.unavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            replay
+              ? "podcast:review.audio.clipReplayMessage"
+              : "podcast:review.audio.clipPlayMessage",
+          ),
+        },
+        {
+          operation: replay
+            ? "podcast.review.audio.replay"
+            : "podcast.review.audio.play",
+        },
+      );
+      setPlaybackError(feedback.messageDescriptor);
+    });
+  };
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (audio.paused) {
-      setPlaybackError(null);
-      void audio.play().catch((error) => {
-        setPlaying(false);
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:review.audio.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:review.audio.clipPlayMessage",
-            ),
-          },
-          { operation: "podcast.review.audio.play" },
-        );
-        setPlaybackError(feedback.messageDescriptor);
-      });
-    } else {
-      audio.pause();
-    }
+    if (audio.paused) playAudio();
+    else audio.pause();
   };
 
   const answer = (outcome: "understood" | "still_unclear") => {
@@ -127,7 +227,7 @@ export default function PodcastClipReviewView() {
             type="button"
             aria-label={t("podcast:review.back")}
             onClick={() => navigate("/review?tab=podcast")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <BackArrowIcon className="h-4 w-4" />
           </button>
@@ -160,10 +260,6 @@ export default function PodcastClipReviewView() {
           </div>
         </div>
       </header>
-      <ReviewWorkspaceHeader
-        activeMode="podcast"
-        className="shrink-0 border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl"
-      />
 
       <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-10">
         {data.loading ? (
@@ -184,7 +280,7 @@ export default function PodcastClipReviewView() {
             </p>
             <button
               type="button"
-              onClick={() => void actions.load()}
+              onClick={() => void actions.load(true)}
               className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
             >
               {t("podcast:actions.tryAgain")}
@@ -210,8 +306,17 @@ export default function PodcastClipReviewView() {
           <>
             <audio
               ref={audioRef}
-              src={assetUrl}
+              src={assetUrl || undefined}
               preload="auto"
+              onError={() =>
+                setPlaybackError(
+                  describeMessage("podcast:review.audio.clipLoadMessage"),
+                )
+              }
+              onLoadedMetadata={() => {
+                if (audioRef.current)
+                  audioRef.current.playbackRate = playbackRate;
+              }}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
               onEnded={() => setPlaying(false)}
@@ -222,6 +327,13 @@ export default function PodcastClipReviewView() {
                 className="mx-auto mb-3 max-w-2xl rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-4 py-3 text-sm text-text-secondary"
               >
                 {formatMessage(playbackError)}
+                <button
+                  type="button"
+                  onClick={() => setAudioAttempt((value) => value + 1)}
+                  className="ms-3 underline"
+                >
+                  {t("podcast:actions.tryAgain")}
+                </button>
               </div>
             ) : null}
             <PodcastClipReviewCard
@@ -234,6 +346,7 @@ export default function PodcastClipReviewView() {
                 unitDisplay: "short",
               })}
               playing={playing}
+              submitting={data.submitting}
               playbackRate={playbackRate}
               transcriptVisible={transcriptVisible}
               contextVisible={contextVisible}
@@ -241,29 +354,7 @@ export default function PodcastClipReviewView() {
               previousContext={clip.previous_context || undefined}
               nextContext={clip.next_context || undefined}
               onTogglePlay={togglePlay}
-              onReplay={() => {
-                const audio = audioRef.current;
-                if (!audio) return;
-                audio.currentTime = 0;
-                setReplayed(true);
-                setPlaybackError(null);
-                void audio.play().catch((error) => {
-                  setPlaying(false);
-                  const feedback = resolveWebActionFailure(
-                    error,
-                    {
-                      titleDescriptor: describeMessage(
-                        "podcast:review.audio.unavailableTitle",
-                      ),
-                      messageDescriptor: describeMessage(
-                        "podcast:review.audio.clipReplayMessage",
-                      ),
-                    },
-                    { operation: "podcast.review.audio.replay" },
-                  );
-                  setPlaybackError(feedback.messageDescriptor);
-                });
-              }}
+              onReplay={() => playAudio(true)}
               onToggleSpeed={() => {
                 const next = playbackRate === 1 ? 0.8 : 1;
                 setPlaybackRate(next);

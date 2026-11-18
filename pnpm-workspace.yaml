@@ -6,10 +6,6 @@ nodeLinker: hoisted
 shamefullyHoist: true
 verifyDepsBeforeRun: error
 
-catalog:
-  react: "19.2.3"
-  react-dom: "19.2.3"
-
 overrides:
   react: "19.2.3"
   react-dom: "19.2.3"
@@ -17,11 +13,11 @@ overrides:
   "@expo/dom-webview": "57.0.1"
   valibot: "1.4.2"
   use-sync-external-store: "1.6.0"
-  # Storybook React Native 10.5 requires safe-area-context 5.8, while Expo SDK 57 pins 5.7.
-  "@storybook/react": "10.4.1"
-  "@storybook/react-native-theming": "10.4.4"
-  "@storybook/react-native-ui": "10.4.4"
-  "@storybook/react-native-ui-common": "10.4.4"
+  # Keep Storybook React and its React Native UI packages on the same release.
+  "@storybook/react": "10.6.2"
+  "@storybook/react-native-theming": "10.6.2"
+  "@storybook/react-native-ui": "10.6.2"
+  "@storybook/react-native-ui-common": "10.6.2"
 
 peerDependencyRules:
   ignoreMissing:
@@ -31,13 +27,24 @@ peerDependencyRules:
     react-native-reanimated: "4.5.1"
 
 allowBuilds:
+  "@shopify/react-native-skia": true
   electron: true
   electron-winstaller: true
   esbuild: true
+  # Its postinstall only emits a version-range warning; no build artifacts are needed.
+  protobufjs: false
 
 patchedDependencies:
-  expo-audio@57.0.4: patches/expo-audio@57.0.4.patch
+  expo-android-glass-view@1.0.2: patches/expo-android-glass-view@1.0.2.patch
+  "@bottom-tabs/react-navigation@1.5.0": patches/@bottom-tabs__react-navigation@1.5.0.patch
+  app-builder-lib@26.15.6: patches/app-builder-lib@26.15.6.patch
+  expo-audio@57.0.5: patches/expo-audio@57.0.5.patch
+  expo-file-system@57.0.7: patches/expo-file-system@57.0.7.patch
+  expo-sensors@57.0.3: patches/expo-sensors@57.0.3.patch
   mediabunny@1.55.2: patches/mediabunny@1.55.2.patch
   pdfjs-dist@6.2.108: patches/pdfjs-dist@6.2.108.patch
   react-native-audio-api@0.13.3: patches/react-native-audio-api@0.13.3.patch
-  react-native-css-interop@0.2.6: patches/react-native-css-interop@0.2.6.patch
+  react-native-css-interop@0.2.7: patches/react-native-css-interop@0.2.7.patch
+  react-native-reanimated@4.5.1: patches/react-native-reanimated@4.5.1.patch
+  react-native-screens@4.26.2: patches/react-native-screens@4.26.2.patch
+  onnxruntime-react-native@1.24.3: patches/onnxruntime-react-native@1.24.3.patch

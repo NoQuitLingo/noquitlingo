@@ -12,6 +12,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.learning.reading_target_review_orm import ReadingReviewTargetOrigin
 from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
@@ -20,6 +21,13 @@ from app.models.orm import (
 )
 from app.services.content.reading.content_note_locator_migration import (
     migrate_epub_content_note_locators,
+)
+from app.services.content.reading.reading_review_locator_migration import (
+    ReadingReviewLocatorMigrationError,
+    plan_reading_review_locators,
+)
+from app.services.content.reading.reading_target_locator_migration import (
+    migrate_epub_reading_target_locators,
 )
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
 from app.services.learning.progress_cursor_service import (
@@ -34,10 +42,31 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # Version 1 required complete exact sentence correspondence. Version 2 permits
 # explicit proportional fallback inside a uniquely matched logical unit while
 # retaining exact mappings wherever they exist. Version 3 brings user-authored
-# note locators into the same fail-closed migration transaction.
-EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 3
-_EPUB_UNIT_ALIAS_MAX_HOPS = 8
+# note locators into the same fail-closed migration transaction. Version 4 also
+# admits an independently unique, exact preserved sentence span when recovery
+# adds previously unselected content elsewhere in the same physical document.
+# Version 5 migrates live Reading Review evidence/session coordinates and keys
+# with exact-only ownership, preserving completed history and deduplication.
+# Version 6 also admits complete one-to-many physical partitions certified by
+# the producer against the actual full-document sentence stream. Version 7
+# reconciles historical Reading Review key sources only with exact alias proof.
+# Version 8 moves unified Reading targets through exact aliases without changing
+# UUIDs, attempts or retained original aggregate/history records.
+# Version 9 retains explicitly unresolved target material as historical-only,
+# without refusing otherwise proven canonical relocation or changing originals.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 9
+# Retained aliases may traverse every older generation, including unversioned
+# v1 ids. Keep a finite budget that does not strand a valid chain at v10+.
+_EPUB_UNIT_ALIAS_MAX_HOPS = max(8, EPUB_UNIT_MODEL_VERSION)
 _EPUB_REVIEW_PROBLEM_LOG_LIMIT = 50
+_EXACT_SENTENCE_SEGMENT_REASONS = frozenset(
+    {
+        "physical_sentence_range",
+        "preserved_sentence_anchor_digest",
+        "previous_sentence_anchor_pairs",
+        "previous_sentence_anchor_map",
+    }
+)
 _LOCATOR_FIELDS = (
     "document_path",
     "href",
@@ -71,6 +100,10 @@ class EpubUnitReferenceMigrationStats:
     migrated_reading_review_items: int = 0
     conflicted_reading_review_items: int = 0
     unmapped_reading_review_items: int = 0
+    migrated_reading_targets: int = 0
+    conflicted_reading_targets: int = 0
+    unmapped_reading_targets: int = 0
+    unresolved_reading_targets: int = 0
     migrated_notes: int = 0
     conflicted_notes: int = 0
     unmapped_notes: int = 0
@@ -90,6 +123,10 @@ class EpubUnitReferenceMigrationStats:
             "migrated_reading_review_items": self.migrated_reading_review_items,
             "conflicted_reading_review_items": self.conflicted_reading_review_items,
             "unmapped_reading_review_items": self.unmapped_reading_review_items,
+            "migrated_reading_targets": self.migrated_reading_targets,
+            "conflicted_reading_targets": self.conflicted_reading_targets,
+            "unmapped_reading_targets": self.unmapped_reading_targets,
+            "unresolved_reading_targets": self.unresolved_reading_targets,
             "migrated_notes": self.migrated_notes,
             "conflicted_notes": self.conflicted_notes,
             "unmapped_notes": self.unmapped_notes,
@@ -110,6 +147,8 @@ def _raise_if_epub_review_reference_migration_unsafe(
         "unmapped_review_items": stats.unmapped_review_items,
         "conflicted_reading_review_items": stats.conflicted_reading_review_items,
         "unmapped_reading_review_items": stats.unmapped_reading_review_items,
+        "conflicted_reading_targets": stats.conflicted_reading_targets,
+        "unmapped_reading_targets": stats.unmapped_reading_targets,
         "conflicted_notes": stats.conflicted_notes,
         "unmapped_notes": stats.unmapped_notes,
     }
@@ -373,6 +412,243 @@ def _document_anchor_layout_is_stable(
         )
 
     return digest_signature(old_spans) == digest_signature(new_spans)
+
+
+def _certified_full_document_layouts(
+    old_units: Sequence[Any], new_units: Sequence[Mapping[str, Any]]
+) -> set[str]:
+    """Opt in to a producer-certified repartition, without sanitizing its proof.
+
+    A fragment digest cannot be combined with other SHA-256 digests to prove a
+    document. The producer must certify its actual ordered content; this reader
+    verifies the complete declarations and matches the old whole-owner digest.
+    The anchor policy is unchanged, and absent evidence preserves legacy behavior.
+    """
+    digest_key = "physical_document_sentence_anchor_digest"
+    count_key = "physical_document_sentence_count"
+
+    def value(unit, name, default=None):
+        return (
+            unit.get(name, default)
+            if isinstance(unit, Mapping)
+            else getattr(unit, name, default)
+        )
+
+    def valid_digest(digest):
+        return (
+            isinstance(digest, str)
+            and len(digest) == 64
+            and all(char in "0123456789abcdef" for char in digest)
+        )
+
+    def raw_spans(unit):
+        detail = value(unit, "detail_json")
+        spans = detail.get("document_spans") if isinstance(detail, Mapping) else None
+        return spans if isinstance(spans, list) else []
+
+    if not any(
+        isinstance(span, Mapping) and (digest_key in span or count_key in span)
+        for unit in new_units
+        for span in raw_spans(unit)
+    ):
+        return set()
+
+    def declarations(units):
+        identities = set()
+        seen_ids = set()
+        groups = {}
+        blocked = set()
+        for unit in units:
+            source_id = value(unit, "source_id")
+            if not isinstance(source_id, str) or len(source_id.split(":")) != 3:
+                return None
+            parsed = parse_source_id(source_id)
+            if parsed is None or parsed.source_type != "epub" or parsed.unit_index < 0:
+                return None
+            if source_id in seen_ids:
+                return None
+            seen_ids.add(source_id)
+            identities.add(parsed.item_id)
+            detail = value(unit, "detail_json")
+            if not isinstance(detail, Mapping):
+                return None
+            spans = detail.get("document_spans")
+            if value(unit, "progress_unit") != "sentence":
+                # Page owners can identify their document through the same
+                # top-level fallback used by the effective span reader.
+                blocked.add(_document_path({"detail_json": dict(detail)}))
+                for span in spans if isinstance(spans, list) else []:
+                    if isinstance(span, Mapping):
+                        blocked.add(_normalized_path(span.get("document_path")))
+                continue
+            total = value(unit, "progress_total")
+            if (
+                type(total) is not int
+                or total <= 0
+                or not isinstance(spans, list)
+                or not spans
+            ):
+                return None
+            logical_intervals = []
+            for span in spans:
+                if not isinstance(span, Mapping):
+                    return None
+                previous_version = span.get("previous_unit_model_version")
+                if previous_version is not None and (
+                    type(previous_version) is not int or previous_version < 0
+                ):
+                    return None
+                raw_path = span.get("document_path")
+                if (
+                    not isinstance(raw_path, str)
+                    or not raw_path
+                    or not _normalized_path(raw_path)
+                ):
+                    return None
+                fields = [
+                    span.get(k)
+                    for k in (
+                        "physical_start",
+                        "physical_end",
+                        "logical_start",
+                        "logical_end",
+                    )
+                ]
+                if any(type(field) is not int for field in fields):
+                    return None
+                ps, pe, ls, le = fields
+                if (
+                    ps < 0
+                    or ls < 0
+                    or pe <= ps
+                    or le <= ls
+                    or pe - ps != le - ls
+                    or le > total
+                ):
+                    return None
+                if not valid_digest(span.get("sentence_anchor_digest")):
+                    return None
+                logical_intervals.append((ls, le))
+                groups.setdefault(_normalized_path(raw_path), []).append((span, total))
+            logical_intervals.sort()
+            if any(
+                left[1] > right[0]
+                for left, right in zip(logical_intervals, logical_intervals[1:])
+            ):
+                return None
+            # Bind this owner's raw proof to the exact non-fallback spans the
+            # mapper will consume. A dropped span must not enable unverified
+            # top-level coordinates, even if those form a plausible partition.
+            effective = _document_spans(snapshot_epub_unit(unit))
+            bounds = ("physical_start", "physical_end", "logical_start", "logical_end")
+            if len(effective) != len(spans) or any(
+                (
+                    parsed_span["raw_document_path"],
+                    parsed_span["document_path"],
+                    *(parsed_span[key] for key in bounds),
+                    parsed_span["sentence_anchor_digest"],
+                )
+                != (
+                    raw_span["document_path"],
+                    _normalized_path(raw_span["document_path"]),
+                    *(raw_span[key] for key in bounds),
+                    raw_span["sentence_anchor_digest"],
+                )
+                for raw_span, parsed_span in zip(spans, effective)
+            ):
+                return None
+        if len(identities) != 1:
+            return None
+        return identities, groups, blocked
+
+    old = declarations(old_units)
+    new = declarations(new_units)
+    if old is None or new is None or old[0] != new[0]:
+        return set()
+    certified = set()
+    for path, pieces in new[1].items():
+        prior = old[1].get(path, [])
+        if len(prior) != 1 or path in old[2] or path in new[2]:
+            continue
+        original, old_total = prior[0]
+        count = original["physical_end"]
+        digest = original["sentence_anchor_digest"]
+        if (
+            original["physical_start"] != 0
+            or original["logical_start"] != 0
+            or original["logical_end"] != count
+            or old_total != count
+        ):
+            continue
+        # Normalized aliases must never conceal two distinct raw documents.
+        if {span["document_path"] for span, _ in [*prior, *pieces]} != {
+            original["document_path"]
+        }:
+            continue
+        cursor = 0
+        for span, _ in sorted(pieces, key=lambda item: item[0]["physical_start"]):
+            if (
+                span["physical_start"] != cursor
+                or span.get(digest_key) != digest
+                or type(span.get(count_key)) is not int
+                or span[count_key] != count
+            ):
+                break
+            cursor = span["physical_end"]
+        else:
+            if cursor == count:
+                certified.add(path)
+    return certified
+
+
+def _preserved_digest_span_target(
+    old_span: Mapping[str, Any],
+    old_document_spans: Sequence[Mapping[str, Any]],
+    new_document_spans: Sequence[tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Match an entire retained owner, not an inferred physical overlap.
+
+    Whole-document coverage may legitimately grow after selection recovery.
+    The exact length-prefixed sentence digest must identify one complete span
+    on BOTH sides of this document. Repeated passages, malformed/nonlinear
+    spans and overlapping target owners never gain this shortcut.
+    """
+
+    def identity(span: Mapping[str, Any]) -> tuple[str, int] | None:
+        digest = str(span.get("sentence_anchor_digest") or "")
+        count = int(span["physical_end"]) - int(span["physical_start"])
+        if (
+            len(digest) != 64
+            or any(character not in "0123456789abcdef" for character in digest)
+            or count <= 0
+            or int(span["physical_start"]) < 0
+            or int(span["logical_start"]) < 0
+            or int(span["logical_end"]) - int(span["logical_start"]) != count
+        ):
+            return None
+        return digest, count
+
+    key = identity(old_span)
+    if key is None or sum(identity(span) == key for span in old_document_spans) != 1:
+        return None
+    matches = [
+        (unit, span)
+        for unit, span in new_document_spans
+        if unit.get("progress_unit") == "sentence" and identity(span) == key
+    ]
+    if len(matches) != 1:
+        return None
+    target, target_span = matches[0]
+    if int(target_span["logical_end"]) > int(target.get("progress_total") or 0):
+        return None
+    for other_unit, other_span in new_document_spans:
+        if other_span is target_span and other_unit is target:
+            continue
+        if max(
+            int(target_span["physical_start"]), int(other_span["physical_start"])
+        ) < min(int(target_span["physical_end"]), int(other_span["physical_end"])):
+            return None
+    return target, target_span
 
 
 def _previous_model_segments(
@@ -684,6 +960,9 @@ def build_epub_unit_alias_payload(
             [span for _, span in new_by_document[document_path]],
         )
     }
+    # Validate original values before snapshot/span coercion can hide malformed
+    # proof, then use the existing exact physical-coordinate mapping below.
+    stable_documents.update(_certified_full_document_layouts(old_units, new_entries))
 
     for old in old_snapshots:
         old_source_id = str(old.get("source_id") or "")
@@ -705,6 +984,34 @@ def build_epub_unit_alias_payload(
             old_path = str(old_span["document_path"])
             old_physical_start = int(old_span["physical_start"])
             old_physical_end = int(old_span["physical_end"])
+            preserved = (
+                _preserved_digest_span_target(
+                    old_span,
+                    old_by_document[old_path],
+                    new_by_document.get(old_path, []),
+                )
+                if old_path not in stable_documents
+                else None
+            )
+            if preserved is not None:
+                target, target_span = preserved
+                old_start = int(old_span["logical_start"])
+                old_end = min(old_total, int(old_span["logical_end"]))
+                if old_start < old_end:
+                    segment = _segment(
+                        old_start=old_start,
+                        old_end=old_end,
+                        target=target,
+                        new_start=int(target_span["logical_start"]),
+                        reason="preserved_sentence_anchor_digest",
+                    )
+                    segment["document_path"] = target_span["raw_document_path"]
+                    segment["href"] = target_span["raw_document_path"]
+                    segment["physical_sentence_start"] = int(
+                        target_span["physical_start"]
+                    ) - int(target_span["logical_start"])
+                    segments.append(segment)
+                continue
             for target, target_span in new_by_document.get(old_path, []):
                 if str(target.get("progress_unit") or "") != "sentence":
                     continue
@@ -906,6 +1213,7 @@ def _resolve_epub_unit_alias_hop(
     anchor_index: int | None = None,
     *,
     strict_anchor: bool = False,
+    require_exact: bool = False,
 ) -> ResolvedEpubUnitAlias | None:
     segments = [
         segment
@@ -915,6 +1223,12 @@ def _resolve_epub_unit_alias_hop(
         and int(segment.get("old_end") or 0) > int(segment.get("old_start") or 0)
     ]
     if not segments:
+        return None
+    if require_exact and (
+        not isinstance(anchor_index, int)
+        or isinstance(anchor_index, bool)
+        or not 0 <= anchor_index < int(alias.get("old_total") or 0)
+    ):
         return None
 
     if anchor_index is None:
@@ -941,9 +1255,11 @@ def _resolve_epub_unit_alias_hop(
             if int(segment["old_start"]) <= requested_anchor < int(segment["old_end"])
         ]
         if containing:
+            if require_exact and len(containing) != 1:
+                return None
             selected = containing[0]
             effective_old_anchor = requested_anchor
-        elif strict_anchor:
+        elif strict_anchor or require_exact:
             return None
         else:
             selected = min(
@@ -960,6 +1276,20 @@ def _resolve_epub_unit_alias_hop(
 
     new_total = max(int(selected.get("new_total") or 0), 0)
     if new_total <= 0:
+        return None
+    if require_exact and (
+        # Canonical exact-offset producers omit mapping_mode. Their reason is
+        # the proof contract; stable-locator/title fallback is not such proof.
+        selected.get("mapping_mode", "exact") != "exact"
+        or selected.get("reason") not in _EXACT_SENTENCE_SEGMENT_REASONS
+        or int(selected["old_start"]) < 0
+        or int(selected["old_end"]) > int(alias.get("old_total") or 0)
+        or int(selected.get("new_start") or 0) < 0
+        or int(selected.get("new_start") or 0)
+        + int(selected["old_end"])
+        - int(selected["old_start"])
+        > new_total
+    ):
         return None
     if selected.get("mapping_mode") == "proportional":
         mapping_old_start = int(selected.get("mapping_old_start") or 0)
@@ -1007,7 +1337,9 @@ def resolve_epub_unit_alias(
     anchor_index: int | None = None,
     *,
     strict_anchor: bool = False,
+    require_exact: bool = False,
 ) -> ResolvedEpubUnitAlias | None:
+    """Resolve retained aliases; exact mode also rejects ambiguous/scaled hops."""
     if not isinstance(payload, Mapping):
         return None
     if int(payload.get("schema_version") or 0) != EPUB_UNIT_ALIAS_SCHEMA_VERSION:
@@ -1035,6 +1367,7 @@ def resolve_epub_unit_alias(
             alias,
             current_anchor_index,
             strict_anchor=strict_anchor,
+            require_exact=require_exact,
         )
         if resolved is None:
             return None
@@ -1168,6 +1501,10 @@ async def _migrate_epub_review_records(
     migration_run_id: str,
     target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
+    # Local import avoids the content-query/learning service import cycle. This
+    # is the pure canonical key builder, never enrollment or event replay.
+    from app.services.learning.reading_review_service import build_reading_evidence_key
+
     aliases = dict(alias_payload.get("aliases") or {})
     old_source_ids = sorted(
         set(aliases) | set(alias_payload.get("unmapped_source_ids") or [])
@@ -1192,7 +1529,19 @@ async def _migrate_epub_review_records(
         (
             await db.scalars(
                 select(SentenceReviewItem)
-                .where(SentenceReviewItem.source_id.in_(old_source_ids))
+                .where(
+                    SentenceReviewItem.source_id.in_(old_source_ids),
+                    # Converted originals are immutable lineage, not live locator
+                    # owners. In particular, never rewrite their snapshots.
+                    ~select(ReadingReviewTargetOrigin.id)
+                    .where(
+                        ReadingReviewTargetOrigin.origin_kind == "sentence",
+                        ReadingReviewTargetOrigin.legacy_item_id
+                        == SentenceReviewItem.id,
+                        ReadingReviewTargetOrigin.user_id == SentenceReviewItem.user_id,
+                    )
+                    .exists(),
+                )
                 .order_by(SentenceReviewItem.id.asc())
             )
         ).all()
@@ -1337,7 +1686,18 @@ async def _migrate_epub_review_records(
     }
     reading_review_stmt = (
         select(ReadingReviewItem)
-        .where(ReadingReviewItem.unit_source_id.in_(old_source_ids))
+        .where(
+            ReadingReviewItem.unit_source_id.in_(old_source_ids),
+            # Multiple original evidence keys can converge onto one target. They
+            # remain original rows/keys; do not pass them to the in-place helper.
+            ~select(ReadingReviewTargetOrigin.id)
+            .where(
+                ReadingReviewTargetOrigin.origin_kind == "reading",
+                ReadingReviewTargetOrigin.legacy_item_id == ReadingReviewItem.id,
+                ReadingReviewTargetOrigin.user_id == ReadingReviewItem.user_id,
+            )
+            .exists(),
+        )
         .order_by(ReadingReviewItem.id.asc())
     )
     reading_review_rows = list((await db.scalars(reading_review_stmt)).all())
@@ -1345,6 +1705,7 @@ async def _migrate_epub_review_records(
     conflicted_reading_review_items = 0
     unmapped_reading_review_items = 0
     resolved_reading_review_groups: dict[tuple[str, str], list[ReadingReviewItem]] = {}
+    reading_review_targets: dict[int, ResolvedEpubUnitAlias] = {}
     for row in reading_review_rows:
         resolved = resolve_epub_unit_alias(alias_payload, row.unit_source_id)
         if resolved is None:
@@ -1359,6 +1720,7 @@ async def _migrate_epub_review_records(
             continue
         reading_review_key = (row.user_id, resolved.source_id)
         resolved_reading_review_groups.setdefault(reading_review_key, []).append(row)
+        reading_review_targets[row.id] = resolved
 
     for reading_review_key, legacy_rows in resolved_reading_review_groups.items():
         existing = reading_review_by_key.get(reading_review_key)
@@ -1376,6 +1738,33 @@ async def _migrate_epub_review_records(
                     reason="target_unit_source_conflict",
                 )
                 continue
+            try:
+                locator_plan = await plan_reading_review_locators(
+                    db,
+                    item=row,
+                    target_source_id=reading_review_key[1],
+                    target_total=reading_review_targets[row.id].total,
+                    resolve_exact=lambda source_id, index: resolve_epub_unit_alias(
+                        alias_payload,
+                        source_id,
+                        index,
+                        strict_anchor=True,
+                        require_exact=True,
+                    ),
+                    build_key=build_reading_evidence_key,
+                )
+            except ReadingReviewLocatorMigrationError as exc:
+                unmapped_reading_review_items += 1
+                log_problem(
+                    entity_type="reading_review_item",
+                    entity_id=row.id,
+                    user_id=row.user_id,
+                    old_source_id=old_source_id,
+                    target_source_id=reading_review_key[1],
+                    reason=str(exc),
+                )
+                continue
+            locator_plan.apply(row)
             row.unit_source_id = reading_review_key[1]
             reading_review_by_key[reading_review_key] = row
             existing = row
@@ -1691,7 +2080,7 @@ async def migrate_epub_unit_references_or_raise(
     *,
     target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
-    """Migrate persisted EPUB references and reject every unsafe mapping."""
+    """Migrate references inside the caller's transaction/book publication fence."""
 
     migration_run_id = uuid4().hex
     progress = await _migrate_epub_progress_records(db, alias_payload)
@@ -1699,6 +2088,12 @@ async def migrate_epub_unit_references_or_raise(
         db,
         alias_payload,
         migration_run_id=migration_run_id,
+        target_sentence_texts=target_sentence_texts,
+    )
+    targets = await migrate_epub_reading_target_locators(
+        db,
+        alias_payload,
+        resolve_alias=resolve_epub_unit_alias,
         target_sentence_texts=target_sentence_texts,
     )
     notes = await migrate_epub_content_note_locators(
@@ -1721,6 +2116,10 @@ async def migrate_epub_unit_references_or_raise(
         migrated_reading_review_items=reviews.migrated_reading_review_items,
         conflicted_reading_review_items=reviews.conflicted_reading_review_items,
         unmapped_reading_review_items=reviews.unmapped_reading_review_items,
+        migrated_reading_targets=targets.migrated_targets,
+        conflicted_reading_targets=targets.conflicted_targets,
+        unmapped_reading_targets=targets.unmapped_targets,
+        unresolved_reading_targets=targets.unresolved_targets,
         migrated_notes=notes.migrated_notes,
         conflicted_notes=notes.conflicted_notes,
         unmapped_notes=notes.unmapped_notes,

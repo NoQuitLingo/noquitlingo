@@ -1,12 +1,12 @@
-# app 目录文件树与职责说明
+# app Directory Tree and File Responsibilities
 
-## 文件数生成命令
+## File Count Command
 
 ```bash
 python -c "import os; print(sum(len(files) for root, dirs, files in os.walk('app') if os.path.basename(root) != '__pycache__'))"
 ```
 
-## 文件树
+## Directory Tree
 
 ```text
 app/
@@ -37,6 +37,7 @@ app/
 |   |   |   |-- content_catalog.py
 |   |   |   |-- content_continue.py
 |   |   |   |-- content_player.py
+|   |   |   |-- content_uploads.py
 |   |   |   |-- podcast.py
 |   |   |   |-- podcast_common.py
 |   |   |   |-- podcast_download_routes.py
@@ -108,6 +109,8 @@ app/
 |   |   `-- user_orm.py
 |   |-- content/
 |   |   |-- __init__.py
+|   |   |-- content_upload_orm.py
+|   |   |-- content_upload_schemas.py
 |   |   |-- content_annotation_schemas.py
 |   |   |-- content_note_schemas.py
 |   |   |-- content_orm.py
@@ -167,6 +170,11 @@ app/
 |   |   |-- timing.py
 |   |   `-- vocabulary.py
 |   |-- content/
+|   |   |-- upload/
+|   |   |   |-- __init__.py
+|   |   |   |-- module.py
+|   |   |   |-- store.py
+|   |   |   `-- validation.py
 |   |   |-- core/
 |   |   |   |-- content_annotation_service.py
 |   |   |   |-- content_bundle_overlay_service.py
@@ -224,7 +232,9 @@ app/
 |   |   `-- word_list_service.py
 |   |-- transcription/
 |   |   |-- __init__.py
+|   |   |-- aligned_asr_engine.py
 |   |   |-- base.py
+|   |   |-- faster_whisper_engine.py
 |   |   |-- playback_audio_repair.py
 |   |   |-- remote.py
 |   |   |-- schemas.py
@@ -293,245 +303,253 @@ app/
 `-- prompts.yaml
 ```
 
-## 文件说明
+## File Responsibilities
 
-- `app/AGENTS.md`: 维护 app 目录文件树与逐文件职责。
-- `app/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/deps/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/deps/auth.py`: 处理认证相关业务。
-- `app/api/router.py`: 聚合并注册所有 API 子路由。
-- `app/api/routers/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/ai_tools/context_router.py`: 处理该业务域 API 路由。
-- `app/api/routers/ai_tools/images.py`: 处理该业务域 API 路由。
-- `app/api/routers/ai_tools/inspect.py`: 处理该业务域 API 路由。
-- `app/api/routers/ai_tools/voice_practice.py`: 处理语音练习 API 路由。
-- `app/api/routers/aui/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/aui/aui_debug.py`: 处理该业务域 API 路由。
-- `app/api/routers/aui/aui_input.py`: 实现 AUI 输入解析。
-- `app/api/routers/aui/aui_websocket.py`: 处理该业务域 API 路由。
-- `app/api/routers/content_interfaces/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/content_interfaces/audiobook.py`: 处理有声书接口逻辑。
-- `app/api/routers/content_interfaces/books.py`: 处理书籍与阅读资源接口。
-- `app/api/routers/content_interfaces/content.py`: 聚合内容域路由或服务逻辑。
-- `app/api/routers/content_interfaces/content_annotations.py`: 提供 PDF 高亮批注接口。
-- `app/api/routers/content_interfaces/content_notes.py`: 提供版本化阅读笔记 CRUD、分页与乐观并发接口。
-- `app/api/routers/content_interfaces/content_bundle.py`: 返回统一内容 bundle 数据。
-- `app/api/routers/content_interfaces/content_catalog.py`: 返回目录与单元列表数据。
-- `app/api/routers/content_interfaces/content_continue.py`: 聚合 Continue Learning 的模式化续学入口数据。
-- `app/api/routers/content_interfaces/content_player.py`: 返回统一播放器数据。
-- `app/api/routers/content_interfaces/podcast.py`: 聚合播客域路由逻辑。
-- `app/api/routers/content_interfaces/podcast_common.py`: 封装播客共享逻辑。
-- `app/api/routers/content_interfaces/podcast_download_routes.py`: 处理播客下载与代理接口。
-- `app/api/routers/content_interfaces/podcast_feed_routes.py`: 处理播客订阅与剧集接口。
-- `app/api/routers/content_interfaces/podcast_session_routes.py`: 处理播客进度与会话接口。
-- `app/api/routers/content_interfaces/podcast_transcription_routes.py`: 处理播客转写任务接口。
-- `app/api/routers/content_interfaces/reading.py`: 处理阅读内容与状态逻辑。
-- `app/api/routers/content_interfaces/source_shelf.py`: 处理内容源书架刷新、模式能力与打开入口。
-- `app/api/routers/content_interfaces/source_subscriptions.py`: 处理已知来源详情与用户订阅编排接口。
-- `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
-- `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/core/auth.py`: 处理认证相关业务。
-- `app/api/routers/core/preview_diagnostics.py`: 提供受开关、鉴权和模块筛选保护的通用 Preview 诊断接口。
-- `app/api/routers/core/stats.py`: 提供统计数据接口。
-- `app/api/routers/core/verify.py`: 提供健康检查与校验接口。
-- `app/api/routers/learning/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/learning/dictionary.py`: 处理词典查询与聚合逻辑。
-- `app/api/routers/learning/proficiency.py`: 处理熟练度接口逻辑。
-- `app/api/routers/learning/reading_review.py`: 映射 Reading Review 队列与 Session 命令，不计算 Rating 或 FSRS。
-- `app/api/routers/learning/review.py`: 处理复习调度接口逻辑。
-- `app/api/routers/learning/sentence_study.py`: 处理句子学习接口逻辑。
-- `app/api/routers/learning/study_basket.py`: 处理学习篮子接口逻辑。
-- `app/api/routers/learning/wordbooks.py`: 处理共享词书查询与命令的 HTTP 映射。
-- `app/api/routers/learning/vocabulary.py`: 处理词汇学习接口逻辑。
-- `app/api/routers/voice_interfaces/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/voice_interfaces/deepgram/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/routers/voice_interfaces/deepgram/live_stt.py`: 处理实时语音识别接口。
-- `app/api/routers/voice_interfaces/deepgram/router.py`: 聚合子路由并统一注册。
-- `app/api/routers/voice_interfaces/deepgram/streaming_tts.py`: 处理流式语音合成接口。
-- `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: 处理统一语音 Agent 接口。
-- `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: 处理语音 Agent 会话接口。
-- `app/api/routers/voice_interfaces/interactive_synthesis.py`: 映射经过鉴权和 Origin 检查的增量文本语音合成 Profile 与 WebSocket V1 协议。
-- `app/api/routers/voice_interfaces/realtime_caption.py`: 映射经过鉴权和 Origin 检查的实时字幕能力探测与 Provider-neutral WebSocket V1 协议。
-- `app/api/routers/voice_interfaces/realtime_conversation.py`: 映射经过鉴权和 Origin 检查的 Realtime Conversation V1 WebSocket。
-- `app/api/routers/voice_interfaces/speech_synthesis.py`: 将正式语音合成能力映射为经过鉴权的流式 HTTP 接口。
-- `app/api/routers/voice_interfaces/voice_lab.py`: 处理 Voice Lab 逻辑。
-- `app/api/routers/voice_interfaces/voice_session.py`: 处理语音会话管理逻辑。
-- `app/api/security/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/security/auth_deps.py`: 提供鉴权依赖与用户解析。
-- `app/app_factory.py`: 组装 FastAPI 应用、路由和中间件。
-- `app/config.py`: 集中定义环境变量与运行配置。
-- `app/core/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/core/db.py`: 提供数据库连接与会话工厂。
-- `app/core/utils.py`: 提供跨模块通用工具函数。
-- `app/database/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/database/core.py`: 封装该子域数据访问逻辑。
-- `app/database/performance.py`: 封装该子域数据访问逻辑。
-- `app/database/reading.py`: 处理阅读内容与状态逻辑。
-- `app/main.py`: 后端服务启动入口。
-- `app/models/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/ai_tools/cache_orm.py`: 定义缓存数据库实体。
-- `app/models/ai_tools/context_schemas.py`: 定义该子域数据模型。
-- `app/models/ai_tools/voice_practice_schemas.py`: 定义语音练习数据模型。
-- `app/models/aui/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/aui/aui_orm.py`: 定义 AUI 数据库实体。
-- `app/models/auth/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/auth/auth_schemas.py`: 定义认证相关数据模型。
-- `app/models/auth/user_orm.py`: 定义用户数据库实体。
-- `app/models/content/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/content/content_annotation_schemas.py`: 定义 PDF 高亮批注接口模型。
-- `app/models/content/content_note_schemas.py`: 定义章节、句子和单句文本范围笔记接口模型。
-- `app/models/content/content_orm.py`: 定义内容数据库实体。
-- `app/models/content/content_schemas.py`: 定义该子域数据模型。
-- `app/models/content/podcast_orm.py`: 定义播客数据库实体。
-- `app/models/content/podcast_schemas.py`: 定义该子域数据模型。
-- `app/models/content/source_subscription_schemas.py`: 定义内容源订阅/书架/下载接口模型。
-- `app/models/content/word_example_schemas.py`: 定义该子域数据模型。
-- `app/models/core/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/core/preview_diagnostics_schemas.py`: 定义严格、无正文和音频的通用 Preview 诊断协议。
-- `app/models/core/schemas.py`: 定义该子域数据模型。
-- `app/models/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/dictionary/collins_schemas.py`: 定义该子域数据模型。
-- `app/models/dictionary/ldoce_schemas.py`: 定义该子域数据模型。
-- `app/models/learning/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/learning/learning_orm.py`: 定义学习记录数据库实体。
-- `app/models/learning/reading_review_orm.py`: 定义 Reading Item、Evidence、Session 与 Session Signal 实体。
-- `app/models/learning/reading_review_schemas.py`: 定义 Reading Review 独立 HTTP 协议。
-- `app/models/learning/review_orm.py`: 定义复习数据库实体。
-- `app/models/learning/review_scheduling_orm.py`: 定义共享 Review Schedule 与 Transition 数据库实体。
-- `app/models/learning/review_schemas.py`: 定义该子域数据模型。
-- `app/models/learning/sentence_study_schemas.py`: 定义该子域数据模型。
-- `app/models/learning/study_basket_schemas.py`: 定义该子域数据模型。
-- `app/models/learning/wordbook_schemas.py`: 定义共享词书接口模型。
-- `app/models/learning/vocabulary_schemas.py`: 定义该子域数据模型。
-- `app/models/orm/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/voice/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/voice/interactive_synthesis_schemas.py`: 定义不含密钥和 Provider 原始设置的交互式 TTS Profile 发现响应。
-- `app/models/voice/realtime_caption_schemas.py`: 定义不暴露 Provider 配置的实时字幕能力响应。
-- `app/models/voice/speech_synthesis_schemas.py`: 定义产品语音合成 HTTP 请求模型并转换为领域请求。
-- `app/models/voice/voice_orm.py`: 定义语音数据库实体。
-- `app/prompts.yaml`: 集中维护 LLM Prompt 模板。
-- `app/services/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/ai_tools/agent_functions.py`: 提供 Agent 可调用工具函数。
-- `app/services/ai_tools/context_service.py`: 实现上下文推理服务。
-- `app/services/ai_tools/image_generation.py`: 实现 AI 图片生成服务。
-- `app/services/ai_tools/voice_practice_service.py`: 实现语音练习会话服务。
-- `app/services/aui/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/aui/aui_events.py`: 定义 AUI 事件协议。
-- `app/services/aui/aui_input.py`: 实现 AUI 输入解析。
-- `app/services/aui/aui_schema.py`: 定义 AUI 数据协议。
-- `app/services/aui/demos/dashboard.py`: 提供 AUI 仪表盘演示。
-- `app/services/aui/demos/general.py`: 提供 AUI 通用演示。
-- `app/services/aui/demos/interactive.py`: 提供 AUI 交互演示。
-- `app/services/aui/renderer.py`: 实现 AUI 渲染编排。
-- `app/services/aui/service.py`: 编排 AUI 主服务流程。
-- `app/services/aui/story.py`: 实现 AUI 故事模式逻辑。
-- `app/services/aui/timing.py`: 提供 AUI 演示流可替换的延迟边界。
-- `app/services/aui/vocabulary.py`: 处理词汇学习接口逻辑。
-- `app/services/content/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/content/core/content_annotation_service.py`: 实现 PDF 高亮批注持久化。
-- `app/services/content/core/content_bundle_overlay_service.py`: 构建 Reading bundle 的用户学习、高亮、查词与恢复位置覆盖层。
-- `app/services/content/core/content_note_service.py`: 编排阅读笔记规范化、权限、版本、墓碑与本地变更事务。
-- `app/services/content/core/reading_bootstrap_service.py`: 投影 Reading 首屏所需的有界导航、查词计数和版本信息。
-- `app/services/content/reading/content_note_locator_migration.py`: 在 EPUB 重建索引时安全迁移笔记定位器。
-- `app/services/content/reading/epub_unit_migration.py`: 迁移 EPUB 单元引用并在不安全映射时阻止激活。
-- `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
-- `app/services/content/content_service.py`: 编排内容域主流程。
-- `app/services/content/podcast_service.py`: 实现播客业务主流程。
-- `app/services/content/podcast/podcast_chapter_service.py`: 安全抓取、规范化并缓存 Podcasting 2.0 章节文档。
-- `app/services/content/source_subscription_service.py`: 编排内容源详情解析、订阅、书架缓存与下载记录。
-- `app/services/content/subscription/library_collection_intent_service.py`: 编排本地电子书自然语言分类的两阶段预览、结果复核/降级、确认保存，以及新书的手动 Preview/Apply 归类。
-- `app/services/content_providers/audiobook_provider.py`: 实现该子域服务逻辑。
-- `app/services/content_providers/base.py`: 定义该子域基础抽象。
-- `app/services/content_providers/epub_provider.py`: 适配 EPUB 内容源。
-- `app/services/content_providers/plain_text_provider.py`: 适配纯文本内容源。
-- `app/services/content_providers/podcast_provider.py`: 适配播客内容源。
-- `app/services/content_providers/rss_provider.py`: 抓取并解析 RSS 订阅源。
-- `app/services/core/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/core/auth.py`: 处理认证相关业务。
-- `app/services/core/bounded_memory_cache.py`: 提供按条目数与估算字节数双重有界的进程内 TTL/LRU 存储。
-- `app/services/core/cache_service.py`: 提供通用进程内缓存、命名空间版本与清理统计。
-- `app/services/core/llm.py`: 封装 LLM 客户端与调用入口。
-- `app/services/core/log_collector.py`: 仅在开发环境接收并保存前端日志到 `logs/unified.log`。
-- `app/services/core/observability.py`: 提供生产后端结构化 stdout、请求关联、安全诊断字段与稳定应用错误。
-- `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
-- `app/services/core/process_isolation.py`: 在一次性 spawn 子进程中执行 CPU/内存密集型工作并回收 worker。
-- `app/services/core/preview_diagnostics_service.py`: 保存、限流、筛选并按保留期清理通用 Preview 诊断快照。
-- `app/services/core/runtime_diagnostics.py`: 记录进程内存、页错误、缓存 census 与事件循环延迟。
-- `app/services/core/source_id.py`: 解析和构造统一 source_id。
-- `app/services/core/swr_cache.py`: 提供有界 stale-while-revalidate 缓存与 single-flight 刷新。
-- `app/services/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/dictionary/collins_parser.py`: 解析 Collins 词典条目。
-- `app/services/dictionary/dictionary.py`: 处理词典查询与聚合逻辑。
-- `app/services/dictionary/ldoce_parser.py`: 解析 LDOCE 词典条目。
-- `app/services/learning/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/learning/lexical_item.py`: 规范化账号级单词与短语身份。
-- `app/services/learning/lexical_mastery_service.py`: 读写用户明确执行的词项掌握覆盖。
-- `app/services/learning/collocation_bootstrap_service.py`: 为阅读 bundle 构建锚点附近、只读取既有缓存且不触发生成的搭配词快照。
-- `app/services/learning/progress_activity.py`: 投影与排序时读取独立于技术更新时间的用户进度活动时钟。
-- `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
-- `app/services/learning/reading_review_service.py`: 编排 Reading enrollment、Evidence、Session、Rating 映射、mastery 与队列投影。
-- `app/services/learning/review_command_service.py`: 编排 Sentence Review 注册、语义回答和当前回答改档。
-- `app/services/learning/review_projection_service.py`: 按明确 mastery 计算 Sentence Review 的有效目标与队列可见性。
-- `app/services/learning/review_scheduling_service.py`: 封装全局 FSRS 策略、历史重放和共享调度写入边界。
-- `app/services/learning/sentence_study_recording_service.py`: 编排 Sentence Study 写入及 Sentence Review 注册。
-- `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
-- `app/services/learning/wordbook_parser.py`: 解析和规范化共享词书上传内容。
-- `app/services/learning/wordbook_settings_service.py`: 编排共享词书事务、配额和存储。
-- `app/services/learning/vocabulary_service.py`: 实现词汇学习与上下文聚合。
-- `app/services/learning/word_list_service.py`: 实现词单管理逻辑。
-- `app/services/transcription/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/transcription/base.py`: 定义该子域基础抽象。
-- `app/services/transcription/playback_audio_repair.py`: 为 Desktop 本地转写以 FFmpeg/PyAV 探测异常媒体时间轴；无 FFmpeg 时阻止保存已确认错位的字幕，并在可修复且 ASR 成功后提交持久化播放资源。
-- `app/services/transcription/remote.py`: 对接远程转写服务。
-- `app/services/transcription/schemas.py`: 定义该子域数据模型。
-- `app/services/transcription/sensevoice.py`: 实现本地 SenseVoice 转写。
-- `app/services/transcription/utils.py`: 提供该子域通用工具函数。
-- `app/services/voice/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/voice/shared/*`: 提供固定 PCM、稳定错误、ID、安全 Profile、generation gate、串行 Writer 和无敏感信息 Telemetry 等小型共享内核。
-- `app/services/voice/realtime_caption/models.py`: 定义听写/连续字幕的 Provider seam、标准事件与 typed settings。
-- `app/services/voice/realtime_caption/module.py`: 编排二进制 PCM 输入、可替换 partial revision、final、时限、唯一终态与清理。
-- `app/services/voice/realtime_caption/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Caption Protocol V1。
-- `app/services/voice/realtime_caption/configured.py`: 从显式后端配置解析安全默认 Profile 并注册 Adapter。
-- `app/services/voice/realtime_caption/providers/*`: 将 Voxtral、Fun-ASR 与讯飞 RTASR 协议适配为标准字幕事件。
-- `app/services/voice/realtime_conversation/models.py`: 定义麦克风对话的 command/event Provider seam 与 Gemini typed settings。
-- `app/services/voice/realtime_conversation/module.py`: 编排 V1 Session/Turn/Response/Transcript ID、中断、terminal、Binary PCM 和清理。
-- `app/services/voice/realtime_conversation/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Conversation Protocol V1。
-- `app/services/voice/realtime_conversation/configured.py`: 将固定安全 Profile 解析为 Backend-owned Gemini 配置。
-- `app/services/voice/realtime_conversation/gemini.py`: 将 Gemini Live SDK 适配成标准化对话 Event。
-- `app/services/voice/speech_synthesis/interactive/models.py`: 定义 incremental text → canonical PCM 的 Provider-neutral typed contract。
-- `app/services/voice/speech_synthesis/interactive/module.py`: 编排单 active utterance、bounded queue、interrupt suppression、timeout、cleanup 和 exactly-once terminal。
-- `app/services/voice/speech_synthesis/interactive/protocol.py`: 定义不含 Provider 命令的 Interactive Speech Synthesis Protocol V1。
-- `app/services/voice/speech_synthesis/interactive/configured.py`: 从 Backend 配置构建显式安全 Profile、Adapter Registry 和正式 Module。
-- `app/services/voice/speech_synthesis/interactive/qwen_tts.py`: 将 Qwen-TTS Realtime server-commit 协议适配为增量文本和 24 kHz PCM。
-- `app/services/voice/speech_synthesis/interactive/deepgram_flux.py`: 将 Deepgram Flux Speak/Flush/Interrupt 和 clean Idle 复用边界隔离在 Adapter 内。
-- `app/services/voice/speech_synthesis/interactive/registry.py`: 只保存显式允许的 Interactive TTS Adapter。
-- `app/services/voice/speech_synthesis/interactive/text_queue.py`: 提供每个 utterance 的单消费者有界文本流。
-- `app/services/voice/speech_synthesis/base.py`: 定义 Provider 无关的语音合成请求、能力和流式输出合约。
-- `app/services/voice/speech_synthesis/configured.py`: 从后端设置构建显式 Provider registry 和正式 Service 单例。
-- `app/services/voice/speech_synthesis/errors.py`: 定义稳定、可映射的语音合成错误。
-- `app/services/voice/speech_synthesis/registry.py`: 保存允许使用的显式 Provider Adapter。
-- `app/services/voice/speech_synthesis/service.py`: 负责语音合成语义校验、能力校验和 Provider 编排。
-- `app/services/voice/speech_synthesis/worker_protocol.py`: 定义版本化 Worker wire model 和兼容性元数据。
-- `app/services/voice/speech_synthesis/providers/deepgram.py`: 通过 raw HTTP 流式调用 Deepgram TTS。
-- `app/services/voice/speech_synthesis/providers/disabled.py`: 表示显式关闭的语音合成配置。
-- `app/services/voice/speech_synthesis/providers/edge.py`: 适配 Edge TTS 并输出异步音频流。
-- `app/services/voice/speech_synthesis/providers/remote_worker.py`: 调用实现 Lumora Worker V1 协议的本地、LAN 或远程模型运行时。
-- `app/services/voice/voice_lab.py`: 处理 Voice Lab 逻辑。
+- `app/AGENTS.md`: Maintains the app directory tree and per-file responsibilities.
+- `app/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/deps/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/deps/auth.py`: Provides router-facing compatibility exports/wrappers for authentication dependencies owned by `app/api/security/auth_deps.py`.
+- `app/api/router.py`: Aggregates and registers all API subrouters.
+- `app/api/routers/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/ai_tools/context_router.py`: Handles API routes for this domain.
+- `app/api/routers/ai_tools/images.py`: Handles API routes for this domain.
+- `app/api/routers/ai_tools/inspect.py`: Handles API routes for this domain.
+- `app/api/routers/ai_tools/voice_practice.py`: Handles voice-practice API routes.
+- `app/api/routers/aui/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/aui/aui_debug.py`: Handles API routes for this domain.
+- `app/api/routers/aui/aui_input.py`: Implements AUI input parsing.
+- `app/api/routers/aui/aui_websocket.py`: Handles API routes for this domain.
+- `app/api/routers/content_interfaces/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/content_interfaces/audiobook.py`: Handles audiobook API logic.
+- `app/api/routers/content_interfaces/books.py`: Handles book and reading-resource endpoints.
+- `app/api/routers/content_interfaces/content.py`: Aggregates content-domain routes or service logic.
+- `app/api/routers/content_interfaces/content_annotations.py`: Provides PDF highlight-annotation endpoints.
+- `app/api/routers/content_interfaces/content_notes.py`: Provides versioned reading-note CRUD, pagination, and optimistic-concurrency endpoints.
+- `app/api/routers/content_interfaces/content_bundle.py`: Returns unified content bundle data.
+- `app/api/routers/content_interfaces/content_catalog.py`: Returns catalog and unit-list data.
+- `app/api/routers/content_interfaces/content_continue.py`: Aggregates mode-specific resume-entry data for Continue Learning.
+- `app/api/routers/content_interfaces/content_player.py`: Returns unified player data.
+- `app/api/routers/content_interfaces/content_uploads.py`: Maps authenticated learning-content uploads, status, history, and administrator removal to HTTP.
+- `app/api/routers/content_interfaces/podcast.py`: Aggregates podcast-domain routing logic.
+- `app/api/routers/content_interfaces/podcast_common.py`: Encapsulates shared podcast logic.
+- `app/api/routers/content_interfaces/podcast_download_routes.py`: Handles podcast download and proxy endpoints.
+- `app/api/routers/content_interfaces/podcast_feed_routes.py`: Handles podcast subscription and episode endpoints.
+- `app/api/routers/content_interfaces/podcast_session_routes.py`: Handles podcast progress and session endpoints.
+- `app/api/routers/content_interfaces/podcast_transcription_routes.py`: Handles podcast transcription-job endpoints.
+- `app/api/routers/content_interfaces/reading.py`: Handles reading content and state logic.
+- `app/api/routers/content_interfaces/source_shelf.py`: Handles content-source shelf refresh, mode capabilities, and open entry points.
+- `app/api/routers/content_interfaces/source_subscriptions.py`: Handles known-source details and user-subscription orchestration endpoints.
+- `app/api/routers/content_interfaces/transcription.py`: Handles transcription-job API logic.
+- `app/api/routers/core/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/core/auth.py`: Handles authentication-related business logic.
+- `app/api/routers/core/preview_diagnostics.py`: Provides general Preview diagnostic endpoints protected by feature flags, authentication, and module filtering.
+- `app/api/routers/core/stats.py`: Provides statistics endpoints.
+- `app/api/routers/core/verify.py`: Provides health-check and verification endpoints.
+- `app/api/routers/learning/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/learning/dictionary.py`: Handles dictionary lookup and aggregation.
+- `app/api/routers/learning/proficiency.py`: Handles proficiency API logic.
+- `app/api/routers/learning/reading_review.py`: Maps Reading Review queue and Session commands without calculating Ratings or FSRS.
+- `app/api/routers/learning/review.py`: Handles review-scheduling API logic.
+- `app/api/routers/learning/sentence_study.py`: Handles sentence-study API logic.
+- `app/api/routers/learning/study_basket.py`: Handles study-basket API logic.
+- `app/api/routers/learning/wordbooks.py`: Maps shared wordbook queries and commands to HTTP.
+- `app/api/routers/learning/vocabulary.py`: Handles vocabulary-learning API logic.
+- `app/api/routers/voice_interfaces/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/voice_interfaces/deepgram/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/routers/voice_interfaces/deepgram/live_stt.py`: Handles real-time speech-recognition endpoints.
+- `app/api/routers/voice_interfaces/deepgram/router.py`: Aggregates and centrally registers subrouters.
+- `app/api/routers/voice_interfaces/deepgram/streaming_tts.py`: Handles streaming speech-synthesis endpoints.
+- `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: Handles unified voice Agent endpoints.
+- `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: Handles voice Agent session endpoints.
+- `app/api/routers/voice_interfaces/interactive_synthesis.py`: Maps incremental-text speech-synthesis Profiles and the WebSocket V1 protocol with authentication and Origin checks.
+- `app/api/routers/voice_interfaces/realtime_caption.py`: Maps real-time caption capability discovery and the provider-neutral WebSocket V1 protocol with authentication and Origin checks.
+- `app/api/routers/voice_interfaces/realtime_conversation.py`: Maps the Realtime Conversation V1 WebSocket with authentication and Origin checks.
+- `app/api/routers/voice_interfaces/speech_synthesis.py`: Maps production speech-synthesis capabilities to authenticated streaming HTTP endpoints.
+- `app/api/routers/voice_interfaces/voice_lab.py`: Handles Voice Lab logic.
+- `app/api/routers/voice_interfaces/voice_session.py`: Handles voice-session management.
+- `app/api/security/__init__.py`: Declares the Python package and exports module entry points.
+- `app/api/security/auth_deps.py`: Provides authentication dependencies and user resolution.
+- `app/app_factory.py`: Builds the FastAPI app and middleware, including the composed `api_router` from `app/api/router.py`.
+- `app/config.py`: Centrally defines environment variables and runtime configuration.
+- `app/core/__init__.py`: Declares the Python package and exports module entry points.
+- `app/core/db.py`: Provides database connections and session factories.
+- `app/core/utils.py`: Provides shared cross-module utility functions.
+- `app/database/__init__.py`: Declares the Python package and exports module entry points.
+- `app/database/core.py`: Encapsulates data-access logic for this subdomain.
+- `app/database/performance.py`: Encapsulates data-access logic for this subdomain.
+- `app/database/reading.py`: Handles reading content and state logic.
+- `app/main.py`: Starts the backend service.
+- `app/models/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/ai_tools/cache_orm.py`: Defines cache database entities.
+- `app/models/ai_tools/context_schemas.py`: Defines data models for this subdomain.
+- `app/models/ai_tools/voice_practice_schemas.py`: Defines voice-practice data models.
+- `app/models/aui/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/aui/aui_orm.py`: Defines AUI database entities.
+- `app/models/auth/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/auth/auth_schemas.py`: Defines authentication-related data models.
+- `app/models/auth/user_orm.py`: Defines user database entities.
+- `app/models/content/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/content/content_upload_orm.py`: Defines deduplicated upload assets and private uploader Claim entities.
+- `app/models/content/content_upload_schemas.py`: Defines learning-content upload status, history, and removal-response models.
+- `app/models/content/content_annotation_schemas.py`: Defines PDF highlight-annotation API models.
+- `app/models/content/content_note_schemas.py`: Defines API models for chapter, sentence, and single-sentence text-range notes.
+- `app/models/content/content_orm.py`: Defines content database entities.
+- `app/models/content/content_schemas.py`: Defines data models for this subdomain.
+- `app/models/content/podcast_orm.py`: Defines podcast database entities.
+- `app/models/content/podcast_schemas.py`: Defines data models for this subdomain.
+- `app/models/content/source_subscription_schemas.py`: Defines content-source subscription, shelf, and download API models.
+- `app/models/content/word_example_schemas.py`: Defines data models for this subdomain.
+- `app/models/core/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/core/preview_diagnostics_schemas.py`: Defines the strict general Preview diagnostic protocol, excluding body text and audio.
+- `app/models/core/schemas.py`: Defines data models for this subdomain.
+- `app/models/dictionary/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/dictionary/collins_schemas.py`: Defines data models for this subdomain.
+- `app/models/dictionary/ldoce_schemas.py`: Defines data models for this subdomain.
+- `app/models/learning/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/learning/learning_orm.py`: Defines learning-record database entities.
+- `app/models/learning/reading_review_orm.py`: Defines Reading Item, Evidence, Session, and Session Signal entities.
+- `app/models/learning/reading_review_schemas.py`: Defines the independent Reading Review HTTP protocol.
+- `app/models/learning/review_orm.py`: Defines review database entities.
+- `app/models/learning/review_scheduling_orm.py`: Defines shared Review Schedule and Transition database entities.
+- `app/models/learning/review_schemas.py`: Defines data models for this subdomain.
+- `app/models/learning/sentence_study_schemas.py`: Defines data models for this subdomain.
+- `app/models/learning/study_basket_schemas.py`: Defines data models for this subdomain.
+- `app/models/learning/wordbook_schemas.py`: Defines shared wordbook API models.
+- `app/models/learning/vocabulary_schemas.py`: Defines data models for this subdomain.
+- `app/models/orm/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/voice/__init__.py`: Declares the Python package and exports module entry points.
+- `app/models/voice/interactive_synthesis_schemas.py`: Defines interactive TTS Profile discovery responses without secrets or raw provider settings.
+- `app/models/voice/realtime_caption_schemas.py`: Defines real-time caption capability responses without exposing provider configuration.
+- `app/models/voice/speech_synthesis_schemas.py`: Defines product speech-synthesis HTTP request models and converts them to domain requests.
+- `app/models/voice/voice_orm.py`: Defines voice database entities.
+- `app/prompts.yaml`: Centrally maintains LLM prompt templates.
+- `app/services/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/ai_tools/agent_functions.py`: Provides tool functions callable by Agents.
+- `app/services/ai_tools/context_service.py`: Implements context-reasoning services.
+- `app/services/ai_tools/image_generation.py`: Implements AI image-generation services.
+- `app/services/ai_tools/voice_practice_service.py`: Implements voice-practice session services.
+- `app/services/aui/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/aui/aui_events.py`: Defines the AUI event protocol.
+- `app/services/aui/aui_input.py`: Implements AUI input parsing.
+- `app/services/aui/aui_schema.py`: Defines the AUI data protocol.
+- `app/services/aui/demos/dashboard.py`: Provides an AUI dashboard demo.
+- `app/services/aui/demos/general.py`: Provides a general AUI demo.
+- `app/services/aui/demos/interactive.py`: Provides an interactive AUI demo.
+- `app/services/aui/renderer.py`: Implements AUI rendering orchestration.
+- `app/services/aui/service.py`: Orchestrates the main AUI service flow.
+- `app/services/aui/story.py`: Implements AUI story-mode logic.
+- `app/services/aui/timing.py`: Provides a replaceable delay boundary for AUI demo streams.
+- `app/services/aui/vocabulary.py`: Handles vocabulary-learning API logic.
+- `app/services/content/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/content/upload/module.py`: Centrally orchestrates upload intake, deduplicated Claims, status, publication, indexing, recovery, and removal.
+- `app/services/content/upload/store.py`: Defines the `ContentUploadStore` storage interface and current `FilesystemContentUploadStore` adapter, managing safe staging, atomic publication, isolated deletion, and checksums under CONTENT_ROOT.
+- `app/services/content/upload/validation.py`: Validates upload formats and extracts safe metadata in a restricted worker.
+- `app/services/content/core/content_annotation_service.py`: Implements PDF highlight-annotation persistence.
+- `app/services/content/core/content_bundle_overlay_service.py`: Builds the Reading bundle overlay for user learning state, highlights, lookups, and resume positions.
+- `app/services/content/core/content_note_service.py`: Orchestrates reading-note normalization, permissions, versions, tombstones, and local-mutation transactions.
+- `app/services/content/core/reading_bootstrap_service.py`: Projects bounded navigation, lookup counts, and version information for Reading's first screen.
+- `app/services/content/reading/content_note_locator_migration.py`: Safely migrates note locators during EPUB reindexing.
+- `app/services/content/reading/epub_unit_migration.py`: Migrates EPUB unit references and blocks activation when mappings are unsafe.
+- `app/services/content/content_feeder.py`: Organizes learning-scenario content and examples.
+- `app/services/content/content_service.py`: Orchestrates the main content-domain flow.
+- `app/services/content/podcast_service.py`: Implements the main podcast business flow.
+- `app/services/content/podcast/podcast_chapter_service.py`: Safely fetches, normalizes, and caches Podcasting 2.0 chapter documents.
+- `app/services/content/source_subscription_service.py`: Orchestrates content-source detail resolution, subscriptions, shelf caching, and download records.
+- `app/services/content/subscription/library_collection_intent_service.py`: Orchestrates two-stage previews, result review/fallback, and confirmed persistence for natural-language classification of local ebooks, plus manual Preview/Apply classification for new books.
+- `app/services/content_providers/audiobook_provider.py`: Implements service logic for this subdomain.
+- `app/services/content_providers/base.py`: Defines base abstractions for this subdomain.
+- `app/services/content_providers/epub_provider.py`: Adapts EPUB content sources.
+- `app/services/content_providers/plain_text_provider.py`: Adapts plain-text content sources.
+- `app/services/content_providers/podcast_provider.py`: Adapts podcast content sources.
+- `app/services/content_providers/rss_provider.py`: Fetches and parses RSS feeds.
+- `app/services/core/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/core/auth.py`: Handles authentication-related business logic.
+- `app/services/core/bounded_memory_cache.py`: Provides in-process TTL/LRU storage bounded by both entry count and estimated bytes.
+- `app/services/core/cache_service.py`: Provides general in-process caching, namespace versions, and cleanup statistics.
+- `app/services/core/llm.py`: Encapsulates the LLM client and invocation entry point.
+- `app/services/core/log_collector.py`: Receives frontend logs and saves them to `logs/unified.log` only in development.
+- `app/services/core/observability.py`: Provides production backend structured stdout, request correlation, safe diagnostic fields, and stable application errors.
+- `app/services/core/prompt_manager.py`: Loads and distributes prompt templates.
+- `app/services/core/process_isolation.py`: Runs CPU/memory-intensive work in one-shot spawned subprocesses and reclaims workers.
+- `app/services/core/preview_diagnostics_service.py`: Stores, rate-limits, filters, and expires general Preview diagnostic snapshots.
+- `app/services/core/runtime_diagnostics.py`: Records process memory, page faults, cache census, and event-loop latency.
+- `app/services/core/source_id.py`: Parses and constructs unified source_id values.
+- `app/services/core/swr_cache.py`: Provides bounded stale-while-revalidate caching and single-flight refresh.
+- `app/services/dictionary/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/dictionary/collins_parser.py`: Parses Collins dictionary entries.
+- `app/services/dictionary/dictionary.py`: Handles dictionary lookup and aggregation.
+- `app/services/dictionary/ldoce_parser.py`: Parses LDOCE dictionary entries.
+- `app/services/learning/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/learning/lexical_item.py`: Normalizes account-level word and phrase identities.
+- `app/services/learning/lexical_mastery_service.py`: Reads and writes lexical-mastery overrides explicitly set by users.
+- `app/services/learning/collocation_bootstrap_service.py`: Builds collocation snapshots near the reading-bundle anchor, reading only existing caches without triggering generation.
+- `app/services/learning/progress_activity.py`: Reads the user-progress activity clock for projection and sorting independently of technical update timestamps.
+- `app/services/learning/progress_cursor_service.py`: Encapsulates cross-content learning-progress cursor upserts and locator construction.
+- `app/services/learning/reading_review_service.py`: Orchestrates Reading enrollment, Evidence, Sessions, Rating mapping, mastery, and queue projection.
+- `app/services/learning/review_command_service.py`: Orchestrates Sentence Review enrollment, semantic answers, and revisions to the current answer's rating.
+- `app/services/learning/review_projection_service.py`: Calculates effective Sentence Review targets and queue visibility from explicit mastery.
+- `app/services/learning/review_scheduling_service.py`: Encapsulates global FSRS policy, history replay, and the shared scheduling write boundary.
+- `app/services/learning/sentence_study_recording_service.py`: Orchestrates Sentence Study writes and Sentence Review enrollment.
+- `app/services/learning/sentence_study_service.py`: Implements the sentence-study business flow.
+- `app/services/learning/wordbook_parser.py`: Parses and normalizes shared wordbook uploads.
+- `app/services/learning/wordbook_settings_service.py`: Orchestrates shared wordbook transactions, quotas, and storage.
+- `app/services/learning/vocabulary_service.py`: Implements vocabulary learning and context aggregation.
+- `app/services/learning/word_list_service.py`: Implements word-list management.
+- `app/services/transcription/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/transcription/aligned_asr_engine.py`: Encapsulates Qwen3/Cohere recognition, automatic CUDA precision, bounded FFmpeg chunking, sequential unloading, Qwen forced alignment, and result validation in a single deep module.
+- `app/services/transcription/base.py`: Defines base abstractions for this subdomain.
+- `app/services/transcription/faster_whisper_engine.py`: Implements local faster-whisper transcription and recovery of damaged compressed audio.
+- `app/services/transcription/playback_audio_repair.py`: Detects anomalous media timelines with FFmpeg/PyAV for Desktop local transcription; blocks saving confirmed misaligned subtitles when FFmpeg is unavailable, and commits durable playback resources when repair is possible and ASR succeeds.
+- `app/services/transcription/remote.py`: Integrates remote transcription services.
+- `app/services/transcription/schemas.py`: Defines data models for this subdomain.
+- `app/services/transcription/sensevoice.py`: Implements local SenseVoice transcription.
+- `app/services/transcription/utils.py`: Provides common utility functions for this subdomain.
+- `app/services/voice/__init__.py`: Declares the Python package and exports module entry points.
+- `app/services/voice/shared/*`: Provides small shared primitives for fixed PCM, stable errors, IDs, safe Profiles, generation gates, serialized Writers, and non-sensitive Telemetry.
+- `app/services/voice/realtime_caption/models.py`: Defines provider seams, standard events, and typed settings for dictation/continuous captions.
+- `app/services/voice/realtime_caption/module.py`: Orchestrates binary PCM input, replaceable partial revisions, final results, time limits, a unique terminal state, and cleanup.
+- `app/services/voice/realtime_caption/protocol.py`: Defines Realtime Caption Protocol V1 without provider commands or credentials.
+- `app/services/voice/realtime_caption/configured.py`: Resolves safe default Profiles from explicit backend configuration and registers Adapters.
+- `app/services/voice/realtime_caption/providers/*`: Adapts Voxtral, Fun-ASR, and iFlytek RTASR protocols to standard caption events.
+- `app/services/voice/realtime_conversation/models.py`: Defines command/event provider seams and Gemini typed settings for microphone conversations.
+- `app/services/voice/realtime_conversation/module.py`: Orchestrates V1 Session/Turn/Response/Transcript IDs, interruptions, terminal states, binary PCM, and cleanup.
+- `app/services/voice/realtime_conversation/protocol.py`: Defines Realtime Conversation Protocol V1 without provider commands or credentials.
+- `app/services/voice/realtime_conversation/configured.py`: Resolves fixed safe Profiles to backend-owned Gemini configuration.
+- `app/services/voice/realtime_conversation/gemini.py`: Adapts the Gemini Live SDK to standardized conversation Events.
+- `app/services/voice/speech_synthesis/interactive/models.py`: Defines the provider-neutral typed contract from incremental text to canonical PCM.
+- `app/services/voice/speech_synthesis/interactive/module.py`: Orchestrates a single active utterance, bounded queue, interrupt suppression, timeouts, cleanup, and exactly-once terminal signaling.
+- `app/services/voice/speech_synthesis/interactive/protocol.py`: Defines Interactive Speech Synthesis Protocol V1 without provider commands.
+- `app/services/voice/speech_synthesis/interactive/configured.py`: Builds explicit safe Profiles, the Adapter Registry, and the production Module from backend configuration.
+- `app/services/voice/speech_synthesis/interactive/qwen_tts.py`: Adapts the Qwen-TTS Realtime server-commit protocol to incremental text and 24 kHz PCM.
+- `app/services/voice/speech_synthesis/interactive/deepgram_flux.py`: Isolates Deepgram Flux Speak/Flush/Interrupt and the clean-Idle reuse boundary inside the Adapter.
+- `app/services/voice/speech_synthesis/interactive/registry.py`: Stores only explicitly allowed Interactive TTS Adapters.
+- `app/services/voice/speech_synthesis/interactive/text_queue.py`: Provides a single-consumer bounded text stream for each utterance.
+- `app/services/voice/speech_synthesis/base.py`: Defines provider-independent speech-synthesis requests, capabilities, and streaming-output contracts.
+- `app/services/voice/speech_synthesis/configured.py`: Builds the explicit provider registry and production Service singleton from backend settings.
+- `app/services/voice/speech_synthesis/errors.py`: Defines stable, mappable speech-synthesis errors.
+- `app/services/voice/speech_synthesis/registry.py`: Stores explicitly allowed provider Adapters.
+- `app/services/voice/speech_synthesis/service.py`: Owns speech-synthesis semantic validation, capability validation, and provider orchestration.
+- `app/services/voice/speech_synthesis/worker_protocol.py`: Defines versioned Worker wire models and compatibility metadata.
+- `app/services/voice/speech_synthesis/providers/deepgram.py`: Streams Deepgram TTS through raw HTTP.
+- `app/services/voice/speech_synthesis/providers/disabled.py`: Represents explicitly disabled speech-synthesis configuration.
+- `app/services/voice/speech_synthesis/providers/edge.py`: Adapts Edge TTS and emits asynchronous audio streams.
+- `app/services/voice/speech_synthesis/providers/remote_worker.py`: Calls local, LAN, or remote model runtimes implementing the Lumora Worker V1 protocol.
+- `app/services/voice/voice_lab.py`: Handles Voice Lab logic.
 
-## Backend Maintainability Phase 2 边界约束（长期）
+## Backend Maintainability Phase 2 Boundaries (Long-Term)
 
-- **禁止依赖方向反转**：`app/services/*` 不得 import `app.api.routers.*`；跨路由复用编排必须放到 service 层。
-- **Podcast 转写编排归属**：`app/services/content/podcast_transcription_service.py` 负责排队与任务执行状态迁移；`podcast_transcription_routes.py` 与 `source_subscription_service.py` 仅调用该 service。
-- **Learning 写操作归属**：`app/services/learning/review_command_service.py`、`app/services/learning/sentence_study_recording_service.py` 负责写路径编排；router 仅做请求解析/响应映射/HTTP 异常转换。
-- **Podcast 子域拆分**：
-  - Feed/刷新与查询：`app/services/content/podcast_feed_service.py`
-  - 播放状态与最近播放：`app/services/content/podcast_playback_state_service.py`
-  - 收藏：`app/services/content/podcast_favorite_service.py`
-  - `podcast_service.py` 作为 facade 委托上述子服务。
-- **Vocabulary usages 聚合流水线**：`app/services/learning/vocabulary_usage_pipeline.py` 负责 rows 收集、去重排序、schema 映射；`vocabulary_service.fetch_word_usages` 保持对外签名不变。
-- **Unfamiliar items 聚合流水线**：`app/services/learning/unfamiliar_items_pipeline.py` 负责累积、收尾、排序；`unfamiliar_items_service` 仅编排缓存/版本和调用流程。
-- **缓存失效策略统一入口**：`app/services/core/cache_invalidation.py` 提供 `invalidate_vocab_review_content`、`invalidate_vocab_and_review` 与 `invalidate_vocab_and_content`；学习域写路径优先复用该入口，避免在 router/service 中散落多行 `bump_version`。
+- **Preserve dependency direction**: `app/services/*` must not import `app.api.routers.*`; orchestration reused across routes belongs in the service layer.
+- **Podcast transcription orchestration**: `app/services/content/podcast_transcription_service.py` owns queuing and job-execution state transitions; `podcast_transcription_routes.py` and `source_subscription_service.py` only call that service.
+- **Learning write ownership**: `app/services/learning/review_command_service.py` and `app/services/learning/sentence_study_recording_service.py` own write-path orchestration; routers only parse requests, map responses, and translate HTTP exceptions.
+- **Podcast subdomain split**:
+  - Feed refresh and queries: `app/services/content/podcast_feed_service.py`
+  - Playback state and recent playback: `app/services/content/podcast_playback_state_service.py`
+  - Favorites: `app/services/content/podcast_favorite_service.py`
+  - `podcast_service.py` delegates to these subservices as a facade.
+- **Vocabulary usages aggregation pipeline**: `app/services/learning/vocabulary_usage_pipeline.py` owns row collection, deduplication, sorting, and schema mapping; `vocabulary_service.fetch_word_usages` retains its public signature.
+- **Unfamiliar items aggregation pipeline**: `app/services/learning/unfamiliar_items_pipeline.py` owns accumulation, finalization, and sorting; `unfamiliar_items_service` only orchestrates caching, versioning, and calls.
+- **Unified cache-invalidation entry point**: `app/services/core/cache_invalidation.py` provides `invalidate_vocab_review_content`, `invalidate_vocab_and_review`, and `invalidate_vocab_and_content`; Learning write paths should reuse this entry point rather than scattering multiple `bump_version` calls across routers/services.

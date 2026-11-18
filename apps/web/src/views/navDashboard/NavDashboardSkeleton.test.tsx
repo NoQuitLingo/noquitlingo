@@ -12,11 +12,12 @@ describe("NavDashboardSkeleton", () => {
     const html = renderToStaticMarkup(<NavDashboardLoadingSkeleton />);
 
     expect(html).toContain("Loading home dashboard");
-    expect(html).toContain("data-skeleton-section=\"continue\"");
-    expect(html).toContain("data-skeleton-section=\"collections\"");
-    expect(html).toContain("data-skeleton-sheen=\"true\"");
-    expect(html).toContain("data-skeleton-animation=\"shimmer\"");
+    expect(html).toContain('data-skeleton-section="continue"');
+    expect(html).toContain('data-skeleton-section="collections"');
+    expect(html).toContain('data-skeleton-sheen="true"');
+    expect(html).toContain('data-skeleton-animation="shimmer"');
     expect(html).toContain("animate-skeleton-shimmer");
+    expect(html).not.toContain("cover-reveal-points");
     expect(html).not.toContain("Explore Collections");
     expect(html).not.toContain("Preparing dashboard");
     expect(html).not.toContain("Loading your recent progress");

@@ -1,6 +1,10 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
+import CachedImage from "../../components/CachedImage";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
+import "./coverCard.css";
 
 interface CoverCardItem {
   id?: string;
@@ -61,7 +65,7 @@ const isAudiobookItem = (item: CoverCardItem) => {
 };
 
 export const backButtonClass =
-  "inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-primary shadow-soft backdrop-blur-xl transition hover:bg-surface-raised";
+  "inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-primary shadow-soft backdrop-blur-xl transition hover:bg-surface-raisedHover";
 
 export const elevatedCardClass =
   "rounded-2xl border border-border bg-surface-card/95 shadow-card backdrop-blur-xl";
@@ -78,6 +82,9 @@ export const CoverArtwork = ({
   loading = "lazy",
   fetchPriority,
   queued = false,
+  onReady,
+  onUnavailable,
+  onRevisionChanged,
 }: {
   src: string;
   alt?: string;
@@ -85,6 +92,9 @@ export const CoverArtwork = ({
   loading?: "eager" | "lazy";
   fetchPriority?: "auto" | "high" | "low";
   queued?: boolean;
+  onReady?: () => void;
+  onUnavailable?: () => void;
+  onRevisionChanged?: () => void;
 }) => {
   const imageProps = {
     src: sanitizeCoverUrl(src),
@@ -95,12 +105,25 @@ export const CoverArtwork = ({
     referrerPolicy: "no-referrer" as const,
     draggable: false,
     className,
+    onUnavailable,
+    onLoad: onReady
+      ? (event: SyntheticEvent<HTMLImageElement>) => {
+          const image = event.currentTarget;
+          // A completed download may still be waiting for async decoding.
+          // Keep the old card through that final gap too.
+          if (typeof image.decode === "function") {
+            void image.decode().then(onReady, () => undefined);
+          } else {
+            onReady();
+          }
+        }
+      : undefined,
   };
 
   return queued ? (
     <PodcastArtworkImage {...imageProps} />
   ) : (
-    <img {...imageProps} />
+    <CachedImage {...imageProps} onRevisionChanged={onRevisionChanged} />
   );
 };
 
@@ -108,10 +131,18 @@ export const CoverCard = ({
   item,
   forceAspectClass,
   imagePriority,
+  onCoverReady,
+  onCoverRevisionChanged,
+  showLoadingSkeleton = false,
+  revealOnLoad = false,
 }: {
   item: CoverCardItem;
   forceAspectClass?: string;
   imagePriority?: "high";
+  onCoverReady?: () => void;
+  onCoverRevisionChanged?: () => void;
+  showLoadingSkeleton?: boolean;
+  revealOnLoad?: boolean;
 }) => {
   const { formatter, t } = useI18n();
   const isPodcast =
@@ -121,8 +152,15 @@ export const CoverCard = ({
     item.sourceType?.toUpperCase() ||
     t("navigation:dashboard.source.generic");
   const coverImage = item.coverImage;
+  const coverIdentity = JSON.stringify([item.id, item.itemId, coverImage]);
+  const [unavailableCover, setUnavailableCover] = useState<string | null>(null);
+  const coverUnavailable = unavailableCover === coverIdentity;
+  useEffect(() => {
+    if (!coverImage || coverUnavailable) onCoverReady?.();
+  }, [coverImage, coverUnavailable, onCoverReady]);
   const isAudiobook = isAudiobookItem(item);
-  const useAudiobookMockCover = !coverImage && isAudiobook;
+  const useAudiobookMockCover =
+    (!coverImage || coverUnavailable) && isAudiobook;
   const itemTitle = safeTitle(
     item.title,
     t("navigation:dashboard.source.untitled"),
@@ -145,17 +183,41 @@ export const CoverCard = ({
 
   return (
     <div
-      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+      className={`${revealOnLoad ? "cover-reveal-boundary" : showLoadingSkeleton ? "cover-loading-boundary" : ""} relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
     >
+      {showLoadingSkeleton &&
+      !revealOnLoad &&
+      coverImage &&
+      !coverUnavailable ? (
+        <div
+          data-cover-loading-skeleton="true"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-surface-card"
+        >
+          <div
+            className={`absolute inset-0 bg-gradient-to-br ${item.coverTone}`}
+          />
+          <div className="absolute inset-0 -translate-x-full animate-skeleton-shimmer bg-gradient-to-r from-transparent via-surface-raised/80 to-transparent" />
+          <div className="absolute left-2 top-2 h-4 w-12 animate-pulse rounded-full bg-surface-raised" />
+        </div>
+      ) : null}
       {coverImage ? (
         <CoverArtwork
+          key={coverIdentity}
           src={coverImage}
           className="absolute inset-0 h-full w-full object-cover"
           loading={imagePriority === "high" ? "eager" : "lazy"}
           fetchPriority={imagePriority}
           queued={isPodcast}
+          onReady={() => {
+            setUnavailableCover(null);
+            onCoverReady?.();
+          }}
+          onUnavailable={() => setUnavailableCover(coverIdentity)}
+          onRevisionChanged={onCoverRevisionChanged}
         />
-      ) : useAudiobookMockCover ? (
+      ) : null}
+      {useAudiobookMockCover ? (
         <>
           <div className="absolute inset-0 bg-[linear-gradient(145deg,rgb(var(--color-status-warning-fg-rgb)/0.26)_0%,rgb(var(--color-surface-card-rgb)/0.94)_42%,rgb(var(--color-action-primary-bg-rgb)/0.22)_100%)]" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-surface-card-rgb)/0.34),transparent_44%),linear-gradient(180deg,rgb(var(--color-status-warning-fg-rgb)/0.15)_0%,rgb(var(--color-surface-card-rgb)/0.01)_46%,rgb(var(--color-action-primary-bg-rgb)/0.13)_100%)]" />
@@ -170,7 +232,7 @@ export const CoverCard = ({
             </div>
           </div>
         </>
-      ) : (
+      ) : !coverImage ? (
         <>
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
           <div className="absolute inset-x-2 top-8 rounded-lg border border-border-default/55 bg-surface-card/82 p-2.5 backdrop-blur-sm">
@@ -182,10 +244,15 @@ export const CoverCard = ({
             </p>
           </div>
         </>
-      )}
+      ) : null}
+      {revealOnLoad ? <CoverRevealPlaceholder /> : null}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        <div className={normalCoverBadgeClass}>{label}</div>
+        {item.collectionId === "audiobook" && isAudiobook ? (
+          <span />
+        ) : (
+          <div className={normalCoverBadgeClass}>{label}</div>
+        )}
         {problemLabel || item.modeBadge || item.chapterBadge ? (
           <div className="flex flex-wrap items-center justify-end gap-1">
             {problemLabel ? (

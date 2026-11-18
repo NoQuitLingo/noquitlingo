@@ -1,11 +1,34 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from math import isfinite
 from types import MappingProxyType
 from typing import Any, Mapping
 
+from app.services.content_providers.epub.scratch import DiskText
 
-EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 5
+
+EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 6
+
+
+def has_authored_spacing(value: str) -> bool:
+    """Distinguish non-ASCII spacing content from collapsible HTML layout."""
+    if type(value) is str and value.isascii():
+        return False
+    return any(not char.isascii() and char.isspace() for char in value)
+
+
+def sentence_anchor_text(value: str) -> str:
+    """Keep historical sentence identity while restoring authored spacing.
+
+    Only non-ASCII-whitespace-bearing text needs the previous collapsible-space
+    projection. Do not fold case, punctuation or Unicode composition, or rewrite
+    body text. This projection proves whitespace-qualified, not verbatim, identity.
+    """
+    if has_authored_spacing(value):
+        return " ".join(value.split())
+    return value.strip()
 
 
 @dataclass(frozen=True)
@@ -68,6 +91,8 @@ class RichBlock:
     list_index: int | None = None
     semantic_role: str | None = None
     white_space: str = "normal"
+    first_line_indent_em: float | None = None
+    text_align: str | None = None
 
     def __post_init__(self) -> None:
         if self.source_range.end - self.source_range.start != len(self.text):
@@ -77,6 +102,24 @@ class RichBlock:
                 raise ValueError("block span exceeds canonical block text")
         if self.white_space not in {"normal", "pre"}:
             raise ValueError("unsupported white-space mode")
+        indent = self.first_line_indent_em
+        if indent is not None and (
+            isinstance(indent, bool)
+            or not isinstance(indent, (int, float))
+            or not isfinite(indent)
+            or not 0 <= indent <= 4
+        ):
+            raise ValueError("unsupported first-line indentation")
+        if self.text_align not in {
+            None,
+            "start",
+            "end",
+            "left",
+            "right",
+            "center",
+            "justify",
+        }:
+            raise ValueError("unsupported text alignment")
 
     @property
     def sentences(self) -> tuple[str, ...]:
@@ -123,10 +166,10 @@ class RichDocument:
     parser_mode: str
     status: str
     title: str | None
-    text: str
-    blocks: tuple[RichBlock, ...]
-    events: tuple[RichEvent, ...]
-    dispositions: tuple[SourceDisposition, ...]
+    text: str | DiskText
+    blocks: Sequence[RichBlock]
+    events: Sequence[RichEvent]
+    dispositions: Sequence[SourceDisposition]
     semantic_counts: Mapping[str, int]
     resources: tuple[str, ...]
     css_property_dispositions: tuple[CssPropertyDisposition, ...] = ()
@@ -134,7 +177,7 @@ class RichDocument:
     error: str | None = None
     previous_unit_model_version: int | None = None
     previous_sentence_count: int = 0
-    previous_sentence_anchor_pairs: tuple[tuple[int, int], ...] = ()
+    previous_sentence_anchor_pairs: Sequence[tuple[int, int]] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -161,7 +204,7 @@ class ParsedEpubArtifact:
     unit_model_version: int
     index_schema_version: int
     package: Any
-    documents: tuple[RichDocument, ...]
+    documents: Sequence[RichDocument]
     articles: tuple[Mapping[str, Any], ...]
     parse_report: Mapping[str, Any]
 

@@ -1,21 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-import { renderToString } from "react-dom/server";
-
-vi.mock("react-virtuoso", () => ({
-  Virtuoso: ({ className, components, itemContent }: any) => (
-    <div data-testid="virtuoso-scroller" className={className}>
-      {components.Header?.()}
-      {itemContent(0)}
-      {components.Footer?.()}
-    </div>
-  ),
-}));
-
+import { describe, expect, it } from "vitest";
 import {
   attachScrollAnchorPublisher,
   getTopSentenceIndexFromContainer,
 } from "./ReadingVirtualizedRenderer";
-import ReadingVirtualizedRenderer from "./ReadingVirtualizedRenderer";
 
 function fakeContainer(
   top: number,
@@ -129,70 +116,5 @@ describe("getTopSentenceIndexFromContainer", () => {
     listeners.scroll?.(new Event("scroll"));
 
     expect(calls).toEqual(["publish"]);
-  });
-});
-
-describe("ReadingVirtualizedRenderer layout", () => {
-  it("uses the wider readable measure for the header and text", () => {
-    const html = renderToString(
-      <ReadingVirtualizedRenderer
-        articleId="epub:book:0"
-        title="Test Article"
-        filename="test.epub"
-        sentenceCount={1}
-        blocks={[{ type: "paragraph", sentences: ["A short sentence."] }]}
-        selectedWord={null}
-        onWordClick={() => undefined}
-        onImageClick={() => undefined}
-      />,
-    );
-
-    expect(html.match(/max-w-3xl/g)).toHaveLength(2);
-    expect(html).not.toContain("max-w-2xl");
-  });
-
-  it("keeps horizontal reader gutter outside the Virtuoso scroller", () => {
-    const html = renderToString(
-      <ReadingVirtualizedRenderer
-        articleId="epub:book:0"
-        title="Test Article"
-        filename="test.epub"
-        sentenceCount={1}
-        blocks={[{ type: "paragraph", sentences: ["A short sentence."] }]}
-        selectedWord={null}
-        onWordClick={() => undefined}
-        onImageClick={() => undefined}
-      />,
-    );
-
-    const scrollerClass =
-      html.match(/data-testid="virtuoso-scroller" class="([^"]*)"/)?.[1] || "";
-
-    expect(html).toContain('class="h-full px-4"');
-    expect(scrollerClass).not.toContain("px-4");
-  });
-
-  it("reserves the fixed review sidebar rail outside the Virtuoso scroller", () => {
-    const html = renderToString(
-      <ReadingVirtualizedRenderer
-        articleId="epub:book:0"
-        title="Test Article"
-        filename="test.epub"
-        sentenceCount={1}
-        blocks={[{ type: "paragraph", sentences: ["A short sentence."] }]}
-        selectedWord={null}
-        onWordClick={() => undefined}
-        onImageClick={() => undefined}
-        reserveReviewChromeSpace
-      />,
-    );
-
-    const scrollerClass =
-      html.match(/data-testid="virtuoso-scroller" class="([^"]*)"/)?.[1] || "";
-
-    expect(html).toContain("lg:ps-[20rem]");
-    expect(html).not.toContain("lg:pe-[21rem]");
-    expect(html).not.toContain("xl:pe-[23rem]");
-    expect(scrollerClass).not.toContain("lg:ps-[20rem]");
   });
 });

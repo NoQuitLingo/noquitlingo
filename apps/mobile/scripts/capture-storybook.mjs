@@ -11,6 +11,12 @@ import {
   listStoryGroups,
   sanitizeStoryId,
 } from "../../../scripts/storybook-groups.mjs";
+import {
+  parseAdbDevices,
+  selectAdbFallbackDevice,
+} from "./android-device-discovery.mjs";
+
+export { parseAdbDevices, selectAdbFallbackDevice };
 
 const DEFAULT_OPTIONS = {
   device: null,
@@ -282,17 +288,6 @@ export function selectArgentDevice(payload, requestedId = null) {
   return supported.find(isReadyDevice) ?? null;
 }
 
-export function parseAdbDevices(stdout) {
-  return String(stdout)
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("List of devices"))
-    .map((line) => {
-      const [serial, state] = line.split(/\s+/, 2);
-      return { serial, state };
-    });
-}
-
 export function hasAdbReverse(stdout, port) {
   const endpoint = `tcp:${port}`;
   return String(stdout)
@@ -461,7 +456,7 @@ function commandFailure(result) {
 
 export function isInfrastructureFailure(value) {
   const message = value instanceof Error ? value.message : String(value ?? "");
-  return /CDP connection closed|no CDP targets|WebSocket.*(?:closed|not open)|Metro at port .*not running|JsRuntimeDebugger|runtime is not connected|device.*(?:offline|unauthorized|not reachable|disconnected)|adb.*(?:daemon|cannot connect|unauthorized|offline|transport)|transport.*(?:closed|error|offline)|(?:ECONNREFUSED|ECONNRESET|EPIPE|connection refused)/i.test(
+  return /\b(?:TIMEOUT|EMFILE)\b|too many open files|CDP connection closed|no CDP targets|WebSocket.*(?:closed|not open)|Metro at port .*not running|JsRuntimeDebugger|runtime is not connected|device.*(?:offline|unauthorized|not reachable|disconnected)|adb.*(?:daemon|cannot connect|unauthorized|offline|transport)|transport.*(?:closed|error|offline)|(?:ECONNREFUSED|ECONNRESET|EPIPE|connection refused)/i.test(
     message,
   );
 }
@@ -518,7 +513,9 @@ export async function preflightMobileStorybook(
     );
   }
 
-  const listCommand = await runArgent(dependencies, "list-devices");
+  const listCommand = await runArgent(dependencies, "list-devices", [], {
+    timeoutMs: 30_000,
+  });
   if (!listCommand.ok) {
     addCheck(
       checks,
@@ -547,7 +544,56 @@ export async function preflightMobileStorybook(
     return result;
   }
 
-  const device = selectArgentDevice(devicePayload, options.device);
+  let device = selectArgentDevice(devicePayload, options.device);
+  let discoverySource = "argent";
+
+  // A dropped wireless transport can make Argent's bounded `adb devices`
+  // subprocess time out once. Argent currently degrades that error to an empty
+  // Android list, which is indistinguishable from having no device. Cross-check
+  // ADB before accepting the empty result, then give Argent one bounded retry so
+  // its own richer metadata remains authoritative when the transport recovered.
+  if (!device) {
+    const adbDiscovery = await dependencies.runCommand("adb", ["devices"], {
+      timeoutMs: 10_000,
+    });
+    const adbCandidate = adbDiscovery.ok
+      ? selectAdbFallbackDevice(adbDiscovery.stdout, options.device)
+      : null;
+    const existingCandidate = (
+      Array.isArray(devicePayload?.devices) ? devicePayload.devices : []
+    ).find((candidate) => getDeviceId(candidate) === adbCandidate?.serial);
+    const adbFallback =
+      String(existingCandidate?.runtimeKind ?? "").toLowerCase() === "tv"
+        ? null
+        : adbCandidate;
+
+    if (adbFallback) {
+      const retryCommand = await runArgent(dependencies, "list-devices", [], {
+        timeoutMs: 30_000,
+      });
+      if (retryCommand.ok) {
+        try {
+          const retryPayload = parseArgentPayload(
+            retryCommand.stdout,
+            "argent list-devices retry",
+          );
+          devicePayload = retryPayload;
+          device = selectArgentDevice(retryPayload, options.device);
+          if (device) discoverySource = "argent-retry";
+        } catch {
+          // ADB already proved this Android serial is ready. The compatibility
+          // record below is enough for subsequent Argent tools, which address
+          // Android targets by serial.
+        }
+      }
+
+      if (!device) {
+        device = adbFallback;
+        discoverySource = "adb-fallback";
+      }
+    }
+  }
+
   if (!device) {
     const avdNames = (
       Array.isArray(devicePayload?.avds) ? devicePayload.avds : []
@@ -574,12 +620,21 @@ export async function preflightMobileStorybook(
   addCheck(
     checks,
     "device-discovery",
-    "pass",
-    `Selected ${String(device.platform).toLowerCase()} device ${deviceId}`,
+    discoverySource === "adb-fallback" ? "warn" : "pass",
+    discoverySource === "adb-fallback"
+      ? `Selected Android device ${deviceId} through the ADB fallback after Argent did not report it on two attempts`
+      : discoverySource === "argent-retry"
+        ? `Selected ${String(device.platform).toLowerCase()} device ${deviceId} after retrying Argent discovery`
+        : `Selected ${String(device.platform).toLowerCase()} device ${deviceId}`,
+    discoverySource === "adb-fallback"
+      ? "Argent discovery is stale, but ADB reports the serial as ready; reconnect the wireless transport if later Argent commands fail."
+      : null,
   );
 
   if (String(device.platform).toLowerCase() === "android") {
-    const adbVersion = await dependencies.runCommand("adb", ["version"]);
+    const adbVersion = await dependencies.runCommand("adb", ["version"], {
+      timeoutMs: 10_000,
+    });
     if (!adbVersion.ok) {
       addCheck(
         checks,
@@ -591,7 +646,9 @@ export async function preflightMobileStorybook(
       return result;
     }
 
-    const adbDevices = await dependencies.runCommand("adb", ["devices"]);
+    const adbDevices = await dependencies.runCommand("adb", ["devices"], {
+      timeoutMs: 10_000,
+    });
     const selectedAdbDevice = parseAdbDevices(adbDevices.stdout).find(
       (entry) => entry.serial === deviceId,
     );
@@ -620,14 +677,11 @@ export async function preflightMobileStorybook(
     }
     addCheck(checks, "adb", "pass", `ADB can access ${deviceId}`);
 
-    const windowPolicy = await dependencies.runCommand("adb", [
-      "-s",
-      deviceId,
-      "shell",
-      "dumpsys",
-      "window",
-      "policy",
-    ]);
+    const windowPolicy = await dependencies.runCommand(
+      "adb",
+      ["-s", deviceId, "shell", "dumpsys", "window", "policy"],
+      { timeoutMs: 10_000 },
+    );
     if (!windowPolicy.ok) {
       addCheck(
         checks,
@@ -669,12 +723,11 @@ export async function preflightMobileStorybook(
       }
     }
 
-    const reverse = await dependencies.runCommand("adb", [
-      "-s",
-      deviceId,
-      "reverse",
-      "--list",
-    ]);
+    const reverse = await dependencies.runCommand(
+      "adb",
+      ["-s", deviceId, "reverse", "--list"],
+      { timeoutMs: 10_000 },
+    );
     if (!reverse.ok || !hasAdbReverse(reverse.stdout, options.port)) {
       addCheck(
         checks,

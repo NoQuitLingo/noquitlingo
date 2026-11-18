@@ -70,6 +70,7 @@ export const getNativeSentenceInlineSpans = (
   block: ContentBlock,
   sentenceIndex: number,
 ): ContentInlineSpan[] => {
+  if (!block.inline_spans?.length) return [];
   const sentenceSpan = resolveNativeSentenceSpans(block)[sentenceIndex];
   if (!sentenceSpan) return [];
   return sliceNativeInlineSpans(
@@ -77,6 +78,59 @@ export const getNativeSentenceInlineSpans = (
     sentenceSpan.start,
     sentenceSpan.end,
   );
+};
+
+/** Prepare all paragraph slices once, preserving the source inline-span order. */
+export const buildNativeBlockSentenceInlineSpans = (
+  block: ContentBlock,
+): ContentInlineSpan[][] => {
+  const inlineSpans = block.inline_spans;
+  if (!inlineSpans?.length || !block.sentences?.length) return [];
+
+  const sentences = resolveNativeSentenceSpans(block);
+  const ordered = sentences.every(
+    (span, index) =>
+      Number.isFinite(span.start) &&
+      Number.isFinite(span.end) &&
+      span.end >= span.start &&
+      (index === 0 || sentences[index - 1].end <= span.start),
+  );
+  if (!ordered) {
+    // Preserve the existing slicing policy for unusual explicit overlapping or
+    // out-of-order ranges instead of applying an invalid binary-search index.
+    return sentences.map((span) =>
+      sliceNativeInlineSpans(inlineSpans, span.start, span.end),
+    );
+  }
+
+  const result: ContentInlineSpan[][] = sentences.map(() => []);
+  for (const span of inlineSpans) {
+    const start = Number(span.start);
+    const end = Number(span.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    // A hard break belongs only to ranges containing its start (including a
+    // shared boundary), not every sentence overlapped by its consumed text.
+    const lastPosition = span.kind === "hard_break" ? start : end;
+    if (lastPosition < start) continue;
+    let low = 0;
+    let high = sentences.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (sentences[middle].end < start) low = middle + 1;
+      else high = middle;
+    }
+    for (
+      let index = low;
+      index < sentences.length && sentences[index].start <= lastPosition;
+      index += 1
+    ) {
+      const sentence = sentences[index];
+      result[index].push(
+        ...sliceNativeInlineSpans([span], sentence.start, sentence.end),
+      );
+    }
+  }
+  return result;
 };
 
 const semanticKindsForRange = (

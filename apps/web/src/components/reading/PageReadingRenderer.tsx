@@ -10,9 +10,15 @@ import {
 import type { CSSProperties, RefObject } from "react";
 import { ImageOff, RotateCcw } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { ReadingWordWiseContext } from "@lumoralingo/shared";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
-import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import { TextContentRenderer } from "../content/renderers/TextContentRenderer";
+import {
+  buildContentImageUrl,
+  isOriginalImageDeliverySource,
+} from "../../utils/mediaUrl";
+import OriginalReaderImage from "../OriginalReaderImage";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
 import { getReaderSourceLabel } from "./readerSourceLabel";
 
@@ -20,6 +26,8 @@ interface PageReadingRendererProps {
   articleId: string;
   title: string;
   filename?: string;
+  documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
   sections?: PageReadingLoadedSection[];
   initialPageIndex?: number;
@@ -44,11 +52,15 @@ export interface PageReadingLoadedSection {
   sourceId: string;
   title: string;
   filename?: string;
+  documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
 }
 
 export interface PageReadingPreloadSection {
   sourceId: string;
+  documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
 }
 
@@ -57,7 +69,10 @@ interface PageImageEntry {
   block: ContentBlock;
   sectionDenseIndex: number;
   globalDenseIndex: number;
+  flowBlocks?: ContentBlock[];
 }
+
+const pageFlowRenderer = new TextContentRenderer();
 
 export interface PageReadingRendererHandle {
   jumpToPage: (pageIndex: number) => void;
@@ -83,7 +98,8 @@ interface RecoverablePageImageProps {
   pageIndex: number;
   aspectRatio?: CSSProperties;
   eager: boolean;
-  onOpen: () => void;
+  caption?: string;
+  onOpen: (src: string, alt?: string, caption?: string) => void;
 }
 
 function RecoverablePageImage({
@@ -92,55 +108,55 @@ function RecoverablePageImage({
   pageIndex,
   aspectRatio,
   eager,
+  caption,
   onOpen,
 }: RecoverablePageImageProps) {
   const { t, formatter } = useI18n();
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const formattedPage = formatter.formatNumber(pageIndex + 1);
 
-  if (failed) {
-    return (
-      <div
-        role="status"
-        className="flex min-h-56 w-full flex-col items-center justify-center rounded-xl bg-surface-canvas px-5 py-8 text-center"
-      >
-        <ImageOff aria-hidden="true" className="h-7 w-7 text-text-muted" />
-        <p className="mt-2 text-sm font-medium text-text-primary">
-          {t("reading:pageReader.imageLoadFailed")}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setFailed(false);
-            setAttempt((value) => value + 1);
-          }}
-          className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
-        >
-          <RotateCcw aria-hidden="true" className="h-4 w-4" />
-          {t("reading:pageReader.tryImageAgain")}
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <button
-      type="button"
-      className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-start"
-      onClick={onOpen}
-      aria-label={t("reading:pageReader.openPage", { page: formattedPage })}
+    <OriginalReaderImage
+      src={src}
+      alt={alt}
+      caption={caption}
+      onImageClick={onOpen}
+      className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
+      style={aspectRatio}
+      loading={eager ? "eager" : "lazy"}
     >
-      <img
-        key={attempt}
-        src={src}
-        alt={alt}
-        className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
-        style={aspectRatio}
-        loading={eager ? "eager" : "lazy"}
-        onError={() => setFailed(true)}
-      />
-    </button>
+      {({ image, unavailable, retry, open }) =>
+        unavailable ? (
+          <div
+            role="status"
+            className="flex min-h-56 w-full flex-col items-center justify-center rounded-xl bg-surface-canvas px-5 py-8 text-center"
+          >
+            <ImageOff aria-hidden="true" className="h-7 w-7 text-text-muted" />
+            <p className="mt-2 text-sm font-medium text-text-primary">
+              {t("reading:pageReader.imageLoadFailed")}
+            </p>
+            <button
+              type="button"
+              onClick={retry}
+              className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+            >
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
+              {t("reading:pageReader.tryImageAgain")}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-start"
+            onClick={open}
+            aria-label={t("reading:pageReader.openPage", {
+              page: formattedPage,
+            })}
+          >
+            {image}
+          </button>
+        )
+      }
+    </OriginalReaderImage>
   );
 }
 
@@ -187,6 +203,8 @@ export function getAdjacentPageAssetUrls(
   blocks: ContentBlock[],
   densePageIndex: number,
   options: {
+    documentRevision?: string;
+    imageDeliveryUrls?: unknown;
     previousSection?: PageReadingPreloadSection | null;
     nextSection?: PageReadingPreloadSection | null;
   } = {},
@@ -196,7 +214,13 @@ export function getAdjacentPageAssetUrls(
     .filter((index) => index >= 0 && index < imageBlocks.length)
     .map((index) => imageBlocks[index]?.image_path || "")
     .filter((path) => path.length > 0)
-    .map((path) => buildContentAssetUrl(articleId, path));
+    .map((path) =>
+      buildContentImageUrl(articleId, path, {
+        kind: "epub",
+        documentRevision: options.documentRevision,
+        imageDeliveryUrls: options.imageDeliveryUrls,
+      }),
+    );
 
   const previousImageBlocks = options.previousSection
     ? getImageBlocks(options.previousSection.blocks)
@@ -208,13 +232,22 @@ export function getAdjacentPageAssetUrls(
   const nextBoundaryPath = nextImageBlocks[0]?.image_path;
   const boundaryUrls = [
     previousBoundaryPath && options.previousSection
-      ? buildContentAssetUrl(
+      ? buildContentImageUrl(
           options.previousSection.sourceId,
           previousBoundaryPath,
+          {
+            kind: "epub",
+            documentRevision: options.previousSection.documentRevision,
+            imageDeliveryUrls: options.previousSection.imageDeliveryUrls,
+          },
         )
       : null,
     nextBoundaryPath && options.nextSection
-      ? buildContentAssetUrl(options.nextSection.sourceId, nextBoundaryPath)
+      ? buildContentImageUrl(options.nextSection.sourceId, nextBoundaryPath, {
+          kind: "epub",
+          documentRevision: options.nextSection.documentRevision,
+          imageDeliveryUrls: options.nextSection.imageDeliveryUrls,
+        })
       : null,
   ].filter((url): url is string => Boolean(url));
 
@@ -301,6 +334,8 @@ const PageReadingRenderer = forwardRef<
     articleId,
     title,
     filename,
+    documentRevision,
+    imageDeliveryUrls,
     blocks,
     sections,
     initialPageIndex,
@@ -328,23 +363,50 @@ const PageReadingRenderer = forwardRef<
   const restoreActiveRef = useRef(
     Number.isFinite(initialPageIndex) && (initialPageIndex ?? 0) > 0,
   );
+  const restoredPositionRef = useRef<string | null>(null);
   const readingSections = useMemo<PageReadingLoadedSection[]>(
     () =>
       sections && sections.length > 0
         ? sections
-        : [{ sourceId: articleId, title, filename, blocks }],
-    [articleId, blocks, filename, sections, title],
+        : [
+            {
+              sourceId: articleId,
+              title,
+              filename,
+              blocks,
+              documentRevision,
+              imageDeliveryUrls,
+            },
+          ],
+    [
+      articleId,
+      blocks,
+      filename,
+      sections,
+      title,
+      documentRevision,
+      imageDeliveryUrls,
+    ],
   );
   const imageEntries = useMemo<PageImageEntry[]>(() => {
     let globalDenseIndex = 0;
-    return readingSections.flatMap((section) =>
-      getImageBlocks(section.blocks).map((block, sectionDenseIndex) => ({
+    return readingSections.flatMap((section) => {
+      const images = getImageBlocks(section.blocks);
+      // This source-proven canvas owns one physical PAGE. Its live text is
+      // readable flow, not a guessed absolute-positioned facsimile or extra page.
+      const flowBlocks =
+        images.length === 1 &&
+        images[0].semantic_role === "fixed_layout_background"
+          ? section.blocks.filter((block) => block.type !== "image")
+          : undefined;
+      return images.map((block, sectionDenseIndex) => ({
         section,
         block,
         sectionDenseIndex,
         globalDenseIndex: globalDenseIndex++,
-      })),
-    );
+        flowBlocks,
+      }));
+    });
   }, [readingSections]);
   const imageBlocks = useMemo(
     () => imageEntries.map((entry) => entry.block),
@@ -386,7 +448,13 @@ const PageReadingRenderer = forwardRef<
       const target = articleRef.current?.querySelector<HTMLElement>(
         `[data-page-dense-index="${nextIndex}"]`,
       );
-      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const imageTarget = target?.querySelector<HTMLElement>(
+        "[data-page-image-content]",
+      );
+      (imageTarget ?? target)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
     },
     [publishPageAnchor, totalPages],
   );
@@ -435,14 +503,21 @@ const PageReadingRenderer = forwardRef<
       activeEntry?.sectionDenseIndex ?? currentDensePageIndex,
       {
         previousSection: previousLoadedSection,
+        documentRevision:
+          activeEntry?.section.documentRevision ?? documentRevision,
         nextSection: nextLoadedSection,
+        imageDeliveryUrls:
+          activeEntry?.section.imageDeliveryUrls ?? imageDeliveryUrls,
       },
     );
-    const preloadedImages = adjacentUrls.map((url) => {
-      const image = new Image();
-      image.src = url;
-      return image;
-    });
+    // Negotiated originals are read only by mounted, visibility-admitted owners.
+    const preloadedImages = adjacentUrls
+      .filter((url) => !isOriginalImageDeliverySource(url))
+      .map((url) => {
+        const image = new Image();
+        image.src = url;
+        return image;
+      });
     return () => {
       preloadedImages.forEach((image) => {
         image.src = "";
@@ -453,6 +528,8 @@ const PageReadingRenderer = forwardRef<
     blocks,
     currentDensePageIndex,
     imageEntries,
+    documentRevision,
+    imageDeliveryUrls,
     nextLoadedSection,
     previousLoadedSection,
   ]);
@@ -472,6 +549,12 @@ const PageReadingRenderer = forwardRef<
     if (!Number.isFinite(initialPageIndex) || (initialPageIndex ?? 0) <= 0) {
       return;
     }
+    const restorationKey = JSON.stringify([
+      articleId,
+      documentRevision,
+      initialPageIndex,
+    ]);
+    if (restoredPositionRef.current === restorationKey) return;
 
     trackerRef?.current?.setProgressSuppressed(true);
     restoreActiveRef.current = true;
@@ -484,7 +567,13 @@ const PageReadingRenderer = forwardRef<
       const target = articleRef.current?.querySelector<HTMLElement>(
         `[data-page-dense-index="${targetDenseIndex}"]`,
       );
-      target?.scrollIntoView({ behavior: "auto", block: "center" });
+      const imageTarget = target?.querySelector<HTMLElement>(
+        "[data-page-image-content]",
+      );
+      (imageTarget ?? target)?.scrollIntoView({
+        behavior: "auto",
+        block: "center",
+      });
     });
     const cleanupRestore = scheduleRestoreSuppressionRelease(
       trackerRef,
@@ -493,6 +582,7 @@ const PageReadingRenderer = forwardRef<
       () => {
         restoreActiveRef.current = false;
         if (!cancelled) {
+          restoredPositionRef.current = restorationKey;
           onInitialPositionReady?.();
         }
       },
@@ -505,6 +595,7 @@ const PageReadingRenderer = forwardRef<
     };
   }, [
     articleId,
+    documentRevision,
     imageBlocks,
     initialPageIndex,
     onInitialPositionReady,
@@ -640,6 +731,9 @@ const PageReadingRenderer = forwardRef<
     const handleWheel = (event: WheelEvent) => {
       if (event.deltaY > 0) {
         markForwardIntent();
+        // At the scroll limit a real wheel need not emit another scroll event.
+        // Evaluate the already-visible resistance zone on the intent itself.
+        updateProgress();
       }
     };
     const handleTouchStart = (event: TouchEvent) => {
@@ -654,6 +748,7 @@ const PageReadingRenderer = forwardRef<
         lastY - nextY > 0
       ) {
         markForwardIntent();
+        updateProgress();
       }
       lastTouchYRef.current = nextY ?? null;
     };
@@ -760,9 +855,14 @@ const PageReadingRenderer = forwardRef<
                 <div className="mb-8 flex flex-col gap-6 md:gap-8">
                   {sectionEntries.map((entry) => {
                     const block = entry.block;
-                    const src = buildContentAssetUrl(
+                    const src = buildContentImageUrl(
                       section.sourceId,
                       block.image_path || "",
+                      {
+                        kind: "epub",
+                        documentRevision: section.documentRevision,
+                        imageDeliveryUrls: section.imageDeliveryUrls,
+                      },
                     );
                     const pageIndex =
                       block.page_index ?? entry.sectionDenseIndex;
@@ -780,21 +880,26 @@ const PageReadingRenderer = forwardRef<
                         data-anchor-id={block.anchor_id}
                         className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-action-primary-bg-rgb)/0.5)] md:p-3"
                       >
-                        <RecoverablePageImage
-                          src={src}
-                          alt={
-                            block.alt ||
-                            t("reading:pageReader.pageAlt", {
-                              page: formatter.formatNumber(pageIndex + 1),
-                            })
+                        <div
+                          data-page-image-content={
+                            entry.flowBlocks?.length ? "" : undefined
                           }
-                          pageIndex={pageIndex}
-                          aspectRatio={getImageAspectRatio(block)}
-                          eager={entry.globalDenseIndex < 2}
-                          onOpen={() =>
-                            onImageClick(src, block.alt, block.caption)
-                          }
-                        />
+                        >
+                          <RecoverablePageImage
+                            src={src}
+                            alt={
+                              block.alt ||
+                              t("reading:pageReader.pageAlt", {
+                                page: formatter.formatNumber(pageIndex + 1),
+                              })
+                            }
+                            pageIndex={pageIndex}
+                            aspectRatio={getImageAspectRatio(block)}
+                            eager={entry.globalDenseIndex < 2}
+                            caption={block.caption}
+                            onOpen={onImageClick}
+                          />
+                        </div>
                         {(block.caption || block.page_index !== undefined) && (
                           <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
                             <span>
@@ -804,6 +909,31 @@ const PageReadingRenderer = forwardRef<
                             </span>
                             {block.caption && <span>{block.caption}</span>}
                           </figcaption>
+                        )}
+                        {Boolean(entry.flowBlocks?.length) && (
+                          <ReadingWordWiseContext.Provider value={null}>
+                            <div
+                              data-testid="page-reading-flow"
+                              className="px-3 py-4 font-serif text-lg leading-8 text-text-primary md:px-6"
+                              dir="ltr"
+                            >
+                              {pageFlowRenderer.render({
+                                bundle: {
+                                  id: section.sourceId,
+                                  source_type: "epub",
+                                  title: section.title,
+                                  blocks: entry.flowBlocks || [],
+                                },
+                                visibleCount: entry.flowBlocks?.reduce(
+                                  (count, flow) =>
+                                    count + (flow.sentences?.length || 0),
+                                  0,
+                                ),
+                                showHighlights: false,
+                                interactiveLookupScope: "highlighted",
+                              })}
+                            </div>
+                          </ReadingWordWiseContext.Provider>
                         )}
                       </figure>
                     );

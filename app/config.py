@@ -1,8 +1,17 @@
 import json
 import os
+import re
+from urllib.parse import urlsplit
+from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
-from typing import Annotated
-from pydantic import field_validator, Field, AliasChoices
+from typing import Annotated, Literal
+from pydantic import (
+    AliasChoices,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
@@ -30,11 +39,64 @@ def _parse_string_list(v):
 
 
 class Settings(BaseSettings):
+    # Hosted allowance enforcement is an operator choice, never a client flag.
+    # Existing personal/self-host and Desktop Local-Only runtimes keep their mode.
+    USAGE_ENFORCEMENT: Literal["on", "self_hosted"] = "self_hosted"
+    # Feedback is operator-enabled only on our hosted service. Never ship relay
+    # credentials in self-host templates, clients, or public capability responses.
+    FEEDBACK_ENABLED: bool = False
+    FEEDBACK_RELAY_URL: str = ""
+    FEEDBACK_RELAY_SECRET: SecretStr = SecretStr("")
+    USAGE_POLICY: Literal["free_v1"] = "free_v1"
+    USAGE_MONETIZATION_ENABLED: bool = False
+    USAGE_PAID_PROVIDER_CALLS_ENABLED: bool = False
+    USAGE_TEXT_AI_ENABLED: bool = False
+    USAGE_IMAGE_GENERATION_ENABLED: bool = False
+    USAGE_AUDIO_TRANSCRIPTION_ENABLED: bool = False
+    USAGE_REALTIME_CONVERSATION_ENABLED: bool = False
+    USAGE_OCR_ENABLED: bool = False
+    USAGE_PAID_SPEECH_ENABLED: bool = False
+    USAGE_REALTIME_CAPTIONS_ENABLED: bool = False
+    USAGE_INTERACTIVE_SPEECH_ENABLED: bool = False
+    USAGE_PRICE_CATALOG_PATH: Path = Path("config/usage/provider-prices.json")
+    USAGE_FX_CONFIG_PATH: Path = Path("config/usage/usage-fx.json")
+    USAGE_LIMITS_CONFIG_PATH: Path = Path("config/usage/usage-free-v1.json")
+    USAGE_PROVIDER_ACCOUNT_REF: str = "unbound"
+    USAGE_LOCAL_SPEECH_WORKER_ID: str = Field(
+        default="", pattern=r"^[a-zA-Z0-9_.-]{0,100}$"
+    )
+    USAGE_USER_MAX_ACTIVE_OPERATIONS: int = Field(default=2, ge=1, le=100)
+    USAGE_GLOBAL_MAX_ACTIVE_OPERATIONS: int = Field(default=8, ge=1, le=1000)
+    USAGE_USER_MAX_ACTIVE_ATTEMPTS: int = Field(default=2, ge=1, le=100)
+    USAGE_GLOBAL_MAX_ACTIVE_ATTEMPTS: int = Field(default=8, ge=1, le=1000)
+    USAGE_USER_MAX_ACTIVE_VOICE_SESSIONS: int = Field(default=1, ge=1, le=10)
+    USAGE_USER_MAX_QUEUED_JOBS: int = Field(default=1, ge=1, le=100)
+
     # Observability. Self-host production selects JSON; local development keeps
     # a readable console adapter unless explicitly overridden.
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
+    # Server error reports are operator opt-in, never client analytics consent.
+    # The environment currently named "prd" is staging; label it explicitly.
+    SENTRY_ENABLED: bool = False
+    SENTRY_DSN: SecretStr = SecretStr("")
+    SENTRY_ENVIRONMENT: str = ""
+    SENTRY_RELEASE: str = ""
+    # The self-host Compose runtime supplies the immutable active Release.
+    RELEASE_VERSION: str = ""
+    SENTRY_PSEUDONYM_KEY: SecretStr = SecretStr("")
+    # Private fleet health: no data export/collection until explicit operator
+    # configuration. The producer count must match the deployed web processes.
+    OPERATIONS_READ_KEY: SecretStr = SecretStr("")
+    OPERATIONS_EXPECTED_PRODUCERS: int = 0
+    # Explicit deployment/database boundary, independent of optional Sentry.
+    OPERATIONS_ENVIRONMENT: str = ""
+    OPERATIONS_SYNTHETIC_USER_ID: int = 0
+    OPERATIONS_SYNTHETIC_EMAIL: SecretStr = SecretStr("")
+    # Written by the sidecar entrypoint before app/config imports. Local paths,
+    # local profiles and frozen executables also force external reporting off.
+    LUMORALINGO_EMBEDDED_BACKEND: bool = False
     # Temporary, authenticated ingress for internal Preview builds. The legacy
     # alias keeps already-installed self-host environments enabled during rename.
     PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
@@ -44,6 +106,33 @@ class Settings(BaseSettings):
             "READING_PREVIEW_DIAGNOSTICS_ENABLED",
         ),
     )
+
+    @field_validator(
+        "OPERATIONS_EXPECTED_PRODUCERS", "OPERATIONS_SYNTHETIC_USER_ID", mode="before"
+    )
+    @classmethod
+    def validate_operations_integer(cls, value, info):
+        try:
+            parsed = int(str(value).strip())
+        except (ValueError, TypeError):
+            return 0
+        maximum = (
+            64 if info.field_name == "OPERATIONS_EXPECTED_PRODUCERS" else 2_147_483_647
+        )
+        return parsed if 0 <= parsed <= maximum else 0
+
+    @field_validator("SENTRY_ENABLED", mode="before")
+    @classmethod
+    def validate_sentry_enabled(cls, value):
+        # Optional reporting must fail closed, not stop the product on an empty
+        # or mistyped environment value (including inherited Local-Only config).
+        return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+    @field_validator("LUMORALINGO_EMBEDDED_BACKEND", mode="before")
+    @classmethod
+    def validate_embedded_backend(cls, value):
+        # An unrecognized hard-off marker must never accidentally enable export.
+        return str(value).strip().lower() not in {"", "0", "false", "no", "off"}
 
     @field_validator("LOG_FORMAT", mode="before")
     @classmethod
@@ -66,12 +155,59 @@ class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""
+    # Managed-file publication settings. Product domain cutover is separate;
+    # existing references always retain their recorded backend/location.
+    CONTENT_STORAGE_BACKEND: Literal["local", "s3"] = "local"
+    CONTENT_STORAGE_WORK_BYTES: int = Field(default=4 * 1024**3, ge=1)
+    CONTENT_STORAGE_MIN_FREE_BYTES: int = Field(default=2 * 1024**3, ge=0)
+    CONTENT_STORAGE_MEMORY_BYTES: int = Field(default=64 * 1024**2, ge=1)
+    CONTENT_STORAGE_READ_CACHE_BYTES: int = Field(default=32 * 1024**2, ge=0)
+    # Delivery is independent of new-publication storage. Mixed local/S3 receipts
+    # remain valid; the resolver, not configuration, selects eligible resources.
+    CONTENT_DELIVERY_BACKEND: Literal["server", "edge"] = "server"
+    CONTENT_DELIVERY_CLOUDFLARE_URL: str = Field(default="", repr=False)
+    CONTENT_DELIVERY_DEPLOYMENT_ID: str = ""
+    AWS_ACCESS_KEY_ID: SecretStr = SecretStr("")
+    AWS_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
+    AWS_BUCKET_NAME: str = ""
+    AWS_ENDPOINT_URL: str = ""
+    AWS_REGION: str = ""
+    CONTENT_UPLOADS_ENABLED: bool = True
+    CONTENT_UPLOAD_MAX_BYTES: int = Field(
+        default=256 * 1024 * 1024,
+        ge=1,
+        le=4 * 1024 * 1024 * 1024,
+    )
+    CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES: int = Field(
+        default=2 * 1024 * 1024 * 1024,
+        ge=1,
+        le=4 * 1024 * 1024 * 1024,
+    )
+    CONTENT_UPLOAD_SESSION_TTL_SECONDS: int = Field(
+        default=12 * 60 * 60,
+        ge=60,
+        le=7 * 24 * 60 * 60,
+    )
+    CONTENT_UPLOAD_MAX_ACTIVE_PER_USER: int = Field(default=1, ge=1, le=64)
+    CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL: int = Field(default=2, ge=1, le=256)
+    CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=1, le=100_000)
+    CONTENT_UPLOAD_MIN_FREE_BYTES: int = Field(
+        default=2 * 1024 * 1024 * 1024,
+        ge=0,
+        le=16 * 1024 * 1024 * 1024 * 1024,
+    )
+    CONTENT_UPLOAD_STALE_PART_SECONDS: int = Field(
+        default=24 * 60 * 60,
+        ge=60,
+        le=30 * 24 * 60 * 60,
+    )
     EBOOK_CONVERT_BINARY: str = ""
     EBOOK_CONVERT_TIMEOUT_SECONDS: int = 300
     COMIC_ARCHIVE_TOOL: str = ""
     COMIC_ARCHIVE_BUNDLED_TOOL: str = ""
     COMIC_ARCHIVE_TIMEOUT_SECONDS: int = 30
     COMIC_ARCHIVE_MAX_PAGES: int = 3000
+    COMIC_ARCHIVE_MAX_BYTES: int = 2 * 1024 * 1024 * 1024
     COMIC_ARCHIVE_MAX_PAGE_BYTES: int = 50 * 1024 * 1024
     COMIC_ARCHIVE_MAX_LIST_OUTPUT_BYTES: int = 2 * 1024 * 1024
     COMIC_PAGE_OPTIMIZATION_ENABLED: bool = True
@@ -116,7 +252,84 @@ class Settings(BaseSettings):
             return _default_user_home()
         return value
 
-    # LLM Settings
+    @model_validator(mode="after")
+    def validate_content_upload_admission(self):
+        if (
+            self.CONTENT_UPLOAD_MAX_ACTIVE_PER_USER
+            > self.CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL
+        ):
+            raise ValueError(
+                "CONTENT_UPLOAD_MAX_ACTIVE_PER_USER cannot exceed "
+                "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_content_delivery(self):
+        if self.CONTENT_DELIVERY_BACKEND == "edge":
+            from app.core.content_delivery_config import validate_delivery_configuration
+
+            # A cold Settings import must not load ORM/services that import the
+            # not-yet-constructed app.config.settings singleton.
+            origin, _, _ = validate_delivery_configuration(
+                self.CONTENT_DELIVERY_CLOUDFLARE_URL,
+                self.CONTENT_DELIVERY_DEPLOYMENT_ID,
+                self.SECRET_KEY,
+            )
+            self.CONTENT_DELIVERY_CLOUDFLARE_URL = origin
+        return self
+
+    # Generic OpenAI-compatible Chat Completions endpoints. Empty primary
+    # fields retain the legacy provider settings below; partial endpoints fail
+    # startup. Keys must never appear in settings repr/validation diagnostics.
+    LLM_PRIMARY_BASE_URL: str = ""
+    LLM_PRIMARY_API_KEY: SecretStr = SecretStr("")
+    LLM_PRIMARY_MODEL: str = ""
+    LLM_PRIMARY_PROVIDER: str = Field(default="openai", pattern=r"^[a-z0-9_.-]{1,32}$")
+    LLM_PRIMARY_EXTRA_BODY: dict = Field(default_factory=dict)
+    LLM_FALLBACK_BASE_URL: str = ""
+    LLM_FALLBACK_API_KEY: SecretStr = SecretStr("")
+    LLM_FALLBACK_MODEL: str = ""
+    LLM_FALLBACK_PROVIDER: str = Field(default="openai", pattern=r"^[a-z0-9_.-]{1,32}$")
+    LLM_FALLBACK_EXTRA_BODY: dict = Field(default_factory=dict)
+    LLM_ATTEMPT_TIMEOUT_SECONDS: float = Field(
+        default=60, gt=0, le=600, allow_inf_nan=False
+    )
+    LLM_TOTAL_TIMEOUT_SECONDS: float = Field(
+        default=120, gt=0, le=1200, allow_inf_nan=False
+    )
+
+    @model_validator(mode="after")
+    def validate_llm_endpoints(self):
+        for role in ("PRIMARY", "FALLBACK"):
+            url = getattr(self, f"LLM_{role}_BASE_URL").strip()
+            key = getattr(self, f"LLM_{role}_API_KEY").get_secret_value().strip()
+            model = getattr(self, f"LLM_{role}_MODEL").strip()
+            extra = getattr(self, f"LLM_{role}_EXTRA_BODY")
+            if not (url or key or model or extra):
+                continue
+            if not (url and key and model):
+                raise ValueError(f"LLM_{role} requires BASE_URL, API_KEY and MODEL")
+            parsed = urlsplit(url)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.query
+                or parsed.fragment
+                or parsed.path.rstrip("/").endswith("/chat/completions")
+            ):
+                raise ValueError(
+                    f"LLM_{role}_BASE_URL must be an HTTP(S) base URL without credentials or query"
+                )
+            setattr(self, f"LLM_{role}_BASE_URL", url.rstrip("/"))
+            setattr(self, f"LLM_{role}_MODEL", model)
+        if self.LLM_TOTAL_TIMEOUT_SECONDS < self.LLM_ATTEMPT_TIMEOUT_SECONDS:
+            raise ValueError("LLM_TOTAL_TIMEOUT_SECONDS must cover one attempt")
+        return self
+
+    # Legacy LLM Settings (backward compatible)
     LLM_PROVIDER: str = "deepseek"
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com/v1"
@@ -149,8 +362,17 @@ class Settings(BaseSettings):
     SENSEVOICE_PRELOAD: bool = False
 
     # Local Transcription Engine Selection
-    # Supported: "sensevoice", "faster_whisper"
+    # Supported: sensevoice, faster_whisper, qwen3_asr, cohere_transcribe.
+    # The aligned engines require CUDA and choose BF16/FP16 automatically.
     TRANSCRIPTION_LOCAL_ENGINE: str = "sensevoice"
+    # Number of Cohere processor-expanded audio-window rows generated together.
+    # This does not change job concurrency or the 240-second engine chunk size.
+    TRANSCRIPTION_COHERE_BATCH_SIZE: int = Field(default=1, ge=1, le=8)
+    # Opt-in GPU residency for both aligned-ASR models between episodes.
+    TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED: bool = False
+    TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS: int = Field(default=600, ge=1)
+    # Worker-only access token for the gated official Cohere model repository.
+    HF_TOKEN: str = ""
 
     # faster-whisper Settings
     FASTER_WHISPER_MODEL: str = "large-v3"
@@ -159,6 +381,7 @@ class Settings(BaseSettings):
     FASTER_WHISPER_BEAM_SIZE: int = 5
     FASTER_WHISPER_VAD_FILTER: bool = True
     # Optional explicit executable. Falls back to ffmpeg on PATH when empty.
+    # Aligned ASR requires FFmpeg; faster-whisper uses it for audio recovery.
     TRANSCRIPTION_FFMPEG_PATH: str = ""
 
     # Transcription Service Settings (For acting as a Remote Server)
@@ -176,6 +399,8 @@ class Settings(BaseSettings):
     REALTIME_CAPTION_VOXTRAL_MODEL: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
     REALTIME_CAPTION_MAX_SECONDS: int = 60
     REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS: int = 4 * 60 * 60
+    # Transcript alignment uses Fun-ASR only, independently of Live CC's default.
+    PODCAST_ALIGNMENT_ENABLED: bool = True
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
     FUN_ASR_REALTIME_FORMAT: str = "pcm"
@@ -201,6 +426,11 @@ class Settings(BaseSettings):
     # Native media players may issue fresh Range requests long after playback
     # starts; do not bind proxy playback URLs to the 15-minute access token.
     PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES: int = 12 * 60
+    AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=12 * 60,
+        ge=1,
+        le=7 * 24 * 60,
+    )
 
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod
@@ -259,9 +489,28 @@ class Settings(BaseSettings):
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""
     DEEPGRAM_API_KEY: str = ""
-    # Edge preserves the zero-key, ready-to-use product behavior. Operators can
-    # explicitly select Deepgram, a protocol-compatible worker, or disabled.
+    KITTEN_TTS_API_KEY: SecretStr = SecretStr("")
+    # Edge preserves the zero-key default. Overrides are explicit.
     SPEECH_SYNTHESIS_PROVIDER: str = "edge"
+    SPEECH_SYNTHESIS_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
+
+    @field_validator("SPEECH_SYNTHESIS_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_speech_synthesis_enabled_providers(cls, value):
+        return _parse_string_list(value)
+
+    @field_validator("SPEECH_SYNTHESIS_ENABLED_PROVIDERS")
+    @classmethod
+    def validate_speech_synthesis_enabled_providers(cls, providers):
+        providers = list(dict.fromkeys(item.strip().lower() for item in providers))
+        if any(
+            item not in {"edge", "deepgram", "kitten", "worker"} for item in providers
+        ):
+            raise ValueError(
+                "SPEECH_SYNTHESIS_ENABLED_PROVIDERS contains unsupported providers"
+            )
+        return providers
+
     SPEECH_SYNTHESIS_MAX_TEXT_CHARS: int = 2000
     SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS: float = 120
     SPEECH_SYNTHESIS_DEFAULT_VOICE_ID: str = ""
@@ -323,12 +572,59 @@ class Settings(BaseSettings):
 
     # Authentication Settings
     # IMPORTANT: Change SECRET_KEY in production! Generate with: openssl rand -hex 32
-    SECRET_KEY: str = "dev-secret-key-change-in-production-use-openssl-rand-hex-32"
+    SECRET_KEY: str = Field(
+        default="dev-secret-key-change-in-production-use-openssl-rand-hex-32",
+        repr=False,
+    )
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15  # Short-lived access token
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7  # Longer-lived refresh token
     ALLOW_REGISTRATION: bool = True  # Set to False to disable public registration
+    AUTH_TURNSTILE_REQUIRED: bool = False
+    TURNSTILE_SITE_KEY: str = ""
+    TURNSTILE_SECRET_KEY: SecretStr = SecretStr("")
+    TURNSTILE_ALLOWED_HOSTNAMES: list[str] = Field(default_factory=list)
+    AUTH_CHALLENGE_PAGE_URL: str = ""
+    AUTH_EMAIL_VERIFICATION_ENABLED: bool = False
+    RESEND_API_KEY: SecretStr = SecretStr("")
+    AUTH_EMAIL_FROM: str = ""
+    AUTH_EMAIL_IP_SENDS_PER_HOUR: int = Field(default=30, ge=1, le=10000)
+    AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR: int = Field(default=1000, ge=1, le=1000000)
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
+    # Public extension client IDs -> exact browser-generated callback URLs.
+    # Empty keeps extension authorization unavailable; never auto-register clients.
+    AUTH_EXTENSION_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(
+        default_factory=dict
+    )
+
+    @field_validator("AUTH_EXTENSION_CLIENTS", mode="before")
+    @classmethod
+    def parse_extension_clients(cls, value):
+        if isinstance(value, str):
+            value = json.loads(value or "{}")
+        if not isinstance(value, dict):
+            raise ValueError("Extension clients must be a JSON object")
+        for client, redirects in value.items():
+            if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", client):
+                raise ValueError("Invalid extension client ID")
+            if not isinstance(redirects, list) or not redirects:
+                raise ValueError("Each extension client needs exact callback URLs")
+            for redirect in redirects:
+                if not isinstance(redirect, str):
+                    raise ValueError("Invalid extension callback")
+                parsed = urlsplit(redirect)
+                if (
+                    parsed.scheme != "https"
+                    or not re.fullmatch(r"[a-p]{32}\.chromiumapp\.org", parsed.netloc)
+                    or not re.fullmatch(r"/[A-Za-z0-9/_-]*", parsed.path)
+                    or parsed.query
+                    or parsed.fragment
+                    or parsed.geturl() != redirect
+                ):
+                    raise ValueError(
+                        "Extension callbacks must be exact HTTPS chromiumapp.org URLs"
+                    )
+        return value
 
     # Network Settings
     # Optional proxy for outbound requests (RSS, audio download, realtime captions)
@@ -352,7 +648,8 @@ class Settings(BaseSettings):
     # One-shot EPUB candidates run in a disposable process. Keep the guard
     # high enough for the validated projection, but below host exhaustion.
     CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES: int = 768 * 1024 * 1024
-    CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = 180
+    # Slow CPUs may take arbitrarily long; zero disables only the time limit.
+    CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = Field(default=0, ge=0)
     # PDF manifest inspection shares the one-shot worker boundary so malformed
     # files cannot retain PDFium state or monopolize the API process.
     CONTENT_INDEX_PDF_WORKER_MAX_RSS_BYTES: int = 512 * 1024 * 1024
@@ -370,11 +667,49 @@ class Settings(BaseSettings):
     PODCAST_INDEX_USER_AGENT: str = "LumoraLingo/1.0 (podcast-discovery)"
     # Private RSS endpoints are an explicit self-host opt-in because they widen SSRF exposure.
     PODCAST_ALLOW_PRIVATE_FEED_URLS: bool = False
+    # Explicit operator trust in DNS destinations routed by the host (e.g. TUN).
+    # Audio fetching only; this never changes literal-IP validation.
+    PODCAST_TRUSTED_DNS_CIDRS: Annotated[list[IPv4Network | IPv6Network], NoDecode] = (
+        Field(default_factory=list)
+    )
+
+    @field_validator("PODCAST_TRUSTED_DNS_CIDRS", mode="before")
+    @classmethod
+    def parse_podcast_trusted_dns_cidrs(cls, value):
+        if isinstance(value, str):
+            value = json.loads(value)
+        if not isinstance(value, list):
+            raise ValueError("PODCAST_TRUSTED_DNS_CIDRS must be a JSON array")
+        networks = []
+        for entry in value:
+            if not isinstance(entry, str) or "/" not in entry:
+                raise ValueError(
+                    "PODCAST_TRUSTED_DNS_CIDRS entries must be CIDR strings"
+                )
+            # strict=True rejects host bits instead of silently widening a range.
+            network = ip_network(entry.strip(), strict=True)
+            if network not in networks:
+                networks.append(network)
+        return networks
 
     # Periodic backend refresh for subscribed podcast RSS feeds.
     PODCAST_AUTO_REFRESH_ENABLED: bool = True
     PODCAST_AUTO_REFRESH_INTERVAL_SECONDS: int = 12 * 60 * 60
     PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS: int = 300
+
+    # Periodic reconciliation for user-subscribed RSS audiobooks.
+    AUDIOBOOK_RSS_AUTO_REFRESH_ENABLED: bool = True
+    AUDIOBOOK_RSS_AUTO_REFRESH_INTERVAL_SECONDS: int = 15 * 60
+    AUDIOBOOK_RSS_AUTO_REFRESH_STARTUP_DELAY_SECONDS: int = 300
+    AUDIOBOOK_RSS_FEED_REFRESH_SECONDS: int = Field(
+        default=7 * 24 * 60 * 60, ge=3600, le=30 * 24 * 60 * 60
+    )
+    AUDIOBOOK_RSS_RELAY_ENABLED: bool = False
+    AUDIOBOOK_RSS_AUDIO_MAX_BYTES: int = Field(
+        default=2 * 1024 * 1024 * 1024,
+        ge=1,
+        le=4 * 1024 * 1024 * 1024,
+    )
 
     @field_validator("PODCAST_DISCOVERY_ENABLED_PROVIDERS", mode="before")
     @classmethod
@@ -447,27 +782,38 @@ class Settings(BaseSettings):
     WORD_BOOK_MAX_ENTRY_LENGTH: int = 200
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
     @property
     def llm_provider(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_PROVIDER
         return (self.LLM_PROVIDER or "deepseek").strip().lower()
 
     @property
     def llm_api_key(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_API_KEY.get_secret_value().strip()
         if self.llm_provider == "minimax":
             return self.MINIMAX_API_KEY
         return self.DEEPSEEK_API_KEY
 
     @property
     def llm_base_url(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_BASE_URL
         if self.llm_provider == "minimax":
             return self.MINIMAX_BASE_URL
         return self.DEEPSEEK_BASE_URL
 
     @property
     def llm_model_name(self) -> str:
+        if self.LLM_PRIMARY_BASE_URL:
+            return self.LLM_PRIMARY_MODEL
         if self.llm_provider == "minimax":
             return self.MINIMAX_MODEL_NAME
         return self.DEEPSEEK_MODEL_NAME

@@ -20,6 +20,21 @@ SUPPORTED_EXPLANATION_LOCALES = SUPPORTED_LOCALE_SET
 CONTEXTUAL_LOOKUP_MIN_TURNS = 1
 CONTEXTUAL_LOOKUP_MAX_TURNS = 10
 DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10
+DEFAULT_LOOKUP_PRONUNCIATION_CLIENT_VOICE = "eleanor"
+LOOKUP_PRONUNCIATION_CLIENT_VOICES = frozenset(
+    {
+        "eleanor",
+        "martha",
+        "serena",
+        "iris",
+        "grace",
+        "edith",
+        "otis",
+        "vincent",
+        "max",
+        "danny",
+    }
+)
 
 
 def normalize_learning_language(value: Any) -> str:
@@ -54,6 +69,7 @@ def normalize_explanation_locale(value: Any) -> str | None:
 
 
 PreferenceKey = Literal[
+    "betaFeaturesEnabled",
     "theme",
     "uiLocalePreference",
     "ttsRate",
@@ -62,7 +78,12 @@ PreferenceKey = Literal[
     "podcastKeymapMode",
     "voiceId",
     "autoPronounce",
+    "lookupPronunciationSource",
+    "lookupPronunciationServerProvider",
+    "lookupPronunciationClientVoice",
     "markerModePrefetchExplanation",
+    "readingWordWiseEnabled",
+    "readingWordWiseIncludeUnhighlightedCollocations",
     "collocationDisplayLevel",
     "focusListeningQuickMarkEnabled",
     "focusListeningTranscriptRevealOnDemand",
@@ -76,6 +97,7 @@ PreferenceKey = Literal[
 ]
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
+    "betaFeaturesEnabled": False,
     "theme": "system",
     "uiLocalePreference": DEFAULT_UI_LOCALE_PREFERENCE,
     "ttsRate": 1.0,
@@ -84,7 +106,12 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "podcastKeymapMode": "vim",
     "voiceId": "en-US-AndrewMultilingualNeural",
     "autoPronounce": True,
+    "lookupPronunciationSource": "client",
+    "lookupPronunciationServerProvider": "default",
+    "lookupPronunciationClientVoice": DEFAULT_LOOKUP_PRONUNCIATION_CLIENT_VOICE,
     "markerModePrefetchExplanation": True,
+    "readingWordWiseEnabled": False,
+    "readingWordWiseIncludeUnhighlightedCollocations": False,
     "collocationDisplayLevel": "core",
     "focusListeningQuickMarkEnabled": True,
     "focusListeningTranscriptRevealOnDemand": True,
@@ -129,6 +156,9 @@ class UserPreferencesRead(BaseModel):
 
 
 class UserPreferencesUpdate(BaseModel):
+    operation_id: str | None = Field(
+        default=None, min_length=1, max_length=200, pattern=r"^[a-zA-Z0-9:_-]+$"
+    )
     base_revision: int | None = None
     changes: dict[str, Any] = Field(default_factory=dict)
 
@@ -174,7 +204,23 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             continue
         if key in LOCAL_ONLY_PREFERENCE_KEYS or key not in SYNCABLE_PREFERENCE_DEFAULTS:
             raise ValueError(f"Unsupported synced preference key: {key}")
-        if key == "theme":
+        if key in {"lookupPronunciationSource", "lookupPronunciationServerProvider"}:
+            allowed = (
+                {"client", "server"}
+                if key == "lookupPronunciationSource"
+                else {"default", "edge", "deepgram", "kitten", "worker"}
+            )
+            if not isinstance(value, str) or value not in allowed:
+                raise ValueError(f"Invalid value for {key}")
+            normalized[key] = value
+        elif key == "lookupPronunciationClientVoice":
+            if (
+                not isinstance(value, str)
+                or value not in LOOKUP_PRONUNCIATION_CLIENT_VOICES
+            ):
+                raise ValueError(f"Invalid value for {key}")
+            normalized[key] = value
+        elif key == "theme":
             if value not in {"system", "light", "dark"}:
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value

@@ -69,7 +69,7 @@ export function PodcastClipButton({
         className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas ${
           clipped
             ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
-            : "border-border bg-surface-card text-text-muted hover:border-border-hover hover:bg-surface-raised hover:text-text-primary"
+            : "border-border bg-surface-card text-text-muted hover:border-border-hover hover:bg-surface-raisedHover hover:text-text-primary"
         }`}
       >
         <Scissors className="h-[18px] w-[18px]" />
@@ -104,7 +104,7 @@ export function PodcastClipPlanTrigger({
       className={`relative inline-flex h-7 w-7 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 ${
         active
           ? "border-action-primary-bg/35 bg-action-primary-bg/10 text-action-primary-bg"
-          : "border-border text-text-muted hover:bg-surface-raised hover:text-text-primary"
+          : "border-border text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
       }`}
     >
       <Scissors className="h-3.5 w-3.5" />
@@ -265,6 +265,7 @@ export function PodcastClipPlan({
   onCoverageChange,
   saveState = "idle",
   onSave,
+  snapshot: planSnapshot,
 }: {
   totalCandidates: number;
   manualClipCount: number;
@@ -272,15 +273,18 @@ export function PodcastClipPlan({
   onCoverageChange: (coverage: PodcastClipCoverage) => void;
   saveState?: PodcastClipPlanSaveState;
   onSave: (snapshot: PodcastClipPlanSnapshot) => void;
+  snapshot?: PodcastClipPlanSnapshot;
 }) {
   const rangeId = useId();
   const { formatter, t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const snapshot = getPodcastClipPlanSnapshot({
-    totalCandidates,
-    manualClipCount,
-    coverage,
-  });
+  const snapshot =
+    planSnapshot ??
+    getPodcastClipPlanSnapshot({
+      totalCandidates,
+      manualClipCount,
+      coverage,
+    });
   const automaticSelectionCount = Math.max(
     0,
     snapshot.clipCount - snapshot.manualClipCount,
@@ -317,7 +321,7 @@ export function PodcastClipPlan({
           aria-label={t("podcast:clip.whySelected")}
           aria-expanded={detailsOpen}
           onClick={() => setDetailsOpen((open) => !open)}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45"
         >
           <Info className="h-4 w-4" />
         </button>
@@ -348,7 +352,7 @@ export function PodcastClipPlan({
           max={3}
           step={1}
           value={coverage}
-          disabled={saveState !== "idle"}
+          disabled={saveState === "saving"}
           onChange={(event) =>
             onCoverageChange(
               Number(event.currentTarget.value) as PodcastClipCoverage,
@@ -510,6 +514,7 @@ export function PodcastClipPlanControllerView({
         onCoverageChange={actions.setCoverage}
         saveState={data.saveState}
         onSave={() => void actions.save()}
+        snapshot={data.snapshot ?? undefined}
       />
       <PodcastClipMaterializationStatus progress={materializationProgress} />
       {errorMessage ? (
@@ -557,7 +562,7 @@ export function PodcastReviewInventorySummary({
           type="button"
           onClick={onStartDue}
           disabled={dueCount === 0}
-          className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface-card px-3 py-3 text-start shadow-sm transition-colors hover:border-border-hover hover:bg-surface-raised disabled:cursor-default disabled:opacity-55"
+          className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface-card px-3 py-3 text-start shadow-sm transition-colors hover:border-border-hover hover:bg-surface-raisedHover disabled:cursor-default disabled:opacity-55"
         >
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-status-warning-fg/10 text-status-warning-fg">
             <RotateCcw className="h-4 w-4" />
@@ -623,7 +628,7 @@ export function PodcastReviewInventorySummary({
                 title={t("podcast:clip.retryUploads")}
                 onClick={onRetrySync}
                 disabled={retryingSync}
-                className="me-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
+                className="me-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover disabled:opacity-50"
               >
                 {retryingSync ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -656,7 +661,7 @@ export function PodcastReviewInventorySummary({
               title={t("podcast:clip.retrySync")}
               onClick={onRetrySync}
               disabled={retryingSync}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover disabled:opacity-50"
             >
               {retryingSync ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -715,7 +720,7 @@ function ReviewAssistButton({
       className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 ${
         active
           ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-          : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+          : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
       }`}
     >
       {children}
@@ -728,6 +733,8 @@ export function PodcastClipReviewCard({
   sourceTitle,
   durationLabel,
   playing,
+  submitting = false,
+  canAnswer = true,
   playbackRate,
   transcriptVisible,
   contextVisible,
@@ -746,6 +753,8 @@ export function PodcastClipReviewCard({
   sourceTitle: string;
   durationLabel: string;
   playing: boolean;
+  submitting?: boolean;
+  canAnswer?: boolean;
   playbackRate: 0.8 | 1;
   transcriptVisible: boolean;
   contextVisible: boolean;
@@ -870,14 +879,21 @@ export function PodcastClipReviewCard({
         </div>
       ) : null}
 
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        <Button type="button" variant="outline" onClick={onStillUnclear}>
-          {t("podcast:clip.stillUnclear")}
-        </Button>
-        <Button type="button" onClick={onUnderstood}>
-          {t("podcast:clip.understood")}
-        </Button>
-      </div>
+      {canAnswer ? (
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={submitting}
+            onClick={onStillUnclear}
+          >
+            {t("podcast:clip.stillUnclear")}
+          </Button>
+          <Button type="button" disabled={submitting} onClick={onUnderstood}>
+            {t("podcast:clip.understood")}
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }

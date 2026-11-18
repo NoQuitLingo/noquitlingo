@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 
 const mocks = vi.hoisted(() => ({
   downloadEpisodeForRuntime: vi.fn(),
   loadOfflineEpisodeIds: vi.fn<() => Promise<number[]>>(async () => []),
+  removeOfflineEpisodeForRuntime: vi.fn(async () => true),
   getStorageEstimate: vi.fn(async () => ({
     used: 0,
     quota: 0,
@@ -22,11 +24,11 @@ vi.mock("../../utils/podcastOfflineStorage", () => ({
   clearOfflineForRuntime: vi.fn(async () => true),
   downloadEpisodeForRuntime: mocks.downloadEpisodeForRuntime,
   loadOfflineEpisodeIds: mocks.loadOfflineEpisodeIds,
-  removeOfflineEpisodeForRuntime: vi.fn(async () => true),
+  removeOfflineEpisodeForRuntime: mocks.removeOfflineEpisodeForRuntime,
 }));
 
-vi.mock("../../utils/podcastOfflineScope", () => ({
-  getPodcastOfflineScope: () => ({ scopeHash: "scope" }),
+vi.mock("../../utils/desktopAudioLibrary", () => ({
+  getDesktopAudioScopeDigest: vi.fn(async () => "a".repeat(64)),
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
@@ -43,15 +45,71 @@ vi.mock("../../utils/desktopBridge", () => ({
 import { usePodcastDownloadManager } from "./usePodcastDownloadManager";
 
 describe("usePodcastDownloadManager", () => {
+  afterEach(() => {
+    cleanup();
+    authService.setSessionScope(null);
+  });
   beforeEach(() => {
+    authService.setSessionScope("scope");
     vi.clearAllMocks();
     localStorage.clear();
     mocks.loadOfflineEpisodeIds.mockResolvedValue([]);
   });
 
+  it("keeps download hydration pending until the authenticated index has loaded", async () => {
+    let finish!: (ids: number[]) => void;
+    mocks.loadOfflineEpisodeIds.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ ready }) =>
+        usePodcastDownloadManager({
+          desktopRuntime: true,
+          authReady: ready,
+          scopeRefreshKey: "scope",
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast: vi.fn(),
+        }),
+      { initialProps: { ready: false } },
+    );
+    expect(result.current.offlineEpisodesLoading).toBe(true);
+    expect(mocks.loadOfflineEpisodeIds).not.toHaveBeenCalled();
+    rerender({ ready: true });
+    expect(result.current.offlineEpisodesLoading).toBe(true);
+    await act(async () => finish([42]));
+    expect(result.current.offlineEpisodesLoading).toBe(false);
+    expect(result.current.offlineEpisodesError).toBe(false);
+    expect([...result.current.offlineEpisodes]).toEqual([42]);
+  });
+
+  it("distinguishes an unavailable index from a confirmed empty index and allows retry", async () => {
+    mocks.loadOfflineEpisodeIds.mockRejectedValueOnce(new Error("unavailable"));
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: true,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.current.offlineEpisodesError).toBe(true));
+    expect(result.current.offlineEpisodesLoading).toBe(false);
+    mocks.loadOfflineEpisodeIds.mockResolvedValueOnce([]);
+    act(() => result.current.reloadOfflineEpisodes());
+    await waitFor(() =>
+      expect(result.current.offlineEpisodesLoading).toBe(false),
+    );
+    expect(result.current.offlineEpisodesError).toBe(false);
+    expect([...result.current.offlineEpisodes]).toEqual([]);
+  });
+
   it("restores pending desktop downloads after a refresh", async () => {
     localStorage.setItem(
-      "lumoralingo.podcast.pendingDesktopDownloads.v1",
+      "lumoralingo.podcast.pendingDesktopDownloads.v2::scope",
       JSON.stringify({
         42: {
           episodeId: 42,
@@ -81,7 +139,7 @@ describe("usePodcastDownloadManager", () => {
 
   it("clears pending desktop downloads once offline ids include the episode", async () => {
     localStorage.setItem(
-      "lumoralingo.podcast.pendingDesktopDownloads.v1",
+      "lumoralingo.podcast.pendingDesktopDownloads.v2::scope",
       JSON.stringify({
         42: {
           episodeId: 42,
@@ -102,10 +160,86 @@ describe("usePodcastDownloadManager", () => {
       }),
     );
 
-    await waitFor(() => expect(result.current.offlineEpisodes.has(42)).toBe(true));
+    await waitFor(() =>
+      expect(result.current.offlineEpisodes.has(42)).toBe(true),
+    );
     expect(result.current.downloadState[42]).toBeUndefined();
-    expect(localStorage.getItem("lumoralingo.podcast.pendingDesktopDownloads.v1"))
-      .toBe("{}");
+    expect(
+      localStorage.getItem(
+        "lumoralingo.podcast.pendingDesktopDownloads.v2::scope",
+      ),
+    ).toBe("{}");
+  });
+
+  it("dismisses a failed transfer after its controller is gone without removing saved episodes", async () => {
+    mocks.loadOfflineEpisodeIds.mockResolvedValue([99]);
+    mocks.downloadEpisodeForRuntime.mockRejectedValueOnce(
+      new Error("network failed"),
+    );
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: false,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.offlineEpisodes.has(99)).toBe(true),
+    );
+    await act(async () => {
+      await result.current.startDownload({
+        id: 42,
+        title: "Episode",
+        audio_url: "https://cdn.example/episode.mp3",
+      });
+    });
+    expect(result.current.downloadState[42]?.status).toBe("error");
+    act(() => result.current.cancelDownload(42));
+    expect(result.current.downloadState[42]).toBeUndefined();
+    expect(result.current.offlineEpisodes.has(99)).toBe(true);
+    expect(mocks.removeOfflineEpisodeForRuntime).not.toHaveBeenCalled();
+  });
+
+  it("shows safe download feedback without recommending a transport setting", async () => {
+    mocks.downloadEpisodeForRuntime.mockRejectedValueOnce(
+      Object.assign(
+        new Error("Failed to fetch https://private.example/audio"),
+        {
+          code: "direct_download_failed",
+        },
+      ),
+    );
+    const addToast = vi.fn();
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: false,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast,
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.offlineEpisodesLoading).toBe(false),
+    );
+    await act(async () => {
+      await result.current.startDownload({
+        id: 42,
+        title: "Episode",
+        audio_url: "https://audio.example/episode.mp3",
+      });
+    });
+    const message = "Check your connection and try again.";
+    expect(result.current.downloadState[42]).toEqual({
+      status: "error",
+      progress: 0,
+      error: message,
+      errorCode: undefined,
+      retryable: true,
+    });
+    expect(addToast).toHaveBeenLastCalledWith(message, "error");
   });
 
   it("keeps duplicate and indeterminate progress updates stable", async () => {
@@ -143,19 +277,166 @@ describe("usePodcastDownloadManager", () => {
     });
 
     await waitFor(() => expect(onProgress).toBeDefined());
-    await waitFor(() => expect(result.current.downloadState[42]?.progress).toBe(0));
+    await waitFor(() =>
+      expect(result.current.downloadState[42]?.progress).toBe(0),
+    );
 
     act(() => onProgress?.(1, 0));
     expect(result.current.downloadState[42]?.progress).toBe(0);
 
     act(() => onProgress?.(1, 100));
-    await waitFor(() => expect(result.current.downloadState[42]?.progress).toBe(1));
+    await waitFor(() =>
+      expect(result.current.downloadState[42]?.progress).toBe(1),
+    );
 
     act(() => onProgress?.(1, 100));
     expect(result.current.downloadState[42]?.progress).toBe(1);
     expect(renderedProgress).not.toContain(Infinity);
 
     act(() => finishDownload?.());
-    await waitFor(() => expect(result.current.downloadState[42]).toBeUndefined());
+    await waitFor(() =>
+      expect(result.current.downloadState[42]).toBeUndefined(),
+    );
+  });
+
+  it("preserves legacy pending records without displaying them in the current account", async () => {
+    localStorage.setItem(
+      "lumoralingo.podcast.pendingDesktopDownloads.v1",
+      JSON.stringify({
+        42: {
+          episodeId: 42,
+          title: "Legacy account title",
+          updatedAt: "2026-07-06T00:00:00.000Z",
+        },
+      }),
+    );
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: true,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.loadOfflineEpisodeIds).toHaveBeenCalledOnce(),
+    );
+    expect(result.current.downloadState).toEqual({});
+    expect(
+      localStorage.getItem("lumoralingo.podcast.pendingDesktopDownloads.v1"),
+    ).toContain("Legacy account title");
+  });
+
+  it("ignores obsolete scope failures but reports actual index failures safely", async () => {
+    const addToast = vi.fn();
+    mocks.loadOfflineEpisodeIds.mockRejectedValueOnce(
+      new AuthRuntimeChangedError(),
+    );
+    const { rerender } = renderHook(
+      ({ refresh }) =>
+        usePodcastDownloadManager({
+          desktopRuntime: false,
+          authReady: true,
+          scopeRefreshKey: refresh,
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast,
+        }),
+      { initialProps: { refresh: "first" } },
+    );
+    await waitFor(() =>
+      expect(mocks.loadOfflineEpisodeIds).toHaveBeenCalledOnce(),
+    );
+    expect(addToast).not.toHaveBeenCalled();
+    mocks.loadOfflineEpisodeIds.mockRejectedValueOnce(
+      new Error("private path/token"),
+    );
+    rerender({ refresh: "second" });
+    await waitFor(() => expect(addToast).toHaveBeenCalledOnce());
+    expect(addToast.mock.calls[0]?.[0]).not.toContain("private");
+  });
+
+  it("restores linked downloads and refuses late boot results after a runtime change", async () => {
+    let finish!: (ids: number[]) => void;
+    mocks.loadOfflineEpisodeIds.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ scope }) =>
+        usePodcastDownloadManager({
+          desktopRuntime: true,
+          authReady: true,
+          scopeRefreshKey: scope,
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast: vi.fn(),
+        }),
+      { initialProps: { scope: "scope" } },
+    );
+    await waitFor(() =>
+      expect(mocks.loadOfflineEpisodeIds).toHaveBeenCalledOnce(),
+    );
+    mocks.loadOfflineEpisodeIds.mockResolvedValueOnce([99]);
+    authService.setSessionScope("other");
+    rerender({ scope: "other" });
+    await waitFor(() =>
+      expect(result.current.offlineEpisodes.has(99)).toBe(true),
+    );
+    expect(result.current.offlineEpisodesLoading).toBe(false);
+    await act(async () => finish([42]));
+    expect(result.current.offlineEpisodesLoading).toBe(false);
+    expect([...result.current.offlineEpisodes]).toEqual([99]);
+  });
+
+  it("does not publish a late completed download or pending title in the new runtime", async () => {
+    let finish!: () => void;
+    mocks.downloadEpisodeForRuntime.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const addToast = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ scope }) =>
+        usePodcastDownloadManager({
+          desktopRuntime: true,
+          authReady: true,
+          scopeRefreshKey: scope,
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast,
+        }),
+      { initialProps: { scope: "scope" } },
+    );
+    await waitFor(() =>
+      expect(mocks.loadOfflineEpisodeIds).toHaveBeenCalledOnce(),
+    );
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.startDownload({
+        id: 42,
+        title: "Old account episode",
+        audio_url: "https://example/audio.mp3",
+      });
+    });
+    await waitFor(() => expect(finish).toBeDefined());
+    authService.setSessionScope("other");
+    rerender({ scope: "other" });
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(result.current.offlineEpisodes.has(42)).toBe(false);
+    expect(result.current.downloadState[42]).toBeUndefined();
+    expect(
+      localStorage.getItem(
+        "lumoralingo.podcast.pendingDesktopDownloads.v2::other",
+      ),
+    ).toBeNull();
+    expect(addToast.mock.calls.filter((row) => row[1] === "success")).toEqual(
+      [],
+    );
   });
 });

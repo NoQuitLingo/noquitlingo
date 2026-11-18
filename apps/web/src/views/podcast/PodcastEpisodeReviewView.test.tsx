@@ -9,6 +9,29 @@ import PodcastEpisodeReviewView, {
 } from "./PodcastEpisodeReviewView";
 import { getAutoplaySignalKey } from "./podcastReviewAutoplay";
 
+// Preview-only SSR chrome, not a learning/session restoration fixture.
+vi.mock("../../lib/webClientCache", async () => {
+  const {
+    ClientReadCache,
+    createMemoryCacheStorage,
+    createClientReadQueryClient,
+  } = await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  const queries = createClientReadQueryClient(cache);
+  return {
+    getWebClientCache: () => cache,
+    getWebClientReadQueryClient: () => queries.client,
+  };
+});
+vi.mock("../../hooks/useReviewActivityTracker", () => ({
+  useReviewActivityTracker: () => ({
+    recordInteraction: vi.fn(),
+    flush: vi.fn(),
+    stop: vi.fn(),
+    sessionCompleted: vi.fn(),
+  }),
+}));
+
 vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {

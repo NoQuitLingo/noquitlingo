@@ -1,0 +1,20 @@
+appId: com.lumoralingo.practice
+---
+- openLink: "lumoralingo://settings/preferences"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-preferences"
+    timeout: 30000
+- tapOn:
+    id: "settings-ui-locale-picker"
+- tapOn:
+    text: "English \\(United States\\)"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-preferences|mobile-tab-home"
+    timeout: 30000
+- openLink: "lumoralingo://nav"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-tab-home"
+    timeout: 30000

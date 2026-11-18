@@ -10,6 +10,7 @@ from PIL import Image
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.routers.content_interfaces import podcast_feed_routes
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content.podcast import podcast_artwork_cache_service as service
 from app.services.content.podcast.url_policy import UnsafePodcastUrlError
@@ -30,8 +31,9 @@ def _moderately_large_png_bytes() -> bytes:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("episode_request", [False, True])
 async def test_artwork_generation_does_not_hold_the_database_connection(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, episode_request
 ):
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{tmp_path / 'artwork-pool.db'}",
@@ -43,44 +45,55 @@ async def test_artwork_generation_does_not_hold_the_database_connection(
     release_generation = asyncio.Event()
 
     async def fake_resolve_artwork_url(db, *, scope, scope_id):
-        assert scope == "feed"
+        assert scope == ("episode" if episode_request else "feed")
         assert scope_id == 1
         await db.execute(text("SELECT 1"))
         return "https://8.8.8.8/art.jpg"
 
-    async def fake_generate(source_url: str, *, variant: str):
+    async def fake_download(source_url: str):
         assert source_url == "https://8.8.8.8/art.jpg"
-        assert variant == "thumb"
         generation_started.set()
         await release_generation.wait()
-        return b"image", "image/webp"
+        return b"image", "image/jpeg"
+
+    async def no_fallback_feed(db, _episode_id):
+        await db.execute(text("SELECT 1"))
+        return None
 
     monkeypatch.setattr(service, "_resolve_artwork_url", fake_resolve_artwork_url)
+    monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
+    monkeypatch.setattr(service, "content_paths", SimpleNamespace(cover_cache=tmp_path))
     monkeypatch.setattr(
-        service,
-        "get_or_create_podcast_artwork_variant",
-        fake_generate,
+        service, "_build_variant_bytes", lambda *_args, **_kwargs: b"webp"
+    )
+    monkeypatch.setattr(
+        podcast_feed_routes, "get_episode_artwork_fallback_feed_id", no_fallback_feed
     )
 
     async def generate_artwork():
         async with session_factory() as db:
+            if episode_request:
+                return await podcast_feed_routes.get_episode_artwork(1, db=db)
             return await service.get_podcast_artwork_asset(
                 db,
                 scope="feed",
                 scope_id=1,
             )
 
+    async def use_only_pool_connection():
+        async with session_factory() as db:
+            assert (await db.execute(text("SELECT 1"))).scalar_one() == 1
+
+    artwork_task = asyncio.create_task(generate_artwork())
     try:
-        artwork_task = asyncio.create_task(generate_artwork())
         await asyncio.wait_for(generation_started.wait(), timeout=1)
-        checked_out_during_generation = engine.pool.checkedout()
-        release_generation.set()
-        await asyncio.wait_for(artwork_task, timeout=1)
+        await asyncio.wait_for(use_only_pool_connection(), timeout=1)
+        assert not release_generation.is_set()
+        assert not artwork_task.done()
     finally:
         release_generation.set()
+        await asyncio.wait_for(artwork_task, timeout=1)
         await engine.dispose()
-
-    assert checked_out_during_generation == 0
 
 
 @pytest.mark.asyncio
@@ -125,11 +138,10 @@ async def test_podcast_artwork_pillow_conversion_uses_threadpool(monkeypatch, tm
     async def fake_download(_url: str) -> tuple[bytes, str]:
         return _jpeg_bytes(), "image/jpeg"
 
-    threadpool_calls = 0
+    threadpool_calls = []
 
     async def fake_threadpool(function, *args, **kwargs):
-        nonlocal threadpool_calls
-        threadpool_calls += 1
+        threadpool_calls.append(function)
         return function(*args, **kwargs)
 
     monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
@@ -140,7 +152,9 @@ async def test_podcast_artwork_pillow_conversion_uses_threadpool(monkeypatch, tm
     )
 
     assert result is not None
-    assert threadpool_calls == 1
+    assert threadpool_calls.count(service._build_variant_bytes) == 1
+    assert service._read_cached_podcast_artwork_variant in threadpool_calls
+    assert service._publish_validated_artwork in threadpool_calls
 
 
 @pytest.mark.asyncio

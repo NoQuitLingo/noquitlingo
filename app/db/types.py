@@ -52,7 +52,9 @@ class AppJSON(TypeDecorator):
 class AppDateTime(TypeDecorator):
     """UTC-normalized instant type with SQLite-safe round-tripping."""
 
-    impl = DateTime
+    # The public type describes an aware instant. Only SQLite's physical codec
+    # is naive; load_dialect_impl and the processors own that representation.
+    impl = DateTime(timezone=True)
     cache_ok = True
 
     def load_dialect_impl(self, dialect):
@@ -123,7 +125,9 @@ class AppEnum(TypeDecorator):
         normalized = str(value.value) if isinstance(value, enum.Enum) else str(value)
         if self.values and normalized not in self.values:
             allowed = ", ".join(self.values)
-            raise ValueError(f"Invalid enum value {normalized!r}; expected one of: {allowed}")
+            raise ValueError(
+                f"Invalid enum value {normalized!r}; expected one of: {allowed}"
+            )
         return normalized
 
 

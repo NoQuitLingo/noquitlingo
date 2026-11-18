@@ -20,3 +20,19 @@ export function isAddAccountLoginMode(search: string): boolean {
 export function buildAddAccountLoginPath(): string {
   return `/login?mode=${ADD_ACCOUNT_LOGIN_MODE}`;
 }
+
+/** Restore only an in-app destination, never an external URL or another login. */
+export function getLoginReturnPath(value: unknown): string {
+  if (typeof value !== "string" || !value.startsWith("/")) return "/nav";
+  try {
+    const url = new URL(value, "https://app.invalid");
+    if (
+      url.origin !== "https://app.invalid" ||
+      /^\/(login|register)\/?$/.test(url.pathname)
+    )
+      return "/nav";
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/nav";
+  }
+}

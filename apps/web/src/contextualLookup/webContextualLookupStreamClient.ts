@@ -1,4 +1,10 @@
-import { contextualLookupApi } from "@lumoralingo/api";
+import {
+  contextualLookupApi,
+  authService,
+  apiErrorFromResponse,
+  isUsageErrorCode,
+  safeUsageParams,
+} from "@lumoralingo/api";
 import {
   ContextualLookupSseProtocolError,
   parseContextualLookupSseEvent,
@@ -117,11 +123,15 @@ export function createWebContextualLookupStreamClient(
   requestStream: WebContextualLookupRequest = (request, signal) =>
     contextualLookupApi.streamFollowUp(request, signal),
 ): ContextualLookupStreamClient {
+  return createWebFollowUpStreamClient(requestStream);
+}
+
+export function createWebFollowUpStreamClient<TRequest>(
+  requestStream: (request: TRequest, signal: AbortSignal) => Promise<Response>,
+) {
   return {
-    streamTurn(
-      request: ContextualLookupTurnRequest,
-      handlers: ContextualLookupStreamHandlers,
-    ) {
+    streamTurn(request: TRequest, handlers: ContextualLookupStreamHandlers) {
+      const runtimeCurrent = authService.captureRuntimeGuard();
       const controller = new AbortController();
       let closed = false;
       let sawDone = false;
@@ -135,17 +145,35 @@ export function createWebContextualLookupStreamClient(
       void (async () => {
         try {
           const response = await requestStream(request, controller.signal);
-          if (closed) return;
+          if (closed || !runtimeCurrent()) {
+            cleanup();
+            return;
+          }
           if (!response.ok) {
             closed = true;
-            handlers.onTransportError(httpError(response.status));
+            const failure = await apiErrorFromResponse(
+              response,
+              "AI explanation unavailable",
+            );
+            handlers.onTransportError(
+              isUsageErrorCode(failure.code)
+                ? {
+                    code: failure.code,
+                    params: safeUsageParams(failure.params),
+                    retryable: false,
+                  }
+                : httpError(response.status),
+            );
             return;
           }
 
           await readJsonSseResponse(response, {
             signal: controller.signal,
             onRecord(record) {
-              if (closed || sawDone) return false;
+              if (closed || sawDone || !runtimeCurrent()) {
+                cleanup();
+                return false;
+              }
               const event = parseContextualLookupSseEvent(record);
               handlers.onEvent(event);
               if (event.type === "done") {

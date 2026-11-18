@@ -70,7 +70,7 @@ describe("DictionaryResults", () => {
     });
   });
 
-  it("looks up cross-reference targets when clicked", () => {
+  it("shows cross-reference targets without a redundant prefix and looks them up when clicked", () => {
     const onLookupTerm = vi.fn();
 
     render(
@@ -96,7 +96,11 @@ describe("DictionaryResults", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Look up bulk up" }));
+    const reference = screen.getByRole("button", { name: "Look up bulk up" });
+    expect(screen.getByText("Cross References")).toBeTruthy();
+    expect(reference.textContent).toBe("bulk up");
+
+    fireEvent.click(reference);
 
     expect(onLookupTerm).toHaveBeenCalledWith("bulk up", {
       sourceTerm: "bulk",
@@ -432,7 +436,7 @@ describe("DictionaryResults", () => {
                 {
                   index: 1,
                   definition: "When you simmer food, you cook it gently.",
-                  definition_cn: "用文火炖",
+                  primaryTranslation: "用文火炖",
                   part_of_speech: "V-ERG",
                   domain: "COOKING",
                   examples: [
@@ -510,7 +514,7 @@ describe("DictionaryResults", () => {
       source_id: "free_wiktextract_en",
       word: "humanities",
       headword: "humanities",
-      translations: ["translation-only gloss"],
+      translations: [{ text: "translation-only gloss", language: "en" }],
       audio: [
         {
           api_url: "/dictionary/humanities.mp3",
@@ -601,7 +605,7 @@ describe("DictionaryResults", () => {
     expect(html).toContain("digital humanities");
     expect(html).toContain("the humanities");
     expect(html).toContain("milk of human kindness");
-    expect(html).toContain("plural of humanity");
+    expect(html).toContain("form of: plural of humanity");
     expect(html).toContain('aria-label="Play Audio"');
     expect(html).toContain('aria-label="Play humanities audio"');
     expect(html).toContain('aria-label="Play example audio"');
@@ -621,7 +625,7 @@ describe("DictionaryResults", () => {
       source_id: "free_ecdict",
       word: "karezza",
       headword: "karezza",
-      translations: ["translation-only gloss"],
+      translations: [{ text: "translation-only gloss", language: "en" }],
     });
 
     const html = renderToStaticMarkup(
@@ -783,10 +787,9 @@ describe("DictionaryResults", () => {
     );
 
     const play = vi.fn().mockResolvedValue(undefined);
-    const audioConstructor = vi.fn().mockImplementation((src: string) => ({
-      src,
-      play,
-    }));
+    const audioConstructor = vi.fn().mockImplementation(function (src: string) {
+      return { src, play };
+    });
     vi.stubGlobal("Audio", audioConstructor);
 
     render(

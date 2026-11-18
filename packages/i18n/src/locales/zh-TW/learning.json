@@ -83,10 +83,10 @@
       "backToLibrary": "返回資料庫",
       "clear": "清楚",
       "unclear": "不清楚",
-      "returnToSources": "返回資源"
+      "returnToSources": "返回資料庫"
     },
     "actions": {
-      "goToSources": "前往資源",
+      "goToSources": "前往資料庫",
       "tryAgain": "重試",
       "dismiss": "關閉"
     },
@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "無法載入這本書的文章，請重試。",
       "unavailableTitle": "暫時無法使用逐句學習",
       "unavailableMessage": "無法載入逐句學習，請重試。",
+      "summaryUnavailableMessage": "暫時無法載入學習總結，請重試。",
       "sessionUnavailableMessage": "無法載入本次逐句學習，請重試。",
       "contentUnavailableMessage": "此內容無法在逐句學習中開啟。",
       "notSupportedMessage": "此內容不支援逐句學習，請改用閱讀模式開啟。",
@@ -112,7 +113,7 @@
       "statusNotSavedTitle": "未能儲存狀態",
       "statusNotSavedMessage": "無法將這個詞儲存為已掌握，請重試。",
       "missingArticleTitle": "缺少文章 ID",
-      "missingArticleMessage": "無法載入文章，請從資源頁重新開啟。",
+      "missingArticleMessage": "無法載入文章，請從資料庫重新開啟。",
       "wordNotUpdatedTitle": "未能更新單字",
       "wordNotUpdatedMessage": "單字狀態未更改，請重試。",
       "wordNotAddedTitle": "未能新增單字",
@@ -120,7 +121,8 @@
       "responseNotSavedTitle": "未能儲存回答",
       "responseNotSavedMessage": "你的回答尚未儲存，請留在此頁重試。",
       "invalidHelpResponse": "句子輔助返回了無效內容，請重試。",
-      "helpUnavailable": "無法載入句子輔助，請檢查網路連線後重試。"
+      "helpUnavailable": "無法載入句子輔助，請檢查網路連線後重試。",
+      "refreshFailed": "無法更新學習資訊。你仍可繼續學習，請重試。"
     }
   },
   "sentenceReview": {
@@ -155,6 +157,7 @@
     "emptyMessage": "你已經完成目前複習佇列，做得很棒！",
     "randomReview": "隨機複習",
     "errors": {
+      "contextUnavailable": "無法載入前後句，請重試。",
       "audio": "暫時無法播放音訊，請重試。",
       "action": "複習操作失敗，請重試。",
       "answerNotSavedTitle": "回答尚未儲存",
@@ -190,11 +193,13 @@
       "export": "匯出學習趨勢"
     },
     "errors": {
+      "sectionUnavailable": "暫時無法顯示。",
       "detailsTitle": "部分趨勢暫時不可用",
       "detailsMessage": "無法載入詳細學習時長趨勢，但學習摘要仍然可用。",
       "unavailableTitle": "暫時無法載入學習洞察",
       "unavailableMessage": "無法載入你的學習洞察，請檢查網路連線後重試。",
-      "previousShown": "目前仍顯示上一次載入的學習洞察。"
+      "previousShown": "目前仍顯示上一次載入的學習洞察。",
+      "savedCoverage": "上次同步：{{date}}。目前顯示已儲存的歷史與本機活動，此時段的資料可能不完整。"
     },
     "export": {
       "dialogTitle": "匯出學習趨勢",
@@ -209,7 +214,7 @@
       "totalTime": "學習總時長",
       "wordsRead": "閱讀詞數",
       "articles": "文章數",
-      "clearRate": "理解率"
+      "activeDays": "學習天數"
     },
     "sections": {
       "trends": "學習趨勢",
@@ -415,6 +420,45 @@
       },
       "notConnected": "完整教練功能接通後，“{{action}}”會使用你目前的表達。"
     }
+  },
+  "reviewWorkspace": {
+    "unresolvedTitle": "歷史學習紀錄",
+    "unresolvedMessage": "這筆歷史學習紀錄已保留，但無法在正式來源中定位其原始上下文，因此無法複習。",
+    "complete": "完成",
+    "reading": "閱讀",
+    "podcast": "Podcast",
+    "context": "上下文",
+    "compact": "精簡",
+    "search": "搜尋複習內容",
+    "allSources": "全部來源",
+    "chooseSource": "選擇來源",
+    "review": "複習",
+    "entries_other": "{{count}} 項",
+    "empty": "沒有符合的內容",
+    "agenda": "本章任務",
+    "agendaForChapter": "本章任務 · {{title}}",
+    "overview": "全書概覽",
+    "sentenceTask": "句子複習",
+    "articleTask": "篇章複習",
+    "selectedSentence": "所選原句",
+    "help": "整句協助",
+    "stage1": "詞彙提示",
+    "stage2": "句子結構",
+    "stage3": "簡單表達",
+    "stage4": "完整理解",
+    "finished": "本章複習已完成",
+    "locatorUnavailable": "無法在目前版本中準確定位儲存的原句。",
+    "readOnly": "尚未到期 · 可瀏覽",
+    "loadMore": "載入更多",
+    "back": "返回清單",
+    "openSource": "開啟來源",
+    "prepareBatch": "準備下一批",
+    "scopeConflict": "此複習已在另一工作階段開始，請重試以恢復該工作階段。",
+    "scopeConflictSaved": "此複習在本機儲存答案期間發生了變更。已保留你的答案，請返回清單複習其他內容。",
+    "selectionUnavailable": "此複習內容已無法使用，請返回清單選擇其他內容。",
+    "reviewScope": "複習目前範圍",
+    "chapters": "章節",
+    "episodes": "單集"
   },
   "reviewHub": {
     "activityTitle": "複習",

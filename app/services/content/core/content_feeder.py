@@ -8,7 +8,11 @@ from typing import Optional, List
 from pydantic import BaseModel, Field
 
 from app.services.dictionary.query_service import dictionary_query_service
-from app.services.core.observability import fingerprint_text, report_exception
+from app.services.core.observability import (
+    ApplicationError,
+    fingerprint_text,
+    report_exception,
+)
 from app.models.content.word_example_schemas import (
     WordExampleSet,
     WordEntry,
@@ -203,6 +207,8 @@ Reply with ONLY the number, nothing else."""
             except ValueError:
                 pass
 
+        except ApplicationError:
+            raise
         except Exception as exc:
             report_exception(
                 logger,
@@ -363,6 +369,8 @@ Reply with ONLY the number, nothing else."""
                     raw_content=bundle.full_text,  # Carry full text for contexts
                 )
 
+            except ApplicationError:
+                raise
             except Exception:
                 logger.exception("ContentFeeder Error")
                 return None

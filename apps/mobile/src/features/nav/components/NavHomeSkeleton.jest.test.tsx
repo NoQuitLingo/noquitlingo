@@ -28,6 +28,7 @@ describe("NavHomeSkeleton", () => {
     expect(copy).not.toContain("Loading home dashboard");
     expect(text).not.toContain("Continue Learning");
     expect(text).not.toContain("Explore Collections");
+    expect(text).not.toContain("book-cover-points");
   });
 
   it("renders animated shimmer overlays on the full mobile home skeleton", () => {
@@ -60,7 +61,9 @@ describe("NavHomeSkeleton", () => {
     const view = render(<NavHomeCollectionLoadingSkeleton />);
     const copy = visibleText(view);
 
-    expect(JSON.stringify(view.toJSON())).toContain("Loading source collections");
+    expect(JSON.stringify(view.toJSON())).toContain(
+      "Loading source collections",
+    );
     expect(copy).not.toContain("Loading source collections");
   });
 

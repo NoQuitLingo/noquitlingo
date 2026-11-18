@@ -99,10 +99,10 @@ function fixtureScenario({
 
 const activityJourneyScenarios = [
   fixtureScenario({
-    id: "review.home-to-sentence",
-    title: "Home to Sentence Review",
+    id: "review.home-to-hub",
+    title: "Home and Review Hub navigation",
     domain: "review",
-    module: "./activity-journeys/home-review-sentence.mjs",
+    module: "./activity-journeys/home-review-hub.mjs",
     routes: [
       "account.login",
       "account.register",
@@ -111,7 +111,6 @@ const activityJourneyScenarios = [
       "settings.manage",
       "insights.weak_points",
       "review.hub",
-      "review.sentences",
     ],
     states: [
       state("account.login", "account.login", "open-add-account-login"),
@@ -128,37 +127,17 @@ const activityJourneyScenarios = [
       state("settings.manage", "settings.manage", "open-settings-surface"),
       state("insights.weak-points", "insights.weak_points", "open-weak-points"),
       state("home.authenticated", "navigation.home", "open-authenticated-home"),
-      state("review.hub.sentence", "review.hub", "select-sentence-review"),
-      state("review.hub.reading", "review.hub", "select-article-review"),
       state("review.hub.podcast", "review.hub", "select-podcast-review"),
-      state(
-        "review.sentence.answering",
-        "review.sentences",
-        "continue-sentence-review",
-      ),
+      state("review.hub.reading", "review.hub", "select-reading-review"),
     ],
     controls: [
       control("open-review-hub", "navigation.home", "Review"),
-      control("select-article-review", "review.hub", undefined, {
-        role: "link",
-        href: "/review?tab=reading",
+      control("select-podcast-review", "review.hub", "Podcasts", {
+        role: "tab",
       }),
-      control("select-podcast-review", "review.hub", undefined, {
-        role: "link",
-        href: "/review?tab=podcast",
+      control("select-reading-review", "review.hub", "Reading", {
+        role: "tab",
       }),
-      control("select-sentence-review", "review.hub", undefined, {
-        role: "link",
-        href: "/review?tab=sentence",
-      }),
-      control(
-        "continue-sentence-review",
-        "review.hub",
-        "Continue sentence review",
-        {
-          role: "link",
-        },
-      ),
     ],
     primarySourceIds: [
       "web:product-journey",
@@ -167,175 +146,23 @@ const activityJourneyScenarios = [
       "web:weak-points",
       "web:nav-dashboard",
       "web:review-hub",
-      "web:sentence-review",
     ],
-    factTypes: ["review.session_started.v1"],
-    capabilityIds: ["review.activeReview", "review.sessionLifecycle"],
+    mutation: "none",
     tags: ["navigation", "mode-selection"],
-  }),
-  ...["forgot", "remembered", "easy"].map((answer) =>
-    fixtureScenario({
-      id: `review.sentence-answer-${answer}`,
-      title: `Sentence Review answer: ${answer}`,
-      domain: "review",
-      module: `./activity-journeys/sentence-review-${answer}.mjs`,
-      routes: ["review.sentences"],
-      states: [
-        state(
-          "review.sentence.answering",
-          "review.sentences",
-          "open-sentence-review",
-        ),
-        state(
-          `review.sentence.answered-${answer}`,
-          "review.sentences",
-          `record-${answer}`,
-        ),
-      ],
-      controls: [
-        control(
-          `record-${answer}`,
-          "review.sentences",
-          `${answer[0].toUpperCase()}${answer.slice(1)}`,
-        ),
-      ],
-      primarySourceIds: ["web:sentence-review"],
-      capabilityIds:
-        answer === "forgot"
-          ? ["review.answer", "review.assistance"]
-          : ["review.answer"],
-      factTypes:
-        answer === "forgot"
-          ? [
-              "review.session_started.v1",
-              "review.response_recorded.v1",
-              "review.help_requested.v1",
-              "review.help_response.v1",
-              "review.item_advanced.v1",
-            ]
-          : [
-              "review.session_started.v1",
-              "review.response_recorded.v1",
-              "review.item_advanced.v1",
-            ],
-      tags: ["answer", answer, "authoritative-mutation"],
-    }),
-  ),
-  fixtureScenario({
-    id: "review.sentence-assistance",
-    title: "Sentence Review assistance and lookup",
-    domain: "review",
-    module: "./activity-journeys/sentence-review-assistance.mjs",
-    routes: ["review.sentences"],
-    states: [
-      state(
-        "review.sentence.context-visible",
-        "review.sentences",
-        "reveal-review-context",
-      ),
-      state(
-        "review.sentence.lookup-open",
-        "review.sentences",
-        "open-review-lookup",
-      ),
-      state(
-        "review.sentence.help-active",
-        "review.sentences",
-        "request-review-help",
-      ),
-    ],
-    controls: [
-      control("reveal-review-context", "review.sentences", "Context"),
-      control("play-review-audio", "review.sentences", "Play Audio"),
-      control("request-review-help", "review.sentences", "Forgot"),
-      control("skip-review-help", "review.sentences", "Continue"),
-    ],
-    primarySourceIds: ["web:sentence-review"],
-    capabilityIds: [
-      "review.contextualLookup",
-      "review.assistance",
-      "review.contextReveal",
-      "review.audioPlayback",
-    ],
-    factTypes: [
-      "review.session_started.v1",
-      "review.context_revealed.v1",
-      "review.audio_played.v1",
-      "review.response_recorded.v1",
-      "review.lookup_opened.v1",
-      "review.help_requested.v1",
-      "review.help_skipped.v1",
-      "review.item_advanced.v1",
-    ],
-    tags: ["assistance", "lookup", "privacy"],
-  }),
-  fixtureScenario({
-    id: "review.sentence-exit",
-    title: "Sentence Review unfinished exit",
-    domain: "review",
-    module: "./activity-journeys/sentence-review-exit.mjs",
-    routes: ["review.sentences", "review.hub"],
-    states: [
-      state(
-        "review.sentence.unfinished",
-        "review.sentences",
-        "start-exitable-sentence-review",
-      ),
-      state(
-        "review.sentence.exited",
-        "review.hub",
-        "exit-unfinished-sentence-review",
-      ),
-    ],
-    primarySourceIds: ["web:sentence-review", "web:review-hub"],
-    capabilityIds: ["review.sessionLifecycle"],
-    factTypes: ["review.session_started.v1", "review.session_exited.v1"],
-    tags: ["terminal", "exit"],
-  }),
-  fixtureScenario({
-    id: "review.article-session",
-    title: "Article Review session",
-    domain: "review",
-    module: "./activity-journeys/article-review-session.mjs",
-    routes: ["review.hub", "reading.article"],
-    states: [
-      state(
-        "review.article.available",
-        "review.hub",
-        "open-article-review-hub",
-      ),
-      state("review.article.active", "reading.article", "start-article-review"),
-    ],
-    controls: [
-      control("start-article-review", "review.hub", "Continue article review", {
-        role: "link",
-      }),
-      control("complete-article-review", "reading.article", "Complete & Next"),
-    ],
-    primarySourceIds: ["web:review-hub", "web:reading-mode"],
-    capabilityIds: ["review.activeReview", "review.sessionLifecycle"],
-    factTypes: ["review.session_started.v1", "review.session_completed.v1"],
-    tags: ["article", "terminal"],
   }),
   fixtureScenario({
     id: "review.podcast-session",
-    title: "Podcast Review session",
+    title: "Podcast episode Review session",
     domain: "review",
     module: "./activity-journeys/podcast-review-session.mjs",
     routes: ["review.hub", "podcast.review"],
     states: [
-      state(
-        "review.podcast.available",
-        "review.hub",
-        "open-podcast-review-hub",
-      ),
+      state("review.hub.podcast", "review.hub", "open-podcast-review-hub"),
       state("review.podcast.active", "podcast.review", "start-podcast-review"),
     ],
     controls: [
-      control("start-podcast-review", "review.hub", "Continue podcast review", {
-        role: "link",
-      }),
-      control("mark-podcast-still-unclear", "podcast.review", "Still unclear"),
+      control("exit-unfinished-podcast-review", "podcast.review", "Back"),
+      control("mark-podcast-still-unclear", "podcast.review", "Still Unclear"),
       control("complete-podcast-review", "podcast.review", "Complete Review"),
     ],
     primarySourceIds: ["web:review-hub", "web:podcast-review"],
@@ -353,8 +180,31 @@ const activityJourneyScenarios = [
       "media.segment_replayed.v1",
       "review.item_advanced.v1",
       "review.session_completed.v1",
+      "review.session_exited.v1",
     ],
     tags: ["podcast", "replay", "terminal"],
+  }),
+  fixtureScenario({
+    id: "review.reading-target-audio",
+    title: "Reading target contextual lookup and pronunciation",
+    domain: "review",
+    module: "./activity-journeys/reading-target-audio.mjs",
+    routes: ["reading.article", "review.hub"],
+    states: [
+      state("reading.target-active", "reading.article", "open-target-reader"),
+      state("reading.target-lookup", "reading.article", "lookup-target"),
+    ],
+    controls: [
+      control("lookup-target", "reading.article", "subtle", { role: "text" }),
+      control("play-pronunciation", "reading.article", "Play pronunciation"),
+      control("leave-target", "reading.article", "Back", {
+        expectedCapture: "observe",
+      }),
+    ],
+    primarySourceIds: ["web:reading-mode"],
+    factTypes: ["reading.lookup_opened.v1", "review.audio_played.v1"],
+    capabilityIds: ["reading.contextualLookup", "review.audioPlayback"],
+    tags: ["reading-target", "unfinished-exit"],
   }),
   fixtureScenario({
     id: "lookup.reading-contextual",
@@ -574,9 +424,9 @@ const activityJourneyScenarios = [
     title: "Reading sentence assistance",
     domain: "reading",
     module: "./activity-journeys/reading-assistance.mjs",
-    routes: ["library.sources", "reading.article"],
+    routes: ["library.books", "reading.article"],
     states: [
-      state("library.sources", "library.sources", "open-source-library"),
+      state("library.books", "library.books", "open-books-library"),
       state(
         "reading.assistance-ready",
         "reading.article",
@@ -1037,7 +887,7 @@ export function validateActivityJourneyCatalog(catalog) {
 export function loadActivityJourneyCatalog() {
   return validateActivityJourneyCatalog({
     schemaVersion: 1,
-    revision: 4,
+    revision: 5,
     domains: activityJourneyDomains,
     routes: loadProductRoutes(),
     scenarios: activityJourneyScenarios,

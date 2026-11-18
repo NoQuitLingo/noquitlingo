@@ -1,0 +1,86 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+const state = vi.hoisted(() => ({
+  submit: vi.fn(),
+  epoch: 1,
+  enabled: true,
+  current: true,
+}));
+vi.mock("@lumoralingo/api", () => ({
+  FEEDBACK_LIMITS: {
+    message: 5000,
+    screenshots: 3,
+    imageBytes: 5 * 1024 * 1024,
+  },
+  authService: {
+    getSessionScope: () => "a",
+    captureRuntimeGuard: () => () => state.current,
+  },
+  feedbackApi: { submit: state.submit },
+}));
+vi.mock("@lumoralingo/shared", () => ({
+  useCacheAdmission: () => ({ epoch: state.epoch }),
+  useFeedbackCapability: () => ({ data: { enabled: state.enabled } }),
+}));
+vi.mock("../../context/AuthContext", () => ({
+  useAuth: () => ({ user: { id: 1 } }),
+}));
+vi.mock("../../lib/webClientCache", () => ({ getWebClientCache: () => null }));
+import { FeedbackPanel } from "./FeedbackPanel";
+
+beforeEach(() => {
+  document.documentElement.lang = "en-US";
+  state.epoch = 1;
+  state.enabled = true;
+  state.current = true;
+  state.submit.mockReset();
+});
+it("keeps the draft and submission identity after a failed send, then clears only on receipt", async () => {
+  state.submit
+    .mockRejectedValueOnce(new Error("failed"))
+    .mockResolvedValueOnce({ received: true });
+  render(<FeedbackPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  fireEvent.change(screen.getByLabelText("Your feedback"), {
+    target: { value: "The button overlaps" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  await screen.findByRole("alert");
+  expect(screen.getByLabelText("Your feedback")).toHaveValue(
+    "The button overlaps",
+  );
+  document.documentElement.lang = "fr-FR";
+  fireEvent.change(screen.getByLabelText("Add screenshots"), {
+    target: { files: [] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  await screen.findByRole("status");
+  expect(state.submit).toHaveBeenCalledTimes(2);
+  expect(state.submit.mock.calls[0][1]).toBe(state.submit.mock.calls[1][1]);
+  expect(state.submit.mock.calls[0][0].get("message")).toBe(
+    "The button overlaps",
+  );
+  expect(JSON.parse(state.submit.mock.calls[0][0].get("context")).locale).toBe(
+    "en-US",
+  );
+  expect(state.submit.mock.calls[1][0].get("context")).toBe(
+    state.submit.mock.calls[0][0].get("context"),
+  );
+  expect(screen.queryByLabelText("Your feedback")).not.toBeInTheDocument();
+});
+it("removes the previous account draft and hides disabled servers", async () => {
+  const view = render(<FeedbackPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  fireEvent.change(screen.getByLabelText("Your feedback"), {
+    target: { value: "Private account draft" },
+  });
+  state.epoch++;
+  view.rerender(<FeedbackPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  expect(screen.getByLabelText("Your feedback")).toHaveValue("");
+  state.enabled = false;
+  view.rerender(<FeedbackPanel />);
+  await waitFor(() =>
+    expect(screen.queryByText("Help & feedback")).not.toBeInTheDocument(),
+  );
+});

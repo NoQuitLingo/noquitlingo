@@ -1,0 +1,106 @@
+diff --git a/android/CMakeLists.txt b/android/CMakeLists.txt
+index 2f814e871ad773c46a958c99ac5efc90d8e64357..091dc451132b5b9e56820320696275f173ba6b7e 100644
+--- a/android/CMakeLists.txt
++++ b/android/CMakeLists.txt
+@@ -87,6 +87,10 @@ set_target_properties(
+              CXX_EXTENSIONS OFF
+              POSITION_INDEPENDENT_CODE ON)
+ 
++# The package builds this JSI bridge locally; align it for 16 KiB Android pages.
++set_property(TARGET onnxruntimejsi APPEND_STRING PROPERTY LINK_FLAGS
++             " -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384")
++
+ find_library(log-lib log)
+ 
+ target_link_libraries(
+diff --git a/android/build.gradle b/android/build.gradle
+index 41b43599a9af6ef1c170047d39db1f3baa6ca682..9ce75bea12710fc7f3b2bcbe88668681c3cd5595 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -1,17 +1,6 @@
+ import java.nio.file.Paths
+
+-buildscript {
+-  repositories {
+-    google()
+-    mavenCentral()
+-  }
+-
+-  dependencies {
+-    classpath 'com.android.tools.build:gradle:7.4.2'
+-    // noinspection DifferentKotlinGradleVersion
+-  }
+-}
+-
++// Use the Android Gradle plugin already supplied by the React Native / Expo host.
+ apply plugin: 'com.android.library'
+
+ def getExtOrDefault(name) {
+@@ -242,12 +231,13 @@ dependencies {
+   implementation "junit:junit:4.12"
+ 
+   if (useQnn) {
+-    extractLibs "com.microsoft.onnxruntime:onnxruntime-android-qnn:latest.integration@aar"
++    extractLibs "com.microsoft.onnxruntime:onnxruntime-android-qnn:1.24.3@aar"
+   } else {
+-    extractLibs "com.microsoft.onnxruntime:onnxruntime-android:latest.integration@aar"
++    extractLibs "com.microsoft.onnxruntime:onnxruntime-android:1.24.3@aar"
+   }
+ 
+-  if (VersionNumber.parse(REACT_NATIVE_VERSION) < VersionNumber.parse("0.71")) {
++  // Gradle 9 removed VersionNumber; the React Native minor is already parsed above.
++  if (REACT_NATIVE_MINOR_VERSION < 71) {
+     extractLibs "com.facebook.fbjni:fbjni:+:headers"
+     extractLibs "com.facebook.fbjni:fbjni:+"
+   }
+diff --git a/ios/OnnxruntimeModule.mm b/ios/OnnxruntimeModule.mm
+index 8155f92aa4770c2c13c6c7c3db2a38f7311282c1..ab929e455616de6c67cb3ed1738432319dfd26f1 100644
+--- a/ios/OnnxruntimeModule.mm
++++ b/ios/OnnxruntimeModule.mm
+@@ -3,6 +3,7 @@
+ 
+ #import "OnnxruntimeModule.h"
+ #include "JsiMain.h"
++#include <vector>
+ 
+ #import <Foundation/Foundation.h>
+ #import <React/RCTBridge+Private.h>
+@@ -16,6 +17,13 @@
+ 
+ static std::shared_ptr<onnxruntimejsi::Env> env;
+ 
++#if DEBUG
++// ONNXRUNTIME_DEBUG_RELOAD_WORKAROUND: React Native dev reload can deallocate this module after
++// the JSI runtime is gone. Keep old Env instances alive in debug builds so
++// their WeakObject members are not destroyed against a dead runtime.
++static std::vector<std::shared_ptr<onnxruntimejsi::Env>> retainedDebugReloadEnvs;
++#endif
++
+ RCT_EXPORT_MODULE(Onnxruntime)
+ 
+ - (void)setBridge:(RCTBridge*)bridge {
+@@ -39,7 +47,13 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install) {
+     auto& runtime = *jsiRuntime;
+     auto jsiInvoker = _bridge.jsCallInvoker;
+ 
+-    env = onnxruntimejsi::install(runtime, jsiInvoker);
++    auto nextEnv = onnxruntimejsi::install(runtime, jsiInvoker);
++#if DEBUG
++    if (env) {
++      retainedDebugReloadEnvs.push_back(env);
++    }
++#endif
++    env = nextEnv;
+ 
+     return @true;
+   } @catch (...) {
+@@ -48,7 +62,9 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install) {
+ }
+ 
+ - (void)dealloc {
++#if !DEBUG
+   env.reset();
++#endif
+ }
+ 
+ @end

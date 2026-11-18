@@ -7,7 +7,9 @@ from .contextual_lookup import router as contextual_lookup_router
 from .practice import router as practice_router
 from .highlight_state import router as highlight_state_router
 from .lexical_mastery import router as lexical_mastery_router
+from .local_learning import router as local_learning_router
 from .review import router as review_router
+from .review_workspace import router as review_workspace_router
 from .reading_review import router as reading_review_router
 from .podcast_review import router as podcast_review_router
 from .sentence_study import router as sentence_study_router
@@ -23,8 +25,10 @@ router.include_router(dictionary_router)
 router.include_router(practice_router)
 router.include_router(highlight_state_router)
 router.include_router(lexical_mastery_router)
+router.include_router(local_learning_router)
 router.include_router(sentence_study_router)
 router.include_router(review_router)
+router.include_router(review_workspace_router)
 router.include_router(reading_review_router)
 router.include_router(podcast_review_router)
 router.include_router(vocabulary_router)

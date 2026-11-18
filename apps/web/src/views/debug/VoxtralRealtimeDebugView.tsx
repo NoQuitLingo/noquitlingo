@@ -347,7 +347,7 @@ export default function VoxtralRealtimeDebugView() {
               type="button"
               aria-label={t("diagnostics:voxtral.back")}
               onClick={() => navigate("/debug")}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
             >
               <BackChevronIcon className="h-5 w-5" />
             </button>
@@ -416,7 +416,7 @@ export default function VoxtralRealtimeDebugView() {
               type="button"
               onClick={() => void stopRecording()}
               disabled={status !== "recording"}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-primary transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-primary transition hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <MicOff className="h-4 w-4" />
               {t("diagnostics:voxtral.actions.stop")}
@@ -429,7 +429,7 @@ export default function VoxtralRealtimeDebugView() {
                 setFinalTranscript("");
                 setLogs([]);
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
             >
               <Trash2 className="h-4 w-4" />
               {t("diagnostics:voxtral.actions.clear")}

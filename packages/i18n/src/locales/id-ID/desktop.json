@@ -1,4 +1,25 @@
 {
+  "shutdown": {
+    "title": "Tidak dapat menutup dengan aman",
+    "message": "Layanan lokal belum berhenti. Coba tutup aplikasi lagi, atau batalkan agar aplikasi tetap terbuka.",
+    "retry": "Coba tutup lagi"
+  },
+  "localRecovery": {
+    "archive": "Arsip pemulihan lengkap",
+    "create": "Buat arsip pemulihan",
+    "restore": "Pulihkan dari arsip",
+    "confirmTitle": "Ganti data lokal?",
+    "confirm": "Pulihkan “{{incoming}}” dan ganti profil lokal saat ini “{{current}}” beserta semua data aplikasi lokal? Salinan pengaman data saat ini, file konten asli, dan akun jarak jauh akan tetap disimpan. Aplikasi akan dimulai ulang.",
+    "currentData": "Data lokal saat ini",
+    "cancel": "Batal",
+    "description": "Mencakup identitas lokal, data pembelajaran, konten, dan kamus. Arsip ini tidak dienkripsi; simpan secara pribadi.",
+    "working": "Sedang diproses…",
+    "created": "Arsip pemulihan disimpan.",
+    "failed": "Operasi tidak dapat diselesaikan. Periksa file yang dipilih, tunggu impor aktif selesai, lalu coba lagi.",
+    "unavailable": "Pemulihan lengkap memerlukan mode khusus lokal yang dikelola aplikasi.",
+    "title": "Pemulihan lokal perlu diperiksa",
+    "blocked": "Data lokal belum dibuka karena pemulihan tidak dapat diselesaikan dengan aman. Tutup dan mulai ulang aplikasi untuk mencoba lagi. File yang ada dan salinan pemulihan tetap disimpan."
+  },
   "menu": {
     "file": "Berkas",
     "view": "Tampilan",

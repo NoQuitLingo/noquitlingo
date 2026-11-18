@@ -23,6 +23,32 @@ afterEach(() => {
 });
 
 describe("TextContentRenderer lists", () => {
+  it("keeps source paragraph sentences inline without repeating its indent", () => {
+    const bundle: ContentBundle = {
+      id: "epub:source-layout:1",
+      source_type: "epub",
+      title: "Source indentation",
+      blocks: [
+        {
+          type: "paragraph",
+          sentences: ["First.", "Second."],
+          first_line_indent_em: 2,
+        },
+        { type: "paragraph", sentences: ["Legacy."] },
+      ],
+    };
+    const { container } = render(
+      <>{new TextContentRenderer().render({ bundle })}</>,
+    );
+    const sentences = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
+    );
+    expect(sentences[0].parentElement!.style.textIndent).toContain("2em");
+    expect(["0", "0px"]).toContain(sentences[1].style.textIndent);
+    expect(sentences[2].style.textIndent).toBe("");
+    expect(container.querySelector("[data-sentence-idx] p")).toBeNull();
+  });
+
   it("explains an empty chapter instead of rendering a blank surface", () => {
     const bundle: ContentBundle = {
       id: "epub:empty:1",
@@ -65,7 +91,7 @@ describe("TextContentRenderer lists", () => {
     expect(item).toHaveAttribute("data-list-level", "1");
     expect(item.querySelector("[data-sentence-idx='0']")).not.toBeNull();
     expect(item).toHaveClass("mb-1");
-    expect(item.querySelector("[data-sentence-idx='0'] p")).toHaveClass("mb-1");
+    expect(item.querySelector("[data-sentence-idx='0'] p")).toBeNull();
   });
 
   it("queries only visible highlights in highlighted lookup scope", () => {

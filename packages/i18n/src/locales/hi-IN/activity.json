@@ -190,6 +190,8 @@
       "itemOpenedWithTitle": "“{{title}}” खोला गया"
     },
     "media": {
+      "subtitleRevealed": "एक उपशीर्षक दिखाया गया",
+      "subtitleRevealedNumbered": "उपशीर्षक {{segment}} दिखाया गया",
       "segmentReplayed": "एक अंश फिर चलाया गया",
       "segmentReplayedNumbered": "अंश {{segment}} फिर चलाया गया",
       "segmentRepeated": "उसी अंश को {{window}} सेकंड में {{count}} बार फिर चलाया गया",

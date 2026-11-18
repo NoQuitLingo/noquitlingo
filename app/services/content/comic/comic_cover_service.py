@@ -5,6 +5,7 @@ import re
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from zipfile import ZipFile
 
 from PIL import Image, ImageOps
@@ -13,7 +14,9 @@ from app.config import settings
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.comic import archive_tool as comic_archive_tool
 from app.services.content_providers.comic.archive_reader import read_rar_page_bytes
-from app.services.content_providers.comic.epub_comic_adapter import read_epub_comic_page_bytes
+from app.services.content_providers.comic.epub_comic_adapter import (
+    read_epub_comic_page_bytes,
+)
 from app.services.content_providers.comic.types import ComicManifest
 
 
@@ -26,7 +29,10 @@ def generate_comic_cover_metadata(manifest: ComicManifest) -> dict[str, Any] | N
     cover_asset_path = manifest.cover_asset_path
     if not cover_asset_path:
         return None
-    page = next((entry for entry in manifest.pages if entry.asset_path == cover_asset_path), None)
+    page = next(
+        (entry for entry in manifest.pages if entry.asset_path == cover_asset_path),
+        None,
+    )
     if page is None:
         return None
     try:
@@ -58,9 +64,16 @@ def generate_comic_cover_metadata(manifest: ComicManifest) -> dict[str, Any] | N
     }
 
 
+def build_comic_cover_asset_url(item_id: str, path="cover", version=None) -> str:
+    suffix = f"&v={quote(version, safe='')}" if version else ""
+    return (
+        f"/api/content/asset?source_id=comic:{quote(item_id, safe='')}:0"
+        f"&path={path}{suffix}"
+    )
+
+
 def build_comic_cover_thumbnail_url(item_id: str, version: str | None) -> str:
-    suffix = f"&v={version}" if version else ""
-    return f"/api/content/asset?source_id=comic:{item_id}:0&path={COMIC_COVER_THUMB_ASSET_PATH}{suffix}"
+    return build_comic_cover_asset_url(item_id, COMIC_COVER_THUMB_ASSET_PATH, version)
 
 
 def get_comic_cover_thumbnail_asset(
@@ -131,6 +144,7 @@ def _source_fingerprint(manifest: ComicManifest, cover_asset_path: str) -> str:
     value = "|".join(
         [
             COMIC_COVER_GENERATOR,
+            fingerprint.document_revision,
             fingerprint.resolved_path,
             str(fingerprint.size_bytes),
             str(fingerprint.modified_ns),

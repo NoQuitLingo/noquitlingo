@@ -41,6 +41,7 @@ def _manifest(tmp_path, *, item_id="comic-id") -> ComicManifest:
             resolved_path=str(archive.resolve()),
             size_bytes=archive.stat().st_size,
             modified_ns=archive.stat().st_mtime_ns,
+            document_revision="sha256:" + "a" * 64,
         ),
         format="cbz",
         page_count=1,
@@ -52,12 +53,24 @@ def _manifest(tmp_path, *, item_id="comic-id") -> ComicManifest:
 
 def test_optimized_comic_page_resizes_reencodes_and_caches(monkeypatch, tmp_path):
     cache_root = tmp_path / "cache"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False)
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False
+    )
     manifest = _manifest(tmp_path)
     page = manifest.pages[0]
     original = _jpeg_bytes()
@@ -83,12 +96,24 @@ def test_optimized_comic_page_cache_groups_pages_under_one_variant_set(
     tmp_path,
 ):
     cache_root = tmp_path / "cache"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False)
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False
+    )
     first_manifest = _manifest(tmp_path)
     second_page = ComicPageEntry(
         index=1,
@@ -123,7 +148,10 @@ def test_optimized_comic_page_cache_groups_pages_under_one_variant_set(
     variant_dirs = [path for path in item_dir.iterdir() if path.is_dir()]
     assert len(variant_dirs) == 1
     pages_dir = variant_dirs[0] / "pages"
-    assert sorted(path.name for path in pages_dir.iterdir()) == ["0000.webp", "0001.webp"]
+    assert sorted(path.name for path in pages_dir.iterdir()) == [
+        "0000.webp",
+        "0001.webp",
+    ]
 
 
 def test_optimized_comic_page_uses_cached_variant_before_reencoding(
@@ -131,12 +159,24 @@ def test_optimized_comic_page_uses_cached_variant_before_reencoding(
     tmp_path,
 ):
     cache_root = tmp_path / "cache"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False)
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False
+    )
     manifest = _manifest(tmp_path)
     page = manifest.pages[0]
     original = _jpeg_bytes()
@@ -166,12 +206,24 @@ def test_optimized_comic_page_uses_cached_variant_before_reencoding(
 
 def test_optimized_comic_page_cache_hit_refreshes_mtime(monkeypatch, tmp_path):
     cache_root = tmp_path / "cache"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False)
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "webp", raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False
+    )
     manifest = _manifest(tmp_path)
     page = manifest.pages[0]
     original = _jpeg_bytes()
@@ -187,8 +239,12 @@ def test_optimized_comic_page_cache_hit_refreshes_mtime(monkeypatch, tmp_path):
 
 def test_optimized_comic_page_disabled_returns_original(monkeypatch, tmp_path):
     cache_root = tmp_path / "cache"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", False, raising=False)
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", False, raising=False
+    )
     manifest = _manifest(tmp_path)
     page = manifest.pages[0]
     original = _jpeg_bytes()
@@ -207,12 +263,24 @@ def test_optimized_comic_page_disabled_returns_original(monkeypatch, tmp_path):
 
 def test_optimized_comic_page_supports_jpeg_output(monkeypatch, tmp_path):
     cache_root = tmp_path / "cache"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "jpeg", raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False)
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False)
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_MAX_WIDTH", 800, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_FORMAT", "jpeg", raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_QUALITY", 75, raising=False
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_CACHE_ENABLED", True, raising=False
+    )
     manifest = _manifest(tmp_path)
     page = manifest.pages[0]
     original = _jpeg_bytes()
@@ -233,8 +301,12 @@ def test_optimized_comic_page_supports_jpeg_output(monkeypatch, tmp_path):
 
 def test_optimized_comic_page_invalid_image_falls_back(monkeypatch, tmp_path):
     cache_root = tmp_path / "cache"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
-    monkeypatch.setattr(service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False)
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
+    monkeypatch.setattr(
+        service.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True, raising=False
+    )
     manifest = _manifest(tmp_path)
     page = manifest.pages[0]
 
@@ -249,7 +321,9 @@ def test_optimized_comic_page_invalid_image_falls_back(monkeypatch, tmp_path):
     assert media_type == "image/jpeg"
 
 
-def test_cleanup_comic_page_cache_deletes_files_older_than_max_age(monkeypatch, tmp_path):
+def test_cleanup_comic_page_cache_deletes_files_older_than_max_age(
+    monkeypatch, tmp_path
+):
     cache_root = tmp_path / "cache"
     old_file = cache_root / "comic" / "old.webp"
     fresh_file = cache_root / "comic" / "fresh.webp"
@@ -259,7 +333,9 @@ def test_cleanup_comic_page_cache_deletes_files_older_than_max_age(monkeypatch, 
     now = 1_800_000_000.0
     os.utime(old_file, (now - 40 * 86400, now - 40 * 86400))
     os.utime(fresh_file, (now - 2 * 86400, now - 2 * 86400))
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
 
     stats = service.cleanup_comic_page_cache(max_age_days=30, max_bytes=0, now=now)
 
@@ -269,7 +345,9 @@ def test_cleanup_comic_page_cache_deletes_files_older_than_max_age(monkeypatch, 
     assert fresh_file.exists()
 
 
-def test_cleanup_comic_page_cache_prunes_oldest_files_to_size_cap(monkeypatch, tmp_path):
+def test_cleanup_comic_page_cache_prunes_oldest_files_to_size_cap(
+    monkeypatch, tmp_path
+):
     cache_root = tmp_path / "cache"
     paths = [cache_root / "comic" / f"page-{index}.webp" for index in range(3)]
     paths[0].parent.mkdir(parents=True)
@@ -278,7 +356,9 @@ def test_cleanup_comic_page_cache_prunes_oldest_files_to_size_cap(monkeypatch, t
         path.write_bytes(bytes([index]) * 10)
         timestamp = now - (3 - index) * 10
         os.utime(path, (timestamp, timestamp))
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
 
     stats = service.cleanup_comic_page_cache(max_age_days=0, max_bytes=20, now=now)
 
@@ -292,7 +372,9 @@ def test_cleanup_comic_page_cache_prunes_oldest_files_to_size_cap(monkeypatch, t
 
 def test_cleanup_comic_page_cache_missing_root_is_noop(monkeypatch, tmp_path):
     cache_root = tmp_path / "missing"
-    monkeypatch.setattr(service, "content_paths", SimpleNamespace(comic_page_cache=cache_root))
+    monkeypatch.setattr(
+        service, "content_paths", SimpleNamespace(comic_page_cache=cache_root)
+    )
 
     stats = service.cleanup_comic_page_cache(max_age_days=30, max_bytes=100, now=1.0)
 

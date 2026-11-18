@@ -17,7 +17,7 @@ import {
 
 const catalog = loadActivityJourneyCatalog();
 const scenario = catalog.scenarios.find(
-  (candidate) => candidate.id === "review.home-to-sentence",
+  (candidate) => candidate.id === "podcast.playback",
 );
 assert(scenario);
 const runDirectory = mkdtempSync(join(tmpdir(), "activity-coverage-test-"));
@@ -25,59 +25,36 @@ const artifactDir = join(runDirectory, "scenarios", scenario.id);
 mkdirSync(artifactDir, { recursive: true });
 
 const routeUrls = {
-  "open-authenticated-home": [
+  "open-podcast-library-fixture": [
     "http://127.0.0.1:5173/login",
-    "http://127.0.0.1:5173/nav",
+    "http://127.0.0.1:5173/podcast",
   ],
-  "open-review-hub": [
-    "http://127.0.0.1:5173/nav",
-    "http://127.0.0.1:5173/review",
+  "pause-podcast-playback": [
+    "http://127.0.0.1:5173/podcast",
+    "http://127.0.0.1:5173/podcast",
   ],
-  "select-article-review": [
-    "http://127.0.0.1:5173/review",
-    "http://127.0.0.1:5173/review?tab=reading",
+  "change-podcast-rate": [
+    "http://127.0.0.1:5173/podcast",
+    "http://127.0.0.1:5173/podcast",
   ],
-  "select-podcast-review": [
-    "http://127.0.0.1:5173/review?tab=reading",
-    "http://127.0.0.1:5173/review?tab=podcast",
+  "rewind-podcast-playback": [
+    "http://127.0.0.1:5173/podcast",
+    "http://127.0.0.1:5173/podcast",
   ],
-  "select-sentence-review": [
-    "http://127.0.0.1:5173/review?tab=podcast",
-    "http://127.0.0.1:5173/review?tab=sentence",
-  ],
-  "continue-sentence-review": [
-    "http://127.0.0.1:5173/review?tab=sentence",
-    "http://127.0.0.1:5173/review/sentences",
+  "activate-podcast-live-captions": [
+    "http://127.0.0.1:5173/podcast",
+    "http://127.0.0.1:5173/podcast",
   ],
 };
-const primaryByStep = {
-  "open-authenticated-home": {
-    sourceId: "web:nav-dashboard",
-    domain: "library",
-  },
-  "open-review-hub": { sourceId: "web:review-hub", domain: "review" },
-  "select-article-review": {
-    sourceId: "web:review-hub",
-    domain: "review",
-  },
-  "select-podcast-review": {
-    sourceId: "web:review-hub",
-    domain: "review",
-  },
-  "select-sentence-review": {
-    sourceId: "web:review-hub",
-    domain: "review",
-  },
-  "continue-sentence-review": {
-    sourceId: "web:sentence-review",
-    domain: "review",
-  },
+const podcastPrimary = {
+  sourceId: "web:podcast-library",
+  domain: "podcast",
 };
 
 try {
   const stepDefinitions = [
     {
-      stepId: "open-authenticated-home",
+      stepId: "open-podcast-library-fixture",
       expectedCapture: "required",
     },
     ...scenario.controls,
@@ -119,14 +96,14 @@ try {
       `${JSON.stringify(detail)}\n`,
       "utf8",
     );
-    const confirmed = control.stepId === "continue-sentence-review";
+    const confirmed = control.stepId === "activate-podcast-live-captions";
     return {
       id: control.stepId,
       status: confirmed ? "finding" : "captured",
       control,
-      primaryAfter: primaryByStep[control.stepId],
-      newFactTypes: confirmed ? ["review.session_started.v1"] : [],
-      newRecentTypes: confirmed ? ["review.session_started.v1"] : [],
+      primaryAfter: podcastPrimary,
+      newFactTypes: confirmed ? ["podcast.live_captions_activated.v1"] : [],
+      newRecentTypes: confirmed ? ["podcast.live_captions_activated.v1"] : [],
       findings: confirmed ? [{ code: "synthetic_finding" }] : [],
       artifacts: { detail: `${directory}/step.json` },
     };
@@ -159,11 +136,11 @@ try {
   });
   assert.equal(coverage.summary.domains.total, 9);
   assert.equal(
-    coverage.domains.find((domain) => domain.domain === "review").status,
+    coverage.domains.find((domain) => domain.domain === "podcast").status,
     "finding",
   );
   assert.equal(
-    coverage.routes.find((route) => route.id === "review.sentences").status,
+    coverage.routes.find((route) => route.id === "podcast.library").status,
     "finding",
   );
   assert.equal(
@@ -172,7 +149,7 @@ try {
     "A later scenario finding must not contaminate earlier route coverage",
   );
   assert.equal(
-    coverage.routes.find((route) => route.id === "insights.performance").status,
+    coverage.routes.find((route) => route.id === "podcast.search").status,
     "not_run",
     "A linked scenario must not cover a route without route-local evidence",
   );
@@ -182,12 +159,22 @@ try {
   );
   assert.equal(coverage.summary.plannedControls.total, catalogControlCount);
   assert.deepEqual(coverage.summary.plannedControls.byStatus, {
-    covered: 4,
+    covered: 3,
     finding: 1,
     not_run: catalogControlCount - scenario.controls.length,
   });
-  assert.equal(coverage.context.factTypes[0].status, "covered");
-  assert.equal(coverage.context.recentTypes[0].status, "covered");
+  assert.equal(
+    coverage.context.factTypes.find(
+      (fact) => fact.value === "podcast.live_captions_activated.v1",
+    ).status,
+    "covered",
+  );
+  assert.equal(
+    coverage.context.recentTypes.find(
+      (fact) => fact.value === "podcast.live_captions_activated.v1",
+    ).status,
+    "covered",
+  );
   assert(coverage.summary.observedControls.exercised >= 5);
   assert(coverage.summary.observedControls.skippedRisk >= 1);
 

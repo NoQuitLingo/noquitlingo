@@ -1,4 +1,8 @@
+import { projectOriginalImageDeliveryUrls } from "@lumoralingo/shared/client-cache";
+export { isOriginalImageDeliveryCandidate as isOriginalImageDeliverySource } from "@lumoralingo/shared/client-cache";
 import { resolveApiUrl } from "./backendEndpoint";
+import { getNativePdfSession } from "../lib/nativePdfSession";
+import { getDesktopLocalAuthRuntime } from "./desktopLocalAuthRuntime";
 
 type AccessTokenFallbackMode = "auto" | "never" | "always";
 
@@ -26,6 +30,8 @@ const isAbsoluteUrl = (value: string): boolean =>
   /^[a-z][a-z\d+.-]*:\/\//i.test(value);
 
 const getStoredAccessToken = (): string => {
+  if (getDesktopLocalAuthRuntime() !== undefined) return "";
+  if (getNativePdfSession()) return ""; // PDF.js receives the host token as a header.
   const storageCandidate =
     typeof window !== "undefined"
       ? window.localStorage
@@ -74,6 +80,9 @@ export const rememberDesktopLocalProfileForResourceUrls = (
 };
 
 const getStoredDesktopLocalProfileId = (): string => {
+  const localRuntime = getDesktopLocalAuthRuntime();
+  if (localRuntime !== undefined) return localRuntime?.profileId ?? "";
+  if (getNativePdfSession()) return "";
   const storageCandidate = getStorageCandidate();
   if (!storageCandidate) {
     return "";
@@ -158,6 +167,9 @@ const shouldAppendAssetToken = (
   }
   return (
     pathName.endsWith("/api/content/asset") ||
+    /\/api\/content\/audiobook\/(?:books\/[^/]+|[^/]+)\/cover$/.test(
+      pathName,
+    ) ||
     /^\/api\/podcast\/episode\/\d+\/download$/.test(pathName) ||
     /^\/api\/podcast-review\/assets\/\d+$/.test(pathName)
   );
@@ -169,13 +181,17 @@ const appendAssetAuthFallbacksIfNeeded = (
 ): string => {
   try {
     const parsed = new URL(url);
+    const localRuntime = getDesktopLocalAuthRuntime();
+    if (localRuntime && parsed.origin !== localRuntime.backendBaseUrl)
+      return url;
     if (!shouldAppendAssetToken(parsed.pathname, mode)) {
       return url;
     }
     const token = getStoredAccessToken();
     const hasExplicitToken =
       parsed.searchParams.has("token") ||
-      parsed.searchParams.has("access_token");
+      parsed.searchParams.has("access_token") ||
+      parsed.searchParams.has("media_token");
     if (token && hasExplicitToken) {
       // Keep the explicit token that the caller/server already supplied.
     } else if (token) {
@@ -224,6 +240,27 @@ export const buildContentAssetUrl = (
   return resolveBackendResourceUrl(rawPath, { accessTokenFallback: "auto" });
 };
 
+/** Select only a revision-bound, explicitly advertised original. Old, large,
+ * unsupported or malformed hints retain the existing authorized asset route. */
+export const buildContentImageUrl = (
+  sourceId: string,
+  assetPath: string,
+  options: BuildContentAssetOptions & {
+    kind: "epub" | "comic";
+    imageDeliveryUrls?: unknown;
+  },
+): string => {
+  const hints = projectOriginalImageDeliveryUrls(options.imageDeliveryUrls, {
+    kind: options.kind,
+    revision: options.documentRevision,
+    referencedPaths: [assetPath],
+  });
+  const delivery = hints?.[assetPath];
+  return delivery
+    ? resolveBackendResourceUrl(delivery, { accessTokenFallback: "never" })
+    : buildContentAssetUrl(sourceId, assetPath, options);
+};
+
 export const resolveCoverImageUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") {
     return undefined;
@@ -234,6 +271,14 @@ export const resolveCoverImageUrl = (value: unknown): string | undefined => {
   }
   if (isDataOrBlobUrl(trimmed)) {
     return trimmed;
+  }
+  // Absolute-root resource paths can consist entirely of Base64 characters.
+  // Resolve them before attempting legacy naked-Base64 normalization. JPEG
+  // payloads are the exception because their standard signature starts /9j/.
+  if (trimmed.startsWith("/") && !trimmed.startsWith("/9j/")) {
+    return resolveBackendResourceUrl(trimmed, {
+      accessTokenFallback: "auto",
+    });
   }
   const base64Url = toBase64DataUrl(trimmed);
   if (base64Url) {

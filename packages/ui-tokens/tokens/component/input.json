@@ -2,18 +2,42 @@
   "component": {
     "input": {
       "default": {
-        "bg": { "$value": "{color.surface.card}", "$type": "color" },
-        "fg": { "$value": "{color.text.primary}", "$type": "color" },
-        "border": { "$value": "{color.border.default}", "$type": "color" },
-        "placeholder": { "$value": "{color.text.muted}", "$type": "color" }
+        "bg": {
+          "$value": "{color.surface.subtle}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.text.primary}",
+          "$type": "color"
+        },
+        "border": {
+          "$value": "{color.border.input}",
+          "$type": "color"
+        },
+        "placeholder": {
+          "$value": "{color.text.muted}",
+          "$type": "color"
+        }
       },
       "focus": {
-        "border": { "$value": "{color.border.focus}", "$type": "color" },
-        "ring": { "$value": "{color.focus.ring}", "$type": "color" }
+        "border": {
+          "$value": "{color.border.focus}",
+          "$type": "color"
+        },
+        "ring": {
+          "$value": "{color.focus.ring}",
+          "$type": "color"
+        }
       },
       "error": {
-        "border": { "$value": "{color.status.error.fg}", "$type": "color" },
-        "ring": { "$value": "{color.status.error.fg}", "$type": "color" }
+        "border": {
+          "$value": "{color.status.error.fg}",
+          "$type": "color"
+        },
+        "ring": {
+          "$value": "{color.status.error.fg}",
+          "$type": "color"
+        }
       }
     }
   }

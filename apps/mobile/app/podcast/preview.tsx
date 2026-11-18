@@ -1,27 +1,37 @@
 import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
-import { usePodcastPreview, usePodcastMutations } from "@lumoralingo/shared";
-import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+  Stack,
+} from "expo-router";
+import { usePodcastPreview } from "@lumoralingo/shared";
+import {
+  authService,
+  type PodcastEpisode,
+  type PodcastEpisodeProgressFilter,
+} from "@lumoralingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
+import { PodcastSubscribeButton } from "../../src/features/podcast/PodcastSubscribeButton";
 import { ChevronLeft } from "lucide-react-native";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import {
   addEpisodeToPlaylist,
   createPlaylistWithEpisode,
   getPlaylists,
+  removeEpisodeFromPlaylist,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
-import { mobileRoutes } from "../../src/navigation/routes";
-import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
+import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import {
   getMobileActionFailureFeedback,
@@ -55,7 +65,38 @@ export default function PodcastPreviewScreen() {
     rss_url as string,
     podcastQueryOptions,
   );
-  const { subscribe, isSubscribing } = usePodcastMutations(podcastQueryOptions);
+  const previewIdentity =
+    podcastScopeKey && rss_url
+      ? JSON.stringify([podcastScopeKey, rss_url])
+      : null;
+  const lastFocusedPreviewRef = useRef<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!previewIdentity) {
+        lastFocusedPreviewRef.current = null;
+        return;
+      }
+      if (lastFocusedPreviewRef.current !== previewIdentity) {
+        lastFocusedPreviewRef.current = previewIdentity;
+        return;
+      }
+      void refetch();
+    }, [previewIdentity, refetch]),
+  );
+
+  const filteredData = useMemo(() => {
+    if (!data || progressFilter === "all") return data;
+    const showFinished = progressFilter === "finished";
+    const episodes = data.episodes.filter(
+      (episode) => Boolean(episode.is_finished) === showFinished,
+    );
+    return {
+      ...data,
+      episodes,
+      total_episodes: episodes.length,
+    };
+  }, [data, progressFilter]);
 
   useEffect(() => {
     if (!failure) return;
@@ -64,7 +105,41 @@ export default function PodcastPreviewScreen() {
     });
   }, [failure]);
 
-  if (hasError) {
+  const handlePlayEpisode = useCallback(
+    (episode: PodcastEpisode) => {
+      router.push({
+        pathname: "/podcast/player",
+        params: { episodeId: episode.id },
+      });
+    },
+    [router],
+  );
+
+  const handleAddToPlaylist = useCallback(async (episodeId: number) => {
+    setPlaylistTargetEpisodeId(episodeId);
+    setPlaylistFeedback(null);
+    try {
+      setPlaylists(await getPlaylists());
+      setPlaylistModalOpen(true);
+    } catch (playlistError) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          playlistError,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:playlists.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.unavailableMessage",
+            ),
+          },
+          { operation: "podcast.playlists.load_for_episode" },
+        ),
+      );
+    }
+  }, []);
+
+  if (hasError && !data) {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
@@ -121,67 +196,44 @@ export default function PodcastPreviewScreen() {
     );
   }
 
-  const handleSubscribe = async () => {
-    try {
-      const feed = await subscribe(data.feed.rss_url);
-      router.replace(
-        mobileRoutes.podcastFeed(feed.id, { title: feed.title }) as never,
-      );
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "podcast.subscription.subscribe",
-      });
-      void showNativeAlert({
-        title: describeMessage("podcast:subscription.notAddedTitle"),
-        message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
-      });
-    }
-  };
-
-  const handleAddToPlaylist = async (episodeId: number) => {
-    setPlaylistTargetEpisodeId(episodeId);
-    setPlaylistFeedback(null);
-    try {
-      setPlaylists(await getPlaylists());
-      setPlaylistModalOpen(true);
-    } catch (playlistError) {
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          playlistError,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:playlists.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:playlists.unavailableMessage",
-            ),
-          },
-          { operation: "podcast.playlists.load_for_episode" },
-        ),
-      );
-    }
-  };
-
-  const handleSelectPlaylist = async (playlistId: string) => {
+  const handleSelectPlaylist = async (
+    playlistId: string,
+    shouldInclude: boolean,
+  ) => {
     if (playlistSaving || playlistTargetEpisodeId == null) return;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
     try {
       setPlaylistSaving(true);
-      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
-      setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
+      const updatedPlaylist = shouldInclude
+        ? await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId)
+        : await removeEpisodeFromPlaylist(playlistId, playlistTargetEpisodeId);
+      if (!isCurrentRuntime()) return;
+      setPlaylists((current) =>
+        upsertPodcastPlaylist(current, updatedPlaylist),
+      );
     } catch (playlistError) {
+      if (!isCurrentRuntime()) return;
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
           playlistError,
           {
             titleDescriptor: describeMessage(
-              "podcast:playlists.episodeNotAddedTitle",
+              shouldInclude
+                ? "podcast:playlists.episodeNotAddedTitle"
+                : "podcast:playlists.detail.episodeNotRemovedTitle",
             ),
             messageDescriptor: describeMessage(
-              "podcast:playlists.episodeNotAddedMessage",
+              shouldInclude
+                ? "podcast:playlists.episodeNotAddedMessage"
+                : "podcast:playlists.detail.episodeNotRemovedMessage",
             ),
           },
-          { operation: "podcast.playlist.episode_add" },
+          {
+            operation: shouldInclude
+              ? "podcast.playlist.episode_add"
+              : "podcast.playlist.episode_remove",
+          },
         ).messageDescriptor,
       );
     } finally {
@@ -191,12 +243,18 @@ export default function PodcastPreviewScreen() {
 
   const handleCreatePlaylist = async (name: string) => {
     if (playlistSaving || playlistTargetEpisodeId == null) return;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
     try {
       setPlaylistSaving(true);
-      await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
-      setPlaylists(await getPlaylists());
+      const playlist = await createPlaylistWithEpisode(
+        name,
+        playlistTargetEpisodeId,
+      );
+      if (!isCurrentRuntime()) return;
+      setPlaylists((current) => upsertPodcastPlaylist(current, playlist));
       setPlaylistFeedback(null);
     } catch (playlistError) {
+      if (!isCurrentRuntime()) return;
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
           playlistError,
@@ -216,12 +274,18 @@ export default function PodcastPreviewScreen() {
     }
   };
 
+  const handleClosePlaylistModal = () => {
+    setPlaylistFeedback(null);
+    setPlaylistModalOpen(false);
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
       <View
+        testID="podcast-channel-header"
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
@@ -234,7 +298,7 @@ export default function PodcastPreviewScreen() {
           <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text
-          className="text-text-primary font-bold ml-2 text-sm"
+          className="text-text-primary font-bold ms-2 text-sm flex-1"
           numberOfLines={1}
         >
           {t("podcast:feed.previewTitle", { title: data.feed.title })}
@@ -242,22 +306,18 @@ export default function PodcastPreviewScreen() {
       </View>
 
       <PodcastDetailView
-        data={data}
-        onSubscribe={handleSubscribe}
-        isSubscribing={isSubscribing}
+        data={filteredData}
+        channelAction={
+          data.is_subscribed === false ? (
+            <PodcastSubscribeButton
+              feed={data.feed}
+              isSubscribed={data.is_subscribed}
+            />
+          ) : null
+        }
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}
-        onPlayEpisode={(episode) => {
-          router.push({
-            pathname: "/podcast/player",
-            params: {
-              episodeId: episode.id,
-              // Pass initial data if not yet in DB?
-              // Ideally player fetches from DB, but preview episodes might not be fully indexed?
-              // Backend preview saves feed and episodes to DB, so IDs are valid.
-            },
-          });
-        }}
+        onPlayEpisode={handlePlayEpisode}
         onAddToPlaylist={handleAddToPlaylist}
       />
       <PodcastPlaylistModal
@@ -267,10 +327,7 @@ export default function PodcastPreviewScreen() {
         isSaving={playlistSaving}
         feedbackMessage={playlistFeedback}
         feedbackTone="error"
-        onClose={() => {
-          setPlaylistFeedback(null);
-          setPlaylistModalOpen(false);
-        }}
+        onClose={handleClosePlaylistModal}
         onCreatePlaylist={handleCreatePlaylist}
         onSelectPlaylist={handleSelectPlaylist}
       />

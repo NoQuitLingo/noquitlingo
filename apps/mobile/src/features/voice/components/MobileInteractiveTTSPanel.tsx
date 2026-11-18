@@ -51,6 +51,7 @@ export default function MobileInteractiveTTSPanel({
   onConnectionStateChange,
 }: MobileInteractiveTTSPanelProps = {}) {
   const { formatMessage, t } = useI18n();
+
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const [profiles, setProfiles] = useState<InteractiveTTSProfile[]>([]);
@@ -195,9 +196,10 @@ export default function MobileInteractiveTTSPanel({
       },
       onError: (event) => {
         if (!mountedRef.current) return;
+
         setError(
           getMobileActionFailureFeedback(
-            { code: event.code },
+            event,
             {
               titleDescriptor: describeMessage(
                 "voice:interactive.errors.connectionStoppedTitle",

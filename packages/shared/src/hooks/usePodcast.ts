@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -13,6 +14,10 @@ import {
   apiPost,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
+import {
+  usePodcastFavoriteIdsReadModel,
+  usePodcastFavoritesReadModel,
+} from "./usePodcastLists";
 import { podcastActivity } from "../currentActivity/domains/podcast";
 
 export interface PodcastQueryScopeOptions {
@@ -129,6 +134,7 @@ export function usePodcastSearch(
   return {
     results: q.data || [],
     isLoading: q.isLoading,
+    isPaused: q.isPaused,
     hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
@@ -149,12 +155,17 @@ export function useTrendingPodcasts(
     ),
     queryFn: () => podcastApi.getTrending(limit, options.category),
     enabled: isQueryEnabled(options),
+    // Returning to discovery reuses the account/category snapshot instead of
+    // immediately fetching the same chart again. Stale charts refresh in place.
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   });
   const error = getPodcastDiscoveryError(q.error);
 
   return {
     trending: q.data || [],
     isLoading: q.isLoading,
+    isPaused: q.isPaused,
     hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
@@ -283,18 +294,13 @@ export function usePodcastFeedDetailQuery(
 }
 
 export function useFavoriteEpisodeIds(options: PodcastQueryScopeOptions = {}) {
-  const q = useQuery({
-    queryKey: podcastQueryKeys.favoriteIds(options.scopeKey),
-    queryFn: () => podcastApi.getFavoriteEpisodeIds(),
-    enabled: isQueryEnabled(options),
-  });
-
+  const q = usePodcastFavoriteIdsReadModel(isQueryEnabled(options));
   return {
-    ids: q.data || [],
+    ids: q.data ?? [],
     isLoading: q.isLoading,
-    hasError: Boolean(q.error),
-    failure: q.error ?? null,
-    refetch: q.refetch,
+    hasError: Boolean(q.failure),
+    failure: q.failure ?? null,
+    refetch: q.refresh,
   };
 }
 
@@ -303,18 +309,18 @@ export function usePodcastFavorites(
   offset = 0,
   options: PodcastQueryScopeOptions = {},
 ) {
-  const q = useQuery({
-    queryKey: podcastQueryKeys.favorites(limit, offset, options.scopeKey),
-    queryFn: () => podcastApi.getFavorites(limit, offset),
-    enabled: isQueryEnabled(options),
-  });
-
+  const q = usePodcastFavoritesReadModel(
+    limit,
+    offset,
+    isQueryEnabled(options),
+  );
   return {
-    items: q.data || [],
+    items: q.data ?? [],
     isLoading: q.isLoading,
-    hasError: Boolean(q.error),
-    failure: q.error ?? null,
-    refetch: q.refetch,
+    isPaused: false,
+    hasError: Boolean(q.failure),
+    failure: q.failure ?? null,
+    refetch: q.refresh,
   };
 }
 
@@ -407,6 +413,7 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   });
 
   const addFavoriteMutation = useMutation({
+    networkMode: "always",
     mutationFn: (episode: PodcastMutationTarget) =>
       podcastApi.addFavoriteEpisode(episode.id),
     onSuccess: (_result, episode) => {
@@ -428,6 +435,7 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   });
 
   const removeFavoriteMutation = useMutation({
+    networkMode: "always",
     mutationFn: (episode: PodcastMutationTarget) =>
       podcastApi.removeFavoriteEpisode(episode.id),
     onSuccess: (_result, episode) => {
@@ -448,18 +456,32 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
     },
   });
 
+  const { mutateAsync: mutateUnsubscribe } = unsubscribeMutation;
+  const { mutateAsync: mutateAddFavorite } = addFavoriteMutation;
+  const { mutateAsync: mutateRemoveFavorite } = removeFavoriteMutation;
+  // Consumers memoize page/row actions. Preserve their identity across unrelated
+  // tab selection renders while React Query continues to own current options.
+  const unsubscribe = useCallback(
+    (feedId: number, title?: string) =>
+      mutateUnsubscribe({ id: feedId, title: title || "" }),
+    [mutateUnsubscribe],
+  );
+  const addFavorite = useCallback(
+    (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
+      mutateAddFavorite({ id: episodeId, ...target }),
+    [mutateAddFavorite],
+  );
+  const removeFavorite = useCallback(
+    (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
+      mutateRemoveFavorite({ id: episodeId, ...target }),
+    [mutateRemoveFavorite],
+  );
+
   return {
     subscribe: subscribeMutation.mutateAsync,
-    unsubscribe: (feedId: number, title?: string) =>
-      unsubscribeMutation.mutateAsync({ id: feedId, title: title || "" }),
-    addFavorite: (
-      episodeId: number,
-      target: Omit<PodcastMutationTarget, "id"> = {},
-    ) => addFavoriteMutation.mutateAsync({ id: episodeId, ...target }),
-    removeFavorite: (
-      episodeId: number,
-      target: Omit<PodcastMutationTarget, "id"> = {},
-    ) => removeFavoriteMutation.mutateAsync({ id: episodeId, ...target }),
+    unsubscribe,
+    addFavorite,
+    removeFavorite,
     isSubscribing: subscribeMutation.isPending,
     isUnsubscribing: unsubscribeMutation.isPending,
     isAddingFavorite: addFavoriteMutation.isPending,

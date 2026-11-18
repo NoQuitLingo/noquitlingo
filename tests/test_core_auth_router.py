@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException, Response
@@ -51,19 +52,27 @@ class _FakeDB:
 @pytest.mark.asyncio
 async def test_registration_status_and_register_paths(monkeypatch):
     monkeypatch.setattr(router.settings, "ALLOW_REGISTRATION", True)
-    status_open = await router.get_registration_status()
-    assert status_open["registration_allowed"] is True
+    request = SimpleNamespace(client=None)
+    retries = SimpleNamespace(
+        check=AsyncMock(),
+        wait=AsyncMock(return_value=0),
+        fail=AsyncMock(return_value=60),
+    )
+    status_open = await router.get_registration_status(request, Response(), retries)
+    assert status_open.registration_allowed is True
 
     monkeypatch.setattr(router.settings, "ALLOW_REGISTRATION", False)
-    status_closed = await router.get_registration_status()
-    assert status_closed["registration_allowed"] is False
+    status_closed = await router.get_registration_status(request, Response(), retries)
+    assert status_closed.registration_allowed is False
 
     with pytest.raises(HTTPException) as exc:
         await router.register(
             router.UserRegister(
                 email="u@test.com", password="abc12345", username="user1"
             ),
-            db=object(),
+            request=request,
+            db=_FakeDB(),
+            retries=retries,
         )
     assert exc.value.status_code == 403
 
@@ -77,7 +86,9 @@ async def test_registration_status_and_register_paths(monkeypatch):
     monkeypatch.setattr(router, "create_user", fake_create_user)
     created = await router.register(
         router.UserRegister(email="u@test.com", password="abc12345", username="user1"),
-        db=object(),
+        request=request,
+        db=_FakeDB(),
+        retries=retries,
     )
     assert created.email == "u@test.com"
 
@@ -90,9 +101,11 @@ async def test_registration_status_and_register_paths(monkeypatch):
             router.UserRegister(
                 email="dup@test.com", password="abc12345", username="user2"
             ),
-            db=object(),
+            request=request,
+            db=_FakeDB(),
+            retries=retries,
         )
-    assert exc2.value.status_code == 400
+    assert exc2.value.status_code == 429
 
 
 @pytest.mark.asyncio
@@ -213,13 +226,16 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
     async def no_user(*_args, **_kwargs):
         return None
 
+    async def no_deletion(_statement):
+        return None
+
     monkeypatch.setattr(router, "get_active_user_for_token", no_user)
     with pytest.raises(HTTPException):
         await router.refresh_token(
             response=Response(),
             refresh_request=router.RefreshTokenRequest(refresh_token="x"),
             refresh_token_cookie=None,
-            db=object(),
+            db=SimpleNamespace(scalar=no_deletion),
         )
 
     async def active_user(*_args, **_kwargs):
@@ -239,7 +255,7 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
         response=Response(),
         refresh_request=router.RefreshTokenRequest(refresh_token="ok"),
         refresh_token_cookie=None,
-        db=object(),
+        db=SimpleNamespace(scalar=no_deletion),
     )
     assert refreshed["access_token"] == "new-a"
 
@@ -255,6 +271,7 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
         username="old",
         role="user",
         is_active=True,
+        is_verified=False,
         created_at=datetime.now(UTC),
     )
     active_db = _FakeDB()

@@ -5,6 +5,7 @@ import {
 } from "@lumoralingo/i18n";
 
 import { authFetch } from "../../api/auth";
+import { apiErrorFromResponse } from "@lumoralingo/api";
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import {
   ConversationLoopSurface,
@@ -181,7 +182,8 @@ const ConversationLoop = () => {
       });
 
       if (!isCurrentPipeline(controller, generation)) return;
-      if (!sttRes.ok) throw new Error("STT Failed");
+      if (!sttRes.ok)
+        throw await apiErrorFromResponse(sttRes, "Transcription unavailable");
       const sttData = (await sttRes.json()) as STTResponse;
       if (!isCurrentPipeline(controller, generation)) return;
       const text = sttData.text || "";
@@ -219,7 +221,8 @@ const ConversationLoop = () => {
       });
 
       if (!isCurrentPipeline(controller, generation)) return;
-      if (!llmRes.ok) throw new Error("LLM Failed");
+      if (!llmRes.ok)
+        throw await apiErrorFromResponse(llmRes, "Response unavailable");
       const llmData = (await llmRes.json()) as LLMResponse;
       if (!isCurrentPipeline(controller, generation)) return;
       const reply = llmData.text || "";

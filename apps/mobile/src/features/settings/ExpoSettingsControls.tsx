@@ -12,10 +12,26 @@ import {
 } from "@expo/ui/jetpack-compose";
 import {
   menuAnchor,
+  semantics as composeSemantics,
   testID as composeTestID,
   width as composeWidth,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { tint } from "@expo/ui/swift-ui/modifiers";
+import {
+  Menu as SwiftUIMenu,
+  Picker as SwiftUIPicker,
+  Text as SwiftUIText,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel as swiftUIAccessibilityLabel,
+  disabled as swiftUIDisabled,
+  font,
+  frame,
+  labelsHidden,
+  lineLimit,
+  pickerStyle as swiftUIPickerStyle,
+  tag,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
 import { Picker } from "@expo/ui/community/picker";
 import SegmentedControl from "@expo/ui/community/segmented-control";
 import React, { useEffect, useState } from "react";
@@ -26,13 +42,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -51,6 +67,7 @@ export type ExpoSettingsPickerOption<T extends PickerValue> = {
 };
 
 type ExpoSettingsSwitchProps = {
+  label?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
@@ -58,6 +75,8 @@ type ExpoSettingsSwitchProps = {
 };
 
 type ExpoSettingsPickerProps<T extends PickerValue> = {
+  accessibilityLabel?: string;
+  placeholder?: string;
   value: T;
   options: ExpoSettingsPickerOption<T>[];
   onValueChange: (value: T) => void;
@@ -74,6 +93,7 @@ type ExpoSettingsSegmentedControlProps<T extends string> = {
 };
 
 type ExpoSettingsCheckboxProps = {
+  accessibilityLabel?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
@@ -131,8 +151,8 @@ const pickerHostStyle: ViewStyle = {
 
 const nativeControlValuesByTheme = createThemedValues(({ colors }) => {
   const settingsPickerBackgroundColor = colors.surface.subtle;
-  const settingsActiveColor = colors.text.primary;
-  const settingsActiveForegroundColor = colors.surface.canvas;
+  const settingsActiveColor = colors.action.primaryBg;
+  const settingsActiveForegroundColor = colors.action.primaryFg;
 
   return {
     pickerStyle: {
@@ -152,9 +172,9 @@ const nativeControlValuesByTheme = createThemedValues(({ colors }) => {
       focusedContainerColor: settingsPickerBackgroundColor,
       unfocusedContainerColor: settingsPickerBackgroundColor,
       disabledContainerColor: colors.surface.subtle,
-      focusedIndicatorColor: colors.border.subtle,
-      unfocusedIndicatorColor: colors.border.subtle,
-      disabledIndicatorColor: colors.border.subtle,
+      focusedIndicatorColor: colors.focus.ring,
+      unfocusedIndicatorColor: colors.border.input,
+      disabledIndicatorColor: colors.border.input,
     },
     settingsDropdownMenuItemColors: {
       textColor: colors.text.primary,
@@ -190,20 +210,37 @@ const checkboxHostStyle: ViewStyle = {
   width: 44,
 };
 
+// On iOS the universal checkbox is a native switch, not a 44-point square.
+// Let Host report its intrinsic width so adjacent actions do not overlap it.
+const iosCheckboxHostStyle: ViewStyle = {
+  flexShrink: 0,
+  minHeight: 44,
+  minWidth: 44,
+};
+
 const getActionButtonStyle = (
   themedStyles: (typeof styles)["light"],
   variant: SettingsActionButtonVariant,
+  pressed: boolean,
 ) => {
   switch (variant) {
     case "primary":
-      return themedStyles.actionButtonPrimary;
+      return pressed
+        ? themedStyles.actionButtonPrimaryPressed
+        : themedStyles.actionButtonPrimary;
     case "danger":
-      return themedStyles.actionButtonDanger;
+      return pressed
+        ? themedStyles.actionButtonDangerPressed
+        : themedStyles.actionButtonDanger;
     case "ghost":
-      return themedStyles.actionButtonGhost;
+      return pressed
+        ? themedStyles.actionButtonGhostPressed
+        : themedStyles.actionButtonGhost;
     case "secondary":
     default:
-      return themedStyles.actionButtonSecondary;
+      return pressed
+        ? themedStyles.actionButtonSecondaryPressed
+        : themedStyles.actionButtonSecondary;
   }
 };
 
@@ -226,7 +263,7 @@ const getActionButtonLabelStyle = (
 const styles = createThemedStyles(({ colors }) => ({
   segmentedAndroid: {
     alignSelf: "stretch",
-    borderColor: rgbaToken(colors.border.defaultRgb, 0.45),
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
@@ -245,7 +282,7 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.action.primaryBg,
   },
   segmentedAndroidSeparator: {
-    borderStartColor: rgbaToken(colors.border.defaultRgb, 0.35),
+    borderStartColor: colors.border.default,
     borderStartWidth: 1,
   },
   segmentedAndroidText: {
@@ -265,7 +302,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   actionButtonBase: {
     alignItems: "center",
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
     flexDirection: "row",
     justifyContent: "center",
@@ -281,34 +318,49 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingVertical: 12,
   },
   actionButtonPrimary: {
-    backgroundColor: colors.text.primary,
-    borderColor: colors.text.primary,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBorder,
+  },
+  actionButtonPrimaryPressed: {
+    backgroundColor: colors.action.primaryBgPressed,
+    borderColor: colors.action.primaryBorder,
   },
   actionButtonSecondary: {
-    backgroundColor: colors.surface.canvas,
-    borderColor: colors.border.subtle,
+    backgroundColor: colors.action.secondaryBg,
+    borderColor: colors.action.secondaryBorder,
+  },
+  actionButtonSecondaryPressed: {
+    backgroundColor: colors.action.secondaryBgPressed,
+    borderColor: colors.action.secondaryBorder,
   },
   actionButtonDanger: {
-    backgroundColor: colors.surface.canvas,
-    borderColor: colors.border.subtle,
+    backgroundColor: colors.action.ghostBg,
+    borderColor: rgbaToken(colors.status.errorRgb, 0.3),
+  },
+  actionButtonDangerPressed: {
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.2),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.5),
   },
   actionButtonGhost: {
-    backgroundColor: "transparent",
+    backgroundColor: colors.action.ghostBg,
+    borderColor: "transparent",
+  },
+  actionButtonGhostPressed: {
+    backgroundColor: colors.action.secondaryBgHover,
     borderColor: "transparent",
   },
   actionButtonDisabled: {
     opacity: 0.5,
   },
   actionButtonLabel: {
-    fontSize: 12,
-    fontWeight: "800",
-    textTransform: "uppercase",
+    fontSize: 14,
+    fontWeight: "500",
   },
   actionButtonLabelPrimary: {
-    color: colors.text.inverse,
+    color: colors.action.primaryFg,
   },
   actionButtonLabelSecondary: {
-    color: colors.text.primary,
+    color: colors.action.secondaryFg,
   },
   actionButtonLabelDanger: {
     color: colors.status.error,
@@ -317,12 +369,15 @@ const styles = createThemedStyles(({ colors }) => ({
     marginStart: 8,
   },
   textFieldInput: {
-    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.8),
-    borderColor: colors.surface.subtle,
-    borderRadius: 12,
+    backgroundColor: colors.surface.subtle,
+    borderColor: colors.border.input,
+    borderRadius: 8,
     borderWidth: 1,
     color: colors.text.primary,
     padding: 14,
+  },
+  textFieldFocused: {
+    borderColor: colors.focus.ring,
   },
   textFieldLabel: {
     color: colors.text.muted,
@@ -354,6 +409,7 @@ const styles = createThemedStyles(({ colors }) => ({
 }));
 
 export function ExpoSettingsSwitch({
+  label,
   value,
   onValueChange,
   disabled,
@@ -368,7 +424,10 @@ export function ExpoSettingsSwitch({
         <ComposeSwitch
           colors={settingsSwitchColors}
           enabled={!disabled}
-          modifiers={testID ? [composeTestID(testID)] : undefined}
+          modifiers={[
+            ...(label ? [composeSemantics({ contentDescription: label })] : []),
+            ...(testID ? [composeTestID(testID)] : []),
+          ]}
           onCheckedChange={onValueChange}
           value={value}
         />
@@ -377,10 +436,11 @@ export function ExpoSettingsSwitch({
   }
 
   return (
-    <Host matchContents style={switchHostStyle}>
+    <Host ignoreSafeArea="all" matchContents style={switchHostStyle}>
       <ExpoSwitch
         disabled={disabled}
-        modifiers={settingsTintModifiers}
+        label={label}
+        modifiers={[...settingsTintModifiers, labelsHidden()]}
         onValueChange={onValueChange}
         testID={testID}
         value={value}
@@ -390,6 +450,8 @@ export function ExpoSettingsSwitch({
 }
 
 export function ExpoSettingsPicker<T extends PickerValue>({
+  accessibilityLabel,
+  placeholder = "",
   value,
   options,
   onValueChange,
@@ -405,7 +467,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
     settingsPickerTextFieldColors,
   } = useThemedValue(nativeControlValuesByTheme);
   const selectedLabel =
-    options.find((option) => option.value === value)?.label ?? "";
+    options.find((option) => option.value === value)?.label ?? placeholder;
   const selectedLabelState = useNativeState(selectedLabel);
   const [expanded, setExpanded] = useState(false);
   const [androidPickerWidth, setAndroidPickerWidth] = useState(0);
@@ -473,6 +535,63 @@ export function ExpoSettingsPicker<T extends PickerValue>({
           </ExposedDropdownMenuBox>
         </ComposeHost>
       </View>
+    );
+  }
+
+  // The compatibility picker is an always-visible wheel on iOS and drops
+  // testID. An inline picker inside a labeled menu preserves typed selection.
+  // Its explicit trigger also avoids the menu picker's selected-value label
+  // overflowing the narrow row on iOS 26 despite lineLimit on the picker.
+  if (Platform.OS === "ios") {
+    return (
+      <Host
+        ignoreSafeArea="all"
+        matchContents={{ vertical: true }}
+        style={[pickerHostStyle, pickerStyle]}
+      >
+        <SwiftUIMenu
+          label={
+            <SwiftUIText
+              modifiers={[
+                font({ textStyle: "subheadline" }),
+                lineLimit(1),
+                frame({ minWidth: 44, minHeight: 44 }),
+              ]}
+            >
+              {selectedLabel}
+            </SwiftUIText>
+          }
+          modifiers={[
+            frame({ minWidth: 44, minHeight: 44 }),
+            tint(colors.text.primary),
+            swiftUIDisabled(!enabled),
+            ...(accessibilityLabel
+              ? [
+                  swiftUIAccessibilityLabel(
+                    `${accessibilityLabel}, ${selectedLabel}`,
+                  ),
+                ]
+              : []),
+          ]}
+          testID={testID}
+        >
+          <SwiftUIPicker<T>
+            label={accessibilityLabel ?? ""}
+            modifiers={[swiftUIPickerStyle("inline")]}
+            onSelectionChange={onValueChange}
+            selection={value}
+          >
+            {options.map((option) => (
+              <SwiftUIText
+                key={String(option.value)}
+                modifiers={[tag(option.value)]}
+              >
+                {option.label}
+              </SwiftUIText>
+            ))}
+          </SwiftUIPicker>
+        </SwiftUIMenu>
+      </Host>
     );
   }
 
@@ -559,6 +678,7 @@ export function ExpoSettingsSegmentedControl<T extends string>({
 }
 
 export function ExpoSettingsCheckbox({
+  accessibilityLabel,
   value,
   onValueChange,
   disabled,
@@ -575,7 +695,12 @@ export function ExpoSettingsCheckbox({
           <ComposeCheckbox
             colors={settingsCheckboxColors}
             enabled={!disabled}
-            modifiers={testID ? [composeTestID(testID)] : undefined}
+            modifiers={[
+              ...(accessibilityLabel
+                ? [composeSemantics({ contentDescription: accessibilityLabel })]
+                : []),
+              ...(testID ? [composeTestID(testID)] : []),
+            ]}
             onCheckedChange={onValueChange}
             value={value}
           />
@@ -585,17 +710,22 @@ export function ExpoSettingsCheckbox({
   }
 
   return (
-    <View style={themedStyles.settingsCheckboxShell}>
-      <Host matchContents style={checkboxHostStyle}>
-        <ExpoCheckbox
-          disabled={disabled}
-          modifiers={settingsTintModifiers}
-          onValueChange={onValueChange}
-          testID={testID}
-          value={value}
-        />
-      </Host>
-    </View>
+    <Host ignoreSafeArea="all" matchContents style={iosCheckboxHostStyle}>
+      <ExpoCheckbox
+        disabled={disabled}
+        modifiers={[
+          ...settingsTintModifiers,
+          labelsHidden(),
+          frame({ minWidth: 44, minHeight: 44 }),
+          ...(accessibilityLabel
+            ? [swiftUIAccessibilityLabel(accessibilityLabel)]
+            : []),
+        ]}
+        onValueChange={onValueChange}
+        testID={testID}
+        value={value}
+      />
+    </Host>
   );
 }
 
@@ -617,23 +747,33 @@ export function SettingsActionButton({
     variant === "danger" ? colors.status.error : colors.text.primary;
 
   return (
-    <TouchableOpacity
+    <StyledPressable
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole="button"
+      accessibilityState={{
+        disabled: Boolean(disabled || loading),
+        busy: Boolean(loading),
+      }}
       disabled={disabled || loading}
+      hitSlop={size === "sm" ? 4 : undefined}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         themedStyles.actionButtonBase,
         size === "sm"
           ? themedStyles.actionButtonSm
           : themedStyles.actionButtonMd,
-        getActionButtonStyle(themedStyles, variant),
+        getActionButtonStyle(
+          themedStyles,
+          variant,
+          pressed && !disabled && !loading,
+        ),
         disabled || loading ? themedStyles.actionButtonDisabled : null,
         style,
       ]}
     >
       {loading ? (
         <ActivityIndicator
-          color={variant === "primary" ? colors.text.inverse : spinnerColor}
+          color={variant === "primary" ? colors.action.primaryFg : spinnerColor}
           size="small"
         />
       ) : (
@@ -650,7 +790,7 @@ export function SettingsActionButton({
           {label}
         </Text>
       ) : null}
-    </TouchableOpacity>
+    </StyledPressable>
   );
 }
 
@@ -665,17 +805,25 @@ export function SettingsTextField({
 }: SettingsTextFieldProps) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const [focused, setFocused] = useState(false);
   return (
     <View style={themedStyles.textFieldShell}>
       <Text style={themedStyles.textFieldLabel}>{label}</Text>
       <TextInput
+        accessibilityLabel={label}
         autoCapitalize={autoCapitalize}
         autoCorrect={autoCorrect}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.text.muted}
         secureTextEntry={secureTextEntry}
-        style={themedStyles.textFieldInput}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        selectionColor={colors.action.primaryBg}
+        style={[
+          themedStyles.textFieldInput,
+          focused ? themedStyles.textFieldFocused : null,
+        ]}
         value={value}
       />
     </View>

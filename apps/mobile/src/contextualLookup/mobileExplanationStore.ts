@@ -1,7 +1,8 @@
 export interface MobileExplanationStore {
   append(text: string): void;
   getSnapshot(): string;
-  reset(): void;
+  getResponseId(): string | null;
+  reset(responseId?: string): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -11,6 +12,7 @@ export interface MobileExplanationStore {
  */
 export function createMobileExplanationStore(): MobileExplanationStore {
   let snapshot = "";
+  let responseId: string | null = null;
   const listeners = new Set<() => void>();
 
   const publish = (nextSnapshot: string) => {
@@ -26,7 +28,11 @@ export function createMobileExplanationStore(): MobileExplanationStore {
     getSnapshot() {
       return snapshot;
     },
-    reset() {
+    getResponseId() {
+      return responseId;
+    },
+    reset(nextResponseId) {
+      responseId = nextResponseId ?? null;
       publish("");
     },
     subscribe(listener) {

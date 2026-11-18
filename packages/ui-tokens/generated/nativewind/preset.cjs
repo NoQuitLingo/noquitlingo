@@ -5,6 +5,7 @@ module.exports = {
       colors: {
         surface: {
           canvas: "rgb(var(--color-surface-canvas-rgb) / <alpha-value>)",
+          desktopCanvas: "rgb(var(--color-surface-desktopCanvas-rgb) / <alpha-value>)",
           subtle: "rgb(var(--color-surface-subtle-rgb) / <alpha-value>)",
           page: "rgb(var(--color-surface-page-rgb) / <alpha-value>)",
           card: "rgb(var(--color-surface-card-rgb) / <alpha-value>)",
@@ -15,6 +16,7 @@ module.exports = {
           glassHover: "rgb(var(--color-surface-glassHover-rgb) / <alpha-value>)",
           inverse: "rgb(var(--color-surface-inverse-rgb) / <alpha-value>)",
           mediaCanvas: "rgb(var(--color-surface-mediaCanvas-rgb) / <alpha-value>)",
+          publisherCanvas: "rgb(var(--color-surface-publisherCanvas-rgb) / <alpha-value>)",
           gradient: {
             start: "var(--color-surface-gradient-start)",
             end: "var(--color-surface-gradient-end)"
@@ -27,15 +29,17 @@ module.exports = {
           disabled: "rgb(var(--color-text-disabled-rgb) / <alpha-value>)",
           inverse: "rgb(var(--color-text-inverse-rgb) / <alpha-value>)",
           link: "rgb(var(--color-text-link-rgb) / <alpha-value>)",
-          linkHover: "rgb(var(--color-text-linkHover-rgb) / <alpha-value>)"
+          linkHover: "rgb(var(--color-text-linkHover-rgb) / <alpha-value>)",
+          publisherInk: "rgb(var(--color-text-publisherInk-rgb) / <alpha-value>)"
         },
         border: {
-          DEFAULT: "rgb(var(--color-border-default-rgb) / <alpha-value>)",
-          default: "rgb(var(--color-border-default-rgb) / <alpha-value>)",
-          subtle: "rgb(var(--color-border-subtle-rgb) / <alpha-value>)",
-          strong: "rgb(var(--color-border-strong-rgb) / <alpha-value>)",
-          hover: "rgb(var(--color-border-hover-rgb) / <alpha-value>)",
-          focus: "rgb(var(--color-border-focus-rgb) / <alpha-value>)"
+          DEFAULT: "rgb(var(--color-border-default-rgb) / calc(var(--color-border-default-alpha) * <alpha-value>))",
+          default: "rgb(var(--color-border-default-rgb) / calc(var(--color-border-default-alpha) * <alpha-value>))",
+          subtle: "rgb(var(--color-border-subtle-rgb) / calc(var(--color-border-subtle-alpha) * <alpha-value>))",
+          strong: "rgb(var(--color-border-strong-rgb) / calc(var(--color-border-strong-alpha) * <alpha-value>))",
+          hover: "rgb(var(--color-border-hover-rgb) / calc(var(--color-border-hover-alpha) * <alpha-value>))",
+          focus: "rgb(var(--color-border-focus-rgb) / <alpha-value>)",
+          input: "rgb(var(--color-border-input-rgb) / calc(var(--color-border-input-alpha) * <alpha-value>))"
         },
         focus: {
           ring: "rgb(var(--color-focus-ring-rgb) / <alpha-value>)",
@@ -54,7 +58,7 @@ module.exports = {
             bgHover: "rgb(var(--color-action-secondary-bgHover-rgb) / <alpha-value>)",
             bgPressed: "rgb(var(--color-action-secondary-bgPressed-rgb) / <alpha-value>)",
             fg: "rgb(var(--color-action-secondary-fg-rgb) / <alpha-value>)",
-            border: "rgb(var(--color-action-secondary-border-rgb) / <alpha-value>)"
+            border: "rgb(var(--color-action-secondary-border-rgb) / calc(var(--color-action-secondary-border-alpha) * <alpha-value>))"
           },
           info: {
             bg: "rgb(var(--color-action-info-bg-rgb) / <alpha-value>)",
@@ -62,10 +66,10 @@ module.exports = {
             border: "rgb(var(--color-action-info-border-rgb) / <alpha-value>)"
           },
           ghost: {
-            bg: "rgb(var(--color-action-ghost-bg-rgb) / <alpha-value>)",
+            bg: "rgb(var(--color-action-ghost-bg-rgb) / calc(var(--color-action-ghost-bg-alpha) * <alpha-value>))",
             bgHover: "rgb(var(--color-action-ghost-bgHover-rgb) / <alpha-value>)",
             fg: "rgb(var(--color-action-ghost-fg-rgb) / <alpha-value>)",
-            border: "rgb(var(--color-action-ghost-border-rgb) / <alpha-value>)"
+            border: "rgb(var(--color-action-ghost-border-rgb) / calc(var(--color-action-ghost-border-alpha) * <alpha-value>))"
           },
           destructive: {
             bg: "rgb(var(--color-action-destructive-bg-rgb) / <alpha-value>)",

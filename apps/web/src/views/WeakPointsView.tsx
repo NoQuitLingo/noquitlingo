@@ -397,7 +397,7 @@ export const WeakPointsSurface = ({
           <div className="flex items-center gap-4">
             <button
               onClick={onBack}
-              className="w-10 h-10 rounded-xl bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors flex items-center justify-center"
+              className="w-10 h-10 rounded-xl bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-colors flex items-center justify-center"
             >
               <BackChevronIcon className="w-5 h-5" />
             </button>
@@ -491,7 +491,7 @@ export const WeakPointsSurface = ({
             <button
               type="button"
               onClick={onToggleExpandAll}
-              className="text-[11px] px-2.5 py-1 rounded-md bg-surface-card border border-border text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
+              className="text-[11px] px-2.5 py-1 rounded-md bg-surface-card border border-border text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary transition-colors"
             >
               {t(
                 allExpanded
@@ -698,7 +698,7 @@ export const WeakPointsSurface = ({
                 <button
                   onClick={onLoadMore}
                   disabled={loadingMore}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-surface-card border border-border text-text-primary hover:bg-surface-raised hover:text-text-primary transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-surface-card border border-border text-text-primary hover:bg-surface-raisedHover hover:text-text-primary transition-colors disabled:opacity-60"
                 >
                   {loadingMore ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

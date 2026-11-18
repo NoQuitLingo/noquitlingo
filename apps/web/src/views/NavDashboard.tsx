@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,15 +8,22 @@ import {
   type ComponentType,
   type TouchEvent,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
-  message as describeMessage,
-  type MessageDescriptor,
-} from "@lumoralingo/i18n";
+  featureReleaseStatus,
+  filterNavigationContinueItems,
+  filterNavigationSummary,
+  isNavigationCollectionEnabled,
+} from "@lumoralingo/shared/feature-release";
+import { useBetaFeaturesEnabled } from "../hooks/useFeatureEnabled";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
+import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
+import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
+import "../components/ui/navigationEntrance.css";
 import {
-  pickRandomPreviewSources,
-  subscribeContentProgressChanged,
+  useNavigationReadModel,
+  useStablePreviewSources,
 } from "@lumoralingo/shared";
 import {
   BookOpen,
@@ -30,16 +36,25 @@ import {
   Search,
 } from "lucide-react";
 
-import { getContinueItems, getSourceSummary } from "../api/navDashboard";
+import { retainAudiobookContinueOrigin } from "../api/navDashboard";
+import { normalizeAudiobookContentOrigin } from "../api/audiobook";
+import { useStartAudiobookListening } from "./audiobook/useStartAudiobookListening";
+import { authFetch } from "../api/auth";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../lib/webClientCache";
+import { isDesktopRuntime } from "../utils/desktopBridge";
+import { getRuntimeOrigin } from "../utils/runtimeOrigin";
+import { useDesktopNavigationSummary } from "./navDashboard/useDesktopNavigationSummary";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
 import {
   BackChevronIcon,
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
-import NavNoHistoryTaskHero, {
-  type NavNoHistoryTaskHeroAction,
-} from "../components/nav/NavNoHistoryTaskHero";
+import NavSetupGuide from "../components/nav/NavSetupGuide";
+import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
   getLogicalForwardDragDistance,
@@ -47,37 +62,23 @@ import {
   getMaximumHorizontalScroll,
   getPhysicalHorizontalScrollOffset,
 } from "../utils/logicalHorizontalScroll";
-import {
-  applyDashboardRequestError,
-  finishDashboardRequestLoading,
-  isCurrentDashboardRequest,
-} from "./navDashboard/dashboardRequestState";
-import { loadDashboardHomeBootstrap } from "./navDashboard/loadDashboardBootstrap";
 import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
-import { AudiobookCollectionPanel } from "./navDashboard/AudiobookCollectionPanel";
-import { PodcastCollectionPanel } from "./navDashboard/PodcastCollectionPanel";
-import { ReadingCollectionPanel } from "./navDashboard/ReadingCollectionPanel";
-import { VisualReadingCollectionPanel } from "./navDashboard/VisualReadingCollectionPanel";
-import { CoverCard, elevatedCardClass } from "./navDashboard/coverCard";
+import { SavedTabQueriesWarmup } from "./navDashboard/SavedTabQueriesWarmup";
+import { elevatedCardClass } from "./navDashboard/coverCard";
 import { StackedContinueCard } from "./navDashboard/stackedContinueCard";
 import {
   NavCollectionsLoadingSkeleton,
+  NavContinueLoadingSkeleton,
   NavDashboardLoadingSkeleton,
 } from "./navDashboard/NavDashboardSkeleton";
 import { groupContinueItems } from "./navDashboard/continueItems";
 import { buildSourceSummaryPreviewSources } from "./navDashboard/sourceCards";
 import { buildNavActivityContribution } from "../currentActivity/buildNavActivityContribution";
 import { useActivitySource } from "../utils/currentActivity";
-import {
-  reportWebActionFailure,
-  resolveWebActionFailure,
-} from "../utils/actionFailureReporting";
 import type {
   CollectionId,
-  ContinueApiItem,
   ContinueItem,
   SourceCard,
-  SourceSummaryResponse,
 } from "./navDashboard/types";
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast";
@@ -104,8 +105,8 @@ const continueItemSlotClass = (item: ContinueItem) => {
 
 const COLLECTION_IDS: CollectionId[] = [
   "reading",
-  "podcast",
   "audiobook",
+  "podcast",
   "visual-reading",
 ];
 
@@ -120,14 +121,11 @@ const COLLECTION_ICONS: Record<
 };
 
 const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
-  reading: "/sources",
+  reading: "/library",
   podcast: "/podcast/search",
-  audiobook: "/sources",
+  audiobook: "/audiobook?add=1",
   "visual-reading": "/comic",
 };
-
-const getValidCollectionId = (value: string | null): CollectionId | null =>
-  COLLECTION_IDS.find((id) => id === value) || null;
 
 function PodcastHubHints({ testId }: { testId: string }) {
   const iconClass = "h-3.5 w-3.5 text-text-muted";
@@ -152,8 +150,22 @@ function PodcastHubHints({ testId }: { testId: string }) {
 }
 
 export default function NavDashboard() {
-  const { t, formatMessage, formatter, locale, direction } = useI18n();
+  const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
+  const betaEnabled = useBetaFeaturesEnabled();
+  const enabledCollectionIds = useMemo(
+    () =>
+      COLLECTION_IDS.filter((id) =>
+        isNavigationCollectionEnabled(id, betaEnabled),
+      ),
+    [betaEnabled],
+  );
+  const { start: startAudiobook, resolvingKey: resolvingAudiobookItemId } =
+    useStartAudiobookListening();
+  const account = getActiveAccountProfile();
+  const setupStorageKey = account
+    ? `home-setup-v1:${encodeURIComponent(account.backendBaseUrl)}:${encodeURIComponent(account.id)}`
+    : null;
   const collectionMeta = useMemo<
     Record<
       CollectionId,
@@ -187,7 +199,14 @@ export default function NavDashboard() {
         icon: COLLECTION_ICONS.audiobook,
       },
       "visual-reading": {
-        title: t("navigation:dashboard.collections.visualReading.title"),
+        title:
+          featureReleaseStatus.comics === "beta"
+            ? t("settings:betaFeatures.label", {
+                title: t(
+                  "navigation:dashboard.collections.visualReading.title",
+                ),
+              })
+            : t("navigation:dashboard.collections.visualReading.title"),
         subtitle: t("navigation:dashboard.collections.visualReading.subtitle"),
         description: t(
           "navigation:dashboard.collections.visualReading.description",
@@ -229,7 +248,7 @@ export default function NavDashboard() {
       },
       audiobook: {
         setupDescription: t("navigation:dashboard.empty.audiobook.description"),
-        setupActionLabel: t("navigation:dashboard.empty.audiobook.setup"),
+        setupActionLabel: t("content:audiobook.addAudiobook"),
         setupPath: COLLECTION_SETUP_PATHS.audiobook,
         browseActionLabel: t("navigation:dashboard.empty.audiobook.browse"),
         browseDescription: describeSourceAvailability,
@@ -255,35 +274,55 @@ export default function NavDashboard() {
       formattedCount: formatter.formatNumber(count),
     });
   }
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeCollectionId = getValidCollectionId(
-    searchParams.get("collection"),
-  );
-  const activeSourceId = activeCollectionId ? searchParams.get("source") : null;
-  const view = activeCollectionId
-    ? activeSourceId
-      ? "source"
-      : "collection"
-    : "home";
+  const view = "home" as const;
 
   const [activeTab, setActiveTab] =
     useState<(typeof APP_TOP_NAV_TABS)[number]["id"]>("home");
   const [podcastRouteOpening, setPodcastRouteOpening] = useState(false);
 
-  const [loading, setLoading] = useState(true);
-  const [sourceSummaryLoading, setSourceSummaryLoading] = useState(true);
-  const [sourceSummaryLoaded, setSourceSummaryLoaded] = useState(false);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [sourcesError, setSourcesError] = useState<MessageDescriptor | null>(
-    null,
+  const navigation = useNavigationReadModel({
+    cache: getWebClientCache(),
+    queryClient: getWebClientReadQueryClient(),
+    request: authFetch,
+    locale,
+    includeDeviceLocal: isDesktopRuntime(),
+    previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
+  });
+  const { continued, summary } = navigation.data;
+  const { refreshContinue, revalidate, refreshSummary } = navigation.actions;
+  const { value: desktopSummaryValue, refresh: refreshDesktopSummary } =
+    useDesktopNavigationSummary(summary, locale);
+  const sourceSummary = useMemo(
+    () => filterNavigationSummary(desktopSummaryValue ?? null, betaEnabled),
+    [desktopSummaryValue, betaEnabled],
   );
-  const errorMessage = error ? formatMessage(error) : null;
-  const sourcesErrorMessage = sourcesError ? formatMessage(sourcesError) : null;
+  const continueRecords = useMemo(
+    () =>
+      filterNavigationContinueItems(
+        continued.value?.items ?? [],
+        betaEnabled,
+      ).map(retainAudiobookContinueOrigin),
+    [continued.value, betaEnabled],
+  );
 
-  const [sourceSummary, setSourceSummary] =
-    useState<SourceSummaryResponse | null>(null);
-  const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
-  const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
+  const loading =
+    !continued.value && (continued.isLoading || continued.isRefreshing);
+  const sourceSummaryLoading =
+    !sourceSummary && (summary.isLoading || summary.isRefreshing);
+  const error = !continued.value && !loading ? continued.error : null;
+  const sourcesError = !sourceSummary ? summary.error : null;
+  useAnalyticsStoppingPoint(
+    !loading && !sourceSummaryLoading && !error && !sourcesError,
+  );
+  const errorMessage = error
+    ? t("navigation:dashboard.errors.homeMessage")
+    : null;
+  const sourcesErrorMessage = sourcesError
+    ? t("navigation:dashboard.errors.sourcesMessage")
+    : null;
+  const [sourcePreviewSeed, setSourcePreviewSeed] = useState(() =>
+    Math.floor(Math.random() * 0x100000000),
+  );
   const [collectionPullState, setCollectionPullState] = useState<{
     collectionId: CollectionId;
     startX: number;
@@ -303,120 +342,54 @@ export default function NavDashboard() {
     >
   >({});
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
-  const collectionScrollOffsetsRef = useRef<
-    Partial<Record<CollectionId, number>>
-  >({});
-  const pendingCollectionScrollRestoreRef = useRef<CollectionId | null>(null);
-  const dashboardRequestVersionRef = useRef(0);
   const collectionPullStateRef = useRef<typeof collectionPullState>(null);
   const collectionRailRefs = useRef<
     Partial<Record<CollectionId, HTMLDivElement | null>>
   >({});
 
   const refreshSourcePreviews = useCallback(() => {
-    setSourcePreviewRefreshKey((value) => value + 1);
+    setSourcePreviewSeed((seed) => (seed + 1) >>> 0);
   }, []);
 
-  const loadDashboard = useCallback(async (options?: { silent?: boolean }) => {
-    const silent = options?.silent === true;
-    if (!silent) {
-      setLoading(true);
-    }
-    setError(null);
-    setSourcesError(null);
-    setSourceSummaryLoading(true);
-    const requestVersion = ++dashboardRequestVersionRef.current;
+  const loadDashboard = useCallback(async () => {
+    const cache = getWebClientCache();
+    const admission = cache.getAdmission();
     try {
-      const bootstrap = loadDashboardHomeBootstrap<
-        ContinueApiItem,
-        SourceSummaryResponse
-      >({
-        getContinueItems,
-        getSourceSummary: () =>
-          getSourceSummary({
-            previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
-          }) as Promise<SourceSummaryResponse>,
-      });
-
-      void bootstrap.sourceSummary
-        .then((summary) => {
-          if (
-            !isCurrentDashboardRequest(
-              requestVersion,
-              dashboardRequestVersionRef.current,
-            )
-          ) {
-            return;
-          }
-
-          setSourceSummary(summary);
-          setSourceSummaryLoaded(true);
-          setSourcesError(null);
-        })
-        .catch((e: unknown) => {
-          if (
-            !isCurrentDashboardRequest(
-              requestVersion,
-              dashboardRequestVersionRef.current,
-            )
-          ) {
-            return;
-          }
-
-          const feedback = resolveWebActionFailure(
-            e,
-            {
-              titleDescriptor: describeMessage(
-                "navigation:dashboard.errors.sourcesTitle",
-              ),
-              messageDescriptor: describeMessage(
-                "navigation:dashboard.errors.sourcesMessage",
-              ),
-            },
-            { operation: "home.sources.load" },
-          );
-          setSourcesError(feedback.messageDescriptor);
-        })
-        .finally(() => {
-          if (
-            isCurrentDashboardRequest(
-              requestVersion,
-              dashboardRequestVersionRef.current,
-            )
-          ) {
-            setSourceSummaryLoading(false);
-          }
-        });
-
-      const { continueItems } = await bootstrap.critical;
-
-      if (
-        !isCurrentDashboardRequest(
-          requestVersion,
-          dashboardRequestVersionRef.current,
-        )
-      ) {
-        return;
-      }
-
-      setContinueRecords(continueItems);
-    } catch (e: unknown) {
-      reportWebActionFailure(e, { operation: "home.continue.load" });
-      applyDashboardRequestError({
-        requestVersion,
-        currentVersion: dashboardRequestVersionRef.current,
-        error: e,
-        setError,
-      });
-    } finally {
-      finishDashboardRequestLoading({
-        requestVersion,
-        currentVersion: dashboardRequestVersionRef.current,
-        silent,
-        setLoading,
-      });
+      await Promise.all([
+        refreshContinue(),
+        refreshSummary().then((result) => {
+          // Rotate the refreshed sample, not the old batch before the request ends.
+          if (!result.isError && cache.getAdmission() === admission)
+            refreshSourcePreviews();
+        }),
+        refreshDesktopSummary(),
+      ]);
+    } catch {
+      // The read models own recovery; retain the usable cards on failure.
     }
-  }, []);
+  }, [
+    refreshContinue,
+    refreshSummary,
+    refreshDesktopSummary,
+    refreshSourcePreviews,
+  ]);
+  const refreshReadingSourceSummary = useCallback(
+    (scope: string) => {
+      if (getWebClientCache().getScope() !== scope) return;
+      // Refresh the summary section, not Continue. Replace its complete entity
+      // rather than maintaining independently aged fragments in screen state.
+      void refreshSummary().catch(() => undefined);
+    },
+    [refreshSummary],
+  );
+
+  useEffect(
+    () =>
+      subscribeContentUploadBatchCompletions((event) => {
+        void refreshReadingSourceSummary(event.scope);
+      }),
+    [refreshReadingSourceSummary],
+  );
 
   const warmPodcastRoute = useCallback(() => {
     void preloadPodcastRoute().catch(() => undefined);
@@ -433,22 +406,23 @@ export default function NavDashboard() {
   }, [warmPodcastRoute]);
 
   useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
-
-  useEffect(() => {
-    return subscribeContentProgressChanged((event) => {
-      if (event.sourceType !== "podcast" && event.sourceType !== "epub") return;
-      void loadDashboard({ silent: true });
-    });
-  }, [loadDashboard]);
-
-  useEffect(() => {
-    if (view === "home") {
-      setActiveTab("home");
-      refreshSourcePreviews();
-    }
-  }, [refreshSourcePreviews, view]);
+    let lastAttempt = Date.now();
+    const onForeground = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        Date.now() - lastAttempt < 30_000
+      )
+        return;
+      lastAttempt = Date.now();
+      void revalidate().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onForeground);
+    window.addEventListener("online", onForeground);
+    return () => {
+      document.removeEventListener("visibilitychange", onForeground);
+      window.removeEventListener("online", onForeground);
+    };
+  }, [revalidate]);
 
   const sourceSummaryPreviewSources = useMemo<
     Record<CollectionId, SourceCard[]>
@@ -471,48 +445,28 @@ export default function NavDashboard() {
 
   const collections = useMemo(
     () =>
-      COLLECTION_IDS.map((id) => ({
+      enabledCollectionIds.map((id) => ({
         id,
         ...collectionMeta[id],
         count: collectionCounts[id] || 0,
       })),
-    [collectionCounts, collectionMeta],
+    [collectionCounts, collectionMeta, enabledCollectionIds],
   );
-  const visibleCollections = collections;
-  const visibleCollectionIds = useMemo<CollectionId[]>(
-    () => visibleCollections.map((collection) => collection.id),
-    [visibleCollections],
+  const visibleCollections = useMemo(
+    () =>
+      continueRecords.length > 0
+        ? collections
+        : collections.filter((collection) => collection.count > 0),
+    [collections, continueRecords.length],
   );
 
-  const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    void sourcePreviewRefreshKey;
-    const previewSources = sourceSummaryPreviewSources;
-    return {
-      reading: pickRandomPreviewSources(
-        previewSources.reading,
-        HOME_COLLECTION_PREVIEW_LIMIT,
-      ),
-      podcast: pickRandomPreviewSources(
-        previewSources.podcast,
-        HOME_COLLECTION_PREVIEW_LIMIT,
-      ),
-      audiobook: pickRandomPreviewSources(
-        previewSources.audiobook,
-        HOME_COLLECTION_PREVIEW_LIMIT,
-      ),
-      "visual-reading": pickRandomPreviewSources(
-        previewSources["visual-reading"],
-        HOME_COLLECTION_PREVIEW_LIMIT,
-      ),
-    };
-  }, [sourcePreviewRefreshKey, sourceSummaryPreviewSources]);
-
-  const activeCollection =
-    activeCollectionId === null
-      ? null
-      : collections.find(
-          (collection) => collection.id === activeCollectionId,
-        ) || null;
+  const homePreviewSources = useStablePreviewSources({
+    sources: sourceSummaryPreviewSources,
+    counts: collectionCounts,
+    limit: HOME_COLLECTION_PREVIEW_LIMIT,
+    seed: sourcePreviewSeed,
+    admission: getWebClientCache().getAdmission(),
+  });
 
   const continueItems = useMemo<ContinueItem[]>(() => {
     return groupContinueItems(continueRecords, {
@@ -523,34 +477,16 @@ export default function NavDashboard() {
   const priorityContinueCoverIndex = continueItems
     .slice(0, 5)
     .findIndex((item) => Boolean(item.coverImage));
-  const activeSourceCard = useMemo(() => {
-    if (!activeSourceId) return null;
-    const sources = activeCollectionId
-      ? sourceSummaryPreviewSources[activeCollectionId] || []
-      : Object.values(sourceSummaryPreviewSources).flat();
-    return sources.find((source) => source.id === activeSourceId) || null;
-  }, [activeCollectionId, activeSourceId, sourceSummaryPreviewSources]);
-  const activitySourcePreviews = useMemo(() => {
-    if (view === "source" && activeSourceCard) {
-      return [activeSourceCard];
-    }
-    if (activeCollectionId) {
-      return sourceSummaryPreviewSources[activeCollectionId] || [];
-    }
-    return Object.values(homePreviewSources).flat();
-  }, [
-    activeCollectionId,
-    activeSourceCard,
-    homePreviewSources,
-    sourceSummaryPreviewSources,
-    view,
-  ]);
+  const activitySourcePreviews = useMemo(
+    () => Object.values(homePreviewSources).flat(),
+    [homePreviewSources],
+  );
   const navActivityContribution = useMemo(
     () =>
       buildNavActivityContribution({
         view,
-        activeCollection,
-        activeSource: activeSourceCard,
+        activeCollection: null,
+        activeSource: null,
         collections: visibleCollections,
         continueItems,
         sourcePreviews: activitySourcePreviews,
@@ -558,8 +494,6 @@ export default function NavDashboard() {
         error: errorMessage || sourcesErrorMessage,
       }),
     [
-      activeCollection,
-      activeSourceCard,
       continueItems,
       errorMessage,
       activitySourcePreviews,
@@ -581,8 +515,6 @@ export default function NavDashboard() {
       .join("|");
     return [
       view,
-      activeCollectionId || "",
-      activeSourceId || "",
       continueSignature,
       previewSignature,
       loading ? "loading" : "ready",
@@ -590,8 +522,6 @@ export default function NavDashboard() {
       errorMessage || sourcesErrorMessage || "",
     ].join(";");
   }, [
-    activeCollectionId,
-    activeSourceId,
     continueItems,
     errorMessage,
     activitySourcePreviews,
@@ -608,7 +538,7 @@ export default function NavDashboard() {
     signature: navActivitySignature,
   });
 
-  const hasSourceData = sourceSummaryLoaded || Boolean(sourceSummary);
+  const hasSourceData = Boolean(sourceSummary);
   const homeSourcesInitialLoading = sourceSummaryLoading && !hasSourceData;
   const isNoHistoryAndAllSourcesEmpty =
     hasSourceData &&
@@ -616,36 +546,8 @@ export default function NavDashboard() {
       continueItemsCount: continueItems.length,
       collectionCounts,
     });
-  const isNoHistoryHomeState = hasSourceData && continueItems.length === 0;
-
-  const scrollToTop = useCallback(() => {
-    const scrollContainer = contentScrollRef.current;
-    if (typeof scrollContainer?.scrollTo === "function") {
-      scrollContainer.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-    }
-    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-  }, []);
-
-  useLayoutEffect(() => {
-    if (
-      view !== "collection" ||
-      !activeCollectionId ||
-      pendingCollectionScrollRestoreRef.current !== activeCollectionId
-    ) {
-      return;
-    }
-
-    const scrollContainer = contentScrollRef.current;
-    if (!scrollContainer) return;
-
-    const top = collectionScrollOffsetsRef.current[activeCollectionId] ?? 0;
-    pendingCollectionScrollRestoreRef.current = null;
-    if (typeof scrollContainer.scrollTo === "function") {
-      scrollContainer.scrollTo({ top, left: 0, behavior: "auto" });
-    } else {
-      scrollContainer.scrollTop = top;
-    }
-  }, [activeCollectionId, view]);
+  const isNoHistoryHomeState =
+    !loading && !error && hasSourceData && continueItems.length === 0;
 
   const setCollectionPull = useCallback((state: typeof collectionPullState) => {
     collectionPullStateRef.current = state;
@@ -715,10 +617,12 @@ export default function NavDashboard() {
       openPodcastHub();
       return;
     }
-    collectionScrollOffsetsRef.current[collectionId] = 0;
-    pendingCollectionScrollRestoreRef.current = null;
-    setSearchParams({ collection: collectionId });
-    scrollToTop();
+    const pathByCollection: Record<Exclude<CollectionId, "podcast">, string> = {
+      reading: "/library",
+      audiobook: "/audiobook",
+      "visual-reading": "/comic",
+    };
+    navigate(pathByCollection[collectionId]);
   };
 
   const handleCollectionRailTouchStart = (
@@ -776,110 +680,61 @@ export default function NavDashboard() {
     navigate(collectionEmptyMeta[collectionId].setupPath);
   };
 
-  const noHistoryHeroProps: {
-    title?: string;
-    description?: string;
-    actions: NavNoHistoryTaskHeroAction[];
-  } = (() => {
-    if (isNoHistoryAndAllSourcesEmpty) {
-      return {
-        title: t("navigation:dashboard.home.allEmptyTitle"),
-        description: t("navigation:dashboard.home.allEmptyDescription"),
-        actions: [
-          {
-            id: "podcast-search",
-            label: t("navigation:dashboard.actions.findPodcasts"),
-            onClick: () => openSetupDestination("podcast"),
-            variant: "primary",
-          },
-          {
-            id: "sources",
-            label: t("navigation:dashboard.actions.openSources"),
-            onClick: () => navigate("/sources"),
-          },
-          {
-            id: "visual-reading",
-            label: t("navigation:dashboard.actions.openVisualReading"),
-            onClick: () => openSetupDestination("visual-reading"),
-          },
-        ],
-      };
-    }
-
-    const actions: NavNoHistoryTaskHeroAction[] = [];
-    for (const collectionId of visibleCollectionIds) {
-      if ((collectionCounts[collectionId] || 0) <= 0) continue;
-      actions.push({
-        id: collectionId,
-        label: collectionEmptyMeta[collectionId].heroLabel,
-        onClick: () => openCollection(collectionId),
-        variant: actions.length === 0 ? "primary" : "secondary",
-      });
-      if (actions.length >= 3) break;
-    }
-
-    return {
-      title: t("navigation:dashboard.home.firstSessionTitle"),
-      description: t("navigation:dashboard.home.firstSessionDescription"),
-      actions:
-        actions.length > 0
-          ? actions
-          : [
-              {
-                id: "podcast-search",
-                label: t("navigation:dashboard.actions.findPodcasts"),
-                onClick: () => openSetupDestination("podcast"),
-                variant: "primary",
-              },
-            ],
-    };
-  })();
+  const openSetupLibrary = () => {
+    const collectionId = enabledCollectionIds.find(
+      (id) => collectionCounts[id] > 0,
+    );
+    if (collectionId) openCollection(collectionId);
+  };
 
   const openSource = (source: SourceCard) => {
-    if (source.isProblem) {
+    if (source.isProblem) return;
+    if (source.sourceType === "podcast") {
+      navigate(`/podcast/feed/${encodeURIComponent(source.itemId)}`);
       return;
     }
-    if (source.sourceType === "podcast") {
-      openPodcastHub();
+    if (source.sourceType === "audiobook") {
+      void startAudiobook({
+        bookId: source.itemId,
+        origin: source.audiobookOrigin ?? "remote",
+        key: source.id,
+      });
       return;
     }
     if (source.sourceType === "comic") {
       navigate(`/comic/${encodeURIComponent(source.itemId)}`);
       return;
     }
+    if (source.sourceType === "pdf") {
+      navigate(`/pdf/${encodeURIComponent(source.itemId)}`);
+      return;
+    }
+    navigate("/library");
+  };
 
-    const collectionTop =
-      view === "collection" && activeCollectionId === source.collectionId
-        ? (contentScrollRef.current?.scrollTop ?? 0)
-        : 0;
-    collectionScrollOffsetsRef.current[source.collectionId] = collectionTop;
-    pendingCollectionScrollRestoreRef.current = source.collectionId;
-    setSearchParams({ collection: source.collectionId, source: source.id });
-    scrollToTop();
+  const openContinueItem = (item: ContinueItem) => {
+    const record = continueRecords.find(
+      (candidate) => candidate.id === item.id,
+    );
+    if (record?.mode === "audiobook_casual") {
+      const origin = normalizeAudiobookContentOrigin(
+        new URL(record.path, getRuntimeOrigin()).searchParams.get("origin"),
+      );
+      void startAudiobook({ bookId: record.content_id, origin, key: item.id });
+      return;
+    }
+    navigate(item.path);
   };
 
   const goHome = () => {
-    pendingCollectionScrollRestoreRef.current = null;
-    refreshSourcePreviews();
     void loadDashboard();
-    setSearchParams({});
-    scrollToTop();
-  };
-
-  const goBack = () => {
-    if (view === "source") {
-      if (activeCollectionId) {
-        if (pendingCollectionScrollRestoreRef.current !== activeCollectionId) {
-          collectionScrollOffsetsRef.current[activeCollectionId] = 0;
-          pendingCollectionScrollRestoreRef.current = activeCollectionId;
-        }
-        setSearchParams({ collection: activeCollectionId });
-      } else {
-        setSearchParams({});
-      }
-      return;
+    navigate("/nav", { replace: true });
+    const scrollContainer = contentScrollRef.current;
+    if (typeof scrollContainer?.scrollTo === "function") {
+      scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (scrollContainer) {
+      scrollContainer.scrollTop = 0;
     }
-    goHome();
   };
 
   const handleTabClick = (
@@ -894,48 +749,13 @@ export default function NavDashboard() {
     navigate(path);
   };
 
-  const activeCollectionPanel =
-    activeCollectionId &&
-    activeCollection &&
-    (view === "collection" || view === "source")
-      ? (() => {
-          const panelSourceId = view === "source" ? activeSourceId : null;
-          const commonProps = {
-            collectionDescription: activeCollection.description,
-            collectionTitle: activeCollection.title,
-            onBack: goBack,
-            onNavigateMode: (path: string) => navigate(path),
-            onOpenSource: openSource,
-            sourceId: panelSourceId,
-          };
-
-          switch (activeCollectionId) {
-            case "reading":
-              return <ReadingCollectionPanel {...commonProps} />;
-            case "audiobook":
-              return <AudiobookCollectionPanel {...commonProps} />;
-            case "visual-reading":
-              return <VisualReadingCollectionPanel {...commonProps} />;
-            case "podcast":
-              return (
-                <PodcastCollectionPanel
-                  collectionDescription={activeCollection.description}
-                  collectionTitle={activeCollection.title}
-                  onBack={goBack}
-                  onOpenPodcastHub={openPodcastHub}
-                  onOpenSource={openSource}
-                />
-              );
-            default:
-              return null;
-          }
-        })()
-      : null;
-  const showHomeLoadingSkeleton = loading && view === "home";
-  const showHomeError = Boolean(error) && view === "home";
+  const hasAnyHomeData = continueRecords.length > 0 || hasSourceData;
+  const showHomeLoadingSkeleton = loading && !hasAnyHomeData && view === "home";
+  const showHomeError = Boolean(error) && !hasAnyHomeData && view === "home";
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
+      {continued.value || sourceSummary ? <SavedTabQueriesWarmup /> : null}
       <AppTopNav
         activeTab={activeTab}
         onHomeClick={goHome}
@@ -946,7 +766,7 @@ export default function NavDashboard() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-surface-canvas/70 px-6 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-surface-canvas/70 px-6 backdrop-blur-sm lg:bg-surface-desktopCanvas/70"
         >
           <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-card/95 px-5 py-4 shadow-float">
             <Loader2 className="h-5 w-5 animate-spin text-action-primary-bg" />
@@ -967,16 +787,16 @@ export default function NavDashboard() {
         data-testid="nav-dashboard-scroll-root"
         className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0"
       >
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
           <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 pointer-events-none opacity-[0.02]"
+          className="fixed inset-0 pointer-events-none opacity-[0.02] lg:hidden"
           style={{
             backgroundImage:
-              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+              "linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)",
             backgroundSize: "80px 80px",
           }}
         />
@@ -1003,374 +823,407 @@ export default function NavDashboard() {
           </main>
         ) : null}
 
-        {!loading && !error && view === "home" && (
-          <main
-            className={`relative z-10 mx-auto w-full max-w-6xl px-5 pt-8 lg:px-10 ${
-              isNoHistoryHomeState
-                ? "pb-12 lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
-                : "pb-12"
-            }`}
-          >
-            <>
-              <section className="mb-7 sm:mb-10">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
-                      {t("navigation:dashboard.home.continueTitle")}
-                    </h1>
-                  </div>
-                </div>
-
-                {continueItems.length > 0 ? (
+        {(!loading || hasAnyHomeData) &&
+          (!error || hasAnyHomeData) &&
+          view === "home" && (
+            <main
+              className={`relative z-10 mx-auto w-full max-w-6xl px-5 pt-8 lg:px-10 ${
+                isNoHistoryHomeState
+                  ? "pb-12 lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
+                  : "pb-12"
+              }`}
+            >
+              <>
+                {errorMessage ? (
                   <div
-                    className="-mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
-                    data-testid="continue-items-rail"
+                    role="alert"
+                    className={`${elevatedCardClass} mb-6 rounded-2xl p-4`}
                   >
-                    {continueItems.slice(0, 5).map((item, index) => {
-                      const isStacked = isStackedContinueItem(item);
-
-                      return (
-                        <div
-                          key={item.id}
-                          className={`group flex shrink-0 flex-col ${continueItemSlotClass(item)}`}
-                          data-continue-card-layout={
-                            isStacked ? "stacked" : "single"
-                          }
-                        >
-                          <button
-                            type="button"
-                            onClick={() => navigate(item.path)}
-                            className="flex w-full flex-1 flex-col text-start"
-                          >
-                            <StackedContinueCard
-                              item={item}
-                              imagePriority={
-                                index === priorityContinueCoverIndex
-                                  ? "high"
-                                  : undefined
-                              }
-                            />
-                            <div
-                              className={`mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px] ${
-                                isStacked
-                                  ? "w-[132px] self-center sm:w-[170px]"
-                                  : ""
-                              }`}
-                              data-continue-card-copy="true"
-                            >
-                              <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
-                                {item.title}
-                              </p>
-                              <p className="truncate text-[11px] text-text-muted sm:text-xs">
-                                {item.subtitle}
-                              </p>
-                            </div>
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <NavNoHistoryTaskHero
-                    title={noHistoryHeroProps.title}
-                    description={noHistoryHeroProps.description}
-                    actions={noHistoryHeroProps.actions}
-                  />
-                )}
-              </section>
-
-              <section>
-                {homeSourcesInitialLoading ? (
-                  <NavCollectionsLoadingSkeleton />
-                ) : sourcesError && !hasSourceData ? (
-                  <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
-                    <p className="text-sm font-semibold text-text-primary">
-                      {t("navigation:dashboard.errors.sourcesTitle")}
-                    </p>
+                    <h2 className="text-sm font-semibold text-text-primary">
+                      {t("navigation:dashboard.errors.homeTitle")}
+                    </h2>
                     <p className="mt-1 text-sm text-text-muted">
-                      {sourcesErrorMessage}
+                      {errorMessage}
                     </p>
                     <button
                       type="button"
-                      onClick={() => void loadDashboard({ silent: true })}
-                      className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
+                      onClick={() => void loadDashboard()}
+                      className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                     >
                       {t("common:actions.retry")}
                     </button>
                   </div>
+                ) : null}
+                {loading && continueItems.length === 0 ? (
+                  <NavContinueLoadingSkeleton />
                 ) : (
-                  <div className="space-y-6 sm:space-y-7">
-                    {visibleCollections.map((collection) => {
-                      const previews = homePreviewSources[collection.id];
-                      const emptyMeta = collectionEmptyMeta[collection.id];
-                      const pullOffset =
-                        collectionPullState?.collectionId === collection.id
-                          ? collectionPullState.offset
-                          : 0;
-                      const isPullingCollection =
-                        collectionPullState?.collectionId === collection.id;
-                      const pullReady =
-                        collectionPullState?.collectionId === collection.id &&
-                        collectionPullState.ready;
-                      const pullProgress = Math.min(
-                        1,
-                        pullOffset / COLLECTION_PULL_ENTER_THRESHOLD,
-                      );
-                      const railScrollState = collectionRailScrollState[
-                        collection.id
-                      ] || {
-                        canScrollBackward: false,
-                        canScrollForward: false,
-                      };
-                      const isAtRailEnd =
-                        railScrollState.canScrollBackward &&
-                        !railScrollState.canScrollForward;
-
-                      return (
-                        <section
-                          key={collection.id}
-                          className="group/collection"
+                  <section className="mb-7 sm:mb-10" aria-busy={loading}>
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <h1
+                          className={
+                            continueItems.length > 0
+                              ? "text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl"
+                              : "font-sans text-2xl font-semibold tracking-tight text-text-primary"
+                          }
                         >
-                          <div className="mb-3">
-                            <button
-                              type="button"
-                              onClick={() => openCollection(collection.id)}
-                              onFocus={
-                                collection.id === "podcast"
-                                  ? warmPodcastRoute
-                                  : undefined
-                              }
-                              onPointerEnter={
-                                collection.id === "podcast"
-                                  ? warmPodcastRoute
-                                  : undefined
-                              }
-                              onTouchStart={
-                                collection.id === "podcast"
-                                  ? warmPodcastRoute
-                                  : undefined
-                              }
-                              aria-label={t(
-                                "navigation:dashboard.a11y.openCollection",
-                                { title: collection.title },
-                              )}
-                              className="flex w-full min-w-0 items-center justify-between gap-3 text-start"
-                            >
-                              <span className="min-w-0">
-                                <span className="block truncate text-base font-bold text-text-primary sm:text-lg">
-                                  {collection.title}
-                                </span>
-                                <span className="mt-1 flex items-center gap-2">
-                                  <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                                    {t("navigation:dashboard.sourceCount", {
-                                      count: collection.count,
-                                      formattedCount: formatter.formatNumber(
-                                        collection.count,
-                                      ),
-                                    })}
-                                  </span>
-                                  {collection.id === "podcast" ? (
-                                    <PodcastHubHints testId="collection-hub-hints-podcast" />
-                                  ) : null}
-                                </span>
-                              </span>
-                              <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted transition ltr:group-hover/collection:translate-x-0.5 rtl:group-hover/collection:-translate-x-0.5" />
-                            </button>
-                          </div>
+                          {continueItems.length > 0
+                            ? t("navigation:dashboard.home.continueTitle")
+                            : t("navigation:tabs.home")}
+                        </h1>
+                      </div>
+                    </div>
 
-                          <div className="relative -mx-5 overflow-hidden px-5 sm:mx-0 sm:px-0">
-                            {railScrollState.canScrollBackward ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  pageCollectionRail(collection.id, -1)
-                                }
-                                aria-label={t(
-                                  direction === "rtl"
-                                    ? "navigation:dashboard.a11y.scrollCollectionRight"
-                                    : "navigation:dashboard.a11y.scrollCollectionLeft",
-                                  { title: collection.title },
-                                )}
-                                className="absolute start-2 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-card backdrop-blur-xl transition hover:bg-surface-raised sm:flex"
-                              >
-                                <BackChevronIcon className="h-4 w-4" />
-                              </button>
-                            ) : null}
-                            {railScrollState.canScrollForward ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  pageCollectionRail(collection.id, 1)
-                                }
-                                aria-label={t(
-                                  direction === "rtl"
-                                    ? "navigation:dashboard.a11y.scrollCollectionLeft"
-                                    : "navigation:dashboard.a11y.scrollCollectionRight",
-                                  { title: collection.title },
-                                )}
-                                className="absolute end-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end pe-2 text-text-primary transition-opacity hover:opacity-90 sm:flex sm:h-[192px] sm:w-20"
-                              >
-                                <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-card backdrop-blur-xl transition hover:bg-surface-raised">
-                                  <ForwardChevronIcon className="h-4 w-4" />
-                                </span>
-                              </button>
-                            ) : null}
-                            {railScrollState.canScrollBackward ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isAtRailEnd) {
-                                    openCollection(collection.id);
-                                  }
-                                }}
-                                aria-label={t(
-                                  "navigation:dashboard.a11y.enterCollection",
-                                  { title: collection.title },
-                                )}
-                                aria-hidden={isAtRailEnd ? undefined : true}
-                                tabIndex={isAtRailEnd ? 0 : -1}
-                                className={`absolute end-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end bg-[linear-gradient(90deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] pe-2 text-text-inverse backdrop-blur-[1px] transition-[opacity,transform] duration-200 ease-out will-change-transform rtl:bg-[linear-gradient(270deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] sm:flex sm:h-[192px] sm:w-20 ${
-                                  isAtRailEnd
-                                    ? "pointer-events-auto translate-x-0 opacity-100"
-                                    : "pointer-events-none opacity-0 ltr:translate-x-4 rtl:-translate-x-4"
-                                }`}
-                              >
-                                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-action-primary-bg/35 bg-action-primary-bg shadow-card">
-                                  <ForwardChevronIcon className="h-4 w-4" />
-                                </span>
-                              </button>
-                            ) : null}
+                    {continueItems.length > 0 ? (
+                      <div
+                        className="navigation-content-entrance -mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
+                        data-testid="continue-items-rail"
+                      >
+                        {continueItems.slice(0, 5).map((item, index) => {
+                          const isStacked = isStackedContinueItem(item);
+
+                          return (
                             <div
-                              ref={(element) =>
-                                registerCollectionRail(collection.id, element)
+                              key={item.id}
+                              className={`group flex shrink-0 flex-col ${continueItemSlotClass(item)}`}
+                              data-continue-card-layout={
+                                isStacked ? "stacked" : "single"
                               }
-                              data-testid={`collection-strip-rail-${collection.id}`}
-                              onScroll={(event) =>
-                                updateCollectionRailScrollState(
-                                  collection.id,
-                                  event.currentTarget,
-                                )
-                              }
-                              onTouchStart={(event) =>
-                                handleCollectionRailTouchStart(
-                                  collection.id,
-                                  event,
-                                )
-                              }
-                              onTouchMove={(event) =>
-                                handleCollectionRailTouchMove(
-                                  collection.id,
-                                  event,
-                                )
-                              }
-                              onTouchEnd={() =>
-                                finishCollectionRailPull(collection.id)
-                              }
-                              onTouchCancel={() => setCollectionPull(null)}
-                              className="no-scrollbar flex touch-auto gap-3 overflow-x-auto overscroll-x-contain pb-1 sm:gap-4"
                             >
-                              {previews.length > 0 ? (
-                                previews.map((source) => (
-                                  <button
-                                    key={source.id}
-                                    type="button"
-                                    onClick={() => openSource(source)}
-                                    disabled={source.isProblem}
-                                    className="group/source w-[104px] shrink-0 text-start disabled:cursor-not-allowed disabled:opacity-70 sm:w-[128px]"
-                                    aria-label={source.title}
-                                  >
-                                    <CoverCard
-                                      item={source}
-                                      forceAspectClass="aspect-[2/3]"
-                                    />
-                                    <p className="mt-2 truncate text-xs font-semibold text-text-primary">
-                                      {source.title}
-                                    </p>
-                                  </button>
-                                ))
-                              ) : (
+                              <button
+                                type="button"
+                                onClick={() => openContinueItem(item)}
+                                disabled={resolvingAudiobookItemId === item.id}
+                                className="flex w-full flex-1 flex-col text-start disabled:opacity-70"
+                              >
+                                <StackedContinueCard
+                                  item={item}
+                                  imagePriority={
+                                    index === priorityContinueCoverIndex
+                                      ? "high"
+                                      : undefined
+                                  }
+                                />
+                                <div
+                                  className={`mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px] ${
+                                    isStacked
+                                      ? "w-[132px] self-center sm:w-[170px]"
+                                      : ""
+                                  }`}
+                                  data-continue-card-copy="true"
+                                >
+                                  <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
+                                    {item.title}
+                                  </p>
+                                  <p className="truncate text-[11px] text-text-muted sm:text-xs">
+                                    {item.subtitle}
+                                  </p>
+                                </div>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </section>
+                )}
+
+                {!loading && !error && hasSourceData && !sourcesError && (
+                  <NavSetupGuide
+                    key={setupStorageKey}
+                    storageKey={setupStorageKey}
+                    hasContent={!isNoHistoryAndAllSourcesEmpty}
+                    hasHistory={continueItems.length > 0}
+                    refreshing={summary.isRefreshing}
+                    onFindPodcast={() => openSetupDestination("podcast")}
+                    onOpenLibrary={openSetupLibrary}
+                    onRefresh={() => void loadDashboard()}
+                  />
+                )}
+                <section>
+                  {homeSourcesInitialLoading ? (
+                    <NavCollectionsLoadingSkeleton />
+                  ) : sourcesError &&
+                    !collections.some((collection) => collection.count > 0) ? (
+                    <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
+                      <p className="text-sm font-semibold text-text-primary">
+                        {t("navigation:dashboard.errors.sourcesTitle")}
+                      </p>
+                      <p className="mt-1 text-sm text-text-muted">
+                        {sourcesErrorMessage}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void loadDashboard()}
+                        className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
+                      >
+                        {t("common:actions.retry")}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-6 sm:space-y-7">
+                      {visibleCollections.map((collection) => {
+                        const previews = homePreviewSources[collection.id];
+                        const emptyMeta = collectionEmptyMeta[collection.id];
+                        const pullOffset =
+                          collectionPullState?.collectionId === collection.id
+                            ? collectionPullState.offset
+                            : 0;
+                        const isPullingCollection =
+                          collectionPullState?.collectionId === collection.id;
+                        const pullReady =
+                          collectionPullState?.collectionId === collection.id &&
+                          collectionPullState.ready;
+                        const pullProgress = Math.min(
+                          1,
+                          pullOffset / COLLECTION_PULL_ENTER_THRESHOLD,
+                        );
+                        const railScrollState = collectionRailScrollState[
+                          collection.id
+                        ] || {
+                          canScrollBackward: false,
+                          canScrollForward: false,
+                        };
+                        const isAtRailEnd =
+                          railScrollState.canScrollBackward &&
+                          !railScrollState.canScrollForward;
+
+                        return (
+                          <section
+                            key={collection.id}
+                            className="navigation-content-entrance group/collection"
+                          >
+                            <div className="mb-3">
+                              <button
+                                type="button"
+                                onClick={() => openCollection(collection.id)}
+                                onFocus={
+                                  collection.id === "podcast"
+                                    ? warmPodcastRoute
+                                    : undefined
+                                }
+                                onPointerEnter={
+                                  collection.id === "podcast"
+                                    ? warmPodcastRoute
+                                    : undefined
+                                }
+                                onTouchStart={
+                                  collection.id === "podcast"
+                                    ? warmPodcastRoute
+                                    : undefined
+                                }
+                                aria-label={t(
+                                  "navigation:dashboard.a11y.openCollection",
+                                  { title: collection.title },
+                                )}
+                                className="flex w-full min-w-0 items-center justify-between gap-3 text-start"
+                              >
+                                <span className="min-w-0">
+                                  <span className="block truncate text-base font-bold text-text-primary sm:text-lg">
+                                    {collection.title}
+                                  </span>
+                                  <span className="mt-1 flex items-center gap-2">
+                                    <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                                      {t("navigation:dashboard.sourceCount", {
+                                        count: collection.count,
+                                        formattedCount: formatter.formatNumber(
+                                          collection.count,
+                                        ),
+                                      })}
+                                    </span>
+                                    {collection.id === "podcast" ? (
+                                      <PodcastHubHints testId="collection-hub-hints-podcast" />
+                                    ) : null}
+                                  </span>
+                                </span>
+                                <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted transition ltr:group-hover/collection:translate-x-0.5 rtl:group-hover/collection:-translate-x-0.5" />
+                              </button>
+                            </div>
+
+                            <div className="relative -mx-5 overflow-hidden px-5 sm:mx-0 sm:px-0">
+                              {railScrollState.canScrollBackward ? (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    collection.count > 0
-                                      ? openCollection(collection.id)
-                                      : openSetupDestination(collection.id)
+                                    pageCollectionRail(collection.id, -1)
                                   }
-                                  className="flex h-[156px] w-[176px] shrink-0 flex-col justify-between rounded-xl border border-dashed border-border-default bg-surface-card/80 p-3 text-start transition hover:border-action-primary-bg/40 hover:bg-surface-card sm:h-[192px] sm:w-[216px] sm:p-4"
-                                  aria-label={
-                                    collection.count > 0
-                                      ? emptyMeta.browseActionLabel
-                                      : emptyMeta.setupActionLabel
-                                  }
+                                  aria-label={t(
+                                    direction === "rtl"
+                                      ? "navigation:dashboard.a11y.scrollCollectionRight"
+                                      : "navigation:dashboard.a11y.scrollCollectionLeft",
+                                    { title: collection.title },
+                                  )}
+                                  className="absolute start-2 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-card backdrop-blur-xl transition hover:bg-surface-raisedHover sm:flex"
                                 >
-                                  <span>
-                                    <span className="block text-xs font-bold text-text-primary sm:text-sm">
-                                      {collection.count > 0
-                                        ? emptyMeta.browseActionLabel
-                                        : emptyMeta.setupActionLabel}
-                                    </span>
-                                    <span className="mt-2 block text-[11px] leading-4 text-text-muted sm:text-xs sm:leading-5">
-                                      {collection.count > 0
-                                        ? emptyMeta.browseDescription(
-                                            collection.count,
-                                          )
-                                        : emptyMeta.setupDescription}
-                                    </span>
-                                  </span>
-                                  <span className="text-[11px] font-semibold uppercase tracking-wider text-action-primary-bg">
-                                    {collection.count > 0
-                                      ? t("navigation:dashboard.actions.browse")
-                                      : t(
-                                          "navigation:dashboard.actions.startSetup",
-                                        )}
+                                  <BackChevronIcon className="h-4 w-4" />
+                                </button>
+                              ) : null}
+                              {railScrollState.canScrollForward ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    pageCollectionRail(collection.id, 1)
+                                  }
+                                  aria-label={t(
+                                    direction === "rtl"
+                                      ? "navigation:dashboard.a11y.scrollCollectionLeft"
+                                      : "navigation:dashboard.a11y.scrollCollectionRight",
+                                    { title: collection.title },
+                                  )}
+                                  className="absolute end-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end pe-2 text-text-primary transition-opacity hover:opacity-90 sm:flex sm:h-[192px] sm:w-20"
+                                >
+                                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-card backdrop-blur-xl transition hover:bg-surface-raisedHover">
+                                    <ForwardChevronIcon className="h-4 w-4" />
                                   </span>
                                 </button>
-                              )}
-                            </div>
-                            <div
-                              aria-hidden="true"
-                              data-testid={`collection-pull-affordance-${collection.id}`}
-                              data-pull-state={pullReady ? "ready" : "resting"}
-                              className="pointer-events-none absolute end-5 top-[60px] z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-text-muted transition-opacity duration-150 sm:hidden"
-                              style={{
-                                opacity: isPullingCollection
-                                  ? 0.35 + pullProgress * 0.65
-                                  : 0,
-                              }}
-                            >
-                              <span
-                                className={`flex h-9 w-9 items-center justify-center rounded-full bg-[conic-gradient(rgb(var(--color-action-primary-bg-rgb))_calc(var(--pull-progress)*1turn),rgb(var(--color-border-default-rgb)/0.42)_0)] p-[2px] transition-transform duration-150 ${
-                                  pullReady ? "scale-110" : "scale-95"
-                                }`}
-                                style={
-                                  {
-                                    "--pull-progress": String(pullProgress),
-                                  } as CSSProperties
-                                }
-                              >
-                                <span
-                                  className={`flex h-full w-full items-center justify-center rounded-full transition-colors duration-150 ${
-                                    pullReady
-                                      ? "bg-action-primary-bg text-text-inverse"
-                                      : "bg-surface-card/90 text-text-muted"
+                              ) : null}
+                              {railScrollState.canScrollBackward ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isAtRailEnd) {
+                                      openCollection(collection.id);
+                                    }
+                                  }}
+                                  aria-label={t(
+                                    "navigation:dashboard.a11y.enterCollection",
+                                    { title: collection.title },
+                                  )}
+                                  aria-hidden={isAtRailEnd ? undefined : true}
+                                  tabIndex={isAtRailEnd ? 0 : -1}
+                                  className={`absolute end-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end bg-[linear-gradient(90deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] pe-2 text-text-inverse backdrop-blur-[1px] transition-[opacity,transform] duration-200 ease-out will-change-transform rtl:bg-[linear-gradient(270deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] sm:flex sm:h-[192px] sm:w-20 ${
+                                    isAtRailEnd
+                                      ? "pointer-events-auto translate-x-0 opacity-100"
+                                      : "pointer-events-none opacity-0 ltr:translate-x-4 rtl:-translate-x-4"
                                   }`}
                                 >
-                                  <ForwardChevronIcon className="h-5 w-5" />
+                                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-action-primary-bg/35 bg-action-primary-bg shadow-card">
+                                    <ForwardChevronIcon className="h-4 w-4" />
+                                  </span>
+                                </button>
+                              ) : null}
+                              <div
+                                ref={(element) =>
+                                  registerCollectionRail(collection.id, element)
+                                }
+                                data-testid={`collection-strip-rail-${collection.id}`}
+                                onScroll={(event) =>
+                                  updateCollectionRailScrollState(
+                                    collection.id,
+                                    event.currentTarget,
+                                  )
+                                }
+                                onTouchStart={(event) =>
+                                  handleCollectionRailTouchStart(
+                                    collection.id,
+                                    event,
+                                  )
+                                }
+                                onTouchMove={(event) =>
+                                  handleCollectionRailTouchMove(
+                                    collection.id,
+                                    event,
+                                  )
+                                }
+                                onTouchEnd={() =>
+                                  finishCollectionRailPull(collection.id)
+                                }
+                                onTouchCancel={() => setCollectionPull(null)}
+                                className="no-scrollbar flex touch-auto gap-3 overflow-x-auto overscroll-x-contain pb-1 sm:gap-4"
+                              >
+                                {previews.length > 0 ? (
+                                  previews.map((source, index) => (
+                                    <HomePreviewCard
+                                      key={index}
+                                      source={source}
+                                      onOpen={openSource}
+                                    />
+                                  ))
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      collection.count > 0
+                                        ? openCollection(collection.id)
+                                        : openSetupDestination(collection.id)
+                                    }
+                                    className="flex h-[156px] w-[176px] shrink-0 flex-col justify-between rounded-xl border border-dashed border-border-default bg-surface-card/80 p-3 text-start transition hover:border-action-primary-bg/40 hover:bg-surface-cardHover sm:h-[192px] sm:w-[216px] sm:p-4"
+                                    aria-label={
+                                      collection.count > 0
+                                        ? emptyMeta.browseActionLabel
+                                        : emptyMeta.setupActionLabel
+                                    }
+                                  >
+                                    <span>
+                                      <span className="block text-xs font-bold text-text-primary sm:text-sm">
+                                        {collection.count > 0
+                                          ? emptyMeta.browseActionLabel
+                                          : emptyMeta.setupActionLabel}
+                                      </span>
+                                      <span className="mt-2 block text-[11px] leading-4 text-text-muted sm:text-xs sm:leading-5">
+                                        {collection.count > 0
+                                          ? emptyMeta.browseDescription(
+                                              collection.count,
+                                            )
+                                          : emptyMeta.setupDescription}
+                                      </span>
+                                    </span>
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-action-primary-bg">
+                                      {collection.count > 0
+                                        ? t(
+                                            "navigation:dashboard.actions.browse",
+                                          )
+                                        : t(
+                                            "navigation:dashboard.actions.startSetup",
+                                          )}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                              <div
+                                aria-hidden="true"
+                                data-testid={`collection-pull-affordance-${collection.id}`}
+                                data-pull-state={
+                                  pullReady ? "ready" : "resting"
+                                }
+                                className="pointer-events-none absolute end-5 top-[60px] z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-text-muted transition-opacity duration-150 sm:hidden"
+                                style={{
+                                  opacity: isPullingCollection
+                                    ? 0.35 + pullProgress * 0.65
+                                    : 0,
+                                }}
+                              >
+                                <span
+                                  className={`flex h-9 w-9 items-center justify-center rounded-full bg-[conic-gradient(rgb(var(--color-action-primary-bg-rgb))_calc(var(--pull-progress)*1turn),color-mix(in_srgb,var(--color-border-default)_42%,transparent)_0)] p-[2px] transition-transform duration-150 ${
+                                    pullReady ? "scale-110" : "scale-95"
+                                  }`}
+                                  style={
+                                    {
+                                      "--pull-progress": String(pullProgress),
+                                    } as CSSProperties
+                                  }
+                                >
+                                  <span
+                                    className={`flex h-full w-full items-center justify-center rounded-full transition-colors duration-150 ${
+                                      pullReady
+                                        ? "bg-action-primary-bg text-text-inverse"
+                                        : "bg-surface-card/90 text-text-muted"
+                                    }`}
+                                  >
+                                    <ForwardChevronIcon className="h-5 w-5" />
+                                  </span>
                                 </span>
-                              </span>
+                              </div>
                             </div>
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            </>
-          </main>
-        )}
-
-        {view !== "home" && activeCollectionPanel}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </>
+            </main>
+          )}
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 def dump_entry_payload_json(model: BaseModel) -> bytes:
     """Serialize materialized artifact payloads without empty default containers."""
-    data = model.model_dump(mode="json", exclude_none=True)
+    data = model.model_dump(mode="json")
     compacted = _prune_empty_containers(data)
     return json.dumps(
         compacted,
@@ -22,7 +22,9 @@ def _prune_empty_containers(value: Any) -> Any:
         return {
             key: compacted
             for key, item in value.items()
-            for compacted in [_prune_empty_containers(item)]
+            for compacted in [
+                item if key == "metadata" else _prune_empty_containers(item)
+            ]
             if compacted not in (None, [], {})
         }
     if isinstance(value, list):

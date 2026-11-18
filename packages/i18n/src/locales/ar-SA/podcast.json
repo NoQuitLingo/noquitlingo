@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "اتصال الصوت غير مدعوم",
+    "status": "اتصال الصوت غير آمن",
+    "message": "تستخدم هذه الحلقة اتصالًا صوتيًا غير مشفّر لا يدعمه التطبيق. اختر حلقة أخرى."
+  },
   "title": "البودكاست",
   "subtitle": "التعلّم بالصوت",
   "tabs": {
@@ -150,6 +155,7 @@
     "emptyMessage": "لا يحتوي هذا المصدر إلا على الحلقة الحالية الجاهزة للتشغيل."
   },
   "downloads": {
+    "failedNotSaved": "الحلقات التي تعذّر تنزيلها غير محفوظة على هذا الجهاز.",
     "activityTitle": "تنزيلات البودكاست",
     "unavailableTitle": "التنزيلات غير متاحة",
     "unavailableMessage": "تعذّر تحميل تنزيلاتك. تحقق من اتصالك وحاول مرة أخرى.",
@@ -397,6 +403,8 @@
     "failedMessage": "تعذّر تصدير اشتراكاتك. حاول مرة أخرى عندما تكون مستعدًا."
   },
   "player": {
+    "episodeUnavailableTitle": "الحلقة غير متاحة",
+    "episodeUnavailableMessage": "تعذّر تحميل هذه الحلقة. لم يتغير موضع التشغيل المحفوظ. تحقّق من اتصالك وحاول مرة أخرى.",
     "episode": "حلقة بودكاست",
     "episodeTitleA11y": "عنوان حلقة البودكاست",
     "activityTitle": "مشغّل البودكاست",
@@ -426,6 +434,7 @@
     "list": "القائمة",
     "openList": "فتح قائمة البودكاست الحالية",
     "openPlayer": "فتح مشغّل البودكاست",
+    "expandMiniPlayer": "توسيع المشغّل المصغّر: {{title}}",
     "closeMiniPlayer": "إغلاق مشغّل البودكاست المصغّر",
     "seek": "الانتقال في البودكاست",
     "nextUnavailableTitle": "الحلقة التالية غير متاحة",
@@ -524,17 +533,12 @@
   "intensive": {
     "backToEpisode": "العودة إلى الحلقة",
     "sessionTools": "أدوات الجلسة",
-    "settingsSavedHint": "يُحفظ سلوك العلامة في «الإعدادات».",
-    "saved": "محفوظ",
     "replayAfterMark": "الإعادة بعد وضع العلامة",
-    "replayDescription": "أعد النطاق الحالي إلى الوراء وشغّله بالعدد الإجمالي المحدد.",
     "replayCount": "عدد مرات الإعادة",
     "totalPlays": "إجمالي مرات التشغيل",
     "revealFinal": "الإظهار في الإعادة الأخيرة",
     "revealFinalA11y": "إظهار السياق في الإعادة الأخيرة",
-    "revealDescription": "أظهر فقط الترجمة النصية المتداخلة مع نطاق الإعادة. تظل النطاقات المكشوفة ظاهرة حتى يعيد «إظهار ← إخفاء» ضبطها.",
     "subtitleTiming": "توقيت الترجمة النصية",
-    "subtitleTimingStep": "الضبط بمقدار 0.25 ث.",
     "decreaseSubtitleOffset": "تقليل إزاحة الترجمة النصية",
     "resetSubtitleOffset": "إعادة ضبط إزاحة الترجمة النصية",
     "increaseSubtitleOffset": "زيادة إزاحة الترجمة النصية",
@@ -547,6 +551,10 @@
     "visibility": {
       "show": "إظهار",
       "mask": "إخفاء"
+    },
+    "visibilityAction": {
+      "show": "إظهار النص",
+      "mask": "إخفاء النص"
     },
     "replayStatus": "الإعادة {{round}} من {{total}}",
     "replayContextStatus": "{{replay}} · تم إظهار السياق",
@@ -774,7 +782,7 @@
     "replay": "إعادة التشغيل",
     "slowerReplay": "إعادة أبطأ",
     "completeTitle": "اكتملت المراجعة",
-    "completeMessage": "جُدولت إجاباتك للمراجعة التالية.",
+    "completeMessage": "تم حفظ إجابات المراجعة.",
     "savingAnswer": "جارٍ حفظ الإجابة…",
     "queues": {
       "new": "مقاطع جديدة",

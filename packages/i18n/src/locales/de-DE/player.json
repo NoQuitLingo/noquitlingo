@@ -1,4 +1,25 @@
 {
+  "recentTranscription": {
+    "askPlaceholder": "Frage zu diesem Ausschnitt stellen…",
+    "saved": "Gespeichert",
+    "pending": "Auf diesem Gerät gespeichert. Upload steht aus.",
+    "saveFailed": "Dieser Ausschnitt konnte nicht gespeichert werden. Versuche es erneut.",
+    "action": "Letzte 15 Sekunden transkribieren",
+    "title": "Letzte 15 Sekunden",
+    "loading": "Transkription läuft…",
+    "notReady": "Spiele mindestens 15 Sekunden am Stück ab und versuche es erneut.",
+    "shakeNotReady": "Weniger als 15 s abgespielt",
+    "empty": "Keine Sprache erkannt. Versuche es während eines gesprochenen Abschnitts erneut.",
+    "unavailable": "Die Transkription von Ausschnitten ist für diese Audioquelle oder diesen Dienst nicht verfügbar."
+  },
+  "alignment": {
+    "action": "Untertitel ausrichten",
+    "busy": "Wird ausgerichtet…",
+    "aligned": "Untertitel ausgerichtet.",
+    "notReady": "Lass die Wiedergabe weiterlaufen und versuche es erneut.",
+    "noMatch": "Keine eindeutige Übereinstimmung. Versuche es während einer gesprochenen Passage erneut.",
+    "unavailable": "Ausrichten ist gerade nicht möglich. Versuche es später erneut."
+  },
   "status": {
     "loadingContent": "Inhalt wird geladen…",
     "contentUnavailable": "Inhalt nicht verfügbar",
@@ -42,7 +63,9 @@
     "skipBack": "15 Sekunden zurückspringen",
     "skipForward": "15 Sekunden vorspringen",
     "playAudio": "Audio abspielen",
-    "pauseAudio": "Audio pausieren"
+    "pauseAudio": "Audio pausieren",
+    "backToPlaying": "Zur aktuell abgespielten Zeile",
+    "seekAudio": "Wiedergabeposition ändern"
   },
   "state": {
     "on": "Ein",
@@ -77,7 +100,10 @@
     "pauseAudio": "Das Audio konnte nicht pausiert werden und wird möglicherweise weiter abgespielt. Versuchen Sie es erneut.",
     "playAudio": "Das Audio konnte nicht abgespielt werden und bleibt pausiert. Versuchen Sie es erneut.",
     "seekAudio": "Die Wiedergabeposition konnte nicht geändert werden. Die vorherige Position wurde wiederhergestellt. Versuchen Sie es erneut.",
-    "playbackRate": "Die Wiedergabegeschwindigkeit wurde nicht geändert. Versuchen Sie es erneut."
+    "playbackRate": "Die Wiedergabegeschwindigkeit wurde nicht geändert. Versuchen Sie es erneut.",
+    "refreshContentMessage": "Das Transkript oder die Inhaltsinformationen konnten nicht aktualisiert werden. Der aktuelle Inhalt bleibt verfügbar. Versuche es erneut.",
+    "transcriptLoadMessage": "Das Transkript konnte nicht geladen werden. Du kannst weiterhören. Versuche es erneut.",
+    "progressLoadMessage": "Deine Wiedergabeposition konnte nicht wiederhergestellt werden. Du kannst weiterhören. Versuche es erneut."
   },
   "notices": {
     "selectionAdded": "Auswahl zur Wiederholungswarteschlange hinzugefügt.",
@@ -91,6 +117,7 @@
   },
   "transcript": {
     "visibility": "Sichtbarkeit des Transkripts",
+    "revealSentence": "Satz anzeigen",
     "show": "Anzeigen",
     "mask": "Ausblenden",
     "showA11y": "Transkript anzeigen",
@@ -111,11 +138,8 @@
     "replayCount": "Anzahl der Wiedergaben",
     "replayCountA11y_one": "Insgesamt {{count}}-mal abspielen",
     "replayCountA11y_other": "Insgesamt {{count}}-mal abspielen",
-    "countHint": "Die Anzahl bezeichnet die gesamten Wiedergaben, nicht zusätzliche Wiederholungen.",
     "revealFinal": "Kontext bei der letzten Wiederholung einblenden",
-    "revealFinalHint": "Nur das neueste Wiederholungsfenster wird eingeblendet.",
     "subtitleOffset": "Untertitelversatz",
-    "subtitleOffsetHint": "Synchronisierung des Transkripts fein abstimmen.",
     "decreaseOffset": "Untertitelversatz verringern",
     "resetOffset": "Untertitelversatz zurücksetzen",
     "increaseOffset": "Untertitelversatz erhöhen",
@@ -146,7 +170,6 @@
   "basket": {
     "title": "Lernkorb",
     "shortTitle": "Korb",
-    "description": "Sammeln Sie beim Lernen Suchvorgänge, gespeicherte Zeilen und unklare Markierungen.",
     "noContextSentence": "(Kein Kontextsatz)",
     "noTranscriptText": "(Kein Transkripttext)",
     "lookups": "Suchvorgänge",
@@ -168,7 +191,6 @@
     "saveHint": "Speichern Sie einen ausgewählten Satz, damit er beim erneuten Öffnen erhalten bleibt.",
     "backToPrevious": "Zurück zur vorherigen Position",
     "desktopMarkHint": "Drücken Sie auf dem Desktop M oder tippen Sie auf Markieren, um unklare Stellen zu kennzeichnen ({{seconds}} s zurückspulen).",
-    "summary": "Suchvorgänge: {{lookups}} | Sätze: {{sentences}} | Unklar: {{unclear}}",
     "open": "Lernkorb öffnen",
     "close": "Lernkorb schließen",
     "expand": "Lernkorb erweitern",
@@ -213,6 +235,7 @@
     "mode": "Modus:",
     "playPause": "Wiedergabe/Pause",
     "space": "Leertaste",
+    "shortcutHint": "{{action}} (Tastenkürzel: {{shortcut}})",
     "prevNextSentence": "Vorheriger/nächster Satz",
     "prevNextBasket": "Vorheriges/nächstes Korbelement (Player)",
     "seek": "−/+ 2 s springen",

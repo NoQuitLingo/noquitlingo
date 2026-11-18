@@ -770,7 +770,11 @@ class _InteractiveClientSession:
         )
         try:
             async with asyncio.timeout(self.limits.provider_open_timeout_seconds):
-                provider_session = await self.adapter.open(
+                from app.services.usage.live import open_metered_session
+
+                provider_session = await open_metered_session(
+                    "interactive_speech",
+                    self.adapter,
                     self.profile.settings,
                     metadata,
                 )

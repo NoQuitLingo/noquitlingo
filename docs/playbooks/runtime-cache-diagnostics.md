@@ -11,6 +11,10 @@ Use this playbook when backend latency coincides with high RSS, swap use, page f
 
 ## Cache Boundaries
 
+Client rebuildable read caches have separate ownership and budgets; see
+[Client Read Cache](client-read-cache.md). They do not change the process-local
+backend cache policy below.
+
 Both process-local caches use `BoundedMemoryCache`, which enforces TTL, least-recently-used eviction, a maximum entry count, and an estimated-byte budget.
 
 | Cache   | Fixed limit    | Purpose                                  |
@@ -59,7 +63,9 @@ Legacy rows with a checksum and matching mtime but `size_bytes = NULL` require o
 
 A thread pool is not a sufficient boundary for full EPUB parser workloads: parser work can monopolize the GIL and its provider caches can retain hundreds of MiB in the API process during a version-driven rebuild. `reading_content_indexer` therefore builds each production EPUB candidate in a fresh spawned process and joins that worker off-loop after the candidate returns. Keep index database access and activation in the parent. Do not replace this parser boundary with `run_in_threadpool`, and do not reuse one parser worker across the full corpus without a measured memory budget and an explicit recycling policy.
 
-The post-index access-sidecar backfill uses the same one-shot timeout/RSS boundary, one active artifact key at a time. Although it does not reparse source EPUBs or mutate database state, decoding an existing canonical artifact to recover encoder-owned fragment boundaries can still have a whole-artifact memory peak. Persist index database work before waiting for each child, and do not collapse a corpus backfill into one reused process.
+The post-index access-sidecar backfill shares the same one-shot worker slot and RSS boundary as indexing, one active artifact key at a time. There is no default time deadline. It verifies canonical containers incrementally and retains descriptor fields, not entire documents/articles; sampled seek validation follows the same rule. Indexing spills rich/projection records and uses a disk-backed DOM for large valid XHTML. See [EPUB storage boundaries](content-protocol-epub.md#load-and-cache-concurrency). Persist index database work before waiting for the slot or each child, and do not collapse a corpus backfill into one reused process. Check temporary-disk space and whether the system temporary directory is disk-backed, not tmpfs, before running a large-book benchmark on a small host.
+
+During index metadata materialization, keep the already-plain whole-book `epub_parse_report` shared. Recursively converting that report once per unit introduces document-count × unit-count growth even when parsing and artifact encoding stay small. Convert worker-private anchors and spans separately; persist the report once on the candidate/SourceItem, not on each unit. Memory probes must include both a large single XHTML and a many-document book, with the full candidate crossing IPC.
 
 When lag aligns with `Reading index building EPUB units`, compare the next `activated EPUB artifact` timestamp, RSS/swap, and page-fault deltas. Verify the worker PID differs from the API PID through the process-boundary regression test, then reproduce with a production-shape corpus while an asyncio ticker runs. Parent RSS should remain stable after the child exits; transient child memory remains visible in container-level metrics.
 

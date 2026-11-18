@@ -1,7 +1,7 @@
 {
   "tabs": {
     "home": "Beranda",
-    "sources": "Sumber",
+    "library": "Perpustakaan",
     "review": "Ulasan",
     "stats": "Statistik",
     "settings": "Pengaturan",
@@ -19,24 +19,43 @@
     "learnerFallback": "Pelajar"
   },
   "dashboard": {
+    "setup": {
+      "title": "Panduan penyiapan",
+      "progress": "{{completed}} dari 2 langkah selesai",
+      "addContent": "Tambahkan konten pertama Anda",
+      "choose": "Tambahkan buku yang ingin dibaca atau ikuti podcast yang ingin didengar. Salah satunya sudah cukup.",
+      "addBook": "Tambahkan buku",
+      "findPodcast": "Cari podcast",
+      "openContent": "Buka dari perpustakaan Anda",
+      "ready": "Konten Anda tersedia. Pilih item dan mulai membaca atau mendengarkan untuk menyelesaikan penyiapan.",
+      "locked": "Tersedia setelah menambahkan konten.",
+      "openLibrary": "Buka perpustakaan Anda",
+      "later": "Nanti saja",
+      "show": "Tampilkan panduan penyiapan",
+      "collapse": "Ciutkan panduan penyiapan",
+      "expand": "Perluas panduan penyiapan",
+      "dismiss": "Tutup panduan penyiapan",
+      "bookHelp": "Letakkan EPUB atau PDF di folder buku dalam direktori konten server Anda. Setelah pengindeksan selesai, muat ulang Beranda.",
+      "hostHelp": "Menggunakan server yang dihosting? Minta administratornya menambahkan buku. Anda juga bisa mulai dengan mengikuti podcast."
+    },
     "collections": {
       "reading": {
-        "title": "Sumber Bacaan",
+        "title": "Buku",
         "subtitle": "Buku EPUB dan PDF",
         "description": "Pilih EPUB atau PDF, lalu buka alur membacanya."
       },
       "podcast": {
-        "title": "Sumber Podcast",
+        "title": "Podcast",
         "subtitle": "Saluran yang dilanggan",
         "description": "Buka feed saluran dan masuk ke sesi transkrip intensif."
       },
       "audiobook": {
-        "title": "Sumber Buku Audio",
+        "title": "Buku Audio",
         "subtitle": "Buku bernarasi",
-        "description": "Gunakan satu sumber untuk mendengarkan santai dan belajar dengan garis waktu."
+        "description": "Gunakan satu buku audio untuk mendengarkan santai dan belajar dengan linimasa."
       },
       "visualReading": {
-        "title": "Bacaan Visual",
+        "title": "Komik",
         "subtitle": "Komik dan cerita bergambar",
         "description": "Cerita bergambar dan komik dengan progres halaman yang disimpan."
       }
@@ -44,9 +63,9 @@
     "empty": {
       "reading": {
         "description": "Tambahkan EPUB untuk membaca dan studi kalimat, atau PDF untuk bacaan tata letak tetap.",
-        "setup": "Buka Sumber",
-        "browse": "Jelajahi semua Sumber Bacaan",
-        "hero": "Pilih Sumber Bacaan"
+        "setup": "Buka Perpustakaan",
+        "browse": "Jelajahi semua Buku",
+        "hero": "Pilih Buku"
       },
       "podcast": {
         "description": "Temukan saluran podcast untuk mendengarkan biasa atau intensif.",
@@ -56,38 +75,38 @@
       },
       "audiobook": {
         "description": "Tambahkan buku audio untuk didengarkan santai atau dipelajari dengan subtitel.",
-        "setup": "Buka Sumber",
+        "setup": "Tambahkan Buku Audio",
         "browse": "Jelajahi semua Buku Audio",
         "hero": "Pilih Buku Audio"
       },
       "visualReading": {
         "description": "Tambahkan komik atau EPUB halaman gambar untuk bacaan visual.",
-        "setup": "Buka Bacaan Visual",
-        "browse": "Buka Bacaan Visual",
-        "hero": "Buka Bacaan Visual"
+        "setup": "Buka Komik",
+        "browse": "Buka Komik",
+        "hero": "Buka Komik"
       }
     },
     "home": {
       "continueTitle": "Lanjutkan dari tempat terakhir.",
-      "allEmptyTitle": "Tambahkan sumber untuk mulai belajar",
-      "allEmptyDescription": "Pilih sumber bacaan, podcast, buku audio, atau komik. Sesi Anda akan muncul di sini setelah dimulai.",
+      "allEmptyTitle": "Tambahkan konten untuk mulai belajar",
+      "allEmptyDescription": "Pilih buku, podcast, buku audio, atau komik. Sesi Anda akan muncul di sini setelah dimulai.",
       "firstSessionTitle": "Mulai sesi 5 menit pertama Anda",
-      "firstSessionDescription": "Pilih sumber dan LumoraLingo akan mengingat progres Anda di sini.",
+      "firstSessionDescription": "Pilih item dan LumoraLingo akan mengingat progres Anda di sini.",
       "oneTapDescription": "Satu ketukan membuka ruang kerja belajar.",
       "quickActions": "Tindakan cepat"
     },
     "actions": {
       "findPodcasts": "Temukan Podcast",
-      "openSources": "Buka Sumber",
-      "openVisualReading": "Buka Bacaan Visual",
+      "openSources": "Buka Perpustakaan",
+      "openVisualReading": "Buka Komik",
       "browse": "Jelajahi",
       "startSetup": "Mulai penyiapan",
       "startReading": "Mulai Membaca",
       "startPodcast": "Mulai Podcast",
       "startAudiobook": "Mulai Buku Audio",
-      "retrySources": "Coba Lagi Sumber",
-      "loadMoreSources": "Muat lebih banyak sumber",
-      "retryLoadingSources": "Coba lagi memuat sumber"
+      "retrySources": "Coba Lagi Perpustakaan",
+      "loadMoreSources": "Muat lebih banyak item",
+      "retryLoadingSources": "Coba lagi memuat item"
     },
     "a11y": {
       "openCollection": "Buka {{title}}",
@@ -97,13 +116,13 @@
       "enterCollection": "Masuk ke {{title}}",
       "showFailureReason": "Tampilkan alasan kegagalan untuk {{title}}"
     },
-    "sourceCount_other": "{{formattedCount}} sumber",
-    "sourceAvailable_other": "{{formattedCount}} sumber tersedia.",
+    "sourceCount_other": "{{formattedCount}} item",
+    "sourceAvailable_other": "{{formattedCount}} item tersedia.",
     "modeCount_other": "{{formattedCount}} mode",
     "episodeCount_other": "{{formattedCount}} episode",
     "activityProgress": "{{studied}}/{{total}} aktif",
     "openingPodcast": {
-      "title": "Membuka Sumber Podcast",
+      "title": "Membuka Podcast",
       "message": "Menyiapkan ruang kerja podcast..."
     },
     "errors": {
@@ -111,8 +130,8 @@
       "homeMessage": "Kami tidak dapat memuat layar beranda Anda. Coba lagi.",
       "dashboardTitle": "Dasbor tidak tersedia",
       "dashboardMessage": "Dasbor tidak dapat dimuat. Silakan coba lagi.",
-      "sourcesTitle": "Sumber tidak tersedia",
-      "sourcesMessage": "Kami tidak dapat memuat sumber Anda. Coba lagi.",
+      "sourcesTitle": "Perpustakaan tidak tersedia",
+      "sourcesMessage": "Kami tidak dapat memuat perpustakaan Anda. Coba lagi.",
       "sourceNotFoundTitle": "Sumber tidak ditemukan",
       "sourceNotFoundMessage": "Sumber ini mungkin telah dihapus atau tidak tersedia dalam koleksi saat ini.",
       "sourceUnavailable": "Sumber tidak tersedia",
@@ -131,7 +150,6 @@
     "source": {
       "collection": "Koleksi",
       "backToCollections": "Kembali ke Koleksi",
-      "backToSources": "Kembali ke Sumber",
       "studyModes": "Mode Belajar",
       "chooseBookMode": "Pilih jalur belajar untuk buku ini.",
       "chooseSourceMode": "Pilih jalur belajar untuk sumber ini.",

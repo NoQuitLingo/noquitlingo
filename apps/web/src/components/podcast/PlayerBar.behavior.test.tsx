@@ -84,7 +84,7 @@ function makeCurrentList(): PodcastCurrentListResponse {
 function renderSurface(
   loadCurrentList: () => Promise<PodcastCurrentListResponse>,
   playEpisode = vi.fn(),
-  liveCaptions = {
+  liveCaptions: PlayerBarSurfaceProps["liveCaptions"] = {
     status: "idle",
     partialText: "",
     recentSegments: [] as string[],
@@ -159,47 +159,6 @@ describe("PlayerBar behavior", () => {
     expect(reconnectingStatuses).not.toHaveLength(0);
     reconnectingStatuses.forEach((status) => {
       expect(status).toHaveTextContent("Reconnecting…");
-    });
-  });
-
-  it("keeps desktop playback controls centered independently of title and trailing actions", () => {
-    renderSurface(vi.fn(async () => makeCurrentList()));
-
-    const desktopBar = screen.getByTestId("desktop-podcast-player-bar");
-    const centerControls = screen.getByTestId(
-      "desktop-podcast-playback-controls",
-    );
-    const titleScroller = screen.getByTestId("desktop-podcast-title");
-    const trailingControls = screen.getByTestId(
-      "desktop-podcast-trailing-controls",
-    );
-
-    expect(desktopBar).toHaveClass(
-      "grid",
-      "grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
-    );
-    expect(centerControls).toHaveClass("justify-self-center");
-    expect(trailingControls).toHaveClass("justify-self-end");
-    expect(titleScroller).toHaveClass(
-      "overflow-x-auto",
-      "overscroll-x-contain",
-      "whitespace-nowrap",
-      "no-scrollbar",
-    );
-    expect(titleScroller).not.toHaveClass("truncate");
-  });
-
-  it("uses matching round icon buttons for desktop list, speed, and Live CC actions", () => {
-    renderSurface(vi.fn(async () => makeCurrentList()));
-
-    const trailingControls = screen.getByTestId(
-      "desktop-podcast-trailing-controls",
-    );
-    const [listButton, speedButton, liveCaptionButton] =
-      within(trailingControls).getAllByRole("button");
-
-    [listButton, speedButton, liveCaptionButton].forEach((button) => {
-      expect(button).toHaveClass("rounded-full", "p-2");
     });
   });
 
@@ -369,6 +328,48 @@ describe("PlayerBar behavior", () => {
 
     expect(startLiveCaptions).toHaveBeenCalledTimes(1);
     input.remove();
+  });
+
+  it("shows current captions alongside recent context", () => {
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      {
+        status: "listening",
+        partialText: "current words",
+        recentSegments: ["previous words"],
+        isAvailable: true,
+      },
+    );
+    expect(screen.getAllByText("current words").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("previous words").length).toBeGreaterThan(0);
+  });
+
+  it("keeps recognized captions visible with the specific stopped reason", () => {
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      {
+        status: "error",
+        partialText: "",
+        recentSegments: ["Recognized before interruption."],
+        error: "There is not enough allowance for this action.",
+        isAvailable: true,
+      },
+    );
+    expect(
+      screen.getAllByText("Recognized before interruption.").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen
+        .getAllByRole("alert")
+        .every(
+          (node) =>
+            node.textContent ===
+            "There is not enough allowance for this action.",
+        ),
+    ).toBe(true);
+    expect(screen.queryByText("Listening…")).toBeNull();
   });
 
   it("stops active Live CC with C", () => {

@@ -3,6 +3,7 @@ import { createReactNativeMock } from "./reactNativeTestingMocks";
 
 const reactNativeMock = createReactNativeMock(React);
 
+export const AccessibilityInfo = reactNativeMock.AccessibilityInfo;
 export const ActivityIndicator = reactNativeMock.ActivityIndicator;
 export const Alert = reactNativeMock.Alert;
 export const Animated = reactNativeMock.Animated;

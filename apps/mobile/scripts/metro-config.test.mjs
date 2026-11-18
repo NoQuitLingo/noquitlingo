@@ -3,7 +3,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const mobileRoot = path.resolve(
@@ -15,17 +15,9 @@ const appsRoot = path.join(repoRoot, "apps");
 const mobilePackage = require(path.join(mobileRoot, "package.json"));
 
 function loadMetroConfig() {
-  const originalCwd = process.cwd();
-  try {
-    process.chdir(mobileRoot);
-    const configPath = require.resolve(
-      path.join(mobileRoot, "metro.config.cjs"),
-    );
-    delete require.cache[configPath];
-    return require(configPath);
-  } finally {
-    process.chdir(originalCwd);
-  }
+  const configPath = require.resolve(path.join(mobileRoot, "metro.config.cjs"));
+  delete require.cache[configPath];
+  return require(configPath);
 }
 
 function normalizePath(value) {
@@ -40,15 +32,24 @@ function isBlocked(blockList, filePath) {
   });
 }
 
+// Load Expo and NativeWind during collection; each assertion below still
+// reloads the project config without timing their first dependency import.
+loadMetroConfig();
+
 describe("mobile Metro config", () => {
-  it("watches mobile and its workspace dependencies without watching sibling apps", () => {
+  it("watches source workspaces without watching hoisted node_modules or sibling apps", () => {
     const config = loadMetroConfig();
     const watchFolders = new Set(config.watchFolders.map(normalizePath));
+    const resolverNodeModulesPaths = new Set(
+      config.resolver.nodeModulesPaths.map(normalizePath),
+    );
+    const workspaceNodeModules = normalizePath(
+      path.join(repoRoot, "node_modules"),
+    );
 
     expect(watchFolders).toContain(normalizePath(mobileRoot));
-    expect(watchFolders).toContain(
-      normalizePath(path.join(repoRoot, "node_modules")),
-    );
+    expect(watchFolders).not.toContain(workspaceNodeModules);
+    expect(resolverNodeModulesPaths).toContain(workspaceNodeModules);
 
     const declaredDependencies = {
       ...mobilePackage.dependencies,
@@ -79,6 +80,35 @@ describe("mobile Metro config", () => {
       );
     });
     expect(watchedSiblingApps).toEqual([]);
+  });
+
+  it("limits configured cache reads before they reach Expo's file store", async () => {
+    const { getDefaultConfig } = require("expo/metro-config");
+    const Store = getDefaultConfig(mobileRoot).cacheStores[0].constructor;
+    let active = 0;
+    let peak = 0;
+    const get = vi
+      .spyOn(Store.prototype, "get")
+      .mockImplementation(async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active -= 1;
+        return null;
+      });
+    try {
+      const config = loadMetroConfig();
+      const results = await Promise.all(
+        Array.from({ length: 200 }, () =>
+          config.cacheStores[0].get(Buffer.from("key")),
+        ),
+      );
+      expect(results).toHaveLength(200);
+      expect(get).toHaveBeenCalledTimes(200);
+      expect(peak).toBeLessThanOrEqual(64);
+    } finally {
+      get.mockRestore();
+    }
   });
 
   it("blocks volatile browser test output directories", () => {

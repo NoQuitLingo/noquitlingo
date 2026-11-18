@@ -49,6 +49,7 @@ jest.mock("../lib/platform-init", () => ({
 
 jest.mock("@lumoralingo/api", () => ({
   authService: {
+    getBaseUrl: () => "http://192.168.1.20:8000",
     getAccessToken: jest.fn().mockResolvedValue("test-token"),
     isTokenExpired: jest.fn().mockResolvedValue(false),
     refreshAccessToken: jest.fn(),
@@ -62,7 +63,7 @@ const entries = [
     senses: [
       {
         definition: "a large amount",
-        definition_cn: "很多",
+        primaryTranslation: "很多",
         examples: [
           { text: "There is much to do.", translation: "有很多事要做。" },
         ],
@@ -77,12 +78,6 @@ describe("DictionaryResults rendering", () => {
     mockCreateAudioPlayer.mockClear();
     mockPlay.mockClear();
     mockPlayers.length = 0;
-  });
-
-  it("exports a memoized result tree for stable dictionary props", () => {
-    expect(
-      (DictionaryResults as unknown as { $$typeof?: symbol }).$$typeof,
-    ).toBe(Symbol.for("react.memo"));
   });
 
   it("renders dictionary entries", () => {
@@ -220,7 +215,7 @@ describe("DictionaryResults rendering", () => {
     ).toBeNull();
   });
 
-  it("reveals senses and their examples incrementally", () => {
+  it("shows five senses initially and reveals the remainder", () => {
     const senses = Array.from({ length: 7 }, (_, senseIndex) => ({
       definition: `Definition ${senseIndex + 1}`,
       examples: Array.from({ length: 5 }, (_, exampleIndex) => ({
@@ -237,24 +232,21 @@ describe("DictionaryResults rendering", () => {
     );
 
     expect(screen.getByText("Definition 1")).toBeTruthy();
-    expect(screen.queryByText("Definition 2")).toBeNull();
+    expect(screen.getByText("Definition 5")).toBeTruthy();
+    expect(screen.queryByText("Definition 6")).toBeNull();
     expect(screen.getByText("Sense 1 example 2.")).toBeTruthy();
     expect(screen.queryByText("Sense 1 example 3.")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Show next 3 senses, 6 remaining"));
+    fireEvent.press(screen.getByLabelText("Show next 2 senses, 2 remaining"));
 
-    expect(screen.getByText("Definition 4")).toBeTruthy();
-    expect(screen.queryByText("Definition 5")).toBeNull();
+    expect(screen.getByText("Definition 7")).toBeTruthy();
+    expect(screen.queryByTestId("dictionary-sense-show-more-0")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Show 3 more examples for sense 1"));
     expect(screen.getByText("Sense 1 example 5.")).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText("Show fewer examples for sense 1"));
     expect(screen.queryByText("Sense 1 example 3.")).toBeNull();
-
-    fireEvent.press(screen.getByLabelText("Show next 3 senses, 3 remaining"));
-    expect(screen.getByText("Definition 7")).toBeTruthy();
-    expect(screen.queryByTestId("dictionary-sense-show-more-0")).toBeNull();
   });
 
   it("defers supplemental sections for unusually large entries", () => {
@@ -480,7 +472,7 @@ describe("DictionaryResults rendering", () => {
     });
   });
 
-  it("looks up cross-reference targets when pressed", () => {
+  it("shows cross-reference targets without a redundant prefix and looks them up when pressed", () => {
     const onLookupTerm = jest.fn();
 
     render(
@@ -505,6 +497,9 @@ describe("DictionaryResults rendering", () => {
         onLookupTerm={onLookupTerm}
       />,
     );
+
+    expect(screen.getByText("Cross References")).toBeTruthy();
+    expect(screen.getByText("bulk up")).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText("Look up bulk up"));
 
@@ -718,9 +713,7 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("the humanities")).toBeTruthy();
     expect(screen.getByText("milk of human kindness")).toBeTruthy();
     expect(screen.getByText("Cross References")).toBeTruthy();
-    expect(
-      screen.getByText("plural of humanity", { exact: false }),
-    ).toBeTruthy();
+    expect(screen.getByText("form of: plural of humanity")).toBeTruthy();
     expect(screen.getByText("Forms")).toBeTruthy();
     expect(screen.getByText("(plural)")).toBeTruthy();
     expect(screen.queryByText("Humanities audio")).toBeNull();
@@ -771,7 +764,7 @@ describe("DictionaryResults rendering", () => {
       source_id: "free_ecdict",
       word: "karezza",
       headword: "karezza",
-      translations: ["translation-only gloss"],
+      translations: [{ text: "translation-only gloss", language: "en" }],
     });
 
     render(

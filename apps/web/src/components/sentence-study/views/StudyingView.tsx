@@ -42,6 +42,7 @@ interface StudyingViewProps {
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   onClear: () => void;
   onUnclear: () => void;
+  onRetryExplanation?: () => void;
   onSimplifiedResponse: (isUnderstood: boolean) => void;
   onUndo: () => void;
   contextVisible?: boolean;
@@ -74,6 +75,7 @@ const StudyingView = ({
   onWordClick,
   onClear,
   onUnclear,
+  onRetryExplanation,
   onSimplifiedResponse,
   onUndo,
   contextVisible = false,
@@ -115,7 +117,7 @@ const StudyingView = ({
       <header className="relative z-[60] flex-shrink-0 h-14 md:h-16 border-b border-border flex items-center justify-between px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-card"
+          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-cardHover"
         >
           <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
@@ -178,7 +180,7 @@ const StudyingView = ({
                       });
                       onUndo();
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold text-text-secondary hover:text-text-primary transition-colors rounded-lg hover:bg-surface-raised border border-transparent hover:border-border uppercase tracking-wider"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold text-text-secondary hover:text-text-primary transition-colors rounded-lg hover:bg-surface-raisedHover border border-transparent hover:border-border uppercase tracking-wider"
                     title={t(
                       "learning:sentenceStudy.studying.previousSentenceUndo",
                     )}
@@ -197,7 +199,7 @@ const StudyingView = ({
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold transition-all rounded-lg border uppercase tracking-wider ${
                       showContext
                         ? "bg-status-info-fg/10 text-status-info-fg border-status-info-fg/30 shadow-[0_0_10px_rgba(var(--color-status-info-fg-rgb),0.1)]"
-                        : "text-text-secondary hover:text-text-primary border-transparent hover:bg-surface-raised hover:border-border"
+                        : "text-text-secondary hover:text-text-primary border-transparent hover:bg-surface-raisedHover hover:border-border"
                     }`}
                   >
                     <BookOpen className="w-3 h-3" />
@@ -292,7 +294,7 @@ const StudyingView = ({
               isSimplifying={isSimplifying}
               errorMessage={simplificationError}
               onSimplifiedResponse={onSimplifiedResponse}
-              onRetry={onUnclear}
+              onRetry={onRetryExplanation ?? onUnclear}
             />
           </div>
         </div>
@@ -329,7 +331,7 @@ const StudyingView = ({
                 });
                 onUnclear();
               }}
-              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 border border-border bg-surface-card text-text-primary font-bold uppercase text-sm tracking-widest hover:bg-surface-raised hover:border-border-hover active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
+              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 border border-border bg-surface-card text-text-primary font-bold uppercase text-sm tracking-widest hover:bg-surface-raisedHover hover:border-border-hover active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
             >
               <HelpCircle className="w-5 h-5 text-status-warning-fg" />
               {t("learning:sentenceStudy.studying.unclear")}

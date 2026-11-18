@@ -1,4 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
   forwardRef,
   useCallback,
@@ -13,17 +15,25 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { ReadingWordWiseContext } from "@lumoralingo/shared";
+import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { rgbaToken } from "../../../styles";
 import { LegendList, type LegendListRef } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
+import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import { getNativeInlineSemanticStyle } from "./NativeSentence";
+import { buildNativeInlineTextRuns } from "./inlineSemantics";
 import { ReadingContinuationFooter } from "./ReadingContinuation";
 import type {
   NativeArticleHeaderNode,
   NativeImageNode,
   NativeReadingNode,
 } from "./types";
-import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type EmptyPageNode = {
@@ -49,11 +59,17 @@ type NativePageReadingSection = {
   nodes: NativeReadingNode[];
 };
 
+type PageFlowNode = Exclude<
+  NativeReadingNode,
+  NativeImageNode | NativeArticleHeaderNode
+>;
+
 type SectionImageNode = NativeImageNode & {
   sectionSourceId: string;
   sectionTitle: string;
   sectionDenseIndex: number;
   sectionPageCount: number;
+  flowNodes?: PageFlowNode[];
 };
 
 type SectionHeaderNode = NativeArticleHeaderNode & {
@@ -74,17 +90,31 @@ export interface VisiblePageProgressEvent {
   sourceId: string;
 }
 
+export interface VisiblePageReadinessEvent extends VisiblePageProgressEvent {
+  ready: boolean;
+}
+
 interface NativePageReadingRendererProps {
   nodes: NativeReadingNode[];
   initialPageIndex?: number | null;
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
+  documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   previousSection?: PageReadingSectionLink | null;
   nextSection?: PageReadingSectionLink | null;
   onNavigateToSection?: (sourceId: string) => void | Promise<void>;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisiblePageChange?: (event: VisiblePageProgressEvent) => void;
+  onVisiblePageReadyChange?: (event: VisiblePageReadinessEvent) => void;
+  onUserScrollBegin?: () => void;
+  onScrollPositionChange?: (
+    offset: number,
+    viewportHeight?: number,
+    userDriven?: boolean,
+  ) => void;
+  contentTopInset?: number;
 }
 
 export interface NativePageReadingRendererHandle {
@@ -226,19 +256,27 @@ export const NativePageReadingRenderer = forwardRef<
     sourceId,
     baseUrl = "",
     accessToken,
+    documentRevision,
+    imageDeliveryUrls,
     previousSection,
     nextSection,
     onNavigateToSection,
     onImagePress,
     onVisiblePageChange,
+    onVisiblePageReadyChange,
+    onUserScrollBegin,
+    onScrollPositionChange,
+    contentTopInset = 0,
   },
   ref,
 ) {
   const { t } = useI18n();
+  const { colors, themeId } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const listRef = useRef<LegendListRef>(null);
   const lastVisiblePageKeyRef = useRef<string | null>(null);
   const currentPageKeyRef = useRef<string | null>(null);
+  const readyPageKeys = useRef(new Set<string>());
   const itemOffsetsRef = useRef<Map<number, number>>(new Map());
   const viewableItemsRef = useRef<ViewablePageEntry[]>([]);
   const scrollOffsetRef = useRef(0);
@@ -267,13 +305,21 @@ export const NativePageReadingRenderer = forwardRef<
     ],
     [nodes, sourceId],
   );
-  const imagePages = useMemo(
+  const imagePages = useMemo<SectionImageNode[]>(
     () =>
       readingSections.flatMap((section) => {
         const sectionImages = section.nodes.filter(
           (node): node is NativeImageNode =>
             node.kind === "image" && Boolean(node.imagePath),
         );
+        const flowNodes =
+          sectionImages.length === 1 &&
+          sectionImages[0].semanticRole === "fixed_layout_background"
+            ? section.nodes.filter(
+                (node): node is PageFlowNode =>
+                  node.kind !== "image" && node.kind !== "article-header",
+              )
+            : undefined;
         return sectionImages.map((node, sectionDenseIndex) => ({
           ...node,
           nodeId: `${section.sourceId}:${node.nodeId}`,
@@ -281,6 +327,7 @@ export const NativePageReadingRenderer = forwardRef<
           sectionTitle: section.title,
           sectionDenseIndex,
           sectionPageCount: sectionImages.length,
+          flowNodes,
         }));
       }),
     [readingSections],
@@ -489,17 +536,6 @@ export const NativePageReadingRenderer = forwardRef<
     updateContinuationStatus,
   ]);
 
-  const resetPullProgress = useCallback(() => {
-    pullStartTranslationY.value = Number.NaN;
-    pullReady.value = false;
-    pullCommitted.value = false;
-    if (continuationStatusRef.current !== "loading") {
-      pullProgress.value = withTiming(0, {
-        duration: NEXT_SECTION_PULL_RESET_DURATION,
-      });
-    }
-  }, [pullCommitted, pullProgress, pullReady, pullStartTranslationY]);
-
   const continuationGesture = useMemo(() => {
     const canContinue = Boolean(
       nextSectionSourceId &&
@@ -580,6 +616,7 @@ export const NativePageReadingRenderer = forwardRef<
           duration: NEXT_SECTION_PULL_RESET_DURATION,
         });
       })
+      // JS responder cancellation does not end the simultaneous native pan.
       .onFinalize(() => {
         pullStartTranslationY.value = Number.NaN;
         pullReady.value = false;
@@ -623,12 +660,41 @@ export const NativePageReadingRenderer = forwardRef<
         sourceId: page.sectionSourceId || sourceId,
         assetPath: imagePath,
         accessToken,
+        documentRevision,
+        imageDeliveryUrls,
       });
-      if (imageUrl) {
+      // Managed originals are no-store: native prefetch would consume JSON and
+      // a detached shared prefetch could not retain these display-only bytes.
+      if (imageUrl && !isOriginalImageDeliveryCandidate(imageUrl)) {
         Image.prefetch?.(imageUrl);
       }
     });
-  }, [accessToken, baseUrl, currentDensePageIndex, imagePages, sourceId]);
+  }, [
+    accessToken,
+    baseUrl,
+    currentDensePageIndex,
+    imagePages,
+    sourceId,
+    documentRevision,
+    imageDeliveryUrls,
+  ]);
+
+  const handlePageImageReady = useCallback(
+    (page: SectionImageNode, ready: boolean) => {
+      const key = `${page.sectionSourceId}:${page.sectionDenseIndex}`;
+      if (ready) readyPageKeys.current.add(key);
+      else readyPageKeys.current.delete(key);
+      // Adjacent/preloaded images are not evidence that the visible page rendered.
+      if (key !== lastVisiblePageKeyRef.current) return;
+      onVisiblePageReadyChange?.({
+        pageIndex: page.sectionDenseIndex,
+        pageCount: page.sectionPageCount,
+        sourceId: page.sectionSourceId,
+        ready,
+      });
+    },
+    [onVisiblePageReadyChange],
+  );
 
   const publishDensePageIndex = useCallback(
     (densePageIndex: number, options: { forcePublish?: boolean } = {}) => {
@@ -651,6 +717,12 @@ export const NativePageReadingRenderer = forwardRef<
       }
 
       lastVisiblePageKeyRef.current = pageKey;
+      onVisiblePageReadyChange?.({
+        pageIndex: page.sectionDenseIndex,
+        pageCount: page.sectionPageCount,
+        sourceId: page.sectionSourceId,
+        ready: readyPageKeys.current.has(pageKey),
+      });
       onVisiblePageChange?.({
         pageIndex: page.sectionDenseIndex,
         pageCount: page.sectionPageCount,
@@ -658,7 +730,7 @@ export const NativePageReadingRenderer = forwardRef<
       });
       return true;
     },
-    [imagePages, onVisiblePageChange],
+    [imagePages, onVisiblePageChange, onVisiblePageReadyChange],
   );
 
   const getCurrentDensePageIndex = useCallback(
@@ -802,7 +874,19 @@ export const NativePageReadingRenderer = forwardRef<
               </Text>
               <View style={themedStyles.headerRule} />
             </View>
-            <Text style={themedStyles.title}>{item.title}</Text>
+            <Text
+              style={[
+                themedStyles.title,
+                getNativeSourceTextStyle(item.textAlign),
+              ]}
+            >
+              <NativeFirstLineIndent
+                em={item.firstLineIndentEm}
+                fontSize={32}
+                inline
+              />
+              {item.title}
+            </Text>
             {item.metaLine ? (
               <Text style={themedStyles.metaLine}>{item.metaLine}</Text>
             ) : null}
@@ -864,6 +948,8 @@ export const NativePageReadingRenderer = forwardRef<
         sourceId: item.sectionSourceId || sourceId,
         assetPath: item.imagePath,
         accessToken,
+        documentRevision,
+        imageDeliveryUrls,
       });
 
       return (
@@ -875,15 +961,125 @@ export const NativePageReadingRenderer = forwardRef<
             presentation="page"
             resolveMissingDimensions={false}
             onPressImage={onImagePress}
+            onReadyChange={(ready) => handlePageImageReady(item, ready)}
           />
+          {Boolean(item.flowNodes?.length) && (
+            <ReadingWordWiseContext.Provider value={null}>
+              <View style={{ paddingVertical: 8 }} testID="page-reading-flow">
+                {item.flowNodes?.map((node) => {
+                  if (node.kind === "paragraph") {
+                    return (
+                      <NativeParagraphBlock
+                        key={node.nodeId}
+                        node={node}
+                        lightweight
+                        showHighlights={false}
+                        interactiveLookupScope="highlighted"
+                      />
+                    );
+                  }
+                  if (node.kind === "horizontal-rule") {
+                    return (
+                      <View
+                        key={node.nodeId}
+                        style={{
+                          height: StyleSheet.hairlineWidth,
+                          backgroundColor: colors.border.default,
+                          marginHorizontal: 20,
+                          marginVertical: 16,
+                        }}
+                      />
+                    );
+                  }
+                  const nonSentence = node.kind === "non-sentence";
+                  const preformatted =
+                    nonSentence &&
+                    (node.whiteSpace === "pre" ||
+                      node.semanticRole === "preformatted");
+                  const quote =
+                    nonSentence && node.semanticRole === "blockquote";
+                  // Source overlay text remains readable flow after its image;
+                  // no guessed absolute positioning, learning or new PAGE item.
+                  return (
+                    <View
+                      key={node.nodeId}
+                      style={{
+                        marginHorizontal: 20,
+                        marginVertical: 8,
+                        borderLeftWidth: quote ? 2 : 0,
+                        borderLeftColor: colors.border.default,
+                        paddingHorizontal: preformatted ? 12 : 0,
+                        paddingStart: quote ? 12 : preformatted ? 12 : 0,
+                        paddingVertical: preformatted ? 10 : 0,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color:
+                            node.kind === "subtitle"
+                              ? colors.text.secondary
+                              : colors.text.primary,
+                          fontFamily: preformatted
+                            ? "monospace"
+                            : "Merriweather",
+                          fontSize: preformatted
+                            ? 14
+                            : node.kind === "heading"
+                              ? 26
+                              : 18,
+                          lineHeight: preformatted ? 22 : 34,
+                          fontWeight: node.kind === "heading" ? "700" : "400",
+                          fontStyle:
+                            node.kind === "subtitle" ? "italic" : "normal",
+                          writingDirection: "ltr",
+                          ...getNativeSourceTextStyle(node.textAlign),
+                        }}
+                      >
+                        <NativeFirstLineIndent
+                          em={node.firstLineIndentEm}
+                          fontSize={
+                            preformatted
+                              ? 14
+                              : node.kind === "heading"
+                                ? 26
+                                : 18
+                          }
+                          inline
+                        />
+                        {buildNativeInlineTextRuns(
+                          node.text,
+                          node.inlineSpans,
+                          node.nodeId,
+                        ).map((run) => (
+                          <Text
+                            key={run.key}
+                            style={getNativeInlineSemanticStyle(
+                              run.inlineSemantics,
+                              themeId,
+                            )}
+                          >
+                            {run.hardBreak ? "\n" : run.text}
+                          </Text>
+                        ))}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </ReadingWordWiseContext.Provider>
+          )}
         </View>
       );
     },
     [
       accessToken,
+      documentRevision,
+      imageDeliveryUrls,
       baseUrl,
+      colors,
       continuationStatus,
       nextSection,
+      handlePageImageReady,
       onImagePress,
       onNavigateToSection,
       previousSection,
@@ -892,9 +1088,11 @@ export const NativePageReadingRenderer = forwardRef<
       sourceId,
       t,
       themedStyles,
+      themeId,
     ],
   );
 
+  const userScrollingRef = useRef(false);
   const handleScroll = useCallback(
     (event: {
       nativeEvent: {
@@ -904,6 +1102,11 @@ export const NativePageReadingRenderer = forwardRef<
       };
     }) => {
       const offsetY = event.nativeEvent.contentOffset.y;
+      onScrollPositionChange?.(
+        offsetY,
+        event.nativeEvent.layoutMeasurement?.height,
+        userScrollingRef.current,
+      );
       scrollOffsetRef.current = offsetY;
       scrollOffsetValue.value = offsetY;
       const measuredViewportHeight =
@@ -927,6 +1130,7 @@ export const NativePageReadingRenderer = forwardRef<
     },
     [
       contentHeightValue,
+      onScrollPositionChange,
       publishCurrentPage,
       scrollOffsetValue,
       viewportHeightValue,
@@ -949,7 +1153,19 @@ export const NativePageReadingRenderer = forwardRef<
           getItemType={getPageReadingItemType}
           scrollEventThrottle={16}
           onScroll={handleScroll}
-          onTouchCancel={resetPullProgress}
+          onScrollBeginDrag={() => {
+            userScrollingRef.current = true;
+            onUserScrollBegin?.();
+          }}
+          onScrollEndDrag={() => {
+            userScrollingRef.current = false;
+          }}
+          onMomentumScrollBegin={() => {
+            userScrollingRef.current = true;
+          }}
+          onMomentumScrollEnd={() => {
+            userScrollingRef.current = false;
+          }}
           onViewableItemsChanged={handleViewableItemsChanged}
           onContentSizeChange={(_width: number, height: number) => {
             if (typeof height === "number" && Number.isFinite(height)) {
@@ -968,7 +1184,13 @@ export const NativePageReadingRenderer = forwardRef<
             }
             publishCurrentPage();
           }}
-          contentContainerStyle={themedStyles.contentContainer}
+          contentContainerStyle={[
+            themedStyles.contentContainer,
+            imagePages.length > 0 && nextSection
+              ? themedStyles.continuationContentContainer
+              : null,
+            { paddingTop: contentTopInset },
+          ]}
         />
       </GestureDetector>
     </View>
@@ -981,6 +1203,9 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   contentContainer: {
     paddingBottom: 72,
+  },
+  continuationContentContainer: {
+    paddingBottom: 24,
   },
   continuation: {
     gap: 12,

@@ -4,12 +4,21 @@ import {
   PDFJS_CANVAS_MAX_AREA_BYTES,
   PDFJS_MAX_IMAGE_PIXELS,
   PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE,
+  PDFJS_WASM_URL,
   destroyPdfDocument,
   loadPdfDocument,
 } from "./pdfDocumentLoader";
 
 const authMocks = vi.hoisted(() => ({
   getAccessToken: vi.fn(),
+}));
+const nativeMocks = vi.hoisted(() => ({
+  getNativePdfSession: vi.fn(),
+  isNativePdfSessionActive: vi.fn(),
+}));
+const requestMocks = vi.hoisted(() => ({
+  authFetch: vi.fn(),
+  captureRuntimeGuard: vi.fn(() => () => true),
 }));
 
 const mediaUrlMocks = vi.hoisted(() => ({
@@ -25,12 +34,17 @@ const pdfjsMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/auth", () => authMocks);
+vi.mock("../../lib/nativePdfSession", () => nativeMocks);
+vi.mock("@lumoralingo/api", () => ({ authService: requestMocks }));
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
 vi.mock("pdfjs-dist", () => pdfjsMocks);
 
 describe("loadPdfDocument", () => {
   beforeEach(() => {
     authMocks.getAccessToken.mockReset();
+    nativeMocks.getNativePdfSession.mockReturnValue(null);
+    nativeMocks.isNativePdfSessionActive.mockReturnValue(false);
+    requestMocks.authFetch.mockReset();
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     pdfjsMocks.getDocument.mockReset();
     pdfjsMocks.GlobalWorkerOptions.workerSrc = "";
@@ -56,6 +70,7 @@ describe("loadPdfDocument", () => {
       httpHeaders: { Authorization: "Bearer token-123" },
       disableStream: true,
       disableAutoFetch: true,
+      wasmUrl: PDFJS_WASM_URL,
       maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
       canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
     });
@@ -90,6 +105,7 @@ describe("loadPdfDocument", () => {
       disableAutoFetch: true,
       lumoraVerifiedFlatPageTree: { pageCount: 12 },
       rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE,
+      wasmUrl: PDFJS_WASM_URL,
       maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
       canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
     });
@@ -116,6 +132,214 @@ describe("loadPdfDocument", () => {
         rangeChunkSize: expect.anything(),
       }),
     );
+  });
+
+  it.each(["verified", "unversioned", "malformed"])(
+    "admits hierarchical lookup only with exact revision and valid proof (%s)",
+    async (kind) => {
+      authMocks.getAccessToken.mockResolvedValue("token-123");
+      pdfjsMocks.getDocument.mockReturnValue({
+        promise: Promise.resolve({ numPages: 2 }),
+      });
+      const root = {
+        ref: [2, 0] as [number, number],
+        count: 2,
+        kids: [
+          {
+            ref: [3, 0] as [number, number],
+            count: 2,
+            kids: [
+              { ref: [4, 0] as [number, number], count: 1 },
+              { ref: [5, 0] as [number, number], count: 1 },
+            ],
+          },
+        ],
+      };
+      await loadPdfDocument("pdf:item:0", "document", {
+        documentRevision:
+          kind === "unversioned" ? null : `sha256:${"a".repeat(64)}`,
+        mobileWebView: true,
+        loadPolicy: {
+          version: 2,
+          mode: "verified_tree_direct",
+          page_count: 2,
+          root: { ...root, count: kind === "malformed" ? 1 : 2 },
+        },
+      });
+      const options = pdfjsMocks.getDocument.mock.calls[0][0];
+      expect(options.lumoraVerifiedFlatPageTree).toBeUndefined();
+      expect(options.rangeChunkSize).toBeUndefined();
+      expect(options.lumoraVerifiedPageTree).toEqual(
+        kind === "verified" ? { pageCount: 2, root } : undefined,
+      );
+    },
+  );
+
+  it.each([true, false])(
+    "uses HEAD capability discovery only for an exact native asset (%s)",
+    async (exact) => {
+      nativeMocks.getNativePdfSession.mockReturnValue({
+        sourceId: "pdf:item:0",
+        baseUrl: "https://pdf.test",
+      });
+      nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+      requestMocks.authFetch.mockResolvedValue(new Response(null));
+      pdfjsMocks.getDocument.mockReturnValue({
+        promise: Promise.resolve({ numPages: 12 }),
+      });
+      await loadPdfDocument("pdf:item:0", "document", {
+        documentRevision: exact ? `sha256:${"a".repeat(64)}` : null,
+        mobileWebView: true,
+      });
+      const options = pdfjsMocks.getDocument.mock.calls[0][0];
+      expect(options.lumoraUseHeadProbe).toBe(exact ? true : undefined);
+      const signal = new AbortController().signal;
+      const url = "https://pdf.test/asset/pdf%3Aitem%3A0/document";
+      await options.lumoraFetch(new URL(url), {
+        method: "HEAD",
+        signal,
+        credentials: "include",
+      });
+      expect(requestMocks.authFetch).toHaveBeenLastCalledWith(url, {
+        method: "HEAD",
+        signal,
+        credentials: "omit",
+      });
+    },
+  );
+
+  it("delegates native full and Range reads to the scoped HTTP owner without cookies", async () => {
+    nativeMocks.getNativePdfSession.mockReturnValue({
+      sourceId: "pdf:item:0",
+      baseUrl: "https://pdf.test",
+    });
+    nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+    const response = new Response("PDF bytes");
+    requestMocks.authFetch.mockResolvedValue(response);
+    const document = { numPages: 12 };
+    pdfjsMocks.getDocument.mockReturnValue({
+      promise: Promise.resolve(document),
+    });
+
+    await expect(loadPdfDocument("pdf:item:0", "document")).resolves.toBe(
+      document,
+    );
+    const options = pdfjsMocks.getDocument.mock.calls[0][0];
+    expect(options.httpHeaders).toEqual({});
+    expect(authMocks.getAccessToken).not.toHaveBeenCalled();
+    const url = new URL("https://pdf.test/asset/pdf%3Aitem%3A0/document");
+    for (const range of [null, "bytes=16384-32767"]) {
+      const signal = new AbortController().signal;
+      const headers = new Headers(range ? { Range: range } : undefined);
+      await expect(
+        options.lumoraFetch(url, {
+          method: "GET",
+          headers,
+          signal,
+          credentials: "include",
+        }),
+      ).resolves.toBe(response);
+      expect(requestMocks.authFetch).toHaveBeenLastCalledWith(url.href, {
+        method: "GET",
+        headers,
+        signal,
+        credentials: "omit",
+      });
+    }
+    expect(pdfjsMocks.getDocument).toHaveBeenCalledOnce();
+  });
+
+  it.each(["retired", "replaced", "aborted", "foreign-url"])(
+    "rejects a %s native byte request before HTTP admission",
+    async (reason) => {
+      const session = { sourceId: "pdf:item:0", baseUrl: "https://pdf.test" };
+      const controller = new AbortController();
+      nativeMocks.getNativePdfSession.mockReturnValue(session);
+      nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+      pdfjsMocks.getDocument.mockReturnValue({
+        promise: Promise.resolve({ numPages: 12 }),
+      });
+      await loadPdfDocument("pdf:item:0", "document", {
+        signal: controller.signal,
+      });
+      const request = pdfjsMocks.getDocument.mock.calls[0][0].lumoraFetch;
+      if (reason === "retired")
+        nativeMocks.isNativePdfSessionActive.mockReturnValue(false);
+      if (reason === "replaced")
+        nativeMocks.getNativePdfSession.mockReturnValue({ ...session });
+      if (reason === "aborted") controller.abort();
+      const url =
+        reason === "foreign-url"
+          ? "https://pdf.test/another-document"
+          : "https://pdf.test/asset/pdf%3Aitem%3A0/document";
+      await expect(request(new URL(url), {})).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      expect(requestMocks.authFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["aborted", "retired", "replaced"])(
+    "does not allocate a worker for a native load %s in the same turn",
+    async (reason) => {
+      const session = { sourceId: "pdf:item:0", baseUrl: "https://pdf.test" };
+      const controller = new AbortController();
+      nativeMocks.getNativePdfSession.mockReturnValue(session);
+      nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+      pdfjsMocks.getDocument.mockReturnValue({
+        promise: Promise.resolve({ numPages: 12 }),
+        destroy: vi.fn().mockResolvedValue(undefined),
+      });
+
+      const pending = loadPdfDocument("pdf:item:0", "document", {
+        signal: controller.signal,
+      });
+      if (reason === "aborted") controller.abort();
+      if (reason === "retired")
+        nativeMocks.isNativePdfSessionActive.mockReturnValue(false);
+      if (reason === "replaced")
+        nativeMocks.getNativePdfSession.mockReturnValue({ ...session });
+
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      expect(pdfjsMocks.getDocument).not.toHaveBeenCalled();
+      expect(requestMocks.authFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("starts only the surviving native load after a StrictMode cleanup/setup", async () => {
+    nativeMocks.getNativePdfSession.mockReturnValue({
+      sourceId: "pdf:item:0",
+      baseUrl: "https://pdf.test",
+    });
+    nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+    const document = { numPages: 12 };
+    pdfjsMocks.getDocument.mockReturnValue({
+      promise: Promise.resolve(document),
+      destroy: vi.fn().mockResolvedValue(undefined),
+    });
+    const controller = new AbortController();
+    const retired = loadPdfDocument("pdf:item:0", "document", {
+      signal: controller.signal,
+    });
+    controller.abort();
+    const current = loadPdfDocument("pdf:item:0", "document");
+
+    await expect(retired).rejects.toMatchObject({ name: "AbortError" });
+    await expect(current).resolves.toBe(document);
+    expect(pdfjsMocks.getDocument).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a foreign native document before creating a PDF.js task", async () => {
+    nativeMocks.getNativePdfSession.mockReturnValue({
+      sourceId: "pdf:other:0",
+      baseUrl: "https://pdf.test",
+    });
+    nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+    await expect(
+      loadPdfDocument("pdf:item:0", "document"),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(pdfjsMocks.getDocument).not.toHaveBeenCalled();
+    expect(requestMocks.authFetch).not.toHaveBeenCalled();
   });
 
   it("destroys an in-flight PDF.js loading task when the request is aborted", async () => {

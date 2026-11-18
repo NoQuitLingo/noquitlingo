@@ -1,5 +1,4 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { RefreshCw } from "lucide-react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -54,49 +53,15 @@ export function SourcesBackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function SourcesPageTitle({
-  isRefreshPending,
-  onRefresh,
-}: {
-  isRefreshPending: boolean;
-  onRefresh: () => void;
-}) {
-  const themedStyles = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
-  const { t } = useI18n();
-  return (
-    <View className="mb-4 flex-row items-start justify-between gap-3">
-      <View className="flex-1">
-        <Text className="text-3xl font-serif font-bold text-text-primary">
-          {t("sources:library.title")}
-        </Text>
-        <Text className="mt-2 text-sm leading-5 text-text-muted">
-          {t("sources:library.subtitle")}
-        </Text>
-      </View>
-      <Pressable
-        accessibilityLabel={t("sources:library.actions.refresh")}
-        accessibilityRole="button"
-        disabled={isRefreshPending}
-        onPress={onRefresh}
-        style={[
-          themedStyles.refreshIconButton,
-          isRefreshPending ? themedStyles.disabledControl : undefined,
-        ]}
-      >
-        <RefreshCw color={colors.text.inverse} size={18} />
-      </Pressable>
-    </View>
-  );
-}
-
 export function SourcesMessageBanner({
   message,
+  onRetry,
 }: {
   message: MessageDescriptor | string | null;
+  onRetry?: () => void;
 }) {
   const themedStyles = useThemedStyles(styles);
-  const { formatMessage } = useI18n();
+  const { formatMessage, t } = useI18n();
   if (!message) return null;
   const displayMessage = isMessageDescriptor(message)
     ? formatMessage(message)
@@ -106,6 +71,18 @@ export function SourcesMessageBanner({
       <Text className="text-sm leading-6 text-text-muted">
         {displayMessage}
       </Text>
+      {onRetry ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("common:actions.retry")}
+          onPress={onRetry}
+          className="py-2"
+        >
+          <Text className="text-sm font-semibold text-text-primary">
+            {t("common:actions.retry")}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

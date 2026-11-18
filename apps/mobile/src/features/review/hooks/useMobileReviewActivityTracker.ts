@@ -2,15 +2,11 @@ import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
 import {
-  buildReviewActiveAnalyticsEvent,
   ReviewActivityTracker,
   type ReviewActivityFlushReason,
   type ReviewActivityItem,
 } from "@lumoralingo/shared";
-import {
-  flushAnalyticsTrackerNow,
-  trackEvent,
-} from "../../../utils/analyticsTracker";
+import { createReviewActivityWriter } from "@lumoralingo/shared/local-data";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 
 interface UseMobileReviewActivityTrackerOptions {
@@ -35,10 +31,7 @@ export function useMobileReviewActivityTracker({
   if (trackerRef.current == null) {
     trackerRef.current = new ReviewActivityTracker({
       initialForeground: AppState.currentState === "active",
-      emitDelta: async (delta) => {
-        trackEvent(buildReviewActiveAnalyticsEvent(delta, "mobile"));
-        await flushAnalyticsTrackerNow();
-      },
+      emitDelta: createReviewActivityWriter("mobile"),
       onEmitError: reportTrackerError,
     });
   }

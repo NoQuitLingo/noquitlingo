@@ -27,6 +27,10 @@ from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
     PodcastListeningSession,
 )
+from app.services.content.podcast.episode_reads import (
+    episode_summary_columns,
+    episode_summary_from_row,
+)
 from app.services.content.podcast.podcast_upstream import (
     BROWSER_USER_AGENT,
     normalize_podcast_audio_url,
@@ -39,6 +43,8 @@ from app.services.content.podcast.url_policy import (
 from app.services.content.podcast.podcast_favorite_service import PodcastFavoriteService
 from app.services.content.podcast.podcast_feed_service import (
     PodcastFeedService,
+    build_episode_artwork_dict as _build_episode_artwork_dict,
+    build_feed_artwork_dict as _build_feed_artwork_dict,
     build_episode_progress_fields,
 )
 from app.services.content.podcast.podcast_playback_state_service import (
@@ -61,31 +67,6 @@ class PodcastEpisodeMediaSource:
 
     audio_url: str
     file_size: int | None
-
-
-def _build_feed_artwork_dict(
-    feed_id: int, image_url: str | None
-) -> dict[str, str | None] | None:
-    if not isinstance(image_url, str) or not image_url.strip():
-        return None
-    return {
-        "thumbnail_url": f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
-        "image_url": image_url,
-        "version": None,
-    }
-
-
-def _build_episode_artwork_dict(
-    episode_id: int,
-    image_url: str | None,
-) -> dict[str, str | None] | None:
-    if not isinstance(image_url, str) or not image_url.strip():
-        return None
-    return {
-        "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
-        "image_url": image_url,
-        "version": None,
-    }
 
 
 class PodcastService:
@@ -444,7 +425,8 @@ class PodcastService:
             return []
 
         stmt = (
-            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
+            select(*episode_summary_columns(), PodcastFeed, PodcastEpisodeProgress)
+            .select_from(PodcastEpisode)
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
             .outerjoin(
                 PodcastEpisodeProgress,
@@ -457,10 +439,13 @@ class PodcastService:
         )
 
         result = await db.execute(stmt)
-        rows = result.all()
+        rows = result.mappings()
 
         episodes = []
-        for episode, feed, progress in rows:
+        for row in rows:
+            episode = episode_summary_from_row(row)
+            feed = row["PodcastFeed"]
+            progress = row["PodcastEpisodeProgress"]
             progress_fields = build_episode_progress_fields(episode, progress)
             ep_dict = {
                 "episode": {

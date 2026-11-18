@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+parquet-import = ["pyarrow>=21,<24"]
 mdict-import = [
     "lzokay>=2.1.0,<3",
     "mdict-py==0.1a4",

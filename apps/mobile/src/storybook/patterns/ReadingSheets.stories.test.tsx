@@ -39,6 +39,10 @@ describe("ReadingSheets Storybook stories", () => {
       fireEvent.press(screen.getByTestId("lookup-backdrop"));
 
       expect(screen.queryByTestId("lookup-modal")).toBeNull();
+
+      fireEvent.press(screen.getByTestId("lookup-reopen"));
+
+      expect(screen.getByTestId("lookup-modal")).toBeTruthy();
     },
   );
 
@@ -52,6 +56,10 @@ describe("ReadingSheets Storybook stories", () => {
       fireEvent.press(screen.getByTestId("toc-backdrop"));
 
       expect(screen.queryByTestId("toc-modal")).toBeNull();
+
+      fireEvent.press(screen.getByTestId("toc-reopen"));
+
+      expect(screen.getByTestId("toc-modal")).toBeTruthy();
     },
   );
 });

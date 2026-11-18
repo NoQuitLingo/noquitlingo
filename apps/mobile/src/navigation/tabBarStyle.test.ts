@@ -1,72 +1,76 @@
 import { describe, expect, it } from "vitest";
-
 import {
-  FLOATING_TAB_BAR_HEIGHT,
-  FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
+  getFloatingTabBarInset,
+  getPlayerBarBottomOffset,
 } from "./tabBarStyle";
 import { colorTokensByTheme } from "../styles/tokens";
 
 describe("createFloatingTabBarOptions", () => {
-  it("keeps the mobile tab bar full-width and attached to the bottom", () => {
-    const options = createFloatingTabBarOptions(34, colorTokensByTheme.light);
+  it.each([
+    ["light", "rgba(23, 23, 23, 0.76)", "rgba(17, 24, 39, 0.06)"],
+    ["dark", "rgba(229, 229, 229, 0.76)", "rgba(5, 5, 5, 0.06)"],
+  ] as const)(
+    "uses readable %s selection colors over a separate material backdrop",
+    (theme, inactiveTint, shadowColor) => {
+      const tokens = colorTokensByTheme[theme];
+      const options = createFloatingTabBarOptions(34, tokens);
+      expect(options.tabBarStyle).toMatchObject({
+        position: "absolute",
+        start: 12,
+        end: 12,
+        backgroundColor: "transparent",
+        borderTopWidth: 0,
+        borderRadius: 31,
+        alignItems: "stretch",
+      });
+      expect(options.tabBarStyle.overflow).not.toBe("hidden");
+      // Selection is painted once in the backdrop, never on individual buttons.
+      expect(options.tabBarItemStyle.overflow).not.toBe("hidden");
+      expect(options.tabBarLabelPosition).toBe("below-icon");
+      expect(options.tabBarActiveBackgroundColor).toBe("transparent");
+      expect(options.tabBarActiveTintColor).toBe(tokens.text.primary);
+      expect(options.tabBarInactiveTintColor).toBe(inactiveTint);
+      expect(options.tabBarStyle.boxShadow).toEqual([
+        { offsetX: 0, offsetY: 2, blurRadius: 12, color: shadowColor },
+      ]);
+    },
+  );
 
-    expect(options.tabBarStyle).toMatchObject({
-      position: "absolute",
-      left: 0,
-      right: 0,
-      marginHorizontal: 0,
-      bottom: 0,
-      height: 60,
-      paddingBottom: 6,
-      borderTopWidth: 1,
-      backgroundColor: colorTokensByTheme.light.surface.canvas,
-      alignItems: "center",
-    });
-    expect(options.tabBarStyle).not.toHaveProperty("borderRadius");
-    expect(options.tabBarStyle).not.toHaveProperty("borderWidth");
-    expect(options.tabBarItemStyle).toMatchObject({
-      height: 48,
-      borderRadius: 12,
-      marginHorizontal: 2,
-      justifyContent: "center",
-      paddingTop: 0,
-      paddingBottom: 0,
-    });
-    expect(options.safeAreaInsets).toEqual({ bottom: 0 });
-  });
+  it.each([
+    [-8, 8, 70],
+    [0, 8, 70],
+    [24, 24, 86],
+    [34, 34, 96],
+  ])(
+    "keeps a %i-point system inset outside the capsule and its touch targets",
+    (inset, bottom, occlusion) => {
+      const options = createFloatingTabBarOptions(
+        inset,
+        colorTokensByTheme.light,
+      );
+      expect(options.safeAreaInsets).toEqual({ bottom });
+      expect(options.tabBarStyle).toMatchObject({
+        bottom,
+        height: 62,
+        paddingHorizontal: 5,
+        paddingTop: 6,
+        paddingBottom: 6,
+      });
+      expect(options.tabBarItemStyle).toMatchObject({
+        height: 50,
+        paddingBottom: 0,
+        marginHorizontal: 1,
+      });
+      expect(getFloatingTabBarInset(inset)).toBe(occlusion);
+      // The player and viewport calculations share the visible bar's top edge.
+      expect(getPlayerBarBottomOffset(inset, true)).toBe(occlusion + 12);
+    },
+  );
 
-  it("uses the compact Web mobile nav rhythm for labels and icons", () => {
-    const options = createFloatingTabBarOptions(0, colorTokensByTheme.light);
-
-    expect(options.tabBarStyle).toMatchObject({
-      bottom: 0,
-      paddingHorizontal: 6,
-      paddingTop: 6,
-      paddingBottom: 6,
-    });
-    expect(options.tabBarLabelStyle).toMatchObject({
-      fontFamily: "Inter",
-      fontSize: 10,
-      fontWeight: "700",
-      lineHeight: 11,
-      marginTop: -1,
-      marginBottom: 0,
-    });
-    expect(options.tabBarIconStyle).toMatchObject({
-      marginTop: -2,
-      marginBottom: -1,
-    });
-    expect(options.tabBarActiveBackgroundColor).toBe(
-      colorTokensByTheme.light.action.primaryBg,
-    );
-    expect(options.tabBarActiveTintColor).toBe(
-      colorTokensByTheme.light.text.inverse,
-    );
-    expect(options.tabBarInactiveTintColor).toBe(
-      colorTokensByTheme.light.text.muted,
-    );
-    expect(FLOATING_TAB_BAR_HEIGHT).toBe(60);
-    expect(FLOATING_TAB_ICON_SIZE).toBe(14);
+  it("preserves player clearance on screens without tabs", () => {
+    expect(getPlayerBarBottomOffset(34, false)).toBe(58);
+    expect(getPlayerBarBottomOffset(0, false)).toBe(24);
+    expect(getPlayerBarBottomOffset(-8, false)).toBe(24);
   });
 });

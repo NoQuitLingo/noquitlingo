@@ -13,11 +13,18 @@ import {
 import { Mic, RefreshCw, Send, Square } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import {
+  getActionFailureFeedback,
+  type ContextualLookupConversationViewModel,
+} from "@lumoralingo/shared";
+import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
+import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { showNativeAlert } from "./ui/nativeDialog";
-import { useRealtimeDictation } from "../features/contextualLookup/useRealtimeDictation";
+import { showNativeNotice } from "./ui/nativeNotice";
+import { StyledPressable } from "./ui/StyledPressable";
+import { useLookupDictation } from "../features/contextualLookup/useLookupDictation";
 import { rgbaToken } from "../styles/tokens";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
@@ -58,7 +65,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   userText: { color: colors.text.inverse, fontSize: 14, lineHeight: 20 },
   assistantText: {
-    color: colors.text.secondary,
+    color: colors.text.primary,
     fontSize: 14,
     lineHeight: 21,
   },
@@ -151,7 +158,6 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "space-between",
   },
   metaText: { color: colors.text.muted, fontSize: 10 },
-  metaError: { color: colors.status.errorFg },
 }));
 
 interface ConversationProps {
@@ -159,6 +165,8 @@ interface ConversationProps {
 }
 
 interface ConversationSectionProps extends ConversationProps {
+  onBeforeResponse?: (eventId: string) => Promise<boolean>;
+  disclosureIdentity?: string;
   onLatestUserLayout?: (relativeY: number | null) => void;
 }
 
@@ -166,8 +174,10 @@ export const DictionaryConversationSection = memo(
   function DictionaryConversationSection({
     conversation,
     onLatestUserLayout,
+    onBeforeResponse,
+    disclosureIdentity,
   }: ConversationSectionProps) {
-    const { t } = useI18n();
+    const { t, formatMessage } = useI18n();
     const { colors } = useMobileTheme();
     const themedStyles = useThemedStyles(styles);
     const previousStatusRef = useRef(conversation.data.status);
@@ -262,14 +272,24 @@ export const DictionaryConversationSection = memo(
                 {message.role === "user" ? (
                   <Text style={themedStyles.userText}>{message.content}</Text>
                 ) : message.content ? (
-                  <StreamingSimpleMarkdown
-                    compact
-                    isStreaming={message.status === "streaming"}
-                    revealKey={message.id}
-                    style={themedStyles.assistantText}
+                  <ReviewHelpDisclosure
+                    identity={JSON.stringify([
+                      disclosureIdentity,
+                      "follow_up",
+                      message.id,
+                    ])}
+                    available={Boolean(message.content.trim())}
+                    onExpose={onBeforeResponse}
                   >
-                    {message.content}
-                  </StreamingSimpleMarkdown>
+                    <StreamingSimpleMarkdown
+                      compact
+                      isStreaming={message.status === "streaming"}
+                      revealKey={message.id}
+                      style={themedStyles.assistantText}
+                    >
+                      {message.content}
+                    </StreamingSimpleMarkdown>
+                  </ReviewHelpDisclosure>
                 ) : message.status === "streaming" ? (
                   <View style={themedStyles.streaming}>
                     <ActivityIndicator
@@ -295,7 +315,12 @@ export const DictionaryConversationSection = memo(
                 {message.role === "assistant" && message.status === "error" ? (
                   <View accessibilityRole="alert" style={themedStyles.error}>
                     <Text style={themedStyles.errorText}>
-                      {t("dictionary:conversation.answerFailed")}
+                      {isUsageErrorCode(message.error?.code)
+                        ? formatMessage(
+                            getActionFailureFeedback(message.error)
+                              .messageDescriptor,
+                          )
+                        : t("dictionary:conversation.answerFailed")}
                     </Text>
                     {message.error?.retryable ? (
                       <Pressable
@@ -320,7 +345,9 @@ export const DictionaryConversationSection = memo(
         })}
         {error && messages.length === 0 ? (
           <Text accessibilityRole="alert" style={themedStyles.errorText}>
-            {t("dictionary:conversation.answerFailed")}
+            {isUsageErrorCode(error.code)
+              ? formatMessage(getActionFailureFeedback(error).messageDescriptor)
+              : t("dictionary:conversation.answerFailed")}
           </Text>
         ) : null}
       </View>
@@ -330,41 +357,65 @@ export const DictionaryConversationSection = memo(
 
 interface ComposerProps extends ConversationProps {
   sessionKey: string;
+  placeholder?: string;
+  enableDictation?: boolean;
 }
 
 export const DictionaryConversationComposer = memo(
   function DictionaryConversationComposer({
     conversation,
     sessionKey,
+    placeholder,
+    enableDictation = true,
   }: ComposerProps) {
     const { t, formatter } = useI18n();
     const { colors } = useMobileTheme();
     const themedStyles = useThemedStyles(styles);
     const [question, setQuestion] = useState("");
+    const currentSession = useRef(sessionKey);
+    currentSession.current = sessionKey;
     useEffect(() => setQuestion(""), [sessionKey]);
 
-    const dictation = useRealtimeDictation({
-      disabled: !conversation.data.canSubmit,
+    const dictation = useLookupDictation({
+      disabled: !enableDictation || !conversation.data.canSubmit,
       maxChars: MAX_QUESTION_CHARS,
       onChange: setQuestion,
       sessionKey,
       value: question,
     });
 
+    useEffect(() => {
+      if (!dictation.error) return;
+      showNativeNotice({
+        message: dictation.error,
+        tone: "warning",
+        dedupeKey: "lookup-dictation-error",
+      });
+    }, [dictation.error]);
+
     const normalized = question.trim();
     const canSend =
       conversation.data.canSubmit && Boolean(normalized) && !dictation.isActive;
     const showComposerMeta = Boolean(
       conversation.data.status === "streaming" ||
-      dictation.isActive ||
-      dictation.error ||
       question.length >= COUNT_HINT_CHARS,
     );
     const submit = () => {
       if (!canSend) return;
       Keyboard.dismiss();
-      conversation.actions.submit(normalized);
-      setQuestion("");
+      const accepted = conversation.actions.submitAccepted
+        ? conversation.actions.submitAccepted(normalized)
+        : conversation.actions.submit(normalized);
+      if (accepted) {
+        void accepted
+          .then((ok) => {
+            if (ok && currentSession.current === sessionKey)
+              setQuestion((draft) =>
+                draft.trim() === normalized ? "" : draft,
+              );
+          })
+          .catch(() => undefined);
+      } else setQuestion("");
     };
 
     return (
@@ -375,7 +426,9 @@ export const DictionaryConversationComposer = memo(
         >
           <TextInput
             accessibilityLabel={t("dictionary:conversation.askLabel")}
-            placeholder={t("dictionary:conversation.askPlaceholder")}
+            placeholder={
+              placeholder ?? t("dictionary:conversation.askPlaceholder")
+            }
             placeholderTextColor={colors.text.muted}
             multiline
             maxLength={MAX_QUESTION_CHARS}
@@ -384,8 +437,8 @@ export const DictionaryConversationComposer = memo(
             editable={!dictation.isActive}
             style={themedStyles.input}
           />
-          {dictation.available ? (
-            <Pressable
+          {enableDictation && dictation.available ? (
+            <StyledPressable
               accessibilityRole="button"
               accessibilityLabel={
                 dictation.phase === "listening"
@@ -430,7 +483,7 @@ export const DictionaryConversationComposer = memo(
               ) : (
                 <Mic size={17} color={colors.text.secondary} />
               )}
-            </Pressable>
+            </StyledPressable>
           ) : null}
           <Pressable
             accessibilityRole="button"
@@ -452,22 +505,11 @@ export const DictionaryConversationComposer = memo(
           <View style={themedStyles.composerMeta}>
             <Text
               accessibilityLiveRegion="polite"
-              style={[
-                themedStyles.metaText,
-                dictation.error ? themedStyles.metaError : undefined,
-              ]}
+              style={themedStyles.metaText}
             >
-              {dictation.phase === "connecting"
-                ? t("dictionary:conversation.connectingVoice")
-                : dictation.phase === "listening"
-                  ? t("dictionary:conversation.listeningVoice")
-                  : dictation.phase === "finalizing"
-                    ? t("dictionary:conversation.finishingTranscription")
-                    : dictation.error
-                      ? t("dictionary:conversation.voiceError")
-                      : conversation.data.status === "streaming"
-                        ? t("dictionary:conversation.answering")
-                        : null}
+              {conversation.data.status === "streaming"
+                ? t("dictionary:conversation.answering")
+                : null}
             </Text>
             {question.length >= COUNT_HINT_CHARS ? (
               <Text style={themedStyles.metaText}>

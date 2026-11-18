@@ -6,14 +6,35 @@ import {
   useMemo,
   type SetStateAction,
 } from "react";
-import { apiPost, apiGet, type DictionaryRuntimeState } from "@lumoralingo/api";
 import {
-  toDictionaryDisplayEntry,
-  type DictionaryDisplayEntry,
-} from "../utils/dictionaryDisplay";
-import { getDefaultDictionarySourceIds } from "../utils/dictionarySourceSelection";
+  apiPost,
+  apiGet,
+  vocabularyApi,
+  authService,
+  canonicalGeneratedImagePath,
+  runWithRequestDeadline,
+  isUsageErrorCode,
+} from "@lumoralingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
-import { normalizeDictionaryRuntimeState } from "../utils/dictionaryAvailability";
+import { openSavedTextResult } from "../localData/features/savedResults";
+import {
+  normalizeSourceIds,
+  type InspectorData,
+  type InspectorSourceData,
+  type DictionaryLookupClient,
+} from "../utils/dictionaryLookupModel";
+import {
+  createDictionaryReader,
+  observeDictionaryLookup,
+  type DictionaryReader,
+} from "../utils/dictionaryLookupReader";
+export type {
+  InspectorData,
+  InspectorSourceData,
+  DictionarySourceListResult,
+  DictionaryMultiLookupResult,
+  DictionaryLookupClient,
+} from "../utils/dictionaryLookupModel";
 import {
   DEFAULT_EXPLANATION_LOCALE,
   normalizeExplanationLocale,
@@ -37,53 +58,6 @@ export interface ExtraContext {
   nextSentence: string | null;
 }
 
-export interface InspectorData {
-  word: string;
-  sources: InspectorSourceData[];
-  found: boolean;
-  dictionaryState?: DictionaryRuntimeState;
-}
-
-export interface InspectorSourceData {
-  sourceId: string;
-  displayName: string;
-  found: boolean;
-  entry?: DictionaryDisplayEntry;
-  entries: DictionaryDisplayEntry[];
-  raw?: any;
-}
-
-interface DictionarySourceSummary {
-  source_id: string;
-  display_name?: string;
-  kind?: string;
-  format?: string;
-  capabilities?: string[];
-  status?: string;
-  license?: {
-    redistributable?: boolean;
-  } | null;
-}
-
-export interface DictionarySourceListResult {
-  items: DictionarySourceSummary[];
-  runtime?: { state?: DictionaryRuntimeState };
-}
-
-export interface DictionaryMultiLookupResult {
-  word: string;
-  found: boolean;
-  results: unknown[];
-}
-
-export interface DictionaryLookupClient {
-  listSources: () => Promise<DictionarySourceListResult>;
-  lookupSources: (
-    word: string,
-    sourceIds?: string[],
-  ) => Promise<DictionaryMultiLookupResult>;
-}
-
 export interface LookupSourceMeta {
   sourceType?: string;
   sourceId?: string | null;
@@ -95,6 +69,8 @@ export interface LookupSourceMeta {
 export interface LookupOrigin {
   sourceTerm: string;
   relation?: string;
+  /** UI-only provenance. Never included in remote explanation payloads. */
+  dictionarySourceId?: string;
 }
 
 export interface LookupLoggedPayload {
@@ -111,7 +87,11 @@ export interface LookupLoggedPayload {
 
 interface DictionaryLookupRequest {
   lookupWord: string;
+  dictionaryQuery: string;
   keyWord?: string;
+  dictionaryKeyWord?: string;
+  preferredSourceId?: string;
+  contentRevision?: string;
 }
 
 const toExplainLookupOrigin = (origin?: LookupOrigin | null) => {
@@ -202,15 +182,24 @@ export interface UseWordExplainerOptions {
   explanationLocale?: ExplanationLocale;
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
   onLookupObservation?: (observation: LookupObservation) => void;
+  onActionFailure?: (
+    error: unknown,
+    operation: "explanation" | "image",
+  ) => void;
   createLookupSessionId?: () => string;
   streamExplanation?: WordExplanationStreamer;
   prefetchExplanation?: WordExplanationPrefetcher;
   deferDictionaryLookup?: boolean;
   dictionaryLookupDelayMs?: number;
   logLookups?: boolean;
+  /** Revision of the reading material that supplied this lookup. */
+  contentRevision?: string;
   dictionarySourceIds?: string[];
+  /** Explicit caller restriction only; native dictionary availability never sets it. */
+  lookupPolicy?: "local-only" | "selected-online";
   getDictionarySourceIds?: () => string[] | null | undefined;
   dictionaryLookupClient?: DictionaryLookupClient;
+  dictionaryReader?: DictionaryReader;
   contextualLookupStreamClient?: ContextualLookupStreamClient;
   contextualLookupMaxTurns?: number;
   onContextualLookupTelemetry?: (event: ContextualLookupTelemetryEvent) => void;
@@ -231,6 +220,8 @@ export interface ExplainWordPayload {
 }
 
 export interface WordExplanationStreamHandlers {
+  /** The generation owner assigns this once; never infer it from chunks/style. */
+  responseId?: string;
   onChunk: (text: string) => void;
   onImagePrompt: (prompt: string) => void;
   onDone: () => void;
@@ -276,40 +267,21 @@ const getExplanationRequestKey = (payload: ExplainWordPayload) =>
 const WEB_SETTINGS_STORAGE_KEY = "user_settings";
 const ZUSTAND_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
-const normalizeSourceIds = (sourceIds?: unknown): string[] => {
-  if (!Array.isArray(sourceIds)) {
-    return [];
-  }
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const raw of sourceIds) {
-    const sourceId = String(raw || "").trim();
-    if (!sourceId || seen.has(sourceId)) {
-      continue;
-    }
-    seen.add(sourceId);
-    result.push(sourceId);
-  }
-  return result;
-};
-
-const isReadyEntrySource = (source: DictionarySourceSummary) =>
-  source?.status === "ready" &&
-  Array.isArray(source?.capabilities) &&
-  source.capabilities.includes("entry");
-
-const getPersistedDictionarySourceIds = (): string[] => {
+const getPersistedDictionarySourceIds = (): string[] | undefined => {
   if (typeof window === "undefined") {
-    return [];
+    return undefined;
   }
 
   try {
     const webSettings = window.localStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
     if (webSettings) {
       const parsed = JSON.parse(webSettings);
-      const sourceIds = normalizeSourceIds(parsed?.enabledDictionarySourceIds);
-      if (sourceIds.length > 0) {
-        return sourceIds;
+      if (
+        Array.isArray(parsed?.enabledDictionarySourceIds) &&
+        (parsed.enabledDictionarySourceSelectionExplicit === true ||
+          parsed.enabledDictionarySourceIds.length > 0)
+      ) {
+        return normalizeSourceIds(parsed.enabledDictionarySourceIds);
       }
     }
   } catch {
@@ -322,68 +294,18 @@ const getPersistedDictionarySourceIds = (): string[] => {
     );
     if (zustandSettings) {
       const parsed = JSON.parse(zustandSettings);
-      return normalizeSourceIds(parsed?.state?.enabledDictionarySourceIds);
+      if (
+        Array.isArray(parsed?.state?.enabledDictionarySourceIds) &&
+        (parsed.state.enabledDictionarySourceSelectionExplicit === true ||
+          parsed.state.enabledDictionarySourceIds.length > 0)
+      )
+        return normalizeSourceIds(parsed.state.enabledDictionarySourceIds);
     }
   } catch {
     // Ignore malformed settings and let the backend choose ready sources.
   }
 
-  return [];
-};
-
-const toInspectorSourceData = (
-  lookup: any,
-  sourceMeta?: any,
-): InspectorSourceData => {
-  const displayEntry = toDictionaryDisplayEntry(lookup?.entry);
-  return {
-    sourceId: lookup?.source_id || sourceMeta?.source_id || "",
-    displayName:
-      sourceMeta?.display_name ||
-      lookup?.source_id ||
-      sourceMeta?.source_id ||
-      "",
-    found: Boolean(lookup?.found && displayEntry),
-    entry: displayEntry || undefined,
-    entries: displayEntry ? [displayEntry] : [],
-    raw: lookup,
-  };
-};
-
-const mergePhraseAndKeywordInspectorData = (
-  phraseData: InspectorData,
-  keyWordData: InspectorData,
-): InspectorData => {
-  if (!phraseData.found) {
-    return keyWordData.found ? keyWordData : phraseData;
-  }
-
-  const keyWordSourceById = new Map(
-    keyWordData.sources.map((source) => [source.sourceId, source]),
-  );
-  const mergedSources = phraseData.sources.map((source) => {
-    if (source.found) return source;
-    const fallbackSource = keyWordSourceById.get(source.sourceId);
-    return fallbackSource?.found ? fallbackSource : source;
-  });
-
-  for (const fallbackSource of keyWordData.sources) {
-    if (!fallbackSource.found) continue;
-    if (
-      mergedSources.some(
-        (source) => source.sourceId === fallbackSource.sourceId,
-      )
-    ) {
-      continue;
-    }
-    mergedSources.push(fallbackSource);
-  }
-
-  return {
-    word: phraseData.word,
-    sources: mergedSources,
-    found: mergedSources.some((source) => source.found),
-  };
+  return undefined;
 };
 
 /**
@@ -401,16 +323,45 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     deferDictionaryLookup = false,
     dictionaryLookupDelayMs = 350,
     logLookups = true,
+    lookupPolicy = "selected-online",
     dictionarySourceIds,
     getDictionarySourceIds,
     dictionaryLookupClient,
+    dictionaryReader,
     contextualLookupStreamClient,
     contextualLookupMaxTurns,
     onContextualLookupTelemetry,
   } = options;
+  const onActionFailure = useRef(options.onActionFailure);
+  useEffect(() => {
+    onActionFailure.current = options.onActionFailure;
+  }, [options.onActionFailure]);
+  const automaticNetworkAllowed = lookupPolicy !== "local-only";
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
+  );
+  const dictionaryReadPort = useMemo(
+    () =>
+      dictionaryReader ??
+      createDictionaryReader(
+        dictionaryLookupClient ?? {
+          listSources: () => apiGet("/api/dictionary/sources"),
+          lookupSources: (word, sourceIds) =>
+            apiGet(
+              `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${sourceIds?.length ? "?" + sourceIds.map((id) => "source_id=" + encodeURIComponent(id)).join("&") : ""}`,
+            ),
+        },
+      ),
+    [dictionaryLookupClient, dictionaryReader],
+  );
+  const dictionaryOwnerRef = useRef<ReturnType<
+    typeof observeDictionaryLookup
+  > | null>(null);
+  const closeInspectorRef = useRef<() => void>(() => undefined);
+  const retryDictionary = useCallback(
+    () => dictionaryOwnerRef.current?.retry(),
+    [],
   );
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -421,6 +372,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     null,
   );
   const [isInspecting, setIsInspecting] = useState(false);
+  const [isLookupLogging, setIsLookupLogging] = useState(false);
   const [currentSentenceContext, setCurrentSentenceContext] = useState("");
   const [lookupSource, setLookupSource] = useState<LookupSourceMeta>({
     sourceType: "sentence_study",
@@ -443,7 +395,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       context: LookupObservationContext | null,
       detail: LookupObservationDetail,
     ) => {
-      if (!context) return;
+      if (!context || !automaticNetworkAllowed) return;
       const sequence =
         (lookupObservationSequencesRef.current.get(
           context.inspectorSessionId,
@@ -467,7 +419,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         });
       }
     },
-    [onLookupObservation],
+    [onLookupObservation, automaticNetworkAllowed],
   );
 
   const emitLookupObservation = useCallback(
@@ -482,6 +434,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const handleContextualLookupTelemetry = useCallback(
     (event: ContextualLookupTelemetryEvent) => {
+      if (!automaticNetworkAllowed) return;
       try {
         onContextualLookupTelemetry?.(event);
       } catch (telemetryError) {
@@ -515,7 +468,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         });
       }
     },
-    [emitLookupObservation, onContextualLookupTelemetry],
+    [
+      emitLookupObservation,
+      onContextualLookupTelemetry,
+      automaticNetworkAllowed,
+    ],
   );
 
   // Extra context for enhanced explanations
@@ -527,11 +484,42 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   // Streaming explanation state
   const [contextExplanation, setContextExplanation] = useState("");
+  const [explanationResponseId, setExplanationResponseId] = useState<
+    string | null
+  >(null);
   const [isExplaining, setIsExplaining] = useState(false);
   const [explainStyle, setExplainStyle] = useState<ExplanationStyle>("default");
-  const [generatedImage, setGeneratedImage] = useState<string | null>(null);
+  const [generatedImage, setGeneratedImage] = useState<{
+    path: string;
+    isCurrent: () => boolean;
+  } | null>(null);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imagePrompt, setImagePrompt] = useState<string | null>(null);
+  const imageInspectorRef = useRef<{
+    context: LookupObservationContext;
+    isCurrent: () => boolean;
+  } | null>(null);
+  const imageAttemptRef = useRef<AbortController | null>(null);
+  const retireGeneratedImage = useCallback(() => {
+    imageInspectorRef.current = null;
+    const attempt = imageAttemptRef.current;
+    imageAttemptRef.current = null;
+    attempt?.abort();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = authService.subscribeAccessToken(() => {
+      if (imageInspectorRef.current && !imageInspectorRef.current.isCurrent()) {
+        retireGeneratedImage();
+        setGeneratedImage(null);
+        setIsGeneratingImage(false);
+      }
+    });
+    return () => {
+      unsubscribe();
+      retireGeneratedImage();
+    };
+  }, [dictionaryReadPort, retireGeneratedImage]);
 
   // Request ID ref for cancelling stale streaming requests
   const explainRequestIdRef = useRef(0);
@@ -541,12 +529,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     null,
   );
   const prefetchInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
-  const dictionarySourceIdsKey =
-    normalizeSourceIds(dictionarySourceIds).join("|");
+  const prefetchOwnerRef = useRef({ denied: false });
+  const dictionarySourceIdsKey = JSON.stringify(dictionarySourceIds ?? null);
   const contextualLookupDictionarySourceIds = useMemo(
     () =>
       (inspectorData?.sources || [])
-        .filter((source) => source.found && source.sourceId)
+        .filter(
+          (source) =>
+            source.found &&
+            source.sourceId &&
+            source.source?.origin !== "device",
+        )
         .map((source) => source.sourceId),
     [inspectorData?.sources],
   );
@@ -575,418 +568,144 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [],
   );
 
-  // Fetch dictionary data when the lookup request changes.
+  // Dictionary refresh is read-only. It must not restart lookup logging or AI.
   useEffect(() => {
-    const lookupWord = lookupRequest?.lookupWord;
-    if (!lookupWord) {
+    const word = dictionaryReadPort.preservesCase
+      ? lookupRequest?.dictionaryQuery
+      : lookupRequest?.lookupWord;
+    if (!word) {
       setInspectorData(null);
-      if (!dictionaryLookupTimerRef.current) {
-        setIsInspecting(false);
-      }
+      if (!dictionaryLookupTimerRef.current) setIsInspecting(false);
       return;
     }
-
-    let cancelled = false;
+    setInspectorData(null);
     setIsInspecting(true);
-
-    type DictionaryLookupConfig = {
-      sourceIds: string[];
-      sourceMetaById: Map<string, DictionarySourceSummary>;
-      skipLookup: boolean;
-      dictionaryState: DictionaryRuntimeState;
-    };
-
-    const getConfiguredSourceIds = () => {
-      const directSourceIds = normalizeSourceIds(dictionarySourceIds);
-      const getterSourceIds = normalizeSourceIds(getDictionarySourceIds?.());
-      if (directSourceIds.length > 0) return directSourceIds;
-      if (getterSourceIds.length > 0) return getterSourceIds;
-      return getPersistedDictionarySourceIds();
-    };
-
-    const loadDictionaryLookupConfig =
-      async (): Promise<DictionaryLookupConfig> => {
-        const sourcesResponse = dictionaryLookupClient
-          ? await dictionaryLookupClient.listSources()
-          : await apiGet("/api/dictionary/sources");
-        const sourceItems: DictionarySourceSummary[] = Array.isArray(
-          sourcesResponse?.items,
-        )
-          ? sourcesResponse.items
-          : [];
-        const dictionaryState = normalizeDictionaryRuntimeState(
-          sourcesResponse?.runtime?.state,
-          sourceItems,
+    const fromGetter = getDictionarySourceIds?.();
+    const configured =
+      dictionarySourceIds !== undefined
+        ? normalizeSourceIds(dictionarySourceIds)
+        : Array.isArray(fromGetter)
+          ? normalizeSourceIds(fromGetter)
+          : getPersistedDictionarySourceIds();
+    const owner = observeDictionaryLookup({
+      reader: dictionaryReadPort,
+      explanationLocale,
+      word,
+      keyWord: dictionaryReadPort.preservesCase
+        ? lookupRequest?.dictionaryKeyWord
+        : lookupRequest?.keyWord,
+      sourceIds: lookupPolicy === "local-only" ? [] : configured,
+      preferredSourceId: lookupRequest?.preferredSourceId,
+      onChange: ({ data, pending }) => {
+        setInspectorData(
+          data
+            ? {
+                ...data,
+                ...(lookupPolicy === "local-only" ? { lookupPolicy } : {}),
+                ...(lookupRequest?.preferredSourceId
+                  ? { preferredSourceId: lookupRequest.preferredSourceId }
+                  : {}),
+              }
+            : null,
         );
-        if (dictionaryState !== "ready") {
-          return {
-            sourceIds: [],
-            sourceMetaById: new Map(),
-            skipLookup: true,
-            dictionaryState,
-          };
-        }
-
-        const selectedSourceIds = getConfiguredSourceIds();
-        const hasExplicitSourceSelection = selectedSourceIds.length > 0;
-        const readyEntrySourceIds = sourceItems
-          .filter(isReadyEntrySource)
-          .map((source) => source.source_id);
-        const defaultSourceIds = getDefaultDictionarySourceIds(sourceItems);
-        const sourceIds =
-          selectedSourceIds.length > 0
-            ? selectedSourceIds.filter((sourceId: string) =>
-                readyEntrySourceIds.includes(sourceId),
-              )
-            : defaultSourceIds;
-
-        return {
-          sourceIds,
-          sourceMetaById: new Map(
-            sourceItems.map((source) => [source.source_id, source]),
-          ),
-          skipLookup: hasExplicitSourceSelection && sourceIds.length === 0,
-          dictionaryState,
-        };
-      };
-
-    let dictionaryLookupConfigPromise: Promise<DictionaryLookupConfig> | null =
-      null;
-    const getDictionaryLookupConfig = () => {
-      if (!dictionaryLookupConfigPromise) {
-        dictionaryLookupConfigPromise = loadDictionaryLookupConfig();
-      }
-      return dictionaryLookupConfigPromise;
+        setIsInspecting(pending && !data?.sources.length);
+      },
+      onScopeRetired: () => closeInspectorRef.current(),
+    });
+    dictionaryOwnerRef.current = owner;
+    return () => {
+      owner.dispose();
+      if (dictionaryOwnerRef.current === owner)
+        dictionaryOwnerRef.current = null;
     };
+    // The scalar key represents source-array content; getter values are sampled
+    // for this lookup, not on every explanation-stream render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    lookupRequest,
+    dictionarySourceIdsKey,
+    dictionaryReadPort,
+    explanationLocale,
+    getDictionarySourceIds,
+    lookupPolicy,
+  ]);
 
-    const fetchConfiguredDictionaries = async (
-      word: string,
-    ): Promise<InspectorData> => {
-      try {
-        const lookupConfig = await getDictionaryLookupConfig();
-        if (lookupConfig.skipLookup) {
-          return {
-            word,
-            sources: [],
-            found: false,
-            ...(lookupConfig.dictionaryState !== "ready"
-              ? { dictionaryState: lookupConfig.dictionaryState }
-              : {}),
-          };
-        }
-
-        const lookupResponse = dictionaryLookupClient
-          ? await dictionaryLookupClient.lookupSources(
-              word,
-              lookupConfig.sourceIds,
-            )
-          : await apiGet(
-              `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${
-                lookupConfig.sourceIds.length > 0
-                  ? `?${lookupConfig.sourceIds
-                      .map(
-                        (sourceId) =>
-                          `source_id=${encodeURIComponent(sourceId)}`,
-                      )
-                      .join("&")}`
-                  : ""
-              }`,
-            );
-        const lookupResults = Array.isArray(lookupResponse?.results)
-          ? lookupResponse.results
-          : [];
-        const sourceResults = lookupResults.map((lookup: any) =>
-          toInspectorSourceData(
-            lookup,
-            lookupConfig.sourceMetaById.get(lookup?.source_id),
-          ),
-        );
-
-        return {
-          word,
-          sources: sourceResults,
-          found: sourceResults.some(
-            (source: InspectorSourceData) => source.found,
-          ),
-        };
-      } catch (error) {
-        reportSharedActionFailure(error, {
-          operation: "dictionary.sources.load",
-        });
-        return {
-          word,
-          sources: [],
-          found: false,
-          dictionaryState: "unavailable",
-        };
-      }
-    };
-
-    const fetchData = async () => {
-      try {
-        const logPromise =
-          logLookups && selectedWord
-            ? apiPost("/api/vocabulary/log", {
+  useEffect(() => {
+    const lookupWord = lookupRequest?.lookupWord;
+    if (!lookupWord || !automaticNetworkAllowed) {
+      setIsLookupLogging(false);
+      return;
+    }
+    // Definitions can render immediately, but history must wait for this write.
+    setIsLookupLogging(Boolean(logLookups && selectedWord));
+    let cancelled = false;
+    const admissionCurrent = authService.captureLocalAdmissionGuard();
+    const inspector = lookupObservationContextRef.current;
+    const selectedText = selectedWord || lookupWord;
+    const log = async () => {
+      let logRes: { id?: number } | null = null;
+      if (logLookups && selectedWord) {
+        try {
+          const saved = await runWithRequestDeadline(
+            () =>
+              vocabularyApi.logLookup({
                 word: selectedWord,
                 context_sentence: currentSentenceContext,
                 source_type: lookupSource.sourceType || "sentence_study",
                 source_id: lookupSource.sourceId || undefined,
+                content_revision: lookupRequest.contentRevision,
                 ...(lookupSource.sourceTitle
                   ? { source_title: lookupSource.sourceTitle }
                   : {}),
                 ...(lookupSource.chapterTitle
                   ? { chapter_title: lookupSource.chapterTitle }
                   : {}),
-                ...(lookupSource.sentenceIndex !== undefined &&
-                lookupSource.sentenceIndex !== null
+                ...(lookupSource.sentenceIndex != null
                   ? { sentence_index: lookupSource.sentenceIndex }
                   : {}),
-              }).catch((error) => {
-                reportSharedActionFailure(error, {
-                  operation: "dictionary.lookup.history.save",
-                  severity: "warning",
-                });
-                return null;
-              })
-            : Promise.resolve(null);
-
-        const explicitKeyWord =
-          lookupRequest?.keyWord && lookupRequest.keyWord !== lookupWord
-            ? lookupRequest.keyWord
-            : null;
-
-        let combinedData: InspectorData;
-        if (explicitKeyWord) {
-          const [phraseData, keyWordData] = await Promise.all([
-            fetchConfiguredDictionaries(lookupWord),
-            fetchConfiguredDictionaries(explicitKeyWord),
-          ]);
-          combinedData = mergePhraseAndKeywordInspectorData(
-            phraseData,
-            keyWordData,
+              }),
+            15_000,
           );
-          if (!cancelled) {
-            setInspectorData(combinedData);
-          }
-        } else {
-          combinedData = await fetchConfiguredDictionaries(lookupWord);
-          if (!cancelled) {
-            setInspectorData(combinedData);
-          }
-        }
-
-        // Heuristic fallback is only needed when the renderer did not provide
-        // a collocation keyword. Collocation taps already queried both terms.
-        if (
-          !explicitKeyWord &&
-          !combinedData.found &&
-          lookupWord.includes(" ")
-        ) {
-          const stopWords = new Set([
-            "of",
-            "the",
-            "a",
-            "an",
-            "in",
-            "on",
-            "at",
-            "to",
-            "for",
-            "with",
-            "by",
-            "and",
-            "or",
-            "is",
-            "are",
-            "was",
-            "were",
-            "be",
-            "been",
-            "being",
-            "have",
-            "has",
-            "had",
-            "do",
-            "does",
-            "did",
-            "will",
-            "would",
-            "shall",
-            "should",
-            "can",
-            "could",
-            "may",
-            "might",
-            "must",
-            "i",
-            "you",
-            "he",
-            "she",
-            "it",
-            "we",
-            "they",
-            "me",
-            "him",
-            "her",
-            "us",
-            "them",
-            "my",
-            "your",
-            "his",
-            "its",
-            "our",
-            "their",
-            "that",
-            "this",
-            "these",
-            "those",
-            "there",
-            "here",
-            "not",
-            "no",
-            "but",
-            "if",
-            "so",
-            "as",
-            "when",
-            "where",
-            "why",
-            "how",
-            "up",
-            "down",
-            "out",
-            "back",
-            "about",
-            "into",
-            "over",
-            "after",
-            "off",
-            "away",
-            "from",
-            "one",
-            "two",
-            "three",
-            "first",
-            "second",
-            "third",
-            "get",
-            "got",
-            "make",
-            "made",
-            "go",
-            "went",
-            "take",
-            "took",
-            "come",
-            "came",
-            "see",
-            "saw",
-            "know",
-            "knew",
-            "think",
-            "thought",
-            "look",
-            "looked",
-            "want",
-            "wanted",
-            "give",
-            "gave",
-            "use",
-            "used",
-            "find",
-            "found",
-            "tell",
-            "told",
-            "ask",
-            "asked",
-            "work",
-            "worked",
-            "seem",
-            "seemed",
-            "feel",
-            "felt",
-            "try",
-            "tried",
-            "leave",
-            "left",
-            "call",
-            "called",
-          ]);
-          const tokens = lookupWord
-            .split(/[^a-zA-Z0-9-]/)
-            .filter((t) => t && t.length > 2);
-          const candidates = tokens.filter(
-            (t) => !stopWords.has(t.toLowerCase()),
-          );
-
-          // Sort by length descending
-          candidates.sort((a, b) => b.length - a.length);
-
-          if (candidates.length > 0) {
-            const fallbackWord = candidates[0];
-            const fallbackData =
-              await fetchConfiguredDictionaries(fallbackWord);
-
-            if (fallbackData.found) {
-              combinedData = fallbackData;
-              if (!cancelled) {
-                setInspectorData(combinedData);
-              }
-            }
-          }
-        }
-
-        const logRes = await logPromise;
-        if (!cancelled && onLookupLogged) {
-          const lookupId =
-            logRes && typeof logRes.id === "number" ? logRes.id : undefined;
-          onLookupLogged({
-            id: lookupId,
-            lookupWord,
-            selectedText: selectedWord || lookupWord,
-            contextSentence: currentSentenceContext,
-            sourceType: lookupSource.sourceType || "sentence_study",
-            sourceId: lookupSource.sourceId || null,
-            sourceTitle: lookupSource.sourceTitle || null,
-            chapterTitle: lookupSource.chapterTitle || null,
-            sentenceIndex: lookupSource.sentenceIndex ?? null,
+          logRes = "id" in saved ? { id: saved.id } : null;
+        } catch (error) {
+          reportSharedActionFailure(error, {
+            operation: "dictionary.lookup.history.save",
+            severity: "warning",
           });
         }
-      } catch (error) {
-        reportSharedActionFailure(error, {
-          operation: "dictionary.lookup.load",
+      }
+      if (
+        !cancelled &&
+        admissionCurrent() &&
+        lookupObservationContextRef.current === inspector
+      ) {
+        setIsLookupLogging(false);
+        onLookupLogged?.({
+          id: typeof logRes?.id === "number" ? logRes.id : undefined,
+          lookupWord,
+          selectedText,
+          contextSentence: currentSentenceContext,
+          sourceType: lookupSource.sourceType || "sentence_study",
+          sourceId: lookupSource.sourceId || null,
+          sourceTitle: lookupSource.sourceTitle || null,
+          chapterTitle: lookupSource.chapterTitle || null,
+          sentenceIndex: lookupSource.sentenceIndex ?? null,
         });
-        if (!cancelled) {
-          setInspectorData({
-            word: lookupWord,
-            sources: [],
-            found: false,
-            dictionaryState: "unavailable",
-          });
-        }
-      } finally {
-        if (!cancelled) setIsInspecting(false);
       }
     };
-
-    fetchData();
+    void log();
     return () => {
       cancelled = true;
     };
-    // Note: currentSentenceContext is intentionally excluded from deps
-    // because we only want to log/fetch when lookupRequest changes.
-    // The context is captured at the time of lookup.
+    // Capture context and the callback for this user lookup. Background dictionary
+    // validation, source settings and streamed explanation renders are not lookups.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    lookupRequest,
-    lookupSource,
-    logLookups,
-    dictionarySourceIdsKey,
-    dictionaryLookupClient,
-    getDictionarySourceIds,
-  ]);
+  }, [lookupRequest, lookupSource, logLookups, automaticNetworkAllowed]);
 
   const cancelActiveExplanation = useCallback(() => {
+    // Even a terminal stream may already have cleared its cleanup callback.
+    // Retire its handlers before another lookup/close can reuse the surface.
+    explainRequestIdRef.current++;
     explanationCleanupRef.current?.();
     explanationCleanupRef.current = null;
     activeExplanationKeyRef.current = null;
@@ -1027,13 +746,24 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       const requestKey = getExplanationRequestKey(payload);
       const currentRequestId = ++explainRequestIdRef.current;
+      const responseId = JSON.stringify([
+        lookupObservationContextRef.current?.inspectorSessionId ??
+          createDefaultLookupSessionId(),
+        currentRequestId,
+      ]);
       let cancelled = false;
       let cleanupStream: WordExplanationCleanup | undefined;
+      const runtimeCurrent = authService.captureRuntimeGuard();
 
       activeExplanationKeyRef.current = requestKey;
-      setIsExplaining(true);
       setContextExplanation("");
+      setExplanationResponseId(responseId);
+      imageAttemptRef.current?.abort();
+      imageAttemptRef.current = null;
+      setIsGeneratingImage(false);
+      setGeneratedImage(null);
       setImagePrompt(null);
+      setIsExplaining(true);
 
       const cleanup = () => {
         cancelled = true;
@@ -1042,7 +772,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       explanationCleanupRef.current = cleanup;
 
       const isCurrent = () =>
-        !cancelled && explainRequestIdRef.current === currentRequestId;
+        !cancelled &&
+        runtimeCurrent() &&
+        explainRequestIdRef.current === currentRequestId;
 
       const clearCurrentCleanup = () => {
         if (explanationCleanupRef.current === cleanup) {
@@ -1051,12 +783,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       };
 
       let hasReportedStreamFailure = false;
-      const showExplanationFailure = () => {
+      let failureShown = false;
+      const showExplanationFailure = (error?: unknown) => {
         if (isCurrent()) {
-          setContextExplanation(
-            (current) =>
-              current || "We couldn't load this explanation. Try again.",
-          );
+          if (!failureShown) onActionFailure.current?.(error, "explanation");
+          failureShown = true;
           setIsExplaining(false);
         }
         clearCurrentCleanup();
@@ -1064,16 +795,40 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       const startStream = async () => {
         try {
+          const saved = await openSavedTextResult({
+            kind: "word-explanation",
+            ...payload,
+          }).catch(() => null);
+          const restored = await saved?.readResponse().catch(() => null);
+          if (!isCurrent()) return;
+          if (restored) {
+            setExplanationResponseId(restored.responseId);
+            setContextExplanation(restored.text);
+            setIsExplaining(false);
+            clearCurrentCleanup();
+            return;
+          }
+          let completedText = "";
           const maybeCleanup = await streamExplanation(payload, {
+            responseId,
             isCurrent,
             onChunk: (text) => {
-              if (isCurrent()) setContextExplanation((prev) => prev + text);
+              if (isCurrent()) {
+                completedText += text;
+                setContextExplanation(completedText);
+              }
             },
             onImagePrompt: (prompt) => {
               if (isCurrent()) setImagePrompt(prompt);
             },
             onDone: () => {
-              if (isCurrent()) setIsExplaining(false);
+              if (isCurrent()) {
+                setIsExplaining(false);
+                if (!hasReportedStreamFailure && completedText)
+                  void saved
+                    ?.save(completedText, responseId)
+                    .catch(() => undefined);
+              }
               clearCurrentCleanup();
             },
             onError: (error) => {
@@ -1081,7 +836,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               reportSharedActionFailure(error, {
                 operation: "dictionary.explanation.stream",
               });
-              showExplanationFailure();
+              if (
+                isCurrent() &&
+                isUsageErrorCode((error as { code?: unknown })?.code)
+              )
+                prefetchOwnerRef.current.denied = true;
+              showExplanationFailure(error);
             },
           });
 
@@ -1098,7 +858,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               operation: "dictionary.explanation.stream",
             });
           }
-          showExplanationFailure();
+          if (
+            isCurrent() &&
+            isUsageErrorCode((error as { code?: unknown })?.code)
+          )
+            prefetchOwnerRef.current.denied = true;
+          showExplanationFailure(error);
         }
       };
 
@@ -1120,7 +885,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   // immediately in the click handler; this effect is the fallback for style
   // changes or external state changes.
   useEffect(() => {
-    if (!selectedWord || !currentSentenceContext) return;
+    if (!automaticNetworkAllowed || !selectedWord || !currentSentenceContext)
+      return;
 
     const payload: ExplainWordPayload = {
       text: selectedWord,
@@ -1147,6 +913,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     extraContext,
     lookupOrigin,
     startContextExplanation,
+    automaticNetworkAllowed,
   ]);
 
   // Canonical object-based lookup entry point. The contextual session is
@@ -1156,8 +923,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     (input: OpenLookupInput) => {
       if (!input.text) return;
       const cleanWord = normalizeLookupInput(input.text);
-      if (cleanWord.length < 2) return;
-      const origin = input.lookupOrigin;
+      const dictionaryQuery = input.text.trim().replace(/\s+/g, " ");
+      if (!dictionaryQuery) return;
+      prefetchOwnerRef.current = { denied: false };
+      const origin = input.lookupOrigin as LookupOrigin | undefined;
       if (origin?.sourceTerm?.trim()) {
         emitLookupObservation({
           type: "related_term_selected",
@@ -1166,6 +935,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         });
       }
 
+      retireGeneratedImage();
+      cancelActiveExplanation();
       resetConversation();
       let frozenSession: ContextualLookupSession | null = null;
       try {
@@ -1196,6 +967,19 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           undefined,
       };
       lookupObservationContextRef.current = observationContext;
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const scope = dictionaryReadPort.getScope?.();
+      const imageInspector = {
+        context: observationContext,
+        isCurrent: (): boolean =>
+          imageInspectorRef.current === imageInspector &&
+          runtimeCurrent() &&
+          (!dictionaryReadPort.getScope ||
+            (Boolean(scope) && dictionaryReadPort.getScope() === scope)),
+      };
+      // The reader's synchronous scope subscription below retires this identity
+      // even on A -> B -> A. Scope equality alone is not admission.
+      imageInspectorRef.current = imageInspector;
       if (lookupObservationSequencesRef.current.size >= 32) {
         const oldestSessionId = lookupObservationSequencesRef.current
           .keys()
@@ -1212,12 +996,19 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setActiveInspectorSection("dictionary");
 
       setIsPhrase(hasMultipleWords);
-      setInspectorData(null);
+      setInspectorData({
+        word: dictionaryQuery,
+        sources: [],
+        found: false,
+        lookupPolicy,
+      });
       setIsInspecting(false);
       clearPendingDictionaryLookup();
       setLookupRequest(null);
       setCurrentSentenceContext(sentence);
       setContextExplanation("");
+      setExplanationResponseId(null);
+      setIsExplaining(false);
       setGeneratedImage(null);
       setIsGeneratingImage(false);
       setImagePrompt(null);
@@ -1232,7 +1023,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setLookupOrigin(origin || null);
       setSelectedWord(cleanWord);
 
-      if (sentence) {
+      if (sentence && automaticNetworkAllowed) {
         const explanationContext = extraContextRef.current;
         startContextExplanation({
           text: cleanWord,
@@ -1251,6 +1042,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         : undefined;
       scheduleDictionaryLookup({
         lookupWord: cleanWord,
+        dictionaryQuery,
+        dictionaryKeyWord: input.keyWord?.trim().replace(/\s+/g, " "),
+        preferredSourceId: origin?.dictionarySourceId,
+        contentRevision: options.contentRevision,
         keyWord:
           normalizedKeyWord && normalizedKeyWord !== cleanWord
             ? normalizedKeyWord
@@ -1258,14 +1053,20 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       });
     },
     [
+      cancelActiveExplanation,
       clearPendingDictionaryLookup,
       createLookupSessionId,
+      dictionaryReadPort,
       emitLookupObservation,
       explanationLocale,
       learningLanguage,
+      options.contentRevision,
       resetConversation,
+      retireGeneratedImage,
       scheduleDictionaryLookup,
       startContextExplanation,
+      automaticNetworkAllowed,
+      lookupPolicy,
     ],
   );
 
@@ -1305,6 +1106,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   // Close inspector
   const closeInspector = useCallback(() => {
+    prefetchOwnerRef.current = { denied: false };
+    retireGeneratedImage();
     cancelActiveExplanation();
     resetConversation();
     clearPendingDictionaryLookup();
@@ -1317,6 +1120,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setInspectorData(null);
     setIsInspecting(false);
     setContextExplanation("");
+    setExplanationResponseId(null);
     setIsExplaining(false);
     setGeneratedImage(null);
     setIsGeneratingImage(false);
@@ -1333,7 +1137,22 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     cancelActiveExplanation,
     clearPendingDictionaryLookup,
     resetConversation,
+    retireGeneratedImage,
   ]);
+
+  useEffect(() => {
+    closeInspectorRef.current = closeInspector;
+  }, [closeInspector]);
+
+  // Scope ownership begins before a deferred dictionary read. Retire the intent
+  // (including its timer, context and AI) even if no read observer exists yet.
+  useEffect(
+    () =>
+      dictionaryReadPort.subscribe?.((event) => {
+        if (event === "scope") closeInspector();
+      }),
+    [dictionaryReadPort, closeInspector],
+  );
 
   // Change explanation style
   const changeExplainStyle = useCallback(
@@ -1356,30 +1175,54 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
 
   const generateImage = useCallback(async () => {
-    const observationContext = lookupObservationContextRef.current;
-    if (!imagePrompt || !selectedWord || !observationContext) return;
+    const inspector = imageInspectorRef.current;
+    const observationContext = lookupObservationContext;
+    if (
+      !imagePrompt ||
+      !selectedWord ||
+      !observationContext ||
+      !inspector?.isCurrent() ||
+      inspector.context !== observationContext ||
+      imageAttemptRef.current
+    )
+      return;
 
-    const isOriginatingInspectorActive = () =>
-      lookupObservationContextRef.current?.inspectorSessionId ===
-      observationContext.inspectorSessionId;
+    // Claim before callbacks or awaits, including two presses in the same render.
+    const attempt = new AbortController();
+    imageAttemptRef.current = attempt;
+    const isCurrent = () =>
+      imageAttemptRef.current === attempt &&
+      !attempt.signal.aborted &&
+      inspector.isCurrent() &&
+      lookupObservationContextRef.current === observationContext;
+    setIsGeneratingImage(true);
     emitLookupObservationForContext(observationContext, {
       type: "visualization_requested",
     });
-    setIsGeneratingImage(true);
     try {
-      const genData = await apiPost("/api/generated-images/generate", {
-        word: selectedWord,
-        sentence: currentSentenceContext,
-        image_prompt: imagePrompt,
-      });
-
-      if (isOriginatingInspectorActive()) {
-        setGeneratedImage(genData.image_url);
-      }
+      const genData = await runWithRequestDeadline<{ image_url?: unknown }>(
+        (signal) =>
+          apiPost(
+            "/api/generated-images/generate",
+            {
+              word: selectedWord,
+              sentence: currentSentenceContext,
+              image_prompt: imagePrompt,
+            },
+            { signal },
+          ),
+        90_000,
+        attempt.signal,
+      );
+      if (!isCurrent()) return;
+      const path = canonicalGeneratedImagePath(genData?.image_url);
+      if (!path) throw new Error("Invalid generated image path");
+      setGeneratedImage({ path, isCurrent: inspector.isCurrent });
       emitLookupObservationForContext(observationContext, {
         type: "visualization_completed",
       });
     } catch (error) {
+      if (!isCurrent()) return;
       emitLookupObservationForContext(observationContext, {
         type: "visualization_failed",
         errorCode: "request_failed",
@@ -1387,15 +1230,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       reportSharedActionFailure(error, {
         operation: "dictionary.visualization.generate",
       });
+      onActionFailure.current?.(error, "image");
     } finally {
-      if (isOriginatingInspectorActive()) {
-        setIsGeneratingImage(false);
-      }
+      if (isCurrent()) setIsGeneratingImage(false);
+      if (imageAttemptRef.current === attempt) imageAttemptRef.current = null;
+      attempt.abort();
     }
   }, [
     currentSentenceContext,
     emitLookupObservationForContext,
     imagePrompt,
+    lookupObservationContext,
     selectedWord,
   ]);
 
@@ -1419,6 +1264,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const prefetchContextExplanation = useCallback(
     (word: string, sentence: string, style = "default") => {
+      const owner = prefetchOwnerRef.current;
+      if (!automaticNetworkAllowed || owner.denied) return;
+      const runtimeCurrent = authService.captureRuntimeGuard();
       const cleanWord = (word || "").toLowerCase().trim();
       const cleanSentence = (sentence || "").trim();
       const requestedStyle = (style || "default").trim() || "default";
@@ -1447,6 +1295,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             explanation_locale: explanationLocale,
           });
         } catch (error) {
+          if (!runtimeCurrent() || prefetchOwnerRef.current !== owner) return;
+          if (isUsageErrorCode((error as { code?: unknown })?.code)) {
+            owner.denied = true;
+            return;
+          }
           reportSharedActionFailure(error, {
             operation: "dictionary.explanation.prefetch",
             severity: "warning",
@@ -1459,20 +1312,31 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         prefetchInFlightRef.current.delete(key);
       });
     },
-    [explanationLocale, learningLanguage, prefetchExplanation],
+    [
+      explanationLocale,
+      learningLanguage,
+      prefetchExplanation,
+      automaticNetworkAllowed,
+    ],
   );
 
   return {
     selectedWord,
+    dictionaryQuery: lookupRequest?.dictionaryQuery ?? null,
+    lookupPolicy,
     isPhrase,
     inspectorData,
-    isInspecting,
+    isInspecting: isInspecting || isLookupLogging,
+    retryDictionary,
     currentSentenceContext,
     contextExplanation,
+    explanationResponseId,
     isExplaining,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
+    generatedImage: generatedImage?.isCurrent() ? generatedImage.path : null,
+    isGeneratingImage: Boolean(
+      isGeneratingImage && imageInspectorRef.current?.isCurrent(),
+    ),
     imagePrompt,
     contextualLookupSession,
     conversation,

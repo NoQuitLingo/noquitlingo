@@ -1,145 +1,280 @@
 import {
-  ActivityIndicator,
+  Keyboard,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  Pressable,
   type StyleProp,
   Text,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from "react-native";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
+  createContext,
   memo,
   type ReactElement,
+  type Ref,
+  useImperativeHandle,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
 } from "react";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { scheduleOnRN } from "react-native-worklets";
-import { Image } from "expo-image";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
-import {
-  GeneratedCover,
-  type GeneratedCoverKind,
-  getGeneratedCoverKind,
-  getGeneratedCoverLabel,
-} from "../../../components/GeneratedCover";
-import {
-  formatShelfItemTime,
-  getBookMonogram,
-  getShelfIndexPresentation,
-  type ShelfIndexPresentation,
-} from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
-import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { SourceShelfItemCard } from "./SourceShelfItemCard";
+import { SourceShelfSkeletonRow } from "./SourceShelfSkeleton";
+import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
+import {
+  getBookCoverIdentity,
+  isVisibleCover,
+} from "../components/bookModeLayout";
+import {
+  measureCoverView,
+  type BookCoverRegistry,
+  type MountedBookCover,
+} from "../components/bookCoverAnchor";
 
 const SOURCE_SHELF_COLUMN_COUNT = 2;
-const SOURCE_SWIPE_DISTANCE = 28;
-const SOURCE_SWIPE_VELOCITY = 420;
-const SOURCE_SWIPE_X_ACTIVATION = 7;
-const SOURCE_SWIPE_Y_FAILURE = 28;
-
+const getShelfCoverKey = (
+  item: SourceShelfItem,
+  uri = resolveSourceListCoverUrl(item),
+) => JSON.stringify([item.item_db_id, uri]);
 type SourceShelfRow = {
   items: SourceShelfItem[];
-  key: number;
+  key: number | string;
+  shelfIdentity: string;
 };
 
-const getIndexBadgeToneStyle = (
-  tone: ShelfIndexPresentation["tone"],
-  themedStyles: (typeof styles)["light"],
-) => {
-  if (tone === "warning") return themedStyles.libraryStatusBadgeWarning;
-  if (tone === "info") return themedStyles.libraryStatusBadgeInfo;
-  return themedStyles.libraryStatusBadgeMuted;
-};
+// LegendList publishes recycled data after committing its header. Context
+// reaches retained rows in the selection commit, before that later publication.
+const SelectedShelfContext = createContext<string | null>(null);
+const getShelfRowKey = (row: SourceShelfRow) =>
+  `${row.shelfIdentity}:${String(row.key)}`;
 
-const getGeneratedCoverKindForShelfItem = (
-  sourceType?: SourceType,
-  sourceFormat?: string | null,
-): GeneratedCoverKind => {
-  if (sourceType === "audiobook") return "audio";
-  if (sourceType === "visual-reading") return "comic";
-  if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
-  return getGeneratedCoverKind(sourceType);
-};
+const LOADING_SHELF_ROWS: Omit<SourceShelfRow, "shelfIdentity">[] = [
+  { key: "loading-0", items: [] },
+  { key: "loading-1", items: [] },
+];
 
 type SourceShelfGridProps = {
+  coverRegistryRef?: Ref<BookCoverRegistry>;
+  hiddenCoverIdentity?: string | null;
+  interactive?: boolean;
   activeSourceType?: SourceType;
   contentContainerStyle?: StyleProp<ViewStyle>;
   emptyMessage?: string;
+  emptyContent?: ReactElement;
   imageAuthToken: string | null;
   isLoading: boolean;
   items: SourceShelfItem[];
+  menuItemId?: number | null;
+  onToggleMenu?: (itemId: number | null) => void;
+  onRequestRemove?: (item: SourceShelfItem) => void;
   loadingMessage?: string;
+  shelfIdentity: string;
   initialScrollOffset?: number;
   ListHeaderComponent?: ReactElement | null;
+  ListFooterComponent?: ReactElement | null;
   onEndReached?: () => void;
-  onHorizontalSourceSwipe?: (releaseX: number) => void;
   onScrollOffsetChange?: (offsetY: number) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
 
-export function SourceShelfGrid({
+export function SourceShelfGrid(props: SourceShelfGridProps) {
+  return (
+    <BookCoverAnimationProvider>
+      <SourceShelfGridContent {...props} />
+    </BookCoverAnimationProvider>
+  );
+}
+
+function SourceShelfGridContent({
+  coverRegistryRef,
+  hiddenCoverIdentity,
+  interactive = true,
   activeSourceType,
   contentContainerStyle,
   emptyMessage,
+  emptyContent,
   imageAuthToken,
   isLoading,
   items,
+  menuItemId = null,
+  onToggleMenu,
+  onRequestRemove,
   loadingMessage,
+  shelfIdentity,
   initialScrollOffset = 0,
   ListHeaderComponent,
+  ListFooterComponent,
   onEndReached,
-  onHorizontalSourceSwipe,
   onScrollOffsetChange,
   onSelectItem,
 }: SourceShelfGridProps) {
   const themedStyles = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
+  const { width } = useWindowDimensions();
+  // Two columns: 16pt side padding, 12pt gap, 2:3 covers and 84pt of
+  // metadata/row spacing. Underestimating these tall rows over-allocates cells
+  // before measurement and starts offscreen image work ahead of visible covers.
+  const estimatedRowHeight =
+    ((width - 44) / SOURCE_SHELF_COLUMN_COUNT) * 1.5 + 84;
   const { t } = useI18n();
   const resolvedEmptyMessage = emptyMessage ?? t("sources:library.empty.shelf");
   const resolvedLoadingMessage =
     loadingMessage ?? t("sources:library.loading.shelfItems");
   const listRef = useRef<LegendListRef>(null);
-  const restoredOffsetRef = useRef<number | null>(null);
-  const legendListInitialScrollOffset =
-    initialScrollOffset > 0 ? initialScrollOffset : undefined;
+  const viewportRef = useRef<View>(null);
+  const geometryRevision = useRef(0);
+  const moving = useRef(false);
+  const currentShelf = useRef(shelfIdentity);
+  currentShelf.current = shelfIdentity;
+  const mountedCovers = useMemo(
+    () => new Map<number, MountedBookCover>(),
+    [shelfIdentity],
+  );
+  useEffect(
+    () => () => {
+      mountedCovers.clear();
+    },
+    [mountedCovers],
+  );
+  const coverRegistry = useMemo<BookCoverRegistry>(() => {
+    const observers = new Set<() => void>();
+    const notify = () => observers.forEach((observer) => observer());
+    const invalidate = () => {
+      geometryRevision.current += 1;
+      notify();
+    };
+    const measure: BookCoverRegistry["measure"] = async (itemId, identity) => {
+      const cover = mountedCovers.get(itemId);
+      const artwork = cover?.artwork();
+      if (!cover || !artwork || cover.identity !== identity || moving.current)
+        return null;
+      const revision = geometryRevision.current;
+      const isCurrent = () =>
+        currentShelf.current === shelfIdentity &&
+        mountedCovers.get(itemId) === cover &&
+        cover.identity === identity &&
+        cover.artwork() === artwork &&
+        geometryRevision.current === revision &&
+        !moving.current;
+      const [rect, viewport] = await Promise.all([
+        measureCoverView(cover.view),
+        measureCoverView(viewportRef.current),
+      ]);
+      if (!rect || !viewport || !isCurrent() || !isVisibleCover(rect, viewport))
+        return null;
+      return {
+        coordinateSpace: "window",
+        itemId,
+        identity,
+        artwork,
+        rect,
+        isCurrent,
+        watch(onInvalidated) {
+          const check = () => {
+            if (!isCurrent()) {
+              observers.delete(check);
+              onInvalidated();
+            }
+          };
+          observers.add(check);
+          check();
+          return () => {
+            observers.delete(check);
+          };
+        },
+      };
+    };
+    return {
+      invalidate,
+      register(cover) {
+        mountedCovers.set(cover.itemId, cover);
+        notify();
+        return () => {
+          if (mountedCovers.get(cover.itemId) === cover) {
+            mountedCovers.delete(cover.itemId);
+            notify();
+          }
+        };
+      },
+      measure,
+      async restoreFocus(itemId, identity, isCurrent) {
+        if (!(await measure(itemId, identity)) || !isCurrent()) return false;
+        mountedCovers.get(itemId)?.focus();
+        return true;
+      },
+    };
+  }, [mountedCovers, shelfIdentity]);
+  useImperativeHandle(coverRegistryRef, () => coverRegistry, [coverRegistry]);
+  const scrollSessionRef = useRef({
+    shelfIdentity,
+    offset: initialScrollOffset,
+    restored: false,
+  });
+  // Never start an initial-scroll session against the empty/loading list: a
+  // saved offset may lie beyond its skeleton. Restore it once real rows arrive.
+  const legendListInitialScrollOffset = useRef(
+    items.length > 0 && initialScrollOffset > 0
+      ? initialScrollOffset
+      : undefined,
+  ).current;
 
   const restoreScrollOffset = useCallback(() => {
-    if (legendListInitialScrollOffset == null || items.length === 0) return;
-    void listRef.current?.scrollToOffset({
-      animated: false,
-      offset: legendListInitialScrollOffset,
-    });
-  }, [items.length, legendListInitialScrollOffset]);
+    const session = scrollSessionRef.current;
+    if (session.shelfIdentity !== shelfIdentity) {
+      // A collection selection is a navigation command; a page append or
+      // background refresh is not. Keep the list mounted and reset only here.
+      scrollSessionRef.current = { shelfIdentity, offset: 0, restored: true };
+      void listRef.current?.scrollToOffset({ animated: false, offset: 0 });
+      return;
+    }
+    if (session.restored || items.length === 0) return;
+    // Consume even a zero offset. Live scroll reports must never become new
+    // restoration commands on a later data commit and cancel native momentum.
+    session.restored = true;
+    if (session.offset > 0) {
+      void listRef.current?.scrollToOffset({
+        animated: false,
+        offset: session.offset,
+      });
+    }
+  }, [items.length, shelfIdentity]);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      coverRegistry.invalidate();
+      // Empty-list layout events must not overwrite a pending saved position.
+      if (items.length === 0) return;
       onScrollOffsetChange?.(Math.max(event.nativeEvent.contentOffset.y, 0));
     },
-    [onScrollOffsetChange],
+    [coverRegistry, items.length, onScrollOffsetChange],
   );
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
+      if (!interactive) return;
       const currentScroll = listRef.current?.getState?.().scroll;
       if (typeof currentScroll === "number") {
         onScrollOffsetChange?.(Math.max(currentScroll, 0));
       }
+      Keyboard.dismiss();
+      // The panel does not fly from a cell; native geometry must not delay a tap.
       onSelectItem(item);
     },
-    [onScrollOffsetChange, onSelectItem],
+    [interactive, onScrollOffsetChange, onSelectItem],
   );
 
   const rows = useMemo(() => {
+    if (isLoading && items.length === 0) {
+      return LOADING_SHELF_ROWS.map((row) => ({ ...row, shelfIdentity }));
+    }
     const nextRows: SourceShelfRow[] = [];
     for (
       let index = 0;
@@ -151,271 +286,177 @@ export function SourceShelfGrid({
       nextRows.push({
         items: items.slice(index, index + SOURCE_SHELF_COLUMN_COUNT),
         key: firstItem.item_db_id,
+        shelfIdentity,
       });
     }
     return nextRows;
-  }, [items]);
+  }, [isLoading, items, shelfIdentity]);
 
   const renderItem = useCallback(
-    ({ item: row }: { item: SourceShelfRow }) => (
-      <SourceShelfGridRow
-        activeSourceType={activeSourceType}
-        imageAuthToken={imageAuthToken}
-        items={row.items}
-        onHorizontalSourceSwipe={onHorizontalSourceSwipe}
-        onSelectItem={handleSelectItem}
-      />
-    ),
+    ({ item: row }: { item: SourceShelfRow }) =>
+      row.items.length === 0 ? (
+        <SourceShelfSkeletonRow label={resolvedLoadingMessage} />
+      ) : (
+        <SourceShelfGridRow
+          coverRegistry={coverRegistryRef ? coverRegistry : undefined}
+          hiddenCoverIdentity={hiddenCoverIdentity}
+          activeSourceType={activeSourceType}
+          imageAuthToken={imageAuthToken}
+          items={row.items}
+          shelfIdentity={row.shelfIdentity}
+          loadingMessage={resolvedLoadingMessage}
+          menuItemId={menuItemId}
+          onToggleMenu={onToggleMenu}
+          onRequestRemove={onRequestRemove}
+          onSelectItem={handleSelectItem}
+        />
+      ),
     [
       activeSourceType,
+      coverRegistry,
+      coverRegistryRef,
+      hiddenCoverIdentity,
       handleSelectItem,
       imageAuthToken,
-      onHorizontalSourceSwipe,
+      menuItemId,
+      onToggleMenu,
+      onRequestRemove,
+      resolvedLoadingMessage,
     ],
   );
 
   const renderEmpty = useCallback(
     () =>
-      isLoading ? (
-        <View style={themedStyles.glassCard} className="items-center px-4 py-6">
-          <ActivityIndicator size="small" color={colors.text.primary} />
-          <Text className="mt-3 text-sm text-text-muted">
-            {resolvedLoadingMessage}
-          </Text>
-        </View>
-      ) : (
+      emptyContent ?? (
         <View style={themedStyles.emptyCard} className="px-4 py-5">
           <Text className="text-sm text-text-muted">
             {resolvedEmptyMessage}
           </Text>
         </View>
       ),
-    [
-      colors,
-      isLoading,
-      resolvedEmptyMessage,
-      resolvedLoadingMessage,
-      themedStyles,
-    ],
+    [emptyContent, resolvedEmptyMessage, themedStyles],
   );
 
-  useEffect(() => {
-    if (legendListInitialScrollOffset == null || items.length === 0) return;
-    if (restoredOffsetRef.current === legendListInitialScrollOffset) return;
-    restoredOffsetRef.current = legendListInitialScrollOffset;
-    restoreScrollOffset();
-  }, [items.length, legendListInitialScrollOffset, restoreScrollOffset]);
+  useEffect(restoreScrollOffset, [restoreScrollOffset]);
 
   return (
-    <LegendList
-      ref={listRef}
-      data={rows}
-      testID="source-shelf-grid"
-      keyExtractor={(row) => String(row.key)}
-      renderItem={renderItem}
-      ListEmptyComponent={renderEmpty}
-      ListHeaderComponent={ListHeaderComponent}
-      contentContainerStyle={[
-        themedStyles.libraryListContent,
-        contentContainerStyle,
-      ]}
-      // LegendList v3 treats even zero as an initial-scroll session. After a
-      // paged shelf transitions through empty data, that session can leave its
-      // recycled item layer at opacity 0 while the rows remain pressable.
-      initialScrollOffset={legendListInitialScrollOffset}
-      keyboardShouldPersistTaps="handled"
-      // Search filtering reinserts rows; anchoring them makes the list header jump.
-      maintainVisibleContentPosition={false}
-      onEndReached={onEndReached}
-      onEndReachedThreshold={0.6}
-      onLoad={restoreScrollOffset}
-      onScroll={handleScroll}
-      scrollEventThrottle={16}
-      recycleItems
-      drawDistance={900}
-      estimatedItemSize={250}
-    />
+    <SelectedShelfContext.Provider value={shelfIdentity}>
+      <View
+        ref={viewportRef}
+        collapsable={false}
+        style={{ flex: 1 }}
+        onLayout={coverRegistry.invalidate}
+      >
+        <LegendList
+          ref={listRef}
+          data={rows}
+          testID="source-shelf-grid"
+          // Recycled rows retain renderItem results until extraData changes.
+          // Refresh their press handlers when a modal releases the shelf.
+          extraData={`${shelfIdentity}:${menuItemId ?? ""}:${interactive}`}
+          keyExtractor={getShelfRowKey}
+          renderItem={renderItem}
+          ListEmptyComponent={renderEmpty}
+          ListHeaderComponent={ListHeaderComponent}
+          ListFooterComponent={ListFooterComponent}
+          contentContainerStyle={[
+            themedStyles.libraryListContent,
+            contentContainerStyle,
+          ]}
+          // LegendList v3 treats even zero as an initial-scroll session. After a
+          // paged shelf transitions through empty data, that session can leave its
+          // recycled item layer at opacity 0 while the rows remain pressable.
+          initialScrollOffset={legendListInitialScrollOffset}
+          keyboardShouldPersistTaps="handled"
+          // Search filtering reinserts rows; anchoring them makes the list header jump.
+          maintainVisibleContentPosition={false}
+          onEndReached={onEndReached}
+          onEndReachedThreshold={0.6}
+          onLoad={restoreScrollOffset}
+          onScroll={handleScroll}
+          scrollEnabled={interactive}
+          onScrollBeginDrag={() => {
+            moving.current = true;
+            coverRegistry.invalidate();
+          }}
+          onScrollEndDrag={() => {
+            moving.current = false;
+          }}
+          onMomentumScrollBegin={() => {
+            moving.current = true;
+            coverRegistry.invalidate();
+          }}
+          onMomentumScrollEnd={() => {
+            moving.current = false;
+          }}
+          scrollEventThrottle={16}
+          recycleItems
+          drawDistance={estimatedRowHeight}
+          estimatedItemSize={estimatedRowHeight}
+        />
+      </View>
+    </SelectedShelfContext.Provider>
   );
 }
 
 type SourceShelfGridRowProps = {
+  coverRegistry?: BookCoverRegistry;
+  hiddenCoverIdentity?: string | null;
   activeSourceType?: SourceType;
   imageAuthToken: string | null;
   items: SourceShelfItem[];
-  onHorizontalSourceSwipe?: (releaseX: number) => void;
+  shelfIdentity: string;
+  loadingMessage: string;
+  menuItemId: number | null;
+  onToggleMenu?: (itemId: number | null) => void;
+  onRequestRemove?: (item: SourceShelfItem) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
 
 const SourceShelfGridRow = memo(function SourceShelfGridRow({
+  coverRegistry,
+  hiddenCoverIdentity,
   activeSourceType,
   imageAuthToken,
   items,
-  onHorizontalSourceSwipe,
+  shelfIdentity,
+  loadingMessage,
+  menuItemId,
+  onToggleMenu,
+  onRequestRemove,
   onSelectItem,
 }: SourceShelfGridRowProps) {
+  const selectedShelfIdentity = useContext(SelectedShelfContext);
   const themedStyles = useThemedStyles(styles);
-  const horizontalSourceSwipeGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(Boolean(onHorizontalSourceSwipe))
-        .shouldCancelWhenOutside(false)
-        .activeOffsetX([-SOURCE_SWIPE_X_ACTIVATION, SOURCE_SWIPE_X_ACTIVATION])
-        .failOffsetY([-SOURCE_SWIPE_Y_FAILURE, SOURCE_SWIPE_Y_FAILURE])
-        .onEnd(({ translationX, translationY, velocityX }) => {
-          const horizontalDistance = Math.abs(translationX);
-          if (horizontalDistance <= Math.abs(translationY)) return;
-          if (
-            horizontalDistance < SOURCE_SWIPE_DISTANCE &&
-            Math.abs(velocityX) < SOURCE_SWIPE_VELOCITY
-          ) {
-            return;
-          }
-          const releaseX =
-            horizontalDistance >= SOURCE_SWIPE_DISTANCE
-              ? translationX
-              : velocityX;
-          if (onHorizontalSourceSwipe) {
-            scheduleOnRN(onHorizontalSourceSwipe, releaseX);
-          }
-        }),
-    [onHorizontalSourceSwipe],
-  );
+
+  if (shelfIdentity !== selectedShelfIdentity) {
+    return <SourceShelfSkeletonRow label={loadingMessage} />;
+  }
 
   return (
-    <GestureDetector gesture={horizontalSourceSwipeGesture}>
-      <View style={themedStyles.libraryGridRow}>
-        {items.map((item) => (
-          <SourceShelfItemCard
-            activeSourceType={activeSourceType}
-            imageAuthToken={imageAuthToken}
-            item={item}
-            key={item.item_db_id}
-            onSelectItem={onSelectItem}
-          />
-        ))}
-        {items.length < SOURCE_SHELF_COLUMN_COUNT ? (
-          <View style={themedStyles.libraryGridSpacer} />
-        ) : null}
-      </View>
-    </GestureDetector>
-  );
-});
-
-type SourceShelfItemCardProps = {
-  activeSourceType?: SourceType;
-  imageAuthToken: string | null;
-  item: SourceShelfItem;
-  onSelectItem: (item: SourceShelfItem) => void;
-};
-
-const SourceShelfItemCard = memo(function SourceShelfItemCard({
-  activeSourceType,
-  imageAuthToken,
-  item,
-  onSelectItem,
-}: SourceShelfItemCardProps) {
-  const themedStyles = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
-  const { formatter, t } = useI18n();
-  const coverImageUrl = resolveSourceListCoverUrl(item);
-  const coverImageSource = buildSourceCoverImageSource(
-    coverImageUrl,
-    imageAuthToken,
-    { deferProtectedUntilToken: true },
-  );
-  const generatedCoverKind = getGeneratedCoverKindForShelfItem(
-    activeSourceType,
-    item.source_format,
-  );
-  const fallbackCoverLabel = getGeneratedCoverLabel(generatedCoverKind, t);
-  const indexState = getShelfIndexPresentation(item, { formatter, t });
-
-  return (
-    <View style={themedStyles.libraryGridCell}>
-      <Pressable
-        accessibilityLabel={t(
-          activeSourceType === "visual-reading"
-            ? "sources:library.a11y.openItem"
-            : "sources:library.a11y.openItemDetails",
-          { title: item.title },
-        )}
-        accessibilityRole="button"
-        onPress={() => onSelectItem(item)}
-        style={themedStyles.libraryItemShell}
-      >
-        <View className="relative">
-          <View
-            className="overflow-hidden rounded-[14px] border"
-            style={[
-              themedStyles.libraryItemCover,
-              {
-                backgroundColor: colors.surface.subtle,
-              },
-            ]}
-          >
-            {coverImageSource ? (
-              <Image
-                source={coverImageSource}
-                style={themedStyles.coverMediaFill}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-                recyclingKey={coverImageUrl}
-              />
-            ) : (
-              <GeneratedCover
-                glyph={getBookMonogram(item.title)}
-                kind={generatedCoverKind}
-                label={fallbackCoverLabel}
-                title={item.title}
-              />
-            )}
-
-            {indexState ? (
-              <View
-                accessibilityLabel={t("sources:library.index.statusA11y", {
-                  status: indexState.label,
-                })}
-                style={[
-                  themedStyles.libraryStatusBadge,
-                  getIndexBadgeToneStyle(indexState.tone, themedStyles),
-                ]}
-              >
-                <Text
-                  style={themedStyles.libraryStatusBadgeText}
-                  numberOfLines={1}
-                >
-                  {indexState.label}
-                </Text>
-                {indexState.progressLabel ? (
-                  <Text
-                    style={themedStyles.libraryStatusBadgeText}
-                    numberOfLines={1}
-                  >
-                    {indexState.progressLabel}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        <View className="mt-3">
-          <Text
-            className="text-sm font-semibold leading-5 text-text-primary"
-            numberOfLines={2}
-          >
-            {item.title}
-          </Text>
-          <Text className="mt-1 text-xs text-text-muted">
-            {formatShelfItemTime(item, { formatter, t })}
-          </Text>
-          {indexState ? (
-            <Text style={themedStyles.libraryStatusHint} numberOfLines={2}>
-              {indexState.detail}
-            </Text>
-          ) : null}
-        </View>
-      </Pressable>
+    <View
+      style={themedStyles.libraryGridRow}
+      onLayout={coverRegistry?.invalidate}
+    >
+      {items.map((item) => (
+        <SourceShelfItemCard
+          coverRegistry={coverRegistry}
+          artworkHidden={
+            hiddenCoverIdentity === getBookCoverIdentity(item, activeSourceType)
+          }
+          activeSourceType={activeSourceType}
+          imageAuthToken={imageAuthToken}
+          item={item}
+          key={getShelfCoverKey(item)}
+          isMenuOpen={menuItemId === item.item_db_id}
+          onToggleMenu={onToggleMenu}
+          onRequestRemove={onRequestRemove}
+          onSelectItem={onSelectItem}
+        />
+      ))}
+      {items.length < SOURCE_SHELF_COLUMN_COUNT ? (
+        <View style={themedStyles.libraryGridSpacer} />
+      ) : null}
     </View>
   );
 });

@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     downloads: {} as Record<string, unknown>,
     activeDownloads: {} as Record<string, TestActiveDownload>,
     addDownload: vi.fn(),
+    removeDownload: vi.fn(),
     removeActiveDownload: vi.fn(),
     updateActiveDownload: vi.fn(),
   };
@@ -44,6 +45,7 @@ const mocks = vi.hoisted(() => {
     getActiveMobilePersistenceScope: vi.fn(),
     buildPodcastBackendProxyPlaybackUri: vi.fn(),
     showNativeNotice: vi.fn(),
+    haptic: vi.fn(),
   };
 });
 
@@ -64,6 +66,8 @@ vi.mock("expo-file-system/legacy", () => ({
   deleteAsync: mocks.deleteAsync,
   createDownloadResumable: mocks.createDownloadResumable,
 }));
+
+vi.mock("../lib/mobileHaptics", () => ({ playMobileHaptic: mocks.haptic }));
 
 vi.mock("../lib/persistenceScope", () => ({
   getActiveMobilePersistenceScope: mocks.getActiveMobilePersistenceScope,
@@ -123,6 +127,46 @@ function emitProgress(
 }
 
 describe("DownloadService", () => {
+  it.each([false, true])(
+    "rejects HTTP before creating a transfer (proxy: %s)",
+    async (proxyEnabled) => {
+      mocks.settingsState.podcastProxyPlaybackEnabled = proxyEnabled;
+      await downloadService.downloadEpisode({
+        id: 42,
+        title: "Insecure episode",
+        audio_url: "http://media.example/episode.mp3",
+      } as PodcastEpisode);
+      expect(mocks.createDownloadResumable).not.toHaveBeenCalled();
+      expect(mocks.buildPodcastBackendProxyPlaybackUri).not.toHaveBeenCalled();
+      expect(mocks.storeState.activeDownloads["scope-a:42"]).toMatchObject({
+        status: "error",
+        error: "insecure_audio_source",
+      });
+      expect(mocks.storeState.addDownload).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves a structured upstream policy failure and never saves its response as audio", async () => {
+    mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    mocks.downloadAsync.mockResolvedValueOnce({
+      uri: "file:///failed.mp3",
+      status: 422,
+      headers: { "x-podcast-error-code": "insecure_audio_source" },
+    });
+    await downloadService.downloadEpisode({
+      id: 42,
+      title: "Blocked redirect",
+      audio_url: "https://media.example/episode.mp3",
+    } as PodcastEpisode);
+    expect(mocks.storeState.activeDownloads["scope-a:42"]).toMatchObject({
+      status: "error",
+      error: "insecure_audio_source",
+    });
+    expect(mocks.storeState.addDownload).not.toHaveBeenCalled();
+    expect(mocks.deleteAsync).toHaveBeenCalledWith("file:///failed.mp3", {
+      idempotent: true,
+    });
+  });
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
@@ -187,6 +231,44 @@ describe("DownloadService", () => {
     vi.useRealTimers();
   });
 
+  it("purges a captured account's downloads without deleting another owner's colliding file", async () => {
+    const record = (id: number, scopeId: string, localPath: string) => ({
+      episode: { id },
+      scopeId,
+      localPath,
+    });
+    mocks.storeState.downloads = {
+      "scope-a:1": record(
+        1,
+        "scope-a",
+        "file:///documents/podcasts/private-a.mp3",
+      ),
+      "scope-a:2": record(
+        2,
+        "scope-a",
+        "file:///documents/podcasts/shared.mp3",
+      ),
+      "scope-b:2": record(
+        2,
+        "scope-b",
+        "file:///documents/podcasts/shared.mp3",
+      ),
+    };
+    mocks.storeState.removeDownload.mockImplementation(
+      (episodeId: number, scopeId: string) => {
+        delete mocks.storeState.downloads[`${scopeId}:${episodeId}`];
+      },
+    );
+    mocks.getActiveMobilePersistenceScope.mockResolvedValue({
+      scopeId: "scope-b",
+    });
+    await downloadService.purgeScope("scope-a");
+    expect(mocks.deleteAsync.mock.calls.map(([path]) => path)).toEqual([
+      "file:///documents/podcasts/private-a.mp3",
+    ]);
+    expect(Object.keys(mocks.storeState.downloads)).toEqual(["scope-b:2"]);
+  });
+
   it("marks an episode active before slow directory preflight finishes", async () => {
     const directoryInfo = deferred<{ exists: boolean }>();
     mocks.getInfoAsync.mockReturnValueOnce(directoryInfo.promise);
@@ -236,9 +318,10 @@ describe("DownloadService", () => {
       audio_url: "https://example.com/audio.mp3",
     } as PodcastEpisode;
 
-    const downloadPromise = downloadService.downloadEpisode(episode);
+    const downloadPromise = downloadService.downloadEpisode(episode, true);
     const callback = await waitForDownloadResumable();
 
+    expect(mocks.haptic).not.toHaveBeenCalled();
     expect(progressUpdates()).toEqual([0]);
 
     for (let i = 1; i <= 4; i += 1) {
@@ -260,6 +343,10 @@ describe("DownloadService", () => {
     await downloadPromise;
 
     expect(progressUpdates()).toEqual([0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 1]);
+    expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
+      "complete",
+      expect.any(Function),
+    );
     expect(mocks.storeState.addDownload).toHaveBeenCalledWith(
       episode,
       "file:///documents/podcasts/scope-a/42.mp3",
@@ -825,7 +912,7 @@ describe("DownloadService", () => {
     try {
       mocks.downloadAsync.mockRejectedValueOnce(new Error("network failed"));
 
-      const downloadPromise = downloadService.downloadEpisode(episode);
+      const downloadPromise = downloadService.downloadEpisode(episode, true);
       await waitForDownloadResumable();
       await downloadPromise;
 
@@ -836,6 +923,10 @@ describe("DownloadService", () => {
         dedupeKey: `podcast-download-failed:${episode.id}`,
       });
       expect(consoleError).not.toHaveBeenCalled();
+      expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
+        "error",
+        expect.any(Function),
+      );
     } finally {
       consoleError.mockRestore();
     }
