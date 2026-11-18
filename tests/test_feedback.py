@@ -20,7 +20,7 @@ from app.services.core.observability import ApplicationError
 @pytest.fixture
 def configured(monkeypatch):
     monkeypatch.setattr(feedback.settings, "FEEDBACK_ENABLED", True)
-    monkeypatch.setattr(feedback.settings, "USAGE_ENFORCEMENT", "on")
+    monkeypatch.setattr(feedback.settings, "USAGE_ENFORCEMENT", "self_hosted")
     monkeypatch.setattr(feedback.settings, "LUMORALINGO_EMBEDDED_BACKEND", False)
     monkeypatch.setattr(
         feedback.settings, "FEEDBACK_RELAY_URL", "https://feedback.example/v1/feedback"
@@ -53,16 +53,22 @@ def screenshot():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("with_image", [False, True])
+@pytest.mark.parametrize(
+    "usage_mode,with_image", [("on", False), ("self_hosted", True)]
+)
 async def test_feedback_relay_injects_verified_identity_and_strips_image_metadata(
-    configured, monkeypatch, with_image
+    configured, monkeypatch, usage_mode, with_image
 ):
     from starlette.requests import Request
 
+    monkeypatch.setattr(feedback.settings, "USAGE_ENFORCEMENT", usage_mode)
     receipt = str(uuid4())
     calls = []
 
     async def upstream(request):
+        assert request.headers["Authorization"] == (
+            "Bearer test-only-relay-credential-at-least-32-characters"
+        )
         raw = await request.aread()
 
         async def receive():
@@ -101,6 +107,12 @@ async def test_feedback_relay_injects_verified_identity_and_strips_image_metadat
     async with original(
         transport=ASGITransport(app=configured), base_url="http://local"
     ) as client:
+        capability = await client.get("/api/feedback/capability")
+        assert capability.status_code == 200
+        assert capability.json()["enabled"] is True
+        assert (
+            "test-only-relay-credential-at-least-32-characters" not in capability.text
+        )
         files = [
             ("message", (None, "  The controls overlap  ")),
             ("context", (None, '{"platform":"web"}')),
@@ -119,16 +131,15 @@ async def test_feedback_relay_injects_verified_identity_and_strips_image_metadat
 
 
 @pytest.mark.asyncio
-async def test_feedback_requires_account_and_self_host_is_disabled(
-    configured, monkeypatch
-):
+async def test_feedback_requires_explicit_flag_and_account(configured, monkeypatch):
+    def unexpected(**_kwargs):
+        pytest.fail("Disabled or unauthenticated feedback must not reach the relay")
+
+    monkeypatch.setattr(feedback.httpx, "AsyncClient", unexpected)
     async with AsyncClient(
         transport=ASGITransport(app=configured), base_url="http://local"
     ) as client:
-        capability = await client.get("/api/feedback/capability")
-        assert capability.json()["enabled"] is True
-        assert "secret" not in capability.text
-        monkeypatch.setattr(feedback.settings, "USAGE_ENFORCEMENT", "self_hosted")
+        monkeypatch.setattr(feedback.settings, "FEEDBACK_ENABLED", False)
         assert (await client.get("/api/feedback/capability")).json()["enabled"] is False
         assert (
             await client.post(
@@ -137,6 +148,7 @@ async def test_feedback_requires_account_and_self_host_is_disabled(
                 files={"message": (None, "hello")},
             )
         ).status_code == 404
+        monkeypatch.setattr(feedback.settings, "FEEDBACK_ENABLED", True)
         configured.dependency_overrides[get_current_user] = lambda: None
         assert (await client.get("/api/feedback/capability")).status_code == 401
         assert (
@@ -146,6 +158,34 @@ async def test_feedback_requires_account_and_self_host_is_disabled(
                 files={"message": (None, "hello")},
             )
         ).status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "setting,value",
+    [
+        ("LUMORALINGO_EMBEDDED_BACKEND", True),
+        ("FEEDBACK_RELAY_URL", ""),
+        ("FEEDBACK_RELAY_SECRET", SecretStr("")),
+    ],
+    ids=["embedded", "missing-relay-url", "missing-relay-credential"],
+)
+async def test_feedback_retains_runtime_guards(configured, monkeypatch, setting, value):
+    def unexpected(**_kwargs):
+        pytest.fail("Feedback without required runtime configuration must not forward")
+
+    monkeypatch.setattr(feedback.settings, setting, value)
+    monkeypatch.setattr(feedback.httpx, "AsyncClient", unexpected)
+    async with AsyncClient(
+        transport=ASGITransport(app=configured), base_url="http://local"
+    ) as client:
+        assert (await client.get("/api/feedback/capability")).json()["enabled"] is False
+        response = await client.post(
+            "/api/feedback",
+            headers={"Idempotency-Key": str(uuid4())},
+            files={"message": (None, "hello")},
+        )
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio

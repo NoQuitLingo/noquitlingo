@@ -6,7 +6,9 @@ The limited-beta Settings form supports mobile and web accounts on the operator'
 
 The hosted backend authenticates the active account, normalizes the selected images and relays to the dedicated feedback Worker in the sibling `../LumoraLingo-UptimeFlare` checkout. That Worker owns separate D1/private R2 storage. Cloudflare provisioning, private administrator review, production binding preservation and lifecycle activation are maintained in that repo's `docs/feedback.md`; monitor history is not feedback storage.
 
-Enablement is server-owned: `FEEDBACK_ENABLED` defaults off. Admission additionally requires `USAGE_ENFORCEMENT=on`, non-embedded mode, an exact HTTPS `/v1/feedback` relay URL and an independently generated server-only relay credential. A client hostname or usage-mode flag alone does not authorize forwarding. Self-hosted and Desktop Local-Only defaults remain disabled.
+Enablement is server-owned: `FEEDBACK_ENABLED` defaults off. Admission additionally requires non-embedded mode, an exact HTTPS `/v1/feedback` relay URL and an independently generated server-only relay credential. Feedback is independent of `USAGE_ENFORCEMENT`: an official deployment can enable feedback without enabling hosted AI usage enforcement.
+
+The private relay credential, not a usage-mode flag or client hostname, authorizes writes to the official Worker. Each backend authenticates its own accounts; another deployment's login does not supply the official backend's relay credential. Never distribute that credential in source, client bundles or self-host images/templates. Self-hosted and Desktop Local-Only defaults remain disabled.
 
 Use `require_account`, not `get_current_user_id`: the latter can admit Local-Only profiles. Account authentication completes before multipart parsing and supplies the trusted account reference. No SQL session is held while awaiting the external relay. Feedback does not require a paid entitlement; pending email verification does not itself invalidate a real account.
 

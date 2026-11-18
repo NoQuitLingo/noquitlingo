@@ -237,8 +237,8 @@ def backend_environment(directory, state, enabled=True):
         ALLOW_REGISTRATION="true",
         AUTH_EMAIL_VERIFICATION_ENABLED="false",
         AUTH_TURNSTILE_REQUIRED="false",
-        USAGE_ENFORCEMENT="on" if enabled else "self_hosted",
-        FEEDBACK_ENABLED="true",
+        USAGE_ENFORCEMENT="self_hosted",
+        FEEDBACK_ENABLED="true" if enabled else "false",
         FEEDBACK_RELAY_URL=state["worker_url"] + "/v1/feedback",
         FEEDBACK_RELAY_SECRET=state["relay_secret"],
         DEBUG="false",
@@ -757,7 +757,7 @@ def verify(directory, state, cf):
         )
     verify_admission(directory, state, cf)
     checks.append(
-        "real account revocation, forged/Unicode input rejection and self-hosted admission denial"
+        "real account revocation, forged/Unicode input rejection and disabled-feedback admission denial"
     )
     state["checks"] = checks
     save(directory / "receipt.private.json", state)
@@ -825,17 +825,19 @@ def verify_admission(directory, state, cf):
             response = client.get("/api/feedback/capability", headers=auth)
             check(
                 response.status_code == 200 and response.json()["enabled"] is False,
-                "Self-hosted capability was enabled despite valid relay credentials",
+                "Feedback capability remained enabled despite the disabled feature flag",
             )
             response = client.post(
                 "/api/feedback",
                 headers={**auth, "Idempotency-Key": str(uuid.uuid4())},
                 files={"message": (None, "must never forward")},
             )
-            check(response.status_code == 404, "Self-hosted submission was accepted")
+            check(
+                response.status_code == 404, "Disabled feedback submission was accepted"
+            )
         check(
             cf.query("SELECT COUNT(*) AS count FROM feedback")[0]["count"] == count,
-            "Rejected self-hosted request changed storage",
+            "Rejected disabled-feedback request changed storage",
         )
     finally:
         stop(state, "backend")
