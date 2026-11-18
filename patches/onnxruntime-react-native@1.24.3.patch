@@ -14,10 +14,29 @@ index 2f814e871ad773c46a958c99ac5efc90d8e64357..091dc451132b5b9e56820320696275f1
  
  target_link_libraries(
 diff --git a/android/build.gradle b/android/build.gradle
-index 41b43599a9af6ef1c170047d39db1f3baa6ca682..10b2df8d92fa57c2f1fdab0badddb200e96a60fa 100644
+index 41b43599a9af6ef1c170047d39db1f3baa6ca682..9ce75bea12710fc7f3b2bcbe88668681c3cd5595 100644
 --- a/android/build.gradle
 +++ b/android/build.gradle
-@@ -242,12 +242,13 @@ dependencies {
+@@ -1,17 +1,6 @@
+ import java.nio.file.Paths
+
+-buildscript {
+-  repositories {
+-    google()
+-    mavenCentral()
+-  }
+-
+-  dependencies {
+-    classpath 'com.android.tools.build:gradle:7.4.2'
+-    // noinspection DifferentKotlinGradleVersion
+-  }
+-}
+-
++// Use the Android Gradle plugin already supplied by the React Native / Expo host.
+ apply plugin: 'com.android.library'
+
+ def getExtOrDefault(name) {
+@@ -242,12 +231,13 @@ dependencies {
    implementation "junit:junit:4.12"
  
    if (useQnn) {
