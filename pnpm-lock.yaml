@@ -11,6 +11,12 @@ overrides:
   "@expo/dom-webview": 57.0.1
   valibot: 1.4.2
   use-sync-external-store: 1.6.0
+  react-devtools-core>shell-quote: 1.12.0
+  node-gyp>undici: 6.29.1
+  "@electron/get>undici": 7.30.1
+  jsdom>undici: 7.30.1
+  "@expo/cli>node-forge": 1.4.3
+  "@expo/code-signing-certificates>node-forge": 1.4.3
   "@storybook/react": 10.6.2
   "@storybook/react-native-theming": 10.6.2
   "@storybook/react-native-ui": 10.6.2
@@ -78,8 +84,8 @@ importers:
         specifier: ^10.0.6
         version: 10.0.6
       electron:
-        specifier: 44.7.0
-        version: 44.7.0
+        specifier: 44.9.1
+        version: 44.9.1
       electron-builder:
         specifier: 26.15.6
         version: 26.15.6(electron-builder-squirrel-windows@26.15.6)
@@ -7647,10 +7653,10 @@ packages:
       }
     engines: { node: ">=8.0.0" }
 
-  electron@44.7.0:
+  electron@44.9.1:
     resolution:
       {
-        integrity: sha512-aUq9/zLAAFYc+a9gy6cd0C3Y/N/RmovLCD8TV8LhIzNhuND6HEgsu96jJz9cbAxvckSPv+Trf2PKEjktoZgFkw==,
+        integrity: sha512-x/tECFFDa2OFNjMObFH0EGKWrCnFZPOR1wP2iMIVt0STecGl8FmDXdaiaryY0kf8mtw9kSLP2yK8dfdaWkfDmw==,
       }
     engines: { node: ">= 22.12.0" }
     hasBin: true
@@ -11413,10 +11419,10 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.0:
+  node-forge@1.4.3:
     resolution:
       {
-        integrity: sha512-LarFH0+6VfriEhqMMcLX2F7SwSXeWwnEAJEsYm5QKWchiVYVvJyV9v7UDvUv+w5HO23ZpQTXDv/GxdDdMyOuoQ==,
+        integrity: sha512-P6wzfh6t70avmV8FrVEAd/36sOPJQ+hkaJVX1Laap9J/77m7M0eyozDvc8SwnDf4P7MP94gwbAAo0rg3YVXT+g==,
       }
     engines: { node: ">= 6.13.0" }
 
@@ -13226,13 +13232,6 @@ packages:
       }
     engines: { node: ">=8" }
 
-  shell-quote@1.10.0:
-    resolution:
-      {
-        integrity: sha512-w1aiOKwKuRgtwAReIIj89puqg+I7GvX4IbLrvmhXbzQsj1+Zwi4VO3+fa6ZF91TWSjIxoEkKnMeHcLEODK5ZXA==,
-      }
-    engines: { node: ">= 0.4" }
-
   shell-quote@1.12.0:
     resolution:
       {
@@ -14274,17 +14273,17 @@ packages:
         integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==,
       }
 
-  undici@6.28.0:
+  undici@6.29.1:
     resolution:
       {
-        integrity: sha512-LIY910g9TI13YS95lrMFrs8Rm/u/irgHeTWoKCoteeJ04CUJ92eEfj0rVn+7VKMPBpUPiUoBKfhNyLI23EE/KA==,
+        integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==,
       }
     engines: { node: ">=18.17" }
 
-  undici@7.29.0:
+  undici@7.30.1:
     resolution:
       {
-        integrity: sha512-IDxfleLmmbSskfWSUATiN1nfn2rDuvnMOqb5CWR92iIfojA0Ud+ulOAAEQ57LPr9rWmsreUyf5lwyao+7GNNVw==,
+        integrity: sha512-03KrMbjIFDWQR5RNPrSw3bd1r12JpyFQl9/yxjUbJtqkjmllqC5lFjZh6ujeuJCKr8EOQvRW872Oy/az+nLYxg==,
       }
     engines: { node: ">=20.18.1" }
 
@@ -16308,7 +16307,7 @@ snapshots:
       semver: 7.8.5
       sumchecker: 3.0.1
     optionalDependencies:
-      undici: 7.29.0
+      undici: 7.30.1
     transitivePeerDependencies:
       - supports-color
 
@@ -16644,7 +16643,7 @@ snapshots:
       glob: 13.0.6
       lan-network: 0.2.1
       multitars: 1.0.2
-      node-forge: 1.4.0
+      node-forge: 1.4.3
       npm-package-arg: 11.0.3
       ora: 3.4.0
       picomatch: 4.0.7
@@ -16681,7 +16680,7 @@ snapshots:
 
   "@expo/code-signing-certificates@0.0.6":
     dependencies:
-      node-forge: 1.4.0
+      node-forge: 1.4.3
 
   "@expo/config-plugins@57.0.11(typescript@5.9.3)":
     dependencies:
@@ -20100,7 +20099,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@44.7.0:
+  electron@44.9.1:
     dependencies:
       "@electron-internal/extract-zip": 1.0.5
       "@electron/get": 5.1.0
@@ -22057,7 +22056,7 @@ snapshots:
       saxes: 6.0.0
       symbol-tree: 3.2.4
       tough-cookie: 6.0.2
-      undici: 7.29.0
+      undici: 7.30.1
       w3c-xmlserializer: 5.0.0
       webidl-conversions: 8.0.1
       whatwg-mimetype: 5.0.0
@@ -23027,7 +23026,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-forge@1.4.0: {}
+  node-forge@1.4.3: {}
 
   node-gyp@12.4.0:
     dependencies:
@@ -23039,7 +23038,7 @@ snapshots:
       semver: 7.7.4
       tar: 7.5.22
       tinyglobby: 0.2.17
-      undici: 6.28.0
+      undici: 6.29.1
       which: 6.0.1
 
   node-int64@0.4.0: {}
@@ -23574,7 +23573,7 @@ snapshots:
 
   react-devtools-core@6.1.5:
     dependencies:
-      shell-quote: 1.10.0
+      shell-quote: 1.12.0
       ws: 7.5.13
     transitivePeerDependencies:
       - bufferutil
@@ -24261,8 +24260,6 @@ snapshots:
 
   shebang-regex@3.0.0: {}
 
-  shell-quote@1.10.0: {}
-
   shell-quote@1.12.0: {}
 
   side-channel-list@1.0.1:
@@ -24899,9 +24896,9 @@ snapshots:
 
   undici-types@7.24.6: {}
 
-  undici@6.28.0: {}
+  undici@6.29.1: {}
 
-  undici@7.29.0: {}
+  undici@7.30.1: {}
 
   unicode-canonical-property-names-ecmascript@2.0.1: {}
 

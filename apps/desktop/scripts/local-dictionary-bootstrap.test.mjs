@@ -66,7 +66,7 @@ const { code: gateCode } = await transform(gateSource, {
   loader: "ts",
   format: "cjs",
 });
-const supportedVersions = { electron: "44.7.0", chrome: "152.0.7977.130" };
+const supportedVersions = { electron: "44.9.1", chrome: "152.0.7977.167" };
 for (const [overrides, available, runtime] of [
   [{}, true, true],
   [
@@ -86,9 +86,9 @@ for (const [overrides, available, runtime] of [
   ],
   [{ env: { LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL: "0" } }, true, false],
   [{ mas: true }, false, false],
-  [{ versions: { ...supportedVersions, electron: "44.7.1" } }, true, false],
+  [{ versions: { ...supportedVersions, electron: "44.7.0" } }, true, false],
   [
-    { versions: { ...supportedVersions, chrome: "152.0.7977.131" } },
+    { versions: { ...supportedVersions, chrome: "152.0.7977.130" } },
     true,
     false,
   ],
