@@ -13,6 +13,14 @@ overrides:
   "@expo/dom-webview": "57.0.1"
   valibot: "1.4.2"
   use-sync-external-store: "1.6.0"
+  # Keep React Native DevTools on the security-fixed shell-quote release.
+  "react-devtools-core>shell-quote": "1.12.0"
+  # Preserve each consumer's supported Undici major while applying security fixes.
+  "node-gyp>undici": "6.29.1"
+  "@electron/get>undici": "7.30.1"
+  "jsdom>undici": "7.30.1"
+  "@expo/cli>node-forge": "1.4.3"
+  "@expo/code-signing-certificates>node-forge": "1.4.3"
   # Keep Storybook React and its React Native UI packages on the same release.
   "@storybook/react": "10.6.2"
   "@storybook/react-native-theming": "10.6.2"
