@@ -91,11 +91,11 @@ export async function resolveReviewWorkspaceTask(
 export function useReviewBrowseWarmup({
   cache,
   queryClient,
-  readingView = "units",
+  browseView = "units",
 }: {
   cache: ClientReadCache;
   queryClient?: QueryClient;
-  readingView?: "units" | "books";
+  browseView?: "units" | "books";
 }) {
   const options = { cache, queryClient, active: false };
   useReviewBrowseReadModel({
@@ -105,7 +105,7 @@ export function useReviewBrowseWarmup({
   });
   useReviewBrowseReadModel({
     ...options,
-    view: readingView,
+    view: browseView,
     scope: { category: "reading" },
   });
   useReviewBrowseReadModel({
@@ -115,7 +115,7 @@ export function useReviewBrowseWarmup({
   });
   useReviewBrowseReadModel({
     ...options,
-    view: "units",
+    view: browseView,
     scope: { category: "podcast" },
   });
 }

@@ -13,7 +13,7 @@ function SavedTabQueries() {
   const { locale } = useI18n();
   const calendar = useStatisticsCalendar();
   const cache = getMobileClientCache();
-  useReviewBrowseWarmup({ cache, readingView: "books" });
+  useReviewBrowseWarmup({ cache, browseView: "books" });
   usePerformanceStatsWarmup({
     cache,
     request: authFetch,

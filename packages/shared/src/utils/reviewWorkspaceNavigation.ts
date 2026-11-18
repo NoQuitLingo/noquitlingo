@@ -39,9 +39,7 @@ export function parseReviewBrowseLocation(
   return {
     category,
     source,
-    ...(category === "reading" && !source && /^[A-Z#]$/.test(initial)
-      ? { initial }
-      : {}),
+    ...(!source && /^[A-Z#]$/.test(initial) ? { initial } : {}),
     query: value(params, "query").slice(0, 200),
     density: value(params, "density") === "compact" ? "compact" : "context",
     view: value(params, "view") === "book" ? "book" : "chapters",

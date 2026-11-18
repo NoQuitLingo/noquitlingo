@@ -361,7 +361,7 @@ it("totals matching chapter items on the cover and keeps chapter disclosure coun
   expect(scroll).not.toHaveBeenCalled();
 });
 
-it("pins only book headers and brings a folded book back into view without closing its neighbors", async () => {
+it("pins source headers and brings a folded book back into view without closing its neighbors", async () => {
   mockHub.request.mockImplementation(async (path: string) => {
     const body = reviewWorkspaceFixture(path);
     const url = new URL(path, mockHub.host);
@@ -450,8 +450,9 @@ it("pins only book headers and brings a folded book back into view without closi
   expect(images()[1] === foldedCover).toBe(true);
 
   fireEvent.press(screen.getByText("Podcasts"));
+  fireEvent.press(await screen.findByRole("button", { name: "Book podcast" }));
   await screen.findByText("Episode one");
-  expect(list().props.stickyHeaderIndices).toEqual([]);
+  expect(list().props.stickyHeaderIndices).toEqual([1]);
   expect(list().props.onRefresh).toBeUndefined();
   expect(list().props.refreshControl).toBeUndefined();
 });

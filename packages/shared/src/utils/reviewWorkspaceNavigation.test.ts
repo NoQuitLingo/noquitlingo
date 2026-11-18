@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import {
+  parseReviewBrowseLocation,
   parseReviewPodcastLocation,
+  reviewBrowseHref,
   reviewPodcastParams,
   filterReviewChapterEntries,
 } from "./reviewWorkspaceNavigation";
@@ -33,6 +35,13 @@ it("keeps direct episode entry bounded and explicitly round-trips a broader sele
   );
   expect(parsed.scope).toEqual(scope);
   expect(parsed.returnTo).toBe("/review?category=podcast&source=feed%3A1");
+  const letterLocation = parseReviewBrowseLocation(
+    new URLSearchParams("category=podcast&initial=%23"),
+  );
+  expect(letterLocation).toMatchObject({ category: "podcast", initial: "#" });
+  expect(reviewBrowseHref(letterLocation)).toBe(
+    "/review?category=podcast&initial=%23",
+  );
 });
 it("keeps all targets in the current chapter and excludes other chapters", () => {
   const task = {

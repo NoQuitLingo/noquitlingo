@@ -57,7 +57,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     title?: string,
     materialStatus?: ReviewWorkspaceSource["material_status"],
   ) => void;
-  onChooseInitial?: (initial: string) => void;
+  onChooseInitial: (initial: string) => void;
   onPreview: (active: boolean) => void;
   onHighlight?: (source: string | null) => void;
 }) {
@@ -233,11 +233,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     }, [coverUris]),
   );
   const defaultHover = (letter: string | null) =>
-    chooser ||
-    !latest.current.onChooseInitial ||
-    (letter && latest.current.initials[letter] === 1)
-      ? 0
-      : null;
+    chooser || (letter && latest.current.initials[letter] === 1) ? 0 : null;
   const moveToLetter = (letter: string | null) => {
     offset.current = 0;
     const index = defaultHover(letter);
@@ -389,11 +385,10 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
             candidate?.index_initial === letter
               ? candidate
               : undefined;
-          const chooseInitial = latest.current.onChooseInitial;
           const onLetter = p.active && !chooser && inRail && letter;
           cancel();
-          if (onLetter && chooseInitial && !chosen) {
-            chooseInitial(letter);
+          if (onLetter && !chosen) {
+            latest.current.onChooseInitial(letter);
           } else if (chosen) {
             latest.current.onChoose(
               chosen.id,

@@ -12,6 +12,7 @@ import {
   authService,
   type ReviewWorkspaceBook,
   type ReviewWorkspaceSource,
+  type ReviewWorkspaceUnit,
 } from "@lumoralingo/api";
 import {
   act,
@@ -22,7 +23,11 @@ import {
 } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
-import { reviewWorkspaceReply } from "../../../test/reviewWorkspaceFixture";
+import {
+  reviewBookFixture,
+  reviewWorkspaceFixture,
+  reviewWorkspaceReply,
+} from "../../../test/reviewWorkspaceFixture";
 import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -348,15 +353,99 @@ describe("native Review workspace", () => {
     ).toBe("context");
   });
 
-  it("honors Podcast links and allows switching back to Reading", async () => {
+  it("keeps every Podcast channel under the selected letter and resumes that filter on return", async () => {
     mocks.params = { tab: "podcast" };
-    mount();
-    await screen.findByText("Episode one");
+    const episode = reviewWorkspaceFixture(
+      "/api/review-workspace/units?category=podcast",
+    ).items[0] as ReviewWorkspaceUnit;
+    const channels = [
+      reviewBookFixture([
+        episode,
+        { ...episode, id: "episode:80", episode_id: 80, title: "Episode two" },
+      ]),
+      reviewBookFixture([
+        {
+          ...episode,
+          id: "episode:82",
+          episode_id: 82,
+          source_id: "podcast:2",
+          source_title: "Bright Ideas",
+          title: "A bright idea",
+        },
+      ]),
+      {
+        ...reviewBookFixture([
+          {
+            ...episode,
+            id: "episode:83",
+            episode_id: 83,
+            source_id: "podcast:3",
+            source_title: "News Roundup",
+            title: "This week's news",
+          },
+        ]),
+        index_initial: "N",
+      },
+    ];
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      const body = reviewWorkspaceFixture(path);
+      if (
+        url.searchParams.get("category") === "podcast" &&
+        [
+          "/api/review-workspace/books",
+          "/api/review-workspace/sources",
+        ].includes(url.pathname)
+      ) {
+        return Response.json({
+          ...body,
+          items: channels,
+          total_count: channels.length,
+          initials: { B: 2, N: 1 },
+        });
+      }
+      return reviewWorkspaceReply(path);
+    });
+    const initialVisit = mount();
+    await screen.findByText("News Roundup");
+    await waitFor(() =>
+      expect(screen.getByText("B").props.style.opacity).toBe(1),
+    );
+    const letter = screen.getByText("B");
+    fireEvent(
+      letter,
+      "responderGrant",
+      { nativeEvent: { pageX: 12, pageY: 0 } },
+      { dx: 0, dy: 0 },
+    );
+    fireEvent(letter, "responderRelease");
+    expect(screen.queryByText("News Roundup")).toBeNull();
+    expect(screen.queryByText("Episode one")).toBeNull();
+    expect(screen.getByText("Bright Ideas")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Book podcast" }));
+    await screen.findByText("Episode two");
+    expect(screen.queryByText("A bright idea")).toBeNull();
     fireEvent.press(screen.getByText("Episode one"));
+    const returnTo =
+      "/review?category=podcast&initial=B&density=compact&restore=1";
     expect(lastRoute()).toMatchObject({
       pathname: "/review/podcast-clips",
-      params: { episode: "81" },
+      params: { episode: "81", returnTo },
     });
+    fireEvent.press(screen.getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(2));
+    expect(lastRoute().params).toMatchObject({
+      review_source: "podcast:1",
+      returnTo,
+    });
+    await act(async () => initialVisit.unmount());
+    mocks.params = Object.fromEntries(
+      new URL(returnTo, "https://hub.test").searchParams,
+    );
+    mount();
+    await screen.findByText("Episode two");
+    expect(screen.queryByText("News Roundup")).toBeNull();
+    expect(screen.queryByText("A bright idea")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
     await expandBook();
     expect(tabs()[0].props.accessibilityState.selected).toBe(true);

@@ -1,10 +1,12 @@
 import type { ReviewWorkspaceUnit } from "@lumoralingo/api";
 
-export const reviewBookRowId = (sourceId: string) => `book:${sourceId}`;
+// Keep the header IDs stored in existing Reading checkpoints.
+export const reviewSourceRowId = (sourceId: string) =>
+  sourceId.startsWith("podcast:") ? sourceId : `book:${sourceId}`;
 
 export type ReviewBrowseRow =
   | {
-      kind: "book";
+      kind: "source";
       id: string;
       unit: ReviewWorkspaceUnit;
       entryCount: number;
@@ -14,50 +16,38 @@ export type ReviewBrowseRow =
       kind: "unit";
       id: string;
       unit: ReviewWorkspaceUnit;
-      grouped: boolean;
-      lastInBook: boolean;
+      lastInSource: boolean;
     };
 
-/** Keep chapter cells virtualized, even when a book has many loaded pages. */
+/** Chapters and episodes stay individually virtualized within their source. */
 export function reviewBrowseRows(
   units: ReviewWorkspaceUnit[],
-  category: "reading" | "podcast",
   expanded: string[],
 ): ReviewBrowseRow[] {
-  if (category === "podcast") {
-    return units.map((unit) => ({
-      kind: "unit",
-      id: unit.id,
-      unit,
-      grouped: false,
-      lastInBook: true,
-    }));
-  }
-  const books = new Map<string, ReviewWorkspaceUnit[]>();
+  const bySource = new Map<string, ReviewWorkspaceUnit[]>();
   for (const unit of units) {
-    const chapters = books.get(unit.source_id);
-    if (chapters) chapters.push(unit);
-    else books.set(unit.source_id, [unit]);
+    const group = bySource.get(unit.source_id);
+    if (group) group.push(unit);
+    else bySource.set(unit.source_id, [unit]);
   }
   const open = new Set(expanded);
   const rows: ReviewBrowseRow[] = [];
-  for (const [sourceId, chapters] of books) {
-    const id = reviewBookRowId(sourceId);
+  for (const [sourceId, group] of bySource) {
+    const id = reviewSourceRowId(sourceId);
     rows.push({
-      kind: "book",
+      kind: "source",
       id,
-      unit: chapters[0],
-      entryCount: chapters.reduce((sum, unit) => sum + unit.entry_count, 0),
+      unit: group[0],
+      entryCount: group.reduce((sum, unit) => sum + unit.entry_count, 0),
       expanded: open.has(id),
     });
     if (!open.has(id)) continue;
-    chapters.forEach((unit, index) => {
+    group.forEach((unit, index) => {
       rows.push({
         kind: "unit",
         id: unit.id,
         unit,
-        grouped: true,
-        lastInBook: index === chapters.length - 1,
+        lastInSource: index === group.length - 1,
       });
     });
   }

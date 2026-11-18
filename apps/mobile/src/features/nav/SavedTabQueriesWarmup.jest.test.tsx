@@ -63,7 +63,7 @@ it("starts Library locally before Home is ready and defers secondary observers t
   expect(SavedLibraryEntryWarmup).toHaveBeenCalled();
   expect(mockReviewWarmup).toHaveBeenCalledWith({
     cache: mockCache,
-    readingView: "books",
+    browseView: "books",
   });
   expect(mockWarmup).toHaveBeenCalledWith(
     expect.objectContaining({

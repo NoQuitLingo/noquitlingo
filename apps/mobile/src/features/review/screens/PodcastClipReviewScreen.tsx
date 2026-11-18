@@ -8,7 +8,7 @@ import {
   parseReviewPodcastLocation,
   usePodcastReview,
 } from "@lumoralingo/shared";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRoute, useRouter } from "expo-router";
 import {
   createAudioPlayer,
   type AudioPlayer,
@@ -71,7 +71,6 @@ export default function PodcastClipReviewScreen() {
     episode?: string;
     clip?: string;
     query?: string;
-    returnTo?: string;
     review_scope?: string;
     review_source?: string;
   }>();
@@ -79,7 +78,12 @@ export default function PodcastClipReviewScreen() {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const router = useRouter();
-  const route = parseReviewPodcastLocation(params);
+  const { params: routeParams } = useRoute();
+  // Preserve escapes in the nested return path, including the # bucket.
+  const route = parseReviewPodcastLocation({
+    ...params,
+    returnTo: (routeParams as Record<string, unknown> | undefined)?.returnTo,
+  });
   const episode = route.episodeId;
   if (route.invalid)
     return (

@@ -90,6 +90,7 @@ vi.mock("../../../lib/mobileHaptics", () => ({
 
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ queue: "new" }),
+  useRoute: () => ({ params: {} }),
   useRouter: () => ({ dismissTo: reviewMocks.dismissTo }),
 }));
 

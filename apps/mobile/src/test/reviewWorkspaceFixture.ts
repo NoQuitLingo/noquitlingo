@@ -48,7 +48,7 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
         key: "podcast_clip:12",
         kind: "podcast_clip",
         item_id: 12,
-        source_id: "feed:1",
+        source_id: "podcast:1",
         unit_id: "episode:81",
         queue_kind: "due",
       }
@@ -66,7 +66,7 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
   let items: unknown[];
   if (url.pathname.endsWith("/sources")) {
     items = podcast
-      ? [source("feed:1", "Book podcast")]
+      ? [source("podcast:1", "Book podcast")]
       : [source("book:1", title), source("book:2", "Book two")];
   } else if (
     url.pathname.endsWith("/units") ||
@@ -76,7 +76,7 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
       {
         id: podcast ? "episode:81" : "epub:book:0",
         material_status: "canonical",
-        source_id: podcast ? "feed:1" : "book:1",
+        source_id: task.source_id,
         source_title: podcast ? "Book podcast" : title,
         title: podcast ? "Episode one" : "Chapter one",
         source_type: podcast ? "podcast" : "epub",
