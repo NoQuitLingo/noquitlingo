@@ -8,6 +8,7 @@
     "title": "Letzte 15 Sekunden",
     "loading": "Transkription läuft…",
     "notReady": "Spiele mindestens 15 Sekunden am Stück ab und versuche es erneut.",
+    "shakeNotReady": "Weniger als 15 s abgespielt",
     "empty": "Keine Sprache erkannt. Versuche es während eines gesprochenen Abschnitts erneut.",
     "unavailable": "Die Transkription von Ausschnitten ist für diese Audioquelle oder diesen Dienst nicht verfügbar."
   },

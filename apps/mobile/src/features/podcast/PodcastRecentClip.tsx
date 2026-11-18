@@ -63,12 +63,10 @@ import { useRecentClipReplay } from "./useRecentClipReplay";
 import { PodcastSheetFrame } from "./PodcastSheetFrame";
 import { usePodcastClipShake } from "./usePodcastClipShake";
 
-const playbackHint = describeMessage("player:recentTranscription.notReady");
-
 function showPlaybackHint(signal?: AbortSignal) {
   void showNativeAlert({
     title: describeMessage("player:actions.clip"),
-    message: playbackHint,
+    message: describeMessage("player:recentTranscription.notReady"),
     dedupeKey: "podcast-recent-clip-not-ready",
     signal,
   });
@@ -151,7 +149,7 @@ export function PodcastRecentClip({
       onAccepted: () => playMobileHaptic("gesture"),
       onNotReady: () =>
         showNativeNotice({
-          message: playbackHint,
+          message: describeMessage("player:recentTranscription.shakeNotReady"),
           dedupeKey: "podcast-recent-clip-shake-not-ready",
           durationMs: 3000,
         }),

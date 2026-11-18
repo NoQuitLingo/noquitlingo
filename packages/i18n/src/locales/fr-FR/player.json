@@ -8,6 +8,7 @@
     "title": "15 dernières secondes",
     "loading": "Transcription en cours…",
     "notReady": "Écoutez au moins 15 secondes sans interruption, puis réessayez.",
+    "shakeNotReady": "Moins de 15 s de lecture",
     "empty": "Aucune parole reconnue. Réessayez pendant un passage parlé.",
     "unavailable": "La transcription d’extraits n’est pas disponible pour cette source audio ou ce service."
   },

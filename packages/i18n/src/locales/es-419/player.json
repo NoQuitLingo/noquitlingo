@@ -8,6 +8,7 @@
     "title": "Últimos 15 segundos",
     "loading": "Transcribiendo…",
     "notReady": "Reproduce al menos 15 segundos seguidos y vuelve a intentarlo.",
+    "shakeNotReady": "Menos de 15 s de reproducción",
     "empty": "No se reconoció ninguna voz. Inténtalo cuando alguien esté hablando.",
     "unavailable": "La transcripción de fragmentos no está disponible para esta fuente de audio o servicio."
   },

@@ -8,6 +8,7 @@
     "title": "15 detik terakhir",
     "loading": "Mentranskripsikan…",
     "notReady": "Putar setidaknya 15 detik tanpa jeda, lalu coba lagi.",
+    "shakeNotReady": "Pemutaran kurang dari 15 detik",
     "empty": "Tidak ada ucapan yang dikenali. Coba lagi saat ada percakapan.",
     "unavailable": "Transkripsi cuplikan tidak tersedia untuk sumber audio atau layanan ini."
   },

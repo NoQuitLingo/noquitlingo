@@ -8,6 +8,7 @@
     "title": "15 giây gần nhất",
     "loading": "Đang chép lời…",
     "notReady": "Hãy phát liên tục ít nhất 15 giây rồi thử lại.",
+    "shakeNotReady": "Thời gian phát chưa đủ 15 giây",
     "empty": "Không nhận dạng được lời nói. Hãy thử lại khi có người nói.",
     "unavailable": "Tính năng chép lời đoạn âm thanh không khả dụng với nguồn âm thanh hoặc dịch vụ này."
   },
