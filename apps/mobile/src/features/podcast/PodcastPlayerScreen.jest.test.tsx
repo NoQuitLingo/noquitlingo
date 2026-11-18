@@ -19,7 +19,10 @@ import { useSettingsStore } from "@lumoralingo/store";
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { downloadService } from "../../services/DownloadService";
-import { confirmNativeDialog } from "../../components/ui/nativeDialog";
+import {
+  confirmNativeDialog,
+  showNativeAlert,
+} from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { mapBackendRouteToMobile } from "../../utils/mobileRouteMapper";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
@@ -430,6 +433,34 @@ describe("PodcastPlayerScreen", () => {
     );
     expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
     expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
+    expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
+  });
+
+  it("shows a playback hint without opening the sheet or pausing an incomplete clip", async () => {
+    mockPodcastState.currentEpisode = episode;
+    let finishSnapshot!: (window: null) => void;
+    jest.mocked(audioService.snapshotRecentAudio).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSnapshot = resolve;
+        }),
+    );
+    renderPlayer();
+    const clip = await screen.findByRole("button", {
+      name: "Transcribe last 15 seconds",
+    });
+    expect(within(clip).getByText("Clip")).toBeTruthy();
+    fireEvent.press(clip);
+    expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
+    await act(async () => finishSnapshot(null));
+    expect(showNativeAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: { id: "player:recentTranscription.notReady" },
+      }),
+    );
+    expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
+    expect(audioService.pause).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
   });
 

@@ -159,12 +159,17 @@ it("does not upload incomplete history and lets the user retry after more playba
   const post = vi
     .spyOn(podcastApi, "transcribeRecent")
     .mockResolvedValue({ ...response, text: "" });
-  const { result } = renderHook(() => usePodcastRecentTranscription(input));
+  const pause = vi.fn();
+  const { result } = renderHook(() =>
+    usePodcastRecentTranscription({ ...input, waitForCapture: true, pause }),
+  );
   await waitFor(() => expect(result.current.available).toBe(true));
   await act(() => result.current.transcribe());
   expect(result.current.state.status).toBe("notReady");
   expect(post).not.toHaveBeenCalled();
+  expect(pause).not.toHaveBeenCalled();
   await act(() => result.current.transcribe());
+  expect(pause).toHaveBeenCalledOnce();
   expect(result.current.state.status).toBe("empty");
 });
 

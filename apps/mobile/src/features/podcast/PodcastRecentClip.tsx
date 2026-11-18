@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -21,6 +21,7 @@ import {
   lexicalMasteryApi,
   type PodcastRecentQuestionRequest,
 } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
@@ -48,9 +49,20 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
+import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { saveRecentPodcastClip } from "./podcastClipUploadQueue";
+import { formatClockTime } from "./podcastHomeHelpers";
 import { useRecentClipReplay } from "./useRecentClipReplay";
+
+function showPlaybackHint(signal?: AbortSignal) {
+  void showNativeAlert({
+    title: describeMessage("player:actions.clip"),
+    message: describeMessage("player:recentTranscription.notReady"),
+    dedupeKey: "podcast-recent-clip-not-ready",
+    signal,
+  });
+}
 
 export function PodcastRecentClip({
   episodeId,
@@ -79,19 +91,38 @@ export function PodcastRecentClip({
         : Promise.resolve(null),
     pause: () => audioService.pause(),
     prepareAudio: true,
+    waitForCapture: true,
   });
+  const { state } = controller;
+  useEffect(() => {
+    if (state.status !== "notReady") return;
+    const alert = new AbortController();
+    showPlaybackHint(alert.signal);
+    return () => alert.abort();
+  }, [state]);
   return (
     <>
       <Pressable
         testID="podcast-recent-clip-action"
         accessibilityRole="button"
         accessibilityLabel={t("player:recentTranscription.action")}
-        onPress={() => void controller.transcribe()}
+        onPress={() => {
+          if (sourceIdentity && currentEpisodeId !== episodeId)
+            showPlaybackHint();
+          else void controller.transcribe();
+        }}
         style={[STYLE_PLAYER_SPEED_OPTION, styles.trigger]}
       >
-        <AudioLines size={20} color={colors.text.primary} />
+        <AudioLines size={18} color={colors.text.muted} />
+        <Text
+          className="font-mono text-[11px] font-bold"
+          style={styles.triggerLabel}
+          numberOfLines={1}
+        >
+          {t("player:actions.clip")}
+        </Text>
       </Pressable>
-      {controller.state.status !== "idle" ? (
+      {state.status !== "idle" && state.status !== "notReady" ? (
         <RecentClipSheet controller={controller} title={title} />
       ) : null}
     </>
@@ -160,27 +191,53 @@ function RecentClipSheet({
     ? formatMessage(controller.state.message)
     : status === "loading"
       ? t("player:recentTranscription.loading")
-      : status === "notReady"
-        ? t("player:recentTranscription.notReady")
-        : status === "empty"
-          ? t("player:recentTranscription.empty")
-          : t("player:recentTranscription.unavailable");
+      : status === "empty"
+        ? t("player:recentTranscription.empty")
+        : t("player:recentTranscription.unavailable");
   return (
     <NativeBottomSheet
       visible
       onDismiss={controller.clear}
-      snapPoints={["85%"]}
+      maxDynamicHeightRatio={0.85}
       testID="podcast-recent-clip-sheet"
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.fill}
+        style={styles.sheetContent}
         accessibilityViewIsModal
       >
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {t("player:recentTranscription.title")}
-          </Text>
+          <View style={styles.heading}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {t("podcast:intensive.clip")}
+            </Text>
+            {segment ? (
+              <Text style={styles.timeRange}>
+                {`${formatClockTime(segment.startSeconds)} – ${formatClockTime(segment.endSeconds)}`}
+              </Text>
+            ) : null}
+          </View>
+          {segment ? (
+            <Pressable
+              testID="podcast-recent-clip-replay"
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                replay.playing
+                  ? "player:actions.pauseAudio"
+                  : "player:actions.replay",
+              )}
+              accessibilityState={{ disabled: !replay.ready }}
+              disabled={!replay.ready}
+              onPress={() => void replay.toggle()}
+              style={[styles.icon, !replay.ready && styles.disabled]}
+            >
+              {replay.playing ? (
+                <Pause size={20} color={colors.text.primary} />
+              ) : (
+                <Play size={20} color={colors.text.primary} />
+              )}
+            </Pressable>
+          ) : null}
           <Pressable
             testID="podcast-recent-clip-save"
             accessibilityRole="button"
@@ -230,7 +287,7 @@ function RecentClipSheet({
           </Pressable>
         </View>
         <ScrollView
-          style={styles.fill}
+          style={styles.scroll}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           testID="podcast-recent-clip-scroll"
@@ -243,43 +300,9 @@ function RecentClipSheet({
               <Text accessibilityLiveRegion="polite" style={styles.secondary}>
                 {message}
               </Text>
-              {status !== "loading" ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void controller.transcribe()}
-                  style={styles.save}
-                >
-                  <Text style={styles.label}>{t("common:actions.retry")}</Text>
-                </Pressable>
-              ) : null}
             </View>
           ) : (
             <>
-              <Pressable
-                testID="podcast-recent-clip-replay"
-                accessibilityRole="button"
-                accessibilityLabel={t(
-                  replay.playing
-                    ? "player:actions.pauseAudio"
-                    : "player:actions.replay",
-                )}
-                disabled={!replay.ready}
-                onPress={() => void replay.toggle()}
-                style={styles.replay}
-              >
-                {replay.playing ? (
-                  <Pause size={18} color={colors.text.primary} />
-                ) : (
-                  <Play size={18} color={colors.text.primary} />
-                )}
-                <Text style={styles.label}>
-                  {t(
-                    replay.playing
-                      ? "player:actions.pauseAudio"
-                      : "player:actions.replay",
-                  )}
-                </Text>
-              </Pressable>
               {replay.failed ? (
                 <Text style={styles.secondary}>
                   {t("player:recentTranscription.unavailable")}
@@ -358,15 +381,21 @@ function RecentClipSheet({
 }
 
 const panelStyles = createThemedStyles(({ colors }) => ({
-  fill: { flex: 1 },
+  sheetContent: { flexShrink: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   trigger: {
-    minWidth: 44,
+    flexDirection: "row",
+    flexShrink: 0,
+    gap: 4,
+    minWidth: 92,
+    paddingHorizontal: 8,
     height: 44,
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
   },
+  triggerLabel: { color: colors.text.primary },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -375,14 +404,20 @@ const panelStyles = createThemedStyles(({ colors }) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.border.default,
   },
+  heading: { flex: 1, gap: 2 },
+  timeRange: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontVariant: ["tabular-nums"],
+    writingDirection: "ltr",
+  },
   title: {
-    flex: 1,
     fontSize: 16,
     fontWeight: "600",
     color: colors.text.primary,
   },
   icon: {
-    width: 40,
+    width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
@@ -398,17 +433,10 @@ const panelStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.raised,
   },
   disabled: { opacity: 0.4 },
-  body: { padding: 16, gap: 16 },
-  status: { alignItems: "center", gap: 16, paddingVertical: 24 },
+  body: { padding: 16, gap: 8 },
+  status: { alignItems: "center", gap: 8 },
   label: { color: colors.text.primary, fontWeight: "600", fontSize: 14 },
   secondary: { color: colors.text.secondary, fontSize: 14, lineHeight: 22 },
-  replay: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 44,
-    alignSelf: "flex-start",
-  },
   transcript: {
     color: colors.text.primary,
     fontSize: 18,

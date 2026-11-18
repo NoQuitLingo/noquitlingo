@@ -46,6 +46,8 @@ type Options = {
   snapshot: (seconds: 15 | 30) => Promise<PodcastAlignmentWindow | null>;
   prepareAudio?: boolean;
   pause?: () => void | Promise<void>;
+  /** Keep playback and the panel idle until a full click-time window is available. */
+  waitForCapture?: boolean;
 };
 type FrozenCapture = {
   captureId: string;
@@ -117,11 +119,14 @@ export function usePodcastRecentTranscription(options: Options) {
 
   const transcribe = useCallback(async () => {
     if (active.current) return;
-    if (!capability.available) {
+    const captured = latest.current;
+    if (
+      !capability.available &&
+      !(captured.waitForCapture && captured.identity)
+    ) {
       setState({ status: "unavailable" });
       return;
     }
-    const captured = latest.current;
     if (!captured.episodeId || !captured.identity) return;
     const controller = new AbortController();
     const runtimeCurrent = authService.captureRuntimeGuard();
@@ -132,7 +137,10 @@ export function usePodcastRecentTranscription(options: Options) {
       runtimeCurrent() &&
       latest.current.episodeId === captured.episodeId &&
       latest.current.identity === captured.identity;
-    setState({ status: "loading" });
+    const start = async () => {
+      setState({ status: "loading" });
+      await captured.pause?.();
+    };
     try {
       let capture = frozen.current;
       if (
@@ -144,20 +152,27 @@ export function usePodcastRecentTranscription(options: Options) {
         return;
       }
       if (!capture) {
-        // Invoke capture first to freeze the click-time clock; pause while its
-        // native/worklet reply is in flight, not after the ASR request returns.
-        const pending = captured.snapshot(15);
         const [window] = await Promise.all([
-          pending,
-          Promise.resolve().then(() => captured.pause?.()),
+          captured.snapshot(15),
+          captured.waitForCapture ? undefined : start(),
         ]);
         if (!current()) return;
         if (!window || !window.isCurrent()) {
           setState({ status: "notReady" });
           return;
         }
+        if (captured.waitForCapture) {
+          if (!capability.available) {
+            setState({ status: "unavailable" });
+            return;
+          }
+          await start();
+          if (!current() || !window.isCurrent()) return;
+        }
         capture = { captureId: newLocalEvidenceId(), window, runtimeCurrent };
         frozen.current = capture;
+      } else {
+        setState({ status: "loading" });
       }
       const { window, captureId } = capture;
       if (
