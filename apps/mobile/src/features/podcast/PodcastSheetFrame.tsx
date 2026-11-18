@@ -4,8 +4,8 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
+  type DimensionValue,
 } from "react-native";
 import {
   GestureDetector,
@@ -14,33 +14,32 @@ import {
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
+import type { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 
-/** Keep the RN list/form and its draggable header in one gesture-enabled modal. */
-export function PodcastPlaylistSheetFrame({
+export function PodcastSheetFrame({
   children,
-  header,
-  expanded,
-  onClose,
-  visible,
+  dragHeader,
+  height,
+  maxHeight = "100%",
+  motion,
+  testIDPrefix,
 }: {
   children: ReactNode;
-  header: ReactNode;
-  expanded: boolean;
-  onClose: () => void;
-  visible: boolean;
+  dragHeader?: ReactNode;
+  height?: DimensionValue;
+  maxHeight?: DimensionValue;
+  motion: ReturnType<typeof useModalSheetMotion>;
+  testIDPrefix: string;
 }) {
-  const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const styles = useThemedStyles(sheetStyles);
-  const motion = useModalSheetMotion(visible, onClose, height);
 
   return (
     <Modal
-      testID="playlist-modal"
+      testID={testIDPrefix}
       transparent
       hardwareAccelerated
       statusBarTranslucent
@@ -61,7 +60,7 @@ export function PodcastPlaylistSheetFrame({
             pointerEvents={motion.backdropVisible ? "auto" : "none"}
           >
             <Pressable
-              testID="playlist-modal-backdrop"
+              testID={`${testIDPrefix}-backdrop`}
               accessible={false}
               importantForAccessibility="no"
               pointerEvents={motion.backdropVisible ? "auto" : "none"}
@@ -70,7 +69,7 @@ export function PodcastPlaylistSheetFrame({
             />
           </Animated.View>
           <Animated.View
-            testID="playlist-modal-sheet"
+            testID={`${testIDPrefix}-sheet`}
             pointerEvents={motion.backdropVisible ? "auto" : "none"}
             accessibilityElementsHidden={!motion.backdropVisible}
             importantForAccessibility={
@@ -79,7 +78,8 @@ export function PodcastPlaylistSheetFrame({
             style={[
               styles.sheet,
               {
-                height: expanded ? "90%" : "65%",
+                height,
+                maxHeight,
                 paddingBottom: insets.bottom,
               },
               motion.sheetStyle,
@@ -87,15 +87,14 @@ export function PodcastPlaylistSheetFrame({
           >
             <GestureDetector gesture={motion.gesture}>
               <View
-                testID="playlist-modal-drag-area"
+                testID={`${testIDPrefix}-drag-area`}
                 accessible={false}
                 importantForAccessibility="no"
-                style={styles.dragArea}
               >
                 <View style={styles.handleArea}>
                   <View style={styles.handle} />
                 </View>
-                {header}
+                {dragHeader}
               </View>
             </GestureDetector>
             {children}
@@ -118,10 +117,8 @@ const sheetStyles = createThemedStyles(({ colors }) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: "100%",
     overflow: "hidden",
   },
-  dragArea: { minHeight: 44 },
   handleArea: {
     alignItems: "center",
     justifyContent: "center",

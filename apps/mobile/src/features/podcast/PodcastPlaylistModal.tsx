@@ -4,17 +4,19 @@ import {
   ScrollView,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "../../components/ui/StateTransition";
 import { useDelayedPending } from "../../components/ui/useDelayedPending";
+import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { Check, ListMusic, Plus, X } from "lucide-react-native";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
-import { PodcastPlaylistSheetFrame } from "./PodcastPlaylistSheetFrame";
+import { PodcastSheetFrame } from "./PodcastSheetFrame";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
 import { PodcastPlaylistCoverStack } from "./PodcastPlaylistCoverStack";
@@ -70,6 +72,8 @@ function PodcastPlaylistModalContent({
   } = usePodcastStyles();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { height } = useWindowDimensions();
+  const motion = useModalSheetMotion(visible, onClose, height);
   const loadedCoverImageUrls = usePodcastPlaylistCovers(
     playlists,
     visible && providedCoverImageUrls === undefined ? "online" : "disabled",
@@ -100,11 +104,11 @@ function PodcastPlaylistModalContent({
   }, [isSaving]);
 
   return (
-    <PodcastPlaylistSheetFrame
-      visible={visible}
-      onClose={onClose}
-      expanded={playlists.length > 3}
-      header={
+    <PodcastSheetFrame
+      motion={motion}
+      height={playlists.length > 3 ? "90%" : "65%"}
+      testIDPrefix="playlist-modal"
+      dragHeader={
         <View className="flex-row items-start justify-between gap-3 p-4">
           <View className="flex-1">
             <Text className="text-text-primary text-lg font-bold">
@@ -267,7 +271,7 @@ function PodcastPlaylistModalContent({
           />
         </View>
       </View>
-    </PodcastPlaylistSheetFrame>
+    </PodcastSheetFrame>
   );
 }
 

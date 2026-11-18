@@ -587,7 +587,10 @@ pnpm --filter @lumoralingo/mobile typecheck
   the live ring, while already-copied audio survives pause/seek/rate changes within
   the same source. Episode/source or account/runtime retirement cancels requests
   and rejects late results. Closing releases temporary audio and the segment's
-  conversation; it leaves main playback paused at its original rate and source.
+  conversation. On Mobile, dismissing the sheet resumes the current episode at
+  its current position and rate if the Clip paused active playback. Resume is
+  scoped to the original playback owner, source, and account runtime. Web/Desktop
+  keep the main episode paused.
 - Explicit replay uses a separate 1× short-audio player and the shared playback
   lease used by dictionary pronunciation. `DictionaryModal` / `WordInspector`
   appear above the retained segment. Whole-segment questions use

@@ -1,11 +1,11 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  Keyboard,
   Pressable,
   ScrollView,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import {
@@ -33,7 +33,7 @@ import {
   useRecentPodcastQuestions,
   type PodcastRecentTranscription,
 } from "@lumoralingo/shared";
-import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { DictionaryModal } from "../../components/DictionaryModal";
 import {
   DictionaryConversationComposer,
@@ -42,6 +42,7 @@ import {
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { createMobileFollowUpStreamClient } from "../../contextualLookup/mobileContextualLookupStreamClient";
 import { audioService } from "../../services/AudioService";
+import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -54,6 +55,7 @@ import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { saveRecentPodcastClip } from "./podcastClipUploadQueue";
 import { formatClockTime } from "./podcastHomeHelpers";
 import { useRecentClipReplay } from "./useRecentClipReplay";
+import { PodcastSheetFrame } from "./PodcastSheetFrame";
 
 function showPlaybackHint(signal?: AbortSignal) {
   void showNativeAlert({
@@ -79,27 +81,69 @@ export function PodcastRecentClip({
   const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
   const scope = useActiveMobilePersistenceScopeKey();
   const currentEpisodeId = usePodcastStore((state) => state.currentEpisode?.id);
+  const identity =
+    sourceIdentity && currentEpisodeId === episodeId
+      ? `${scope}:${episodeId}:${sourceIdentity}`
+      : null;
+  const pausedPlayback = useRef<{
+    identity: string;
+    generation: number;
+    runtimeCurrent: () => boolean;
+  } | null>(null);
   const controller = usePodcastRecentTranscription({
     episodeId,
-    identity:
-      sourceIdentity && currentEpisodeId === episodeId
-        ? `${scope}:${episodeId}:${sourceIdentity}`
-        : null,
+    identity,
     snapshot: (seconds) =>
       usePodcastStore.getState().currentEpisode?.id === episodeId
         ? audioService.snapshotRecentAudio(seconds)
         : Promise.resolve(null),
-    pause: () => audioService.pause(),
+    pause: () => {
+      const playback = usePodcastStore.getState();
+      if (playback.currentEpisode?.id !== episodeId) return;
+      const owner = mobileAudioOwnership.getSnapshot();
+      pausedPlayback.current =
+        identity &&
+        owner?.kind === "podcast-normal" &&
+        (playback.isPlaying || playback.isBuffering)
+          ? {
+              identity,
+              generation: owner.generation,
+              runtimeCurrent: authService.captureRuntimeGuard(),
+            }
+          : null;
+      return audioService.pause();
+    },
     prepareAudio: true,
     waitForCapture: true,
   });
-  const { state } = controller;
+  const { clear, state } = controller;
   useEffect(() => {
+    if (state.status === "idle" || state.status === "notReady") {
+      pausedPlayback.current = null;
+    }
     if (state.status !== "notReady") return;
     const alert = new AbortController();
     showPlaybackHint(alert.signal);
     return () => alert.abort();
   }, [state]);
+
+  const dismiss = () => {
+    const paused = pausedPlayback.current;
+    pausedPlayback.current = null;
+    clear();
+    const playback = usePodcastStore.getState();
+    if (
+      paused?.identity === identity &&
+      paused.runtimeCurrent() &&
+      paused.generation === mobileAudioOwnership.getSnapshot()?.generation &&
+      playback.currentEpisode?.id === episodeId &&
+      !playback.isPlaying &&
+      !playback.isBuffering &&
+      !playback.playbackError
+    ) {
+      void audioService.resume({ restartFinishedEpisode: false });
+    }
+  };
   return (
     <>
       <Pressable
@@ -123,7 +167,11 @@ export function PodcastRecentClip({
         </Text>
       </Pressable>
       {state.status !== "idle" && state.status !== "notReady" ? (
-        <RecentClipSheet controller={controller} title={title} />
+        <RecentClipSheet
+          controller={controller}
+          onDismiss={dismiss}
+          title={title}
+        />
       ) : null}
     </>
   );
@@ -131,17 +179,34 @@ export function PodcastRecentClip({
 
 function RecentClipSheet({
   controller,
+  onDismiss,
   title,
 }: {
   controller: PodcastRecentTranscription;
+  onDismiss: () => void;
   title: string;
 }) {
   const { t, formatMessage } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(panelStyles);
-  const segment = controller.state.segment ?? null;
+  const { height } = useWindowDimensions();
+  const { state } = controller;
+  const segment = state.segment ?? null;
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
   const replay = useRecentClipReplay(save.prepared);
+  const [closing, setClosing] = useState(false);
+  const motion = useModalSheetMotion(
+    !closing,
+    () => {
+      replay.pause();
+      Keyboard.dismiss();
+      setClosing(true);
+    },
+    height,
+  );
+  useEffect(() => {
+    if (closing && !motion.presented) onDismiss();
+  }, [closing, motion.presented, onDismiss]);
   const learningLanguage = useSettingsStore((s) => s.learningLanguage);
   const explanationLocale = useSettingsStore((s) => s.explanationLocale);
   const client = useMemo(
@@ -158,6 +223,7 @@ function RecentClipSheet({
     explanationLocale,
   });
   const dictionary = useWordExplainer();
+  const wordPressOrigin = useRef<{ pageX: number; pageY: number } | null>(null);
   const lookup = (
     word: string,
     offset = segment?.transcript.indexOf(word) ?? 0,
@@ -186,26 +252,21 @@ function RecentClipSheet({
         });
     }
   };
-  const status = controller.state.status;
-  const message = controller.state.message
-    ? formatMessage(controller.state.message)
+  const { status } = state;
+  const message = state.message
+    ? formatMessage(state.message)
     : status === "loading"
       ? t("player:recentTranscription.loading")
       : status === "empty"
         ? t("player:recentTranscription.empty")
         : t("player:recentTranscription.unavailable");
   return (
-    <NativeBottomSheet
-      visible
-      onDismiss={controller.clear}
-      maxDynamicHeightRatio={0.85}
-      testID="podcast-recent-clip-sheet"
+    <PodcastSheetFrame
+      motion={motion}
+      maxHeight="85%"
+      testIDPrefix="podcast-recent-clip"
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.sheetContent}
-        accessibilityViewIsModal
-      >
+      <View style={styles.sheetContent}>
         <View style={styles.header}>
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={styles.title}>
@@ -280,7 +341,7 @@ function RecentClipSheet({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("common:actions.close")}
-            onPress={controller.clear}
+            onPress={motion.close}
             style={styles.icon}
           >
             <X size={20} color={colors.text.primary} />
@@ -317,7 +378,22 @@ function RecentClipSheet({
                     <Text
                       key={token.offset}
                       accessibilityRole="button"
-                      onPress={() => lookup(token.text, token.offset)}
+                      onPressIn={({ nativeEvent: { pageX, pageY } }) => {
+                        wordPressOrigin.current = { pageX, pageY };
+                      }}
+                      onPress={({ nativeEvent }) => {
+                        const origin = wordPressOrigin.current;
+                        wordPressOrigin.current = null;
+                        // Short transcripts can keep an inline Text press during a swipe.
+                        if (
+                          origin &&
+                          (Math.abs(nativeEvent.pageX - origin.pageX) > 12 ||
+                            Math.abs(nativeEvent.pageY - origin.pageY) > 12)
+                        ) {
+                          return;
+                        }
+                        lookup(token.text, token.offset);
+                      }}
                     >
                       {token.text}
                     </Text>
@@ -375,8 +451,8 @@ function RecentClipSheet({
               : undefined
           }
         />
-      </KeyboardAvoidingView>
-    </NativeBottomSheet>
+      </View>
+    </PodcastSheetFrame>
   );
 }
 

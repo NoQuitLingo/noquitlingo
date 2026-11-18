@@ -1955,7 +1955,7 @@ class AudioService {
     }
   }
 
-  async resume() {
+  async resume({ restartFinishedEpisode = true } = {}) {
     const store = usePodcastStore.getState();
     const currentEpisode = store.currentEpisode;
 
@@ -1987,7 +1987,7 @@ class AudioService {
       return;
     }
 
-    if (currentEpisode) {
+    if (restartFinishedEpisode && currentEpisode) {
       const playbackPositionSeconds = this.media3PlaybackSession
         ? this.media3PlaybackPositionSeconds
         : this.player && this.isLoaded
