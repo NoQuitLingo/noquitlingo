@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactElement } from "react";
-import { authService, userSettingsApi } from "@lumoralingo/api";
+import { authService, feedbackApi, userSettingsApi } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -55,7 +55,7 @@ async function prepareEntries() {
     /* actual bounded acquisition */
   }
 }
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type {
@@ -68,6 +68,7 @@ import {
 } from "@lumoralingo/shared";
 
 import SettingsPage from "./SettingsPage";
+import AboutSettingsPage from "./settings/AboutSettingsPage";
 import { authFetch } from "../api/auth";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
@@ -234,10 +235,23 @@ vi.mock("../api/dictionary", () => ({
 
 function renderSettingsPage() {
   return render(
-    <MemoryRouter>
-      <SettingsPage />
+    <MemoryRouter initialEntries={["/settings"]}>
+      <Routes>
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/about" element={<AboutSettingsPage />} />
+      </Routes>
     </MemoryRouter>,
   );
+}
+
+function mockFeedbackCapability(enabled: boolean) {
+  return vi.spyOn(feedbackApi, "capability").mockResolvedValue({
+    enabled,
+    max_message_chars: 5_000,
+    max_screenshots: 3,
+    max_screenshot_bytes: 5 * 1024 * 1024,
+    retention_days: 30,
+  });
 }
 
 function setSettingsViewport(isMobile: boolean) {
@@ -713,6 +727,40 @@ describe("SettingsPage Storybook opener", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    { layout: "narrow", isMobile: true },
+    { layout: "wide", isMobile: false },
+  ])(
+    "opens Help & feedback only from About in $layout Settings",
+    async ({ isMobile }) => {
+      setSettingsViewport(isMobile);
+      const user = userEvent.setup();
+      const capability = mockFeedbackCapability(true);
+      renderSettingsPage();
+
+      expect(
+        screen.queryByRole("button", { name: "Help & feedback" }),
+      ).not.toBeInTheDocument();
+      expect(capability).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("link", { name: "About" }));
+
+      const about = within(screen.getByRole("main"));
+      expect(about.getByRole("heading", { name: "About" })).toBeInTheDocument();
+      expect(about.getByText("LumoraLingo")).toBeInTheDocument();
+      expect(about.queryByText(/^Version /)).not.toBeInTheDocument();
+      await user.click(
+        await about.findByRole("button", { name: "Help & feedback" }),
+      );
+      expect(about.getByLabelText("Your feedback")).toBeInTheDocument();
+
+      await user.click(about.getByRole("button", { name: "Back to Settings" }));
+      expect(screen.getByRole("link", { name: "About" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Help & feedback" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("keeps long desktop language lists collapsed into dropdowns", async () => {
     renderSettingsPage();
 
@@ -985,7 +1033,9 @@ describe("SettingsPage Storybook opener", () => {
     ).toBeNull();
   });
 
-  it("keeps desktop runtime settings under System", async () => {
+  it("keeps desktop diagnostics in System and the installed version in About even with feedback disabled", async () => {
+    const user = userEvent.setup();
+    const capability = mockFeedbackCapability(false);
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
       appVersion: "1.2.3",
@@ -1001,11 +1051,22 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("App Version")).toBeInTheDocument();
     const system = sectionNamed("System");
-    expect(system.getByText("App Version")).toBeInTheDocument();
+    expect(await system.findByText("Operating System")).toBeInTheDocument();
+    expect(screen.queryByText("1.2.3")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Desktop Runtime" }),
+    ).not.toBeInTheDocument();
+
+    const navigation = within(
+      screen.getByRole("navigation", { name: "Settings" }),
+    );
+    await user.click(navigation.getByRole("link", { name: "About" }));
+    const about = within(screen.getByRole("main"));
+    expect(await about.findByText("Version 1.2.3")).toBeInTheDocument();
+    expect(capability).toHaveBeenCalled();
+    expect(
+      about.queryByRole("button", { name: "Help & feedback" }),
     ).not.toBeInTheDocument();
   });
 
@@ -1233,7 +1294,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("App Version")).toBeInTheDocument();
+    expect(await screen.findByText("Operating System")).toBeInTheDocument();
     expect(screen.queryByText("AI and Voice Services")).not.toBeInTheDocument();
     expect(settingsMocks.patchDesktopSettingsSnapshot).not.toHaveBeenCalled();
   });

@@ -102,9 +102,12 @@
       "wordbooks": "دفاتر الكلمات المشتركة",
       "dictionaries": "القواميس",
       "podcast": "البودكاست",
-      "server": "اتصال الخادم"
+      "server": "اتصال الخادم",
+      "about": "حول التطبيق"
     },
-    "version": "Lumora Lingo v1.0.0 (الجوال)"
+    "backToSettings": "العودة إلى الإعدادات",
+    "version": "الإصدار {{version}}",
+    "build": "رقم البناء {{build}}"
   },
   "theme": {
     "title": "المظهر",
@@ -496,8 +499,6 @@
     },
     "desktop": {
       "loading": "جارٍ تحميل تفاصيل سطح المكتب…",
-      "appVersionTitle": "إصدار التطبيق",
-      "appVersionDescription": "إصدار LumoraLingo لسطح المكتب المثبّت.",
       "operatingSystemTitle": "نظام التشغيل",
       "operatingSystemDescription": "نظام التشغيل الذي يعمل عليه LumoraLingo.",
       "serviceModeTitle": "وضع الخدمة",

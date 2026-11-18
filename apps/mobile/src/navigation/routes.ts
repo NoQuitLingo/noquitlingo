@@ -66,6 +66,7 @@ export const mobileRoutes = Object.freeze({
   tabReview: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.review, query),
   tabSettings: () => tabNavigatorRoutes.settings,
+  settingsAbout: () => "/settings/about",
   tabStats: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.stats, query),
   podcastRoot: (query?: Record<string, RouteQueryValue>) =>

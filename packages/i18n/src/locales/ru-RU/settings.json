@@ -102,9 +102,12 @@
       "wordbooks": "Общие сборники слов",
       "dictionaries": "Словари",
       "podcast": "Подкасты",
-      "server": "Подключение к серверу"
+      "server": "Подключение к серверу",
+      "about": "О приложении"
     },
-    "version": "Lumora Lingo v1.0.0 (мобильная версия)"
+    "backToSettings": "Назад к настройкам",
+    "version": "Версия {{version}}",
+    "build": "Сборка {{build}}"
   },
   "theme": {
     "title": "Оформление",
@@ -466,8 +469,6 @@
     },
     "desktop": {
       "loading": "Загрузка сведений приложения…",
-      "appVersionTitle": "Версия приложения",
-      "appVersionDescription": "Установленная версия LumoraLingo для компьютера.",
       "operatingSystemTitle": "Операционная система",
       "operatingSystemDescription": "Операционная система, в которой запущен LumoraLingo.",
       "serviceModeTitle": "Режим сервисов",

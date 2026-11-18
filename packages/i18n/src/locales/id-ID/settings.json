@@ -102,9 +102,12 @@
       "wordbooks": "Buku Kata Bersama",
       "dictionaries": "Kamus",
       "podcast": "Podcast",
-      "server": "Koneksi Server"
+      "server": "Koneksi Server",
+      "about": "Tentang"
     },
-    "version": "Lumora Lingo v1.0.0 (Seluler)"
+    "backToSettings": "Kembali ke Pengaturan",
+    "version": "Versi {{version}}",
+    "build": "Nomor build {{build}}"
   },
   "theme": {
     "title": "Tampilan",
@@ -421,8 +424,6 @@
     },
     "desktop": {
       "loading": "Memuat detail desktop…",
-      "appVersionTitle": "Versi Aplikasi",
-      "appVersionDescription": "Versi desktop LumoraLingo yang terinstal.",
       "operatingSystemTitle": "Sistem Operasi",
       "operatingSystemDescription": "Sistem operasi yang menjalankan LumoraLingo.",
       "serviceModeTitle": "Mode Layanan",

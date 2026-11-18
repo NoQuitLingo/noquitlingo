@@ -102,9 +102,12 @@
       "wordbooks": "Geteilte Vokabelhefte",
       "dictionaries": "Wörterbücher",
       "podcast": "Podcast",
-      "server": "Serververbindung"
+      "server": "Serververbindung",
+      "about": "Über die App"
     },
-    "version": "Lumora Lingo v1.0.0 (Mobil)"
+    "backToSettings": "Zurück zu den Einstellungen",
+    "version": "Version {{version}}",
+    "build": "Build-Nr. {{build}}"
   },
   "theme": {
     "title": "Erscheinungsbild",
@@ -436,8 +439,6 @@
     },
     "desktop": {
       "loading": "Desktop-Details werden geladen…",
-      "appVersionTitle": "App-Version",
-      "appVersionDescription": "Die installierte Desktop-Version von LumoraLingo.",
       "operatingSystemTitle": "Betriebssystem",
       "operatingSystemDescription": "Das Betriebssystem, auf dem LumoraLingo ausgeführt wird.",
       "serviceModeTitle": "Dienstmodus",

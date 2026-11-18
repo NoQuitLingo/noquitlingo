@@ -1,5 +1,6 @@
 import type { ChangeEvent, ComponentType } from "react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   SUPPORTED_UI_LOCALES,
   UI_LOCALE_NAME_MESSAGE_KEYS,
@@ -36,6 +37,7 @@ import {
   FolderOpen,
   GripVertical,
   FileUp,
+  Info,
   RefreshCw,
   Check,
   User,
@@ -126,7 +128,6 @@ import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
-import { FeedbackPanel } from "./settings/FeedbackPanel";
 import {
   Select,
   SettingsRow,
@@ -196,32 +197,42 @@ const MobileCategoryRow = ({
   icon: Icon,
   title,
   summary,
-  onClick,
+  ...action
 }: {
   icon: ComponentType<{ className?: string }>;
   title: string;
-  summary: string;
-  onClick: () => void;
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="flex w-full items-center justify-between gap-3 py-4 text-start"
-  >
-    <span className="flex min-w-0 flex-1 items-center gap-3">
-      <Icon className="h-5 w-5 shrink-0 text-text-muted" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-text-primary">
-          {title}
-        </span>
-        <span className="mt-1 block truncate text-xs text-text-muted">
-          {summary}
+  summary?: string;
+} & ({ onClick: () => void } | { to: string })) => {
+  const className =
+    "flex w-full items-center justify-between gap-3 py-4 text-start";
+  const content = (
+    <>
+      <span className="flex min-w-0 flex-1 items-center gap-3">
+        <Icon className="h-5 w-5 shrink-0 text-text-muted" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-text-primary">
+            {title}
+          </span>
+          {summary ? (
+            <span className="mt-1 block truncate text-xs text-text-muted">
+              {summary}
+            </span>
+          ) : null}
         </span>
       </span>
-    </span>
-    <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted" />
-  </button>
-);
+      <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted" />
+    </>
+  );
+  return "to" in action ? (
+    <Link to={action.to} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <button type="button" onClick={action.onClick} className={className}>
+      {content}
+    </button>
+  );
+};
 
 const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
   const { t } = useI18n();
@@ -2178,6 +2189,11 @@ const SettingsPage = () => {
             }
             onClick={() => setMobileSettingsGroup("backend")}
           />
+          <MobileCategoryRow
+            icon={Info}
+            title={t("settings:screen.categories.about")}
+            to="/settings/about"
+          />
         </div>
       </div>
     </div>
@@ -2244,6 +2260,12 @@ const SettingsPage = () => {
                     {t(labelKey)}
                   </button>
                 ))}
+                <Link
+                  to="/settings/about"
+                  className="block rounded-e-md border-s-2 border-transparent px-3 py-2 text-sm text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  {t("settings:screen.categories.about")}
+                </Link>
               </div>
             </nav>
           ) : null}
@@ -2257,9 +2279,6 @@ const SettingsPage = () => {
             {isMobileSettingsViewport && mobileSettingsGroup
               ? renderMobileBackHeader()
               : null}
-            {!isMobileSettingsViewport || !mobileSettingsGroup ? (
-              <FeedbackPanel />
-            ) : null}
 
             {showSettingsGroup("account") ? (
               <SettingsSection
@@ -2924,17 +2943,6 @@ const SettingsPage = () => {
 
                     {desktopInfo && (
                       <>
-                        <SettingsRow
-                          title={t("settings:web.desktop.appVersionTitle")}
-                          description={t(
-                            "settings:web.desktop.appVersionDescription",
-                          )}
-                        >
-                          <span className="text-sm font-mono text-text-primary">
-                            {desktopInfo.appVersion}
-                          </span>
-                        </SettingsRow>
-
                         <SettingsRow
                           title={t("settings:web.desktop.operatingSystemTitle")}
                           description={t(

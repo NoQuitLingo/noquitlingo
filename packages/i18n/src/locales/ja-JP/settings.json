@@ -102,9 +102,12 @@
       "wordbooks": "共有単語帳",
       "dictionaries": "辞書",
       "podcast": "ポッドキャスト",
-      "server": "サーバー接続"
+      "server": "サーバー接続",
+      "about": "アプリについて"
     },
-    "version": "Lumora Lingo v1.0.0（モバイル）"
+    "backToSettings": "設定に戻る",
+    "version": "バージョン {{version}}",
+    "build": "ビルド {{build}}"
   },
   "theme": {
     "title": "外観",
@@ -436,8 +439,6 @@
     },
     "desktop": {
       "loading": "デスクトップの詳細を読み込み中…",
-      "appVersionTitle": "アプリのバージョン",
-      "appVersionDescription": "インストール済みのLumoraLingoデスクトップのバージョンです。",
       "operatingSystemTitle": "オペレーティングシステム",
       "operatingSystemDescription": "LumoraLingoを実行しているオペレーティングシステムです。",
       "serviceModeTitle": "サービスモード",

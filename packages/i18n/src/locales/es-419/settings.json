@@ -102,9 +102,12 @@
       "wordbooks": "Listas de palabras compartidas",
       "dictionaries": "Diccionarios",
       "podcast": "Podcast",
-      "server": "Conexión con el servidor"
+      "server": "Conexión con el servidor",
+      "about": "Acerca de"
     },
-    "version": "Lumora Lingo v1.0.0 (Móvil)"
+    "backToSettings": "Volver a Configuración",
+    "version": "Versión {{version}}",
+    "build": "Compilación {{build}}"
   },
   "theme": {
     "title": "Apariencia",
@@ -451,8 +454,6 @@
     },
     "desktop": {
       "loading": "Cargando detalles de Escritorio…",
-      "appVersionTitle": "Versión de la aplicación",
-      "appVersionDescription": "La versión instalada de LumoraLingo para Escritorio.",
       "operatingSystemTitle": "Sistema operativo",
       "operatingSystemDescription": "El sistema operativo que ejecuta LumoraLingo.",
       "serviceModeTitle": "Modo de servicio",

@@ -2,7 +2,7 @@
 
 ## Scope and authority
 
-The limited-beta Settings form supports accounts on the operator's hosted service from Mobile, Web, and Desktop's shared Web renderer. It is not a user inbox, reply channel, public ticket history, email-app handoff or About screen.
+The limited-beta feedback form supports accounts on the operator's hosted service. On Mobile, Web, and Desktop it opens from **Settings → About → Help & feedback**. About remains available when feedback is unavailable, including in Desktop Local-Only mode. Feedback is not a user inbox, reply channel, public ticket history, or email-app handoff.
 
 The hosted backend authenticates the active account, normalizes the selected images and relays to the dedicated feedback Worker in the sibling `../LumoraLingo-UptimeFlare` checkout. That Worker owns separate D1/private R2 storage. Cloudflare provisioning, private administrator review, production binding preservation and lifecycle activation are maintained in that repo's `docs/feedback.md`; monitor history is not feedback storage.
 

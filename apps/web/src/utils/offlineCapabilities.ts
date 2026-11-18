@@ -156,6 +156,11 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     capability: localAvailable(),
   },
   {
+    featureId: "settings_about",
+    match: isExact("/settings/about"),
+    capability: localAvailable({ canWrite: false, canQueueMutation: false }),
+  },
+  {
     featureId: "reading",
     match: isExact("/reading"),
     capability: localAvailable(),

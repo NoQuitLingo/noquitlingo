@@ -102,9 +102,12 @@
       "wordbooks": "Shared Wordbooks",
       "dictionaries": "Dictionaries",
       "podcast": "Podcast",
-      "server": "Server Connection"
+      "server": "Server Connection",
+      "about": "About"
     },
-    "version": "Lumora Lingo v1.0.0 (Mobile)"
+    "backToSettings": "Back to Settings",
+    "version": "Version {{version}}",
+    "build": "Build {{build}}"
   },
   "theme": {
     "title": "Appearance",
@@ -436,8 +439,6 @@
     },
     "desktop": {
       "loading": "Loading desktop details…",
-      "appVersionTitle": "App Version",
-      "appVersionDescription": "The installed LumoraLingo desktop version.",
       "operatingSystemTitle": "Operating System",
       "operatingSystemDescription": "The operating system running LumoraLingo.",
       "serviceModeTitle": "Service Mode",

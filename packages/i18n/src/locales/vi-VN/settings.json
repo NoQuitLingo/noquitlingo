@@ -102,9 +102,12 @@
       "wordbooks": "Sổ Từ Dùng chung",
       "dictionaries": "Từ điển",
       "podcast": "Podcast",
-      "server": "Kết nối Máy chủ"
+      "server": "Kết nối Máy chủ",
+      "about": "Giới thiệu"
     },
-    "version": "Lumora Lingo v1.0.0 (Di động)"
+    "backToSettings": "Quay lại Cài đặt",
+    "version": "Phiên bản {{version}}",
+    "build": "Bản dựng {{build}}"
   },
   "theme": {
     "title": "Giao diện",
@@ -421,8 +424,6 @@
     },
     "desktop": {
       "loading": "Đang tải thông tin máy tính…",
-      "appVersionTitle": "Phiên bản Ứng dụng",
-      "appVersionDescription": "Phiên bản LumoraLingo dành cho máy tính đã cài đặt.",
       "operatingSystemTitle": "Hệ điều hành",
       "operatingSystemDescription": "Hệ điều hành đang chạy LumoraLingo.",
       "serviceModeTitle": "Chế độ Dịch vụ",

@@ -32,23 +32,6 @@ import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { mobileRoutes } from "../../navigation/routes";
 
-export function FeedbackSettingsEntry() {
-  const { sessionScope } = useAuthStore();
-  const { data } = useFeedbackCapability(sessionScope);
-  const { t } = useI18n();
-  const router = useRouter();
-  if (!data?.enabled) return null;
-  return (
-    <View className="mb-6">
-      <SettingsActionButton
-        label={t("settings:feedback.entry")}
-        onPress={() => router.push("/settings/feedback" as never)}
-        variant="ghost"
-      />
-    </View>
-  );
-}
-
 export default function FeedbackScreen() {
   const admission = useCacheAdmission(getMobileClientCache());
   const { sessionScope } = useAuthStore();
@@ -188,7 +171,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
             onPress={() =>
               router.canGoBack()
                 ? router.back()
-                : router.replace(mobileRoutes.tabSettings() as never)
+                : router.replace(mobileRoutes.settingsAbout() as never)
             }
           />
           <Text className="mt-4 mb-6 text-2xl font-serif font-bold text-text-primary">

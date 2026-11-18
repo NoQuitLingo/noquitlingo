@@ -102,9 +102,12 @@
       "wordbooks": "साझा शब्द-सूचियाँ",
       "dictionaries": "शब्दकोश",
       "podcast": "पॉडकास्ट",
-      "server": "सर्वर कनेक्शन"
+      "server": "सर्वर कनेक्शन",
+      "about": "ऐप के बारे में"
     },
-    "version": "Lumora Lingo v1.0.0 (मोबाइल)"
+    "backToSettings": "सेटिंग्स पर वापस जाएँ",
+    "version": "संस्करण {{version}}",
+    "build": "बिल्ड {{build}}"
   },
   "theme": {
     "title": "दिखावट",
@@ -436,8 +439,6 @@
     },
     "desktop": {
       "loading": "डेस्कटॉप विवरण लोड हो रहा है…",
-      "appVersionTitle": "ऐप संस्करण",
-      "appVersionDescription": "इंस्टॉल किया गया LumoraLingo डेस्कटॉप संस्करण।",
       "operatingSystemTitle": "ऑपरेटिंग सिस्टम",
       "operatingSystemDescription": "वह ऑपरेटिंग सिस्टम जिस पर LumoraLingo चल रहा है।",
       "serviceModeTitle": "सेवा मोड",

@@ -102,9 +102,12 @@
       "wordbooks": "共享詞書",
       "dictionaries": "字典",
       "podcast": "Podcast",
-      "server": "伺服器連線"
+      "server": "伺服器連線",
+      "about": "關於"
     },
-    "version": "Lumora Lingo v1.0.0（行動版）"
+    "backToSettings": "返回設定",
+    "version": "版本 {{version}}",
+    "build": "建置編號 {{build}}"
   },
   "theme": {
     "title": "外觀",
@@ -421,8 +424,6 @@
     },
     "desktop": {
       "loading": "正在載入桌面版詳情…",
-      "appVersionTitle": "應用版本",
-      "appVersionDescription": "目前安裝的 LumoraLingo 桌面版版本。",
       "operatingSystemTitle": "操作系統",
       "operatingSystemDescription": "運行 LumoraLingo 的操作系統。",
       "serviceModeTitle": "服務模式",

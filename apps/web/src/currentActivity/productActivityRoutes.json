@@ -128,6 +128,15 @@
       "detailSourceId": "web:reading-mode"
     },
     {
+      "id": "settings.about",
+      "path": "/settings/about",
+      "domain": "settings",
+      "activity": "inspecting",
+      "journey": "view_app_information",
+      "title": "About",
+      "priority": 20
+    },
+    {
       "id": "settings.device_dictionaries",
       "path": "/settings/device-dictionaries",
       "domain": "settings",

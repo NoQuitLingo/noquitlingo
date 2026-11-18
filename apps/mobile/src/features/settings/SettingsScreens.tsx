@@ -73,6 +73,7 @@ import {
   Keyboard,
   Repeat2,
   Eye,
+  Info,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import {
@@ -130,7 +131,6 @@ import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { getIosDictationLanguages } from "../contextualLookup/iosDictationLanguages";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
-import { FeedbackSettingsEntry } from "./FeedbackScreen";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
 import { EmailVerificationStatus } from "./EmailVerificationCard";
 import {
@@ -1643,7 +1643,6 @@ function SettingsScreen({
     <>
       {renderHeader(null)}
       {renderAccountSummary()}
-      <FeedbackSettingsEntry />
       <View className="mb-8">
         <CategoryGroup title={t("settings:screen.groups.appUi")}>
           <CategoryRow
@@ -1713,11 +1712,14 @@ function SettingsScreen({
             onPress={() => router.push("/settings/backend" as never)}
             testID="settings-category-backend"
           />
+          <CategoryRow
+            icon={Info}
+            label={t("settings:screen.categories.about")}
+            onPress={() => router.push(mobileRoutes.settingsAbout() as never)}
+            testID="settings-category-about"
+          />
         </CategoryGroup>
       </View>
-      <Text className="text-text-muted text-xs text-center font-mono mb-8">
-        {t("settings:screen.version")}
-      </Text>
     </>
   );
 

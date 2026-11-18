@@ -20,6 +20,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import {
   authFetch,
+  feedbackApi,
   userSettingsApi,
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
@@ -290,6 +291,7 @@ vi.mock("lucide-react-native", () => ({
   Database: () => null,
   Download: () => null,
   Gauge: () => null,
+  Info: () => null,
   Key: () => null,
   ListChecks: () => null,
   LogOut: () => null,
@@ -919,6 +921,9 @@ vi.mock("@lumoralingo/store", async () => {
     get user() {
       return settingsMocks.user;
     },
+    get sessionScope() {
+      return settingsMocks.cache?.getScope() ?? null;
+    },
     changePassword: settingsMocks.changePassword,
     isLoading: false,
     refreshUser: settingsMocks.refreshUser,
@@ -1022,7 +1027,8 @@ vi.mock("@lumoralingo/store", async () => {
   };
 
   return {
-    useAuthStore: () => authState,
+    useAuthStore: (select?: (state: typeof authState) => unknown) =>
+      select ? select(authState) : authState,
     useSettingsStore: () => {
       ReactModule.useSyncExternalStore(
         (listener) => {
@@ -1123,6 +1129,7 @@ import SettingsScreen, {
   PodcastSettingsScreen,
   WordbooksSettingsScreen,
 } from "./SettingsScreens";
+import AboutSettingsScreen from "../../../app/settings/about";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -1157,6 +1164,17 @@ const recipes = new Map<string, PreparationRecipe>();
 function renderWithProviders(element: React.ReactElement) {
   return renderWithSafeArea(element, { wrapper: local.wrapper });
 }
+
+function mockFeedbackCapability(enabled: boolean) {
+  return vi.spyOn(feedbackApi, "capability").mockResolvedValue({
+    enabled,
+    max_message_chars: 5_000,
+    max_screenshots: 3,
+    max_screenshot_bytes: 5 * 1024 * 1024,
+    retention_days: 30,
+  });
+}
+
 const book = (
   id: number,
   name: string,
@@ -1768,6 +1786,7 @@ describe("SettingsScreen saved accounts", () => {
   });
 
   it("shows only settings categories on the first layer", async () => {
+    const feedbackCapability = mockFeedbackCapability(true);
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -1794,11 +1813,37 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByText("Categories")).toBeNull();
     expect(screen.queryByText("Auto-Pronounce")).toBeNull();
     expect(screen.queryByText("Speech Speed")).toBeNull();
+    expect(screen.queryByText("Help & feedback")).toBeNull();
+    expect(feedbackCapability).not.toHaveBeenCalled();
 
     fireEvent.press(screen.getByText("Preferences"));
-
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/preferences");
+
+    fireEvent.press(screen.getByTestId("settings-category-about"));
+    expect(settingsMocks.push).toHaveBeenCalledWith("/settings/about");
   });
+
+  it.each([true, false])(
+    "shows About and gates its feedback action (enabled: %s)",
+    async (enabled) => {
+      const capability = mockFeedbackCapability(enabled);
+      renderWithProviders(<AboutSettingsScreen />);
+
+      expect(await screen.findByText("About")).toBeTruthy();
+      expect(screen.getByText("LumoraLingo")).toBeTruthy();
+      await waitFor(() => expect(capability).toHaveBeenCalled());
+
+      if (enabled) {
+        fireEvent.press(await screen.findByLabelText("Help & feedback"));
+        expect(settingsMocks.push).toHaveBeenCalledWith("/settings/feedback");
+      } else {
+        expect(screen.queryByLabelText("Help & feedback")).toBeNull();
+        settingsMocks.canGoBack.mockReturnValue(false);
+        fireEvent.press(screen.getByLabelText("Back to Settings"));
+        expect(settingsMocks.replace).toHaveBeenCalledWith("/settings/home");
+      }
+    },
+  );
 
   it("exposes locale-independent settings category identifiers", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
@@ -1821,6 +1866,7 @@ describe("SettingsScreen saved accounts", () => {
       "dictionaries",
       "podcast",
       "backend",
+      "about",
     ]) {
       expect(screen.getByTestId(`settings-category-${category}`)).toBeTruthy();
     }

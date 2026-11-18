@@ -102,9 +102,12 @@
       "wordbooks": "สมุดคำศัพท์ที่ใช้ร่วมกัน",
       "dictionaries": "พจนานุกรม",
       "podcast": "พอดแคสต์",
-      "server": "การเชื่อมต่อเซิร์ฟเวอร์"
+      "server": "การเชื่อมต่อเซิร์ฟเวอร์",
+      "about": "เกี่ยวกับแอป"
     },
-    "version": "Lumora Lingo v1.0.0 (มือถือ)"
+    "backToSettings": "กลับไปที่การตั้งค่า",
+    "version": "เวอร์ชัน {{version}}",
+    "build": "หมายเลขบิลด์ {{build}}"
   },
   "theme": {
     "title": "ลักษณะที่ปรากฏ",
@@ -421,8 +424,6 @@
     },
     "desktop": {
       "loading": "กำลังโหลดรายละเอียดเดสก์ท็อป…",
-      "appVersionTitle": "เวอร์ชันแอป",
-      "appVersionDescription": "เวอร์ชัน LumoraLingo บนเดสก์ท็อปที่ติดตั้ง",
       "operatingSystemTitle": "ระบบปฏิบัติการ",
       "operatingSystemDescription": "ระบบปฏิบัติการที่กำลังเรียกใช้ LumoraLingo",
       "serviceModeTitle": "โหมดบริการ",

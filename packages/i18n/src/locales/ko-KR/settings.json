@@ -102,9 +102,12 @@
       "wordbooks": "공유 단어장",
       "dictionaries": "사전",
       "podcast": "팟캐스트",
-      "server": "서버 연결"
+      "server": "서버 연결",
+      "about": "앱 정보"
     },
-    "version": "Lumora Lingo v1.0.0(모바일)"
+    "backToSettings": "설정으로 돌아가기",
+    "version": "버전 {{version}}",
+    "build": "빌드 {{build}}"
   },
   "theme": {
     "title": "화면 모양",
@@ -427,8 +430,6 @@
     },
     "desktop": {
       "loading": "데스크톱 세부 정보 불러오는 중…",
-      "appVersionTitle": "앱 버전",
-      "appVersionDescription": "설치된 LumoraLingo 데스크톱 버전입니다.",
       "operatingSystemTitle": "운영 체제",
       "operatingSystemDescription": "LumoraLingo를 실행 중인 운영 체제입니다.",
       "serviceModeTitle": "서비스 모드",
