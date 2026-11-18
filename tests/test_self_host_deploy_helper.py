@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
@@ -288,11 +289,18 @@ def test_runtime_install_failure_explains_unchanged_production(
         )
 
 
-def test_main_auto_selects_next_version(monkeypatch, capsys, deployment_config) -> None:
+@pytest.mark.parametrize("use_s3", [False, True])
+def test_main_auto_selects_next_version(
+    monkeypatch, capsys, deployment_config, use_s3
+) -> None:
     selected_versions: list[str] = []
-    cleaned: list[str] = []
+    events: list[str] = []
+    archive = Path("images.tar.gz")
+    download = _MODULE.S3ArchiveDownload(
+        "https://storage.example/temporary", "b" * 64, 10
+    )
 
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), *(["--s3"] if use_s3 else [])])
     monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
     monkeypatch.setattr(
         _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
@@ -316,19 +324,37 @@ def test_main_auto_selects_next_version(monkeypatch, capsys, deployment_config) 
         _MODULE,
         "build_release_descriptor",
         lambda runner, version, status, **kwargs: (
-            selected_versions.append(version) or SimpleNamespace(version=version)
+            selected_versions.append(version)
+            or SimpleNamespace(version=version, image_archive=archive)
         ),
     )
-    monkeypatch.setattr(_MODULE, "deploy_release", lambda *args, **kwargs: None)
+
+    @contextmanager
+    def relay(path, env_file):
+        assert path == archive
+        assert env_file == _MODULE.REPO_ROOT / ".env.apk.s3"
+        events.append("upload")
+        yield download
+        events.append("remove from bucket")
+
+    def deploy(*args, s3_archive, **kwargs):
+        assert s3_archive == (download if use_s3 else None)
+        events.append("deploy")
+
+    monkeypatch.setattr(_MODULE, "temporary_s3_archive", relay)
+    monkeypatch.setattr(_MODULE, "deploy_release", deploy)
     monkeypatch.setattr(
         _MODULE,
         "cleanup_local_deploy_artifacts",
-        lambda runner, *, deployed_version: cleaned.append(deployed_version),
+        lambda runner, *, deployed_version: events.append(f"clean {deployed_version}"),
     )
 
     assert _MODULE.main(default_config=deployment_config) == 0
     assert selected_versions == ["v0.3.1"]
-    assert cleaned == ["v0.3.1"]
+    if use_s3:
+        assert events == ["upload", "deploy", "remove from bucket", "clean v0.3.1"]
+    else:
+        assert events == ["deploy", "clean v0.3.1"]
     assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
 
 
@@ -435,6 +461,43 @@ def test_drain_cleans_retained_artifacts_only_after_health_verification(
     assert events[1] == "verified"
     assert "rm -rf" in events[2] and "v0.3.1" in events[2]
     assert events[3] == "local cleanup"
+
+
+@pytest.mark.parametrize("use_s3", [False, True])
+def test_staging_transfers_archive_by_the_selected_route(tmp_path, use_s3):
+    archive = tmp_path / "images.tar.gz"
+    manifest = tmp_path / "release-manifest.json"
+    bootstrap = tmp_path / "release-bootstrap.env"
+    descriptor = SimpleNamespace(
+        version="v0.3.1",
+        image_archive=archive,
+        manifest_path=manifest,
+        bootstrap_path=bootstrap,
+    )
+    url = "https://storage.example/path?signature=secret-canary&expires=30"
+    download = _MODULE.S3ArchiveDownload(url, "a" * 64, 123) if use_s3 else None
+    calls = []
+    runner = SimpleNamespace(
+        run=lambda command, **options: calls.append((command, options))
+    )
+
+    _, remote_archive, _ = _MODULE._stage_release(
+        runner, descriptor, target=TARGET, s3_archive=download
+    )
+
+    assert remote_archive == f"{TARGET.remote_dir}/v0.3.1/images.tar.gz"
+    scp_command = calls[1][0]
+    assert scp_command[0] == "scp"
+    assert str(manifest) in scp_command and str(bootstrap) in scp_command
+    if use_s3:
+        assert str(archive) not in scp_command
+        fetch_command, options = calls[2]
+        assert fetch_command[0] == "ssh"
+        assert all(url not in argument for argument in fetch_command)
+        assert options["input_bytes"] == f"url = {json.dumps(url)}\n".encode()
+    else:
+        assert str(archive) in scp_command
+        assert len(calls) == 2
 
 
 def test_runtime_staging_contains_bluegreen_assets(tmp_path):

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import getpass
 import json
 import re
@@ -21,12 +22,26 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+if __name__ == "__main__" and not __package__:
+    from deploy_s3_archive import (
+        S3ArchiveDownload,
+        S3ArchiveError,
+        temporary_s3_archive,
+    )
+else:
+    from scripts.deploy_s3_archive import (
+        S3ArchiveDownload,
+        S3ArchiveError,
+        temporary_s3_archive,
+    )
+
 
 LUMORA_BIN = "/usr/local/bin/lumora"
 PRODUCTION_PLATFORM = "linux/amd64"
 REMOTE_CURRENT_MANIFEST = "/opt/lumoralingo/current/release-manifest.json"
 REMOTE_ENV_FILE = "/opt/lumoralingo/shared/.env"
 REPO_ROOT = Path(__file__).resolve().parents[1]
+S3_ENV_FILE = REPO_ROOT / ".env.apk.s3"
 OUTPUT_ROOT = REPO_ROOT / "dist" / "self-host"
 BUILD_SCRIPT = REPO_ROOT / "scripts" / "build-self-host-release.ps1"
 RUNTIME_SOURCE = REPO_ROOT / "deploy" / "self-host"
@@ -925,13 +940,71 @@ def _copy_runtime_source(destination: Path) -> None:
         )
 
 
+def _download_s3_archive(
+    runner: CommandRunner,
+    download: S3ArchiveDownload,
+    destination: str,
+    *,
+    target: DeploymentTarget,
+) -> None:
+    script = r"""set -eu
+archive=$1
+partial=$(mktemp -- "${archive}.part.XXXXXXXX")
+trap 'rm -f -- "$partial"' EXIT
+curl --disable --silent --fail --globoff --proto '=https' \
+    --connect-timeout 15 --max-time 1800 --max-filesize "$3" \
+    --output "$partial" --config -
+actual=$(sha256sum < "$partial")
+[ "$actual" = "$2  -" ] || exit 65
+mv -T -- "$partial" "$archive"
+"""
+    command = _remote_command(
+        [
+            "bash",
+            "-c",
+            script,
+            "download-image-archive",
+            destination,
+            download.sha256,
+            str(download.size),
+        ]
+    )
+    # curl reads the URL from stdin rather than from process arguments or logs.
+    curl_config = f"url = {json.dumps(download.url)}\n".encode("utf-8")
+    print("  Downloading the S3 image archive on the selected target.", flush=True)
+    try:
+        runner.run(
+            ["ssh", *SSH_OPTIONS, "-T", target.host, command],
+            timeout=1830,
+            capture_output=True,
+            input_bytes=curl_config,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = (
+            "SHA-256 mismatch" if exc.returncode == 65 else f"exit {exc.returncode}"
+        )
+        raise DeployError(
+            f"Target could not download or verify the S3 image archive ({detail})."
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise DeployError(
+            "Target timed out while downloading the S3 image archive."
+        ) from None
+    print("  Verified the downloaded image archive's SHA-256.")
+
+
 def _stage_release(
     runner: CommandRunner,
     descriptor: ReleaseDescriptor,
     *,
     target: DeploymentTarget,
+    s3_archive: S3ArchiveDownload | None = None,
 ) -> tuple[str, str | None, str]:
     remote_stage = target.stage_path(descriptor.version)
+    archive = descriptor.image_archive
+    remote_archive = f"{remote_stage}/{archive.name}" if archive is not None else None
+    if s3_archive is not None and remote_archive is None:
+        raise DeployError("An S3 download requires a local image archive.")
     _ssh(
         runner,
         f"rm -rf -- {shlex.quote(remote_stage)} && "
@@ -943,8 +1016,8 @@ def _stage_release(
         runtime_dir = Path(temp_dir) / "runtime"
         _copy_runtime_source(runtime_dir)
         files = [str(descriptor.manifest_path), str(descriptor.bootstrap_path)]
-        if descriptor.image_archive is not None:
-            files.append(str(descriptor.image_archive))
+        if archive is not None and s3_archive is None:
+            files.append(str(archive))
         runner.run(
             [
                 "scp",
@@ -956,13 +1029,13 @@ def _stage_release(
             ],
             timeout=1800,
         )
-    remote_manifest = f"{remote_stage}/release-manifest.json"
-    remote_archive = (
-        None
-        if descriptor.image_archive is None
-        else f"{remote_stage}/{descriptor.image_archive.name}"
+    if s3_archive is not None and remote_archive is not None:
+        _download_s3_archive(runner, s3_archive, remote_archive, target=target)
+    return (
+        f"{remote_stage}/release-manifest.json",
+        remote_archive,
+        f"{remote_stage}/runtime",
     )
-    return remote_manifest, remote_archive, f"{remote_stage}/runtime"
 
 
 def _fetch(url: str) -> tuple[int, bytes, str]:
@@ -1019,6 +1092,7 @@ def deploy_release(
     blue_green: bool = False,
     drain_timeout: int = 300,
     min_available_mb: int | None = None,
+    s3_archive: S3ArchiveDownload | None = None,
 ) -> None:
     print(
         f"Deploying {descriptor.version} from {descriptor.source_commit[:12]} "
@@ -1040,6 +1114,7 @@ def deploy_release(
         runner,
         descriptor,
         target=target,
+        s3_archive=s3_archive,
     )
     try:
         _ssh(
@@ -1175,6 +1250,11 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
         help="Optional local App/Gateway Docker archive",
     )
     parser.add_argument(
+        "--s3",
+        action="store_true",
+        help="Relay the image archive through the private bucket in .env.apk.s3 and delete it when deployment exits",
+    )
+    parser.add_argument(
         "--health",
         action="store_true",
         help="Only verify lumora status and public ingress",
@@ -1246,6 +1326,8 @@ def main(
         parser.error("--image-archive requires --manifest")
     if args.build_only and args.manifest is not None:
         parser.error("--build-only cannot be combined with --manifest")
+    if args.s3 and (args.health or args.drain or args.build_only):
+        parser.error("--s3 requires an image archive deployment")
 
     try:
         configured_target = load_deployment_target(args.config, args.target)
@@ -1339,23 +1421,30 @@ def main(
                 args.image_archive,
             )
             _validate_reused_release(runner, descriptor, production_status, target)
-        deploy_release(
-            runner,
-            descriptor,
-            production_status,
-            target=target,
-            origin=origin,
-            blue_green=args.blue_green,
-            drain_timeout=args.drain_timeout,
-            min_available_mb=args.min_available_mb,
-        )
+        s3_transfer = nullcontext()
+        if args.s3:
+            if descriptor.image_archive is None:
+                raise DeployError("--s3 requires a local image archive.")
+            s3_transfer = temporary_s3_archive(descriptor.image_archive, S3_ENV_FILE)
+        with s3_transfer as s3_archive:
+            deploy_release(
+                runner,
+                descriptor,
+                production_status,
+                target=target,
+                origin=origin,
+                blue_green=args.blue_green,
+                drain_timeout=args.drain_timeout,
+                min_available_mb=args.min_available_mb,
+                s3_archive=s3_archive,
+            )
         cleanup_local_deploy_artifacts(
             runner,
             deployed_version=descriptor.version,
         )
         print(f"Deployment complete: {descriptor.version}")
         return 0
-    except DeployError as exc:
+    except (DeployError, S3ArchiveError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as exc:

@@ -15,7 +15,7 @@ Each application Release consists of:
 
 - a small `release-manifest.json` plus `release-bootstrap.env`;
 - versioned App and Gateway images;
-- an optional gzip-compressed Docker image archive used only for SSH transport.
+- an optional gzip-compressed Docker image archive for SCP or private S3 transport.
 
 PostgreSQL is host runtime state. It is selected through
 `shared/runtime.env`, which persists both image ref and expected image ID. It is
@@ -365,6 +365,30 @@ Internal automation may wrap build, transfer, Runtime installation, update, and
 health verification. That automation is not part of the distributed Self-host
 Runtime contract. Ordinary deployment must not implicitly commit or push source
 changes, and source verification belongs before deployment.
+
+### Private S3 relay
+
+The helper uses SCP by default. Add `--s3` to route the image archive through the
+private bucket configured in `.env.apk.s3` at the repository root. This option
+works with `--blue-green` and exact manifest retries that include a local image
+archive.
+
+```bash
+uv run python scripts/deploy_prod.py --config /private/deployment.json --target staging --s3
+```
+
+The deployment helper loads the configuration locally. It uses a unique key under
+`deploy-transfers/` and sends a 30-minute presigned download link over SSH stdin.
+The SSH user needs `curl` and `sha256sum` on the target. The helper transfers the
+manifest, bootstrap and Runtime files over SSH, then downloads the archive into
+staging and checks its SHA-256 before installing or switching the Release.
+
+The bucket must accept private single-object uploads up to 5 GiB. Grant the local
+S3 credentials write, read and delete access under `deploy-transfers/`, including
+version-specific read and delete on a versioned bucket. The helper removes the
+object at the end of deployment and attempts removal when the run unwinds after an
+error. For an interrupted cleanup, use the exact printed `deploy-transfers/` key
+to locate and remove the leftover object version in the configured bucket.
 
 ## Install And Update
 
