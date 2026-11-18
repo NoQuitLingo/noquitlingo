@@ -11,7 +11,17 @@
   "features": {
     "text_ai": { "unit": "actions" },
     "image_generation": { "unit": "images" },
-    "paid_speech": { "unit": "characters" },
+    "paid_speech": {
+      "unit": "characters",
+      "profile_ids": [],
+      "daily": null,
+      "monthly": null,
+      "starts_per_minute": null,
+      "max_input_units": null,
+      "max_output_units": null,
+      "max_duration_seconds": null,
+      "max_attempts_per_operation": null
+    },
     "audio_transcription": { "unit": "milliseconds" },
     "realtime_conversation": { "unit": "milliseconds" },
     "ocr": { "unit": "pages" },

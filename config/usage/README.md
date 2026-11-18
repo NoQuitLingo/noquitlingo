@@ -1,9 +1,10 @@
 # Usage configuration
 
 These three JSON files are the editable source of truth for tariffs, FX and the
-free policy. Credentials do not belong here. The initial catalog contains a few
-reference tariffs from the owner's October 30 offline research; it grants no
-production approval. All feature profile lists and USD budgets start unset.
+free policy. Credentials do not belong here. The default catalog contains
+reference prices, including a Kitten Nano planning estimate. None grants
+production approval. Feature profile lists are empty and USD budgets are unset
+by default.
 
 ```bash
 python scripts/check_usage_config.py
@@ -48,6 +49,34 @@ blocks generation while ordinary learning and authorized cache reads continue.
 The account reference is a credential-free identifier for the configured server
 account; its binding must match the actual provider endpoint and model.
 
+## Hosted Kitten Nano
+
+The `kitten_nano_hosted` reference profile in `provider-prices.json` assumes
+**USD 15.00 per 1,000,000 characters** for Pay As You Go planning, using the
+[Kitten TTS 2 list rate](https://kittenml.com/#pricing). The
+[model docs](https://docs.kittenml.com/models) distinguish `kitten-tts-2-nano`
+from Kitten TTS 2. The estimate is neither a confirmed Nano tariff nor a cap
+on actual charges. The HTTP `speech_synthesis` contract counts submitted
+Unicode characters (`tts_unicode_v1`, `billable_characters`); vendor billing
+entity, rounding and minimum charges are unverified.
+
+Before offering Kitten with `USAGE_ENFORCEMENT=on`:
+
+1. In your deployment's catalog, fill in the matching non-secret account
+   reference, plan and effective dates. Verify the actual Nano currency, rate,
+   billing unit, rounding and minimum charge, and that the contract and server
+   work bounds cover the plan. Record the evidence before marking it approved.
+2. In your deployment's policy, add the approved profile ID to
+   `features.paid_speech.profile_ids`. Set its daily/monthly character caps,
+   starts per minute, maximum input characters and output bytes, and maximum
+   attempts. Set the per-user and app-wide daily/monthly USD budgets.
+3. Run the checker above on the candidate bundle before rollout. A valid schema
+   is not proof of the tariff. The backend also needs `KITTEN_TTS_API_KEY`,
+   `USAGE_PAID_PROVIDER_CALLS_ENABLED=true`, and `USAGE_PAID_SPEECH_ENABLED=true`
+   when you are ready to offer paid speech.
+
+## Feature contracts
+
 Every offered feature also requires `max_attempts_per_operation`. Text input is
 bounded before submission and the configured maximum output is sent to the
 provider. Larger multi-call workflows use named `workflows` bounds. For example,
@@ -77,7 +106,7 @@ The media inventory is deliberately explicit:
 
 | Path                                                               | Protocol / usage contract                           | Normalized meter                                                     |
 | ------------------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------------- |
-| Deepgram, Edge, approved worker HTTP TTS                           | `speech_synthesis` / `tts_unicode_v1`               | Submitted Unicode characters; presets/default only                   |
+| Deepgram, Edge, Kitten Nano, approved worker HTTP TTS              | `speech_synthesis` / `tts_unicode_v1`               | Submitted Unicode characters; presets/default only                   |
 | Qwen realtime TTS, Deepgram Flux                                   | `live_session` / `interactive_unicode_v1`           | Submitted characters; optional connection seconds                    |
 | Voxtral, FunASR, Xfyun captions and alignment                      | `live_session` / `pcm16_duration_v1`                | Accepted 16 kHz mono PCM bytes / 32,000; optional connection seconds |
 | Gemini conversation                                                | `live_session` / `gemini_live_bounded_v1`           | Disjoint text/audio input/output tokens, per response                |

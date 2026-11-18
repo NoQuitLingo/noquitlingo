@@ -121,6 +121,43 @@
           "per_units": 1000000
         }
       ]
+    },
+    {
+      "id": "kitten_nano_hosted",
+      "revision": "planning-estimate-v1",
+      "feature": "paid_speech",
+      "status": "reference",
+      "binding": {
+        "account_ref": "unbound",
+        "provider": "kitten",
+        "endpoint": "https://api.kittenml.com/v1/audio/speech",
+        "protocol": "speech_synthesis",
+        "region": "unverified",
+        "requested_model": "kitten-tts-2-nano",
+        "returned_models": ["kitten-tts-2-nano"],
+        "plan": "pay_as_you_go"
+      },
+      "native_currency": "USD",
+      "effective_from": null,
+      "reviewed_on": "unverified",
+      "sources": [
+        "https://kittenml.com/#pricing (Kitten TTS 2 list rate used as an estimate; Nano rate unverified)"
+      ],
+      "billing_entity": "request",
+      "usage_contract": "tts_unicode_v1",
+      "rules_verified": false,
+      "max_work_verified": false,
+      "meters": [
+        {
+          "name": "billable_characters",
+          "unit": "characters",
+          "rate": "15.00",
+          "per_units": 1000000,
+          "quantity_kind": "integer",
+          "quantity_increment": null,
+          "minimum_quantity": null
+        }
+      ]
     }
   ]
 }
