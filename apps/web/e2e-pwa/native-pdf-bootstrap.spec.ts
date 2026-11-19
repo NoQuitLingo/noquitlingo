@@ -87,7 +87,9 @@ test("cold native PDF paints without external fonts or a whole-app PWA install",
     { token: e2eAccessToken, sourceId },
   );
   await installStrictApiMock(page, "cold native PDF", async (route, url) => {
-    if (url.pathname === "/api/content/bundle") {
+    if (url.pathname === "/api/content/local-manifest") {
+      expect(route.request().method()).toBe("GET");
+      expect(url.searchParams.get("source_id")).toBe(sourceId);
       await route.fulfill({
         json: {
           id: sourceId,

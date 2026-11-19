@@ -72,7 +72,7 @@ local-asr-sensevoice = [
     "funasr>=1.3.14",
     "modelscope>=1.34.0",
     "huggingface-hub>=1.4.1",
-    "transformers>=5.5.0,<5.5.1",
+    "transformers>=5.17.0,<6",
     "scipy>=1.14",
     "tiktoken>=0.12.0",
 ]
@@ -93,7 +93,7 @@ local-asr = [
     "faster-whisper>=1.2.1",
     "modelscope>=1.34.0",
     "huggingface-hub>=1.4.1",
-    "transformers>=5.5.0,<5.5.1",
+    "transformers>=5.17.0,<6",
     "scipy>=1.14",
     "tiktoken>=0.12.0",
 ]
@@ -122,9 +122,14 @@ constraint-dependencies = [
     "anyio>=4.14.2",
     "certifi>=2026.10.18",
     "dnspython>=2.9.2",
+    "filelock>=4.2.1",
+    "fsspec>=2026.6.0",
+    "hydra-core>=1.3.6",
     "mako>=1.4.2",
+    "msgpack>=1.2.3",
     "multidict>=6.9.1",
     "pyasn1>=0.6.5",
+    "setuptools>=84.1.0",
     "urllib3>=2.8.0",
 ]
 conflicts = [
