@@ -105,6 +105,7 @@ it.each([
   "reports only managed cover revision conflicts (%s, managed=%s)",
   async (code, managed, recovers) => {
     const onRevisionChanged = vi.fn();
+    const onUnavailable = vi.fn();
     const src = managed
       ? "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=old"
       : uri;
@@ -127,13 +128,14 @@ it.each([
         alt="Cover"
         loading="eager"
         onRevisionChanged={onRevisionChanged}
+        onUnavailable={onUnavailable}
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByAltText("Cover")).toHaveAttribute(
-        "data-client-media-state",
-        "unavailable",
-      ),
+    // The unavailable DOM can commit before its passive effects run.
+    await waitFor(() => expect(onUnavailable).toHaveBeenCalledOnce());
+    expect(screen.getByAltText("Cover")).toHaveAttribute(
+      "data-client-media-state",
+      "unavailable",
     );
     expect(onRevisionChanged).toHaveBeenCalledTimes(recovers ? 1 : 0);
     expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
@@ -147,6 +149,7 @@ it.each([
           alt="Cover"
           loading="eager"
           onRevisionChanged={onRevisionChanged}
+          onUnavailable={onUnavailable}
         />,
       );
       await waitFor(() =>
