@@ -8,7 +8,11 @@
     "comingSoon": "近日公開",
     "whatsNew": "新着情報",
     "helpCenter": "ヘルプセンター",
-    "legal": "法的情報"
+    "legalAndCredits": "法的情報とクレジット",
+    "openSourceLicenses": "オープンソースライセンス",
+    "selectedThirdPartyNotices": "サードパーティの主なライセンス表示",
+    "termsOfUse": "利用規約",
+    "privacyPolicy": "プライバシーポリシー"
   },
   "feedback": {
     "title": "フィードバックを送信",

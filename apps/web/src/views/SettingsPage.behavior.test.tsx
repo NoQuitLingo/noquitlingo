@@ -70,6 +70,7 @@ import {
 import { version as webVersion } from "../../package.json";
 import SettingsPage from "./SettingsPage";
 import AboutSettingsPage from "./settings/AboutSettingsPage";
+import OpenSourceLicensesPage from "./settings/OpenSourceLicensesPage";
 import WhatsNewSettingsPage from "./settings/WhatsNewSettingsPage";
 import { authFetch } from "../api/auth";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
@@ -242,6 +243,10 @@ function renderSettingsPage() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/about" element={<AboutSettingsPage />} />
         <Route path="/settings/whats-new" element={<WhatsNewSettingsPage />} />
+        <Route
+          path="/settings/open-source-licenses"
+          element={<OpenSourceLicensesPage />}
+        />
       </Routes>
     </MemoryRouter>,
   );
@@ -763,7 +768,7 @@ describe("SettingsPage Storybook opener", () => {
     },
   );
 
-  it("copies the bundled Web version and lists future entries without links", async () => {
+  it("copies the bundled Web version and keeps unfinished pages noninteractive", async () => {
     const user = userEvent.setup();
     mockFeedbackCapability(false);
     renderSettingsPage();
@@ -777,12 +782,40 @@ describe("SettingsPage Storybook opener", () => {
       `LumoraLingo (Web)\nVersion ${webVersion}`,
     );
 
-    const planned = within(about.getByRole("region", { name: "Coming soon" }));
-    expect(
-      planned.getAllByRole("listitem").map((row) => row.textContent),
-    ).toEqual(["Help Center", "Legal"]);
-    expect(planned.queryByRole("link")).not.toBeInTheDocument();
-    expect(planned.queryByRole("button")).not.toBeInTheDocument();
+    expect(about.getByText("Coming soon")).toBeInTheDocument();
+    for (const label of ["Help Center", "Terms of Use", "Privacy Policy"]) {
+      expect(about.getByText(label).closest("a, button")).toBeNull();
+    }
+  });
+
+  it("opens only third-party license disclosures from Legal & credits without feedback", async () => {
+    const user = userEvent.setup();
+    mockFeedbackCapability(false);
+    renderSettingsPage();
+
+    await user.click(screen.getByRole("link", { name: "About" }));
+    const legal = within(
+      screen.getByRole("region", { name: "Legal & credits" }),
+    );
+    await user.click(legal.getByRole("link", { name: "Open-source licenses" }));
+
+    const licensesPage = within(screen.getByRole("main"));
+    expect(licensesPage.queryByText("LumoraLingo")).not.toBeInTheDocument();
+
+    const notices = within(
+      screen.getByRole("region", { name: "Selected third-party notices" }),
+    );
+    const license = notices.getByText(
+      /copyright .*lucide icons and contributors/i,
+      {
+        selector: "pre",
+      },
+    );
+    expect(license).not.toBeVisible();
+    await user.click(notices.getByText("Lucide", { exact: true }));
+    expect(license).toBeVisible();
+    await user.click(notices.getByText("Lucide", { exact: true }));
+    expect(license).not.toBeVisible();
   });
 
   it("opens bundled release notes from About even when feedback is unavailable", async () => {

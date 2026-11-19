@@ -8,7 +8,11 @@
     "comingSoon": "เร็ว ๆ นี้",
     "whatsNew": "มีอะไรใหม่",
     "helpCenter": "ศูนย์ช่วยเหลือ",
-    "legal": "ข้อมูลทางกฎหมาย"
+    "legalAndCredits": "ข้อมูลทางกฎหมายและเครดิต",
+    "openSourceLicenses": "สัญญาอนุญาตโอเพนซอร์ส",
+    "selectedThirdPartyNotices": "ประกาศจากบุคคลที่สามบางรายการ",
+    "termsOfUse": "ข้อกำหนดการใช้งาน",
+    "privacyPolicy": "นโยบายความเป็นส่วนตัว"
   },
   "feedback": {
     "title": "ส่งข้อเสนอแนะ",

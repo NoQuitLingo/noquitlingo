@@ -8,7 +8,11 @@
     "comingSoon": "即将推出",
     "whatsNew": "更新内容",
     "helpCenter": "帮助中心",
-    "legal": "法律信息"
+    "legalAndCredits": "法律与致谢",
+    "openSourceLicenses": "开源许可证",
+    "selectedThirdPartyNotices": "部分第三方声明",
+    "termsOfUse": "使用条款",
+    "privacyPolicy": "隐私政策"
   },
   "feedback": {
     "title": "发送反馈",

@@ -33,7 +33,11 @@ describe("Local-Only route capability registry", () => {
     expect(canUseLocalOnlyRoute(pathname)).toBe(true);
   });
 
-  it.each(["/settings/about", "/settings/whats-new"])(
+  it.each([
+    "/settings/about",
+    "/settings/whats-new",
+    "/settings/open-source-licenses",
+  ])(
     "allows %s in Local-Only mode as a read-only surface without networking",
     (pathname) => {
       expect(getLocalOnlyRouteCapability(pathname)).toMatchObject({

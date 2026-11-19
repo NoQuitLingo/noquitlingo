@@ -8,7 +8,11 @@
     "comingSoon": "Скоро",
     "whatsNew": "Что нового",
     "helpCenter": "Справочный центр",
-    "legal": "Правовая информация"
+    "legalAndCredits": "Правовая информация и авторство",
+    "openSourceLicenses": "Лицензии открытого ПО",
+    "selectedThirdPartyNotices": "Уведомления отдельных сторонних проектов",
+    "termsOfUse": "Условия использования",
+    "privacyPolicy": "Политика конфиденциальности"
   },
   "feedback": {
     "title": "Отправить отзыв",

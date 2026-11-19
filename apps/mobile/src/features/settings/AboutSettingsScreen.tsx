@@ -6,8 +6,8 @@ import {
   CircleHelp,
   Copy,
   MessagesSquare,
-  Newspaper,
-  Scale,
+  NotebookText,
+  ScrollText,
 } from "lucide-react-native";
 import { Clipboard, Platform, ScrollView, Text, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -24,11 +24,6 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
-
-const plannedEntries = [
-  { labelKey: "settings:about.helpCenter", icon: CircleHelp },
-  { labelKey: "settings:about.legal", icon: Scale },
-] as const;
 
 export default function AboutSettingsScreen() {
   const { t } = useI18n();
@@ -69,7 +64,7 @@ export default function AboutSettingsScreen() {
     <MobileTabScreen testID="settings-screen-about">
       <ScrollView
         className="flex-1 px-6 pt-6"
-        contentContainerClassName="pb-12"
+        contentContainerClassName="grow pb-12"
       >
         <View className="mb-8">
           <HeaderBackButton
@@ -152,12 +147,23 @@ export default function AboutSettingsScreen() {
               pressed ? themedStyles.actionPressed : undefined
             }
           >
-            <Newspaper size={20} color={colors.text.muted} />
+            <NotebookText size={20} color={colors.text.muted} />
             <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
               {t("settings:about.whatsNew")}
             </Text>
             <ForwardChevronIcon size={16} color={colors.text.muted} />
           </StyledPressable>
+          <View className="min-h-12 flex-row items-center gap-3 py-3">
+            <CircleHelp size={20} color={colors.text.muted} />
+            <View className="min-w-0 flex-1 flex-row flex-wrap items-baseline justify-between gap-x-3">
+              <Text className="text-base font-medium text-text-secondary">
+                {t("settings:about.helpCenter")}
+              </Text>
+              <Text className="text-xs text-text-muted">
+                {t("settings:about.comingSoon")}
+              </Text>
+            </View>
+          </View>
           {feedback?.enabled ? (
             <StyledPressable
               accessibilityRole="button"
@@ -181,19 +187,36 @@ export default function AboutSettingsScreen() {
             accessibilityRole="header"
             className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
           >
-            {t("settings:about.comingSoon")}
+            {t("settings:about.legalAndCredits")}
           </Text>
-          {plannedEntries.map(({ labelKey, icon: Icon }) => (
-            <View
-              key={labelKey}
-              className="min-h-12 flex-row items-center gap-3 py-3"
-            >
-              <Icon size={20} color={colors.text.muted} />
-              <Text className="min-w-0 flex-1 font-medium text-text-secondary">
-                {t(labelKey)}
-              </Text>
-            </View>
-          ))}
+          <StyledPressable
+            accessibilityRole="button"
+            accessibilityLabel={t("settings:about.openSourceLicenses")}
+            className="min-h-14 flex-row items-center gap-3 py-4"
+            onPress={() =>
+              router.push(mobileRoutes.settingsOpenSourceLicenses() as never)
+            }
+            style={({ pressed }) =>
+              pressed ? themedStyles.actionPressed : undefined
+            }
+          >
+            <ScrollText size={20} color={colors.text.muted} />
+            <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
+              {t("settings:about.openSourceLicenses")}
+            </Text>
+            <ForwardChevronIcon size={16} color={colors.text.muted} />
+          </StyledPressable>
+        </View>
+        <View className="mt-auto flex-row flex-wrap items-baseline justify-center gap-x-2 pt-10">
+          <Text className="text-center text-sm text-text-muted">
+            {t("settings:about.termsOfUse")}
+          </Text>
+          <Text aria-hidden className="text-sm text-text-muted">
+            ·
+          </Text>
+          <Text className="text-center text-sm text-text-muted">
+            {t("settings:about.privacyPolicy")}
+          </Text>
         </View>
       </ScrollView>
     </MobileTabScreen>

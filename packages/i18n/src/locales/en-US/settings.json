@@ -8,7 +8,11 @@
     "comingSoon": "Coming soon",
     "whatsNew": "What's New",
     "helpCenter": "Help Center",
-    "legal": "Legal"
+    "legalAndCredits": "Legal & credits",
+    "openSourceLicenses": "Open-source licenses",
+    "selectedThirdPartyNotices": "Selected third-party notices",
+    "termsOfUse": "Terms of Use",
+    "privacyPolicy": "Privacy Policy"
   },
   "feedback": {
     "title": "Send feedback",

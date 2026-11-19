@@ -8,7 +8,11 @@
     "comingSoon": "Próximamente",
     "whatsNew": "Novedades",
     "helpCenter": "Centro de ayuda",
-    "legal": "Información legal"
+    "legalAndCredits": "Información legal y créditos",
+    "openSourceLicenses": "Licencias de código abierto",
+    "selectedThirdPartyNotices": "Avisos seleccionados de terceros",
+    "termsOfUse": "Términos de uso",
+    "privacyPolicy": "Política de privacidad"
   },
   "feedback": {
     "title": "Enviar comentarios",

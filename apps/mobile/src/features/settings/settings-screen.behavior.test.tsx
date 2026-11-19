@@ -324,8 +324,8 @@ vi.mock("lucide-react-native", () => ({
   Zap: () => null,
   Link2: () => null,
   MessagesSquare: () => null,
-  Newspaper: () => null,
-  Scale: () => null,
+  NotebookText: () => null,
+  ScrollText: () => null,
   Keyboard: () => null,
   Repeat2: () => null,
   Eye: () => null,
@@ -1860,7 +1860,7 @@ describe("SettingsScreen saved accounts", () => {
     },
   );
 
-  it("copies only app metadata and opens What's New without linking future entries", async () => {
+  it("copies only app metadata, opens About resources, and leaves unfinished pages static", async () => {
     mockFeedbackCapability(false);
     settingsMocks.copyVersion.mockReset();
     renderWithProviders(<AboutSettingsScreen />);
@@ -1872,12 +1872,17 @@ describe("SettingsScreen saved accounts", () => {
     );
     expect(screen.getByText("Copied")).toBeTruthy();
     expect(screen.getByText("Coming soon")).toBeTruthy();
-    for (const label of ["Help Center", "Legal"]) {
+    for (const label of ["Help Center", "Terms of Use", "Privacy Policy"]) {
       expect(screen.getByText(label)).toBeTruthy();
       expect(screen.queryByRole("button", { name: label })).toBeNull();
+      expect(screen.queryByRole("link", { name: label })).toBeNull();
     }
     fireEvent.press(screen.getByLabelText("What's New"));
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/whats-new");
+    fireEvent.press(screen.getByLabelText("Open-source licenses"));
+    expect(settingsMocks.push).toHaveBeenCalledWith(
+      "/settings/open-source-licenses",
+    );
   });
 
   it("exposes locale-independent settings category identifiers", async () => {

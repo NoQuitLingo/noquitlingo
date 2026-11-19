@@ -8,7 +8,11 @@
     "comingSoon": "Sắp ra mắt",
     "whatsNew": "Có gì mới",
     "helpCenter": "Trung tâm trợ giúp",
-    "legal": "Thông tin pháp lý"
+    "legalAndCredits": "Pháp lý và ghi công",
+    "openSourceLicenses": "Giấy phép nguồn mở",
+    "selectedThirdPartyNotices": "Thông báo chọn lọc của bên thứ ba",
+    "termsOfUse": "Điều khoản sử dụng",
+    "privacyPolicy": "Chính sách quyền riêng tư"
   },
   "feedback": {
     "title": "Gửi góp ý",

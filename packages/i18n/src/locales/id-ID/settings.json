@@ -8,7 +8,11 @@
     "comingSoon": "Segera hadir",
     "whatsNew": "Yang Baru",
     "helpCenter": "Pusat Bantuan",
-    "legal": "Informasi hukum"
+    "legalAndCredits": "Informasi hukum dan kredit",
+    "openSourceLicenses": "Lisensi sumber terbuka",
+    "selectedThirdPartyNotices": "Pemberitahuan pihak ketiga terpilih",
+    "termsOfUse": "Ketentuan Penggunaan",
+    "privacyPolicy": "Kebijakan Privasi"
   },
   "feedback": {
     "title": "Kirim masukan",

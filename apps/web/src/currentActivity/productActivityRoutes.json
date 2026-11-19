@@ -146,6 +146,15 @@
       "priority": 20
     },
     {
+      "id": "settings.open_source_licenses",
+      "path": "/settings/open-source-licenses",
+      "domain": "settings",
+      "activity": "inspecting",
+      "journey": "view_open_source_licenses",
+      "title": "Open-source licenses",
+      "priority": 20
+    },
+    {
       "id": "settings.device_dictionaries",
       "path": "/settings/device-dictionaries",
       "domain": "settings",

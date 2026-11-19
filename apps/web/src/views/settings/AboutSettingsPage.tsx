@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleHelp, Copy, Newspaper, Scale } from "lucide-react";
+import { CircleHelp, Copy, NotebookText, ScrollText } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useI18n } from "@lumoralingo/i18n/react";
 import AppTopNav from "../../components/layout/AppTopNav";
@@ -13,11 +13,6 @@ import {
 } from "../../utils/desktopBridge";
 import { navigateBackOr } from "../../utils/navigation";
 import { FeedbackPanel } from "./FeedbackPanel";
-
-const plannedEntries = [
-  { labelKey: "settings:about.helpCenter", icon: CircleHelp },
-  { labelKey: "settings:about.legal", icon: Scale },
-] as const;
 
 export default function AboutSettingsPage() {
   const { t } = useI18n();
@@ -65,7 +60,7 @@ export default function AboutSettingsPage() {
     <div className="flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="settings" />
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        <div className="mx-auto max-w-2xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12">
+        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12">
           <div className="mb-8 flex items-center gap-3">
             <BackIconButton
               label={t("settings:screen.backToSettings")}
@@ -117,7 +112,7 @@ export default function AboutSettingsPage() {
               to="/settings/whats-new"
               className="flex min-h-14 w-full items-center gap-3 py-4 text-base font-medium text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
             >
-              <Newspaper
+              <NotebookText
                 aria-hidden="true"
                 className="h-5 w-5 shrink-0 text-text-muted"
               />
@@ -129,33 +124,54 @@ export default function AboutSettingsPage() {
                 className="h-4 w-4 shrink-0 text-text-muted"
               />
             </Link>
+            <div className="flex min-h-12 items-center gap-3 py-3">
+              <CircleHelp
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 text-text-muted"
+              />
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+                <span className="font-medium text-text-secondary">
+                  {t("settings:about.helpCenter")}
+                </span>
+                <span className="text-xs text-text-muted">
+                  {t("settings:about.comingSoon")}
+                </span>
+              </div>
+            </div>
             <FeedbackPanel />
           </section>
           <section
             className="mt-4 border-t border-border-subtle pt-4"
-            aria-labelledby="about-coming-soon"
+            aria-labelledby="about-legal-and-credits"
           >
             <h2
-              id="about-coming-soon"
+              id="about-legal-and-credits"
               className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
             >
-              {t("settings:about.comingSoon")}
+              {t("settings:about.legalAndCredits")}
             </h2>
-            <ul>
-              {plannedEntries.map(({ labelKey, icon: Icon }) => (
-                <li
-                  key={labelKey}
-                  className="flex min-h-12 items-center gap-3 py-3 text-sm font-medium text-text-secondary"
-                >
-                  <Icon
-                    aria-hidden="true"
-                    className="h-5 w-5 shrink-0 text-text-muted"
-                  />
-                  <span className="min-w-0">{t(labelKey)}</span>
-                </li>
-              ))}
-            </ul>
+            <Link
+              to="/settings/open-source-licenses"
+              className="flex min-h-14 w-full items-center gap-3 py-4 text-base font-medium text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
+            >
+              <ScrollText
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 text-text-muted"
+              />
+              <span className="min-w-0 flex-1">
+                {t("settings:about.openSourceLicenses")}
+              </span>
+              <ForwardChevronIcon
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-text-muted"
+              />
+            </Link>
           </section>
+          <footer className="mt-auto flex flex-wrap items-baseline justify-center gap-x-2 pt-10 text-center text-sm text-text-muted">
+            <span>{t("settings:about.termsOfUse")}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t("settings:about.privacyPolicy")}</span>
+          </footer>
         </div>
       </main>
     </div>

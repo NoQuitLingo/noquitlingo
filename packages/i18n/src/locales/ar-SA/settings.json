@@ -8,7 +8,11 @@
     "comingSoon": "قريبًا",
     "whatsNew": "ما الجديد",
     "helpCenter": "مركز المساعدة",
-    "legal": "المعلومات القانونية"
+    "legalAndCredits": "الشؤون القانونية والإسناد",
+    "openSourceLicenses": "تراخيص المصادر المفتوحة",
+    "selectedThirdPartyNotices": "إشعارات مختارة لأطراف ثالثة",
+    "termsOfUse": "شروط الاستخدام",
+    "privacyPolicy": "سياسة الخصوصية"
   },
   "feedback": {
     "title": "إرسال ملاحظات",

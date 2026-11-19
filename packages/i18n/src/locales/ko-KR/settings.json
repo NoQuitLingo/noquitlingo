@@ -8,7 +8,11 @@
     "comingSoon": "출시 예정",
     "whatsNew": "새로운 소식",
     "helpCenter": "도움말 센터",
-    "legal": "법적 정보"
+    "legalAndCredits": "법적 정보 및 크레딧",
+    "openSourceLicenses": "오픈 소스 라이선스",
+    "selectedThirdPartyNotices": "주요 타사 고지",
+    "termsOfUse": "이용 약관",
+    "privacyPolicy": "개인정보 처리방침"
   },
   "feedback": {
     "title": "의견 보내기",
