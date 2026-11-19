@@ -4,3 +4,9 @@ updates:
     directory: /
     schedule:
       interval: daily
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Python 3.x feature releases change the runtime series.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]
