@@ -1,5 +1,15 @@
+import "react-native-gesture-handler/jestSetup";
 import React from "react";
 import { FlatList } from "react-native";
+import {
+  GestureHandlerRootView,
+  State,
+  type PanGesture,
+} from "react-native-gesture-handler";
+import {
+  fireGestureHandler,
+  getByGestureTestId,
+} from "react-native-gesture-handler/jest-utils";
 import {
   act,
   cleanupAsync,
@@ -90,14 +100,20 @@ const metrics = {
 };
 function tree() {
   return (
-    <SafeAreaProvider initialMetrics={metrics}>
-      <QueryClientProvider client={queries.client}>
-        <ReviewHubScreen />
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView>
+      <SafeAreaProvider initialMetrics={metrics}>
+        <QueryClientProvider client={queries.client}>
+          <ReviewHubScreen />
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 const images = () => screen.UNSAFE_queryAllByType("ReviewCoverImage" as never);
+const list = (category = "reading") =>
+  within(screen.getByTestId(`review-tab-page-${category}`)).UNSAFE_getByType(
+    FlatList,
+  );
 beforeEach(async () => {
   mockHub.focused = true;
   mockHub.host = "https://account-a.example";
@@ -119,6 +135,43 @@ afterEach(async () => {
   queries.dispose();
   mockCache.dispose();
   jest.restoreAllMocks();
+});
+
+it("settles swipes on the matching Review category and resets a departed list", async () => {
+  render(tree());
+  fireEvent(screen.getByTestId("review-tab-viewport"), "layout", {
+    nativeEvent: { layout: { width: 360 } },
+  });
+  fireEvent.press(await screen.findByRole("button", { name: "Book one" }));
+  await screen.findByText("Chapter one");
+  const swipe = (
+    translationX: number,
+    state: typeof State.END | typeof State.CANCELLED = State.END,
+  ) => {
+    act(() => {
+      fireGestureHandler<PanGesture>(getByGestureTestId("review-page-swipe"), [
+        { state: State.BEGAN },
+        { state: State.ACTIVE, translationX: 0 },
+        { state: State.ACTIVE, translationX },
+        { state, translationX, velocityX: 0 },
+      ]);
+    });
+  };
+
+  swipe(-36);
+  expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
+  expect(screen.getByText("Chapter one")).toBeTruthy();
+  swipe(-180, State.CANCELLED);
+  expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
+
+  swipe(-180);
+  expect(screen.getByRole("tab", { name: "Podcasts" })).toBeSelected();
+  await screen.findByRole("button", { name: "Book podcast" });
+  expect(screen.queryByText("Chapter one")).toBeNull();
+
+  swipe(180);
+  expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
+  await screen.findByRole("button", { name: "Book one", expanded: false });
 });
 
 it.each(["button", "automatic"])(
@@ -162,7 +215,6 @@ it.each(["button", "automatic"])(
       });
     });
     render(tree());
-    const list = () => screen.UNSAFE_getByType(FlatList);
     const first = await screen.findByRole("button", { name: "Book 1" });
     await screen.findByRole("button", { name: "Load more" });
     expect(list().props.data).toHaveLength(6);
@@ -314,7 +366,6 @@ it("totals matching chapter items on the cover and keeps chapter disclosure coun
     .spyOn(FlatList.prototype, "scrollToIndex")
     .mockImplementation(() => {});
   render(tree());
-  const list = () => screen.UNSAFE_getByType(FlatList);
   const book = await screen.findByRole("button", { name: "Book one" });
   act(() =>
     list().props.onScroll({ nativeEvent: { contentOffset: { y: 40 } } }),
@@ -400,7 +451,6 @@ it("pins source headers and brings a folded book back into view without closing 
     .spyOn(FlatList.prototype, "scrollToIndex")
     .mockImplementation(() => {});
   render(tree());
-  const list = () => screen.UNSAFE_getByType(FlatList);
   expect(list().props.removeClippedSubviews).toBe(false);
   expect(list().props.onRefresh).toBeUndefined();
   expect(list().props.refreshControl).toBeUndefined();
@@ -452,9 +502,9 @@ it("pins source headers and brings a folded book back into view without closing 
   fireEvent.press(screen.getByText("Podcasts"));
   fireEvent.press(await screen.findByRole("button", { name: "Book podcast" }));
   await screen.findByText("Episode one");
-  expect(list().props.stickyHeaderIndices).toEqual([1]);
-  expect(list().props.onRefresh).toBeUndefined();
-  expect(list().props.refreshControl).toBeUndefined();
+  expect(list("podcast").props.stickyHeaderIndices).toEqual([1]);
+  expect(list("podcast").props.onRefresh).toBeUndefined();
+  expect(list("podcast").props.refreshControl).toBeUndefined();
 });
 
 it("retires an old account's pending catalog before showing the next account cover", async () => {

@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -11,6 +19,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
+import { useAnimatedRef, useSharedValue } from "react-native-reanimated";
 import { focusManager } from "@tanstack/react-query";
 import { Library, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -30,8 +39,17 @@ import { rgbaToken } from "../../styles/tokens";
 const alphabet = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 const INITIAL_PREVIEW_ROWS = 8;
 const MAX_PREPARED_COVERS = 32;
+
+export function useReviewIndexRail() {
+  const ref = useAnimatedRef<View>();
+  const attached = useSharedValue(false);
+  return useMemo(() => ({ ref, attached }), [ref, attached]);
+}
+
 export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   category,
+  active,
+  rail,
   initials,
   directory,
   selected,
@@ -45,6 +63,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   onHighlight,
 }: {
   category: "reading" | "podcast";
+  active: boolean;
+  rail: ReturnType<typeof useReviewIndexRail>;
   initials: Record<string, number>;
   directory: ReviewWorkspaceSource[];
   selected?: string;
@@ -86,7 +106,6 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     active: false,
   });
   const bounds = useRef({ y: 0, height: 1 });
-  const rail = useRef<View>(null);
   const chooserRail = useRef<View>(null);
   const listFrame = useRef<View>(null);
   const listBounds = useRef({ x: 40, y: 0, width: 0, height: 0 });
@@ -111,6 +130,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       initial: chooser ? (chooserInitial ?? undefined) : (preview ?? undefined),
     },
     enabled: chooser || (Boolean(preview) && !completeBucket),
+    active,
   });
   const visibleItems = completeBucket
     ? bucket
@@ -183,6 +203,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   }, [directory]);
   useFocusEffect(
     useCallback(() => {
+      if (!active) return;
       let controller: AbortController | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const stop = () => {
@@ -230,7 +251,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         unsubscribe();
         stop();
       };
-    }, [coverUris]),
+    }, [active, coverUris]),
   );
   const defaultHover = (letter: string | null) =>
     chooser || (letter && latest.current.initials[letter] === 1) ? 0 : null;
@@ -290,6 +311,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     cancel();
     onCloseChooser();
   };
+  useLayoutEffect(() => {
+    // Animated refs can still return the previous native handle on detach.
+    rail.attached.set(rail.ref.current !== null);
+    return () => rail.attached.set(false);
+  }, [rail]);
   const measureRail = useCallback(
     (node: View | null) =>
       node?.measureInWindow((_x, y, _w, measuredHeight) => {
@@ -300,8 +326,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   useEffect(() => {
     // The sheet rail shares this gesture owner but has different window bounds.
     // Dismissal need not lay out the retained page rail again.
-    if (!chooser) measureRail(rail.current);
-  }, [chooser, measureRail]);
+    if (!chooser) measureRail(rail.ref.current);
+  }, [chooser, measureRail, rail]);
   const letterAt = (pageY: number) => {
     const index = Math.max(
       0,
@@ -585,10 +611,10 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         </Pressable>
         {/* Keep the icon outside the letter scrub responder and its bounds. */}
         <View
-          ref={rail}
+          ref={rail.ref}
           collapsable={false}
           onLayout={() => {
-            if (!chooser) measureRail(rail.current);
+            if (!chooser) measureRail(rail.ref.current);
           }}
           {...pan.panHandlers}
           style={{

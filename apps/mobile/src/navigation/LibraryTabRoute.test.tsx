@@ -170,7 +170,7 @@ describe("Library tab route", () => {
     act(() => {
       gesture.onStart();
       gesture.onUpdate({ translationX: -144 });
-      gesture.onEnd({ velocityX: -600 });
+      gesture.onEnd({ velocityX: -600 }, true);
       gesture.onFinalize();
     });
 

@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -10,14 +18,19 @@ import {
   View,
 } from "react-native";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+  Gesture,
+  GestureDetector,
+  type PanGesture,
+} from "react-native-gesture-handler";
 import Animated, {
+  measure,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import {
   authService,
   type ReviewWorkspaceEntry,
@@ -59,9 +72,13 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
+import {
+  MobileTopTabPager,
+  type MobileTopTabLayout,
+} from "../../../components/ui/MobileTopTabPager";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
-import { ReviewSourceIndex } from "../ReviewSourceIndex";
+import { ReviewSourceIndex, useReviewIndexRail } from "../ReviewSourceIndex";
 import {
   reviewSourceRowId,
   reviewBrowseRows,
@@ -72,6 +89,12 @@ import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { rgbaToken } from "../../../styles/tokens";
 
 const SOURCE_PAGE_SIZE = 6;
+type ReviewCategory = ReviewBrowseLocation["category"];
+type ReviewPageEntry = {
+  revision: number;
+  location?: ReviewBrowseLocation;
+  restore?: boolean;
+};
 
 export function ReviewHubLoadingState() {
   const { colors } = useMobileTheme();
@@ -107,6 +130,7 @@ const SourceHeader = memo(function SourceHeader({
   source,
   entryCount,
   expanded,
+  active,
   onExpand,
 }: {
   unit: ReviewWorkspaceUnit;
@@ -115,6 +139,7 @@ const SourceHeader = memo(function SourceHeader({
   >;
   entryCount: number;
   expanded: boolean;
+  active: boolean;
   onExpand: (id: string) => void;
 }) {
   const { t, formatter } = useI18n();
@@ -168,6 +193,7 @@ const SourceHeader = memo(function SourceHeader({
         {coverUrl ? (
           <CachedCoverImage
             source={{ uri: resolveSourceCoverUrl(coverUrl) }}
+            cacheOnly={!active}
             contentFit="cover"
             style={{
               position: "absolute",
@@ -241,6 +267,7 @@ const UnitRow = memo(function UnitRow({
   density,
   expanded,
   lastInSource,
+  active,
   onExpand,
   onOpen,
 }: {
@@ -249,6 +276,7 @@ const UnitRow = memo(function UnitRow({
   density: string;
   expanded: boolean;
   lastInSource: boolean;
+  active: boolean;
   onExpand: (id: string) => void;
   onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
@@ -374,6 +402,7 @@ const UnitRow = memo(function UnitRow({
           unit={unit}
           scope={scope}
           density={density}
+          active={active}
           onOpen={onOpen}
         />
       ) : null}
@@ -385,11 +414,13 @@ function UnitEntries({
   unit,
   scope,
   density,
+  active,
   onOpen,
 }: {
   unit: ReviewWorkspaceUnit;
   scope: ReviewWorkspaceScope;
   density: string;
+  active: boolean;
   onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
   const { t } = useI18n();
@@ -398,6 +429,7 @@ function UnitEntries({
     cache: getMobileClientCache(),
     view: "entries",
     scope: { ...scope, unit_id: unit.id },
+    active,
   });
   return (
     <View
@@ -484,15 +516,22 @@ export default function ReviewHubScreen() {
 }
 function ScopedReviewHubScreen() {
   const focused = useIsFocused();
-  const router = useRouter();
   const params = useLocalSearchParams();
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
-  const cache = getMobileClientCache();
-  const [value, setValue] = useState<ReviewBrowseLocation>(() =>
-    parseMobileReviewBrowseLocation(params),
-  );
-  const [query, setQuery] = useState(value.query);
+  const location = parseMobileReviewBrowseLocation(params);
+  const restore = params.restore === "1";
+  const routeKey = JSON.stringify([location, restore]);
+  const lastRoute = useRef(routeKey);
+  const [activeTab, setActiveTab] = useState(location.category);
+  const selectedTab = useRef(location.category);
+  const visitedTabs = useRef(new Set([location.category]));
+  const [density, setDensity] = useState(location.density);
+  const [navigationRequest, setNavigationRequest] = useState<{
+    tab: ReviewCategory;
+  }>();
+  const [entries, setEntries] = useState<
+    Partial<Record<ReviewCategory, ReviewPageEntry>>
+  >(() => ({ [location.category]: { revision: 0, location, restore } }));
   const [searching, setSearching] = useState(false);
   const dismissSearch = useCallback(() => {
     Keyboard.dismiss();
@@ -506,6 +545,188 @@ function ScopedReviewHubScreen() {
   useEffect(() => {
     if (!focused) setSearching(false);
   }, [focused]);
+
+  const resetPage = useCallback(
+    (category: ReviewCategory, entry?: Omit<ReviewPageEntry, "revision">) => {
+      setEntries((previous) => ({
+        ...previous,
+        [category]: {
+          ...entry,
+          revision: (previous[category]?.revision ?? 0) + 1,
+        },
+      }));
+    },
+    [],
+  );
+  useEffect(() => {
+    if (lastRoute.current === routeKey) return;
+    lastRoute.current = routeKey;
+    dismissSearch();
+    selectedTab.current = location.category;
+    visitedTabs.current.add(location.category);
+    setActiveTab(location.category);
+    setDensity(location.density);
+    resetPage(location.category, { location, restore });
+    setNavigationRequest({ tab: location.category });
+  }, [routeKey, location, restore, dismissSearch, resetPage]);
+  const changeTab = useCallback(
+    (tab: string) => {
+      const category = tab as ReviewCategory;
+      dismissSearch();
+      if (selectedTab.current === category) resetPage(category);
+      selectedTab.current = category;
+      visitedTabs.current.add(category);
+      setActiveTab(category);
+    },
+    [dismissSearch, resetPage],
+  );
+  const settleTab = useCallback(
+    (tab: string) => {
+      const other = tab === "reading" ? "podcast" : "reading";
+      // Keep the departing list intact until it has moved out of the viewport.
+      if (visitedTabs.current.delete(other)) resetPage(other);
+    },
+    [resetPage],
+  );
+  const tabs = useMemo(
+    () => [
+      {
+        key: "reading",
+        label: t("learning:reviewWorkspace.reading"),
+        Icon: BookOpen,
+      },
+      {
+        key: "podcast",
+        label: t("learning:reviewWorkspace.podcast"),
+        Icon: Headphones,
+      },
+    ],
+    [t],
+  );
+  const readingRail = useReviewIndexRail();
+  const podcastRail = useReviewIndexRail();
+  const swipeBlocked = useSharedValue(false);
+  const onTouchesDown = useCallback<Parameters<PanGesture["onTouchesDown"]>[0]>(
+    (event, manager) => {
+      "worklet";
+      const touch = event.allTouches[0];
+      if (!focused || swipeBlocked.get() || !touch) {
+        manager.fail();
+        return;
+      }
+      // The alphabet owns drags that start on it, even if they continue into
+      // the list. Both rails can be visible during an interrupted swipe.
+      for (const { ref, attached } of [readingRail, podcastRail]) {
+        if (!attached.get()) continue;
+        const bounds = measure(ref);
+        if (
+          bounds &&
+          touch.absoluteX >= bounds.pageX &&
+          touch.absoluteX < bounds.pageX + bounds.width &&
+          touch.absoluteY >= bounds.pageY &&
+          touch.absoluteY < bounds.pageY + bounds.height
+        ) {
+          manager.fail();
+          return;
+        }
+      }
+    },
+    [focused, podcastRail, readingRail, swipeBlocked],
+  );
+  const renderPage = useCallback(
+    (tab: string, _minimumHeight?: number, swipeGesture?: PanGesture) => {
+      const category = tab as ReviewCategory;
+      const entry = entries[category];
+      const pageFocused = focused && activeTab === category;
+      return (
+        <ReviewCategoryPage
+          key={entry?.revision ?? 0}
+          category={category}
+          entry={entry}
+          density={density}
+          setDensity={setDensity}
+          focused={pageFocused}
+          searching={pageFocused && searching}
+          setSearching={setSearching}
+          dismissSearch={dismissSearch}
+          rail={category === "reading" ? readingRail : podcastRail}
+          swipeBlocked={swipeBlocked}
+          swipeGesture={swipeGesture}
+        />
+      );
+    },
+    [
+      activeTab,
+      density,
+      dismissSearch,
+      entries,
+      focused,
+      podcastRail,
+      readingRail,
+      searching,
+      swipeBlocked,
+    ],
+  );
+  const renderLayout = useCallback(
+    ({ tabBar, viewport }: MobileTopTabLayout) => (
+      <>
+        <View onTouchStart={dismissSearch}>{tabBar}</View>
+        {viewport}
+      </>
+    ),
+    [dismissSearch],
+  );
+  return (
+    <MobileTabScreen testID="review-workspace">
+      <MobileTopTabPager
+        tabs={tabs}
+        activeTab={activeTab}
+        navigationRequest={navigationRequest}
+        onTabChange={changeTab}
+        onTabSettled={settleTab}
+        onTouchesDown={onTouchesDown}
+        renderPage={renderPage}
+        renderLayout={renderLayout}
+        testIDPrefix="review"
+      />
+    </MobileTabScreen>
+  );
+}
+
+const ReviewCategoryPage = memo(function ReviewCategoryPage({
+  category,
+  entry,
+  density,
+  setDensity,
+  focused,
+  searching,
+  setSearching,
+  dismissSearch,
+  rail,
+  swipeBlocked,
+  swipeGesture,
+}: {
+  category: ReviewCategory;
+  entry?: ReviewPageEntry;
+  density: ReviewBrowseLocation["density"];
+  setDensity: (density: ReviewBrowseLocation["density"]) => void;
+  focused: boolean;
+  searching: boolean;
+  setSearching: (searching: boolean) => void;
+  dismissSearch: () => void;
+  rail: ReturnType<typeof useReviewIndexRail>;
+  swipeBlocked: SharedValue<boolean>;
+  swipeGesture?: PanGesture;
+}) {
+  const router = useRouter();
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const cache = getMobileClientCache();
+  const [browseLocation, setValue] = useState<ReviewBrowseLocation>(
+    () => entry?.location ?? { category, density, query: "", view: "chapters" },
+  );
+  const value = { ...browseLocation, density };
+  const [query, setQuery] = useState(value.query);
   const [chooser, setChooser] = useState(false);
   const [chosenSource, setChosenSource] = useState<{
     id: string;
@@ -542,6 +763,23 @@ function ScopedReviewHubScreen() {
     return () => clearTimeout(timer);
   }, [preview, previewSource]);
   const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => {
+    if (focused) swipeBlocked.set(preview || chooser || busy);
+  }, [busy, chooser, focused, preview, swipeBlocked]);
+  const focusGeneration = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      focusGeneration.current += 1;
+    },
+    [focused],
+  );
+  const listGesture = useMemo(
+    () =>
+      Gesture.Native().requireExternalGestureToFail(
+        ...(swipeGesture ? [swipeGesture] : []),
+      ),
+    [swipeGesture],
+  );
   const [expanded, setExpanded] = useState<string[]>([]);
   const expandSource = useCallback((sourceId: string) => {
     const id = reviewSourceRowId(sourceId);
@@ -559,9 +797,7 @@ function ScopedReviewHubScreen() {
   const checkpoint = useReviewBrowseCheckpoint(cache, value);
   // Only an explicit chapter/session return restores a saved list position.
   // A fresh tab visit must not fetch extra pages to reach an old scroll anchor.
-  const restoreIdentity = useRef(
-    params.restore === "1" ? checkpoint.identity : null,
-  );
+  const restoreIdentity = useRef(entry?.restore ? checkpoint.identity : null);
   const restored = useRef<string | null>(null);
   const [paginationScope, setPaginationScope] = useState<string | null>(null);
   useEffect(() => setPaginationScope(null), [checkpoint.identity]);
@@ -637,18 +873,19 @@ function ScopedReviewHubScreen() {
     if (density === value.density) return;
     if (retainedDensityAnchor.current?.scope === checkpoint.identity) {
       densityAnchor.current = retainedDensityAnchor.current;
-      setValue((previous) => ({ ...previous, density }));
+      setDensity(density);
       return;
     }
     const id = anchor.current;
     const node = id ? visibleCards.current.get(id) : undefined;
     if (!node || !id) {
-      setValue((previous) => ({ ...previous, density }));
+      setDensity(density);
       return;
     }
     const current = authService.captureLocalAdmissionGuard();
+    const generation = focusGeneration.current;
     node.measureInWindow((_x, y) => {
-      if (!current()) return;
+      if (!current() || generation !== focusGeneration.current) return;
       densityAnchor.current = {
         id,
         index: rowIds.current.indexOf(id),
@@ -656,7 +893,7 @@ function ScopedReviewHubScreen() {
         scope: checkpoint.identity,
       };
       retainedDensityAnchor.current = densityAnchor.current;
-      setValue((previous) => ({ ...previous, density }));
+      setDensity(density);
     });
   };
   const viewability = useRef({ viewAreaCoveragePercentThreshold: 10 });
@@ -666,7 +903,7 @@ function ScopedReviewHubScreen() {
     },
   ).current;
   const saveBrowse = useCallback(() => {
-    if (preview || restored.current !== checkpoint.identity) return;
+    if (!focused || preview || restored.current !== checkpoint.identity) return;
     void checkpoint
       .save({
         scroll: offset.current,
@@ -675,17 +912,7 @@ function ScopedReviewHubScreen() {
         anchor: anchor.current,
       })
       .catch(() => undefined);
-  }, [preview, checkpoint.identity, checkpoint.save]);
-  const routeValue = JSON.stringify(parseMobileReviewBrowseLocation(params));
-  const lastRoute = useRef(routeValue);
-  useEffect(() => {
-    if (lastRoute.current !== routeValue) {
-      lastRoute.current = routeValue;
-      const next = parseMobileReviewBrowseLocation(params);
-      setValue(next);
-      setQuery(next.query);
-    }
-  }, [routeValue]);
+  }, [focused, preview, checkpoint.identity, checkpoint.save]);
   const scope = useMemo(
     () => ({
       category: value.category,
@@ -906,7 +1133,10 @@ function ScopedReviewHubScreen() {
     }),
     [value.category, units.data.isLoading, t],
   );
-  useFocusedActivitySource("mobile:review-hub", activity);
+  useFocusedActivitySource(
+    `mobile:review-hub:${category}`,
+    focused ? activity : null,
+  );
   useEffect(() => {
     const timer = setTimeout(
       () => setValue((previous) => ({ ...previous, query })),
@@ -950,45 +1180,6 @@ function ScopedReviewHubScreen() {
       view: "chapters",
     }));
   }, []);
-  const changeCategory = useCallback(
-    (category: ReviewBrowseLocation["category"]) => {
-      dismissSearch();
-      setValue((previous) => ({
-        ...previous,
-        category,
-        source: undefined,
-        initial: undefined,
-        query: "",
-        view: "chapters",
-      }));
-      setQuery("");
-      setExpanded([]);
-      setChosenSource(null);
-      list.current?.scrollToOffset({ offset: 0, animated: false });
-    },
-    [dismissSearch],
-  );
-  const categoryGesture = useMemo(() => {
-    const direction = value.category === "reading" ? -1 : 1;
-    const next = value.category === "reading" ? "podcast" : "reading";
-    const swipe = Gesture.Pan()
-      .withTestId("review-category-swipe")
-      .enabled(focused && !preview && !chooser && !busy)
-      .activeOffsetX(direction * 12)
-      .failOffsetY([-12, 12])
-      .maxPointers(1)
-      .onEnd((event, success) => {
-        if (!success) return;
-        const distance = event.translationX * direction;
-        if (
-          distance >= 48 ||
-          (distance >= 12 && event.velocityX * direction >= 400)
-        )
-          scheduleOnRN(changeCategory, next);
-      });
-    // Wait for horizontal intent to fail before the vertical list claims the drag.
-    return Gesture.Exclusive(swipe, Gesture.Native());
-  }, [value.category, focused, preview, chooser, busy, changeCategory]);
   const onExpand = useCallback((id: string) => {
     retainedDensityAnchor.current = null;
     densityAnchor.current = null;
@@ -1087,6 +1278,8 @@ function ScopedReviewHubScreen() {
     dismissSearch();
     setBusy(true);
     const current = authService.captureLocalAdmissionGuard();
+    const generation = focusGeneration.current;
+    const isCurrent = () => current() && generation === focusGeneration.current;
     // Start in the first eligible source for the selected letter. The return
     // route still points to the whole letter group.
     const reviewScope = eligibleSource
@@ -1094,7 +1287,7 @@ function ScopedReviewHubScreen() {
       : scope;
     try {
       const task = await resolveReviewWorkspaceTask(cache, reviewScope);
-      if (!current() || !task) return;
+      if (!isCurrent() || !task) return;
       const latest = browseState.current.value;
       if (
         latest.category !== value.category ||
@@ -1132,6 +1325,7 @@ function ScopedReviewHubScreen() {
           ) as never,
         );
     } catch (error) {
+      if (!isCurrent()) return;
       reportMobileActionFailure(error, { operation: "review.workspace.start" });
       showNativeNotice({
         message: describeMessage("learning:reviewHub.unavailableMessage"),
@@ -1142,56 +1336,7 @@ function ScopedReviewHubScreen() {
     }
   };
   return (
-    <MobileTabScreen testID="review-workspace">
-      <View
-        onTouchStart={dismissSearch}
-        style={{
-          flexDirection: "row",
-          gap: 24,
-          paddingHorizontal: 16,
-          paddingTop: 16,
-          borderBottomWidth: 0.5,
-          borderColor: colors.border.default,
-        }}
-      >
-        {(["reading", "podcast"] as const).map((category) => (
-          <Pressable
-            key={category}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: value.category === category }}
-            onPress={() => changeCategory(category)}
-            style={{
-              flexDirection: "row",
-              gap: 6,
-              alignItems: "center",
-              paddingBottom: 12,
-              borderBottomWidth: 2,
-              borderColor:
-                value.category === category
-                  ? colors.action.primaryBg
-                  : "transparent",
-            }}
-          >
-            {category === "reading" ? (
-              <BookOpen size={16} color={colors.text.primary} />
-            ) : (
-              <Headphones size={16} color={colors.text.primary} />
-            )}
-            <Text
-              style={{
-                fontSize: 14,
-                color:
-                  value.category === category
-                    ? colors.text.primary
-                    : colors.text.muted,
-                fontWeight: "600",
-              }}
-            >
-              {t(`learning:reviewWorkspace.${category}`)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+    <>
       <View
         style={{
           flexDirection: "row",
@@ -1338,7 +1483,7 @@ function ScopedReviewHubScreen() {
             contentStyle,
           ]}
         >
-          <GestureDetector gesture={categoryGesture}>
+          <GestureDetector gesture={listGesture}>
             <FlatList
               ref={list}
               showsVerticalScrollIndicator={false}
@@ -1396,6 +1541,7 @@ function ScopedReviewHubScreen() {
                           : undefined)
                       }
                       expanded={item.expanded}
+                      active={focused}
                       onExpand={onSourceExpand}
                     />
                   ) : (
@@ -1405,6 +1551,7 @@ function ScopedReviewHubScreen() {
                       density={value.density}
                       expanded={expanded.includes(item.id)}
                       lastInSource={item.lastInSource}
+                      active={focused}
                       onExpand={onExpand}
                       onOpen={open}
                     />
@@ -1438,6 +1585,7 @@ function ScopedReviewHubScreen() {
                 (!initial &&
                   isLoading &&
                   hasPresentedUnits.current) ? null : isLoading ||
+                  (!focused && availability === "missing") ||
                   (seekingLetterPage && isRefreshing) ? (
                   <ReviewHubLoadingState />
                 ) : (
@@ -1496,12 +1644,14 @@ function ScopedReviewHubScreen() {
         </Animated.View>
         {showSourceIndex ? (
           <ReviewSourceIndex
-            category={value.category}
+            category={category}
+            active={focused}
+            rail={rail}
             initials={sources.data.initials}
             directory={sources.data.items}
             selected={value.source}
             selectedInitial={initial}
-            chooser={chooser}
+            chooser={focused && chooser}
             onOpenChooser={openChooser}
             onCloseChooser={closeChooser}
             onChoose={choose}
@@ -1511,6 +1661,6 @@ function ScopedReviewHubScreen() {
           />
         ) : null}
       </View>
-    </MobileTabScreen>
+    </>
   );
-}
+});
