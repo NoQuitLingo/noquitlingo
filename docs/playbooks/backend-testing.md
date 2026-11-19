@@ -201,5 +201,7 @@ Be careful with services that open independent sessions. Inject `get_async_sessi
 - Content progress write/read/idempotency belongs in a future Postgres integration layer or after the service has a dialect-safe test path.
 - Unfamiliar/proficiency aggregation should wait until tests can safely provide a real current user and avoid or explicitly manage independent `AsyncSessionLocal()` writes.
 - The `backend-fast` job in `.github/workflows/frontend-mobile-tests.yml` runs the
-  same default selection on Python 3.13 with locked dependencies and FFmpeg. It
-  provisions no PostgreSQL, provider credentials or browser/device environment.
+  same default selection on Python 3.13 with locked dependencies and FFmpeg.
+  It installs only the locked root Node dependencies for the cross-language
+  schema freshness check. It provisions no PostgreSQL, provider credentials
+  or browser/device environment.

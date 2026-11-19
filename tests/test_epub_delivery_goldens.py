@@ -23,10 +23,15 @@ import pytest
 from app.services.content.core.bundle_projection import build_core_bundle_payload
 from app.services.content.core.reading_cache_projection import project_reading_core
 from app.services.content.reading.managed_epub_read import _project
+from app.services.content_providers.epub import (
+    article_projection,
+    core_projection,
+    toc_metadata,
+    toc_projection,
+)
 from app.services.content_providers.epub.article_metadata import (
     count_epub_article_sentences,
 )
-from app.services.content_providers.epub.article_projection import project_article
 from app.services.content_providers.epub.artifact_codec import (
     artifact_article_from_payload,
     canonical_json_bytes,
@@ -48,6 +53,14 @@ FIXTURE = json.loads(
 )
 CASES = FIXTURE["cases"]
 FRAGMENTS = ("directory", "package", "article")
+
+
+@pytest.fixture
+def frozen_v8_defaults(monkeypatch):
+    # Both independent paths must use the epoch of the frozen vectors. Keep
+    # absent/null versions intact; live defaults have separate coverage.
+    for module in (core_projection, toc_metadata, article_projection, toc_projection):
+        monkeypatch.setattr(module, "EPUB_UNIT_MODEL_VERSION", 8)
 
 
 def _assert_portable_values(value):
@@ -111,6 +124,7 @@ def test_fixture_v1_is_self_contained_and_portable():
                     assert block["text"][span["start"] : span["end"]] == sentence
 
 
+@pytest.mark.usefixtures("frozen_v8_defaults")
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
 def test_managed_core_matches_frozen_http_json(case, monkeypatch):
     def forbidden_discovery(*args, **kwargs):
@@ -148,6 +162,7 @@ def test_managed_core_matches_frozen_http_json(case, monkeypatch):
     )
 
 
+@pytest.mark.usefixtures("frozen_v8_defaults")
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
 def test_span_core_independently_matches_frozen_http_json(case, tmp_path):
     admission = case["admission"]
@@ -176,7 +191,7 @@ def test_span_core_independently_matches_frozen_http_json(case, tmp_path):
             name: JsonWriter(streams[name], maximum=128 * 1024)
             for name in ("core", "blocks", "sentences", "toc")
         }
-        facts = project_article(
+        facts = article_projection.project_article(
             *indexes,
             filename=admission["filename"],
             chapter_index=admission["chapter_index"],
