@@ -28,7 +28,7 @@ const podcastEpisode = {
   id: 701,
   guid: "critical-episode-701",
   title: "Critical Podcast Episode",
-  audio_url: "/api/podcast/episode/701/audio",
+  audio_url: "https://podcast-audio.test/episodes/701.mp3",
   published_at: "2026-06-28T00:00:00.000Z",
   duration_seconds: 180,
   position_seconds: 0,
@@ -107,13 +107,6 @@ async function mockPodcastApis(page: Page) {
         ]);
         return true;
       }
-      case `/api/podcast/episode/${podcastEpisode.id}/audio`:
-        await route.fulfill({
-          status: 204,
-          contentType: "audio/mpeg",
-          body: "",
-        });
-        return true;
       case `/api/podcast/episode/${podcastEpisode.id}/position`:
         await fulfillJson(route, {
           position_seconds: 0,

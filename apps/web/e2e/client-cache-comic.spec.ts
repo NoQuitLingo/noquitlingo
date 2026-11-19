@@ -186,7 +186,10 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
     return fulfillNavBootstrapRoute(route, url);
   });
   const currentPage = (position: string) =>
-    page.getByRole("banner").getByText(position, { exact: true });
+    page.getByRole("button", {
+      name: `Jump to comic page. ${position}`,
+      exact: true,
+    });
   // Ordinary restoration and an unrequested optional OCR check stay quiet.
   const restorationStatus = page
     .getByRole("status")

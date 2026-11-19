@@ -37,12 +37,13 @@ export async function readPersistedClientCacheEntries(
  * Late restoration legitimately starts unconditional HTTP after 100 ms; the
  * cache owner's controlled deadline tests qualify that separate branch.
  * Scheduler ticks must also allow React's lazy-route fallback timer to run.
- * Production deadlines and the assertion's real-time budget stay unchanged.
+ * The assertion's real-time budget is independent of the cache deadline.
  */
 export async function reloadWithControlledCacheRestoration<T>(
   page: Page,
   observe: () => T | Promise<T>,
   expected: T,
+  timeout?: number,
 ) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   try {
@@ -53,7 +54,7 @@ export async function reloadWithControlledCacheRestoration<T>(
           await page.clock.runFor(5);
           return observe();
         },
-        { intervals: [25] },
+        { intervals: [25], timeout },
       )
       .toEqual(expected);
   } finally {

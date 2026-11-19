@@ -24,6 +24,7 @@ const title =
   "A very long PDF book title that must move back and forth so the complete title remains readable on a narrow phone screen";
 
 async function installNativeHost(page: Page) {
+  const readyMessages: unknown[] = [];
   const storage = createMemoryCacheStorage();
   const values = new Map<string, string>();
   const progressStore = createPageProgressStore({
@@ -70,6 +71,8 @@ async function installNativeHost(page: Page) {
         postMessage,
       });
       const message = unwrapPdfReaderMessage(raw, session);
+      if ((message as { type?: string } | null)?.type === "PDF_READY")
+        readyMessages.push(message);
       if (!progressHost.handle(message)) cacheHost.handle(message);
     },
   );
@@ -102,11 +105,12 @@ async function installNativeHost(page: Page) {
     },
     { token: e2eAccessToken, sourceId },
   );
+  return readyMessages;
 }
 
 async function installPdf(page: Page, native = false) {
-  if (native) await installNativeHost(page);
-  else await installAuthenticatedSession(page);
+  const readyMessages = native ? await installNativeHost(page) : [];
+  if (!native) await installAuthenticatedSession(page);
   const bytes = createTwoPagePdfBytes();
   const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   let releaseProgress!: () => void;
@@ -200,7 +204,7 @@ async function installPdf(page: Page, native = false) {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     return fulfillNavBootstrapRoute(route, url);
   });
-  return releaseProgress;
+  return { releaseProgress, readyMessages };
 }
 
 async function expectInitializedDesktopPdfPage(page: Page) {
@@ -308,17 +312,28 @@ test.describe("native-hosted mobile PDF chrome", () => {
     isMobile: true,
     hasTouch: true,
   });
-  test("restores without header flashing, marquees after touch, and folds without moving pages", async ({
+  test("restores without flashing the wrong page and folds without moving pages", async ({
     page,
   }) => {
-    const release = await installPdf(page, true);
+    const { releaseProgress, readyMessages } = await installPdf(page, true);
     try {
       await page.goto("/mobile-pdf/chrome-fixture");
-      await expect(page.getByTestId("mobile-pdf-title")).toHaveText(title);
+      // The native host renders the title; the WebView only reports it.
+      await expect
+        .poll(() => readyMessages)
+        .toContainEqual(
+          expect.objectContaining({
+            type: "PDF_READY",
+            sourceId,
+            title,
+            pageCount: 2,
+          }),
+        );
+      await expect(page.getByTestId("mobile-pdf-title")).toHaveCount(0);
       await expect(page.getByTestId("mobile-pdf-page-label")).toHaveText(
         "Loading PDF…",
       );
-      release();
+      releaseProgress();
       await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
       await expect(page.getByTestId("mobile-pdf-page-label")).toHaveText(
         "Page 2 of 2",
@@ -327,40 +342,13 @@ test.describe("native-hosted mobile PDF chrome", () => {
         "data-reader-chrome",
         "visible",
       );
-      const viewport = page.getByTestId("mobile-pdf-title");
-      await expect(viewport).toHaveAttribute("data-overflowing", "true");
-      expect(
-        await viewport.evaluate((element) => element.clientWidth),
-      ).toBeLessThan(390);
-      await viewport.tap();
-      const track = page.getByTestId("mobile-pdf-title-track");
-      await expect(track).toHaveCSS("animation-play-state", "running");
-      expect(
-        await track.evaluate(
-          (element) => getComputedStyle(element).animationName,
-        ),
-      ).not.toBe("none");
-      const travel = await track.evaluate(async (element) => {
-        const animation = element.getAnimations()[0];
-        animation.pause();
-        animation.currentTime =
-          Number(animation.effect!.getComputedTiming().duration) / 2;
-        await new Promise(requestAnimationFrame);
-        const x = new DOMMatrixReadOnly(getComputedStyle(element).transform)
-          .m41;
-        animation.play();
-        return x;
-      });
-      expect(travel).toBeLessThan(-10);
       await expectStableFold(page, "[data-pdf-scroll-root]", 2, 80);
       await expectStableFold(page, "[data-pdf-scroll-root]", 2, -24);
       await expect(page.getByTestId("mobile-pdf-page-label")).toHaveText(
         "Page 2 of 2",
       );
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await expect(track).toHaveCSS("animation-name", "none");
     } finally {
-      release();
+      releaseProgress();
     }
   });
 });
@@ -370,8 +358,8 @@ for (const mode of ["page", "scroll"] as const) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    const release = await installPdf(page);
-    release();
+    const { releaseProgress } = await installPdf(page);
+    releaseProgress();
     await page.goto("/pdf/chrome-fixture");
     await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
     if (mode === "scroll") {

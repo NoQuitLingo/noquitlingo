@@ -23,6 +23,10 @@ import {
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 
 const episodeId = "9308";
+const episodeTitle = "Podcast Clip Browser E2E";
+const feedTitle = "Clip Verification Feed";
+const episodeUnit = `episode:${episodeId}`;
+const sourceId = "podcast:93";
 const clipPlanScopeKey = `podcast-episode:${episodeId}`;
 const sessionId = 930800;
 const clipId = 930801;
@@ -197,6 +201,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   let answered = false;
   let assetSha256 = "a".repeat(64);
   const clipContentRevision = `sha256:${"c".repeat(64)}`;
+  const nextDueAt = new Date(Date.now() + 86_400_000).toISOString();
   const clipSelection = () => ({
     clip_id: clipId,
     basis: interactionBasis,
@@ -223,18 +228,99 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
       return true;
     }
 
+    if (
+      [
+        "/api/review-workspace/sources",
+        "/api/review-workspace/units",
+        "/api/review-workspace/entries",
+      ].includes(url.pathname)
+    ) {
+      expect(route.request().method()).toBe("GET");
+      expect(url.searchParams.get("category")).toBe("podcast");
+      const sources = url.pathname.endsWith("/sources");
+      const entries = url.pathname.endsWith("/entries");
+      expect(url.searchParams.get("unit_id")).toBe(
+        entries ? episodeUnit : null,
+      );
+      expect(url.searchParams.get("source_id")).toBeNull();
+      const counts = {
+        entry_count: assetReady ? 1 : 0,
+        eligible_task_count: assetReady && !answered ? 1 : 0,
+      };
+      const task = {
+        key: `podcast_clip:${clipId}`,
+        kind: "podcast_clip",
+        item_id: clipId,
+        source_id: sourceId,
+        unit_id: episodeUnit,
+        eligible: assetReady && !answered,
+        queue_kind: answered ? "due" : "new",
+        cycle: answered ? 93088 : 0,
+        due_at: answered ? nextDueAt : null,
+      };
+      const probeKeys = url.searchParams.getAll("probe_task_keys");
+      expect(probeKeys.every((key) => key === task.key)).toBe(true);
+      const clip = clipResponse("ready_new", assetSha256);
+      const row = sources
+        ? {
+            id: sourceId,
+            title: feedTitle,
+            index_initial: "C",
+            sort_key: feedTitle.toLowerCase(),
+            unit_count: 1,
+            ...counts,
+          }
+        : entries
+          ? {
+              id: task.key,
+              kind: "clip",
+              task,
+              text: clip.transcript,
+              context: clip.transcript,
+              start_seconds: clip.start_seconds,
+              end_seconds: clip.end_seconds,
+              clip: { ...clip, status: answered ? "scheduled" : "ready_new" },
+            }
+          : {
+              id: episodeUnit,
+              source_id: sourceId,
+              source_title: feedTitle,
+              title: episodeTitle,
+              source_type: "podcast",
+              unit_index: -Number(episodeId),
+              episode_id: Number(episodeId),
+              preview: clip.transcript,
+              ...counts,
+            };
+      await fulfillJson(route, {
+        items: assetReady ? [{ ...row, material_status: "canonical" }] : [],
+        total_count: counts.entry_count,
+        ...counts,
+        next_cursor: null,
+        version: !assetReady ? "empty" : answered ? "scheduled" : "ready",
+        complete: true,
+        initials: sources && assetReady ? { C: 1 } : {},
+        contributions: probeKeys.map((key) => ({
+          key,
+          counted: task.eligible,
+          task: task.eligible ? task : null,
+        })),
+      });
+      return true;
+    }
+
     if (url.pathname === `/api/content/player/podcast/${episodeId}`) {
       await fulfillPlayerCore(route, {
         id: `podcast:${episodeId}`,
         source_type: "podcast",
-        title: "Podcast Clip Browser E2E",
+        title: episodeTitle,
         audio_url: `/api/podcast/episode/${episodeId}/audio`,
         blocks: transcriptSegments,
         metadata: {
           episode_id: Number(episodeId),
           transcript_revision: "legacy",
           feed_id: 93,
-          feed_title: "Clip Verification Feed",
+          feed_title: feedTitle,
           duration_seconds: staleRssDurationSeconds,
           position_seconds: resumePositionSeconds,
           is_finished: false,
@@ -248,13 +334,13 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
         {
           episode: {
             id: Number(episodeId),
-            title: "Podcast Clip Browser E2E",
+            title: episodeTitle,
             guid: "clip-fixture",
             transcript_status: "completed",
             audio_url: `/api/podcast/episode/${episodeId}/audio`,
             duration_seconds: staleRssDurationSeconds,
           },
-          feed: { id: 93, title: "Clip Verification Feed" },
+          feed: { id: 93, title: feedTitle },
         },
       ]);
       return true;
@@ -363,10 +449,17 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
       route.request().method() === "GET"
     ) {
       const queue = url.pathname.endsWith("/new") ? "new" : "due";
+      const requestedEpisode = url.searchParams.get("episode_id");
       const ready = queue === "new" && assetReady && !answered;
+      if (requestedEpisode !== null) {
+        expect(requestedEpisode).toBe(episodeId);
+        expect(url.searchParams.get("preferred_clip_id")).toBe(String(clipId));
+        expect(ready).toBe(true);
+      }
       await fulfillJson(route, {
         protocol_version: 1,
         queue_kind: queue,
+        episode_id: requestedEpisode ? Number(requestedEpisode) : null,
         session_id: null,
         prepared_at: new Date().toISOString(),
         inventory: {
@@ -412,6 +505,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
         expect(body.command).toEqual({
           type: "clip.start",
           queue_kind: "new",
+          episode_id: Number(episodeId),
           expected_session_id: null,
           selection: [clipSelection()],
         });
@@ -435,7 +529,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
           transition_id: 93088,
           rating: "Hard",
           answered_at: "2026-08-29T00:03:00Z",
-          next_due_at: "2026-08-30T00:03:00Z",
+          next_due_at: nextDueAt,
         };
       }
       clipEvidence.push(body);
@@ -467,9 +561,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   });
 
   await page.goto(`/player/podcast/${episodeId}?resume=1`);
-  await expect(
-    page.getByRole("heading", { name: "Podcast Clip Browser E2E" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: episodeTitle })).toBeVisible();
   await expect(page.getByText("0:04", { exact: true }).first()).toBeVisible();
 
   await expect(
@@ -532,29 +624,42 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   expect(uploadedAsset!.byteLength).toBeGreaterThan(4_000);
   expect(isM4aAudio(uploadedAsset!)).toBe(true);
 
-  await page.goto("/review/podcast-clips?queue=new");
+  // Open the actual Review workspace entry. Its episode-scoped preparation
+  // selects the uploaded clip regardless of passive global queue refreshes.
+  await page.goto("/review?category=podcast");
+  const podcastsTab = page.getByRole("tab", { name: "Podcasts", exact: true });
+  await expect(podcastsTab).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: episodeTitle, exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/review/podcast-clips" &&
+      url.searchParams.get("episode") === episodeId,
+  );
+  const review = page.getByRole("main");
   await expect(
-    page.getByRole("heading", { name: "Clip verification sentence 3." }),
+    review.getByRole("heading", { name: "Clip verification sentence 3." }),
   ).toBeVisible();
+  await expect(podcastsTab).toHaveCount(0);
+  const back = page.getByRole("button", { name: "Back to list" }).first();
+  await expect(back).toBeVisible();
+  // Wait for the acquired M4A to be attached, not merely for the entry title.
+  await expect(review.locator("audio")).toHaveAttribute("src", /^blob:/);
+  await review.getByRole("button", { name: "Play clip", exact: true }).click();
   await expect(
-    page.getByRole("navigation", { name: "Review modes" }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Back to Podcast Review" }),
+    review.getByRole("button", { name: "Pause clip", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Play clip", exact: true }).click();
+  await review.getByRole("button", { name: "Reveal transcript" }).click();
   await expect(
-    page.getByRole("button", { name: "Pause clip", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Reveal transcript" }).click();
-  await expect(
-    page
+    review
       .getByRole("paragraph")
-      .filter({ hasText: "Clip verification sentence 3." }),
+      .filter({ hasText: /^Clip verification sentence 3\.$/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Understood" }).click();
   await expect(
-    page.getByRole("heading", { name: "Review complete" }),
+    review.getByText("Review complete", { exact: true }),
+  ).toHaveCount(0);
+  await review.getByRole("button", { name: "Understood" }).click();
+  await expect(
+    review.getByText("Review complete", { exact: true }),
   ).toBeVisible();
   await expect.poll(() => answered).toBe(true);
   expect(
@@ -568,19 +673,16 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
     )
     .toContainEqual(
       expect.objectContaining({
+        scope_key: episodeUnit,
         status: "completed",
         current_position: 1,
         total_count: 1,
       }),
     );
-  await expect(
-    page.getByRole("navigation", { name: "Review modes" }),
-  ).toHaveCount(0);
-  await page.getByRole("link", { name: "Back to Podcast Review" }).click();
-  await expect(page).toHaveURL(/\/review\?tab=podcast/);
-  await expect(
-    page.getByRole("navigation", { name: "Review modes" }),
-  ).toBeVisible();
+  await expect(podcastsTab).toHaveCount(0);
+  await back.click();
+  await expect(page).toHaveURL("/review?category=podcast");
+  await expect(podcastsTab).toHaveAttribute("aria-selected", "true");
 });
 
 function extractMultipartAudio(

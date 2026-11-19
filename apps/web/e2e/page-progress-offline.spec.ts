@@ -117,7 +117,10 @@ test("Comic persists disconnected navigation, resumes after reload, then reconci
   );
   const bookmark = () => readPageBookmark(page, sourceId);
   const position = (text: string) =>
-    page.getByRole("banner").getByText(text, { exact: true });
+    page.getByRole("button", {
+      name: `Jump to comic page. ${text}`,
+      exact: true,
+    });
   await enableBetaFeatures(page);
   await page.goto("/comic/offline-book");
   await expect.poll(bookmark).toMatchObject({ pageIndex: 0, pending: false });

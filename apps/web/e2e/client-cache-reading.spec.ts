@@ -4,6 +4,8 @@ import {
   readRetainedContent,
   readCommittedLocalData,
 } from "./helpers/retainedContent";
+import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
+import { readCanonicalBookmark } from "./helpers/interactionLocalData";
 import { createStudyPreparation } from "./helpers/studyPreparation";
 import {
   e2eAccessToken,
@@ -82,14 +84,21 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     0,
   );
   let phase = "cold";
-  let releaseCore!: () => void, releaseState!: () => void;
+  let releaseCore!: () => void,
+    releaseState!: () => void,
+    releaseProgress!: () => void;
   const coreBarrier = new Promise<void>((done) => {
     releaseCore = done;
   });
   const stateBarrier = new Promise<void>((done) => {
     releaseState = done;
   });
-  const reads: Array<{ phase: string; lane: string }> = [];
+  const progressBarrier = new Promise<void>((done) => {
+    releaseProgress = done;
+  });
+  let heldProgressReads = 0;
+  const heldCoreValidators: (string | undefined)[] = [];
+  const reads: Array<{ phase: string; lane: "core" | "state" }> = [];
   const progressWrites: Array<{ phase: string; index: unknown }> = [];
   await installStrictApiMock(page, "Reading cache", async (route, url) => {
     if (
@@ -124,12 +133,24 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       return true;
     }
     if (url.pathname === "/api/content/reading/core") {
-      reads.push({ phase, lane: "core" });
-      if (phase === "held") await coreBarrier;
       expect(route.request().method()).toBe("GET");
       expect(url.searchParams.get("source_id")).toBe(id);
-      const includeSentences =
-        url.searchParams.get("include_sentences") === "true";
+      const variant = url.searchParams.get("include_sentences");
+      expect(["false", "true"]).toContain(variant);
+      const includeSentences = variant === "true";
+      // The Reading neighbor recipe can prepare Study's separate representation.
+      // Hold and count the reader's block-text validation, not that preparation.
+      if (!includeSentences) {
+        reads.push({ phase, lane: "core" });
+        if (phase === "held") {
+          heldCoreValidators.push(route.request().headers()["if-none-match"]);
+          await coreBarrier;
+        }
+      }
+      if (phase === "denied") {
+        await route.fulfill({ status: 403, json: {} });
+        return true;
+      }
       await route.fulfill({
         headers: retainedReadingHeaders(id, revision, includeSentences),
         json: {
@@ -170,9 +191,10 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     if (url.pathname === "/api/content/progress/resolve") {
       expect(route.request().method()).toBe("GET");
       expect(url.searchParams.get("source_id")).toBe(id);
-      // Cursor validation is held independently of learning decorations. Later
-      // failures belong to Reading state, not a newly invented cursor denial.
-      if (phase === "held") await stateBarrier;
+      if (phase === "held") {
+        heldProgressReads++;
+        await progressBarrier;
+      }
       await route.fulfill({
         json: {
           requested_source_id: id,
@@ -283,10 +305,13 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   await expect
     .poll(async () =>
       (await readRetainedContent(page, "reading-core")).some(
-        (row) => row.value.requested_source_id === id,
+        (row) => row.value.requested_source_id === id && !row.value.sentences,
       ),
     )
     .toBe(true);
+  await expect
+    .poll(() => readCanonicalBookmark(page, id, revision))
+    .toMatchObject({ anchor: { kind: "sentence", index: 18 }, pending: false });
   await expect
     .poll(async () =>
       (await readCommittedLocalData(page)).records.some(
@@ -297,15 +322,22 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   await page.clock.fastForward(60 * 60_000 + 1_000);
   phase = "held";
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithControlledCacheRestoration(
+      page,
+      () => heldProgressReads > 0,
+      true,
+    );
+    // Let the bookmark's bounded online reconciliation window expire without
+    // returning its response. The committed device anchor must admit the reader.
+    await page.clock.fastForward(2_000);
     const opening = page.getByRole("status", {
       name: "Opening reading chapter",
     });
-    await expect(opening).toHaveCount(0);
-    await expect(page.getByTestId("reading-cached-preview")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Show WordWise hints" }),
     ).toBeVisible();
+    await expect(opening).toHaveCount(0);
+    await expect(page.getByTestId("reading-cached-preview")).toHaveCount(0);
     await expect(
       page.locator('[data-sentence-idx="18"]').first(),
     ).toBeInViewport();
@@ -320,11 +352,14 @@ test("Reading restores IndexedDB text before live progress, restores without a z
           .sort(),
       )
       .toEqual(["core", "state"]);
-    // The exiting ready page may flush its last cursor during reload. Once the
-    // entry is preparing, it must not produce any additional progress writes.
-    const writesAtPreview = progressWrites.length;
+    expect(heldCoreValidators).toEqual([
+      retainedReadingHeaders(id, revision, false).ETag,
+    ]);
+    // The exiting page may flush its last cursor during reload. Restoring the
+    // new entry with every live reply held is not new reading progress.
+    const writesAtReady = progressWrites.length;
     await page.clock.runFor(1_200);
-    expect(progressWrites).toHaveLength(writesAtPreview);
+    expect(progressWrites).toHaveLength(writesAtReady);
     await expect(
       page.getByRole("button", { name: "Show WordWise hints" }),
     ).toBeVisible();
@@ -332,6 +367,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     releaseCore();
     await expect(opening).toHaveCount(0);
     releaseState();
+    releaseProgress();
     await expect(opening).toHaveCount(0);
     await expect(
       page
@@ -343,6 +379,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   } finally {
     releaseCore();
     releaseState();
+    releaseProgress();
   }
   phase = "refresh-failed";
   // Headless Chromium keeps both tabs visible. Match the real document event's
@@ -351,7 +388,11 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
   await expect
-    .poll(() => reads.some((read) => read.phase === "refresh-failed"))
+    .poll(() =>
+      reads.some(
+        (read) => read.phase === "refresh-failed" && read.lane === "state",
+      ),
+    )
     .toBe(true);
   await expect(
     page.getByText(
@@ -383,6 +424,13 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   await expect
     .poll(() => reads.filter((read) => read.phase === "denied"))
     .toEqual([{ phase: "denied", lane: "state" }]);
+  await expect
+    .poll(async () =>
+      (await readRetainedContent(page, "reading-core")).filter(
+        (row) => row.value.requested_source_id === id,
+      ),
+    )
+    .toEqual([]);
   await expect(page.getByTestId("reading-cached-preview")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Show WordWise hints" }),
