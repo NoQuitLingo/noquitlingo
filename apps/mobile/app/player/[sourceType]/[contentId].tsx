@@ -176,6 +176,11 @@ const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 
+type TranscriptVisibleWindow = {
+  visibleStartIndex: number;
+  visibleEndIndex: number;
+};
+
 const playerRouteStyles = createThemedStyles(({ colors }) => ({
   studyBasketClipBadge: {
     backgroundColor: colors.action.primaryBg,
@@ -400,6 +405,8 @@ export default function UnifiedPlayerRoute() {
   const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
   const [transcriptVisibility, setTranscriptVisibility] =
     useState<MobileTranscriptVisibility>("mask");
+  const [visibleTranscriptWindow, setVisibleTranscriptWindow] =
+    useState<TranscriptVisibleWindow | null>(null);
   const [manuallyRevealedSegmentIds, setManuallyRevealedSegmentIds] = useState<
     ReadonlySet<string>
   >(() => new Set());
@@ -440,10 +447,8 @@ export default function UnifiedPlayerRoute() {
   > | null>(null);
   const transcriptManualSeekFrameRef = useRef<number | null>(null);
   const transcriptFollowingPlaybackRef = useRef(true);
-  const pendingTranscriptCollocationWindowRef = useRef<{
-    visibleStartIndex: number;
-    visibleEndIndex: number;
-  } | null>(null);
+  const pendingTranscriptCollocationWindowRef =
+    useRef<TranscriptVisibleWindow | null>(null);
   const transcriptUserScrollSuppressUntilRef = useRef(0);
   const transcriptViewabilityConfigRef = useRef({
     itemVisiblePercentThreshold: 20,
@@ -799,6 +804,7 @@ export default function UnifiedPlayerRoute() {
         ? getMobileUnifiedInitialTranscriptVisibility(normalizedSourceType)
         : "show",
     );
+    setVisibleTranscriptWindow(null);
     setManuallyRevealedSegmentIds(new Set());
     setReplayRevealedSegmentIds(new Set());
     setLoopMode("off");
@@ -1450,8 +1456,7 @@ export default function UnifiedPlayerRoute() {
     }
   }, []);
 
-  const clearPendingTranscriptCollocationWindow = useCallback(() => {
-    pendingTranscriptCollocationWindowRef.current = null;
+  const cancelTranscriptCollocationTimers = useCallback(() => {
     if (transcriptCollocationWindowTimeoutRef.current) {
       clearTimeout(transcriptCollocationWindowTimeoutRef.current);
       transcriptCollocationWindowTimeoutRef.current = null;
@@ -1474,13 +1479,10 @@ export default function UnifiedPlayerRoute() {
   const beginTranscriptBrowse = useCallback(() => {
     suppressTranscriptAutoScrollForUserBrowse();
     transcriptBrowsingActiveRef.current = true;
-    if (transcriptBrowseIdleTimeoutRef.current) {
-      clearTimeout(transcriptBrowseIdleTimeoutRef.current);
-      transcriptBrowseIdleTimeoutRef.current = null;
-    }
-    clearPendingTranscriptCollocationWindow();
+    // Keep the latest observed window as a drag hands off to momentum.
+    cancelTranscriptCollocationTimers();
   }, [
-    clearPendingTranscriptCollocationWindow,
+    cancelTranscriptCollocationTimers,
     suppressTranscriptAutoScrollForUserBrowse,
   ]);
 
@@ -1528,6 +1530,26 @@ export default function UnifiedPlayerRoute() {
     ],
   );
 
+  const flushPendingTranscriptCollocationWindow = useCallback(() => {
+    if (transcriptCollocationWindowTimeoutRef.current) {
+      clearTimeout(transcriptCollocationWindowTimeoutRef.current);
+      transcriptCollocationWindowTimeoutRef.current = null;
+    }
+    const pendingWindow = pendingTranscriptCollocationWindowRef.current;
+    pendingTranscriptCollocationWindowRef.current = null;
+    if (!pendingWindow) return;
+    setVisibleTranscriptWindow((previous) =>
+      previous?.visibleStartIndex === pendingWindow.visibleStartIndex &&
+      previous.visibleEndIndex === pendingWindow.visibleEndIndex
+        ? previous
+        : pendingWindow,
+    );
+    loadTranscriptCollocationWindowNow(
+      pendingWindow.visibleStartIndex,
+      pendingWindow.visibleEndIndex,
+    );
+  }, [loadTranscriptCollocationWindowNow]);
+
   const scheduleTranscriptCollocationWindowLoad = useCallback(
     (visibleStartIndex: number, visibleEndIndex: number) => {
       pendingTranscriptCollocationWindowRef.current = {
@@ -1543,36 +1565,16 @@ export default function UnifiedPlayerRoute() {
         clearTimeout(transcriptCollocationWindowTimeoutRef.current);
       }
 
-      transcriptCollocationWindowTimeoutRef.current = setTimeout(() => {
-        transcriptCollocationWindowTimeoutRef.current = null;
-        const pendingWindow = pendingTranscriptCollocationWindowRef.current;
-        pendingTranscriptCollocationWindowRef.current = null;
-        if (!pendingWindow) return;
-        loadTranscriptCollocationWindowNow(
-          pendingWindow.visibleStartIndex,
-          pendingWindow.visibleEndIndex,
-        );
-      }, collocationLoaderOptions.windowLoadDebounceMs);
+      transcriptCollocationWindowTimeoutRef.current = setTimeout(
+        flushPendingTranscriptCollocationWindow,
+        collocationLoaderOptions.windowLoadDebounceMs,
+      );
     },
     [
       collocationLoaderOptions.windowLoadDebounceMs,
-      loadTranscriptCollocationWindowNow,
+      flushPendingTranscriptCollocationWindow,
     ],
   );
-
-  const flushPendingTranscriptCollocationWindow = useCallback(() => {
-    if (transcriptCollocationWindowTimeoutRef.current) {
-      clearTimeout(transcriptCollocationWindowTimeoutRef.current);
-      transcriptCollocationWindowTimeoutRef.current = null;
-    }
-    const pendingWindow = pendingTranscriptCollocationWindowRef.current;
-    pendingTranscriptCollocationWindowRef.current = null;
-    if (!pendingWindow) return;
-    loadTranscriptCollocationWindowNow(
-      pendingWindow.visibleStartIndex,
-      pendingWindow.visibleEndIndex,
-    );
-  }, [loadTranscriptCollocationWindowNow]);
 
   const endTranscriptBrowse = useCallback(() => {
     suppressTranscriptAutoScrollForUserBrowse();
@@ -1604,7 +1606,8 @@ export default function UnifiedPlayerRoute() {
     const index = adjustedSegmentIds.indexOf(segmentId);
     if (index < 0) return;
     clearPendingTranscriptAutoScroll();
-    clearPendingTranscriptCollocationWindow();
+    cancelTranscriptCollocationTimers();
+    pendingTranscriptCollocationWindowRef.current = null;
     // Explicit sentence playback takes ownership back from manual browsing,
     // even when replaying the active sentence would not change its ID.
     transcriptBrowsingActiveRef.current = false;
@@ -2750,6 +2753,13 @@ export default function UnifiedPlayerRoute() {
   });
   const transcriptListPerformanceProps =
     getMobileUnifiedTranscriptListPerformanceProps();
+  // Show the initial rows' collocations even before native viewability or the
+  // audio clock supplies a position. After that, only the settled viewport
+  // adds previews beyond the playback neighborhood and individual reveals.
+  const previewStartIndex = visibleTranscriptWindow?.visibleStartIndex ?? 0;
+  const previewEndIndex =
+    visibleTranscriptWindow?.visibleEndIndex ??
+    transcriptListPerformanceProps.initialNumToRender - 1;
   const handleTranscriptSegmentPress = useCallback(
     (segment: SegmentItem) => {
       if (transcriptVisibility === "mask") {
@@ -2801,18 +2811,21 @@ export default function UnifiedPlayerRoute() {
     [scheduleTranscriptCollocationWindowLoad],
   );
   const renderTranscriptSegment = useCallback(
-    ({ item: segment }: { item: SegmentItem }) => (
+    ({ item: segment, index }: { item: SegmentItem; index: number }) => (
       <UnifiedPlayerSegmentRow
         segment={segment}
         selected={segment.id === visualActiveSegmentId}
         playbackActive={segment.id === activeSegment?.id}
-        collocationPreviewActive={isMobileUnifiedTranscriptCollocationPreviewRow(
-          {
+        collocationPreviewActive={
+          (transcriptVisibility === "show" &&
+            index >= previewStartIndex &&
+            index <= previewEndIndex) ||
+          isMobileUnifiedTranscriptCollocationPreviewRow({
             rowIndex: segment.segmentIndex,
             activeIndex: activeTranscriptSegmentIndex,
             previewRadius: TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS,
-          },
-        )}
+          })
+        }
         isBookmarked={bookmarkedSegmentIds.has(segment.id)}
         isClipped={manualClipEvidenceBySegment.has(segment.segmentIndex)}
         wordbookHighlights={EMPTY_WORD_HIGHLIGHTS}
@@ -2837,6 +2850,8 @@ export default function UnifiedPlayerRoute() {
       manualClipEvidenceBySegment,
       manuallyRevealedSegmentIds,
       normalizedSourceType,
+      previewStartIndex,
+      previewEndIndex,
       renderInteractiveSegmentText,
       replayRevealedSegmentIds,
       toggleSegmentBookmark,
