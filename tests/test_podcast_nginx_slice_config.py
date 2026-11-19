@@ -66,5 +66,5 @@ def test_self_host_gateway_image_and_config_check_are_reproducible():
         encoding="utf-8"
     )
 
-    assert "FROM nginx:alpine@sha256:" in dockerfile
+    assert "FROM nginx:1.31.9-alpine@sha256:" in dockerfile
     assert "nginx -t" in entrypoint

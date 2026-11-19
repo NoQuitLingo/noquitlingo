@@ -42,7 +42,7 @@ RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=102
 
 # Self-host Gateway target. It shares the exact Web artifact used by the App
 # target while keeping the final Nginx image independent from the Python runtime.
-FROM nginx:alpine@sha256:20316569d8f81a160065d7d2a5eeffc7ca97d79022462ee255fd23fa103a6b5c AS gateway
+FROM nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa AS gateway
 
 COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html
 COPY deploy/self-host/gateway/nginx.conf /etc/nginx/nginx.conf

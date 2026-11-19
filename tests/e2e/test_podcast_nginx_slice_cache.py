@@ -31,8 +31,8 @@ pytestmark = pytest.mark.manual
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NGINX_IMAGE = (
-    "nginx:alpine@sha256:"
-    "20316569d8f81a160065d7d2a5eeffc7ca97d79022462ee255fd23fa103a6b5c"
+    "nginx:1.31.9-alpine@sha256:"
+    "90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa"
 )
 SLICE_BYTES = 1024 * 1024
 MEDIA_BYTES = bytes(index % 251 for index in range(7 * SLICE_BYTES))
@@ -245,10 +245,6 @@ def _write_nginx_fixture(
         REPO_ROOT / "deploy/self-host/gateway/podcast-download.conf"
     ).read_text(encoding="utf-8")
     fixture_include = source_include.replace(
-        "http://app:8000",
-        f"http://podcast-test-host:{fake_plane_port}",
-    )
-    fixture_include = fixture_include.replace(
         "proxy_read_timeout 35s;",
         "proxy_read_timeout 1s;",
     )
@@ -257,14 +253,14 @@ def _write_nginx_fixture(
 
     config_path = tmp_path / "nginx.conf"
     config_path.write_text(
-        """
+        f"""
 worker_processes 1;
 error_log /dev/stderr info;
 pid /tmp/nginx.pid;
 
-events { worker_connections 256; }
+events {{ worker_connections 256; }}
 
-http {
+http {{
     default_type application/octet-stream;
     access_log off;
     proxy_cache_path /var/cache/nginx/podcast
@@ -275,20 +271,24 @@ http {
         use_temp_path=off;
     limit_req_zone $binary_remote_addr zone=req_api:1m rate=100r/s;
 
-    map $request_method $podcast_cache_bypass {
+    upstream lumora_backend {{
+        server podcast-test-host:{fake_plane_port};
+    }}
+
+    map $request_method $podcast_cache_bypass {{
         default 0;
         HEAD 1;
-    }
-    map $request_method $podcast_upstream_range {
+    }}
+    map $request_method $podcast_upstream_range {{
         default $slice_range;
         HEAD "bytes=0-0";
-    }
+    }}
 
-    server {
+    server {{
         listen 8080;
         include /etc/nginx/podcast-download.conf;
-    }
-}
+    }}
+}}
 """.strip()
         + "\n",
         encoding="utf-8",
