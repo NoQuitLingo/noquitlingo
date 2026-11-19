@@ -81,13 +81,16 @@ source paragraph (up to eight sentences and 512 UTF-16 code units). Preserve the
 source spaces, existing styled/tappable token hosts and sentence indices. Record
 each sentence's vertical extent from its first and last laid-out units in the
 cell, not from assumed line counts or divided paragraph height. The mobile
-paragraph node keeps the same ownership when the presentation changes. A
-sentence with presented WordWise hints keeps a full-width row for its annotation
-coordinates; an idle controller alone does not prevent flow. Review, lists,
-explicit breaks, unusual source gaps, oversized paragraphs and temporary
-off-viewport lightweight rows retain the existing stacked presentation. Retain
-bounded scrolling and collocation work; do not replace interactive tokens with
-plain text or reintroduce native WebView Reading.
+paragraph node keeps the same ownership when the presentation changes.
+WordWise hints for flowing prose are measured against the shared paragraph row,
+including when one line contains words from multiple sentences. A fixed
+single-line gutter gives hints space without moving the text when they appear,
+resolve or disappear. Keep standalone WordWise layout for non-flowing
+sentences. Review, lists, explicit breaks, unusual source gaps, oversized
+paragraphs and temporary off-viewport lightweight rows retain the existing
+stacked presentation. Retain bounded scrolling and collocation work; do not
+replace interactive tokens with plain text or reintroduce native WebView
+Reading.
 
 EPUB blocks may carry `first_line_indent_em` (finite, 0–4) and `text_align`
 (`start|end|left|right|center|justify`). Missing/null values retain Reader defaults;

@@ -1,6 +1,16 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
-import type { Collocation, CollocationStore } from "@lumoralingo/shared";
+import {
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from "react-native";
+import {
+  ReadingWordWiseContext,
+  type Collocation,
+  type CollocationStore,
+} from "@lumoralingo/shared";
 import {
   NATIVE_PARAGRAPH_GAP,
   NativeSentence,
@@ -15,6 +25,11 @@ import type {
   ReadingTouchState,
 } from "./types";
 import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
+import {
+  createNativeWordWiseFlow,
+  NATIVE_FLOW_HINT_LINE_HEIGHT,
+  NativeFlowWordWiseLayer,
+} from "./NativeWordWiseTips";
 import { getNativeSourceRowStyle } from "./sourceTextLayout";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -25,10 +40,11 @@ import {
 
 const emptyCollocations: Collocation[] = [];
 const paragraphPadding = 6;
+const paragraphInset = 20;
 
 const styles = createThemedStyles(({ colors }) => ({
   container: {
-    paddingHorizontal: 20,
+    paddingHorizontal: paragraphInset,
   },
   quote: {
     borderStartColor: colors.border.default,
@@ -156,6 +172,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   reviewGeometry,
 }: NativeParagraphBlockProps) {
   const themedStyles = useThemedStyles(styles);
+  const { fontScale } = useWindowDimensions();
+  const hasWordWise = React.useContext(ReadingWordWiseContext) !== null;
   const listLevelStyles = [
     themedStyles.listLevel0,
     themedStyles.listLevel1,
@@ -294,6 +312,34 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     )
       ? node.flowSeparators
       : undefined;
+  const useFlowHints = Boolean(flowSeparators && hasWordWise);
+  const wordWiseFlow = React.useMemo(
+    () => (useFlowHints ? createNativeWordWiseFlow(paragraphInset) : undefined),
+    [useFlowHints, node.nodeId],
+  );
+  // Reserve a single-line caption gutter before any hint is requested, so
+  // a tap or asynchronous gloss cannot move text or invalidate its anchor.
+  const flowHintGap = wordWiseFlow
+    ? Math.ceil(NATIVE_FLOW_HINT_LINE_HEIGHT * fontScale) + 2
+    : undefined;
+  const setFlowRow = React.useCallback(
+    (row: View | null) => {
+      if (wordWiseFlow) wordWiseFlow.geometry.row = row;
+    },
+    [wordWiseFlow],
+  );
+  const onFlowLayout = React.useCallback(
+    (event: LayoutChangeEvent) => {
+      if (!wordWiseFlow) return;
+      const geometry = wordWiseFlow.geometry;
+      geometry.width = Math.max(
+        0,
+        event.nativeEvent.layout.width - 2 * paragraphInset,
+      );
+      geometry.changed();
+    },
+    [wordWiseFlow],
+  );
 
   const sentenceContent = node.sentences.map((sentence, offset) => {
     const sentenceIndex = node.sentenceStartIndex + offset;
@@ -320,6 +366,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         onReviewSelect={onReviewSelect}
         compactSpacing={Boolean(node.listKind)}
         flowSeparator={flowSeparators?.[offset]}
+        wordWiseFlow={wordWiseFlow}
+        flowHintGap={flowHintGap}
         paragraphContinues={
           !onReviewSelect &&
           !node.listKind &&
@@ -364,6 +412,9 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   return (
     <View
       testID={`${node.nodeId}:paragraph`}
+      collapsable={wordWiseFlow ? false : undefined}
+      ref={wordWiseFlow ? setFlowRow : undefined}
+      onLayout={wordWiseFlow ? onFlowLayout : undefined}
       style={[
         themedStyles.container,
         node.semanticRole === "blockquote" ? themedStyles.quote : undefined,
@@ -394,6 +445,9 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
       ) : (
         sentenceContent
       )}
+      {wordWiseFlow ? (
+        <NativeFlowWordWiseLayer flow={wordWiseFlow} nodeId={node.nodeId} />
+      ) : null}
       {node.mathImage && mathImageUrl ? (
         <NativeMathImageCompanion
           companion={node.mathImage}
