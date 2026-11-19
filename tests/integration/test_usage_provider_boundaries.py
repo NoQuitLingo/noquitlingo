@@ -578,6 +578,7 @@ async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cach
     import httpx
     from app.models.usage.pricing import PriceCatalog, UsagePolicy
     from app.services.ai_tools import image_generation as images
+    from app.services.usage.runtime import current_scope
     from tests.helpers.generated_images import IMAGE_TABLES, make_owner, raster
     from tests.helpers.usage import text_profile
 
@@ -643,6 +644,15 @@ async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cach
     owner, files, _ = make_owner(tmp_path, sessions)
     posts = []
     payload = raster()
+    checkout_accounts = {}
+    pool = engine.sync_engine.pool
+
+    def record_checkout(_connection, record, _proxy):
+        scope = current_scope.get()
+        checkout_accounts[record] = scope.account_key if scope else None
+
+    def record_checkin(_connection, record):
+        checkout_accounts.pop(record, None)
 
     class RawBody(httpx.AsyncByteStream):
         def __init__(self, body):
@@ -652,7 +662,11 @@ async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cach
             yield self.body
 
     async def upstream(request):
-        assert engine.pool.checkedout() == 0
+        # The other account's cache lookup can legitimately overlap provider I/O.
+        # Only the generating account must have released its own SQL connections.
+        assert current_scope.get().account_key not in checkout_accounts.values(), (
+            "image provider I/O held a connection for the generating account"
+        )
         if request.method == "POST":
             posts.append(request)
             await asyncio.sleep(0)
@@ -687,6 +701,8 @@ async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cach
                 "hello", "Say hello", "A person waving", user_id=account
             )
 
+    sa.event.listen(pool, "checkout", record_checkout)
+    sa.event.listen(pool, "checkin", record_checkin)
     try:
         first, second = await asyncio.gather(
             generate("1", "first"), generate("2", "second")
@@ -714,6 +730,8 @@ async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cach
     finally:
         await owner.aclose()
         await files.aclose()
+        sa.event.remove(pool, "checkout", record_checkout)
+        sa.event.remove(pool, "checkin", record_checkin)
 
 
 def test_invalid_cache_partition_and_unknown_contract_are_rejected():
