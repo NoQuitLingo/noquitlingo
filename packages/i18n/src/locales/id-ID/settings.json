@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "Salin versi",
+    "copied": "Disalin",
+    "copyFailed": "Gagal menyalin",
+    "comingSoon": "Segera hadir",
+    "whatsNew": "Yang Baru",
+    "helpCenter": "Pusat Bantuan",
+    "legal": "Informasi hukum"
+  },
   "feedback": {
-    "entry": "Bantuan dan masukan",
     "title": "Kirim masukan",
     "message": "Masukan Anda",
     "placeholder": "Apa yang terjadi atau apa yang bisa kami perbaiki?",

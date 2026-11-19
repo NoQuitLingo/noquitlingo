@@ -37,7 +37,8 @@ it("keeps the draft and submission identity after a failed send, then clears onl
     .mockRejectedValueOnce(new Error("failed"))
     .mockResolvedValueOnce({ received: true });
   render(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  expect(state.submit).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Your feedback"), {
     target: { value: "The button overlaps" },
   });
@@ -90,7 +91,7 @@ it("keeps the original HEIC attached when preview fails and lets the user remove
     .mockResolvedValueOnce({ received: true });
 
   render(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
   const input = screen.getByLabelText("Add screenshots");
   expect(input.getAttribute("accept")?.split(",")).toEqual(
     expect.arrayContaining(["image/heic", "image/heif", ".heic", ".heif"]),
@@ -117,17 +118,19 @@ it("keeps the original HEIC attached when preview fails and lets the user remove
 
 it("removes the previous account draft and hides disabled servers", async () => {
   const view = render(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
   fireEvent.change(screen.getByLabelText("Your feedback"), {
     target: { value: "Private account draft" },
   });
   state.epoch++;
   view.rerender(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Help & feedback" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
   expect(screen.getByLabelText("Your feedback")).toHaveValue("");
   state.enabled = false;
   view.rerender(<FeedbackPanel />);
   await waitFor(() =>
-    expect(screen.queryByText("Help & feedback")).not.toBeInTheDocument(),
+    expect(
+      screen.queryByRole("button", { name: "Send feedback" }),
+    ).not.toBeInTheDocument(),
   );
 });

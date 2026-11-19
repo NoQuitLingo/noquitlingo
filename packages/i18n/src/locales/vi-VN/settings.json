@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "Sao chép phiên bản",
+    "copied": "Đã sao chép",
+    "copyFailed": "Không thể sao chép",
+    "comingSoon": "Sắp ra mắt",
+    "whatsNew": "Có gì mới",
+    "helpCenter": "Trung tâm trợ giúp",
+    "legal": "Thông tin pháp lý"
+  },
   "feedback": {
-    "entry": "Trợ giúp và góp ý",
     "title": "Gửi góp ý",
     "message": "Nội dung góp ý",
     "placeholder": "Điều gì đã xảy ra hoặc chúng tôi có thể cải thiện gì?",

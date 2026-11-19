@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "复制版本信息",
+    "copied": "已复制",
+    "copyFailed": "无法复制",
+    "comingSoon": "即将推出",
+    "whatsNew": "更新内容",
+    "helpCenter": "帮助中心",
+    "legal": "法律信息"
+  },
   "feedback": {
-    "entry": "帮助与反馈",
     "title": "发送反馈",
     "message": "反馈内容",
     "placeholder": "发生了什么，或有哪些地方可以改进？",

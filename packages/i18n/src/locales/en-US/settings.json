@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "Copy version",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy",
+    "comingSoon": "Coming soon",
+    "whatsNew": "What's New",
+    "helpCenter": "Help Center",
+    "legal": "Legal"
+  },
   "feedback": {
-    "entry": "Help & feedback",
     "title": "Send feedback",
     "message": "Your feedback",
     "placeholder": "What happened, or what could we improve?",

@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "Version kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen",
+    "comingSoon": "Demnächst",
+    "whatsNew": "Neuigkeiten",
+    "helpCenter": "Hilfe-Center",
+    "legal": "Rechtliche Hinweise"
+  },
   "feedback": {
-    "entry": "Hilfe und Feedback",
     "title": "Feedback senden",
     "message": "Dein Feedback",
     "placeholder": "Was ist passiert oder was können wir verbessern?",

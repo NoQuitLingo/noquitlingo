@@ -70,6 +70,7 @@ const settingsMocks = vi.hoisted(() => ({
   uploadAvatar: vi.fn(),
   changePassword: vi.fn(),
   deleteAccount: vi.fn(),
+  copyVersion: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(),
   replace: vi.fn(),
@@ -108,6 +109,16 @@ const settingsMocks = vi.hoisted(() => ({
   showNativeNotice: vi.fn(),
 }));
 
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  Clipboard: { setString: settingsMocks.copyVersion },
+}));
+vi.mock("expo-constants", () => ({
+  default: {
+    expoConfig: { version: "2.4.6" },
+    platform: { ios: { buildNumber: "314" } },
+  },
+}));
 vi.mock("expo/fetch", () => ({ fetch: settingsMocks.avatarFetch }));
 vi.mock("@shopify/react-native-skia", () => ({
   Canvas: "SkiaCanvas",
@@ -287,7 +298,9 @@ vi.mock("lucide-react-native", () => ({
   Clock: () => null,
   Clock3: () => null,
   CircleCheck: () => null,
+  CircleHelp: () => null,
   Cloud: () => null,
+  Copy: () => null,
   Database: () => null,
   Download: () => null,
   Gauge: () => null,
@@ -311,6 +324,8 @@ vi.mock("lucide-react-native", () => ({
   Zap: () => null,
   Link2: () => null,
   MessagesSquare: () => null,
+  Newspaper: () => null,
+  Scale: () => null,
   Keyboard: () => null,
   Repeat2: () => null,
   Eye: () => null,
@@ -1813,7 +1828,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByText("Categories")).toBeNull();
     expect(screen.queryByText("Auto-Pronounce")).toBeNull();
     expect(screen.queryByText("Speech Speed")).toBeNull();
-    expect(screen.queryByText("Help & feedback")).toBeNull();
+    expect(screen.queryByText("Send feedback")).toBeNull();
     expect(feedbackCapability).not.toHaveBeenCalled();
 
     fireEvent.press(screen.getByText("Preferences"));
@@ -1834,16 +1849,34 @@ describe("SettingsScreen saved accounts", () => {
       await waitFor(() => expect(capability).toHaveBeenCalled());
 
       if (enabled) {
-        fireEvent.press(await screen.findByLabelText("Help & feedback"));
+        fireEvent.press(await screen.findByLabelText("Send feedback"));
         expect(settingsMocks.push).toHaveBeenCalledWith("/settings/feedback");
       } else {
-        expect(screen.queryByLabelText("Help & feedback")).toBeNull();
+        expect(screen.queryByLabelText("Send feedback")).toBeNull();
         settingsMocks.canGoBack.mockReturnValue(false);
         fireEvent.press(screen.getByLabelText("Back to Settings"));
         expect(settingsMocks.replace).toHaveBeenCalledWith("/settings/home");
       }
     },
   );
+
+  it("copies only app metadata and lists the future About entries", async () => {
+    mockFeedbackCapability(false);
+    settingsMocks.copyVersion.mockReset();
+    renderWithProviders(<AboutSettingsScreen />);
+
+    fireEvent.press(await screen.findByLabelText("Copy version"));
+
+    expect(settingsMocks.copyVersion).toHaveBeenCalledExactlyOnceWith(
+      "LumoraLingo (iOS)\nVersion 2.4.6\nBuild 314",
+    );
+    expect(screen.getByText("Copied")).toBeTruthy();
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    for (const label of ["What's New", "Help Center", "Legal"]) {
+      expect(screen.getByText(label)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: label })).toBeNull();
+    }
+  });
 
   it("exposes locale-independent settings category identifiers", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({

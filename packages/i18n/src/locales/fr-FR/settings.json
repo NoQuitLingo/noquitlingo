@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "Copier la version",
+    "copied": "Copié",
+    "copyFailed": "Impossible de copier",
+    "comingSoon": "Bientôt disponible",
+    "whatsNew": "Nouveautés",
+    "helpCenter": "Centre d’aide",
+    "legal": "Mentions légales"
+  },
   "feedback": {
-    "entry": "Aide et commentaires",
     "title": "Envoyer un commentaire",
     "message": "Votre commentaire",
     "placeholder": "Que s’est-il passé ou que pourrions-nous améliorer ?",

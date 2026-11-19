@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "버전 복사",
+    "copied": "복사됨",
+    "copyFailed": "복사하지 못했어요",
+    "comingSoon": "출시 예정",
+    "whatsNew": "새로운 소식",
+    "helpCenter": "도움말 센터",
+    "legal": "법적 정보"
+  },
   "feedback": {
-    "entry": "도움말 및 의견",
     "title": "의견 보내기",
     "message": "의견 내용",
     "placeholder": "어떤 문제가 있었나요? 개선할 점을 알려 주세요.",

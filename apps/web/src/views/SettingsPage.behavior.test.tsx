@@ -67,6 +67,7 @@ import {
   type ExplanationLocale,
 } from "@lumoralingo/shared";
 
+import { version as webVersion } from "../../package.json";
 import SettingsPage from "./SettingsPage";
 import AboutSettingsPage from "./settings/AboutSettingsPage";
 import { authFetch } from "../api/auth";
@@ -731,7 +732,7 @@ describe("SettingsPage Storybook opener", () => {
     { layout: "narrow", isMobile: true },
     { layout: "wide", isMobile: false },
   ])(
-    "opens Help & feedback only from About in $layout Settings",
+    "opens Send feedback only from About in $layout Settings",
     async ({ isMobile }) => {
       setSettingsViewport(isMobile);
       const user = userEvent.setup();
@@ -739,7 +740,7 @@ describe("SettingsPage Storybook opener", () => {
       renderSettingsPage();
 
       expect(
-        screen.queryByRole("button", { name: "Help & feedback" }),
+        screen.queryByRole("button", { name: "Send feedback" }),
       ).not.toBeInTheDocument();
       expect(capability).not.toHaveBeenCalled();
       await user.click(screen.getByRole("link", { name: "About" }));
@@ -747,19 +748,40 @@ describe("SettingsPage Storybook opener", () => {
       const about = within(screen.getByRole("main"));
       expect(about.getByRole("heading", { name: "About" })).toBeInTheDocument();
       expect(about.getByText("LumoraLingo")).toBeInTheDocument();
-      expect(about.queryByText(/^Version /)).not.toBeInTheDocument();
       await user.click(
-        await about.findByRole("button", { name: "Help & feedback" }),
+        await about.findByRole("button", { name: "Send feedback" }),
       );
       expect(about.getByLabelText("Your feedback")).toBeInTheDocument();
 
       await user.click(about.getByRole("button", { name: "Back to Settings" }));
       expect(screen.getByRole("link", { name: "About" })).toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: "Help & feedback" }),
+        screen.queryByRole("button", { name: "Send feedback" }),
       ).not.toBeInTheDocument();
     },
   );
+
+  it("copies the bundled Web version and lists future entries without links", async () => {
+    const user = userEvent.setup();
+    mockFeedbackCapability(false);
+    renderSettingsPage();
+
+    await user.click(screen.getByRole("link", { name: "About" }));
+    const about = within(screen.getByRole("main"));
+    expect(about.getByText(`Version ${webVersion}`)).toBeInTheDocument();
+    await user.click(about.getByRole("button", { name: "Copy version" }));
+    expect(await about.findByText("Copied")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(
+      `LumoraLingo (Web)\nVersion ${webVersion}`,
+    );
+
+    const planned = within(about.getByRole("region", { name: "Coming soon" }));
+    expect(
+      planned.getAllByRole("listitem").map((row) => row.textContent),
+    ).toEqual(["What's New", "Help Center", "Legal"]);
+    expect(planned.queryByRole("link")).not.toBeInTheDocument();
+    expect(planned.queryByRole("button")).not.toBeInTheDocument();
+  });
 
   it("keeps long desktop language lists collapsed into dropdowns", async () => {
     renderSettingsPage();
@@ -1061,13 +1083,27 @@ describe("SettingsPage Storybook opener", () => {
     const navigation = within(
       screen.getByRole("navigation", { name: "Settings" }),
     );
-    await user.click(navigation.getByRole("link", { name: "About" }));
-    const about = within(screen.getByRole("main"));
-    expect(await about.findByText("Version 1.2.3")).toBeInTheDocument();
-    expect(capability).toHaveBeenCalled();
-    expect(
-      about.queryByRole("button", { name: "Help & feedback" }),
-    ).not.toBeInTheDocument();
+    const originalBridge = window.lumoraDesktop;
+    const writeClipboardText = vi.fn().mockResolvedValue(true);
+    window.lumoraDesktop = {
+      writeClipboardText,
+    } as NonNullable<Window["lumoraDesktop"]>;
+    try {
+      await user.click(navigation.getByRole("link", { name: "About" }));
+      const about = within(screen.getByRole("main"));
+      expect(await about.findByText("Version 1.2.3")).toBeInTheDocument();
+      await user.click(about.getByRole("button", { name: "Copy version" }));
+      expect(await about.findByText("Copied")).toBeInTheDocument();
+      expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
+        "LumoraLingo (Desktop)\nVersion 1.2.3",
+      );
+      expect(capability).toHaveBeenCalled();
+      expect(
+        about.queryByRole("button", { name: "Send feedback" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      window.lumoraDesktop = originalBridge;
+    }
   });
 
   it("confirms when local desktop logs open without implying an upload", async () => {

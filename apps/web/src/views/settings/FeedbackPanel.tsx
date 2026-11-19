@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown, MessagesSquare } from "lucide-react";
 import {
   authService,
   feedbackApi,
@@ -106,20 +107,30 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
     }
   };
   return (
-    <section data-testid="settings-feedback" className="space-y-4">
+    <section
+      data-testid="settings-feedback"
+      className="space-y-4 border-t border-border-subtle"
+    >
       <button
         type="button"
         aria-expanded={open}
-        className={
-          buttonClass +
-          " bg-action-ghost-bg hover:bg-action-ghost-bgHover text-text-primary"
-        }
+        className="flex min-h-14 w-full items-center gap-3 py-4 text-start text-sm font-medium text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
         onClick={() => {
           if (!open) setSent(false);
           setOpen(!open);
         }}
       >
-        {t("settings:feedback.entry")}
+        <MessagesSquare
+          aria-hidden="true"
+          className="h-5 w-5 shrink-0 text-text-muted"
+        />
+        <span className="min-w-0 flex-1">
+          {t(open ? "common:actions.close" : "settings:feedback.title")}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-4 w-4 shrink-0 text-text-muted ${open ? "rotate-180" : ""}`}
+        />
       </button>
       {open ? (
         sent ? (

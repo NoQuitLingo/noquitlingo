@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "バージョンをコピー",
+    "copied": "コピーしました",
+    "copyFailed": "コピーできませんでした",
+    "comingSoon": "近日公開",
+    "whatsNew": "新着情報",
+    "helpCenter": "ヘルプセンター",
+    "legal": "法的情報"
+  },
   "feedback": {
-    "entry": "ヘルプとフィードバック",
     "title": "フィードバックを送信",
     "message": "フィードバック内容",
     "placeholder": "何が起きましたか？改善してほしい点はありますか？",

@@ -1,6 +1,14 @@
 {
+  "about": {
+    "copyVersion": "複製版本資訊",
+    "copied": "已複製",
+    "copyFailed": "無法複製",
+    "comingSoon": "即將推出",
+    "whatsNew": "更新內容",
+    "helpCenter": "說明中心",
+    "legal": "法律資訊"
+  },
   "feedback": {
-    "entry": "說明與意見回饋",
     "title": "傳送意見回饋",
     "message": "意見內容",
     "placeholder": "發生了什麼，或有哪些地方可以改善？",
