@@ -26,14 +26,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from tests.helpers.gateway_image import read_gateway_image
+
 
 pytestmark = pytest.mark.manual
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-NGINX_IMAGE = (
-    "nginx:alpine@sha256:"
-    "20316569d8f81a160065d7d2a5eeffc7ca97d79022462ee255fd23fa103a6b5c"
-)
 SLICE_BYTES = 1024 * 1024
 MEDIA_BYTES = bytes(index % 251 for index in range(7 * SLICE_BYTES))
 
@@ -245,10 +243,6 @@ def _write_nginx_fixture(
         REPO_ROOT / "deploy/self-host/gateway/podcast-download.conf"
     ).read_text(encoding="utf-8")
     fixture_include = source_include.replace(
-        "http://app:8000",
-        f"http://podcast-test-host:{fake_plane_port}",
-    )
-    fixture_include = fixture_include.replace(
         "proxy_read_timeout 35s;",
         "proxy_read_timeout 1s;",
     )
@@ -257,14 +251,14 @@ def _write_nginx_fixture(
 
     config_path = tmp_path / "nginx.conf"
     config_path.write_text(
-        """
+        f"""
 worker_processes 1;
 error_log /dev/stderr info;
 pid /tmp/nginx.pid;
 
-events { worker_connections 256; }
+events {{ worker_connections 256; }}
 
-http {
+http {{
     default_type application/octet-stream;
     access_log off;
     proxy_cache_path /var/cache/nginx/podcast
@@ -275,20 +269,24 @@ http {
         use_temp_path=off;
     limit_req_zone $binary_remote_addr zone=req_api:1m rate=100r/s;
 
-    map $request_method $podcast_cache_bypass {
+    upstream lumora_backend {{
+        server podcast-test-host:{fake_plane_port};
+    }}
+
+    map $request_method $podcast_cache_bypass {{
         default 0;
         HEAD 1;
-    }
-    map $request_method $podcast_upstream_range {
+    }}
+    map $request_method $podcast_upstream_range {{
         default $slice_range;
         HEAD "bytes=0-0";
-    }
+    }}
 
-    server {
+    server {{
         listen 8080;
         include /etc/nginx/podcast-download.conf;
-    }
-}
+    }}
+}}
 """.strip()
         + "\n",
         encoding="utf-8",
@@ -303,8 +301,9 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
         pytest.skip("Docker CLI is unavailable")
     if _docker("info", check=False).returncode != 0:
         pytest.skip("Docker daemon is unavailable")
-    if _docker("image", "inspect", NGINX_IMAGE, check=False).returncode != 0:
-        pytest.skip(f"Pinned image is not loaded locally: {NGINX_IMAGE}")
+    nginx_image = read_gateway_image(REPO_ROOT / "Dockerfile")
+    if _docker("image", "inspect", nginx_image, check=False).returncode != 0:
+        pytest.skip(f"Pinned image is not loaded locally: {nginx_image}")
 
     state = _FakePodcastPlaneState()
     handler_type = type(
@@ -346,7 +345,7 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
             f"{volume_name}:/var/cache/nginx",
             "--pull",
             "never",
-            NGINX_IMAGE,
+            nginx_image,
         )
         assert result.returncode == 0, result.stderr
         _wait_until_ready(nginx_port)

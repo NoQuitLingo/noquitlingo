@@ -140,10 +140,31 @@ async function scopeState(tx: CacheSqlConnection, scope: string) {
     )[0] ?? { generation: 0, sequence: 0, erased: 0 }
   );
 }
-/** No destructive repair and no TTL. Failed/foreign/newer databases stay intact. */
-export async function createSqliteLocalDataStorage(
-  database: CacheSqlDatabase,
-): Promise<LocalDataStorage> {
+async function ensureLocalSchema(database: CacheSqlDatabase) {
+  // Additive repairs shipped without a version bump. The stamp alone does
+  // not prove the store already has the indexes and erasure column we need.
+  const [current] = await database.all<{
+    application_id: number;
+    user_version: number;
+    complete: number;
+  }>(`SELECT application_id, user_version,
+        (SELECT COUNT(*) = 9 FROM sqlite_schema
+         WHERE (type = 'table' AND name IN (
+           'local_scopes', 'local_records', 'local_checkpoints', 'local_operations'
+         )) OR (type = 'index' AND name IN (
+           'local_records_order', 'local_records_parent', 'local_operations_pending',
+           'local_operations_entity', 'local_operations_blocked'
+         ))) AND EXISTS (
+           SELECT 1 FROM pragma_table_info('local_scopes') WHERE name = 'erased'
+         ) AS complete
+      FROM pragma_application_id(), pragma_user_version()`);
+  if (
+    current?.application_id === APPLICATION_ID &&
+    current.user_version === VERSION &&
+    current.complete === 1
+  )
+    return;
+
   await database.transaction(async (tx) => {
     const [identity] = await tx.all<{ application_id: number }>(
       "PRAGMA application_id",
@@ -210,6 +231,13 @@ export async function createSqliteLocalDataStorage(
     }
     await tx.run(`PRAGMA user_version = ${VERSION}`);
   });
+}
+
+/** No destructive repair and no TTL. Failed/foreign/newer databases stay intact. */
+export async function createSqliteLocalDataStorage(
+  database: CacheSqlDatabase,
+): Promise<LocalDataStorage> {
+  await ensureLocalSchema(database);
   const listeners = new Set<(change: LocalChange) => void>();
   function publish(change: LocalChange) {
     for (const listener of listeners) {

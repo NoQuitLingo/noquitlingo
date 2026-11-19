@@ -10,7 +10,9 @@ def test_pillow_is_declared_as_runtime_dependency():
     dev_dependencies = data["dependency-groups"]["dev"]
 
     assert any(dep.startswith("Pillow") for dep in dependencies)
-    assert not any(dep.startswith("Pillow") for dep in dev_dependencies)
+    assert not any(
+        isinstance(dep, str) and dep.startswith("Pillow") for dep in dev_dependencies
+    )
 
 
 def test_epub_reader_uses_no_ebooklib_runtime_dependency():

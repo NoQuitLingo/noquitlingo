@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { authService, feedbackApi, FEEDBACK_LIMITS } from "@lumoralingo/api";
+import {
+  authService,
+  feedbackApi,
+  feedbackImageMimeType,
+  FEEDBACK_IMAGE_ACCEPT,
+  FEEDBACK_LIMITS,
+  isFeedbackImageError,
+} from "@lumoralingo/api";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuth } from "../../context/AuthContext";
@@ -9,16 +16,25 @@ const buttonClass =
   "rounded-lg px-4 py-3 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed";
 
 function Preview({ file }: { file: File }) {
-  const [url, setUrl] = useState("");
+  const [preview, setPreview] = useState<{ file: File; url: string }>();
+  const [failedUrl, setFailedUrl] = useState<string>();
   useEffect(() => {
-    const value = URL.createObjectURL(file);
-    setUrl(value);
-    return () => URL.revokeObjectURL(value);
+    const url = URL.createObjectURL(file);
+    setPreview({ file, url });
+    return () => URL.revokeObjectURL(url);
   }, [file]);
+  if (preview?.file !== file) return null;
+  if (failedUrl === preview.url) {
+    // Preview support varies by browser. The original file stays attached.
+    return (
+      <span className="min-w-0 max-w-48 break-all text-sm">{file.name}</span>
+    );
+  }
   return (
     <img
-      src={url || undefined}
+      src={preview.url}
       alt={file.name}
+      onError={() => setFailedUrl(preview.url)}
       className="h-24 w-24 object-contain"
     />
   );
@@ -82,9 +98,9 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
       setMessage("");
       setFiles([]);
       submission.current = null;
-    } catch {
+    } catch (cause) {
       if (mounted.current && current() && !controller.signal.aborted)
-        setError("send");
+        setError(isFeedbackImageError(cause) ? "image" : "send");
     } finally {
       if (mounted.current) setPending(false);
     }
@@ -146,7 +162,7 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
               <input
                 aria-label={t("settings:feedback.attach")}
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept={FEEDBACK_IMAGE_ACCEPT}
                 multiple
                 disabled={
                   pending || files.length >= FEEDBACK_LIMITS.screenshots
@@ -163,9 +179,7 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
                       (file) =>
                         !file.size ||
                         file.size > FEEDBACK_LIMITS.imageBytes ||
-                        !["image/png", "image/jpeg", "image/webp"].includes(
-                          file.type,
-                        ),
+                        !feedbackImageMimeType(file.type, file.name),
                     )
                   ) {
                     setError("image");

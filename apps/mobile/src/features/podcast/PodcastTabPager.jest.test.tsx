@@ -152,7 +152,7 @@ function pan() {
   return screen.getByTestId("podcast-tab-pager").props.gesture.__handlers as {
     onStart: () => void;
     onUpdate: (event: { translationX: number }) => void;
-    onEnd: (event: { velocityX: number }) => void;
+    onEnd: (event: { velocityX: number }, success: boolean) => void;
     onFinalize: () => void;
   };
 }
@@ -162,7 +162,7 @@ function releaseTo(index: number, velocityX = 0) {
   act(() => {
     gesture.onStart();
     gesture.onUpdate({ translationX });
-    gesture.onEnd({ velocityX });
+    gesture.onEnd({ velocityX }, true);
     gesture.onFinalize();
   });
 }
@@ -200,7 +200,7 @@ it("carries release velocity from finger tracking into one spring, without waiti
   expect(mockPosition!.value).toBeCloseTo(0.2);
   selected("library");
   act(() => {
-    gesture.onEnd({ velocityX: -720 });
+    gesture.onEnd({ velocityX: -720 }, true);
     gesture.onFinalize();
   });
   expect(withSpring).toHaveBeenLastCalledWith(
@@ -482,7 +482,7 @@ it("starts interrupted swipes at the painted position and rejects obsolete compl
   expect(mockPosition!.value).toBeCloseTo(0.3);
   finish(0);
   selected("library");
-  act(() => gesture.onEnd({ velocityX: 600 }));
+  act(() => gesture.onEnd({ velocityX: 600 }, true));
   finish();
   selected("library");
 });
@@ -494,7 +494,7 @@ it("returns to the current page when a fling reverses a partial drag, without sk
   act(() => {
     gesture.onStart();
     gesture.onUpdate({ translationX: -288 });
-    gesture.onEnd({ velocityX: 720 });
+    gesture.onEnd({ velocityX: 720 }, true);
     gesture.onFinalize();
   });
   finish();
@@ -514,7 +514,7 @@ it("lets a tap on the committed tab defeat queued acknowledgments and active dra
   const gesture = pan();
   act(() => gesture.onStart());
   fireEvent.press(screen.getByRole("tab", { name: "library" }));
-  act(() => gesture.onEnd({ velocityX: -1000 }));
+  act(() => gesture.onEnd({ velocityX: -1000 }, true));
   flushRN();
   finish();
   selected("library");

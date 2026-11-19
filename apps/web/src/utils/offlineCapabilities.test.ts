@@ -33,6 +33,16 @@ describe("Local-Only route capability registry", () => {
     expect(canUseLocalOnlyRoute(pathname)).toBe(true);
   });
 
+  it("allows the About page in Local-Only mode without enabling local writes", () => {
+    expect(getLocalOnlyRouteCapability("/settings/about")).toMatchObject({
+      state: "available_local",
+      canRead: true,
+      canWrite: false,
+      canQueueMutation: false,
+      requiresCloudAuth: false,
+    });
+  });
+
   it("keeps network-backed podcast discovery available in Local-Only mode", () => {
     const capability = getLocalOnlyRouteCapability("/podcast/search");
 

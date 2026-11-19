@@ -54,6 +54,12 @@ vi.mock("expo-router", () => ({
   useLocalSearchParams: () => mocks.params,
   useRouter: () => ({ push: mocks.push }),
 }));
+vi.mock("react-native-reanimated", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native-reanimated")>()),
+  useAnimatedRef: () => React.useRef(null),
+  measure: () => null,
+  scrollTo: () => undefined,
+}));
 vi.mock("../../../components/CachedCoverImage", () => ({
   CachedCoverImage: () => null,
 }));

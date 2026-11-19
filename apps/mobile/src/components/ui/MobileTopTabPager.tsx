@@ -231,6 +231,7 @@ export function MobileTopTabPager({
   mountAdjacentPages = true,
   navigationRequest,
   onTabChange,
+  onTabSettled,
   renderPage,
   testIDPrefix,
   onTouchesDown,
@@ -245,6 +246,8 @@ export function MobileTopTabPager({
   mountAdjacentPages?: boolean;
   navigationRequest?: { tab: string };
   onTabChange: (tab: string) => void;
+  /** Reports the visible page after a swipe, tap, or explicit navigation. */
+  onTabSettled?: (tab: string) => void;
   renderPage: (
     tab: string,
     minimumHeight?: number,
@@ -336,17 +339,19 @@ export function MobileTopTabPager({
   const tabBar = useAnimatedRef<ScrollView>();
   const lastNavigationRequest = useRef(navigationRequest);
   const reportedTab = useRef(activeTab);
-  const latest = useRef({ onTabChange, physicalTabs });
+  const latest = useRef({ onTabChange, onTabSettled, physicalTabs });
   useLayoutEffect(() => {
-    latest.current = { onTabChange, physicalTabs };
-  }, [onTabChange, physicalTabs]);
+    latest.current = { onTabChange, onTabSettled, physicalTabs };
+  }, [onTabChange, onTabSettled, physicalTabs]);
   const handleSettled = useCallback((index: number) => {
     const tab = latest.current.physicalTabs[index]?.key;
+    if (!tab) return;
     // React may still show A after native has already completed A→B→A.
-    if (tab && tab !== reportedTab.current) {
+    if (tab !== reportedTab.current) {
       reportedTab.current = tab;
       latest.current.onTabChange(tab);
     }
+    latest.current.onTabSettled?.(tab);
   }, []);
   const { position, requestPage, gesture, animatedStyle } =
     useMobileTopTabMotion({
@@ -398,6 +403,7 @@ export function MobileTopTabPager({
     requestPage(selectedIndex, false);
   }, [tabKeys, selectedIndex, requestPage, physicalTabs, activeTab]);
 
+  const reportCommandSettlement = Boolean(onTabSettled);
   useEffect(() => {
     if (lastNavigationRequest.current === navigationRequest) return;
     lastNavigationRequest.current = navigationRequest;
@@ -407,9 +413,9 @@ export function MobileTopTabPager({
     );
     if (index >= 0) {
       reportedTab.current = navigationRequest.tab;
-      requestPage(index, true);
+      requestPage(index, true, reportCommandSettlement);
     }
-  }, [navigationRequest, physicalTabs, requestPage]);
+  }, [navigationRequest, physicalTabs, requestPage, reportCommandSettlement]);
 
   const layouts = physicalTabs.map((tab) => tabLayouts[tab.key]);
   const indicatorReady = physicalTabs.length > 0 && layouts.every(Boolean);
@@ -526,9 +532,9 @@ export function MobileTopTabPager({
               }
               onPress={() => {
                 reportedTab.current = key;
-                requestPage(index, true);
                 // A tap on the committed tab also cancels an uncommitted swipe.
                 onTabChange(key);
+                requestPage(index, true, reportCommandSettlement);
               }}
             />
           );

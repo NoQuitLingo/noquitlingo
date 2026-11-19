@@ -72,6 +72,9 @@ const VoxtralRealtimeDebugView = lazy(
   () => import("./views/debug/VoxtralRealtimeDebugView"),
 );
 const SettingsPage = lazy(() => import("./views/SettingsPage"));
+const AboutSettingsPage = lazy(
+  () => import("./views/settings/AboutSettingsPage"),
+);
 const DeviceDictionarySettingsPage = lazy(
   () => import("./views/settings/DeviceDictionarySettingsPage"),
 );
@@ -379,6 +382,14 @@ function AppRoutes() {
             ) : (
               <Navigate to="/nav" replace />
             )
+          }
+        />
+        <Route
+          path="/settings/about"
+          element={
+            <ProtectedRoute>
+              <AboutSettingsPage />
+            </ProtectedRoute>
           }
         />
         <Route

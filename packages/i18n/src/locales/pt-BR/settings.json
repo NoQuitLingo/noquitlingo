@@ -11,7 +11,7 @@
     "success": "Obrigado! Recebemos seus comentários.",
     "error": "Não foi possível enviar. Seu rascunho continua aqui. Tente novamente.",
     "unavailable": "Os comentários não estão disponíveis neste servidor no momento.",
-    "imageError": "Escolha até 3 imagens PNG, JPEG ou WebP, com no máximo 5 MB cada.",
+    "imageError": "Escolha até 3 imagens PNG, JPEG, WebP ou HEIC/HEIF, com no máximo 5 MB cada.",
     "privacy": "Seu identificador de conta, dados do app e do sistema, mensagem e capturas selecionadas são enviados ao LumoraLingo e guardados de forma privada por 30 dias. Remova informações sensíveis das capturas antes de enviar.",
     "permission": "Não foi possível acessar as fotos. Confira as permissões nos ajustes do sistema e tente novamente.",
     "limits": "Até 5.000 caracteres e 3 capturas opcionais, com 5 MB cada."
@@ -102,9 +102,12 @@
       "wordbooks": "Listas de palavras compartilhadas",
       "dictionaries": "Dicionários",
       "podcast": "Podcast",
-      "server": "Conexão com o servidor"
+      "server": "Conexão com o servidor",
+      "about": "Sobre"
     },
-    "version": "Lumora Lingo v1.0.0 (Celular)"
+    "backToSettings": "Voltar às configurações",
+    "version": "Versão {{version}}",
+    "build": "Compilação {{build}}"
   },
   "theme": {
     "title": "Aparência",
@@ -451,8 +454,6 @@
     },
     "desktop": {
       "loading": "Carregando detalhes do Desktop…",
-      "appVersionTitle": "Versão do aplicativo",
-      "appVersionDescription": "A versão instalada do LumoraLingo para Desktop.",
       "operatingSystemTitle": "Sistema operacional",
       "operatingSystemDescription": "O sistema operacional que executa o LumoraLingo.",
       "serviceModeTitle": "Modo de serviço",

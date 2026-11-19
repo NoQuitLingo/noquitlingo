@@ -11,7 +11,7 @@
     "success": "謝謝！我們已收到你的意見。",
     "error": "傳送失敗。草稿仍在，請重試。",
     "unavailable": "此伺服器目前無法接收意見回饋。",
-    "imageError": "請選擇最多 3 張 PNG、JPEG 或 WebP 圖片，每張不超過 5 MB。",
+    "imageError": "請選擇最多 3 張 PNG、JPEG、WebP 或 HEIC/HEIF 圖片，每張不超過 5 MB。",
     "privacy": "你的帳號識別碼、應用程式與系統資訊、意見內容及所選截圖將傳送至 LumoraLingo，並以私人方式保存 30 天。傳送前請移除截圖中的敏感資訊。",
     "permission": "無法存取照片。請檢查系統設定中的照片權限後重試。",
     "limits": "最多 5,000 個字元，可選最多 3 張截圖，每張不超過 5 MB。"
@@ -102,9 +102,12 @@
       "wordbooks": "共享詞書",
       "dictionaries": "字典",
       "podcast": "Podcast",
-      "server": "伺服器連線"
+      "server": "伺服器連線",
+      "about": "關於"
     },
-    "version": "Lumora Lingo v1.0.0（行動版）"
+    "backToSettings": "返回設定",
+    "version": "版本 {{version}}",
+    "build": "建置編號 {{build}}"
   },
   "theme": {
     "title": "外觀",
@@ -421,8 +424,6 @@
     },
     "desktop": {
       "loading": "正在載入桌面版詳情…",
-      "appVersionTitle": "應用版本",
-      "appVersionDescription": "目前安裝的 LumoraLingo 桌面版版本。",
       "operatingSystemTitle": "操作系統",
       "operatingSystemDescription": "運行 LumoraLingo 的操作系統。",
       "serviceModeTitle": "服務模式",

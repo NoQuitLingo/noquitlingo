@@ -433,18 +433,14 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 - NativeWind's current Pressable interop drops function-valued `style` props before the native view, including when no `className` is set. Use `StyledPressable` from `src/components/ui/StyledPressable.tsx` for pressed-state style callbacks; it resolves them to ordinary style values before the NativeWind boundary. Plain RN `Pressable` remains fine for static styles. Test this boundary with real `cssInterop(Pressable, { className: "style" })` registration: NativeWind intentionally skips automatic native registration in Jest, so bare RN tests alone miss this failure. Keep the callback-style source guard green.
 - Mobile chrome shares the canonical Neutral palette with Web/Desktop in both themes; learning/status/category/chart colors remain domain-owned. Use paired action foregrounds on filled controls. Native tab selection must not add an opacity pulse or Android ripple; regular actions use explicit pressed colors. Keep touch targets at least 44 points including hit slop, and keep collection-chip borders visible in selected and unselected states.
 - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.
-- A translated Review pager strip must span all measured panes, not just its
-  viewport. Keep the strip and accessibility-owning pane wrappers non-collapsible
-  so Android clipping and accessibility bounds follow the actual page geometry.
-  Review mode drag/release, target selection and spring settling belong to
-  `useReviewModePager` on the UI runtime. React selection only acknowledges the
-  current motion generation; it must not command a scroll on acknowledgment.
-  Interruptions start from the actual animated position, not a stale React tab.
-  Taps (including the already-selected tab), resize and direction changes retire
-  older motion; cancelled gestures settle back to the native target. Step
-  highlights follow native position, and unchanged retained cards stay memoized.
-  Verify first entry and each selected mode on the native build; mocked animation
-  and text-presence tests cannot prove native clipping or touch accessibility.
+- Review's Reading and Podcasts categories use `MobileTopTabPager`, the same
+  UI-thread drag, spring, and tab indicator as the Podcast hub. The vertical
+  Review list waits for horizontal intent to fail, and a gesture that starts on
+  the alphabet rail belongs to the rail. The adjacent category reads committed
+  local data while synchronization follows the active category. Keep the
+  departing list painted through the spring, then reset its browse state so the
+  next visit opens the category overview. Mocked animation and text-presence
+  tests do not establish native clipping or touch accessibility.
 - Review covers pass stable token-free resource URLs to `CachedCoverImage`.
   That scoped owner authenticates network reads and admits retained local files;
   an extra screen-level fresh-token gate incorrectly hides offline cached covers.

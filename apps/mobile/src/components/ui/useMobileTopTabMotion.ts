@@ -131,14 +131,14 @@ export function useMobileTopTabMotion({
     ],
   );
   const requestPage = useCallback(
-    (index: number, animated: boolean) => {
+    (index: number, animated: boolean, notifyOnSettled = false) => {
       const request = ++requestedIntent.current;
       runOnUI(() => {
         "worklet";
         generation.value += 1;
         intent.value = request;
         dragging.value = false;
-        notify.value = false;
+        notify.value = notifyOnSettled;
         cancelAnimation(position);
         settle(index, 0, animated, true);
       })();
@@ -192,8 +192,8 @@ export function useMobileTopTabMotion({
             ),
           );
         })
-        .onEnd((event) => {
-          if (!dragging.value) return;
+        .onEnd((event, success) => {
+          if (!dragging.value || !success) return;
           dragging.value = false;
           const distance = position.value - dragOrigin.value;
           const velocity = -event.velocityX;

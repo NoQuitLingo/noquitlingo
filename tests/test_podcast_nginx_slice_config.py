@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from tests.helpers.gateway_image import read_gateway_image
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,10 +63,9 @@ def test_podcast_slice_cache_has_persistent_storage():
 
 
 def test_self_host_gateway_image_and_config_check_are_reproducible():
-    dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    read_gateway_image(REPO_ROOT / "Dockerfile")
     entrypoint = (REPO_ROOT / "deploy/self-host/gateway/entrypoint.sh").read_text(
         encoding="utf-8"
     )
 
-    assert "FROM nginx:alpine@sha256:" in dockerfile
     assert "nginx -t" in entrypoint

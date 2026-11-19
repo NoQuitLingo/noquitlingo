@@ -11,7 +11,7 @@
     "success": "Cảm ơn! Chúng tôi đã nhận được góp ý.",
     "error": "Không thể gửi góp ý. Bản nháp vẫn được giữ lại. Vui lòng thử lại.",
     "unavailable": "Máy chủ này hiện chưa hỗ trợ góp ý.",
-    "imageError": "Chọn tối đa 3 ảnh PNG, JPEG hoặc WebP, mỗi ảnh không quá 5 MB.",
+    "imageError": "Chọn tối đa 3 ảnh PNG, JPEG, WebP hoặc HEIC/HEIF, mỗi ảnh không quá 5 MB.",
     "privacy": "Mã tài khoản, thông tin ứng dụng và hệ điều hành, tin nhắn và ảnh bạn chọn sẽ được gửi đến LumoraLingo và lưu riêng tư trong 30 ngày. Hãy xóa thông tin nhạy cảm khỏi ảnh trước khi gửi.",
     "permission": "Không thể truy cập ảnh. Kiểm tra quyền truy cập ảnh trong cài đặt hệ thống rồi thử lại.",
     "limits": "Tối đa 5.000 ký tự và 3 ảnh chụp tùy chọn, mỗi ảnh 5 MB."
@@ -102,9 +102,12 @@
       "wordbooks": "Sổ Từ Dùng chung",
       "dictionaries": "Từ điển",
       "podcast": "Podcast",
-      "server": "Kết nối Máy chủ"
+      "server": "Kết nối Máy chủ",
+      "about": "Giới thiệu"
     },
-    "version": "Lumora Lingo v1.0.0 (Di động)"
+    "backToSettings": "Quay lại Cài đặt",
+    "version": "Phiên bản {{version}}",
+    "build": "Bản dựng {{build}}"
   },
   "theme": {
     "title": "Giao diện",
@@ -421,8 +424,6 @@
     },
     "desktop": {
       "loading": "Đang tải thông tin máy tính…",
-      "appVersionTitle": "Phiên bản Ứng dụng",
-      "appVersionDescription": "Phiên bản LumoraLingo dành cho máy tính đã cài đặt.",
       "operatingSystemTitle": "Hệ điều hành",
       "operatingSystemDescription": "Hệ điều hành đang chạy LumoraLingo.",
       "serviceModeTitle": "Chế độ Dịch vụ",

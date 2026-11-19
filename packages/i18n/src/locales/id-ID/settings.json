@@ -11,7 +11,7 @@
     "success": "Terima kasih! Masukan Anda telah diterima.",
     "error": "Masukan tidak terkirim. Draf Anda tetap tersimpan. Coba lagi.",
     "unavailable": "Masukan belum tersedia di server ini.",
-    "imageError": "Pilih hingga 3 gambar PNG, JPEG, atau WebP, masing-masing maksimal 5 MB.",
+    "imageError": "Pilih hingga 3 gambar PNG, JPEG, WebP, atau HEIC/HEIF, masing-masing maksimal 5 MB.",
     "privacy": "Identitas akun, informasi aplikasi dan OS, pesan, serta tangkapan layar pilihan Anda dikirim ke LumoraLingo dan disimpan secara privat selama 30 hari. Hapus informasi sensitif dari tangkapan layar sebelum mengirim.",
     "permission": "Foto tidak dapat diakses. Periksa izin foto di pengaturan sistem, lalu coba lagi.",
     "limits": "Hingga 5.000 karakter dan 3 tangkapan layar opsional, masing-masing 5 MB."
@@ -102,9 +102,12 @@
       "wordbooks": "Buku Kata Bersama",
       "dictionaries": "Kamus",
       "podcast": "Podcast",
-      "server": "Koneksi Server"
+      "server": "Koneksi Server",
+      "about": "Tentang"
     },
-    "version": "Lumora Lingo v1.0.0 (Seluler)"
+    "backToSettings": "Kembali ke Pengaturan",
+    "version": "Versi {{version}}",
+    "build": "Nomor build {{build}}"
   },
   "theme": {
     "title": "Tampilan",
@@ -421,8 +424,6 @@
     },
     "desktop": {
       "loading": "Memuat detail desktop…",
-      "appVersionTitle": "Versi Aplikasi",
-      "appVersionDescription": "Versi desktop LumoraLingo yang terinstal.",
       "operatingSystemTitle": "Sistem Operasi",
       "operatingSystemDescription": "Sistem operasi yang menjalankan LumoraLingo.",
       "serviceModeTitle": "Mode Layanan",

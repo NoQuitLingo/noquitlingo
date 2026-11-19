@@ -11,7 +11,7 @@
     "success": "Danke! Dein Feedback wurde empfangen.",
     "error": "Senden fehlgeschlagen. Dein Entwurf bleibt erhalten. Versuche es erneut.",
     "unavailable": "Feedback ist auf diesem Server derzeit nicht verfügbar.",
-    "imageError": "Wähle bis zu 3 PNG-, JPEG- oder WebP-Bilder mit jeweils höchstens 5 MB.",
+    "imageError": "Wähle bis zu 3 Bilder im Format PNG, JPEG, WebP oder HEIC/HEIF mit jeweils höchstens 5 MB.",
     "privacy": "Deine Kontokennung, App- und Betriebssysteminformationen, Nachricht und ausgewählten Screenshots werden an LumoraLingo gesendet und 30 Tage vertraulich gespeichert. Entferne vor dem Senden sensible Informationen aus den Screenshots.",
     "permission": "Kein Zugriff auf Fotos. Prüfe die Fotoberechtigungen in den Systemeinstellungen und versuche es erneut.",
     "limits": "Bis zu 5.000 Zeichen und 3 optionale Screenshots mit jeweils 5 MB."
@@ -102,9 +102,12 @@
       "wordbooks": "Geteilte Vokabelhefte",
       "dictionaries": "Wörterbücher",
       "podcast": "Podcast",
-      "server": "Serververbindung"
+      "server": "Serververbindung",
+      "about": "Über die App"
     },
-    "version": "Lumora Lingo v1.0.0 (Mobil)"
+    "backToSettings": "Zurück zu den Einstellungen",
+    "version": "Version {{version}}",
+    "build": "Build-Nr. {{build}}"
   },
   "theme": {
     "title": "Erscheinungsbild",
@@ -436,8 +439,6 @@
     },
     "desktop": {
       "loading": "Desktop-Details werden geladen…",
-      "appVersionTitle": "App-Version",
-      "appVersionDescription": "Die installierte Desktop-Version von LumoraLingo.",
       "operatingSystemTitle": "Betriebssystem",
       "operatingSystemDescription": "Das Betriebssystem, auf dem LumoraLingo ausgeführt wird.",
       "serviceModeTitle": "Dienstmodus",
