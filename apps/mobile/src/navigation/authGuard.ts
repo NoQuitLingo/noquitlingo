@@ -67,6 +67,7 @@ export function getMobileAuthGuardRedirect({
     return null;
   const inAuthGroup = segments[0] === "auth";
   const isLoginRoute = segments[1] === "login";
+  // The add-account sign-in and registration routes keep the current session.
   const isDedicatedAddAccountRoute = segments[1] === "add-account";
   if (!hasUser && !inAuthGroup) {
     return mobileRoutes.authLogin();

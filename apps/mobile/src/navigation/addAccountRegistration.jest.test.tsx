@@ -1,0 +1,201 @@
+import React, { useEffect } from "react";
+import { fireEvent, userEvent } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { Link, router, Stack, useSegments } from "expo-router";
+import { renderRouter, screen } from "expo-router/testing-library";
+import { authService } from "@lumoralingo/api";
+import { useAuthStore } from "@lumoralingo/store";
+
+import AuthLayout from "../../app/auth/_layout";
+import AddAccountScreen from "../../app/auth/add-account";
+import AddAccountRegisterRoute from "../../app/auth/add-account/register";
+import RegisterScreen from "../../app/auth/register";
+import { getMobileAuthGuardRedirect } from "./authGuard";
+
+const mockBeginAccount = jest.fn();
+const mockRollbackAccount = jest.fn();
+const mockLogin = jest.fn();
+
+jest.mock("../lib/platform-init", () => ({
+  readMobileAccountRegistry: async () => ({
+    activeAccountId: null,
+    accounts: [],
+  }),
+  getApiBaseUrl: () => "https://learning.example.com",
+  beginMobileLoginAccountAttempt: (...args: unknown[]) =>
+    mockBeginAccount(...args),
+  rollbackMobileLoginAccountAttempt: (...args: unknown[]) =>
+    mockRollbackAccount(...args),
+  syncMobilePreferencesOnce: async () => undefined,
+}));
+jest.mock("react-native-webview", () => ({ WebView: "WebView" }));
+jest.mock("lucide-react-native", () => ({
+  ArrowRight: "ArrowRight",
+  Check: "Check",
+  ChevronLeft: "ChevronLeft",
+  Eye: "Eye",
+  EyeOff: "EyeOff",
+  Settings2: "Settings2",
+  X: "X",
+}));
+
+const existingUser = {
+  id: "1",
+  email: "current@example.com",
+  username: null,
+  avatar_url: null,
+  role: "user" as const,
+  is_active: true,
+  is_verified: true,
+  created_at: "2026-01-01T00:00:00Z",
+};
+const newEmail = "new@example.com";
+const password = "fixture-pass-123";
+const attempt = {
+  accountId: "second-account",
+  createdNewAccount: true,
+  previousActiveAccountId: "first-account",
+};
+
+function GuardedLayout() {
+  const user = useAuthStore((state) => state.user);
+  const segments = useSegments();
+  const requiresVerification = Boolean(
+    user?.email_verification_required && user.is_verified !== true,
+  );
+  const redirect = getMobileAuthGuardRedirect({
+    hasUser: !!user,
+    segments,
+    requiresVerification,
+  });
+  useEffect(() => {
+    if (redirect) router.replace(redirect as never);
+  }, [redirect]);
+  return (
+    <Stack screenOptions={{ headerShown: false, animation: "none" }}>
+      <Stack.Screen name="auth" />
+      <Stack.Protected guard={!requiresVerification}>
+        <Stack.Screen name="(tabs)/nav" />
+        <Stack.Screen name="settings" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+async function openRegistration() {
+  renderRouter(
+    {
+      _layout: GuardedLayout,
+      "(tabs)/nav": () => <Text>Home</Text>,
+      "settings/_layout": () => (
+        <Stack screenOptions={{ headerShown: false }} />
+      ),
+      "settings/account": () => (
+        <Link href="/auth/add-account">Add account</Link>
+      ),
+      "auth/_layout": AuthLayout,
+      "auth/add-account": AddAccountScreen,
+      "auth/add-account/register": AddAccountRegisterRoute,
+      "auth/register": RegisterScreen,
+      "auth/verify-email": () => <Text>Verify your email</Text>,
+    },
+    { initialUrl: "/settings/account" },
+  );
+  const user = userEvent.setup();
+  await user.press(screen.getByText("Add account"));
+  await user.press(screen.getByRole("button", { name: /create account/i }));
+  expect(await screen.findByPlaceholderText("Re-enter password")).toBeVisible();
+  return user;
+}
+
+async function submitRegistration(
+  user: Awaited<ReturnType<typeof openRegistration>>,
+) {
+  await fireEvent.changeText(
+    screen.getByPlaceholderText("name@example.com"),
+    newEmail,
+  );
+  await fireEvent.changeText(
+    screen.getByPlaceholderText("Minimum 8 characters"),
+    password,
+  );
+  await fireEvent.changeText(
+    screen.getByPlaceholderText("Re-enter password"),
+    password,
+  );
+  await user.press(screen.getByRole("button", { name: "Create account" }));
+}
+
+beforeEach(() => {
+  useAuthStore.setState({ user: existingUser, login: mockLogin });
+  mockLogin.mockReset();
+  mockBeginAccount.mockReset().mockResolvedValue(attempt);
+  mockRollbackAccount.mockReset().mockResolvedValue(undefined);
+  jest.spyOn(authService, "checkRegistrationStatus").mockResolvedValue({
+    registration_allowed: true,
+    email_verification_required: false,
+    turnstile_required: false,
+    turnstile_site_key: null,
+    challenge_page_url: null,
+    retry_after_seconds: 0,
+    message: "",
+  });
+  jest.spyOn(authService, "register").mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  useAuthStore.setState(useAuthStore.getInitialState());
+  jest.restoreAllMocks();
+});
+
+it("opens signup from Add Account and returns to Add Account when choosing Sign in", async () => {
+  const user = await openRegistration();
+  await user.press(screen.getByText("Sign in"));
+  expect(
+    await screen.findByText("Sign in with another account on this device."),
+  ).toBeVisible();
+});
+
+it.each([
+  [false, "Add account"],
+  [true, "Verify your email"],
+])(
+  "signs in the new account and respects email verification (required: %s)",
+  async (requiresVerification, destination) => {
+    mockLogin.mockImplementation(async () => {
+      useAuthStore.setState({
+        user: {
+          ...existingUser,
+          id: "2",
+          email: newEmail,
+          is_verified: !requiresVerification,
+          email_verification_required: requiresVerification,
+        },
+      });
+    });
+    await submitRegistration(await openRegistration());
+    expect(await screen.findByText(destination)).toBeVisible();
+    expect(mockBeginAccount).toHaveBeenCalledWith({
+      email: newEmail,
+      backendBaseUrl: "https://learning.example.com",
+    });
+    expect(mockLogin).toHaveBeenCalledWith(newEmail, password);
+  },
+);
+
+it.each(["signup", "sign-in"])(
+  "keeps the draft and protects the saved account if %s fails",
+  async (step) => {
+    const rejection = new Error("Fixture rejection");
+    if (step === "signup")
+      jest.mocked(authService.register).mockRejectedValueOnce(rejection);
+    else mockLogin.mockRejectedValueOnce(rejection);
+    await submitRegistration(await openRegistration());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^We couldn't finish signup\./,
+    );
+    expect(screen.getByDisplayValue(newEmail)).toBeVisible();
+    if (step === "signup") expect(mockBeginAccount).not.toHaveBeenCalled();
+    else expect(mockRollbackAccount).toHaveBeenCalledWith(attempt);
+  },
+);
