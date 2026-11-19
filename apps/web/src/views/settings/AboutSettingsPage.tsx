@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { CircleHelp, Copy, Newspaper, Scale } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useI18n } from "@lumoralingo/i18n/react";
 import AppTopNav from "../../components/layout/AppTopNav";
 import { BackIconButton } from "../../components/ui/BackIconButton";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { version as webVersion } from "../../../package.json";
 import {
   getDesktopRuntimeInfo,
@@ -14,7 +15,6 @@ import { navigateBackOr } from "../../utils/navigation";
 import { FeedbackPanel } from "./FeedbackPanel";
 
 const plannedEntries = [
-  { labelKey: "settings:about.whatsNew", icon: Newspaper },
   { labelKey: "settings:about.helpCenter", icon: CircleHelp },
   { labelKey: "settings:about.legal", icon: Scale },
 ] as const;
@@ -103,11 +103,41 @@ export default function AboutSettingsPage() {
               ) : null}
             </div>
           </div>
-          <FeedbackPanel />
-          <section className="mt-5" aria-labelledby="about-coming-soon">
+          <section
+            className="border-t border-border-subtle pt-4"
+            aria-labelledby="about-updates-and-support"
+          >
+            <h2
+              id="about-updates-and-support"
+              className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
+            >
+              {t("settings:about.updatesAndSupport")}
+            </h2>
+            <Link
+              to="/settings/whats-new"
+              className="flex min-h-14 w-full items-center gap-3 py-4 text-base font-medium text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
+            >
+              <Newspaper
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 text-text-muted"
+              />
+              <span className="min-w-0 flex-1">
+                {t("settings:about.whatsNew")}
+              </span>
+              <ForwardChevronIcon
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-text-muted"
+              />
+            </Link>
+            <FeedbackPanel />
+          </section>
+          <section
+            className="mt-4 border-t border-border-subtle pt-4"
+            aria-labelledby="about-coming-soon"
+          >
             <h2
               id="about-coming-soon"
-              className="mb-1 text-xs font-semibold uppercase text-text-muted"
+              className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
             >
               {t("settings:about.comingSoon")}
             </h2>

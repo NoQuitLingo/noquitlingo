@@ -75,6 +75,9 @@ const SettingsPage = lazy(() => import("./views/SettingsPage"));
 const AboutSettingsPage = lazy(
   () => import("./views/settings/AboutSettingsPage"),
 );
+const WhatsNewSettingsPage = lazy(
+  () => import("./views/settings/WhatsNewSettingsPage"),
+);
 const DeviceDictionarySettingsPage = lazy(
   () => import("./views/settings/DeviceDictionarySettingsPage"),
 );
@@ -389,6 +392,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <AboutSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/whats-new"
+          element={
+            <ProtectedRoute>
+              <WhatsNewSettingsPage />
             </ProtectedRoute>
           }
         />

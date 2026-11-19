@@ -3525,6 +3525,8 @@ export const MESSAGE_KEYS = [
   "settings:about.copyVersion",
   "settings:about.helpCenter",
   "settings:about.legal",
+  "settings:about.noReleaseNotes",
+  "settings:about.updatesAndSupport",
   "settings:about.whatsNew",
   "settings:account.actionsTitle",
   "settings:account.deleteNamed",

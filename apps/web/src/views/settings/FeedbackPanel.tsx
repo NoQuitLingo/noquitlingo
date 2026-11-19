@@ -107,14 +107,11 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
     }
   };
   return (
-    <section
-      data-testid="settings-feedback"
-      className="space-y-4 border-t border-border-subtle"
-    >
+    <section data-testid="settings-feedback" className="space-y-4">
       <button
         type="button"
         aria-expanded={open}
-        className="flex min-h-14 w-full items-center gap-3 py-4 text-start text-sm font-medium text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
+        className="flex min-h-14 w-full items-center gap-3 py-4 text-start text-base font-medium text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
         onClick={() => {
           if (!open) setSent(false);
           setOpen(!open);

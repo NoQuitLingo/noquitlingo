@@ -1,0 +1,73 @@
+[
+  {
+    "id": "about-and-feedback",
+    "versions": {
+      "android": "1.0.0",
+      "ios": "1.0.0",
+      "web": "0.1.0",
+      "desktop": "0.1.0"
+    },
+    "highlights": {
+      "ar-SA": [
+        "يمكنك نسخ إصدار التطبيق من صفحة «حول التطبيق» عند طلب المساعدة.",
+        "عندما يتوفر خيار «إرسال ملاحظات»، افتحه من صفحة «حول التطبيق» للإبلاغ عن مشكلة أو اقتراح تحسين."
+      ],
+      "de-DE": [
+        "Wenn du Hilfe brauchst, kannst du deine App-Version unter „Über die App“ kopieren.",
+        "Wenn „Feedback senden“ verfügbar ist, kannst du es unter „Über die App“ öffnen, um ein Problem zu melden oder eine Verbesserung vorzuschlagen."
+      ],
+      "en-US": [
+        "Copy your app version from About when asking for help.",
+        "When Send feedback is available, open it from About to report a problem or suggest an improvement."
+      ],
+      "es-419": [
+        "Si necesitas ayuda, puedes copiar la versión de la app desde «Acerca de».",
+        "Cuando «Enviar comentarios» esté disponible, ábrelo desde «Acerca de» para informar de un problema o sugerir una mejora."
+      ],
+      "fr-FR": [
+        "Copiez la version de l’application depuis « À propos » lorsque vous demandez de l’aide.",
+        "Lorsque l’option « Envoyer un commentaire » est disponible, ouvrez-la depuis « À propos » pour signaler un problème ou proposer une amélioration."
+      ],
+      "hi-IN": [
+        "मदद माँगते समय «ऐप के बारे में» से ऐप का वर्शन कॉपी करें।",
+        "अगर «फ़ीडबैक भेजें» उपलब्ध है, तो समस्या बताने या सुधार सुझाने के लिए इसे «ऐप के बारे में» से खोलें।"
+      ],
+      "id-ID": [
+        "Salin versi aplikasi dari halaman Tentang saat meminta bantuan.",
+        "Jika Kirim masukan tersedia, buka dari halaman Tentang untuk melaporkan masalah atau mengusulkan perbaikan."
+      ],
+      "ja-JP": [
+        "サポートが必要なときは、「アプリについて」でアプリのバージョンをコピーできます。",
+        "「フィードバックを送信」が利用できる場合は、「アプリについて」から問題を報告したり改善を提案したりできます。"
+      ],
+      "ko-KR": [
+        "도움을 요청할 때 ‘앱 정보’에서 앱 버전을 복사할 수 있습니다.",
+        "‘의견 보내기’를 사용할 수 있는 경우 ‘앱 정보’에서 문제를 신고하거나 개선을 제안할 수 있습니다."
+      ],
+      "pt-BR": [
+        "Quando precisar de ajuda, copie a versão do app em “Sobre”.",
+        "Quando “Enviar comentários” estiver disponível, abra essa opção em “Sobre” para relatar um problema ou sugerir uma melhoria."
+      ],
+      "ru-RU": [
+        "Если вам нужна помощь, скопируйте версию приложения в разделе «О приложении».",
+        "Если доступна функция «Отправить отзыв», откройте её в разделе «О приложении», чтобы сообщить о проблеме или предложить улучшение."
+      ],
+      "th-TH": [
+        "คัดลอกเวอร์ชันแอปจากหน้า “เกี่ยวกับแอป” เมื่อต้องการขอความช่วยเหลือ",
+        "หากมีตัวเลือก “ส่งข้อเสนอแนะ” ให้เปิดจากหน้า “เกี่ยวกับแอป” เพื่อรายงานปัญหาหรือเสนอการปรับปรุง"
+      ],
+      "vi-VN": [
+        "Khi cần trợ giúp, bạn có thể sao chép phiên bản ứng dụng từ mục Giới thiệu.",
+        "Nếu có tùy chọn Gửi góp ý, hãy mở từ mục Giới thiệu để báo lỗi hoặc đề xuất cải tiến."
+      ],
+      "zh-CN": [
+        "需要帮助时，可以在「关于」页面复制应用版本。",
+        "如果「发送反馈」可用，可从「关于」页面报告问题或提出改进建议。"
+      ],
+      "zh-TW": [
+        "需要協助時，可以在「關於」頁面複製應用程式版本。",
+        "如果「傳送意見回饋」可用，可從「關於」頁面回報問題或提出改善建議。"
+      ]
+    }
+  }
+]

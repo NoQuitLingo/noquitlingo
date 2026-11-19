@@ -1860,7 +1860,7 @@ describe("SettingsScreen saved accounts", () => {
     },
   );
 
-  it("copies only app metadata and lists the future About entries", async () => {
+  it("copies only app metadata and opens What's New without linking future entries", async () => {
     mockFeedbackCapability(false);
     settingsMocks.copyVersion.mockReset();
     renderWithProviders(<AboutSettingsScreen />);
@@ -1872,10 +1872,12 @@ describe("SettingsScreen saved accounts", () => {
     );
     expect(screen.getByText("Copied")).toBeTruthy();
     expect(screen.getByText("Coming soon")).toBeTruthy();
-    for (const label of ["What's New", "Help Center", "Legal"]) {
+    for (const label of ["Help Center", "Legal"]) {
       expect(screen.getByText(label)).toBeTruthy();
       expect(screen.queryByRole("button", { name: label })).toBeNull();
     }
+    fireEvent.press(screen.getByLabelText("What's New"));
+    expect(settingsMocks.push).toHaveBeenCalledWith("/settings/whats-new");
   });
 
   it("exposes locale-independent settings category identifiers", async () => {

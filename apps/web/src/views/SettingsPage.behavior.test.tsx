@@ -70,6 +70,7 @@ import {
 import { version as webVersion } from "../../package.json";
 import SettingsPage from "./SettingsPage";
 import AboutSettingsPage from "./settings/AboutSettingsPage";
+import WhatsNewSettingsPage from "./settings/WhatsNewSettingsPage";
 import { authFetch } from "../api/auth";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
@@ -240,6 +241,7 @@ function renderSettingsPage() {
       <Routes>
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/about" element={<AboutSettingsPage />} />
+        <Route path="/settings/whats-new" element={<WhatsNewSettingsPage />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -778,9 +780,31 @@ describe("SettingsPage Storybook opener", () => {
     const planned = within(about.getByRole("region", { name: "Coming soon" }));
     expect(
       planned.getAllByRole("listitem").map((row) => row.textContent),
-    ).toEqual(["What's New", "Help Center", "Legal"]);
+    ).toEqual(["Help Center", "Legal"]);
     expect(planned.queryByRole("link")).not.toBeInTheDocument();
     expect(planned.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("opens bundled release notes from About even when feedback is unavailable", async () => {
+    const user = userEvent.setup();
+    mockFeedbackCapability(false);
+    renderSettingsPage();
+
+    await user.click(screen.getByRole("link", { name: "About" }));
+    const about = within(screen.getByRole("main"));
+    await user.click(about.getByRole("link", { name: "What's New" }));
+
+    const notes = within(screen.getByRole("main"));
+    expect(
+      notes.getByRole("heading", { name: "What's New", level: 1 }),
+    ).toBeInTheDocument();
+    const [release] = notes.getAllByRole("article");
+    expect(
+      within(release).getByRole("heading", { name: /^Version / }),
+    ).toBeInTheDocument();
+    expect(
+      within(release).getAllByRole("listitem")[0],
+    ).not.toBeEmptyDOMElement();
   });
 
   it("keeps long desktop language lists collapsed into dropdowns", async () => {

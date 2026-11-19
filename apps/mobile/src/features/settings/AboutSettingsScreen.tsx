@@ -26,7 +26,6 @@ import {
 } from "../../theme/mobileThemeContext";
 
 const plannedEntries = [
-  { labelKey: "settings:about.whatsNew", icon: Newspaper },
   { labelKey: "settings:about.helpCenter", icon: CircleHelp },
   { labelKey: "settings:about.legal", icon: Scale },
 ] as const;
@@ -135,28 +134,52 @@ export default function AboutSettingsScreen() {
             ) : null}
           </View>
         </View>
-        {feedback?.enabled ? (
+        <View className="pt-4" style={themedStyles.sectionDivider}>
+          <Text
+            accessibilityRole="header"
+            className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
+          >
+            {t("settings:about.updatesAndSupport")}
+          </Text>
           <StyledPressable
             accessibilityRole="button"
-            accessibilityLabel={t("settings:feedback.title")}
+            accessibilityLabel={t("settings:about.whatsNew")}
             className="min-h-14 flex-row items-center gap-3 py-4"
-            onPress={() => router.push("/settings/feedback" as never)}
-            style={({ pressed }) => [
-              themedStyles.feedbackRow,
-              pressed ? themedStyles.actionPressed : null,
-            ]}
+            onPress={() =>
+              router.push(mobileRoutes.settingsWhatsNew() as never)
+            }
+            style={({ pressed }) =>
+              pressed ? themedStyles.actionPressed : undefined
+            }
           >
-            <MessagesSquare size={20} color={colors.text.muted} />
-            <Text className="min-w-0 flex-1 font-medium text-text-primary">
-              {t("settings:feedback.title")}
+            <Newspaper size={20} color={colors.text.muted} />
+            <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
+              {t("settings:about.whatsNew")}
             </Text>
             <ForwardChevronIcon size={16} color={colors.text.muted} />
           </StyledPressable>
-        ) : null}
-        <View className="mt-5">
+          {feedback?.enabled ? (
+            <StyledPressable
+              accessibilityRole="button"
+              accessibilityLabel={t("settings:feedback.title")}
+              className="min-h-14 flex-row items-center gap-3 py-4"
+              onPress={() => router.push("/settings/feedback" as never)}
+              style={({ pressed }) =>
+                pressed ? themedStyles.actionPressed : undefined
+              }
+            >
+              <MessagesSquare size={20} color={colors.text.muted} />
+              <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
+                {t("settings:feedback.title")}
+              </Text>
+              <ForwardChevronIcon size={16} color={colors.text.muted} />
+            </StyledPressable>
+          ) : null}
+        </View>
+        <View className="mt-4 pt-4" style={themedStyles.sectionDivider}>
           <Text
             accessibilityRole="header"
-            className="mb-1 text-xs font-semibold uppercase text-text-muted"
+            className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
           >
             {t("settings:about.comingSoon")}
           </Text>
@@ -179,6 +202,6 @@ export default function AboutSettingsScreen() {
 
 const styles = createThemedStyles(({ colors }) => ({
   appIcon: { width: 48, height: 48, borderRadius: 12 },
-  feedbackRow: { borderTopWidth: 1, borderTopColor: colors.border.subtle },
+  sectionDivider: { borderTopWidth: 1, borderTopColor: colors.border.subtle },
   actionPressed: { backgroundColor: colors.action.ghostBgHover },
 }));
