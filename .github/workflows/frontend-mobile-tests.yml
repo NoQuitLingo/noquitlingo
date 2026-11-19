@@ -2,6 +2,9 @@ name: Frontend Mobile Tests
 
 on:
   pull_request:
+    paths-ignore:
+      - Dockerfile
+      - .dockerignore
   push:
     branches: [dev]
 
