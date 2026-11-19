@@ -31,6 +31,29 @@ export async function createSqliteMediaIndex(
   db: CacheSqlDatabase,
   limits: MediaCacheLimits = MEDIA_CACHE_LIMITS,
 ): Promise<MediaIndex> {
+  const [schema] = await db.all<{
+    applicationId: number;
+    version: number;
+    complete: number;
+  }>(`SELECT application_id AS applicationId, user_version AS version,
+        (SELECT COUNT(*) = 5 FROM sqlite_schema
+         WHERE (type = 'table' AND name IN (
+           'media_scopes', 'media_resource_generations', 'media_entries'
+         )) OR (type = 'index' AND name IN (
+           'media_resource_generations_sequence', 'media_entries_lru'
+         ))) AS complete
+      FROM pragma_application_id(), pragma_user_version()`);
+  // A complete current index does not need a write transaction just to reopen.
+  if (
+    schema?.applicationId !== MEDIA_INDEX_APPLICATION_ID ||
+    schema.version !== 3 ||
+    schema.complete !== 1
+  )
+    await initializeIndex(db);
+  return openIndex(db, limits);
+}
+
+async function initializeIndex(db: CacheSqlDatabase) {
   await db.transaction(async (tx) => {
     const [application] = await tx.all<{ application_id: number }>(
       "PRAGMA application_id",
@@ -73,6 +96,9 @@ export async function createSqliteMediaIndex(
     );
     await tx.run("PRAGMA user_version = 3");
   });
+}
+
+function openIndex(db: CacheSqlDatabase, limits: MediaCacheLimits): MediaIndex {
   return {
     read: async (scope, key, now) => {
       // One atomic statement returns the row and its fence while touching LRU.
