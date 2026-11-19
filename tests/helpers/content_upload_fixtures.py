@@ -44,13 +44,15 @@ class ContentUploadTestRuntime:
         )
 
 
-async def create_content_upload_runtime(tmp_path) -> ContentUploadTestRuntime:
+async def create_content_upload_runtime(
+    tmp_path, *, pool_timeout: float = 0.25
+) -> ContentUploadTestRuntime:
     database_path = tmp_path / "content-uploads.db"
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{database_path.as_posix()}",
         pool_size=1,
         max_overflow=0,
-        pool_timeout=0.25,
+        pool_timeout=pool_timeout,
     )
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)

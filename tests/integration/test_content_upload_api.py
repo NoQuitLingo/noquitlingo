@@ -69,7 +69,9 @@ async def _poll_upload(
 
 @pytest.fixture
 async def upload_api(tmp_path):
-    runtime = await create_content_upload_runtime(tmp_path)
+    # Status polls can legitimately queue behind the background indexer's SQL.
+    # Use the production checkout budget without changing the size-one pool.
+    runtime = await create_content_upload_runtime(tmp_path, pool_timeout=5.0)
 
     async def validate(path, original_filename):
         return await asyncio.to_thread(
