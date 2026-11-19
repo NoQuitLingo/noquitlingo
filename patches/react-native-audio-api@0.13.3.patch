@@ -1,15 +1,34 @@
 diff --git a/android/build.gradle b/android/build.gradle
-index 0033a2b241128ccba7073f739205815f9ea949e7..13057c153e80c3e82df93b806a0198ec738c4c9c 100644
+index 0033a2b241128ccba7073f739205815f9ea949e7..9ddbc35d3228d6cbae53bc936dd48f8994489a25 100644
 --- a/android/build.gradle
 +++ b/android/build.gradle
-@@ -320,7 +320,9 @@ def assertMinimalReactNativeVersion = task assertMinimalReactNativeVersionTask {
+@@ -320,7 +320,28 @@ def assertMinimalReactNativeVersion = task assertMinimalReactNativeVersionTask {
  task downloadPrebuiltBinaries(type: Exec) {
    def isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
    if (isWindows) {
 -    commandLine 'C:\\Program Files\\Git\\usr\\bin\\bash.exe', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegDisabled() ? 'skipffmpeg' : ''
-+    // Git for Windows is not always installed on C:. Resolve bash from PATH
-+    // instead of assuming the default installer location.
-+    commandLine 'bash', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegDisabled() ? 'skipffmpeg' : ''
++    def override = System.getenv('AUDIOAPI_GIT_BASH')?.trim()
++    def gitBash = override ? new File(override) : null
++    if (!override) {
++      // Bare bash can launch WSL even with Git on PATH. Look for Git installations
++      // from their root, cmd/bin, or usr/mingw*/bin instead.
++      def gitRoots = (System.getenv('PATH') ?: '').split(File.pathSeparator)
++          .collect { new File(it.trim().replace('"', '')) }
++          .findAll { it.isAbsolute() }
++          .collectMany { [it, it.parentFile, it.parentFile?.parentFile] }
++          .findAll { it != null }
++      def programFiles = System.getenv('ProgramFiles')
++      if (programFiles) gitRoots.add(new File(programFiles, 'Git'))
++      gitBash = gitRoots.findResult { root ->
++        // Git's launcher sets up PATH for curl, unzip, and the other tools.
++        def candidate = new File(root, 'bin/bash.exe')
++        candidate.isFile() && new File(root, 'cmd/git.exe').isFile() ? candidate : null
++      }
++    }
++    if (!gitBash?.isAbsolute() || !gitBash.isFile()) {
++      throw new GradleException('Git for Windows Bash not found. Put Git on PATH or set AUDIOAPI_GIT_BASH to the absolute path of Git for Windows bin/bash.exe.')
++    }
++    commandLine gitBash.absolutePath, '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegDisabled() ? 'skipffmpeg' : ''
    } else {
      commandLine 'chmod', '+x', '../scripts/download-prebuilt-binaries.sh'
      commandLine 'bash', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegDisabled() ? 'skipffmpeg' : ''
