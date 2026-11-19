@@ -963,17 +963,32 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const seekingLetterPage = Boolean(
     initial && hasMore && matchingRows.length < SOURCE_PAGE_SIZE,
   );
-  // Fill the first visible page for the selected letter. The grouped view
-  // pages the category, and the directory knows when the bucket is complete.
   const { loadMore } = browse.actions;
-  const { isLoading, isRefreshing, error, availability } = browse.data;
+  const {
+    isLoading,
+    isRefreshing,
+    isLoadingMore,
+    isDeferred,
+    error,
+    availability,
+  } = browse.data;
+  // Six collapsed sources can fit on the first screen. Start just one
+  // continuation after showing the head, without delaying initial paint.
+  const prefetchNextPage =
+    !initial &&
+    !scope.source_id &&
+    !scope.query &&
+    !isDeferred &&
+    hasMore &&
+    browse.data.items.length === SOURCE_PAGE_SIZE;
   useEffect(() => {
     if (
       focused &&
       !preview &&
-      seekingLetterPage &&
+      (seekingLetterPage || prefetchNextPage) &&
       !isLoading &&
       !isRefreshing &&
+      !isLoadingMore &&
       !error
     )
       loadMore();
@@ -981,8 +996,10 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     focused,
     preview,
     seekingLetterPage,
+    prefetchNextPage,
     isLoading,
     isRefreshing,
+    isLoadingMore,
     error,
     loadMore,
   ]);
@@ -1573,8 +1590,10 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               onEndReached={
                 !preview &&
                 units.data.hasMore &&
+                !isLoadingMore &&
+                !error &&
                 paginationScope === checkpoint.identity
-                  ? units.actions.loadMore
+                  ? loadMore
                   : undefined
               }
               onEndReachedThreshold={0.6}
@@ -1605,15 +1624,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 )
               }
               ListFooterComponent={
-                preview || units.data.isLoading ? null : paginationScope ===
-                    checkpoint.identity &&
-                  units.data.isRefreshing &&
-                  visibleUnits.length > 0 ? (
-                  <ActivityIndicator
-                    color={colors.text.muted}
-                    style={{ margin: 12 }}
-                  />
-                ) : units.data.error ? (
+                preview || isLoading ? null : error ? (
                   <Pressable
                     onPress={() => void units.actions.refresh()}
                     style={{ padding: 12 }}
@@ -1626,16 +1637,29 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                   <Pressable
                     accessible
                     accessibilityRole="button"
-                    disabled={units.data.isRefreshing}
+                    accessibilityLabel={t("learning:reviewWorkspace.loadMore")}
+                    accessibilityState={{ busy: isLoadingMore }}
+                    disabled={isLoadingMore || isRefreshing}
                     onPress={() => {
                       setPaginationScope(checkpoint.identity);
-                      void units.actions.loadMore();
+                      loadMore();
                     }}
                     style={{ padding: 16, alignItems: "center" }}
                   >
-                    <Text style={{ color: colors.text.secondary }}>
+                    <Text
+                      style={{
+                        color: colors.text.secondary,
+                        opacity: isLoadingMore ? 0 : 1,
+                      }}
+                    >
                       {t("learning:reviewWorkspace.loadMore")}
                     </Text>
+                    {isLoadingMore ? (
+                      <ActivityIndicator
+                        color={colors.text.muted}
+                        style={StyleSheet.absoluteFill}
+                      />
+                    ) : null}
                   </Pressable>
                 ) : null
               }

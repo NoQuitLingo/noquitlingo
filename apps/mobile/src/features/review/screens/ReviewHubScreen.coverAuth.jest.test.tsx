@@ -175,11 +175,11 @@ it("settles swipes on the matching Review category and resets a departed list", 
 });
 
 it.each(["button", "automatic"])(
-  "pages whole books via %s, expands locally and removes the terminal footer",
+  "pages whole books via %s after lookahead, expands locally and removes the terminal footer",
   async (trigger) => {
     const chapter = reviewWorkspaceFixture("/api/review-workspace/units")
       .items[0] as ReviewWorkspaceUnit;
-    const books = Array.from({ length: 7 }, (_, bookIndex) =>
+    const books = Array.from({ length: 13 }, (_, bookIndex) =>
       reviewBookFixture(
         Array.from({ length: bookIndex === 0 ? 8 : 1 }, (_, unitIndex) => ({
           ...chapter,
@@ -198,26 +198,32 @@ it.each(["button", "automatic"])(
         return Response.json({
           ...body,
           items: books,
-          total_count: 7,
-          initials: { B: 7 },
+          total_count: books.length,
+          initials: { B: books.length },
         });
       }
       if (!url.pathname.endsWith("/books"))
         throw new Error("Unexpected chapter fetch");
-      const next = url.searchParams.has("cursor");
+      const cursor = url.searchParams.get("cursor");
+      const start =
+        cursor === "last-books" ? 12 : cursor === "next-books" ? 6 : 0;
       return Response.json({
         ...body,
-        items: next ? books.slice(6) : books.slice(0, 6),
-        total_count: 7,
-        entry_count: 28,
-        eligible_task_count: 14,
-        next_cursor: next ? null : "next-books",
+        items: books.slice(start, start + 6),
+        total_count: books.length,
+        entry_count: 40,
+        eligible_task_count: 20,
+        next_cursor:
+          start === 0 ? "next-books" : start === 6 ? "last-books" : null,
+        complete: start === 12,
       });
     });
     render(tree());
     const first = await screen.findByRole("button", { name: "Book 1" });
-    await screen.findByRole("button", { name: "Load more" });
-    expect(list().props.data).toHaveLength(6);
+    await waitFor(() => {
+      expect(list().props.data).toHaveLength(12);
+      expect(screen.getByRole("button", { name: "Load more" })).toBeEnabled();
+    });
     expect(screen.queryByText("Chapter 1.1")).toBeNull();
     const requestsBeforeExpansion = mockHub.request.mock.calls.length;
     fireEvent.press(first);
@@ -237,20 +243,12 @@ it.each(["button", "automatic"])(
       fireEvent(list(), "scrollBeginDrag");
       fireEvent(list(), "endReached", { distanceFromEnd: 0 });
     }
-    await waitFor(() => expect(list().props.data).toHaveLength(7));
+    await waitFor(() => expect(list().props.data).toHaveLength(13));
     expect(
       list().props.data.map(
         (row: { unit: ReviewWorkspaceUnit }) => row.unit.source_id,
       ),
-    ).toEqual([
-      "book:1",
-      "book:2",
-      "book:3",
-      "book:4",
-      "book:5",
-      "book:6",
-      "book:7",
-    ]);
+    ).toEqual(books.map(({ id }) => id));
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
     fireEvent(list(), "endReached", { distanceFromEnd: 0 });
     const bookRequests = mockHub.request.mock.calls
@@ -264,6 +262,7 @@ it.each(["button", "automatic"])(
     ).toEqual([
       ["6", null],
       ["6", "next-books"],
+      ["6", "last-books"],
     ]);
   },
 );
