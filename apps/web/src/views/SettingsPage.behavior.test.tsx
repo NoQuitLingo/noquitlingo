@@ -279,6 +279,43 @@ function setSettingsViewport(isMobile: boolean) {
   });
 }
 
+function mockDesktopSettingsScroll(container: HTMLElement) {
+  const scroll = container.querySelector<HTMLElement>(".overscroll-y-contain")!;
+  const positions = [0, 140, 300, 450, 770, 960, 1400, 1700, 1950];
+  const sections = container.querySelectorAll<HTMLElement>(
+    "[data-settings-section]",
+  );
+  expect(sections).toHaveLength(positions.length);
+  const viewportTop = 80;
+  const viewportHeight = 600;
+  const contentHeight = 2450;
+  Object.defineProperties(scroll, {
+    clientHeight: { configurable: true, value: viewportHeight },
+    scrollHeight: { configurable: true, value: contentHeight },
+  });
+  vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue({
+    top: viewportTop,
+  } as DOMRect);
+  sections.forEach((section, index) => {
+    vi.spyOn(section, "getBoundingClientRect").mockImplementation(
+      () =>
+        ({ top: viewportTop + positions[index] - scroll.scrollTop }) as DOMRect,
+    );
+  });
+  const scrollTo = vi.fn(({ top }: ScrollToOptions) => {
+    scroll.scrollTop = Math.max(
+      0,
+      Math.min(top ?? 0, contentHeight - viewportHeight),
+    );
+    fireEvent.scroll(scroll);
+  });
+  Object.defineProperty(scroll, "scrollTo", {
+    configurable: true,
+    value: scrollTo,
+  });
+  return { scroll, scrollTo };
+}
+
 function sectionNamed(name: string) {
   const heading = screen.getByRole("heading", { name });
   const section = heading.closest("section");
@@ -665,36 +702,10 @@ describe("SettingsPage Storybook opener", () => {
 
   it("navigates desktop settings and tracks the section under the scroll anchor", async () => {
     const user = userEvent.setup();
+    const capability = mockFeedbackCapability(false);
     const { container } = renderSettingsPage();
     const nav = await screen.findByRole("navigation", { name: "Settings" });
-    const scroll = container.querySelector<HTMLElement>(
-      ".overscroll-y-contain",
-    )!;
-    const positions = [0, 140, 300, 450, 770, 960, 1400, 1700];
-    const sections = container.querySelectorAll<HTMLElement>(
-      "[data-settings-section]",
-    );
-    expect(sections).toHaveLength(positions.length);
-    Object.defineProperties(scroll, {
-      clientHeight: { configurable: true, value: 600 },
-      scrollHeight: { configurable: true, value: 2200 },
-    });
-    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue({
-      top: 80,
-    } as DOMRect);
-    sections.forEach((section, index) => {
-      vi.spyOn(section, "getBoundingClientRect").mockImplementation(
-        () => ({ top: 80 + positions[index] - scroll.scrollTop }) as DOMRect,
-      );
-    });
-    const scrollTo = vi.fn(({ top }: ScrollToOptions) => {
-      scroll.scrollTop = top ?? 0;
-      fireEvent.scroll(scroll);
-    });
-    Object.defineProperty(scroll, "scrollTo", {
-      configurable: true,
-      value: scrollTo,
-    });
+    const { scroll, scrollTo } = mockDesktopSettingsScroll(container);
 
     await user.click(within(nav).getByRole("button", { name: "Dictionaries" }));
     expect(scrollTo).toHaveBeenCalledWith({ top: 936, behavior: "instant" });
@@ -715,13 +726,35 @@ describe("SettingsPage Storybook opener", () => {
       within(nav).getByRole("button", { name: "Dictionaries" }),
     ).not.toHaveAttribute("aria-current");
 
-    scroll.scrollTop = 1600;
+    scroll.scrollTop = 1740;
     fireEvent.scroll(scroll);
     await waitFor(() =>
       expect(
         within(nav).getByRole("button", { name: "System" }),
       ).toHaveAttribute("aria-current", "location"),
     );
+    expect(capability).not.toHaveBeenCalled();
+
+    scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight;
+    fireEvent.scroll(scroll);
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: "About" }),
+      ).toHaveAttribute("aria-current", "location"),
+    );
+    const aboutHeading = screen.getByRole("heading", { name: "About" });
+    const deletion = screen.getByRole("button", {
+      name: "Permanently delete online account",
+    });
+    expect(
+      aboutHeading.compareDocumentPosition(deletion) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      deletion.compareDocumentPosition(screen.getByText("Terms of Use")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await waitFor(() => expect(capability).toHaveBeenCalled());
   });
 
   it("keeps the category index on mobile without a desktop sidebar", () => {
@@ -739,36 +772,69 @@ describe("SettingsPage Storybook opener", () => {
     { layout: "narrow", isMobile: true },
     { layout: "wide", isMobile: false },
   ])(
-    "opens Send feedback only from About in $layout Settings",
+    "opens the feedback dialog only from About in $layout Settings",
     async ({ isMobile }) => {
       setSettingsViewport(isMobile);
       const user = userEvent.setup();
       const capability = mockFeedbackCapability(true);
-      renderSettingsPage();
+      const { container } = renderSettingsPage();
+      if (!isMobile) mockDesktopSettingsScroll(container);
 
       expect(
         screen.queryByRole("button", { name: "Send feedback" }),
       ).not.toBeInTheDocument();
       expect(capability).not.toHaveBeenCalled();
-      await user.click(screen.getByRole("link", { name: "About" }));
-
-      const about = within(screen.getByRole("main"));
-      expect(about.getByRole("heading", { name: "About" })).toBeInTheDocument();
-      expect(about.getByText("LumoraLingo")).toBeInTheDocument();
       await user.click(
-        await about.findByRole("button", { name: "Send feedback" }),
+        screen.getByRole(isMobile ? "link" : "button", { name: "About" }),
       );
-      expect(about.getByLabelText("Your feedback")).toBeInTheDocument();
 
-      await user.click(about.getByRole("button", { name: "Back to Settings" }));
-      expect(screen.getByRole("link", { name: "About" })).toBeInTheDocument();
+      const about = isMobile
+        ? within(screen.getByRole("main"))
+        : sectionNamed("About");
+      expect(about.getByRole("heading", { name: "About" })).toBeInTheDocument();
+      expect(about.getByText(`Version ${webVersion}`)).toBeInTheDocument();
+      expect(about.queryByText("LumoraLingo", { exact: true })).toBeNull();
+      const feedbackButton = await about.findByRole("button", {
+        name: "Send feedback",
+      });
+      await user.click(feedbackButton);
+      const dialog = within(
+        screen.getByRole("dialog", { name: "Send feedback" }),
+      );
+      const message = dialog.getByRole("textbox", { name: "Your feedback" });
+      if (!isMobile) await user.type(message, "Desktop draft");
+      await user.click(dialog.getByRole("button", { name: "Close dialog" }));
       expect(
-        screen.queryByRole("button", { name: "Send feedback" }),
+        screen.queryByRole("dialog", { name: "Send feedback" }),
       ).not.toBeInTheDocument();
+
+      if (isMobile) {
+        await user.click(
+          about.getByRole("button", { name: "Back to Settings" }),
+        );
+        expect(screen.getByRole("link", { name: "About" })).toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: "Send feedback" }),
+        ).not.toBeInTheDocument();
+      } else {
+        const nav = within(
+          screen.getByRole("navigation", { name: "Settings" }),
+        );
+        await user.click(nav.getByRole("button", { name: "System" }));
+        await user.click(nav.getByRole("button", { name: "About" }));
+        await user.click(feedbackButton);
+        const reopened = within(
+          screen.getByRole("dialog", { name: "Send feedback" }),
+        );
+        expect(reopened.getByLabelText("Your feedback")).toHaveValue(
+          "Desktop draft",
+        );
+      }
     },
   );
 
   it("copies the bundled Web version and keeps unfinished pages noninteractive", async () => {
+    setSettingsViewport(true);
     const user = userEvent.setup();
     mockFeedbackCapability(false);
     renderSettingsPage();
@@ -789,6 +855,7 @@ describe("SettingsPage Storybook opener", () => {
   });
 
   it("opens only third-party license disclosures from Legal & credits without feedback", async () => {
+    setSettingsViewport(true);
     const user = userEvent.setup();
     mockFeedbackCapability(false);
     renderSettingsPage();
@@ -819,6 +886,7 @@ describe("SettingsPage Storybook opener", () => {
   });
 
   it("opens bundled release notes from About even when feedback is unavailable", async () => {
+    setSettingsViewport(true);
     const user = userEvent.setup();
     mockFeedbackCapability(false);
     renderSettingsPage();
@@ -1128,26 +1196,26 @@ describe("SettingsPage Storybook opener", () => {
       logPath: "C:/logs",
     });
 
-    renderSettingsPage();
-
-    const system = sectionNamed("System");
-    expect(await system.findByText("Operating System")).toBeInTheDocument();
-    expect(screen.queryByText("1.2.3")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Desktop Runtime" }),
-    ).not.toBeInTheDocument();
-
-    const navigation = within(
-      screen.getByRole("navigation", { name: "Settings" }),
-    );
     const originalBridge = window.lumoraDesktop;
     const writeClipboardText = vi.fn().mockResolvedValue(true);
     window.lumoraDesktop = {
       writeClipboardText,
     } as NonNullable<Window["lumoraDesktop"]>;
     try {
-      await user.click(navigation.getByRole("link", { name: "About" }));
-      const about = within(screen.getByRole("main"));
+      const { container } = renderSettingsPage();
+      mockDesktopSettingsScroll(container);
+      const system = sectionNamed("System");
+      expect(await system.findByText("Operating System")).toBeInTheDocument();
+      expect(system.queryByText("Version 1.2.3")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Desktop Runtime" }),
+      ).not.toBeInTheDocument();
+
+      const navigation = within(
+        screen.getByRole("navigation", { name: "Settings" }),
+      );
+      await user.click(navigation.getByRole("button", { name: "About" }));
+      const about = sectionNamed("About");
       expect(await about.findByText("Version 1.2.3")).toBeInTheDocument();
       await user.click(about.getByRole("button", { name: "Copy version" }));
       expect(await about.findByText("Copied")).toBeInTheDocument();

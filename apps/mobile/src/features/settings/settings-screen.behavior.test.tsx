@@ -326,6 +326,7 @@ vi.mock("lucide-react-native", () => ({
   MessagesSquare: () => null,
   NotebookText: () => null,
   ScrollText: () => null,
+  Tag: () => null,
   Keyboard: () => null,
   Repeat2: () => null,
   Eye: () => null,
@@ -1845,7 +1846,6 @@ describe("SettingsScreen saved accounts", () => {
       renderWithProviders(<AboutSettingsScreen />);
 
       expect(await screen.findByText("About")).toBeTruthy();
-      expect(screen.getByText("LumoraLingo")).toBeTruthy();
       await waitFor(() => expect(capability).toHaveBeenCalled());
 
       if (enabled) {
@@ -1865,6 +1865,9 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.copyVersion.mockReset();
     renderWithProviders(<AboutSettingsScreen />);
 
+    expect(screen.getByText("Version 2.4.6")).toBeTruthy();
+    expect(screen.getByText("Build 314")).toBeTruthy();
+    expect(screen.queryByText("LumoraLingo", { exact: true })).toBeNull();
     fireEvent.press(await screen.findByLabelText("Copy version"));
 
     expect(settingsMocks.copyVersion).toHaveBeenCalledExactlyOnceWith(

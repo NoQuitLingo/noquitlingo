@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@lumoralingo/api";
 const state = vi.hoisted(() => ({
@@ -38,21 +44,22 @@ it("keeps the draft and submission identity after a failed send, then clears onl
     .mockResolvedValueOnce({ received: true });
   render(<FeedbackPanel />);
   fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Send feedback" }));
   expect(state.submit).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("Your feedback"), {
+  fireEvent.change(dialog.getByLabelText("Your feedback"), {
     target: { value: "The button overlaps" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByRole("alert");
-  expect(screen.getByLabelText("Your feedback")).toHaveValue(
+  fireEvent.click(dialog.getByRole("button", { name: "Send feedback" }));
+  await dialog.findByRole("alert");
+  expect(dialog.getByLabelText("Your feedback")).toHaveValue(
     "The button overlaps",
   );
   document.documentElement.lang = "fr-FR";
-  fireEvent.change(screen.getByLabelText("Add screenshots"), {
+  fireEvent.change(dialog.getByLabelText("Add screenshots"), {
     target: { files: [] },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByRole("status");
+  fireEvent.click(dialog.getByRole("button", { name: "Send feedback" }));
+  await dialog.findByRole("status");
   expect(state.submit).toHaveBeenCalledTimes(2);
   expect(state.submit.mock.calls[0][1]).toBe(state.submit.mock.calls[1][1]);
   expect(state.submit.mock.calls[0][0].get("message")).toBe(
@@ -64,7 +71,7 @@ it("keeps the draft and submission identity after a failed send, then clears onl
   expect(state.submit.mock.calls[1][0].get("context")).toBe(
     state.submit.mock.calls[0][0].get("context"),
   );
-  expect(screen.queryByLabelText("Your feedback")).not.toBeInTheDocument();
+  expect(dialog.queryByLabelText("Your feedback")).not.toBeInTheDocument();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -92,27 +99,28 @@ it("keeps the original HEIC attached when preview fails and lets the user remove
 
   render(<FeedbackPanel />);
   fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-  const input = screen.getByLabelText("Add screenshots");
+  const dialog = within(screen.getByRole("dialog", { name: "Send feedback" }));
+  const input = dialog.getByLabelText("Add screenshots");
   expect(input.getAttribute("accept")?.split(",")).toEqual(
     expect.arrayContaining(["image/heic", "image/heif", ".heic", ".heif"]),
   );
   const file = new File(["raw bytes"], "camera.HEIC"); // Browser-provided type is empty.
   fireEvent.change(input, { target: { files: [file] } });
-  fireEvent.error(await screen.findByRole("img", { name: file.name }));
-  expect(screen.getByText(file.name)).toBeInTheDocument();
+  fireEvent.error(await dialog.findByRole("img", { name: file.name }));
+  expect(dialog.getByText(file.name)).toBeInTheDocument();
 
-  fireEvent.change(screen.getByLabelText("Your feedback"), {
+  fireEvent.change(dialog.getByLabelText("Your feedback"), {
     target: { value: "A report" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("HEIC/HEIF");
+  fireEvent.click(dialog.getByRole("button", { name: "Send feedback" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("HEIC/HEIF");
   expect(state.submit.mock.calls[0][0].get("screenshots")).toEqual(file);
-  fireEvent.click(screen.getByRole("button", { name: "Remove screenshot 1" }));
-  expect(screen.queryByText(file.name)).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "Remove screenshot 1" }));
+  expect(dialog.queryByText(file.name)).not.toBeInTheDocument();
   expect(revoke).toHaveBeenCalledWith("blob:feedback-preview");
 
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByRole("status");
+  fireEvent.click(dialog.getByRole("button", { name: "Send feedback" }));
+  await dialog.findByRole("status");
   expect(state.submit.mock.calls[1][0].has("screenshots")).toBe(false);
 });
 
