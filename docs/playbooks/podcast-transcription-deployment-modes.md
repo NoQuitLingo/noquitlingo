@@ -346,7 +346,6 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 
 ### Windows/Python 3.13 fails building `editdistance`
 
-- The combined `local-asr` extra installs FunASR even when the worker is configured for faster-whisper.
 - `editdistance==0.8.1` publishes Windows wheels through CPython 3.12, not CPython 3.13, so uv falls back to a native source build that can fail with MSVC syntax errors.
 - For a faster-whisper worker, install only `uv sync --extra local-asr-faster-whisper`.
 - For SenseVoice/FunASR, use `uv sync --extra local-asr-sensevoice` on a Python version supported by the upstream `editdistance` wheel, or use a remote faster-whisper worker.

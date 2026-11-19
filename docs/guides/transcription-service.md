@@ -17,12 +17,11 @@ uv sync --extra local-asr-sensevoice
 uv sync --extra local-asr-aligned
 ```
 
-The legacy `local-asr` extra installs faster-whisper and SenseVoice. Use it only
-when both are needed; FunASR currently pulls `editdistance==0.8.1`, which has no
-Windows CPython 3.13 wheel and may fail during a native source build.
-`local-asr-aligned` intentionally conflicts with `local-asr-sensevoice` and the
-legacy `local-asr` extra because they require incompatible Transformers lines.
-Use a separate worker environment for aligned ASR.
+To install faster-whisper and SenseVoice in one environment, pass both
+`--extra local-asr-faster-whisper` and `--extra local-asr-sensevoice`.
+FunASR pulls `editdistance==0.8.1`, which may require a source build on Windows
+with CPython 3.13. Use a separate worker environment for aligned ASR because
+`local-asr-aligned` and `local-asr-sensevoice` are mutually exclusive.
 
 Configure one or more worker API keys and an optional local engine:
 
@@ -101,7 +100,7 @@ transcription smoke test.
 
 ## Client Setup
 
-Clients do not need the `local-asr` extra. Configure the remote transcription endpoint and one of the worker API keys in the application Settings under **Transcription Service**.
+Clients that use a remote worker can use the default dependencies. Configure the remote transcription endpoint and one of the worker API keys in the application Settings under **Transcription Service**.
 
 Use the full API endpoint, for example `https://transcription.example.com/api/transcribe`. For job-based transcription behind proxy timeout limits, use the asynchronous endpoints below.
 

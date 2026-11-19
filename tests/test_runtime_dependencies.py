@@ -61,7 +61,6 @@ def test_aligned_asr_dependencies_are_isolated_from_sensevoice():
         for conflict in data["tool"]["uv"]["conflicts"]
     }
     assert frozenset({"local-asr-aligned", "local-asr-sensevoice"}) in conflict_pairs
-    assert frozenset({"local-asr-aligned", "local-asr"}) in conflict_pairs
 
 
 def test_aligned_asr_uses_cuda_torch_on_windows():
