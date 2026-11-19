@@ -26,14 +26,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from tests.helpers.gateway_image import read_gateway_image
+
 
 pytestmark = pytest.mark.manual
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-NGINX_IMAGE = (
-    "nginx:1.31.9-alpine@sha256:"
-    "90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa"
-)
 SLICE_BYTES = 1024 * 1024
 MEDIA_BYTES = bytes(index % 251 for index in range(7 * SLICE_BYTES))
 
@@ -303,8 +301,9 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
         pytest.skip("Docker CLI is unavailable")
     if _docker("info", check=False).returncode != 0:
         pytest.skip("Docker daemon is unavailable")
-    if _docker("image", "inspect", NGINX_IMAGE, check=False).returncode != 0:
-        pytest.skip(f"Pinned image is not loaded locally: {NGINX_IMAGE}")
+    nginx_image = read_gateway_image(REPO_ROOT / "Dockerfile")
+    if _docker("image", "inspect", nginx_image, check=False).returncode != 0:
+        pytest.skip(f"Pinned image is not loaded locally: {nginx_image}")
 
     state = _FakePodcastPlaneState()
     handler_type = type(
@@ -346,7 +345,7 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
             f"{volume_name}:/var/cache/nginx",
             "--pull",
             "never",
-            NGINX_IMAGE,
+            nginx_image,
         )
         assert result.returncode == 0, result.stderr
         _wait_until_ready(nginx_port)
