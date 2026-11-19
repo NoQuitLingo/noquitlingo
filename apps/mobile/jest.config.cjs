@@ -5,12 +5,11 @@ module.exports = {
   preset: "jest-expo",
   // Preserve the half-CPU budget while bounding cold-transform pressure.
   maxWorkers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))),
-  // Local-data identity uses the same ESM hashing implementation as native.
-  // Transform it, rather than mocking account/content identity in UI suites.
+  // Transform the ESM packages used by local data and Expo Router.
   transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>
     pattern.replace(
       "(.pnpm|",
-      "(.pnpm|@noble/hashes|parse5|css-tree|entities|",
+      "(.pnpm|@noble/hashes|parse5|css-tree|entities|decode-uri-component|",
     ),
   ),
   rootDir: ".",

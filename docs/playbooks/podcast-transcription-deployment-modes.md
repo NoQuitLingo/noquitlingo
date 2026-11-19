@@ -74,8 +74,8 @@ Worker invariants:
 - Input is streamed into non-overlapping, mono 16 kHz chunks no longer than 240
   seconds. By default, recognition completes and unloads before the Qwen aligner
   loads. Opt-in keep-loaded mode retains both models on the GPU instead.
-- `local-asr-aligned` cannot share one uv environment with SenseVoice's extra
-  because their Transformers requirements conflict.
+- The uv lock defines `local-asr-aligned` and the SenseVoice extras as
+  mutually exclusive. Install them in separate worker environments.
 - Pre-download the pinned official snapshots through normal Hugging Face tools,
   then run a short authenticated request. `is_available()` does not load weights
   and therefore cannot prove model access, cache integrity, or free VRAM.
