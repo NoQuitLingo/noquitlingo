@@ -1,6 +1,8 @@
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { Asset } from "expo-asset";
+import { CryptoDigestAlgorithm, digest } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   NANO_ARTIFACTS,
   NANO_ENGLISH_FRONTEND,
@@ -8,7 +10,6 @@ import {
   type NanoModelId,
   type NanoVoiceId,
 } from "@lumoralingo/shared/speech/nano/catalog";
-import { verifyNanoArtifactAsync } from "@lumoralingo/shared/speech/nano/integrity";
 import {
   NanoPreparationController,
   createNanoProgressTracker,
@@ -56,6 +57,22 @@ function getModelDirectory(): Directory {
   return (modelDirectory = directory);
 }
 
+async function verifyNanoFile(
+  file: File,
+  expected: { readonly bytes: number; readonly sha256: string },
+): Promise<void> {
+  const bytes = await file.bytes();
+  // Native SHA-256 avoids blocking Hermes in each megabyte of the model.
+  // Keep both the pinned length and digest checks on every verification path.
+  if (
+    bytes.byteLength !== expected.bytes ||
+    bytesToHex(
+      new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes)),
+    ) !== expected.sha256
+  )
+    throw new Error("Local speech asset verification failed");
+}
+
 async function prepareArtifact(
   id: NanoArtifactId,
   progress: (bytes: number, phase: NanoPreparationPhase) => void,
@@ -65,7 +82,7 @@ async function prepareArtifact(
   const target = new File(directory, meta.filename);
   if (target.exists) {
     try {
-      await verifyNanoArtifactAsync(id, await target.bytes());
+      await verifyNanoFile(target, meta);
       progress(meta.bytes, "checking");
       return;
     } catch {
@@ -75,7 +92,7 @@ async function prepareArtifact(
   const legacy = new File(Paths.cache, meta.filename);
   if (legacy.exists) {
     try {
-      await verifyNanoArtifactAsync(id, await legacy.bytes());
+      await verifyNanoFile(legacy, meta);
       legacy.move(target);
       progress(meta.bytes, "checking");
       return;
@@ -94,7 +111,7 @@ async function prepareArtifact(
         onProgress: ({ bytesWritten }) => progress(bytesWritten, "downloading"),
       });
       progress(meta.bytes, "verifying");
-      await verifyNanoArtifactAsync(id, await file.bytes());
+      await verifyNanoFile(file, meta);
       return file;
     } catch (error) {
       removeFile(file);
@@ -124,10 +141,7 @@ export const nativeNanoPreparation = new NanoPreparationController(
     await asset.downloadAsync();
     if (!asset.localUri) throw new Error("Local English data is unavailable");
     try {
-      await verifyNanoArtifactAsync(
-        NANO_ENGLISH_FRONTEND,
-        await new File(asset.localUri).bytes(),
-      );
+      await verifyNanoFile(new File(asset.localUri), NANO_ENGLISH_FRONTEND);
     } catch {
       // Retire only our cached copy, never a bundled app resource. Retry can
       // materialize/download the public asset again instead of reusing corruption.
@@ -155,7 +169,7 @@ async function requirePreparedArtifact(id: NanoArtifactId): Promise<File> {
   const file = new File(getModelDirectory(), NANO_ARTIFACTS[id].filename);
   try {
     if (!file.exists) throw new Error("Local speech asset is unavailable");
-    await verifyNanoArtifactAsync(id, await file.bytes());
+    await verifyNanoFile(file, NANO_ARTIFACTS[id]);
     return file;
   } catch {
     nativeNanoPreparation.invalidate();
