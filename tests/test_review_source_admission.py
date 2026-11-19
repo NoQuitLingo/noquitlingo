@@ -16,6 +16,7 @@ from app.models.orm import (
 )
 from app.services.learning.local_learning_service import prepare_learning
 from app.services.learning.reading_review_service import get_due_reading_queue
+from app.services.learning.reading_target_review_service import enroll_target
 from tests.review_test_factory import (
     readable_review_source,
     reading_review_item,
@@ -99,7 +100,22 @@ async def test_queue_admission_matches_prepare_and_preserves_learning(
     )
     db_session.add_all([sentence, reading])
     await db_session.flush()
-    original_due = [sentence.schedule.due_at, reading.schedule.due_at]
+    target = await enroll_target(
+        db=db_session,
+        user_id="u1",
+        source_id=source_id,
+        sentence_index=0,
+        sentence_text="Retained evidence.",
+        kind="sentence",
+        text="Retained evidence.",
+        enrolled_at=now - timedelta(days=2),
+    )
+    target_schedule = await db_session.get(ReviewSchedule, target.schedule_id)
+    original_due = [
+        sentence.schedule.due_at,
+        reading.schedule.due_at,
+        target_schedule.due_at,
+    ]
 
     if condition == "missing_membership":
         await db_session.delete(membership)
@@ -144,22 +160,21 @@ async def test_queue_admission_matches_prepare_and_preserves_learning(
     assert [item.id for item in due.items] == ([sentence.id] if admitted else [])
     assert [item.id for item in random.items] == ([sentence.id] if admitted else [])
     assert [item.id for item in reading_items] == ([reading.id] if admitted else [])
-    for domain, item_id in (("sentence", sentence.id), ("reading", reading.id)):
-        if admitted:
-            prepared = await prepare_learning(
-                db_session, user_id="u1", domain=domain, target=str(item_id)
+    # The legacy queues still project the retained rows. Preparation now
+    # admits the independent UUID target, not either historical schedule.
+    if admitted:
+        prepared = await prepare_learning(
+            db_session, user_id="u1", domain="reading-target", target=target.id
+        )
+        assert prepared.data["eligible"] is True
+        assert prepared.data["target"]["source_id"] == source_id
+    else:
+        with pytest.raises(HTTPException) as failure:
+            await prepare_learning(
+                db_session, user_id="u1", domain="reading-target", target=target.id
             )
-            assert prepared.content_revision
-        else:
-            with pytest.raises(HTTPException) as failure:
-                await prepare_learning(
-                    db_session, user_id="u1", domain=domain, target=str(item_id)
-                )
-            assert failure.value.status_code == (
-                409
-                if condition in {"missing_revision", "empty_revision", "non_sentence"}
-                else 404
-            )
+        assert failure.value.status_code == 404
+        assert failure.value.detail == "learning_source_unavailable"
 
     # Admission is a read projection. Restore access/readiness and the same
     # saved Items/Schedules must return, without re-enrollment or schedule edits.
@@ -186,16 +201,23 @@ async def test_queue_admission_matches_prepare_and_preserves_learning(
     assert restored_due == restored_total == 1
     assert await db_session.get(SentenceReviewItem, sentence.id) is sentence
     assert await db_session.get(ReadingReviewItem, reading.id) is reading
+    prepared = await prepare_learning(
+        db_session, user_id="u1", domain="reading-target", target=target.id
+    )
+    assert prepared.data["target"]["id"] == target.id
+    assert prepared.data["eligible"] is True
     schedules = list(
         (
             await db_session.scalars(
                 select(ReviewSchedule)
                 .where(
-                    ReviewSchedule.id.in_([sentence.schedule_id, reading.schedule_id])
+                    ReviewSchedule.id.in_(
+                        [sentence.schedule_id, reading.schedule_id, target.schedule_id]
+                    )
                 )
                 .order_by(ReviewSchedule.id)
             )
         ).all()
     )
-    assert [schedule.status for schedule in schedules] == ["active", "active"]
+    assert [schedule.status for schedule in schedules] == ["active", "active", "active"]
     assert [schedule.due_at for schedule in schedules] == original_due

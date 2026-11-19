@@ -812,12 +812,21 @@ def _build_unfamiliar_db():
         )
     ]
 
+    lexical_target = SimpleNamespace(
+        kind="phrase",
+        lexical_key="coming to the conclusion",
+        source_type="epub",
+        source_id="epub:book:0",
+        sentence_text="We are coming to the conclusion now.",
+        enrolled_at=now - timedelta(minutes=1),
+    )
     return _FakeDB(
         [
             _ExecResult(rows=[]),
             _ExecResult(rows=slr_rows),
             _ExecResult(rows=vocab_rows),
             _ExecResult(rows=review_rows),
+            _ExecResult(rows=[(lexical_target, now + timedelta(hours=2), 0)]),
         ]
     )
 
@@ -846,6 +855,8 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
     assert len(apple.sample_contexts) <= 3
     assert phrase.item_type == "phrase"
     assert vocab_phrase.item_type == "phrase"
+    assert vocab_phrase.in_review_queue is True
+    assert vocab_phrase.encounter_count == 2
 
     by_count = await router.get_unfamiliar_items(
         limit=10,

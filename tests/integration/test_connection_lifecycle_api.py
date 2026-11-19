@@ -11,6 +11,7 @@ from app.api.routers.learning import sentence_study as sentence_router
 from app.api.security import auth_deps
 from app.config import settings
 from app.core.db import get_async_session_factory
+from app.models.auth.auth_schemas import TokenData
 from app.models.orm import ContextExplanationCache, User
 from app.services.learning import sentence_study_service as sentence_service_module
 
@@ -54,9 +55,7 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda *_args, **_kwargs: SimpleNamespace(
-            user_id=1, token_version=0, expires_at=None
-        ),
+        lambda *_args, **_kwargs: TokenData(user_id=1),
     )
 
     async def upstream():

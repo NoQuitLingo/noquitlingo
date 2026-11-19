@@ -1,21 +1,38 @@
 import json
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.db import local_schema
 from app.db.local_schema import (
     DEFAULT_LOCAL_SCHEMA_MARKER,
     LOCAL_SCHEMA_MARKER_TABLE,
+    LOCAL_SCHEMA_MIGRATIONS_TABLE,
     ensure_local_sqlite_schema,
     is_desktop_local_sqlite_database,
 )
 from app.db.pragmas import build_engine_connect_args, install_sqlite_pragmas
+from app.db.reading_target_review_v1 import ReadingTargetMigrationBlocked
 
 
 def _sqlite_url(path: Path) -> str:
     return f"sqlite+aiosqlite:///{path.as_posix()}"
+
+
+@contextmanager
+def _legacy_review_ledger(monkeypatch):
+    # These fixtures describe the two historical conversions, not the
+    # independently approved migration of populated history to UUID targets.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(
+            local_schema,
+            "LOCAL_SCHEMA_REVISIONS",
+            local_schema.LOCAL_SCHEMA_REVISIONS[:3],
+        )
+        yield
 
 
 async def _create_legacy_baseline(engine):
@@ -154,6 +171,7 @@ async def test_ensure_local_sqlite_schema_uses_documented_default_marker(tmp_pat
 @pytest.mark.asyncio
 async def test_ensure_local_sqlite_schema_migrates_legacy_reading_review_once(
     tmp_path,
+    monkeypatch,
 ):
     database_path = tmp_path / "local-legacy-reading-review.sqlite"
     database_url = _sqlite_url(database_path)
@@ -216,8 +234,15 @@ async def test_ensure_local_sqlite_schema_migrates_legacy_reading_review_once(
                 )
             )
 
-        await ensure_local_sqlite_schema(engine)
-        await ensure_local_sqlite_schema(engine)
+        with _legacy_review_ledger(monkeypatch):
+            await ensure_local_sqlite_schema(engine)
+            await ensure_local_sqlite_schema(engine)
+
+        # Reopening the populated database on the latest ledger must still
+        # refuse to migrate unverifiable history, leaving the old rows intact.
+        monkeypatch.delenv("READING_TARGET_REVIEW_V1_APPROVAL_FILE", raising=False)
+        with pytest.raises(ReadingTargetMigrationBlocked):
+            await ensure_local_sqlite_schema(engine)
 
         async with engine.connect() as conn:
             item = (
@@ -275,6 +300,11 @@ async def test_ensure_local_sqlite_schema_migrates_legacy_reading_review_once(
                 )
             ).scalar_one()
 
+            recorded_revision = await conn.scalar(
+                text(f"SELECT max(revision) FROM {LOCAL_SCHEMA_MIGRATIONS_TABLE}")
+            )
+
+        assert recorded_revision == 3
         assert item["id"] == 41
         assert item["unit_source_id"] == "epub:local-book:0"
         assert item["status"] == "active"
@@ -294,6 +324,7 @@ async def test_ensure_local_sqlite_schema_migrates_legacy_reading_review_once(
 @pytest.mark.asyncio
 async def test_local_reading_migration_pauses_only_when_all_evidence_is_mastered(
     tmp_path,
+    monkeypatch,
 ):
     database_path = tmp_path / "local-mastered-reading-review.sqlite"
     database_url = _sqlite_url(database_path)
@@ -348,7 +379,8 @@ async def test_local_reading_migration_pauses_only_when_all_evidence_is_mastered
                 )
             )
 
-        await ensure_local_sqlite_schema(engine)
+        with _legacy_review_ledger(monkeypatch):
+            await ensure_local_sqlite_schema(engine)
 
         async with engine.connect() as conn:
             status = (
@@ -370,7 +402,9 @@ async def test_local_reading_migration_pauses_only_when_all_evidence_is_mastered
 
 
 @pytest.mark.asyncio
-async def test_local_reading_migration_replays_completed_sessions_in_order(tmp_path):
+async def test_local_reading_migration_replays_completed_sessions_in_order(
+    tmp_path, monkeypatch
+):
     database_path = tmp_path / "local-reading-history.sqlite"
     database_url = _sqlite_url(database_path)
     engine = create_async_engine(
@@ -438,7 +472,8 @@ async def test_local_reading_migration_replays_completed_sessions_in_order(tmp_p
                 )
             )
 
-        await ensure_local_sqlite_schema(engine)
+        with _legacy_review_ledger(monkeypatch):
+            await ensure_local_sqlite_schema(engine)
 
         async with engine.connect() as conn:
             ratings = list(
@@ -508,6 +543,7 @@ async def test_local_reading_migration_replays_completed_sessions_in_order(tmp_p
 @pytest.mark.asyncio
 async def test_ensure_local_sqlite_schema_migrates_legacy_sentence_review_once(
     tmp_path,
+    monkeypatch,
 ):
     database_path = tmp_path / "local-legacy-review.sqlite"
     database_url = _sqlite_url(database_path)
@@ -588,8 +624,9 @@ async def test_ensure_local_sqlite_schema_migrates_legacy_sentence_review_once(
                 )
             )
 
-        await ensure_local_sqlite_schema(engine)
-        await ensure_local_sqlite_schema(engine)
+        with _legacy_review_ledger(monkeypatch):
+            await ensure_local_sqlite_schema(engine)
+            await ensure_local_sqlite_schema(engine)
 
         async with engine.connect() as conn:
             tables = {

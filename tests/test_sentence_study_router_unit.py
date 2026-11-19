@@ -395,89 +395,30 @@ async def test_study_progress_and_highlights_edge_cases():
 
 
 @pytest.mark.asyncio
-async def test_record_learning_with_existing_review_item(monkeypatch):
-    diagnosis = {
-        "gap_type": "vocabulary",
-        "patterns": ["phrase_lookup"],
-        "confidence": 0.92,
-    }
-
-    async def _diagnose(**kwargs):
-        return diagnosis
-
-    updated_profiles = []
-
-    async def _update_profile(*args, **kwargs):
-        updated_profiles.append((args, kwargs))
-
-    monkeypatch.setattr(
-        router.sentence_study_service, "perform_deep_diagnosis", _diagnose
-    )
-    monkeypatch.setattr(
-        router.sentence_study_service, "update_user_profile_deep", _update_profile
-    )
-
-    async def _noop_progress(*args, **kwargs):
-        _ = (args, kwargs)
-
-    async def _noop_bump(namespace, user_id):
-        _ = (namespace, user_id)
-
-    monkeypatch.setattr(
-        router.sentence_study_recording_service,
-        "upsert_progress_cursor",
-        _noop_progress,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        cache_invalidation.cache_service,
-        "bump_version",
-        _noop_bump,
-    )
-
-    existing = SimpleNamespace(
-        id=7,
-        highlighted_items=["known"],
-        enrollment_reasons=[],
-    )
-    db = _FakeDB(
-        [
-            _ExecResult(scalars_all=[]),
-            _ExecResult(scalar_one_or_none=existing),
-        ]
-    )
-
+async def test_record_learning_delegates_to_the_recording_command(monkeypatch):
+    db = object()
     req = router.RecordRequest(
         source_type="epub",
         source_id="epub:book:1",
         sentence_index=10,
         sentence_text="I will take off soon.",
         initial_response="unclear",
-        unclear_choice="vocabulary",
-        simplified_response="I will leave soon.",
-        word_clicks=["take", "take"],
-        phrase_clicks=["take off", "take off"],
-        interaction_events=[{"action": "simplify_stage", "stage": 1}],
-        dwell_time_ms=3210,
-        word_count=5,
-        max_simplify_stage=1,
     )
+    response = {"status": "ok", "record_id": 9}
 
-    out = await router.record_learning(req, user_id="u1", db=db)
-    assert out["status"] == "ok"
-    assert out["diagnosed_gap"] == "vocabulary"
-    assert out["review_item_id"] == 7
-    assert len(db.added) == 1
-    record = db.added[0]
-    assert record.word_clicks == ["take"]
-    assert record.phrase_clicks == ["take off"]
-    assert set(existing.highlighted_items) == {"known", "take", "take off"}
-    assert existing.enrollment_reasons == ["lookup", "sentence_unclear"]
-    assert updated_profiles
+    async def _record(*, db: object, user_id, req, diagnosis_service):
+        assert (db, user_id, req, diagnosis_service) == expected
+        return response
+
+    expected = (db, "u1", req, router.sentence_study_service)
+    monkeypatch.setattr(
+        router.sentence_study_recording_service, "record_learning_command", _record
+    )
+    assert await router.record_learning(req, user_id="u1", db=db) == response
 
 
 @pytest.mark.asyncio
-async def test_record_learning_creates_new_review_item_and_skips_when_not_needed(
+async def test_clear_sentence_enrolls_only_after_a_lookup(
     monkeypatch,
 ):
     async def _diagnose(**kwargs):
@@ -493,30 +434,22 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
         router.sentence_study_service, "update_user_profile_deep", _update_profile
     )
 
-    async def _noop_progress(*args, **kwargs):
-        _ = (args, kwargs)
-
     async def _noop_bump(namespace, user_id):
         _ = (namespace, user_id)
 
-    monkeypatch.setattr(
-        router.sentence_study_recording_service,
-        "upsert_progress_cursor",
-        _noop_progress,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        cache_invalidation.cache_service,
-        "bump_version",
-        _noop_bump,
-    )
+    enrollments = []
 
-    db_create = _FakeDB(
-        [
-            _ExecResult(scalars_all=[]),
-            _ExecResult(scalar_one_or_none=None),
-        ]
+    async def _enroll(**kwargs):
+        enrollments.append(kwargs)
+        return SimpleNamespace(id="80048812-eacf-4ac0-8ae3-69620e392058")
+
+    monkeypatch.setattr(
+        router.sentence_study_recording_service.review_command_service,
+        "enroll_sentence_review_item",
+        _enroll,
     )
+    monkeypatch.setattr(cache_invalidation.cache_service, "bump_version", _noop_bump)
+    db_create = _FakeDB([])
     req_create = router.RecordRequest(
         source_type="epub",
         source_id="epub:book:2",
@@ -527,12 +460,11 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
         phrase_clicks=["broke down"],
     )
     out_create = await router.record_learning(req_create, user_id="u1", db=db_create)
-    assert out_create["review_item_id"] is not None
-    assert len(db_create.added) == 3
-    review_item = next(
-        item for item in db_create.added if hasattr(item, "enrollment_reasons")
-    )
-    assert review_item.enrollment_reasons == ["lookup"]
+    assert out_create["review_item_id"] == "80048812-eacf-4ac0-8ae3-69620e392058"
+    assert len(db_create.added) == 1
+    (enrollment,) = enrollments
+    assert enrollment["enrollment_reasons"] == ["lookup"]
+    assert enrollment["highlighted_items"] == ["broke", "broke down"]
 
     db_skip = _FakeDB([])
     req_skip = router.RecordRequest(
@@ -547,6 +479,7 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
     out_skip = await router.record_learning(req_skip, user_id="u1", db=db_skip)
     assert out_skip["review_item_id"] is None
     assert len(db_skip.added) == 1
+    assert len(enrollments) == 1
 
 
 @pytest.mark.asyncio

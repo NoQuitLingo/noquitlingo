@@ -10,14 +10,8 @@ from app.database.performance_aggregations import (
     fetch_daily_study_data,
     fetch_overall_totals,
 )
-from app.models.orm import (
-    ReviewSchedule,
-    ReviewTransition,
-    SentenceReviewItem,
-    UserActionEvent,
-    UserMasteredLexicalItem,
-)
-
+from app.models.learning.reading_target_review_orm import ReadingReviewTarget
+from app.models.orm import ReviewSchedule, UserActionEvent, UserMasteredLexicalItem
 from tests.review_test_factory import readable_review_source
 
 pytestmark = pytest.mark.integration
@@ -235,7 +229,7 @@ async def test_review_active_delta_ingest_is_idempotent_and_bounded(
 
 
 @pytest.mark.asyncio
-async def test_create_answer_and_correct_sentence_review_flow(client, db_session):
+async def test_review_create_exposes_sentence_and_word_targets(client, db_session):
     await readable_review_source(
         db_session,
         source_id="plain_text:integration-review:0",
@@ -253,69 +247,40 @@ async def test_create_answer_and_correct_sentence_review_flow(client, db_session
         },
     )
     assert create_response.status_code == 200
-    item_id = create_response.json()["id"]
-    created_due_at = create_response.json()["due_at"]
-
-    random_response = await client.get("/api/review/random?limit=10")
-    assert random_response.status_code == 200
-    random_items = random_response.json()["items"]
-    created_random_item = next(item for item in random_items if item["id"] == item_id)
-    assert created_random_item["source_id"] == "plain_text:integration-review:0"
-    assert created_random_item["source_type"] == "plain_text"
-
-    due_response = await client.get("/api/review/queue?limit=10")
-    assert due_response.status_code == 200
-    assert all(item["id"] != item_id for item in due_response.json()["items"])
-
-    item = await db_session.scalar(
-        select(SentenceReviewItem).where(SentenceReviewItem.id == item_id)
-    )
-    assert item is not None
+    created = create_response.json()
+    targets = (await db_session.scalars(select(ReadingReviewTarget))).all()
+    assert {(item.kind, item.lexical_key) for item in targets} == {
+        ("sentence", ""),
+        ("word", "protect"),
+    }
+    item = next(item for item in targets if item.id == created["id"])
     schedule = await db_session.get(ReviewSchedule, item.schedule_id)
-    assert schedule is not None
-    assert schedule.due_at == datetime.fromisoformat(
-        created_due_at.replace("Z", "+00:00")
-    )
-    schedule.due_at = utc_now()
+    assert schedule.due_at == datetime.fromisoformat(created["due_at"])
+
+    uri = "/api/review-workspace/tasks?category=reading&limit=10"
+    not_due = await client.get(uri)
+    assert not_due.status_code == 200
+    assert not_due.json()["items"] == []
+    schedule.due_at = utc_now() - timedelta(minutes=1)
     await db_session.flush()
 
-    complete_response = await client.post(
-        "/api/review/complete",
-        json={"item_id": item_id, "action": "remembered"},
+    due = await client.get(uri)
+    assert due.status_code == 200
+    assert [task["item_id"] for task in due.json()["items"]] == [item.id]
+    prepared = await client.get(f"/api/learning/local/prepare/reading-target/{item.id}")
+    assert prepared.status_code == 200
+    assert prepared.json()["data"]["eligible"] is True
+    target = prepared.json()["data"]["target"]
+    assert (target["source_id"], target["source_type"]) == (
+        "plain_text:integration-review:0",
+        "plain_text",
     )
-    assert complete_response.status_code == 200
-    complete_payload = complete_response.json()
-    assert complete_payload["action"] == "remembered"
-    assert complete_payload["rating"] == "Good"
-    transition_id = complete_payload["transition_id"]
-
-    correction_response = await client.post(
-        "/api/review/correct",
-        json={
-            "item_id": item_id,
-            "transition_id": transition_id,
-            "action": "easy",
-        },
-    )
-    assert correction_response.status_code == 200
-    assert correction_response.json()["transition_id"] == transition_id
-    assert correction_response.json()["rating"] == "Easy"
-
-    transitions = list(
-        (
-            await db_session.scalars(
-                select(ReviewTransition).where(
-                    ReviewTransition.schedule_id == item.schedule_id
-                )
-            )
-        ).all()
-    )
-    assert len(transitions) == 1
-    assert transitions[0].rating == "Easy"
 
 
 @pytest.mark.asyncio
-async def test_duplicate_review_create_merges_highlights(client, db_session):
+async def test_duplicate_review_create_keeps_existing_target_and_adds_new_one(
+    client, db_session
+):
     await readable_review_source(
         db_session,
         source_id="plain_text:integration-review-merge:0",
@@ -326,7 +291,7 @@ async def test_duplicate_review_create_merges_highlights(client, db_session):
         json={
             "source_id": "plain_text:integration-review-merge:0",
             "sentence_index": 7,
-            "sentence_text": "Review creation should merge duplicate sentence items.",
+            "sentence_text": "Review tests protect this behavior.",
             "highlighted_items": ["Protect", " protect "],
             "difficulty_type": "vocabulary",
             "enrollment_reason": "lookup",
@@ -340,21 +305,20 @@ async def test_duplicate_review_create_merges_highlights(client, db_session):
         json={
             "source_id": "plain_text:integration-review-merge:0",
             "sentence_index": 7,
-            "sentence_text": "Review creation should merge duplicate sentence items.",
+            "sentence_text": "Review tests protect this behavior.",
             "highlighted_items": ["behavior", "protect"],
             "difficulty_type": "vocabulary",
             "enrollment_reason": "lookup",
         },
     )
     assert duplicate_response.status_code == 200
-    assert duplicate_response.json()["id"] == item_id
-
-    random_response = await client.get("/api/review/random?limit=20")
-    assert random_response.status_code == 200
-    merged_item = next(
-        item for item in random_response.json()["items"] if item["id"] == item_id
-    )
-    assert set(merged_item["highlighted_items"]) == {"protect", "behavior"}
+    targets = (await db_session.scalars(select(ReadingReviewTarget))).all()
+    by_text = {target.lexical_key: target for target in targets}
+    assert set(by_text) == {"protect", "behavior"}
+    assert len({target.schedule_id for target in targets}) == 2
+    assert by_text["protect"].id == item_id
+    schedule = await db_session.get(ReviewSchedule, by_text["protect"].schedule_id)
+    assert schedule.due_at == datetime.fromisoformat(first_response.json()["due_at"])
 
 
 @pytest.mark.asyncio
@@ -362,6 +326,7 @@ async def test_sentence_study_evidence_enrolls_before_the_sentence_is_completed(
     client,
     db_session,
 ):
+    await readable_review_source(db_session, source_id="epub:sentence-study-evidence:0")
     first_response = await client.post(
         "/api/sentence-study/review-evidence",
         json={
@@ -374,8 +339,7 @@ async def test_sentence_study_evidence_enrolls_before_the_sentence_is_completed(
         },
     )
     assert first_response.status_code == 200
-    item_id = first_response.json()["id"]
-    first_due_at = first_response.json()["due_at"]
+    word_id = first_response.json()["id"]
 
     second_response = await client.post(
         "/api/sentence-study/review-evidence",
@@ -390,15 +354,17 @@ async def test_sentence_study_evidence_enrolls_before_the_sentence_is_completed(
     )
 
     assert second_response.status_code == 200
-    assert second_response.json() == {"id": item_id, "due_at": first_due_at}
-    item = await db_session.get(SentenceReviewItem, item_id)
-    assert item is not None
-    assert item.enrollment_reasons == ["lookup", "sentence_unclear"]
-    assert item.highlighted_items == ["requests"]
+    sentence_id = second_response.json()["id"]
+    targets = (await db_session.scalars(select(ReadingReviewTarget))).all()
+    assert {(target.id, target.kind, target.lexical_key) for target in targets} == {
+        (word_id, "word", "requests"),
+        (sentence_id, "sentence", ""),
+    }
+    assert len({target.schedule_id for target in targets}) == 2
 
 
 @pytest.mark.asyncio
-async def test_create_review_filters_mastered_highlights(client, db_session):
+async def test_mastered_target_is_excluded_from_due_workspace(client, db_session):
     await readable_review_source(
         db_session,
         source_id="plain_text:integration-review-mastered:0",
@@ -418,31 +384,32 @@ async def test_create_review_filters_mastered_highlights(client, db_session):
         json={
             "source_id": "plain_text:integration-review-mastered:0",
             "sentence_index": 3,
-            "sentence_text": "Known words should not be reintroduced into review.",
+            "sentence_text": "Known and fresh words occur together.",
             "highlighted_items": ["known", "fresh"],
             "difficulty_type": "vocabulary",
             "enrollment_reason": "lookup",
         },
     )
     assert create_response.status_code == 200
-    item_id = create_response.json()["id"]
+    targets = (await db_session.scalars(select(ReadingReviewTarget))).all()
+    for target in targets:
+        schedule = await db_session.get(ReviewSchedule, target.schedule_id)
+        schedule.due_at = utc_now() - timedelta(minutes=1)
+    await db_session.flush()
 
-    random_response = await client.get("/api/review/random?limit=20")
-    assert random_response.status_code == 200
-    created_item = next(
-        item for item in random_response.json()["items"] if item["id"] == item_id
-    )
-    assert created_item["highlighted_items"] == ["fresh"]
+    due = await client.get("/api/review-workspace/tasks?category=reading&limit=20")
+    assert due.status_code == 200
+    assert [task["item_id"] for task in due.json()["items"]] == [
+        next(target.id for target in targets if target.lexical_key == "fresh")
+    ]
 
 
 @pytest.mark.asyncio
-async def test_complete_review_rejects_legacy_numeric_quality(client):
+async def test_complete_review_no_longer_accepts_legacy_sentence_actions(client):
     response = await client.post(
-        "/api/review/complete",
-        json={"item_id": 999999, "quality": 4, "duration_ms": 0},
+        "/api/review/complete", json={"item_id": 1, "action": "remembered"}
     )
-
-    assert response.status_code == 422
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio
