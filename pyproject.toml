@@ -37,6 +37,8 @@ dependencies = [
     "httpx[socks]>=0.28.1",
     "websockets>=15.0.1",
     "mutagen>=1.47.0",
+    # Hosted metering verifies decoded audio duration even with remote ASR.
+    "av>=16.1.0,<17",
     "soundfile>=0.13.1",
     "numpy>=2.0",
     "antlr4-python3-runtime==4.9.3",
