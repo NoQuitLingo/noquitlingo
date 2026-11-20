@@ -9,8 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  select-runner:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/select-ubuntu-runner.yml
+    secrets:
+      CI_RUNNER_READ_TOKEN: ${{ secrets.CI_RUNNER_READ_TOKEN }}
+
   backend:
-    runs-on: ubuntu-latest
+    needs: select-runner
+    # A skipped or failed selector must not block the tests.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(needs.select-runner.result == 'success' && needs.select-runner.outputs.labels || '["ubuntu-latest"]') }}
     timeout-minutes: ${{ github.event_name == 'pull_request' && 35 || 360 }}
     steps:
       - name: Checkout
@@ -30,7 +39,15 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@v8.2.0
       - name: Install deterministic media prerequisites
+        if: runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg libsndfile1
+      - name: Verify media prerequisites on the self-hosted runner
+        if: runner.environment == 'self-hosted'
+        run: |
+          if ! ffmpeg -version >/dev/null || [[ "$(dpkg-query -W -f='${db:Status-Status}' libsndfile1)" != installed ]]; then
+            echo '::error::Install ffmpeg and libsndfile1 on the self-hosted runner before running Backend Tests.'
+            exit 1
+          fi
       - name: Install locked backend dependencies
         run: uv sync --locked
       - name: Run and time the lean backend suite
