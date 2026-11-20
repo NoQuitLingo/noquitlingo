@@ -11,6 +11,7 @@ import {
 import {
   fulfillIdleInteractionRoute,
   fulfillActivityReceipt,
+  fulfillPlayerCore,
   readCommittedBusinessRows,
 } from "./helpers/interactionLocalData";
 
@@ -59,6 +60,34 @@ async function mockPodcastApis(page: Page) {
   await installStrictApiMock(page, "critical podcast", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
+    // Starting normal playback also prepares the completed transcript.
+    if (
+      route.request().method() === "GET" &&
+      url.pathname === `/api/content/player/podcast/${podcastEpisode.id}` &&
+      url.search === "?core=true"
+    ) {
+      await fulfillPlayerCore(route, {
+        id: `podcast:${podcastEpisode.id}`,
+        source_type: "podcast",
+        title: podcastEpisode.title,
+        blocks: [
+          {
+            type: "audio_segment",
+            text: "Welcome to the Critical Feed.",
+            start_time: 0,
+            end_time: 6,
+          },
+        ],
+        metadata: {
+          episode_id: podcastEpisode.id,
+          feed_id: podcastFeed.id,
+          feed_title: podcastFeed.title,
+          duration_seconds: podcastEpisode.duration_seconds,
+          transcript_revision: "legacy",
+        },
+      });
+      return true;
+    }
     if (
       route.request().method() === "GET" &&
       url.pathname === "/api/content/continue" &&
