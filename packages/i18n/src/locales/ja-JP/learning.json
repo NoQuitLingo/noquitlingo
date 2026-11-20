@@ -293,6 +293,11 @@
       "reviewMinutes": "復習（分）",
       "podcastNormalMinutes": "通常ポッドキャスト（分）",
       "podcastIntensiveMinutes": "集中ポッドキャスト（分）"
+    },
+    "empty": {
+      "title": "学習記録はまだありません",
+      "description": "最初の学習を終えると、学習時間と進捗がここに表示されます。",
+      "period": "この期間の学習記録はありません。"
     }
   },
   "practice": {
@@ -458,7 +463,11 @@
     "selectionUnavailable": "この復習項目は利用できなくなりました。一覧に戻って別の項目を選んでください。",
     "reviewScope": "選択範囲を復習",
     "chapters": "章",
-    "episodes": "エピソード"
+    "episodes": "エピソード",
+    "emptyTitle": "復習する項目はまだありません",
+    "emptyReading": "読書中に単語を調べると、復習リストに追加されます。",
+    "emptyPodcast": "ポッドキャストを聴きながらクリップを保存すると、ここで復習できます。",
+    "clearFilters": "絞り込みを解除"
   },
   "reviewHub": {
     "activityTitle": "復習",

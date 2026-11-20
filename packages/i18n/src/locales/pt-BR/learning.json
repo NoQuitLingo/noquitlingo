@@ -295,6 +295,11 @@
       "reviewMinutes": "Revisão (min)",
       "podcastNormalMinutes": "Podcast normal (min)",
       "podcastIntensiveMinutes": "Podcast intensivo (min)"
+    },
+    "empty": {
+      "title": "Ainda não há atividade de estudo",
+      "description": "Seu tempo de estudo e seu progresso aparecerão aqui após a primeira sessão.",
+      "period": "Nenhuma atividade neste período."
     }
   },
   "practice": {
@@ -463,7 +468,11 @@
     "selectionUnavailable": "Este item de revisão não está mais disponível. Volte à lista e escolha outro item.",
     "reviewScope": "Revisar esta seleção",
     "chapters": "Capítulos",
-    "episodes": "Episódios"
+    "episodes": "Episódios",
+    "emptyTitle": "Ainda não há revisões",
+    "emptyReading": "Consulte uma palavra enquanto lê para adicioná-la à sua lista de revisão.",
+    "emptyPodcast": "Salve um trecho enquanto ouve um podcast para revisá-lo aqui.",
+    "clearFilters": "Limpar filtros"
   },
   "reviewHub": {
     "activityTitle": "Revisão",

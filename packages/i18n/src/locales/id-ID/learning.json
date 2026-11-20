@@ -291,6 +291,11 @@
       "reviewMinutes": "Ulasan (mnt)",
       "podcastNormalMinutes": "Podcast Biasa (mnt)",
       "podcastIntensiveMinutes": "Podcast Intensif (mnt)"
+    },
+    "empty": {
+      "title": "Belum ada aktivitas belajar",
+      "description": "Waktu belajar dan kemajuanmu akan muncul di sini setelah sesi pertama.",
+      "period": "Tidak ada aktivitas pada periode ini."
     }
   },
   "practice": {
@@ -455,7 +460,11 @@
     "selectionUnavailable": "Item ulasan ini tidak lagi tersedia. Kembali ke daftar dan pilih item lain.",
     "reviewScope": "Ulas pilihan ini",
     "chapters": "Bab",
-    "episodes": "Episode"
+    "episodes": "Episode",
+    "emptyTitle": "Belum ada ulasan",
+    "emptyReading": "Cari arti kata saat membaca untuk menambahkannya ke daftar ulasan.",
+    "emptyPodcast": "Simpan cuplikan saat mendengarkan podcast untuk mengulasnya di sini.",
+    "clearFilters": "Hapus filter"
   },
   "reviewHub": {
     "activityTitle": "Ulasan",

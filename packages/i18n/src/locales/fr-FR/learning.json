@@ -295,6 +295,11 @@
       "reviewMinutes": "Révision (min)",
       "podcastNormalMinutes": "Podcast normal (min)",
       "podcastIntensiveMinutes": "Podcast intensif (min)"
+    },
+    "empty": {
+      "title": "Aucune activité d’apprentissage pour le moment",
+      "description": "Ton temps d’étude et tes progrès apparaîtront ici après ta première séance.",
+      "period": "Aucune activité sur cette période."
     }
   },
   "practice": {
@@ -463,7 +468,11 @@
     "selectionUnavailable": "Cet élément de révision n’est plus disponible. Revenez à la liste et choisissez un autre élément.",
     "reviewScope": "Réviser cette sélection",
     "chapters": "Chapitres",
-    "episodes": "Épisodes"
+    "episodes": "Épisodes",
+    "emptyTitle": "Aucune révision pour le moment",
+    "emptyReading": "Consulte la définition d’un mot en lisant pour l’ajouter à ta liste de révision.",
+    "emptyPodcast": "Enregistre un extrait de podcast en l’écoutant pour le réviser ici.",
+    "clearFilters": "Effacer les filtres"
   },
   "reviewHub": {
     "activityTitle": "Révision",

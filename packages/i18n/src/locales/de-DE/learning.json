@@ -293,6 +293,11 @@
       "reviewMinutes": "Wiederholen (Min.)",
       "podcastNormalMinutes": "Podcast normal (Min.)",
       "podcastIntensiveMinutes": "Podcast intensiv (Min.)"
+    },
+    "empty": {
+      "title": "Noch keine Lernaktivität",
+      "description": "Nach deiner ersten Lerneinheit siehst du hier deine Lernzeit und deinen Fortschritt.",
+      "period": "Keine Aktivität in diesem Zeitraum."
     }
   },
   "practice": {
@@ -459,7 +464,11 @@
     "selectionUnavailable": "Dieser Eintrag ist nicht mehr verfügbar. Kehre zur Liste zurück und wähle einen anderen Eintrag.",
     "reviewScope": "Auswahl wiederholen",
     "chapters": "Kapitel",
-    "episodes": "Folgen"
+    "episodes": "Folgen",
+    "emptyTitle": "Noch nichts zum Wiederholen",
+    "emptyReading": "Schlage beim Lesen ein Wort nach, um es zur Wiederholungsliste hinzuzufügen.",
+    "emptyPodcast": "Speichere beim Hören einen Podcast-Ausschnitt, um ihn hier zu wiederholen.",
+    "clearFilters": "Filter löschen"
   },
   "reviewHub": {
     "activityTitle": "Wiederholen",

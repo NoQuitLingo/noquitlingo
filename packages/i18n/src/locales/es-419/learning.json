@@ -295,6 +295,11 @@
       "reviewMinutes": "Repaso (min)",
       "podcastNormalMinutes": "Podcast normal (min)",
       "podcastIntensiveMinutes": "Podcast intensivo (min)"
+    },
+    "empty": {
+      "title": "Aún no hay actividad de aprendizaje",
+      "description": "Después de tu primera sesión, aquí verás tu tiempo de estudio y tu progreso.",
+      "period": "No hay actividad en este período."
     }
   },
   "practice": {
@@ -463,7 +468,11 @@
     "selectionUnavailable": "Este elemento de repaso ya no está disponible. Vuelve a la lista y elige otro.",
     "reviewScope": "Repasar esta selección",
     "chapters": "Capítulos",
-    "episodes": "Episodios"
+    "episodes": "Episodios",
+    "emptyTitle": "Aún no hay repasos",
+    "emptyReading": "Busca una palabra mientras lees para agregarla a tu lista de repaso.",
+    "emptyPodcast": "Guarda un fragmento mientras escuchas un podcast para repasarlo aquí.",
+    "clearFilters": "Borrar filtros"
   },
   "reviewHub": {
     "activityTitle": "Repaso",

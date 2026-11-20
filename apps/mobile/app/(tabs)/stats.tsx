@@ -8,6 +8,7 @@ import {
 import Animated from "react-native-reanimated";
 import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
 import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
+import { LearningEmptyState } from "../../src/components/ui/LearningEmptyState";
 import {
   usePerformanceStats,
   useStudyTimeDetail,
@@ -315,6 +316,7 @@ export default function StatsScreen() {
   const yearQuery = useMemo(
     () => ({
       data: yearResult.data,
+      coverage: yearResult.coverage,
       error: yearResult.error,
       isLoading: yearResult.isLoading,
       refetch: yearResult.refetch,
@@ -322,6 +324,7 @@ export default function StatsScreen() {
     }),
     [
       yearResult.data,
+      yearResult.coverage,
       yearResult.error,
       yearResult.isLoading,
       yearResult.refetch,
@@ -444,7 +447,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   runtime: Parameters<typeof usePerformanceStats>[2];
   yearQuery: Pick<
     ReturnType<typeof useStudyTimeDetail>,
-    "data" | "error" | "isLoading" | "refetch" | "revalidate"
+    "data" | "coverage" | "error" | "isLoading" | "refetch" | "revalidate"
   >;
   chartRefs: StatsChartRefs;
   scrollContinuity: StatsScrollContinuity;
@@ -464,6 +467,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   const {
     stats,
     activeDays,
+    coverage: summaryCoverage,
     isLoading,
     error: statsError,
     refetch,
@@ -584,6 +588,30 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   }, [detailIdentity, detailQuery.data, granularity, isStudyTimeDetailLoading]);
   const dayData = detailQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
   const yearlyDayData = yearQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
+  const hasPeriodActivity = dayData.some(({ total }) => total > 0);
+  const emptyPeriod = Boolean(
+    detailQuery.data &&
+    detailQuery.coverage === "complete" &&
+    !detailQuery.error &&
+    !hasPeriodActivity,
+  );
+  const emptyHistory = Boolean(
+    stats &&
+    summaryCoverage === "complete" &&
+    !statsError &&
+    !activeDays &&
+    !study_time?.total_minutes &&
+    !reading_stats?.total_words &&
+    !reading_stats?.articles_count &&
+    yearQuery.data &&
+    yearQuery.coverage === "complete" &&
+    !yearQuery.error &&
+    !yearlyDayData.some(({ total }) => total > 0) &&
+    emptyPeriod &&
+    detailQuery.data?.podcast_channels.length === 0,
+  );
+  const showPodcastRanking =
+    !detailQuery.data || Boolean(detailQuery.data.podcast_channels.length);
   const contentScope = runtime.cache.getScope();
   const refresh = manualRefresh.refresh;
 
@@ -657,8 +685,8 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
         style={themedStyles.reportScroll}
         contentContainerStyle={{ paddingBottom: 120 }}
       >
-        <View className="mb-8">
-          {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
+        {!emptyHistory && (globalThis as { __DEV__?: boolean }).__DEV__ ? (
+          <View className="mb-8">
             <View className="mt-3 flex-row gap-3">
               <TouchableOpacity
                 onPress={() => router.push("/performance/analytics-debug")}
@@ -689,10 +717,22 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
                 </Text>
               </TouchableOpacity>
             </View>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
 
-        {!isInitialLoading && !hasData && (missingDetails || missingSummary) ? (
+        {emptyHistory ? (
+          <LearningEmptyState
+            testID="stats-empty-history"
+            title={t("learning:performance.empty.title")}
+            description={t("learning:performance.empty.description")}
+            action={{
+              label: t("navigation:actions.goHome"),
+              onPress: () => router.navigate(mobileRoutes.tabHome() as never),
+            }}
+          />
+        ) : !isInitialLoading &&
+          !hasData &&
+          (missingDetails || missingSummary) ? (
           <PerformanceRefreshNotice
             kind={missingSummary ? "summary" : "details"}
             showingSavedData={false}
@@ -718,22 +758,28 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
               <SectionCard
                 title={t("learning:performance.sections.trends")}
                 action={
-                  <TouchableOpacity
-                    testID="stats-learning-trends-export"
-                    onPress={handleExportLearningTrends}
-                    disabled={exportingTrends || !detailQuery.data}
-                    className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
-                    style={nativeWindFallbacks.borderDefault}
-                    accessibilityLabel={t(
-                      "learning:performance.actions.export",
-                    )}
-                  >
-                    <Download size={14} color={colors.text.muted} />
-                  </TouchableOpacity>
+                  emptyPeriod ? undefined : (
+                    <TouchableOpacity
+                      testID="stats-learning-trends-export"
+                      onPress={handleExportLearningTrends}
+                      disabled={exportingTrends || !detailQuery.data}
+                      className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
+                      style={nativeWindFallbacks.borderDefault}
+                      accessibilityLabel={t(
+                        "learning:performance.actions.export",
+                      )}
+                    >
+                      <Download size={14} color={colors.text.muted} />
+                    </TouchableOpacity>
+                  )
                 }
               >
                 <View>
-                  {mountedDetail ? (
+                  {emptyPeriod ? (
+                    <Text className="py-3 text-text-secondary">
+                      {t("learning:performance.empty.period")}
+                    </Text>
+                  ) : mountedDetail ? (
                     <View
                       testID="stats-learning-trends-content"
                       onLayout={handleTrendContentLayout}
@@ -822,57 +868,59 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
               </SectionCard>
             </View>
 
-            <SectionCard
-              title={t("learning:performance.sections.podcastRanking")}
-            >
-              <View>
-                {mountedDetail ? (
-                  <View
-                    style={
-                      isStudyTimeDetailLoading
-                        ? themedStyles.hiddenContent
-                        : undefined
-                    }
-                    pointerEvents={detailQuery.data ? "auto" : "none"}
-                    accessibilityElementsHidden={!detailQuery.data}
-                    importantForAccessibility={
-                      detailQuery.data ? "auto" : "no-hide-descendants"
-                    }
-                  >
-                    <StatsPodcastRanking
-                      key={detailIdentity}
-                      channels={mountedDetail.podcast_channels}
-                      ready={Boolean(detailQuery.data)}
-                      active={revealActive}
-                      viewportRef={scroll.ref}
-                      scrollPosition={scrollContinuity.position}
-                    />
-                  </View>
-                ) : null}
-                {!detailQuery.data ? (
-                  detailQuery.error ? (
-                    <Text
-                      className="p-4 text-text-muted"
+            {showPodcastRanking ? (
+              <SectionCard
+                title={t("learning:performance.sections.podcastRanking")}
+              >
+                <View>
+                  {mountedDetail ? (
+                    <View
                       style={
-                        mountedDetail ? StyleSheet.absoluteFill : undefined
+                        isStudyTimeDetailLoading
+                          ? themedStyles.hiddenContent
+                          : undefined
+                      }
+                      pointerEvents={detailQuery.data ? "auto" : "none"}
+                      accessibilityElementsHidden={!detailQuery.data}
+                      importantForAccessibility={
+                        detailQuery.data ? "auto" : "no-hide-descendants"
                       }
                     >
-                      {t("learning:performance.errors.sectionUnavailable")}
-                    </Text>
-                  ) : (
-                    <View
-                      testID="stats-podcast-ranking-pending"
-                      style={[
-                        themedStyles.pendingRanking,
-                        mountedDetail ? StyleSheet.absoluteFill : undefined,
-                      ]}
-                      accessibilityElementsHidden
-                      importantForAccessibility="no-hide-descendants"
-                    />
-                  )
-                ) : null}
-              </View>
-            </SectionCard>
+                      <StatsPodcastRanking
+                        key={detailIdentity}
+                        channels={mountedDetail.podcast_channels}
+                        ready={Boolean(detailQuery.data)}
+                        active={revealActive}
+                        viewportRef={scroll.ref}
+                        scrollPosition={scrollContinuity.position}
+                      />
+                    </View>
+                  ) : null}
+                  {!detailQuery.data ? (
+                    detailQuery.error ? (
+                      <Text
+                        className="p-4 text-text-muted"
+                        style={
+                          mountedDetail ? StyleSheet.absoluteFill : undefined
+                        }
+                      >
+                        {t("learning:performance.errors.sectionUnavailable")}
+                      </Text>
+                    ) : (
+                      <View
+                        testID="stats-podcast-ranking-pending"
+                        style={[
+                          themedStyles.pendingRanking,
+                          mountedDetail ? StyleSheet.absoluteFill : undefined,
+                        ]}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                      />
+                    )
+                  ) : null}
+                </View>
+              </SectionCard>
+            ) : null}
           </>
         )}
       </Animated.ScrollView>
@@ -886,6 +934,9 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
       colors,
       nativeWindFallbacks,
       granularity,
+      emptyHistory,
+      emptyPeriod,
+      showPodcastRanking,
       isInitialLoading,
       hasData,
       missingDetails,

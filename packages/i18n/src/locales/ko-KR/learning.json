@@ -293,6 +293,11 @@
       "reviewMinutes": "복습(분)",
       "podcastNormalMinutes": "팟캐스트 일반(분)",
       "podcastIntensiveMinutes": "팟캐스트 집중(분)"
+    },
+    "empty": {
+      "title": "아직 학습 기록이 없어요",
+      "description": "첫 학습을 마치면 학습 시간과 진도가 여기에 표시돼요.",
+      "period": "이 기간에는 학습 기록이 없어요."
     }
   },
   "practice": {
@@ -458,7 +463,11 @@
     "selectionUnavailable": "이 복습 항목을 더 이상 사용할 수 없습니다. 목록으로 돌아가 다른 항목을 선택하세요.",
     "reviewScope": "선택 범위 복습",
     "chapters": "장",
-    "episodes": "에피소드"
+    "episodes": "에피소드",
+    "emptyTitle": "아직 복습할 항목이 없어요",
+    "emptyReading": "읽다가 단어를 찾아보면 복습 목록에 추가돼요.",
+    "emptyPodcast": "팟캐스트를 들으면서 클립을 저장하면 여기에서 복습할 수 있어요.",
+    "clearFilters": "필터 지우기"
   },
   "reviewHub": {
     "activityTitle": "복습",

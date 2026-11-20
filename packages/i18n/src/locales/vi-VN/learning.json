@@ -291,6 +291,11 @@
       "reviewMinutes": "Ôn tập (phút)",
       "podcastNormalMinutes": "Podcast Thông thường (phút)",
       "podcastIntensiveMinutes": "Podcast Chuyên sâu (phút)"
+    },
+    "empty": {
+      "title": "Chưa có hoạt động học tập",
+      "description": "Thời gian học và tiến độ sẽ xuất hiện ở đây sau buổi học đầu tiên.",
+      "period": "Không có hoạt động trong khoảng thời gian này."
     }
   },
   "practice": {
@@ -455,7 +460,11 @@
     "selectionUnavailable": "Mục ôn tập này không còn khả dụng. Hãy quay lại danh sách và chọn mục khác.",
     "reviewScope": "Ôn tập phạm vi này",
     "chapters": "Chương",
-    "episodes": "Tập"
+    "episodes": "Tập",
+    "emptyTitle": "Chưa có mục để ôn tập",
+    "emptyReading": "Tra từ khi đọc để thêm từ đó vào danh sách ôn tập.",
+    "emptyPodcast": "Lưu một đoạn khi nghe podcast để ôn lại tại đây.",
+    "clearFilters": "Xóa bộ lọc"
   },
   "reviewHub": {
     "activityTitle": "Ôn tập",

@@ -108,6 +108,7 @@ const mockUsePerformanceStats = jest.fn();
 const mockSummaryUpdates = React.createContext<React.ReactNode>(null);
 const mockRefetch = jest.fn(async () => undefined);
 const mockRouterPush = jest.fn();
+const mockRouterNavigate = jest.fn();
 const mockFocusEffects: Array<() => void | (() => void)> = [];
 let mockFocusActive: boolean | undefined;
 const mockFocusActivations = jest.fn();
@@ -151,7 +152,10 @@ jest.mock(
 jest.mock("expo-router", () => ({
   useIsFocused: () => mockFocusActive !== false,
   useRouter: () =>
-    require("react").useMemo(() => ({ push: mockRouterPush }), []),
+    require("react").useMemo(
+      () => ({ push: mockRouterPush, navigate: mockRouterNavigate }),
+      [],
+    ),
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockFocusEffects.push(effect);
     jest.requireActual("react").useEffect(() => {
@@ -690,6 +694,48 @@ describe("StatsScreen", () => {
     }
   });
 
+  it("replaces the report cards after the empty learning history is confirmed", async () => {
+    realSummary();
+    const empty = statisticsSnapshot({ minutes: 0, daily: [] });
+    empty.windows.forEach(({ totals }) => {
+      totals.reading_stats = { total_words: 0, articles_count: 0 };
+    });
+    jest.mocked(apiPost).mockResolvedValue(empty as never);
+    await prepareStatistics(fixture);
+    render(<StatsScreen />);
+
+    expect(await screen.findByText("No learning activity yet")).toBeVisible();
+    expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
+    expect(screen.queryByText("Podcast Listening Ranking")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Go home" }));
+    expect(mockRouterNavigate).toHaveBeenCalledWith("/(tabs)/nav");
+  });
+
+  it("keeps the report when this period is empty but the account has recent history", async () => {
+    realSummary();
+    const snapshot = statisticsSnapshot({
+      daily: [{ date: "2026-09-01", reading: 120 }],
+    });
+    const day = snapshot.windows.find(({ days }) => days === 30)!;
+    day.start_inclusive = day.feed_start_inclusive = "2026-09-06";
+    day.boundary_through = "2026-09-05";
+    day.totals = {
+      study_time: { total_minutes: 0, total_seconds: 0 },
+      reading_stats: { total_words: 0, articles_count: 0 },
+    };
+    jest.mocked(apiPost).mockResolvedValue(snapshot as never);
+    await prepareStatistics(fixture);
+    render(<StatsScreen />);
+
+    const report = within(screen.getByTestId("stats-report-day"));
+    expect(
+      await report.findByText("No activity in this period."),
+    ).toBeVisible();
+    expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
+    expect(report.queryByTestId("stats-empty-history")).toBeNull();
+    expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
+  });
+
   it("shows one recovery state rather than empty report cards when all cold reads fail", async () => {
     realSummary();
     fixture.runtime.setAvailable(true);
@@ -698,6 +744,7 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByTestId("stats-empty-history")).toBeNull();
     expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
     expect(screen.queryByText("Learning Trends")).toBeNull();
     expect(screen.queryByText(/Your summary is still available/)).toBeNull();

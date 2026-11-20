@@ -293,6 +293,11 @@
       "reviewMinutes": "复习（分钟）",
       "podcastNormalMinutes": "播客常规收听（分钟）",
       "podcastIntensiveMinutes": "播客精听（分钟）"
+    },
+    "empty": {
+      "title": "还没有学习记录",
+      "description": "完成第一次学习后，这里会显示你的学习时长和进度。",
+      "period": "这段时间没有学习记录。"
     }
   },
   "practice": {
@@ -458,7 +463,11 @@
     "selectionUnavailable": "此复习内容已不可用，请返回列表选择其他内容。",
     "reviewScope": "复习当前范围",
     "chapters": "章节",
-    "episodes": "单集"
+    "episodes": "单集",
+    "emptyTitle": "还没有复习内容",
+    "emptyReading": "阅读时查词，查过的词会加入复习列表。",
+    "emptyPodcast": "听播客时保存片段，就可以在这里复习。",
+    "clearFilters": "清除筛选"
   },
   "reviewHub": {
     "activityTitle": "复习",

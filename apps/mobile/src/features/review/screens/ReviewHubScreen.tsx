@@ -77,6 +77,7 @@ import {
   type MobileTopTabLayout,
 } from "../../../components/ui/MobileTopTabPager";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
+import { LearningEmptyState } from "../../../components/ui/LearningEmptyState";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
 import { ReviewSourceIndex, useReviewIndexRail } from "../ReviewSourceIndex";
 import {
@@ -1068,6 +1069,15 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     [visibleUnits, expanded],
   );
   rowIds.current = rows.map((item) => item.id);
+  const confirmedEmpty =
+    query === value.query &&
+    rows.length === 0 &&
+    units.data.coverage === "complete" &&
+    !isLoading &&
+    !isRefreshing &&
+    !error &&
+    !hasMore;
+  const hasFilters = Boolean(query.trim() || value.source || value.initial);
   const listHeader =
     value.category === "podcast" ? ReviewPodcastUploadStatus : null;
   // FlatList counts the upload status header before all source rows.
@@ -1127,7 +1137,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     units.actions.loadMore,
   ]);
   const showSourceIndex =
-    Boolean(initial) || !sources.data.version || sources.data.totalCount !== 1;
+    Boolean(initial) || (sources.data.totalCount ?? 0) > 1;
   const activity = useMemo(
     () => ({
       contribution: {
@@ -1155,12 +1165,13 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     focused ? activity : null,
   );
   useEffect(() => {
+    if (query === value.query) return;
     const timer = setTimeout(
       () => setValue((previous) => ({ ...previous, query })),
       180,
     );
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, value.query]);
   const choose = useCallback(
     (
       source?: string,
@@ -1352,139 +1363,168 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       if (current()) setBusy(false);
     }
   };
+  const emptyAction = hasFilters
+    ? {
+        label: t("learning:reviewWorkspace.clearFilters"),
+        testID: "review-empty-clear-filters",
+        onPress: () => {
+          dismissSearch();
+          setQuery("");
+          choose();
+          setValue((previous) => ({ ...previous, query: "" }));
+        },
+      }
+    : value.category === "podcast"
+      ? {
+          label: t("podcast:tabs.library"),
+          testID: "review-empty-open-podcast-library",
+          onPress: () => router.push(mobileRoutes.podcastLibraryTab() as never),
+        }
+      : {
+          label: t("navigation:dashboard.actions.openSources"),
+          testID: "review-empty-open-book-library",
+          onPress: () => router.navigate(mobileRoutes.tabLibrary() as never),
+        };
+
   return (
     <>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          marginHorizontal: 16,
-          marginVertical: 14,
-          height: 32,
-        }}
-      >
-        <Pressable
-          hitSlop={6}
-          accessibilityLabel={t("learning:reviewWorkspace.search")}
-          onPress={() => setSearching(true)}
+      {!confirmedEmpty || hasFilters || searching ? (
+        <View
           style={{
-            width: 28,
-            height: 32,
+            flexDirection: "row",
             alignItems: "center",
-            justifyContent: "center",
+            gap: 12,
+            marginHorizontal: 16,
+            marginVertical: 14,
+            height: 32,
           }}
         >
-          <Search
-            size={17}
-            color={
-              value.query ? colors.action.primaryBg : colors.text.secondary
-            }
-          />
-        </Pressable>
-        {searching ? (
-          <TextInput
-            autoFocus
-            value={query}
-            onChangeText={setQuery}
-            onBlur={() => setSearching(false)}
-            onSubmitEditing={dismissSearch}
-            returnKeyType="search"
-            placeholder={t("learning:reviewWorkspace.search")}
-            placeholderTextColor={colors.text.muted}
-            maxLength={200}
+          <Pressable
+            hitSlop={6}
+            accessibilityLabel={t("learning:reviewWorkspace.search")}
+            onPress={() => setSearching(true)}
             style={{
-              flex: 1,
+              width: 28,
               height: 32,
-              paddingVertical: 0,
-              fontSize: 13,
-              color: colors.text.primary,
-            }}
-          />
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
-        {!searching ? (
-          <View
-            style={{
-              flexDirection: "row",
-              height: 32,
-              padding: 2,
-              borderRadius: 8,
-              borderWidth: 0.5,
-              borderColor: colors.border.default,
-              backgroundColor: colors.surface.raised,
+              alignItems: "center",
+              justifyContent: "center",
             }}
           >
-            {(["context", "compact"] as const).map((density) => {
-              const selected = value.density === density;
-              const Icon = density === "context" ? LayoutList : List;
-              return (
-                <StyledPressable
-                  key={density}
-                  hitSlop={{ top: 9, bottom: 9 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={t(`learning:reviewWorkspace.${density}`)}
-                  accessibilityState={{ selected }}
-                  onPress={() => changeDensity(density)}
-                  style={({ pressed }) => ({
-                    width: 44,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderRadius: 5,
-                    backgroundColor:
-                      selected || pressed
-                        ? rgbaToken(colors.text.primary, 0.09)
-                        : "transparent",
-                  })}
-                >
-                  <Icon
-                    size={18}
-                    strokeWidth={selected ? 2 : 1.75}
-                    color={selected ? colors.text.primary : colors.text.muted}
-                  />
-                </StyledPressable>
-              );
-            })}
-          </View>
-        ) : null}
-        <Pressable
-          accessible
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:reviewWorkspace.review")}
-          accessibilityState={{ disabled: reviewDisabled, busy }}
-          disabled={reviewDisabled}
-          onPress={() => void review()}
-          style={{
-            height: 32,
-            borderRadius: 8,
-            paddingHorizontal: 18,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: colors.action.primaryBg,
-            opacity: reviewAvailable.current ? 1 : 0.4,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 12,
-              fontWeight: "600",
-              color: colors.text.inverse,
-              opacity: busy ? 0 : 1,
-            }}
-          >
-            {t("learning:reviewWorkspace.review")}
-          </Text>
-          {busy ? (
-            <ActivityIndicator
-              color={colors.text.inverse}
-              size="small"
-              style={{ position: "absolute" }}
+            <Search
+              size={17}
+              color={
+                value.query ? colors.action.primaryBg : colors.text.secondary
+              }
             />
+          </Pressable>
+          {searching ? (
+            <TextInput
+              autoFocus
+              value={query}
+              onChangeText={setQuery}
+              onBlur={() => setSearching(false)}
+              onSubmitEditing={dismissSearch}
+              returnKeyType="search"
+              placeholder={t("learning:reviewWorkspace.search")}
+              placeholderTextColor={colors.text.muted}
+              maxLength={200}
+              style={{
+                flex: 1,
+                height: 32,
+                paddingVertical: 0,
+                fontSize: 13,
+                color: colors.text.primary,
+              }}
+            />
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+          {!searching && !confirmedEmpty ? (
+            <View
+              style={{
+                flexDirection: "row",
+                height: 32,
+                padding: 2,
+                borderRadius: 8,
+                borderWidth: 0.5,
+                borderColor: colors.border.default,
+                backgroundColor: colors.surface.raised,
+              }}
+            >
+              {(["context", "compact"] as const).map((density) => {
+                const selected = value.density === density;
+                const Icon = density === "context" ? LayoutList : List;
+                return (
+                  <StyledPressable
+                    key={density}
+                    hitSlop={{ top: 9, bottom: 9 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      `learning:reviewWorkspace.${density}`,
+                    )}
+                    accessibilityState={{ selected }}
+                    onPress={() => changeDensity(density)}
+                    style={({ pressed }) => ({
+                      width: 44,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: 5,
+                      backgroundColor:
+                        selected || pressed
+                          ? rgbaToken(colors.text.primary, 0.09)
+                          : "transparent",
+                    })}
+                  >
+                    <Icon
+                      size={18}
+                      strokeWidth={selected ? 2 : 1.75}
+                      color={selected ? colors.text.primary : colors.text.muted}
+                    />
+                  </StyledPressable>
+                );
+              })}
+            </View>
           ) : null}
-        </Pressable>
-      </View>
+          {!confirmedEmpty ? (
+            <Pressable
+              accessible
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t("learning:reviewWorkspace.review")}
+              accessibilityState={{ disabled: reviewDisabled, busy }}
+              disabled={reviewDisabled}
+              onPress={() => void review()}
+              style={{
+                height: 32,
+                borderRadius: 8,
+                paddingHorizontal: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: colors.action.primaryBg,
+                opacity: reviewAvailable.current ? 1 : 0.4,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "600",
+                  color: colors.text.inverse,
+                  opacity: busy ? 0 : 1,
+                }}
+              >
+                {t("learning:reviewWorkspace.review")}
+              </Text>
+              {busy ? (
+                <ActivityIndicator
+                  color={colors.text.inverse}
+                  size="small"
+                  style={{ position: "absolute" }}
+                />
+              ) : null}
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       <View style={{ flex: 1 }} onTouchStart={dismissSearch}>
         <Animated.View
           ref={viewport}
@@ -1607,21 +1647,35 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                   (!focused && availability === "missing") ||
                   (seekingLetterPage && isRefreshing) ? (
                   <ReviewHubLoadingState />
-                ) : (
+                ) : units.data.error || availability === "restricted" ? (
                   <Text
                     style={{
-                      paddingVertical: 48,
-                      textAlign: "center",
-                      color: colors.text.muted,
+                      paddingVertical: 24,
+                      color: colors.text.secondary,
                     }}
                   >
-                    {t(
-                      units.data.error
-                        ? "learning:reviewHub.unavailableMessage"
-                        : "learning:reviewWorkspace.empty",
-                    )}
+                    {t("learning:reviewHub.unavailableMessage")}
                   </Text>
-                )
+                ) : confirmedEmpty ? (
+                  <LearningEmptyState
+                    testID="review-empty-state"
+                    title={t(
+                      hasFilters
+                        ? "learning:reviewWorkspace.empty"
+                        : "learning:reviewWorkspace.emptyTitle",
+                    )}
+                    description={
+                      hasFilters
+                        ? undefined
+                        : t(
+                            value.category === "podcast"
+                              ? "learning:reviewWorkspace.emptyPodcast"
+                              : "learning:reviewWorkspace.emptyReading",
+                          )
+                    }
+                    action={emptyAction}
+                  />
+                ) : null
               }
               ListFooterComponent={
                 preview || isLoading ? null : error ? (

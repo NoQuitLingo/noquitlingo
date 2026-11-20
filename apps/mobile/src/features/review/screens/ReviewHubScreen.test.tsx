@@ -145,6 +145,33 @@ function lastRoute() {
 }
 
 describe("native Review workspace", () => {
+  it("waits for the unfiltered list before showing a category empty state", async () => {
+    mocks.params = { query: "no-match" };
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      if (!url.pathname.endsWith("/books") || !url.searchParams.has("query"))
+        return reviewWorkspaceReply(path);
+      const response = reviewWorkspaceReply(path);
+      return Response.json(
+        {
+          ...(await response.json()),
+          items: [],
+          total_count: 0,
+          entry_count: 0,
+          eligible_task_count: 0,
+        },
+        { headers: response.headers },
+      );
+    });
+    mount();
+    await screen.findByText("No matching items");
+
+    fireEvent.press(screen.getByText("Clear filters"));
+
+    expect(Boolean(screen.queryByText("No reviews yet"))).toBe(false);
+    await screen.findByRole("button", { name: "Book one" });
+  });
+
   it("opens a directly selected book without an extra disclosure", async () => {
     mocks.params = { source: "book:1" };
     mount();

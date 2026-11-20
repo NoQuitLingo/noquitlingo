@@ -293,6 +293,11 @@
       "reviewMinutes": "複習（分鐘）",
       "podcastNormalMinutes": "Podcast常規收聽（分鐘）",
       "podcastIntensiveMinutes": "Podcast精聽（分鐘）"
+    },
+    "empty": {
+      "title": "還沒有學習紀錄",
+      "description": "完成第一次學習後，這裡會顯示你的學習時間和進度。",
+      "period": "這段期間沒有學習紀錄。"
     }
   },
   "practice": {
@@ -458,7 +463,11 @@
     "selectionUnavailable": "此複習內容已無法使用，請返回清單選擇其他內容。",
     "reviewScope": "複習目前範圍",
     "chapters": "章節",
-    "episodes": "單集"
+    "episodes": "單集",
+    "emptyTitle": "還沒有複習內容",
+    "emptyReading": "閱讀時查字，查過的字會加入複習清單。",
+    "emptyPodcast": "聽 Podcast 時儲存片段，就可以在這裡複習。",
+    "clearFilters": "清除篩選"
   },
   "reviewHub": {
     "activityTitle": "複習",
