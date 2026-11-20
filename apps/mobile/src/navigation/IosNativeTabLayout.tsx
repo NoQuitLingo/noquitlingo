@@ -2,12 +2,14 @@ import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useMobileContentUploadSnapshot } from "../features/content-upload/MobileContentUploadProvider";
+import { useIsHomeSetupVisible } from "../features/nav/useHomeSetup";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import { iosTabIconMotion } from "./iosTabIconMotion";
 
 export default function IosNativeTabLayout() {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
+  const setupVisible = useIsHomeSetupVisible();
   const { isActive, failedCount } = useMobileContentUploadSnapshot();
   const libraryAccessibilityLabel = isActive
     ? t("sources:uploads.mobile.tabUploading")
@@ -17,7 +19,7 @@ export default function IosNativeTabLayout() {
 
   // Keep the native material and automatic ScrollView insets owned by iOS.
   return (
-    <NativeTabs tintColor={colors.text.primary}>
+    <NativeTabs tintColor={colors.text.primary} hidden={setupVisible}>
       <NativeTabs.Trigger
         name="nav"
         testID="mobile-tab-home"

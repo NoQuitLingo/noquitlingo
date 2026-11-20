@@ -35,6 +35,7 @@ const uploadMocks = vi.hoisted(() => ({
   getDocumentAsync: vi.fn(),
   listSessions: vi.fn(),
   notifyBatchCompleted: vi.fn(),
+  markBooksForRefresh: vi.fn(),
   haptic: vi.fn(),
 }));
 
@@ -58,6 +59,10 @@ vi.mock("react-native", async () => {
 
 vi.mock("../../lib/mobileHaptics", () => ({
   playMobileHaptic: uploadMocks.haptic,
+}));
+
+vi.mock("../../lib/mobileReadingCatalog", () => ({
+  markMobileBooksForRefresh: uploadMocks.markBooksForRefresh,
 }));
 
 vi.mock("expo-document-picker", () => ({
@@ -227,7 +232,15 @@ function Harness({
   onActions?: (actions: UploadActions) => void;
 }) {
   const actions = useMobileContentUploadActions();
-  const { addAssets, chooseFiles, reselect, pause, resume, cancel } = actions;
+  const {
+    addAssets,
+    chooseFiles,
+    reselect,
+    pause,
+    resume,
+    cancel,
+    cancelReadingBatch,
+  } = actions;
   const snapshot = useMobileContentUploadSnapshot();
   React.useEffect(() => onActions?.(actions), [actions, onActions]);
   return (
@@ -321,6 +334,15 @@ function Harness({
       >
         <Text>Cancel upload</Text>
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          const id = snapshot.items.find((item) => item.phase !== "ready")?.id;
+          if (id) cancelReadingBatch(id);
+        }}
+      >
+        <Text>Cancel book batch</Text>
+      </Pressable>
     </View>
   );
 }
@@ -336,6 +358,7 @@ describe("MobileContentUploadProvider", () => {
     uploadMocks.listSessions.mockResolvedValue({ items: [] });
     uploadMocks.cancelSession.mockReset();
     uploadMocks.notifyBatchCompleted.mockReset();
+    uploadMocks.markBooksForRefresh.mockReset();
     uploadMocks.haptic.mockReset();
     authService.invalidateRuntime();
     setScope("scope-a");
@@ -367,6 +390,23 @@ describe("MobileContentUploadProvider", () => {
     expect(uploadMocks.notifyBatchCompleted).toHaveBeenCalledExactlyOnceWith(
       "scope-a",
     );
+  });
+
+  it("clears the completed batch automatically after showing the successful outcome", async () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <MobileContentUploadProvider executor={async () => upload("ready")}>
+          <Harness />
+        </MobileContentUploadProvider>,
+      );
+      await act(async () => fireEvent.press(screen.getByText("Add book")));
+      expect(screen.getByText("0:1:0")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(screen.getByText("0:0:0")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not rerender action-only consumers for queue polling updates", async () => {
@@ -425,6 +465,7 @@ describe("MobileContentUploadProvider", () => {
     await act(async () => pending[0]!(upload("ready")));
     await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
     expect(uploadMocks.notifyBatchCompleted).not.toHaveBeenCalled();
+    expect(uploadMocks.markBooksForRefresh).not.toHaveBeenCalled();
     expect(uploadMocks.haptic).not.toHaveBeenCalled();
 
     await act(async () => pending[1]!(upload("ready")));
@@ -433,10 +474,62 @@ describe("MobileContentUploadProvider", () => {
         "scope-a",
       ),
     );
+    expect(uploadMocks.markBooksForRefresh).toHaveBeenCalledExactlyOnceWith(
+      "scope-a",
+    );
     expect(uploadMocks.haptic).toHaveBeenCalledExactlyOnceWith(
       "complete",
       expect.any(Function),
     );
+  });
+
+  it("aborts the transferring book and skips queued books when the reading batch is canceled", async () => {
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<MobileContentUploadSource>>()
+      .mockImplementationOnce(async (_source, { signal }) => {
+        return new Promise<ContentUpload>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new Error("Aborted")),
+            { once: true },
+          );
+        });
+      })
+      .mockResolvedValue(upload("ready"));
+    renderProvider(executor);
+
+    fireEvent.press(screen.getByText("Add two"));
+    expect(screen.getByText("2:0:0")).toBeTruthy();
+    fireEvent.press(screen.getByText("Cancel book batch"));
+    await waitFor(() => expect(screen.getByText("0:0:0")).toBeTruthy());
+    expect(executor.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(executor).toHaveBeenCalledTimes(1);
+    expect(uploadMocks.notifyBatchCompleted).not.toHaveBeenCalled();
+    expect(uploadMocks.haptic).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText("Add book"));
+    await waitFor(() => expect(screen.getByText("0:1:0")).toBeTruthy());
+    expect(executor).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves a reading upload the server has accepted even if an earlier Cancel press arrives", async () => {
+    let finish!: (value: ContentUpload) => void;
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<MobileContentUploadSource>>()
+      .mockImplementation((_source, { onUpdate }) => {
+        onUpdate?.(upload("validating"));
+        return new Promise<ContentUpload>((resolve) => {
+          finish = resolve;
+        });
+      });
+    renderProvider(executor);
+
+    fireEvent.press(screen.getByText("Add book"));
+    expect(screen.getByText("validating:reading:0")).toBeTruthy();
+    fireEvent.press(screen.getByText("Cancel book batch"));
+    expect(executor.mock.calls[0]?.[1].signal?.aborted).toBe(false);
+    await act(async () => finish(upload("ready")));
+    expect(screen.getByText("0:1:0")).toBeTruthy();
   });
 
   it("keeps automatically restored processing silent when it completes", async () => {

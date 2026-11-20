@@ -86,7 +86,9 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip"
   },
   "de-DE": {
     "learning:reviewWorkspace.podcast": "Podcasts",
@@ -241,7 +243,10 @@
     "voice:legacyPractice.scaffold.definition": "Definition",
     "voice:legacyPractice.source.epub": "EPUB",
     "voice:legacyPractice.steps.original": "Original",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "podcast:clip.coverageValue": "{{label}}, {{count}} Clips",
+    "podcast:clip.clipCount_one": "{{formattedCount}} Clip",
+    "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "es-419": {
     "learning:reviewWorkspace.podcast": "Podcasts",
@@ -385,7 +390,11 @@
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
     "voice:legacyPractice.steps.original": "Original",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "podcast:clip.coverageValue": "{{label}}, {{count}} Clips",
+    "podcast:clip.clipCount_one": "{{formattedCount}} Clip",
+    "podcast:clip.clipCount_many": "{{formattedCount}} Clips",
+    "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "fr-FR": {
     "learning:reviewWorkspace.podcast": "Podcasts",
@@ -596,7 +605,13 @@
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
     "voice:legacyPractice.steps.original": "Original",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip",
+    "podcast:clip.coverageValue": "{{label}}, {{count}} Clips",
+    "podcast:clip.clipCount_one": "{{formattedCount}} Clip",
+    "podcast:clip.clipCount_many": "{{formattedCount}} Clips",
+    "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "hi-IN": {
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
@@ -701,7 +716,10 @@
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.economistEpub": "Economist EPUB",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip",
+    "podcast:clip.clipCount_one": "{{formattedCount}} Clip"
   },
   "id-ID": {
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
@@ -848,7 +866,9 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip"
   },
   "ja-JP": {
     "activity:details.playbackRate": "{{rate}}×",
@@ -939,7 +959,10 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.economistEpub": "Economist EPUB",
-    "voice:legacyPractice.source.epub": "EPUB"
+    "voice:legacyPractice.source.epub": "EPUB",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip",
+    "podcast:clip.clipCount_one": "{{formattedCount}} Clip"
   },
   "ko-KR": {
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
@@ -1040,7 +1063,9 @@
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.economistEpub": "Economist EPUB",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip"
   },
   "pt-BR": {
     "learning:reviewWorkspace.podcast": "Podcasts",
@@ -1201,7 +1226,11 @@
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
     "voice:legacyPractice.steps.original": "Original",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "podcast:clip.coverageValue": "{{label}}, {{count}} Clips",
+    "podcast:clip.clipCount_one": "{{formattedCount}} Clip",
+    "podcast:clip.clipCount_many": "{{formattedCount}} Clips",
+    "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "ru-RU": {
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
@@ -1295,7 +1324,10 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip",
+    "podcast:clip.clipCount_one": "{{formattedCount}} Clip"
   },
   "th-TH": {
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
@@ -1402,7 +1434,9 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip"
   },
   "vi-VN": {
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
@@ -1524,7 +1558,9 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip"
   },
   "zh-CN": {
     "activity:details.playbackRate": "{{rate}}×",
@@ -1607,7 +1643,9 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip"
   },
   "zh-TW": {
     "activity:details.playbackRate": "{{rate}}×",
@@ -1698,6 +1736,8 @@
     "voice:lab.transcriptionTools.fluxName": "Flux",
     "voice:lab.transcriptionTools.nova3Name": "Nova-3",
     "voice:legacyPractice.source.epub": "EPUB",
-    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
+    "voice:practice.scenarioContext": "{{scenario}} · {{tense}}",
+    "player:actions.clip": "Clip",
+    "podcast:intensive.clip": "Clip"
   }
 }

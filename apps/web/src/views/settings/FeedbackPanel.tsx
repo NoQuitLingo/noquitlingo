@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MessagesSquare, Paperclip } from "lucide-react";
 import {
   authService,
   feedbackApi,
@@ -9,6 +10,8 @@ import {
 } from "@lumoralingo/api";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { Dialog, DialogButton } from "../../components/ui/Dialog";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useAuth } from "../../context/AuthContext";
 import { getWebClientCache } from "../../lib/webClientCache";
 
@@ -54,6 +57,7 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<"image" | "send" | null>(null);
   const [sent, setSent] = useState(false);
+  const screenshotInput = useRef<HTMLInputElement>(null);
   const submission = useRef<{ id: string; context: string } | null>(null);
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -105,24 +109,46 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
       if (mounted.current) setPending(false);
     }
   };
+  const close = () => setOpen(false);
+  const attachmentsDisabled =
+    pending || files.length >= FEEDBACK_LIMITS.screenshots;
   return (
-    <section data-testid="settings-feedback" className="space-y-4">
+    <section data-testid="settings-feedback">
       <button
         type="button"
-        aria-expanded={open}
-        className={
-          buttonClass +
-          " bg-action-ghost-bg hover:bg-action-ghost-bgHover text-text-primary"
-        }
+        aria-haspopup="dialog"
+        className="flex min-h-14 w-full items-center gap-3 py-3 text-start text-base font-medium text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring md:min-h-12 md:font-serif md:tracking-wide"
         onClick={() => {
-          if (!open) setSent(false);
-          setOpen(!open);
+          setSent(false);
+          setOpen(true);
         }}
       >
-        {t("settings:feedback.entry")}
+        <MessagesSquare
+          aria-hidden="true"
+          className="h-5 w-5 shrink-0 text-text-muted md:hidden"
+        />
+        <span className="min-w-0 flex-1">{t("settings:feedback.title")}</span>
+        <ForwardChevronIcon
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 text-text-muted"
+        />
       </button>
-      {open ? (
-        sent ? (
+      <Dialog
+        isOpen={open}
+        onClose={close}
+        title={t("settings:feedback.title")}
+        presentation="responsive-sheet"
+        maxWidth="max-w-lg"
+        closeDisabled={pending}
+        footer={
+          sent ? (
+            <DialogButton onClick={close} variant="secondary">
+              {t("common:actions.close")}
+            </DialogButton>
+          ) : undefined
+        }
+      >
+        {sent ? (
           <p role="status" className="text-text-primary">
             {t("settings:feedback.success")}
           </p>
@@ -134,40 +160,42 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
             }}
             className="space-y-4"
           >
-            <h2 className="font-serif text-xl font-semibold text-text-primary">
-              {t("settings:feedback.title")}
-            </h2>
-            <label className="block text-sm font-medium text-text-primary">
-              {t("settings:feedback.message")}
-              <textarea
-                data-testid="feedback-message"
-                value={message}
-                onChange={(event) => {
-                  edited();
-                  setMessage(event.target.value);
-                }}
-                maxLength={FEEDBACK_LIMITS.message}
-                rows={5}
-                required
-                disabled={pending}
-                placeholder={t("settings:feedback.placeholder")}
-                className="mt-2 block w-full rounded-lg border border-input bg-surface-card p-3 text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              />
-            </label>
+            <textarea
+              aria-label={t("settings:feedback.message")}
+              data-testid="feedback-message"
+              value={message}
+              onChange={(event) => {
+                edited();
+                setMessage(event.target.value);
+              }}
+              maxLength={FEEDBACK_LIMITS.message}
+              rows={5}
+              required
+              disabled={pending}
+              placeholder={t("settings:feedback.placeholder")}
+              className="block w-full rounded-lg border border-input bg-surface-card p-3 text-base text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:text-sm"
+            />
             <p className="text-xs text-text-muted">
               {t("settings:feedback.limits")}
             </p>
-            <label className="block text-sm text-text-primary">
-              {t("settings:feedback.attach")}
+            <div>
+              <button
+                type="button"
+                disabled={attachmentsDisabled}
+                onClick={() => screenshotInput.current?.click()}
+                className={`${buttonClass} inline-flex max-w-full items-center gap-2 border border-border-input bg-surface-card text-start text-text-primary transition-colors enabled:hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
+              >
+                <Paperclip aria-hidden="true" className="h-4 w-4 shrink-0" />
+                {t("settings:feedback.attach")}
+              </button>
               <input
+                ref={screenshotInput}
                 aria-label={t("settings:feedback.attach")}
                 type="file"
                 accept={FEEDBACK_IMAGE_ACCEPT}
                 multiple
-                disabled={
-                  pending || files.length >= FEEDBACK_LIMITS.screenshots
-                }
-                className="mt-2 block max-w-full text-sm"
+                disabled={attachmentsDisabled}
+                hidden
                 onChange={(event) => {
                   const picked = Array.from(event.target.files || []);
                   event.target.value = "";
@@ -189,7 +217,7 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
                   setFiles((previous) => [...previous, ...picked]);
                 }}
               />
-            </label>
+            </div>
             {files.map((file, index) => (
               <div className="flex items-center gap-3" key={index}>
                 <Preview file={file} />
@@ -229,7 +257,7 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
               aria-busy={pending}
               className={
                 buttonClass +
-                " bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover"
+                " ms-auto block bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover"
               }
             >
               {t(
@@ -239,8 +267,8 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
               )}
             </button>
           </form>
-        )
-      ) : null}
+        )}
+      </Dialog>
     </section>
   );
 }

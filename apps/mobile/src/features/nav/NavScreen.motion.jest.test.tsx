@@ -106,6 +106,7 @@ jest.mock("@lumoralingo/shared", () => ({
   }: {
     sources: Record<string, unknown[]>;
   }) => sources,
+  useContentUploadShelfRefresh: () => undefined,
   useNavigationReadModel: () => mockNavigationReadModel(),
 }));
 // Saved-query warming has its own storage/idle tests; this suite isolates motion.
@@ -174,6 +175,7 @@ jest.mock("lucide-react-native", () => ({
   ArrowRight: () => null,
   BookOpen: () => null,
   Download: () => null,
+  RefreshCw: () => null,
   FileText: () => null,
   Headphones: () => null,
   ListMusic: () => null,
@@ -189,6 +191,9 @@ jest.mock("../../components/nav/MobileNavBackdrop", () => ({
 jest.mock("../../components/nav/NavCards", () => ({
   CoverCard: () => null,
   NoHistoryTaskHero: () => null,
+}));
+jest.mock("./components/HomeSetupGuide", () => ({
+  HomeSetupGuide: () => null,
 }));
 jest.mock("./components/NavHomeSkeleton", () => ({
   NavHomeLoadingSkeleton: () => null,

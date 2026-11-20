@@ -65,6 +65,7 @@ export function useMobilePodcastCategories(
     categories: query.data ?? [],
     isLoading: query.isLoading,
     failure: query.error,
+    refetch: query.refetch,
   };
 }
 

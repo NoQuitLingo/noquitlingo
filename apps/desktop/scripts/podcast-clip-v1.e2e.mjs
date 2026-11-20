@@ -764,11 +764,11 @@ async function run() {
     );
     await planTrigger.click();
     await page
-      .getByRole("heading", { name: "Create review clips" })
+      .getByRole("heading", { name: "Create review Clips" })
       .first()
       .waitFor({ state: "visible", timeout: 15_000 });
     await page
-      .getByText("0 manual clips + 1 strongest signals")
+      .getByText("0 manual Clips + 1 strongest signals")
       .first()
       .waitFor({ state: "visible", timeout: 15_000 });
 
@@ -841,14 +841,14 @@ async function run() {
       await planTrigger.click();
     }
     await page
-      .getByRole("heading", { name: "Create review clips" })
+      .getByRole("heading", { name: "Create review Clips" })
       .first()
       .waitFor({ state: "visible", timeout: 15_000 });
-    await page.getByRole("button", { name: "Save 1 clip" }).first().click();
-    await page.getByText("1 Clips ready to review", { exact: true }).waitFor({
-      state: "visible",
-      timeout: 45_000,
-    });
+    await page.getByRole("button", { name: "Save 1 Clip" }).first().click();
+    await page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("1 Clip ready to review.", { exact: true })
+      .waitFor({ state: "visible", timeout: 45_000 });
 
     assert(
       state.planRequests.every(
@@ -897,7 +897,7 @@ async function run() {
     await page
       .getByRole("heading", { name: "Clip verification sentence 3." })
       .waitFor({ state: "visible", timeout: 20_000 });
-    await page.getByRole("button", { name: "Play clip", exact: true }).click();
+    await page.getByRole("button", { name: "Play Clip", exact: true }).click();
     await page.waitForTimeout(750);
     const reviewAudioState = await page.evaluate(() => {
       const audio = document.querySelector("audio");

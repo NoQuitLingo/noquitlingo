@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "نسخ الإصدار",
+    "copied": "تم النسخ",
+    "copyFailed": "تعذّر النسخ",
+    "updatesAndSupport": "التحديثات والدعم",
+    "noReleaseNotes": "لا توجد ملاحظات إصدار لهذا التطبيق حتى الآن.",
+    "comingSoon": "قريبًا",
+    "whatsNew": "ما الجديد",
+    "helpCenter": "مركز المساعدة",
+    "legalAndCredits": "الشؤون القانونية والإسناد",
+    "openSourceLicenses": "تراخيص المصادر المفتوحة",
+    "selectedThirdPartyNotices": "إشعارات مختارة لأطراف ثالثة",
+    "termsOfUse": "شروط الاستخدام",
+    "privacyPolicy": "سياسة الخصوصية"
+  },
   "feedback": {
-    "entry": "المساعدة والملاحظات",
     "title": "إرسال ملاحظات",
     "message": "ملاحظاتك",
     "placeholder": "ماذا حدث أو ما الذي يمكننا تحسينه؟",
@@ -278,6 +292,7 @@
     "title": "البودكاست",
     "speed": "سرعة البودكاست الافتراضية",
     "speedSummary": "تشغيل بسرعة {{speed}}×",
+    "shakeToClip": "هزّ الهاتف لفتح Clip",
     "proxyAudio": "استخدام الخادم لصوت البودكاست",
     "cache": {
       "title": "ذاكرة التشغيل المؤقتة",

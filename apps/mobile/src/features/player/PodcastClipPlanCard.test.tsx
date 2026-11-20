@@ -131,7 +131,7 @@ describe("PodcastClipPlanCard", () => {
         screen.getByText("4 useful moments · repeats merged"),
       ).toBeTruthy();
     });
-    expect(screen.getByText("Save 2 clips")).toBeTruthy();
+    expect(screen.getByText("Save 2 Clips")).toBeTruthy();
     expect(planMocks.createPlan).toHaveBeenCalledWith(42, {
       session_key: "podcast-episode:42",
       coverage: 1,
@@ -142,7 +142,7 @@ describe("PodcastClipPlanCard", () => {
       nativeEvent: { actionName: "increment" },
     });
     expect(screen.getAllByText("Deep").length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByText("Save 3 clips"));
+    fireEvent.press(screen.getByText("Save 3 Clips"));
 
     await waitFor(() => {
       expect(planMocks.confirmPlan).toHaveBeenCalledWith(17, {
@@ -151,7 +151,7 @@ describe("PodcastClipPlanCard", () => {
         idempotencyKey: "podcast-clip:podcast-episode:42:1",
         selectedCandidateKeys: ["manual-one", "auto-0", "auto-1"],
       });
-      expect(screen.getByText("Save 0 clips")).toBeTruthy();
+      expect(screen.getByText("Save 0 Clips")).toBeTruthy();
       expect(
         screen.getByLabelText("Clip coverage").props.accessibilityState,
       ).toEqual({ disabled: false });
@@ -159,7 +159,7 @@ describe("PodcastClipPlanCard", () => {
     fireEvent(screen.getByLabelText("Clip coverage"), "accessibilityAction", {
       nativeEvent: { actionName: "increment" },
     });
-    fireEvent.press(screen.getByText("Save 1 clip"));
+    fireEvent.press(screen.getByText("Save 1 Clip"));
     await waitFor(() => {
       expect(planMocks.confirmPlan).toHaveBeenNthCalledWith(2, 18, {
         coverage: 3,
@@ -167,7 +167,7 @@ describe("PodcastClipPlanCard", () => {
         idempotencyKey: "podcast-clip:podcast-episode:42:2",
         selectedCandidateKeys: ["auto-2"],
       });
-      expect(screen.getByText("Save 0 clips")).toBeTruthy();
+      expect(screen.getByText("Save 0 Clips")).toBeTruthy();
     });
   });
 });

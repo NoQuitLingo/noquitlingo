@@ -21,6 +21,7 @@ import {
 
 import AndroidNativeTabLayout from "../../src/navigation/AndroidTabLayout";
 import IosNativeTabLayout from "../../src/navigation/IosNativeTabLayout";
+import { useIsHomeSetupVisible } from "../../src/features/nav/useHomeSetup";
 
 export default function TabsLayout() {
   if (Platform.OS === "android") return <AndroidNativeTabLayout />;
@@ -33,6 +34,7 @@ function LegacyTabsLayout() {
   const { colors, surfaces } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const { onTabFocus, animationKey } = useTabIconMotion();
+  const setupVisible = useIsHomeSetupVisible();
   const tabBarOptions = createFloatingTabBarOptions(insets.bottom, colors);
 
   return (
@@ -74,6 +76,9 @@ function LegacyTabsLayout() {
           name="nav"
           options={{
             title: t("navigation:tabs.home"),
+            tabBarStyle: setupVisible
+              ? [tabBarOptions.tabBarStyle, { display: "none" }]
+              : tabBarOptions.tabBarStyle,
             tabBarButtonTestID: "mobile-tab-home",
             tabBarIcon: ({ color, focused }) => (
               <MobileNavigationIcon

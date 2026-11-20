@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "คัดลอกเวอร์ชัน",
+    "copied": "คัดลอกแล้ว",
+    "copyFailed": "คัดลอกไม่ได้",
+    "updatesAndSupport": "อัปเดตและการช่วยเหลือ",
+    "noReleaseNotes": "ยังไม่มีบันทึกประจำรุ่นสำหรับแอปนี้",
+    "comingSoon": "เร็ว ๆ นี้",
+    "whatsNew": "มีอะไรใหม่",
+    "helpCenter": "ศูนย์ช่วยเหลือ",
+    "legalAndCredits": "ข้อมูลทางกฎหมายและเครดิต",
+    "openSourceLicenses": "สัญญาอนุญาตโอเพนซอร์ส",
+    "selectedThirdPartyNotices": "ประกาศจากบุคคลที่สามบางรายการ",
+    "termsOfUse": "ข้อกำหนดการใช้งาน",
+    "privacyPolicy": "นโยบายความเป็นส่วนตัว"
+  },
   "feedback": {
-    "entry": "ความช่วยเหลือและข้อเสนอแนะ",
     "title": "ส่งข้อเสนอแนะ",
     "message": "ข้อเสนอแนะของคุณ",
     "placeholder": "เกิดอะไรขึ้น หรือเราควรปรับปรุงอะไร?",
@@ -248,6 +262,7 @@
     "title": "พอดแคสต์",
     "speed": "ความเร็วพอดแคสต์เริ่มต้น",
     "speedSummary": "เล่นที่ {{speed}}×",
+    "shakeToClip": "เขย่าเพื่อเปิด Clip",
     "proxyAudio": "ใช้เซิร์ฟเวอร์สำหรับเสียงพอดแคสต์",
     "cache": {
       "title": "แคชการเล่น",

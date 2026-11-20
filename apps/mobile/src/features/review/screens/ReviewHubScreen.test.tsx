@@ -8,6 +8,7 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
 import {
   authService,
   type ReviewWorkspaceBook,
@@ -144,6 +145,37 @@ function lastRoute() {
 }
 
 describe("native Review workspace", () => {
+  it("waits for the unfiltered list before showing a category empty state", async () => {
+    mocks.params = { query: "no-match" };
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      if (!url.pathname.endsWith("/books") || !url.searchParams.has("query"))
+        return reviewWorkspaceReply(path);
+      const response = reviewWorkspaceReply(path);
+      return Response.json(
+        {
+          ...(await response.json()),
+          items: [],
+          total_count: 0,
+          entry_count: 0,
+          eligible_task_count: 0,
+        },
+        { headers: response.headers },
+      );
+    });
+    mount();
+    await screen.findByText("No matching items");
+
+    expect(
+      screen.getByRole("button", { name: "Review", disabled: true }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Search review items")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(screen.queryByTestId("review-empty-state")).toBeNull();
+    await screen.findByRole("button", { name: "Book one" });
+  });
+
   it("opens a directly selected book without an extra disclosure", async () => {
     mocks.params = { source: "book:1" };
     mount();
@@ -455,6 +487,83 @@ describe("native Review workspace", () => {
     fireEvent.press(screen.getByText("Reading"));
     await expandBook();
     expect(tabs()[0].props.accessibilityState.selected).toBe(true);
+  });
+
+  it("warms one more source page and stays busy until the new rows are readable", async () => {
+    const unit = reviewWorkspaceFixture("/api/review-workspace/units")
+      .items[0] as ReviewWorkspaceUnit;
+    const books = Array.from({ length: 13 }, (_, index) =>
+      reviewBookFixture([
+        {
+          ...unit,
+          id: `epub:browse:${index}`,
+          source_id: `book:browse:${index}`,
+          source_title: `Catalog book ${index + 1}`,
+        },
+      ]),
+    );
+    const tail = Promise.withResolvers<void>();
+    const expandedRead = Promise.withResolvers<void>();
+    const allowRead = Promise.withResolvers<void>();
+    const storage = local.storage;
+    const query = storage.query.bind(storage);
+    vi.spyOn(storage, "query").mockImplementation(async (scope, input) => {
+      if (
+        input.collection === "resource-snapshots" &&
+        input.ids?.length === 12
+      ) {
+        expandedRead.resolve();
+        await allowRead.promise;
+      }
+      return query(scope, input);
+    });
+    const cursors: Array<string | null> = [];
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      if (!url.pathname.endsWith("/books")) return reviewWorkspaceReply(path);
+      const cursor = url.searchParams.get("cursor");
+      cursors.push(cursor);
+      if (cursor === "second") await tail.promise;
+      const start = cursor === "third" ? 12 : cursor === "second" ? 6 : 0;
+      return Response.json({
+        ...reviewWorkspaceFixture(path),
+        items: books.slice(start, start + 6),
+        total_count: books.length,
+        next_cursor: start === 0 ? "second" : start === 6 ? "third" : null,
+        complete: start === 12,
+      });
+    });
+    const footer = () => screen.getByRole("button", { name: "Load more" });
+    const booksResource = reviewWorkspaceResource(
+      undefined,
+      "books",
+      { category: "reading" },
+      12,
+      6,
+    );
+    mount();
+    try {
+      await screen.findByText("Catalog book 1");
+      await waitFor(() => expect(cursors).toEqual([null, "second"]));
+      expect(footer().props.accessibilityState.busy).toBe(true);
+      await act(async () => {
+        tail.resolve();
+        await expandedRead.promise;
+      });
+      await waitFor(() =>
+        expect(local.runtime.refreshState(booksResource.id)).toBe("idle"),
+      );
+      expect(screen.queryByText("Catalog book 7")).toBeNull();
+      expect(footer().props.accessibilityState.busy).toBe(true);
+    } finally {
+      await act(async () => {
+        tail.resolve();
+        allowRead.resolve();
+      });
+    }
+    await screen.findByText("Catalog book 7");
+    expect(footer().props.accessibilityState.busy).toBe(false);
+    expect(cursors).toEqual([null, "second"]);
   });
 
   it("keeps Reading usable after Podcast acquisition fails", async () => {

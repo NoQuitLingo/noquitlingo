@@ -1,10 +1,11 @@
 {
   "recentTranscription": {
-    "askPlaceholder": "Pergunte sobre este trecho…",
+    "askPlaceholder": "Pergunte sobre este Clip…",
+    "saveClip": "Salvar Clip",
     "saved": "Salvo",
     "pending": "Salvo neste dispositivo. Envio pendente.",
-    "saveFailed": "Não foi possível salvar este trecho. Tente novamente.",
-    "action": "Transcrever os últimos 15 segundos",
+    "saveFailed": "Não foi possível salvar este Clip. Tente novamente.",
+    "action": "Capturar e transcrever os últimos 15 segundos",
     "title": "Últimos 15 segundos",
     "loading": "Transcrevendo…",
     "notReady": "Reproduza pelo menos 15 segundos seguidos e tente novamente.",

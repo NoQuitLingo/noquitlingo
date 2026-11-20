@@ -407,15 +407,70 @@ it("aligns from the offset control and keeps large automatic offsets adjustable"
   expect(screen.getByText("+36.9s")).toBeVisible();
 });
 
-it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {
-  await renderPlayer();
-  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
-
-  const underlinedTokens = screen.root.findAll(
+const getUnderlinedTokens = () =>
+  screen.root.findAll(
     (token) =>
       typeof token.type === "string" &&
       StyleSheet.flatten(token.props.style)?.borderBottomWidth === 1.5,
   );
+
+it("underlines collocations in the visible downloaded transcript without starting playback", async () => {
+  const previousSegments = mockContent.adjustedSegments;
+  const previousPlaybackUrl = mockContent.playbackUrl;
+  const delayedSegments = segments.map((segment) => ({
+    ...segment,
+    startTime: segment.startTime + 2,
+    endTime: segment.endTime + 2,
+  }));
+  mockContent.adjustedSegments = delayedSegments;
+  mockContent.playbackUrl = "file:///podcasts/810.mp3";
+  mockAudio.currentAudioSeconds = 0;
+  mockAudio.audioPositionSecondsRef.current = 0;
+
+  const isUnderlined = (word: string) =>
+    getUnderlinedTokens().some((token) => within(token).queryByText(word));
+
+  try {
+    await renderPlayer();
+    fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+    expect(screen.getByText("Take")).toBeVisible();
+    expect(isUnderlined("Take")).toBe(true);
+
+    const list = screen
+      .UNSAFE_getAllByType(FlatList)
+      .find((item) => item.props.testID === "intensive-transcript")!;
+    const farRow = {
+      item: delayedSegments[6],
+      key: delayedSegments[6].id,
+      index: 6,
+      isViewable: true,
+    };
+    const scrollEvent = browseTranscript();
+    act(() => {
+      list.props.onViewableItemsChanged({
+        viewableItems: [farRow],
+        changed: [farRow],
+      });
+    });
+    const transcript = screen.getByTestId("intensive-transcript");
+    fireEvent(transcript, "momentumScrollBegin", scrollEvent);
+    fireEvent(transcript, "momentumScrollEnd", scrollEvent);
+    await act(async () => jest.advanceTimersByTime(200));
+    expect(isUnderlined("Far")).toBe(true);
+    expect(isUnderlined("Take")).toBe(false);
+    expect(mockAudio.toggleAudioPlay).not.toHaveBeenCalled();
+    expect(mockSeek).not.toHaveBeenCalled();
+  } finally {
+    mockContent.adjustedSegments = previousSegments;
+    mockContent.playbackUrl = previousPlaybackUrl;
+  }
+});
+
+it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+
+  const underlinedTokens = getUnderlinedTokens();
   const firstWord = underlinedTokens.find((token) =>
     within(token).queryByText("Take"),
   )!;

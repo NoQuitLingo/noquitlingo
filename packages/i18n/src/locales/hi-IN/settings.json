@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "वर्शन कॉपी करें",
+    "copied": "कॉपी हो गया",
+    "copyFailed": "कॉपी नहीं हो सका",
+    "updatesAndSupport": "अपडेट और सहायता",
+    "noReleaseNotes": "अभी इस ऐप के लिए कोई रिलीज़ नोट नहीं हैं।",
+    "comingSoon": "जल्द आ रहा है",
+    "whatsNew": "नया क्या है",
+    "helpCenter": "सहायता केंद्र",
+    "legalAndCredits": "कानूनी जानकारी और श्रेय",
+    "openSourceLicenses": "ओपन सोर्स लाइसेंस",
+    "selectedThirdPartyNotices": "तृतीय पक्षों की चुनिंदा सूचनाएँ",
+    "termsOfUse": "उपयोग की शर्तें",
+    "privacyPolicy": "गोपनीयता नीति"
+  },
   "feedback": {
-    "entry": "सहायता और फ़ीडबैक",
     "title": "फ़ीडबैक भेजें",
     "message": "आपका फ़ीडबैक",
     "placeholder": "क्या हुआ या हम क्या बेहतर कर सकते हैं?",
@@ -254,6 +268,7 @@
     "title": "पॉडकास्ट",
     "speed": "पॉडकास्ट की डिफ़ॉल्ट गति",
     "speedSummary": "{{speed}}× प्लेबैक",
+    "shakeToClip": "Clip खोलने के लिए फ़ोन हिलाएँ",
     "proxyAudio": "पॉडकास्ट ऑडियो के लिए सर्वर का उपयोग करें",
     "cache": {
       "title": "प्लेबैक कैश",

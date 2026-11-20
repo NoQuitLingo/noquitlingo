@@ -55,8 +55,8 @@
     "removeBookmark": "Xóa dấu trang",
     "save": "Lưu",
     "remove": "Xóa",
-    "clipMomentShortcut": "Tạo đoạn trích cho thời điểm này (C)",
-    "removeClipShortcut": "Xóa Đoạn trích (C)",
+    "clipMomentShortcut": "Tạo Clip cho thời điểm này (C)",
+    "removeClipShortcut": "Xóa Clip (C)",
     "playBlocked": "Trình duyệt đã chặn âm thanh. Hãy kiểm tra quyền âm thanh rồi thử lại.",
     "playFailed": "Chúng tôi không thể phát âm thanh này. Hãy thử lại."
   },

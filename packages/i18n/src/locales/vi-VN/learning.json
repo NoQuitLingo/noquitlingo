@@ -291,6 +291,11 @@
       "reviewMinutes": "Ôn tập (phút)",
       "podcastNormalMinutes": "Podcast Thông thường (phút)",
       "podcastIntensiveMinutes": "Podcast Chuyên sâu (phút)"
+    },
+    "empty": {
+      "title": "Chưa có hoạt động học tập",
+      "description": "Thời gian học và tiến độ sẽ xuất hiện ở đây sau buổi học đầu tiên.",
+      "period": "Không có hoạt động trong khoảng thời gian này."
     }
   },
   "practice": {
@@ -455,7 +460,11 @@
     "selectionUnavailable": "Mục ôn tập này không còn khả dụng. Hãy quay lại danh sách và chọn mục khác.",
     "reviewScope": "Ôn tập phạm vi này",
     "chapters": "Chương",
-    "episodes": "Tập"
+    "episodes": "Tập",
+    "emptyTitle": "Chưa có mục để ôn tập",
+    "emptyReading": "Tra từ khi đọc để thêm từ đó vào danh sách ôn tập.",
+    "emptyPodcast": "Lưu một Clip khi nghe podcast để ôn lại tại đây.",
+    "clearFilters": "Xóa bộ lọc"
   },
   "reviewHub": {
     "activityTitle": "Ôn tập",
@@ -506,25 +515,25 @@
         "title": "Ôn tập Podcast",
         "short": "Podcast",
         "eyebrow": "Ôn tập Nghe",
-        "description": "Trước tiên hãy gợi nhớ các Đoạn trích ngắn, sau đó chỉ hiện bản chép lời hoặc ngữ cảnh khi cần.",
-        "mobileDescription": "Phát lại các Đoạn trích ngắn, không thay đổi từ buổi nghe chuyên sâu rồi cho biết giờ bạn đã hiểu chưa.",
+        "description": "Trước tiên hãy gợi nhớ các Clip ngắn, sau đó chỉ hiện bản chép lời hoặc ngữ cảnh khi cần.",
+        "mobileDescription": "Phát lại các Clip ngắn, không thay đổi từ buổi nghe chuyên sâu rồi cho biết giờ bạn đã hiểu chưa.",
         "emptyTitle": "Hàng đợi podcast đã xong",
-        "emptyDescription": "Hiện chưa có Đoạn trích Podcast nào sẵn sàng.",
-        "mobileEmptyDescription": "Chưa có Đoạn trích Podcast nào sẵn sàng. Hãy hoàn tất một buổi nghe chuyên sâu để tạo chúng.",
+        "emptyDescription": "Hiện chưa có Clip Podcast nào sẵn sàng.",
+        "mobileEmptyDescription": "Chưa có Clip Podcast nào sẵn sàng. Hãy hoàn tất một buổi nghe chuyên sâu để tạo chúng.",
         "start": "Tiếp tục Ôn tập Podcast",
         "fallback": "Ở lại phần ôn tập Podcast"
       }
     },
     "podcast": {
       "partialWarning": "Không thể làm mới một số hàng đợi ôn tập. Các mục hiện có vẫn hiển thị.",
-      "syncFailed": "Chưa hoàn tất đồng bộ Đoạn trích. Các đoạn trích đã lưu vẫn nằm trong hàng đợi để bạn thử lại.",
-      "waitingToSync_other": "{{formattedCount}} Đoạn trích đang chờ đồng bộ.",
-      "needsSync_other": "{{formattedCount}} Đoạn trích cần thử đồng bộ lại.",
+      "syncFailed": "Chưa hoàn tất đồng bộ Clip. Các Clip đã lưu vẫn nằm trong hàng đợi để bạn thử lại.",
+      "waitingToSync_other": "{{formattedCount}} Clip đang chờ đồng bộ.",
+      "needsSync_other": "{{formattedCount}} Clip cần thử đồng bộ lại.",
       "waiting": "Đang chờ đồng bộ",
       "syncNeeded": "Cần đồng bộ",
-      "reviewDue": "Ôn các Đoạn trích đến hạn",
-      "learnNew": "Học Đoạn trích mới",
-      "retrySync": "Thử đồng bộ Đoạn trích lại",
+      "reviewDue": "Ôn các Clip đến hạn",
+      "learnNew": "Học Clip mới",
+      "retrySync": "Thử đồng bộ Clip lại",
       "pendingSync_other": "{{formattedCount}} lượt đồng bộ đang chờ",
       "needSync_other": "{{formattedCount}} mục cần đồng bộ"
     }

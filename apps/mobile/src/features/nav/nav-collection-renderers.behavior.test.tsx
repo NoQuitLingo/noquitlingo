@@ -169,11 +169,13 @@ vi.mock("./components/HomeCollectionRail", async () => {
     ),
   };
 });
+vi.mock("./components/HomeSetupGuide", () => ({ HomeSetupGuide: () => null }));
 vi.mock("lucide-react-native", () => ({
   ArrowLeft: () => null,
   ArrowRight: () => null,
   BookOpen: () => null,
   Download: () => null,
+  RefreshCw: () => null,
   FileText: () => null,
   Headphones: () => null,
   ListMusic: () => null,

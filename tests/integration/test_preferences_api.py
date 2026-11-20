@@ -42,6 +42,7 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["preferences"]["theme"] == "system"
     assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
+    assert data["preferences"]["podcastClipShakeEnabled"] is True
     assert data["preferences"]["lookupPronunciationSource"] == "client"
     assert data["preferences"]["lookupPronunciationServerProvider"] == "default"
     assert (
@@ -109,7 +110,12 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "key", ["betaFeaturesEnabled", "readingWordWiseIncludeUnhighlightedCollocations"]
+    "key",
+    [
+        "betaFeaturesEnabled",
+        "podcastClipShakeEnabled",
+        "readingWordWiseIncludeUnhighlightedCollocations",
+    ],
 )
 async def test_boolean_preference_persists_for_subsequent_clients(
     db_only_client, monkeypatch, key
@@ -174,6 +180,7 @@ async def test_preferences_reject_unknown_and_local_only_keys(
     "changes",
     [
         {"betaFeaturesEnabled": "true"},
+        {"podcastClipShakeEnabled": "false"},
         {"theme": "auto"},
         {"lookupPronunciationSource": "auto"},
         {"lookupPronunciationSource": ["server"]},

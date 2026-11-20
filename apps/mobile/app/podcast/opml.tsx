@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
+  Platform,
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -22,6 +23,7 @@ import {
 import { ChevronLeft, Upload, Download } from "lucide-react-native";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { nativeMultipartFetch } from "../../src/lib/nativeMultipartFetch";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -88,7 +90,11 @@ export default function PodcastOpmlScreen() {
         encoding: EncodingType.UTF8,
       });
       const report = normalizePodcastSubscriptionImportReport(
-        await podcastApi.importOPMLFromFile(fileUri),
+        await podcastApi.importOPMLFromFile(
+          fileUri,
+          undefined,
+          Platform.OS === "web" ? undefined : nativeMultipartFetch,
+        ),
       );
       podcastActivity.subscriptionsImported({
         sourceId: "mobile:podcast-opml",

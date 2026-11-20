@@ -73,6 +73,63 @@ const getEpisodeLabel = (
   });
 };
 
+export function PodcastDiscoverySubscribeAction({
+  title,
+  subscribed,
+  pending,
+  disabled,
+  onPress,
+  className,
+}: {
+  title: string;
+  subscribed: boolean;
+  pending: boolean;
+  disabled: boolean;
+  onPress: () => void;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const unavailable = subscribed || disabled || pending;
+
+  return (
+    <Pressable
+      onPress={(event) => {
+        event.stopPropagation();
+        onPress();
+      }}
+      disabled={unavailable}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={t(
+        subscribed
+          ? "podcast:actions.subscribedTo"
+          : "podcast:actions.subscribeTo",
+        { title },
+      )}
+      accessibilityState={{ busy: pending, disabled: unavailable }}
+      className={className}
+      style={[
+        themedStyles.discoveryCoverActionButton,
+        subscribed && themedStyles.discoveryCoverActionCompleted,
+        (disabled || pending) && themedStyles.disabledAction,
+      ]}
+    >
+      {pending ? (
+        <ActivityIndicator size="small" color={colors.text.inverse} />
+      ) : subscribed ? (
+        <Check
+          size={coverOverlayActionIconSize}
+          color={colors.status.success}
+        />
+      ) : (
+        <Plus size={coverOverlayActionIconSize} color={colors.text.inverse} />
+      )}
+    </Pressable>
+  );
+}
+
 interface PodcastDiscoveryCardProps {
   item: PodcastCardItem;
   onPress: (item: PodcastCardItem) => void;
@@ -92,7 +149,6 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
   isSubscriptionDisabled = false,
   width,
 }: PodcastDiscoveryCardProps) {
-  const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();
   const imageUrls = getItemImageUrls(item);
@@ -105,13 +161,9 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
   const handlePress = useCallback(() => {
     onPress(item);
   }, [item, onPress]);
-  const handleSubscribePress = useCallback(
-    (event: { stopPropagation: () => void }) => {
-      event.stopPropagation();
-      onSubscribePress?.(item);
-    },
-    [item, onSubscribePress],
-  );
+  const handleSubscribePress = useCallback(() => {
+    onSubscribePress?.(item);
+  }, [item, onSubscribePress]);
 
   return (
     <TouchableOpacity
@@ -126,45 +178,14 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
           revealOnDisplay
         />
         {canSubscribe || isSubscribed ? (
-          <Pressable
+          <PodcastDiscoverySubscribeAction
+            title={item.title}
+            subscribed={isSubscribed}
+            pending={isSubscriptionPending}
+            disabled={isSubscriptionDisabled}
             onPress={handleSubscribePress}
-            disabled={
-              isSubscribed || isSubscriptionDisabled || isSubscriptionPending
-            }
-            accessibilityRole="button"
-            accessibilityLabel={t(
-              isSubscribed
-                ? "podcast:actions.subscribedTo"
-                : "podcast:actions.subscribeTo",
-              { title: item.title },
-            )}
-            accessibilityState={{
-              busy: isSubscriptionPending,
-              disabled:
-                isSubscribed || isSubscriptionDisabled || isSubscriptionPending,
-            }}
             className="absolute right-2 top-2"
-            style={[
-              themedStyles.discoveryCoverActionButton,
-              isSubscribed && themedStyles.discoveryCoverActionCompleted,
-              (isSubscriptionDisabled || isSubscriptionPending) &&
-                themedStyles.disabledAction,
-            ]}
-          >
-            {isSubscriptionPending ? (
-              <ActivityIndicator size="small" color={colors.text.inverse} />
-            ) : isSubscribed ? (
-              <Check
-                size={coverOverlayActionIconSize}
-                color={colors.status.success}
-              />
-            ) : (
-              <Plus
-                size={coverOverlayActionIconSize}
-                color={colors.text.inverse}
-              />
-            )}
-          </Pressable>
+          />
         ) : null}
       </View>
       <View className="p-3">

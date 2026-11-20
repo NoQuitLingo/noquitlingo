@@ -62,6 +62,14 @@
       "types": "./src/featureRelease.ts",
       "default": "./src/featureRelease.ts"
     },
+    "./release-notes": {
+      "types": "./src/releaseNotes/index.ts",
+      "default": "./src/releaseNotes/index.ts"
+    },
+    "./open-source-licenses": {
+      "types": "./src/openSourceLicenses/index.ts",
+      "default": "./src/openSourceLicenses/index.ts"
+    },
     "./accounts": {
       "types": "./src/accounts.ts",
       "default": "./src/accounts.ts"

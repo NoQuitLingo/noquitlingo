@@ -336,10 +336,7 @@ export function NoHistoryTaskHero({
         {resolvedDescription}
       </Text>
 
-      <Text className="text-text-primary text-[10px] mt-4 uppercase font-bold">
-        {t("navigation:dashboard.home.quickActions")}
-      </Text>
-      <View className="mt-2 gap-2">
+      <View className="mt-4 gap-2">
         {primaryAction ? (
           <TouchableOpacity
             className="rounded-2xl bg-action-primary-bg px-4 py-3.5 flex-row items-center justify-center"

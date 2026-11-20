@@ -16,6 +16,7 @@ from .apple_charts import AppleChartCache, ArtworkPrewarmScheduler
 
 from .categories import (
     category_refs_for_slug,
+    entry_matches_category,
     get_product_category,
     map_provider_categories,
 )
@@ -149,7 +150,12 @@ class AppleDiscoveryAdapter:
             raise DiscoveryInvalidResponse(
                 "The selected podcast discovery returned an invalid response."
             )
-        return self._normalize_items(raw_results, query=query)[: query.limit]
+        # iTunes Search can return results outside the requested genre.
+        return [
+            entry
+            for entry in self._normalize_items(raw_results, query=query)
+            if entry_matches_category(entry.categories, query.category_slug)
+        ][: query.limit]
 
     async def trending(
         self, query: PodcastTrendingQuery
@@ -209,7 +215,11 @@ class AppleDiscoveryAdapter:
     ) -> list[PodcastDiscoveryEntry]:
         entries: list[PodcastDiscoveryEntry] = []
         seen_urls: set[str] = set()
-        selected_refs = category_refs_for_slug(query.category_slug)
+        selected_refs = (
+            category_refs_for_slug(query.category_slug)
+            if isinstance(query, PodcastTrendingQuery)
+            else ()
+        )
 
         for raw_item in raw_items:
             if not isinstance(raw_item, Mapping):

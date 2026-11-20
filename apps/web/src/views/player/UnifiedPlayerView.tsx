@@ -328,7 +328,7 @@ export function resolveSentenceNavigationAnchorIndex(
 }
 
 export default function UnifiedPlayerView() {
-  const { formatMessage, t } = useI18n();
+  const { formatMessage, formatter, t } = useI18n();
 
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
@@ -1149,18 +1149,52 @@ export default function UnifiedPlayerView() {
         result.clips.filter(
           (clip) => clip.status === "ready_new" || clip.status === "scheduled",
         ).length + sync.uploaded;
+      const countParams = (count: number) => ({
+        count,
+        formattedCount: formatter.formatNumber(count),
+      });
       if (sync.paused) {
+        const summary = formatter.formatList(
+          [
+            t("podcast:clip.materialization.ready", countParams(readyCount)),
+            t(
+              "podcast:clip.materialization.waiting",
+              countParams(sync.pending),
+            ),
+          ],
+          { style: "short", type: "unit" },
+        );
         addToast(
-          `${readyCount} Clips ready · ${sync.pending} waiting to continue`,
+          sync.lastError
+            ? t("podcast:clip.materialization.pausedWithSummary", {
+                summary,
+                reason: formatMessage(sync.lastError),
+              })
+            : summary,
           "warning",
         );
       } else if (sync.failed > 0) {
         addToast(
-          `${readyCount} Clips ready · ${sync.failed} failed`,
+          t("podcast:clip.materialization.completeWithFailures", {
+            ready: t(
+              "podcast:clip.materialization.ready",
+              countParams(readyCount),
+            ),
+            failed: t(
+              "podcast:clip.materialization.failed",
+              countParams(sync.failed),
+            ),
+          }),
           "warning",
         );
       } else {
-        addToast(`${readyCount} Clips ready to review`, "success");
+        addToast(
+          t(
+            "podcast:clip.materialization.completeReady",
+            countParams(readyCount),
+          ),
+          "success",
+        );
       }
     },
   });

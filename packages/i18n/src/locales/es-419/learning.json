@@ -295,6 +295,11 @@
       "reviewMinutes": "Repaso (min)",
       "podcastNormalMinutes": "Podcast normal (min)",
       "podcastIntensiveMinutes": "Podcast intensivo (min)"
+    },
+    "empty": {
+      "title": "Aún no hay actividad de aprendizaje",
+      "description": "Después de tu primera sesión, aquí verás tu tiempo de estudio y tu progreso.",
+      "period": "No hay actividad en este período."
     }
   },
   "practice": {
@@ -463,7 +468,11 @@
     "selectionUnavailable": "Este elemento de repaso ya no está disponible. Vuelve a la lista y elige otro.",
     "reviewScope": "Repasar esta selección",
     "chapters": "Capítulos",
-    "episodes": "Episodios"
+    "episodes": "Episodios",
+    "emptyTitle": "Aún no hay repasos",
+    "emptyReading": "Busca una palabra mientras lees para agregarla a tu lista de repaso.",
+    "emptyPodcast": "Guarda un Clip mientras escuchas un podcast para repasarlo aquí.",
+    "clearFilters": "Borrar filtros"
   },
   "reviewHub": {
     "activityTitle": "Repaso",
@@ -516,29 +525,29 @@
         "title": "Repaso de podcasts",
         "short": "Podcast",
         "eyebrow": "Repaso auditivo",
-        "description": "Recuerda clips breves y muestra la transcripción o el contexto solo cuando sea necesario.",
-        "mobileDescription": "Reproduce clips breves e inmutables de tu sesión intensiva y responde si ahora los entiendes.",
+        "description": "Recuerda Clips breves y muestra la transcripción o el contexto solo cuando sea necesario.",
+        "mobileDescription": "Reproduce Clips breves e inmutables de tu sesión intensiva y responde si ahora los entiendes.",
         "emptyTitle": "La cola de podcasts está al día",
-        "emptyDescription": "No hay clips de podcast listos.",
-        "mobileEmptyDescription": "No hay clips listos. Termina una sesión intensiva para crearlos.",
+        "emptyDescription": "No hay Clips de podcast listos.",
+        "mobileEmptyDescription": "No hay Clips listos. Termina una sesión intensiva para crearlos.",
         "start": "Continuar Repaso de podcasts",
         "fallback": "Permanecer en Repaso de podcasts"
       }
     },
     "podcast": {
       "partialWarning": "No se pudieron actualizar algunas colas. Los elementos actuales siguen visibles.",
-      "syncFailed": "No se completó la sincronización de clips. Tus clips siguen en cola para que vuelvas a intentar.",
-      "waitingToSync_one": "{{formattedCount}} clip espera sincronizarse.",
-      "waitingToSync_many": "{{formattedCount}} clips esperan sincronizarse.",
-      "waitingToSync_other": "{{formattedCount}} clips esperan sincronizarse.",
-      "needsSync_one": "{{formattedCount}} clip necesita otro intento de sincronización.",
-      "needsSync_many": "{{formattedCount}} clips necesitan otro intento de sincronización.",
-      "needsSync_other": "{{formattedCount}} clips necesitan otro intento de sincronización.",
+      "syncFailed": "No se completó la sincronización de Clips. Tus Clips siguen en cola para que vuelvas a intentar.",
+      "waitingToSync_one": "{{formattedCount}} Clip espera sincronizarse.",
+      "waitingToSync_many": "{{formattedCount}} Clips esperan sincronizarse.",
+      "waitingToSync_other": "{{formattedCount}} Clips esperan sincronizarse.",
+      "needsSync_one": "{{formattedCount}} Clip necesita otro intento de sincronización.",
+      "needsSync_many": "{{formattedCount}} Clips necesitan otro intento de sincronización.",
+      "needsSync_other": "{{formattedCount}} Clips necesitan otro intento de sincronización.",
       "waiting": "Esperando sincronización",
       "syncNeeded": "Se requiere sincronización",
-      "reviewDue": "Repasar clips pendientes",
-      "learnNew": "Aprender clips nuevos",
-      "retrySync": "Reintentar sincronización",
+      "reviewDue": "Repasar Clips pendientes",
+      "learnNew": "Aprender Clips nuevos",
+      "retrySync": "Reintentar la sincronización de Clips",
       "pendingSync_one": "{{formattedCount}} sincronización pendiente",
       "pendingSync_many": "{{formattedCount}} sincronizaciones pendientes",
       "pendingSync_other": "{{formattedCount}} sincronizaciones pendientes",

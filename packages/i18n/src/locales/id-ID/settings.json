@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "Salin versi",
+    "copied": "Disalin",
+    "copyFailed": "Gagal menyalin",
+    "updatesAndSupport": "Pembaruan dan bantuan",
+    "noReleaseNotes": "Belum ada catatan rilis untuk aplikasi ini.",
+    "comingSoon": "Segera hadir",
+    "whatsNew": "Yang Baru",
+    "helpCenter": "Pusat Bantuan",
+    "legalAndCredits": "Informasi hukum dan kredit",
+    "openSourceLicenses": "Lisensi sumber terbuka",
+    "selectedThirdPartyNotices": "Pemberitahuan pihak ketiga terpilih",
+    "termsOfUse": "Ketentuan Penggunaan",
+    "privacyPolicy": "Kebijakan Privasi"
+  },
   "feedback": {
-    "entry": "Bantuan dan masukan",
     "title": "Kirim masukan",
     "message": "Masukan Anda",
     "placeholder": "Apa yang terjadi atau apa yang bisa kami perbaiki?",
@@ -248,6 +262,7 @@
     "title": "Podcast",
     "speed": "Kecepatan Podcast Bawaan",
     "speedSummary": "Pemutaran {{speed}}×",
+    "shakeToClip": "Goyangkan ponsel untuk membuka Clip",
     "proxyAudio": "Gunakan Server untuk Audio Podcast",
     "cache": {
       "title": "Cache Pemutaran",

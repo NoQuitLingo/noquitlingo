@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "复制版本信息",
+    "copied": "已复制",
+    "copyFailed": "无法复制",
+    "updatesAndSupport": "更新与支持",
+    "noReleaseNotes": "暂无此应用的更新说明。",
+    "comingSoon": "即将推出",
+    "whatsNew": "更新内容",
+    "helpCenter": "帮助中心",
+    "legalAndCredits": "法律与致谢",
+    "openSourceLicenses": "开源许可证",
+    "selectedThirdPartyNotices": "部分第三方声明",
+    "termsOfUse": "使用条款",
+    "privacyPolicy": "隐私政策"
+  },
   "feedback": {
-    "entry": "帮助与反馈",
     "title": "发送反馈",
     "message": "反馈内容",
     "placeholder": "发生了什么，或有哪些地方可以改进？",
@@ -248,6 +262,7 @@
     "title": "播客",
     "speed": "默认播客速度",
     "speedSummary": "{{speed}} 倍速播放",
+    "shakeToClip": "摇一摇触发 Clip",
     "proxyAudio": "通过服务器播放播客音频",
     "cache": {
       "title": "播放缓存",

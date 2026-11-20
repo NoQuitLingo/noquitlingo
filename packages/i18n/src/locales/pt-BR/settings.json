@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "Copiar versão",
+    "copied": "Copiado",
+    "copyFailed": "Não foi possível copiar",
+    "updatesAndSupport": "Atualizações e suporte",
+    "noReleaseNotes": "Ainda não há notas de versão para este app.",
+    "comingSoon": "Em breve",
+    "whatsNew": "Novidades",
+    "helpCenter": "Central de ajuda",
+    "legalAndCredits": "Informações legais e créditos",
+    "openSourceLicenses": "Licenças de código aberto",
+    "selectedThirdPartyNotices": "Avisos selecionados de terceiros",
+    "termsOfUse": "Termos de uso",
+    "privacyPolicy": "Política de privacidade"
+  },
   "feedback": {
-    "entry": "Ajuda e comentários",
     "title": "Enviar comentários",
     "message": "Seus comentários",
     "placeholder": "O que aconteceu ou o que podemos melhorar?",
@@ -260,6 +274,7 @@
     "title": "Podcast",
     "speed": "Velocidade padrão de podcasts",
     "speedSummary": "Reprodução em {{speed}}×",
+    "shakeToClip": "Agitar para abrir Clip",
     "proxyAudio": "Usar o servidor para áudio de podcasts",
     "cache": {
       "title": "Cache de reprodução",

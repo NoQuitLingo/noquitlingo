@@ -293,6 +293,11 @@
       "reviewMinutes": "Review (min)",
       "podcastNormalMinutes": "Podcast Normal (min)",
       "podcastIntensiveMinutes": "Podcast Intensive (min)"
+    },
+    "empty": {
+      "title": "No learning activity yet",
+      "description": "Your study time and progress will appear here after your first session.",
+      "period": "No activity in this period."
     }
   },
   "practice": {
@@ -459,7 +464,11 @@
     "selectionUnavailable": "This review item is no longer available. Return to the list and choose another item.",
     "reviewScope": "Review this selection",
     "chapters": "Chapters",
-    "episodes": "Episodes"
+    "episodes": "Episodes",
+    "emptyTitle": "No reviews yet",
+    "emptyReading": "Look up a word while reading to add it to your review list.",
+    "emptyPodcast": "Save a Clip while listening to a podcast to review it here.",
+    "clearFilters": "Clear filters"
   },
   "reviewHub": {
     "activityTitle": "Review",
@@ -522,7 +531,7 @@
     },
     "podcast": {
       "partialWarning": "Some review queues couldn't be refreshed. Existing items are still shown.",
-      "syncFailed": "Clip sync wasn't completed. Your saved clips remain queued so you can try again.",
+      "syncFailed": "Clip sync wasn't completed. Your saved Clips remain queued so you can try again.",
       "waitingToSync_one": "{{formattedCount}} Clip is waiting to sync.",
       "waitingToSync_other": "{{formattedCount}} Clips are waiting to sync.",
       "needsSync_one": "{{formattedCount}} Clip needs another sync attempt.",

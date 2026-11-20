@@ -70,6 +70,7 @@ const settingsMocks = vi.hoisted(() => ({
   uploadAvatar: vi.fn(),
   changePassword: vi.fn(),
   deleteAccount: vi.fn(),
+  copyVersion: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(),
   replace: vi.fn(),
@@ -108,6 +109,16 @@ const settingsMocks = vi.hoisted(() => ({
   showNativeNotice: vi.fn(),
 }));
 
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  Clipboard: { setString: settingsMocks.copyVersion },
+}));
+vi.mock("expo-constants", () => ({
+  default: {
+    expoConfig: { version: "2.4.6" },
+    platform: { ios: { buildNumber: "314" } },
+  },
+}));
 vi.mock("expo/fetch", () => ({ fetch: settingsMocks.avatarFetch }));
 vi.mock("@shopify/react-native-skia", () => ({
   Canvas: "SkiaCanvas",
@@ -224,6 +235,7 @@ const storeMockState = vi.hoisted(() => ({
     explanationLocale: "en-US" as ExplanationLocale,
     ttsRate: 1,
     podcastSpeed: 1,
+    podcastClipShakeEnabled: true,
     podcastProxyPlaybackEnabled: false,
     podcastKeymapMode: "default",
     notificationsEnabled: false,
@@ -287,10 +299,13 @@ vi.mock("lucide-react-native", () => ({
   Clock: () => null,
   Clock3: () => null,
   CircleCheck: () => null,
+  CircleHelp: () => null,
   Cloud: () => null,
+  Copy: () => null,
   Database: () => null,
   Download: () => null,
   Gauge: () => null,
+  Vibrate: () => null,
   Info: () => null,
   Key: () => null,
   ListChecks: () => null,
@@ -311,6 +326,9 @@ vi.mock("lucide-react-native", () => ({
   Zap: () => null,
   Link2: () => null,
   MessagesSquare: () => null,
+  NotebookText: () => null,
+  ScrollText: () => null,
+  Tag: () => null,
   Keyboard: () => null,
   Repeat2: () => null,
   Eye: () => null,
@@ -946,6 +964,13 @@ vi.mock("@lumoralingo/store", async () => {
     },
     setTtsRate: settingsMocks.setTtsRate,
     setPodcastSpeed: vi.fn(),
+    setPodcastClipShakeEnabled: (podcastClipShakeEnabled: boolean) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        podcastClipShakeEnabled,
+      };
+      notifySettingsListeners();
+    },
     setPodcastProxyPlaybackEnabled: vi.fn(),
     setPodcastKeymapMode: settingsMocks.setPodcastKeymapMode,
     setNotificationsEnabled: vi.fn(),
@@ -1290,6 +1315,7 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.explanationLocale = "en-US";
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
+    storeMockState.settings.podcastClipShakeEnabled = true;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
     storeMockState.settings.lookupPronunciationSource = "client";
@@ -1813,7 +1839,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByText("Categories")).toBeNull();
     expect(screen.queryByText("Auto-Pronounce")).toBeNull();
     expect(screen.queryByText("Speech Speed")).toBeNull();
-    expect(screen.queryByText("Help & feedback")).toBeNull();
+    expect(screen.queryByText("Send feedback")).toBeNull();
     expect(feedbackCapability).not.toHaveBeenCalled();
 
     fireEvent.press(screen.getByText("Preferences"));
@@ -1830,20 +1856,47 @@ describe("SettingsScreen saved accounts", () => {
       renderWithProviders(<AboutSettingsScreen />);
 
       expect(await screen.findByText("About")).toBeTruthy();
-      expect(screen.getByText("LumoraLingo")).toBeTruthy();
       await waitFor(() => expect(capability).toHaveBeenCalled());
 
       if (enabled) {
-        fireEvent.press(await screen.findByLabelText("Help & feedback"));
+        fireEvent.press(await screen.findByLabelText("Send feedback"));
         expect(settingsMocks.push).toHaveBeenCalledWith("/settings/feedback");
       } else {
-        expect(screen.queryByLabelText("Help & feedback")).toBeNull();
+        expect(screen.queryByLabelText("Send feedback")).toBeNull();
         settingsMocks.canGoBack.mockReturnValue(false);
         fireEvent.press(screen.getByLabelText("Back to Settings"));
         expect(settingsMocks.replace).toHaveBeenCalledWith("/settings/home");
       }
     },
   );
+
+  it("copies only app metadata, opens About resources, and leaves unfinished pages static", async () => {
+    mockFeedbackCapability(false);
+    settingsMocks.copyVersion.mockReset();
+    renderWithProviders(<AboutSettingsScreen />);
+
+    expect(screen.getByText("Version 2.4.6")).toBeTruthy();
+    expect(screen.getByText("Build 314")).toBeTruthy();
+    expect(screen.queryByText("LumoraLingo", { exact: true })).toBeNull();
+    fireEvent.press(await screen.findByLabelText("Copy version"));
+
+    expect(settingsMocks.copyVersion).toHaveBeenCalledExactlyOnceWith(
+      "LumoraLingo (iOS)\nVersion 2.4.6\nBuild 314",
+    );
+    expect(screen.getByText("Copied")).toBeTruthy();
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    for (const label of ["Help Center", "Terms of Use", "Privacy Policy"]) {
+      expect(screen.getByText(label)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: label })).toBeNull();
+      expect(screen.queryByRole("link", { name: label })).toBeNull();
+    }
+    fireEvent.press(screen.getByLabelText("What's New"));
+    expect(settingsMocks.push).toHaveBeenCalledWith("/settings/whats-new");
+    fireEvent.press(screen.getByLabelText("Open-source licenses"));
+    expect(settingsMocks.push).toHaveBeenCalledWith(
+      "/settings/open-source-licenses",
+    );
+  });
 
   it("exposes locale-independent settings category identifiers", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
@@ -2439,6 +2492,16 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<PodcastSettingsScreen />);
 
     expect(await screen.findByText("1.2x")).toBeTruthy();
+  });
+
+  it("lets the user turn shake to Clip off and back on in podcast settings", async () => {
+    renderWithProviders(<PodcastSettingsScreen />);
+    const name = "Shake to Clip";
+    const toggle = await screen.findByRole("switch", { name });
+    fireEvent.press(toggle);
+    expect(storeMockState.settings.podcastClipShakeEnabled).toBe(false);
+    fireEvent.press(screen.getByRole("switch", { name }));
+    expect(storeMockState.settings.podcastClipShakeEnabled).toBe(true);
   });
 
   it("aligns podcast playback cache with the other podcast rows", async () => {

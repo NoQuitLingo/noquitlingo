@@ -50,6 +50,7 @@ export type SyncedPreferenceKey =
   | "uiLocalePreference"
   | "ttsRate"
   | "podcastSpeed"
+  | "podcastClipShakeEnabled"
   | "podcastLiveCaptionLookaheadSeconds"
   | "podcastKeymapMode"
   | "voiceId"
@@ -82,6 +83,7 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
     ttsRate: 1.0,
     podcastSpeed: 1.0,
+    podcastClipShakeEnabled: true,
     podcastLiveCaptionLookaheadSeconds: 4,
     podcastKeymapMode: "vim",
     voiceId: "en-US-AndrewMultilingualNeural",

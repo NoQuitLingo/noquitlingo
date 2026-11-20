@@ -611,9 +611,6 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
         <ScrollView
           contentContainerStyle={[
             themedStyles.scrollContent,
-            isAddAccountMode
-              ? themedStyles.scrollContentTopAligned
-              : themedStyles.scrollContentCentered,
             safeAreaContentStyle,
           ]}
           contentInset={
@@ -890,15 +887,10 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   scrollContent: {
     flexGrow: 1,
+    justifyContent: "center",
     paddingBottom: 32,
     paddingHorizontal: 24,
-  },
-  scrollContentCentered: {
-    justifyContent: "center",
     paddingTop: 32,
-  },
-  scrollContentTopAligned: {
-    justifyContent: "flex-start",
   },
   contentWrap: {
     alignSelf: "center",

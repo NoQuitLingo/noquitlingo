@@ -1,6 +1,6 @@
 import type { ChangeEvent, ComponentType } from "react";
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   SUPPORTED_UI_LOCALES,
   UI_LOCALE_NAME_MESSAGE_KEYS,
@@ -94,6 +94,7 @@ import {
 import {
   exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo,
+  isDesktopRuntime,
   loadDesktopSettingsSnapshot,
   pickDesktopDirectory,
   openDesktopLogDirectory,
@@ -129,6 +130,10 @@ import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import {
+  AboutLegalFooter,
+  AboutSettingsContent,
+} from "./settings/AboutSettingsContent";
+import {
   Select,
   SettingsRow,
   SettingsSection,
@@ -163,10 +168,15 @@ const DESKTOP_SETTINGS_SECTIONS = [
   { id: "dictionaries", labelKey: "settings:screen.categories.dictionaries" },
   { id: "podcast", labelKey: "settings:web.podcast.sectionTitle" },
   { id: "backend", labelKey: "settings:web.server.sectionTitle" },
+  { id: "about", labelKey: "settings:screen.categories.about" },
 ] as const;
 
 type DesktopSettingsSectionId =
   (typeof DESKTOP_SETTINGS_SECTIONS)[number]["id"];
+
+// A drill-down unmounts Settings. Restore About only for the originating
+// history entry, not for a new visit to Settings from the top navigation.
+let inlineAboutReturnKey: string | null = null;
 
 const useIsMobileSettingsViewport = () => {
   const getSnapshot = () =>
@@ -761,6 +771,7 @@ const SortableDictionarySourceRow = ({
 
 const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
+  const { key: historyKey } = useLocation();
   const { revalidateUserProfile } = useAuth();
   const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
@@ -1080,8 +1091,10 @@ const SettingsPage = () => {
 
   const handleRefreshWordbooks = async () => {
     setWordbookRefreshBusy(true);
+    setWordbookMessage(null);
     try {
-      await refreshWordbooks();
+      const result = await wordbookRecords.refresh();
+      if (result.error) throw result.error;
     } catch (error) {
       setWordbookMessage(
         resolveSettingsActionFailure(
@@ -1890,6 +1903,7 @@ const SettingsPage = () => {
   const settingsContentRef = useRef<HTMLDivElement>(null);
   const [activeDesktopSection, setActiveDesktopSection] =
     useState<DesktopSettingsSectionId>("account");
+  const [hasReachedDesktopAbout, setHasReachedDesktopAbout] = useState(false);
   const dictionarySortSensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -1905,6 +1919,31 @@ const SettingsPage = () => {
     }
   }, [isMobileSettingsViewport]);
 
+  const activateDesktopSection = useCallback((id: DesktopSettingsSectionId) => {
+    setActiveDesktopSection(id);
+    if (id === "about") setHasReachedDesktopAbout(true);
+  }, []);
+
+  const jumpToDesktopSection = useCallback(
+    (id: DesktopSettingsSectionId) => {
+      const scrollContainer = scrollContainerRef.current;
+      const target = Array.from(
+        settingsContentRef.current?.querySelectorAll<HTMLElement>(
+          "[data-settings-section]",
+        ) ?? [],
+      ).find((section) => section.dataset.settingsSection === id);
+      if (!scrollContainer || !target) return;
+      const top =
+        scrollContainer.scrollTop +
+        target.getBoundingClientRect().top -
+        scrollContainer.getBoundingClientRect().top -
+        24;
+      scrollContainer.scrollTo({ top, behavior: "instant" });
+      activateDesktopSection(id);
+    },
+    [activateDesktopSection],
+  );
+
   useEffect(() => {
     if (!isDesktopSettingsLayout) return;
     const scrollContainer = scrollContainerRef.current;
@@ -1917,6 +1956,12 @@ const SettingsPage = () => {
     let frame = 0;
     const updateActiveSection = () => {
       frame = 0;
+      if (!scrollContainer.clientHeight) return;
+      if (!desktopInfoLoading && inlineAboutReturnKey === historyKey) {
+        inlineAboutReturnKey = null;
+        jumpToDesktopSection("about");
+        return;
+      }
       const anchor = scrollContainer.getBoundingClientRect().top + 32;
       let active = sections[0];
       for (const section of sections) {
@@ -1934,7 +1979,7 @@ const SettingsPage = () => {
       }
       const id = active?.dataset.settingsSection as
         DesktopSettingsSectionId | undefined;
-      if (id) setActiveDesktopSection(id);
+      if (id) activateDesktopSection(id);
     };
     const scheduleUpdate = () => {
       if (!frame) frame = window.requestAnimationFrame(updateActiveSection);
@@ -1956,24 +2001,13 @@ const SettingsPage = () => {
       observer?.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [isDesktopSettingsLayout]);
-
-  const jumpToDesktopSection = (id: DesktopSettingsSectionId) => {
-    const scrollContainer = scrollContainerRef.current;
-    const target = Array.from(
-      settingsContentRef.current?.querySelectorAll<HTMLElement>(
-        "[data-settings-section]",
-      ) ?? [],
-    ).find((section) => section.dataset.settingsSection === id);
-    if (!scrollContainer || !target) return;
-    const top =
-      scrollContainer.scrollTop +
-      target.getBoundingClientRect().top -
-      scrollContainer.getBoundingClientRect().top -
-      24;
-    scrollContainer.scrollTo({ top, behavior: "instant" });
-    setActiveDesktopSection(id);
-  };
+  }, [
+    activateDesktopSection,
+    desktopInfoLoading,
+    historyKey,
+    isDesktopSettingsLayout,
+    jumpToDesktopSection,
+  ]);
 
   const showSettingsGroup = (group: MobileSettingsGroup) =>
     isDesktopSettingsLayout || mobileSettingsGroup === group;
@@ -2260,12 +2294,6 @@ const SettingsPage = () => {
                     {t(labelKey)}
                   </button>
                 ))}
-                <Link
-                  to="/settings/about"
-                  className="block rounded-e-md border-s-2 border-transparent px-3 py-2 text-sm text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                >
-                  {t("settings:screen.categories.about")}
-                </Link>
               </div>
             </nav>
           ) : null}
@@ -3316,7 +3344,33 @@ const SettingsPage = () => {
                 ) : null}
               </SettingsSection>
             ) : null}
+            {isDesktopSettingsLayout ? (
+              <SettingsSection
+                navigationId="about"
+                title={t("settings:screen.categories.about")}
+                icon={Info}
+              >
+                <AboutSettingsContent
+                  desktop={isDesktopRuntime()}
+                  desktopVersion={desktopInfo?.appVersion}
+                  loadFeedback={hasReachedDesktopAbout}
+                  onOpenDetail={(event) => {
+                    if (
+                      event.button === 0 &&
+                      !event.defaultPrevented &&
+                      !event.altKey &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.shiftKey
+                    ) {
+                      inlineAboutReturnKey = historyKey;
+                    }
+                  }}
+                />
+              </SettingsSection>
+            ) : null}
             {showSettingsGroup("account") ? <SettingsAccountDeletion /> : null}
+            {isDesktopSettingsLayout ? <AboutLegalFooter /> : null}
           </div>
         </div>
       </div>

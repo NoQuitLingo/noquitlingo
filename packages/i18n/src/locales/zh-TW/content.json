@@ -55,8 +55,8 @@
     "removeBookmark": "移除書籤",
     "save": "儲存",
     "remove": "移除",
-    "clipMomentShortcut": "剪輯目前時刻（C）",
-    "removeClipShortcut": "移除剪輯（C）",
+    "clipMomentShortcut": "將目前時刻標記為 Clip（C）",
+    "removeClipShortcut": "移除 Clip（C）",
     "playBlocked": "瀏覽器阻止了音訊播放，請檢查音訊權限後重試。",
     "playFailed": "無法播放此音訊，請重試。"
   },

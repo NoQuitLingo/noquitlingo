@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
+import { ScrollableNativeAlert } from "./ScrollableNativeAlert";
 
 export function NativeDialogRenderer({
   request,
@@ -14,7 +15,7 @@ export function NativeDialogRenderer({
   onResolveRef.current = onResolve;
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || request.scrollableDetails) return;
 
     const buttons =
       request.kind === "confirm"
@@ -46,5 +47,13 @@ export function NativeDialogRenderer({
     });
   }, [locale, request, t, visible]);
 
-  return null;
+  return visible && request.scrollableDetails ? (
+    <ScrollableNativeAlert
+      title={request.title}
+      message={request.message}
+      details={request.scrollableDetails.content}
+      confirmLabel={request.confirmLabel ?? t("common:actions.ok")}
+      onResolve={onResolve}
+    />
+  ) : null;
 }

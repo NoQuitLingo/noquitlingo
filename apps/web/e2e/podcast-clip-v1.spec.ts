@@ -24,9 +24,10 @@ import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 
 const episodeId = "9308";
 const episodeTitle = "Podcast Clip Browser E2E";
+const feedId = 93;
 const feedTitle = "Clip Verification Feed";
 const episodeUnit = `episode:${episodeId}`;
-const sourceId = "podcast:93";
+const sourceId = `podcast:${feedId}`;
 const clipPlanScopeKey = `podcast-episode:${episodeId}`;
 const sessionId = 930800;
 const clipId = 930801;
@@ -92,7 +93,7 @@ function clipResponse(
     episode_id: Number(episodeId),
     candidate_key: "clip-v3:e2e-segment-2",
     title: "Clip verification sentence 3.",
-    source_title: "Podcast Clip Browser E2E",
+    source_title: episodeTitle,
     start_seconds: candidateStartSeconds,
     end_seconds: candidateEndSeconds,
     duration_seconds: candidateEndSeconds - candidateStartSeconds,
@@ -319,7 +320,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
         metadata: {
           episode_id: Number(episodeId),
           transcript_revision: "legacy",
-          feed_id: 93,
+          feed_id: feedId,
           feed_title: feedTitle,
           duration_seconds: staleRssDurationSeconds,
           position_seconds: resumePositionSeconds,
@@ -340,7 +341,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
             audio_url: `/api/podcast/episode/${episodeId}/audio`,
             duration_seconds: staleRssDurationSeconds,
           },
-          feed: { id: 93, title: feedTitle },
+          feed: { id: feedId, title: feedTitle },
         },
       ]);
       return true;
@@ -565,7 +566,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await expect(page.getByText("0:04", { exact: true }).first()).toBeVisible();
 
   await expect(
-    page.getByRole("heading", { name: "Create review clips" }),
+    page.getByRole("heading", { name: "Create review Clips" }),
   ).toBeHidden();
   await page.getByTitle("Expand study basket").click();
   const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
@@ -574,11 +575,11 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await planTrigger.click();
   await expect(planTrigger).toHaveAttribute("aria-pressed", "true");
   const planTitle = page
-    .getByRole("heading", { name: "Create review clips" })
+    .getByRole("heading", { name: "Create review Clips" })
     .first();
   await expect(planTitle).toBeVisible();
   await expect(
-    page.getByText("0 manual clips + 1 strongest signals").first(),
+    page.getByText("0 manual Clips + 1 strongest signals").first(),
   ).toBeVisible();
 
   await page.keyboard.press("Space");
@@ -595,12 +596,14 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await expect(planTrigger).toHaveAttribute("aria-pressed", "true");
   await expect(planTitle).toBeVisible();
   await expect(
-    page.getByText("1 manual clips + 0 strongest signals").first(),
+    page.getByText("1 manual Clips + 0 strongest signals").first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Save 1 clip" }).first().click();
+  await page.getByRole("button", { name: "Save 1 Clip" }).first().click();
 
   await expect(
-    page.getByText("1 Clip ready to review.", { exact: true }).first(),
+    page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("1 Clip ready to review.", { exact: true }),
   ).toBeVisible({ timeout: 45_000 });
   expect(planRequests.length).toBeGreaterThan(0);
   expect(
@@ -644,9 +647,9 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await expect(back).toBeVisible();
   // Wait for the acquired M4A to be attached, not merely for the entry title.
   await expect(review.locator("audio")).toHaveAttribute("src", /^blob:/);
-  await review.getByRole("button", { name: "Play clip", exact: true }).click();
+  await review.getByRole("button", { name: "Play Clip", exact: true }).click();
   await expect(
-    review.getByRole("button", { name: "Pause clip", exact: true }),
+    review.getByRole("button", { name: "Pause Clip", exact: true }),
   ).toBeVisible();
   await review.getByRole("button", { name: "Reveal transcript" }).click();
   await expect(
@@ -683,6 +686,11 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await back.click();
   await expect(page).toHaveURL("/review?category=podcast");
   await expect(podcastsTab).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page
+      .getByRole("main", { name: "Episodes" })
+      .getByRole("button", { name: episodeTitle, exact: true }),
+  ).toBeVisible();
 });
 
 function extractMultipartAudio(

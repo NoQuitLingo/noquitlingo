@@ -76,6 +76,7 @@ import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHos
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
+import { useIsHomeSetupVisible } from "../src/features/nav/useHomeSetup";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
 import { bindMobileLibraryReadDiagnostics } from "../src/features/diagnostics/libraryReadDiagnostics";
 import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
@@ -152,7 +153,8 @@ function MobileGlobalFeedbackHosts() {
   const hasGlobalPlayer =
     hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
   const insets = useSafeAreaInsets();
-  const isTabScreen = isTabNavigatorPath(pathname, segments);
+  const setupVisible = useIsHomeSetupVisible();
+  const isTabScreen = !setupVisible && isTabNavigatorPath(pathname, segments);
   const bottomOffset =
     getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
     (isTabScreen ? 12 : 0) +
@@ -161,12 +163,14 @@ function MobileGlobalFeedbackHosts() {
       : 0);
   const uploadSnapshot = useMobileContentUploadSnapshot();
   const noticeBottomOffset =
-    bottomOffset + (uploadSnapshot.totalCount > 0 ? 88 : 0);
+    bottomOffset + (!setupVisible && uploadSnapshot.totalCount > 0 ? 88 : 0);
 
   return (
     <>
       <ReauthenticationNoticeHost bottomOffset={noticeBottomOffset} />
-      <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
+      {!setupVisible ? (
+        <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
+      ) : null}
     </>
   );
 }

@@ -214,6 +214,37 @@ describe("mobile account preference synchronization", () => {
     ).toMatchObject({ changes: { betaFeaturesEnabled: { value: false } } });
   });
 
+  it("syncs the podcast shake to Clip preference without echoing remote changes", async () => {
+    const runtime = await createRuntime();
+    await runtime.initialize();
+    expect(runtime.store.getState().podcastClipShakeEnabled).toBe(true);
+
+    runtime.getPreferences.mockResolvedValue({
+      ...snapshot("en-US", 2),
+      preferences: {
+        explanationLocale: "en-US",
+        podcastClipShakeEnabled: false,
+      },
+    });
+    runtime.emit("active");
+    await vi.waitFor(() =>
+      expect(runtime.store.getState().podcastClipShakeEnabled).toBe(false),
+    );
+    expect(runtime.patchPreferences).not.toHaveBeenCalled();
+
+    runtime.store.getState().setPodcastClipShakeEnabled(true);
+    await runtime.waitForLocalWrites();
+    expect(
+      JSON.parse((await runtime.storage.getItem(runtime.pendingKey))!),
+    ).toMatchObject({ changes: { podcastClipShakeEnabled: { value: true } } });
+    await vi.waitFor(() =>
+      expect(runtime.patchPreferences).toHaveBeenCalledWith(
+        expect.objectContaining({ changes: { podcastClipShakeEnabled: true } }),
+        expect.anything(),
+      ),
+    );
+  });
+
   it("restores a pending Arabic choice over the older cached system preference before any network work", async () => {
     const runtime = await createRuntime();
     await runtime.storage.setItem(

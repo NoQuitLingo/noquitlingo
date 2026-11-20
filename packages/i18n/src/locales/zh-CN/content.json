@@ -55,8 +55,8 @@
     "removeBookmark": "移除书签",
     "save": "保存",
     "remove": "移除",
-    "clipMomentShortcut": "剪辑当前时刻（C）",
-    "removeClipShortcut": "移除剪辑（C）",
+    "clipMomentShortcut": "将当前时刻标记为 Clip（C）",
+    "removeClipShortcut": "移除 Clip（C）",
     "playBlocked": "浏览器阻止了音频播放，请检查音频权限后重试。",
     "playFailed": "无法播放此音频，请重试。"
   },

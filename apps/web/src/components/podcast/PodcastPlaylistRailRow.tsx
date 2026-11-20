@@ -157,10 +157,11 @@ export default function PodcastPlaylistRailRow({
           coverCount > 1 ? "lg:mb-5" : "lg:mb-2"
         } ${canPlay ? "text-text-muted" : "text-text-disabled opacity-60"}`}
       >
+        {/* Let fanned artwork reach each edge so tilted outlines don't create jagged seams. */}
         {backCover ? (
           <span
             data-playlist-cover-layer="back"
-            className="absolute bottom-1 left-1 z-0 flex h-11 w-10 origin-bottom -rotate-12 overflow-hidden rounded-lg border border-border-subtle transition-transform duration-300 group-hover/row:-translate-x-1 group-hover/row:-rotate-[16deg] lg:bottom-0 lg:left-0 lg:h-full lg:w-full lg:translate-x-3 lg:rotate-[8deg] lg:rounded-xl lg:bg-gradient-to-br lg:from-surface-raised lg:to-action-primary-bg/20 lg:shadow-card lg:group-hover/row:translate-x-4 lg:group-hover/row:rotate-[12deg] lg:motion-reduce:transition-none"
+            className="absolute bottom-1 left-1 z-0 flex h-11 w-10 origin-bottom -rotate-12 overflow-hidden rounded-lg transition-transform duration-300 group-hover/row:-translate-x-1 group-hover/row:-rotate-[16deg] lg:bottom-0 lg:left-0 lg:h-full lg:w-full lg:translate-x-3 lg:rotate-[8deg] lg:rounded-xl lg:bg-gradient-to-br lg:from-surface-raised lg:to-action-primary-bg/20 lg:shadow-card lg:group-hover/row:translate-x-4 lg:group-hover/row:rotate-[12deg] lg:motion-reduce:transition-none"
           >
             <FanCoverImage
               src={backCover}
@@ -173,7 +174,7 @@ export default function PodcastPlaylistRailRow({
         {middleCover ? (
           <span
             data-playlist-cover-layer="middle"
-            className={`absolute bottom-1 z-0 flex h-11 w-10 origin-bottom overflow-hidden rounded-lg border border-border-default transition-transform duration-300 lg:bottom-0 lg:left-0 lg:right-auto lg:h-full lg:w-full lg:rounded-xl lg:bg-gradient-to-br lg:from-surface-raised lg:to-action-primary-bg/20 lg:shadow-card lg:motion-reduce:transition-none ${
+            className={`absolute bottom-1 z-0 flex h-11 w-10 origin-bottom overflow-hidden rounded-lg transition-transform duration-300 lg:bottom-0 lg:left-0 lg:right-auto lg:h-full lg:w-full lg:rounded-xl lg:bg-gradient-to-br lg:from-surface-raised lg:to-action-primary-bg/20 lg:shadow-card lg:motion-reduce:transition-none ${
               coverCount === 2
                 ? "left-2 -rotate-6 group-hover/row:-translate-x-1 group-hover/row:-rotate-12 lg:translate-x-1 lg:rotate-[5deg] lg:group-hover/row:translate-x-2 lg:group-hover/row:rotate-[8deg]"
                 : "right-1 rotate-12 group-hover/row:translate-x-1 group-hover/row:rotate-[16deg] lg:translate-x-0 lg:rotate-0 lg:group-hover/row:translate-x-0 lg:group-hover/row:rotate-0"
@@ -194,9 +195,9 @@ export default function PodcastPlaylistRailRow({
           <span
             key="artwork"
             data-playlist-cover-layer="front"
-            className={`absolute bottom-1 z-10 flex h-11 w-10 items-center justify-center overflow-hidden rounded-lg border border-border-default shadow-sm transition-transform duration-300 group-hover/row:-translate-y-0.5 group-hover/row:scale-105 group-hover/row:text-text-primary lg:bottom-0 lg:left-0 lg:right-auto lg:h-full lg:w-full lg:origin-bottom lg:overflow-hidden lg:rounded-xl lg:bg-gradient-to-br lg:from-surface-raised lg:to-action-primary-bg/20 lg:shadow-card lg:group-hover/row:-translate-y-1 lg:group-hover/row:scale-[1.02] lg:motion-reduce:transition-none ${
+            className={`absolute bottom-1 z-10 flex h-11 w-10 items-center justify-center overflow-hidden rounded-lg shadow-sm transition-transform duration-300 group-hover/row:-translate-y-0.5 group-hover/row:scale-105 group-hover/row:text-text-primary lg:bottom-0 lg:left-0 lg:right-auto lg:h-full lg:w-full lg:origin-bottom lg:overflow-hidden lg:rounded-xl lg:bg-gradient-to-br lg:from-surface-raised lg:to-action-primary-bg/20 lg:shadow-card lg:group-hover/row:-translate-y-1 lg:group-hover/row:scale-[1.02] lg:motion-reduce:transition-none ${
               coverCount === 1
-                ? "left-1/2 -translate-x-1/2 lg:translate-x-0"
+                ? "left-1/2 -translate-x-1/2 border border-border-default lg:translate-x-0"
                 : coverCount === 2
                   ? "right-2 origin-bottom rotate-6 group-hover/row:translate-x-1 group-hover/row:rotate-12 lg:-translate-x-1 lg:-rotate-[5deg] lg:group-hover/row:-translate-x-2 lg:group-hover/row:-rotate-[8deg]"
                   : "left-3 lg:-translate-x-2 lg:-rotate-[8deg] lg:group-hover/row:-translate-x-3 lg:group-hover/row:-rotate-[12deg]"

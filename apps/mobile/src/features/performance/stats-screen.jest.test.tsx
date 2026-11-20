@@ -690,6 +690,50 @@ describe("StatsScreen", () => {
     }
   });
 
+  it("keeps the report, zero metrics and activity calendar for a new account", async () => {
+    realSummary();
+    const empty = statisticsSnapshot({ minutes: 0, daily: [] });
+    empty.windows.forEach(({ totals }) => {
+      totals.reading_stats = { total_words: 0, articles_count: 0 };
+    });
+    jest.mocked(apiPost).mockResolvedValue(empty as never);
+    await prepareStatistics(fixture);
+    render(<StatsScreen />);
+
+    const report = within(screen.getByTestId("stats-report-day"));
+    expect(
+      await report.findByText("No activity in this period."),
+    ).toBeVisible();
+    expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
+    expect(report.getByTestId("stats-learning-activity-reveal")).toBeVisible();
+    expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
+    expect(report.queryByText("Go home")).toBeNull();
+  });
+
+  it("keeps the report when this period is empty but the account has recent history", async () => {
+    realSummary();
+    const snapshot = statisticsSnapshot({
+      daily: [{ date: "2026-09-01", reading: 120 }],
+    });
+    const day = snapshot.windows.find(({ days }) => days === 30)!;
+    day.start_inclusive = day.feed_start_inclusive = "2026-09-06";
+    day.boundary_through = "2026-09-05";
+    day.totals = {
+      study_time: { total_minutes: 0, total_seconds: 0 },
+      reading_stats: { total_words: 0, articles_count: 0 },
+    };
+    jest.mocked(apiPost).mockResolvedValue(snapshot as never);
+    await prepareStatistics(fixture);
+    render(<StatsScreen />);
+
+    const report = within(screen.getByTestId("stats-report-day"));
+    expect(
+      await report.findByText("No activity in this period."),
+    ).toBeVisible();
+    expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
+    expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
+  });
+
   it("shows one recovery state rather than empty report cards when all cold reads fail", async () => {
     realSummary();
     fixture.runtime.setAvailable(true);

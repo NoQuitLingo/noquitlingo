@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "Sao chép phiên bản",
+    "copied": "Đã sao chép",
+    "copyFailed": "Không thể sao chép",
+    "updatesAndSupport": "Cập nhật và hỗ trợ",
+    "noReleaseNotes": "Chưa có ghi chú phát hành cho ứng dụng này.",
+    "comingSoon": "Sắp ra mắt",
+    "whatsNew": "Có gì mới",
+    "helpCenter": "Trung tâm trợ giúp",
+    "legalAndCredits": "Pháp lý và ghi công",
+    "openSourceLicenses": "Giấy phép nguồn mở",
+    "selectedThirdPartyNotices": "Thông báo chọn lọc của bên thứ ba",
+    "termsOfUse": "Điều khoản sử dụng",
+    "privacyPolicy": "Chính sách quyền riêng tư"
+  },
   "feedback": {
-    "entry": "Trợ giúp và góp ý",
     "title": "Gửi góp ý",
     "message": "Nội dung góp ý",
     "placeholder": "Điều gì đã xảy ra hoặc chúng tôi có thể cải thiện gì?",
@@ -248,6 +262,7 @@
     "title": "Podcast",
     "speed": "Tốc độ Podcast Mặc định",
     "speedSummary": "Phát ở tốc độ {{speed}}×",
+    "shakeToClip": "Lắc để mở Clip",
     "proxyAudio": "Dùng Máy chủ cho Âm thanh Podcast",
     "cache": {
       "title": "Bộ nhớ đệm Phát lại",
