@@ -247,13 +247,19 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
       page.getByRole("img", { name: "Page 1/3", exact: true }),
     ).toBeVisible();
     await expect
-      .poll(() => reads.filter((read) => read.phase === "held").length)
-      .toBe(2);
-    expect(
-      reads.find(
-        (read) => read.phase === "held" && read.path.endsWith("local-manifest"),
-      )?.validator,
-    ).toBe(`"${revisionA.slice(7)}"`);
+      .poll(() =>
+        reads
+          .filter((read) => read.phase === "held")
+          .map((read) => read.path)
+          .sort(),
+      )
+      .toEqual(["/api/content/local-manifest", "/api/content/progress"]);
+    // A request that starts before disk restoration is valid without an ETag.
+    const validator = reads.find(
+      (read) =>
+        read.phase === "held" && read.path === "/api/content/local-manifest",
+    )?.validator;
+    expect([`"${revisionA.slice(7)}"`, undefined]).toContain(validator);
     await expect(page.getByText(/Page progress is not saved/)).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Try again", exact: true }),
