@@ -128,7 +128,7 @@ def test_offline_repacking_retains_exact_existing_envelope_without_source_epub(
     assert gzip.decompress((tmp_path / "packed.gz").read_bytes()) == canonical
     assert result.artifact_key == artifact.artifact_key
     assert old.exists()
-    assert list(tmp_path.glob("*.gz")) == [old, tmp_path / "packed.gz"]
+    assert set(tmp_path.glob("*.gz")) == {old, tmp_path / "packed.gz"}
 
 
 @pytest.mark.parametrize("failure", ["semantic_key", "map_exists", "mutated_source"])
