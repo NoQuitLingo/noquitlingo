@@ -1,0 +1,76 @@
+name: Docker Build
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - .github/workflows/docker-build.yml
+  workflow_dispatch:
+    inputs:
+      force_github_hosted:
+        description: Force ubuntu-latest (skip the self-hosted runner)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  select-runner:
+    # Never opt PRs or manually selected feature branches into the persistent runner.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      !inputs.force_github_hosted
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      self_hosted: ${{ steps.probe.outputs.self_hosted }}
+    steps:
+      - name: Check ubuntu-x64 availability
+        id: probe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CI_RUNNER_READ_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::notice::CI_RUNNER_READ_TOKEN is not set; using ubuntu-latest.'
+            exit 0
+          fi
+
+          if ! ready=$(timeout 15s gh api "orgs/${GITHUB_REPOSITORY_OWNER}/actions/runners?name=ubuntu-x64" --jq '
+            any(.runners[];
+              .name == "ubuntu-x64" and .status == "online" and .busy == false and
+              (["self-hosted", "Linux", "X64", "ubuntu-x64"] - [.labels[].name] | length == 0))
+          '); then
+            echo '::warning::Runner status check failed; using ubuntu-latest.'
+            exit 0
+          fi
+
+          if [[ "$ready" == true ]]; then
+            echo 'self_hosted=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::ubuntu-x64 is not online, idle, and labeled; using ubuntu-latest.'
+          fi
+
+  self-host-images:
+    needs: select-runner
+    # A skipped or failed probe has no affirmative output, so use ubuntu-latest.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(needs.select-runner.outputs.self_hosted == 'true' && '["self-hosted", "Linux", "X64", "ubuntu-x64"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the app image
+        run: docker build --target app .
+      - name: Build the gateway image
+        run: docker build --target gateway .
