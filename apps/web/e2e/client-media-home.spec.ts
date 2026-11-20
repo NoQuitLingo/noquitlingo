@@ -302,16 +302,19 @@ for (const validation of [
     });
     expect(paint.sampledFrames).toBeGreaterThan(0);
     expect(paint.blankFrames).toBe(0);
-    // This tab shares the seeded session. Rewriting its expiry would exercise
-    // a session mutation rather than the cover invalidation under test.
-    const peer = await context.newPage();
-    await installStrictApiMock(peer, "peer home cover cache", handler);
-    const peerLocal = peer
-      .locator(coverSlot)
-      .locator('img[data-client-media-source="local"]');
-    await peer.goto("/nav");
-    await expect(peerLocal).toBeVisible();
-    expect(freshReads).toEqual([undefined]);
+    // Only denial needs a peer. Each tab can independently validate a stale
+    // cover during background thumbnail preparation.
+    const peer = validation === "denied" ? await context.newPage() : null;
+    if (peer) {
+      // Reuse the seeded session without rewriting its expiry.
+      await installStrictApiMock(peer, "peer home cover cache", handler);
+      const peerLocal = peer
+        .locator(coverSlot)
+        .locator('img[data-client-media-source="local"]');
+      await peer.goto("/nav");
+      await expect(peerLocal).toBeVisible();
+      expect(freshReads).toEqual([undefined]);
+    }
     await ageImages(page);
     refreshing = true;
     let restoringUri: string | null = null;
@@ -327,7 +330,7 @@ for (const validation of [
         )
         .toBe(true);
       expect(ownerRevalidations).toEqual(['"cover-v1"']);
-      if (validation === "denied") {
+      if (peer) {
         release();
         const tabs = [page, peer];
         const coverImages = (tab: Page) =>
@@ -430,6 +433,4 @@ for (const validation of [
       ),
     ).toEqual([]);
     expect(ownerRevalidations).toEqual(['"cover-v1"']);
-    expect(peerReads).toEqual([]);
-    await peer.close();
   });

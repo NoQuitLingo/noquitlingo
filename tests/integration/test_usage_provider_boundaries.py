@@ -634,10 +634,11 @@ async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cach
     )
     service.enabled_features = frozenset(["image_generation"])
     runtime = runtime_for(service)
-    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    # Resolve submission first so its import captures the real getter, not the mock.
     monkeypatch.setattr(
         "app.services.usage.submission.get_usage_runtime", lambda: runtime
     )
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
     async with engine.begin() as conn:
         for table in IMAGE_TABLES[1:]:
             await conn.run_sync(table.create)
