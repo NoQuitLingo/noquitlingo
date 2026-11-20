@@ -1,0 +1,58 @@
+name: Select Ubuntu Runner
+
+on:
+  workflow_call:
+    secrets:
+      CI_RUNNER_READ_TOKEN:
+        required: false
+    outputs:
+      labels:
+        description: JSON runner labels, or empty to use GitHub-hosted Ubuntu
+        value: ${{ jobs.probe.outputs.labels }}
+
+permissions: {}
+
+jobs:
+  probe:
+    if: >-
+      github.repository == 'lumoralingo/lumoralingo' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      labels: ${{ steps.probe.outputs.labels }}
+    steps:
+      - name: Check ubuntu-x64 availability
+        id: probe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CI_RUNNER_READ_TOKEN }}
+        run: |
+          # GitHub's expression comparisons ignore case; require the exact branch ref.
+          [[ "$GITHUB_REF" == refs/heads/main ]] || exit 0
+
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::notice::CI_RUNNER_READ_TOKEN is not set; using ubuntu-latest.'
+            exit 0
+          fi
+
+          # Online but busy is fine: GitHub can queue the job for this runner.
+          if ! labels=$(timeout 15s gh api "orgs/${GITHUB_REPOSITORY_OWNER}/actions/runners?name=ubuntu-x64" --jq '
+            ["self-hosted", "Linux", "X64", "ubuntu-x64"] as $labels
+            | if any(.runners[];
+                .name == "ubuntu-x64" and .status == "online" and
+                ($labels - [.labels[].name] | length == 0))
+              then $labels | tojson
+              else empty
+              end
+          '); then
+            echo '::warning::Runner status check failed; using ubuntu-latest.'
+            exit 0
+          fi
+
+          if [[ -n "$labels" ]]; then
+            echo "labels=$labels" >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::No online ubuntu-x64 runner with the required labels; using ubuntu-latest.'
+          fi

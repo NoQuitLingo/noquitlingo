@@ -6,6 +6,8 @@ on:
       - Dockerfile
       - .dockerignore
       - .github/workflows/docker-build.yml
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       force_github_hosted:
@@ -22,48 +24,18 @@ concurrency:
 
 jobs:
   select-runner:
-    # Never opt PRs or manually selected feature branches into the persistent runner.
     if: >-
-      github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
-      !inputs.force_github_hosted
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions: {}
-    outputs:
-      self_hosted: ${{ steps.probe.outputs.self_hosted }}
-    steps:
-      - name: Check ubuntu-x64 availability
-        id: probe
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.CI_RUNNER_READ_TOKEN }}
-        run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo '::notice::CI_RUNNER_READ_TOKEN is not set; using ubuntu-latest.'
-            exit 0
-          fi
-
-          if ! ready=$(timeout 15s gh api "orgs/${GITHUB_REPOSITORY_OWNER}/actions/runners?name=ubuntu-x64" --jq '
-            any(.runners[];
-              .name == "ubuntu-x64" and .status == "online" and .busy == false and
-              (["self-hosted", "Linux", "X64", "ubuntu-x64"] - [.labels[].name] | length == 0))
-          '); then
-            echo '::warning::Runner status check failed; using ubuntu-latest.'
-            exit 0
-          fi
-
-          if [[ "$ready" == true ]]; then
-            echo 'self_hosted=true' >> "$GITHUB_OUTPUT"
-          else
-            echo '::notice::ubuntu-x64 is not online, idle, and labeled; using ubuntu-latest.'
-          fi
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.force_github_hosted))
+    uses: ./.github/workflows/select-ubuntu-runner.yml
+    secrets:
+      CI_RUNNER_READ_TOKEN: ${{ secrets.CI_RUNNER_READ_TOKEN }}
 
   self-host-images:
     needs: select-runner
-    # A skipped or failed probe has no affirmative output, so use ubuntu-latest.
+    # A skipped or failed selector must not block the build.
     if: ${{ !cancelled() }}
-    runs-on: ${{ fromJSON(needs.select-runner.outputs.self_hosted == 'true' && '["self-hosted", "Linux", "X64", "ubuntu-x64"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ fromJSON(needs.select-runner.result == 'success' && needs.select-runner.outputs.labels || '["ubuntu-latest"]') }}
     timeout-minutes: 40
     steps:
       - name: Checkout
