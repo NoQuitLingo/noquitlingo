@@ -235,6 +235,7 @@ const storeMockState = vi.hoisted(() => ({
     explanationLocale: "en-US" as ExplanationLocale,
     ttsRate: 1,
     podcastSpeed: 1,
+    podcastClipShakeEnabled: true,
     podcastProxyPlaybackEnabled: false,
     podcastKeymapMode: "default",
     notificationsEnabled: false,
@@ -304,6 +305,7 @@ vi.mock("lucide-react-native", () => ({
   Database: () => null,
   Download: () => null,
   Gauge: () => null,
+  Vibrate: () => null,
   Info: () => null,
   Key: () => null,
   ListChecks: () => null,
@@ -962,6 +964,13 @@ vi.mock("@lumoralingo/store", async () => {
     },
     setTtsRate: settingsMocks.setTtsRate,
     setPodcastSpeed: vi.fn(),
+    setPodcastClipShakeEnabled: (podcastClipShakeEnabled: boolean) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        podcastClipShakeEnabled,
+      };
+      notifySettingsListeners();
+    },
     setPodcastProxyPlaybackEnabled: vi.fn(),
     setPodcastKeymapMode: settingsMocks.setPodcastKeymapMode,
     setNotificationsEnabled: vi.fn(),
@@ -1306,6 +1315,7 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.explanationLocale = "en-US";
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
+    storeMockState.settings.podcastClipShakeEnabled = true;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
     storeMockState.settings.lookupPronunciationSource = "client";
@@ -2482,6 +2492,16 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<PodcastSettingsScreen />);
 
     expect(await screen.findByText("1.2x")).toBeTruthy();
+  });
+
+  it("lets the user turn shake to Clip off and back on in podcast settings", async () => {
+    renderWithProviders(<PodcastSettingsScreen />);
+    const name = "Shake to Clip";
+    const toggle = await screen.findByRole("switch", { name });
+    fireEvent.press(toggle);
+    expect(storeMockState.settings.podcastClipShakeEnabled).toBe(false);
+    fireEvent.press(screen.getByRole("switch", { name }));
+    expect(storeMockState.settings.podcastClipShakeEnabled).toBe(true);
   });
 
   it("aligns podcast playback cache with the other podcast rows", async () => {

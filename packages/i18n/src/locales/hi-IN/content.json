@@ -55,8 +55,8 @@
     "removeBookmark": "बुकमार्क हटाएँ",
     "save": "सहेजें",
     "remove": "हटाएँ",
-    "clipMomentShortcut": "इस क्षण की क्लिप बनाएँ (C)",
-    "removeClipShortcut": "क्लिप हटाएँ (C)",
+    "clipMomentShortcut": "इस क्षण की Clip बनाएँ (C)",
+    "removeClipShortcut": "Clip हटाएँ (C)",
     "playBlocked": "आपके ब्राउज़र ने ऑडियो रोक दिया। ऑडियो अनुमति जाँचें और फिर कोशिश करें।",
     "playFailed": "यह ऑडियो नहीं चल सका। फिर कोशिश करें।"
   },

@@ -262,6 +262,7 @@
     "title": "Podcast",
     "speed": "預設Podcast速度",
     "speedSummary": "{{speed}} 倍速播放",
+    "shakeToClip": "搖一搖觸發 Clip",
     "proxyAudio": "通過伺服器播放Podcast音訊",
     "cache": {
       "title": "播放快取",

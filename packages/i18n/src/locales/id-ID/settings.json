@@ -262,6 +262,7 @@
     "title": "Podcast",
     "speed": "Kecepatan Podcast Bawaan",
     "speedSummary": "Pemutaran {{speed}}×",
+    "shakeToClip": "Goyangkan ponsel untuk membuka Clip",
     "proxyAudio": "Gunakan Server untuk Audio Podcast",
     "cache": {
       "title": "Cache Pemutaran",

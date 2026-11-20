@@ -467,7 +467,7 @@
     "episodes": "Episodes",
     "emptyTitle": "No reviews yet",
     "emptyReading": "Look up a word while reading to add it to your review list.",
-    "emptyPodcast": "Save a clip while listening to a podcast to review it here.",
+    "emptyPodcast": "Save a Clip while listening to a podcast to review it here.",
     "clearFilters": "Clear filters"
   },
   "reviewHub": {
@@ -531,7 +531,7 @@
     },
     "podcast": {
       "partialWarning": "Some review queues couldn't be refreshed. Existing items are still shown.",
-      "syncFailed": "Clip sync wasn't completed. Your saved clips remain queued so you can try again.",
+      "syncFailed": "Clip sync wasn't completed. Your saved Clips remain queued so you can try again.",
       "waitingToSync_one": "{{formattedCount}} Clip is waiting to sync.",
       "waitingToSync_other": "{{formattedCount}} Clips are waiting to sync.",
       "needsSync_one": "{{formattedCount}} Clip needs another sync attempt.",

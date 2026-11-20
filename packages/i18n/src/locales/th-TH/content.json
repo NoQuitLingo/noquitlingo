@@ -55,8 +55,8 @@
     "removeBookmark": "นำบุ๊กมาร์กออก",
     "save": "บันทึก",
     "remove": "นำออก",
-    "clipMomentShortcut": "สร้างคลิปช่วงเวลานี้ (C)",
-    "removeClipShortcut": "นำคลิปออก (C)",
+    "clipMomentShortcut": "สร้าง Clip ช่วงเวลานี้ (C)",
+    "removeClipShortcut": "นำ Clip ออก (C)",
     "playBlocked": "เบราว์เซอร์ของคุณบล็อกเสียง ตรวจสอบสิทธิ์เสียงแล้วลองอีกครั้ง",
     "playFailed": "เล่นเสียงนี้ไม่ได้ โปรดลองอีกครั้ง"
   },

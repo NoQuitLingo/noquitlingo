@@ -1,5 +1,6 @@
 import React from "react";
-import { ActivityIndicator, StyleSheet } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet } from "react-native";
+import { Accelerometer } from "expo-sensors";
 import {
   QueryClient,
   QueryClientProvider,
@@ -121,6 +122,13 @@ jest.mock("@lumoralingo/api", () => ({
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
     `/api/podcast/episode/${id}/artwork?variant=${variant}`,
 }));
+jest.mock("expo-sensors", () => ({
+  Accelerometer: {
+    isAvailableAsync: jest.fn().mockResolvedValue(false),
+    setUpdateInterval: jest.fn(),
+    addListener: jest.fn(),
+  },
+}));
 jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (uri?: string | null) =>
     uri?.startsWith("/") ? `https://api.test${uri}` : uri || undefined,
@@ -171,6 +179,7 @@ jest.mock("@lumoralingo/store", () => ({
     .requireActual("zustand")
     .create((set: (state: object) => void) => ({
       podcastLiveCaptionLookaheadSeconds: 4,
+      podcastClipShakeEnabled: true,
       setPodcastLiveCaptionLookaheadSeconds: jest.fn((seconds: number) =>
         set({ podcastLiveCaptionLookaheadSeconds: seconds }),
       ),
@@ -395,7 +404,10 @@ describe("PodcastPlayerScreen", () => {
     mockPodcastState.isPlaying = true;
     mockPodcastState.isBuffering = false;
     mockDownloadState.downloads = {};
-    useSettingsStore.setState({ podcastLiveCaptionLookaheadSeconds: 4 });
+    useSettingsStore.setState({
+      podcastLiveCaptionLookaheadSeconds: 4,
+      podcastClipShakeEnabled: true,
+    });
     jest
       .mocked(audioService.isLiveCaptionSamplingAvailable)
       .mockReturnValue(false);
@@ -426,7 +438,9 @@ describe("PodcastPlayerScreen", () => {
     mockPodcastState.currentEpisode = episode;
     renderPlayer();
     expect(
-      await screen.findByRole("button", { name: "Transcribe last 15 seconds" }),
+      await screen.findByRole("button", {
+        name: "Capture and transcribe the last 15 seconds",
+      }),
     ).toBeTruthy();
     await waitFor(() =>
       expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
@@ -434,6 +448,35 @@ describe("PodcastPlayerScreen", () => {
     expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
     expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
+  });
+
+  it("stops listening for shakes when disabled and keeps the Clip button working", async () => {
+    mockPodcastState.currentEpisode = episode;
+    const previousAppState = AppState.currentState;
+    AppState.currentState = "active";
+    const remove = jest.fn();
+    jest.mocked(Accelerometer.isAvailableAsync).mockResolvedValueOnce(true);
+    jest.mocked(Accelerometer.addListener).mockReturnValueOnce({ remove });
+    jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce(null);
+
+    try {
+      renderPlayer();
+      await waitFor(() => expect(Accelerometer.addListener).toHaveBeenCalled());
+
+      act(() => useSettingsStore.setState({ podcastClipShakeEnabled: false }));
+      expect(remove).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        fireEvent.press(
+          screen.getByRole("button", {
+            name: "Capture and transcribe the last 15 seconds",
+          }),
+        );
+      });
+      expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    } finally {
+      AppState.currentState = previousAppState;
+    }
   });
 
   it("shows a playback hint without opening the sheet or pausing an incomplete clip", async () => {
@@ -447,7 +490,7 @@ describe("PodcastPlayerScreen", () => {
     );
     renderPlayer();
     const clip = await screen.findByRole("button", {
-      name: "Transcribe last 15 seconds",
+      name: "Capture and transcribe the last 15 seconds",
     });
     expect(within(clip).getByText("Clip")).toBeTruthy();
     fireEvent.press(clip);

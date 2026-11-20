@@ -128,8 +128,12 @@ export function PodcastRecentClip({
     waitForCapture: true,
   });
   const { clear, state } = controller;
+  const clipShakeEnabled = useSettingsStore(
+    (settings) => settings.podcastClipShakeEnabled,
+  );
   const canListen =
     shakeEnabled &&
+    clipShakeEnabled &&
     Boolean(identity) &&
     isPlaying &&
     (state.status === "idle" || state.status === "notReady");
@@ -137,6 +141,7 @@ export function PodcastRecentClip({
     const playback = usePodcastStore.getState();
     return (
       canListen &&
+      useSettingsStore.getState().podcastClipShakeEnabled &&
       playback.currentEpisode?.id === episodeId &&
       playback.isPlaying &&
       !getActiveNativeDialog()
@@ -232,6 +237,11 @@ function RecentClipSheet({
   const { state } = controller;
   const segment = state.segment ?? null;
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
+  const saveLabel = t(
+    save.status === "saved"
+      ? "player:recentTranscription.saved"
+      : "player:recentTranscription.saveClip",
+  );
   const replay = useRecentClipReplay(save.prepared);
   const [closing, setClosing] = useState(false);
   const motion = useModalSheetMotion(
@@ -341,7 +351,7 @@ function RecentClipSheet({
           <Pressable
             testID="podcast-recent-clip-save"
             accessibilityRole="button"
-            accessibilityLabel={t("common:actions.save")}
+            accessibilityLabel={saveLabel}
             accessibilityState={{
               disabled:
                 !save.prepared ||
@@ -369,13 +379,7 @@ function RecentClipSheet({
             ) : (
               <Scissors size={18} color={colors.text.primary} />
             )}
-            <Text style={styles.label}>
-              {t(
-                save.status === "saved"
-                  ? "player:recentTranscription.saved"
-                  : "common:actions.save",
-              )}
-            </Text>
+            <Text style={styles.label}>{saveLabel}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"

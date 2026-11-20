@@ -262,6 +262,7 @@
     "title": "Podcast",
     "speed": "Tốc độ Podcast Mặc định",
     "speedSummary": "Phát ở tốc độ {{speed}}×",
+    "shakeToClip": "Lắc để mở Clip",
     "proxyAudio": "Dùng Máy chủ cho Âm thanh Podcast",
     "cache": {
       "title": "Bộ nhớ đệm Phát lại",

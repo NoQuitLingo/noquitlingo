@@ -268,6 +268,7 @@
     "title": "ポッドキャスト",
     "speed": "既定のポッドキャスト速度",
     "speedSummary": "{{speed}}倍速で再生",
+    "shakeToClip": "振って Clip を開く",
     "proxyAudio": "ポッドキャスト音声にサーバーを使用",
     "cache": {
       "title": "再生キャッシュ",

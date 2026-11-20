@@ -55,8 +55,8 @@
     "removeBookmark": "Retirer le signet",
     "save": "Enregistrer",
     "remove": "Retirer",
-    "clipMomentShortcut": "Créer un extrait de ce moment (C)",
-    "removeClipShortcut": "Supprimer l’extrait (C)",
+    "clipMomentShortcut": "Créer un Clip de ce moment (C)",
+    "removeClipShortcut": "Supprimer le Clip (C)",
     "playBlocked": "Votre navigateur a bloqué l’audio. Vérifiez les autorisations audio et réessayez.",
     "playFailed": "Impossible de lire cet audio. Réessayez."
   },

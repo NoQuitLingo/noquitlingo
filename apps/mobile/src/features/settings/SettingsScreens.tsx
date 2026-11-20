@@ -49,6 +49,7 @@ import {
   Volume2,
   Clock,
   Gauge,
+  Vibrate,
   Cloud,
   Upload,
   BookOpen,
@@ -662,6 +663,7 @@ function SettingsScreen({
     explanationLocale,
     ttsRate,
     podcastSpeed,
+    podcastClipShakeEnabled,
     podcastProxyPlaybackEnabled,
     podcastKeymapMode,
     notificationsEnabled,
@@ -689,6 +691,7 @@ function SettingsScreen({
     setExplanationLocale,
     setTtsRate,
     setPodcastSpeed,
+    setPodcastClipShakeEnabled,
     setPodcastProxyPlaybackEnabled,
     setPodcastKeymapMode,
     setNotificationsEnabled,
@@ -2225,6 +2228,13 @@ function SettingsScreen({
           pickerValue={podcastSpeed}
           pickerOptions={podcastSpeedOptions}
           onPickerChange={setPodcastSpeed}
+        />
+        <Item
+          icon={Vibrate}
+          label={t("settings:podcast.shakeToClip")}
+          isSwitch
+          switchValue={podcastClipShakeEnabled}
+          onSwitch={setPodcastClipShakeEnabled}
         />
         <Item
           icon={Cloud}

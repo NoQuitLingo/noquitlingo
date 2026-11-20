@@ -262,6 +262,7 @@
     "title": "播客",
     "speed": "默认播客速度",
     "speedSummary": "{{speed}} 倍速播放",
+    "shakeToClip": "摇一摇触发 Clip",
     "proxyAudio": "通过服务器播放播客音频",
     "cache": {
       "title": "播放缓存",

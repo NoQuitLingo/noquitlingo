@@ -16,6 +16,7 @@ export interface SettingsState {
   iosDictationLocale: "explanation" | SupportedUiLocale;
   ttsRate: number;
   podcastSpeed: number;
+  podcastClipShakeEnabled: boolean;
   podcastProxyPlaybackEnabled: boolean;
   podcastLiveCaptionLookaheadSeconds: number;
   podcastKeymapMode: "standard" | "vim";
@@ -53,6 +54,7 @@ export interface SettingsState {
   setIosDictationLocale: (locale: "explanation" | SupportedUiLocale) => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
+  setPodcastClipShakeEnabled: (enabled: boolean) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;
   setPodcastLiveCaptionLookaheadSeconds: (seconds: number) => void;
   setPodcastKeymapMode: (mode: "standard" | "vim") => void;

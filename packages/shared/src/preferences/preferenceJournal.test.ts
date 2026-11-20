@@ -87,6 +87,54 @@ describe("Beta preference synchronization", () => {
 });
 
 describe("preference journal receipts", () => {
+  it("syncs known settings when server snapshots include new preference keys", async () => {
+    const { journal } = fixture();
+    const serverSnapshot = (revision: number, theme: string) => ({
+      ...snapshot(revision, { theme, futureSetting: true }),
+      field_updated_at: {
+        theme: "2026-10-09T12:00:00Z",
+        futureSetting: "2026-10-09T12:00:00Z",
+      },
+    });
+    const api = {
+      getPreferences: async () => serverSnapshot(1, "dark"),
+      patchPreferences: vi.fn(async () => serverSnapshot(2, "light")),
+    };
+
+    await journal.refresh(api);
+    expect(journal.getSnapshot().preferences.theme).toBe("dark");
+    await journal.update({ theme: "light" });
+    await journal.flush(api);
+
+    expect(api.patchPreferences).toHaveBeenCalledWith(
+      expect.objectContaining({ changes: { theme: "light" } }),
+      expect.anything(),
+    );
+    expect(journal.getSnapshot()).toMatchObject({
+      preferences: { theme: "light" },
+      configuredKeys: ["theme"],
+      revision: 2,
+      syncStatus: "synced",
+    });
+    expect(journal.getSnapshot().preferences).not.toHaveProperty(
+      "futureSetting",
+    );
+    await expect(journal.update({ futureSetting: true })).rejects.toThrow(
+      "Unsupported synced preference key: futureSetting",
+    );
+  });
+
+  it("rejects invalid values for known preferences in server snapshots", async () => {
+    const { journal } = fixture();
+    await expect(
+      journal.refresh({
+        getPreferences: async () =>
+          snapshot(1, { podcastClipShakeEnabled: "false" }),
+        patchPreferences: vi.fn(),
+      }),
+    ).rejects.toThrow("Invalid podcastClipShakeEnabled");
+  });
+
   it("keeps legacy default-empty selection unset but restores explicit empty intent from existing timestamps", async () => {
     const { journal, storage } = fixture();
     const key = buildSyncedPreferencesStorageKey(account);

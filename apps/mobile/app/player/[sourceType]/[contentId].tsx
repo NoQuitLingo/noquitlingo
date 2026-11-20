@@ -1054,11 +1054,27 @@ export default function UnifiedPlayerRoute() {
         scopeKey: podcastAccountScopeKey,
         sourceUri: downloadedPodcastAudioPath,
       });
+      const countParams = (count: number) => ({
+        count,
+        formattedCount: formatter.formatNumber(count),
+      });
       showNativeNotice({
         message:
           sync.pending > 0
-            ? `${sync.created} Clips created · ${sync.pending} pending sync`
-            : `${sync.uploaded} Clips ready to review`,
+            ? formatter.formatList(
+                [
+                  t("podcast:clip.saved", countParams(sync.created)),
+                  t(
+                    "podcast:clip.materialization.waiting",
+                    countParams(sync.pending),
+                  ),
+                ],
+                { style: "short", type: "unit" },
+              )
+            : describeMessage(
+                "podcast:clip.materialization.completeReady",
+                countParams(sync.uploaded),
+              ),
         tone: "success",
       });
     },
@@ -2574,7 +2590,11 @@ export default function UnifiedPlayerRoute() {
         .then(() => {
           playMobileHaptic("confirm", current);
           showNativeNotice({
-            message: existing ? "Clip marker removed." : "Clip marked.",
+            message: describeMessage(
+              existing
+                ? "player:notices.clipRemoved"
+                : "player:notices.clipMarked",
+            ),
             tone: "success",
           });
         })
@@ -2591,10 +2611,8 @@ export default function UnifiedPlayerRoute() {
               : "podcast.clip_marker.add",
           });
           showNativeNotice({
-            title: existing ? "Clip marker not removed" : "Clip not marked",
-            message: existing
-              ? "The marker was restored. Try again."
-              : "The clip remains unmarked. Try again.",
+            title: describeMessage("player:errors.clipMarkerTitle"),
+            message: describeMessage("player:errors.clipMarkerMessage"),
             tone: "warning",
             durationMs: 6000,
           });

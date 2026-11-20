@@ -1199,7 +1199,7 @@ export function PlayerBarSurface({
                   type="button"
                   onClick={() => void recentTranscription.transcribe()}
                   aria-label={t("player:recentTranscription.action")}
-                  title={t("player:recentTranscription.action")}
+                  title={t("player:actions.clip")}
                   className="shrink-0 rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                 >
                   <AudioLines className="h-5 w-5" />
@@ -1443,6 +1443,7 @@ export function PlayerBarSurface({
                         type="button"
                         onClick={() => void recentTranscription.transcribe()}
                         aria-label={t("player:recentTranscription.action")}
+                        title={t("player:actions.clip")}
                         className="rounded-full p-1.5 text-text-primary"
                       >
                         <AudioLines className="h-4 w-4" />

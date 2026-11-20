@@ -55,8 +55,8 @@
     "removeBookmark": "Удалить закладку",
     "save": "Сохранить",
     "remove": "Удалить",
-    "clipMomentShortcut": "Создать фрагмент этого момента (C)",
-    "removeClipShortcut": "Удалить фрагмент (C)",
+    "clipMomentShortcut": "Отметить этот момент как Clip (C)",
+    "removeClipShortcut": "Удалить Clip (C)",
     "playBlocked": "Браузер заблокировал аудио. Проверьте разрешения и повторите попытку.",
     "playFailed": "Не удалось воспроизвести это аудио. Повторите попытку."
   },

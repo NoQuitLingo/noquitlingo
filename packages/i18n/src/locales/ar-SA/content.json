@@ -55,8 +55,8 @@
     "removeBookmark": "إزالة العلامة المرجعية",
     "save": "حفظ",
     "remove": "إزالة",
-    "clipMomentShortcut": "إنشاء مقطع من هذه اللحظة (C)",
-    "removeClipShortcut": "إزالة المقطع (C)",
+    "clipMomentShortcut": "وضع علامة Clip على هذه اللحظة (C)",
+    "removeClipShortcut": "إزالة Clip (C)",
     "playBlocked": "حظر المتصفح الصوت. تحقق من أذونات الصوت وحاول مرة أخرى.",
     "playFailed": "تعذّر تشغيل هذا الصوت. حاول مرة أخرى."
   },

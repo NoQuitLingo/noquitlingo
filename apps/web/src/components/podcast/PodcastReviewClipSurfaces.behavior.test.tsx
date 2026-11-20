@@ -129,7 +129,7 @@ describe("Podcast Review V1 surfaces", () => {
 
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: "Save 18 clips" }),
+        screen.getAllByRole("button", { name: "Save 18 Clips" }),
       ).toHaveLength(2),
     );
     expect(planApiMocks.createPlan).toHaveBeenCalledOnce();
@@ -140,15 +140,15 @@ describe("Podcast Review V1 surfaces", () => {
     });
 
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Save 18 clips" })[0],
+      screen.getAllByRole("button", { name: "Save 18 Clips" })[0],
     );
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: "Save 0 clips" }),
+        screen.getAllByRole("button", { name: "Save 0 Clips" }),
       ).toHaveLength(2),
     );
     for (const button of screen.getAllByRole("button", {
-      name: "Save 0 clips",
+      name: "Save 0 Clips",
     })) {
       expect(button).toBeDisabled();
     }
@@ -156,7 +156,7 @@ describe("Podcast Review V1 surfaces", () => {
     expect(slider).toBeEnabled();
     fireEvent.change(slider, { target: { value: "2" } });
     expect(
-      screen.getAllByRole("button", { name: "Save 9 clips" }),
+      screen.getAllByRole("button", { name: "Save 9 Clips" }),
     ).toHaveLength(2);
     expect(planApiMocks.confirmPlan).toHaveBeenCalledOnce();
     expect(planApiMocks.confirmPlan).toHaveBeenCalledWith(
@@ -186,7 +186,7 @@ describe("Podcast Review V1 surfaces", () => {
 
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: "18 clips saved" }),
+        screen.getAllByRole("button", { name: "18 Clips saved" }),
       ).toHaveLength(2),
     );
     for (const slider of screen.getAllByRole("slider", { name: "Coverage" })) {
@@ -207,13 +207,13 @@ describe("Podcast Review V1 surfaces", () => {
     const onSave = vi.fn();
     render(<ControlledPlan onSave={onSave} />);
 
-    expect(screen.getByText("18 clips")).toBeInTheDocument();
+    expect(screen.getByText("18 Clips")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("slider", { name: "Coverage" }), {
       target: { value: "3" },
     });
 
-    expect(screen.getByText("34 clips")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Save 34 clips" }));
+    expect(screen.getByText("34 Clips")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save 34 Clips" }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ clipCount: 34, coverageKey: "all" }),
     );

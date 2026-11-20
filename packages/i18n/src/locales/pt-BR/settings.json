@@ -274,6 +274,7 @@
     "title": "Podcast",
     "speed": "Velocidade padrão de podcasts",
     "speedSummary": "Reprodução em {{speed}}×",
+    "shakeToClip": "Agitar para abrir Clip",
     "proxyAudio": "Usar o servidor para áudio de podcasts",
     "cache": {
       "title": "Cache de reprodução",

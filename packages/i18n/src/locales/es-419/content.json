@@ -55,8 +55,8 @@
     "removeBookmark": "Quitar marcador",
     "save": "Guardar",
     "remove": "Quitar",
-    "clipMomentShortcut": "Crear clip de este momento (C)",
-    "removeClipShortcut": "Quitar clip (C)",
+    "clipMomentShortcut": "Crear Clip de este momento (C)",
+    "removeClipShortcut": "Quitar Clip (C)",
     "playBlocked": "Tu navegador bloqueó el audio. Revisa los permisos e inténtalo de nuevo.",
     "playFailed": "No pudimos reproducir este audio. Inténtalo de nuevo."
   },

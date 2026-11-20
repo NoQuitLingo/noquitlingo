@@ -6,6 +6,7 @@ import {
 import type { StorageAdapter } from "../platform/adapter";
 import {
   buildSyncedPreferencesStorageKey,
+  extractSyncableSettings,
   normalizeSyncedPreferencePatch,
 } from "./syncedPreferences";
 import { newReadingProgressWriteId } from "../utils/readingProgressOutbox";
@@ -60,11 +61,17 @@ function parseSnapshot(raw: string | null): PreferenceSnapshot {
     value.revision < 0
   )
     throw new Error("preferences_invalid");
+  // Account snapshots can include preferences introduced by newer clients.
+  const preferences = extractSyncableSettings(value.preferences ?? {});
   return {
     schema_version: 1,
     revision: value.revision,
-    preferences: normalizeSyncedPreferencePatch(value.preferences ?? {}),
-    field_updated_at: value.field_updated_at ?? {},
+    preferences,
+    field_updated_at: Object.fromEntries(
+      Object.entries(value.field_updated_at ?? {}).filter(([key]) =>
+        Object.hasOwn(preferences, key),
+      ),
+    ),
     updated_at: value.updated_at ?? null,
   };
 }
@@ -147,8 +154,9 @@ export class PreferenceJournal {
   ) {
     this.state = {
       preferences: {
-        // A newly selected account must not retain another account's Beta flag.
+        // Start these preferences at account defaults when no snapshot exists.
         betaFeaturesEnabled: false,
+        podcastClipShakeEnabled: true,
         lookupPronunciationSource: "client",
         lookupPronunciationServerProvider: "default",
         lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,
