@@ -5,6 +5,7 @@ import { Link, router, Stack, useSegments } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { authService } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
+import { mobileStorage } from "../lib/mmkvStorage";
 
 import AuthLayout from "../../app/auth/_layout";
 import AddAccountScreen from "../../app/auth/add-account";
@@ -51,6 +52,8 @@ const existingUser = {
 };
 const newEmail = "new@example.com";
 const password = "fixture-pass-123";
+const verifiedScope = '["https://learning.example.com","canonical-account"]';
+const setupKey = `lumoralingo:home-setup:v1:${verifiedScope}`;
 const attempt = {
   accountId: "second-account",
   createdNewAccount: true,
@@ -82,7 +85,7 @@ function GuardedLayout() {
   );
 }
 
-async function openRegistration() {
+async function openRegistration(addAccount = true) {
   renderRouter(
     {
       _layout: GuardedLayout,
@@ -99,11 +102,13 @@ async function openRegistration() {
       "auth/register": RegisterScreen,
       "auth/verify-email": () => <Text>Verify your email</Text>,
     },
-    { initialUrl: "/settings/account" },
+    { initialUrl: addAccount ? "/settings/account" : "/auth/register" },
   );
   const user = userEvent.setup();
-  await user.press(screen.getByText("Add account"));
-  await user.press(screen.getByRole("button", { name: /create account/i }));
+  if (addAccount) {
+    await user.press(screen.getByText("Add account"));
+    await user.press(screen.getByRole("button", { name: /create account/i }));
+  }
   expect(await screen.findByPlaceholderText("Re-enter password")).toBeVisible();
   return user;
 }
@@ -144,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  mobileStorage.removeItem(setupKey);
   useAuthStore.setState(useAuthStore.getInitialState());
   jest.restoreAllMocks();
 });
@@ -156,8 +162,52 @@ it("opens signup from Add Account and returns to Add Account when choosing Sign 
   ).toBeVisible();
 });
 
+it("binds a newly registered account before signing in from the public form", async () => {
+  useAuthStore.setState({ user: null });
+  mockLogin.mockImplementation(async () => {
+    useAuthStore.setState({
+      user: { ...existingUser, email: newEmail },
+      sessionScope: verifiedScope,
+    });
+  });
+  await submitRegistration(await openRegistration(false));
+  expect(await screen.findByText("Home")).toBeVisible();
+  expect(mockBeginAccount).toHaveBeenCalledWith({
+    email: newEmail,
+    backendBaseUrl: "https://learning.example.com",
+  });
+  expect(mockLogin).toHaveBeenCalledWith(newEmail, password);
+  expect(mobileStorage.getItem(setupKey)).toBe("book");
+});
+
+it("keeps an invalid username local and submits the corrected draft", async () => {
+  useAuthStore.setState({ user: null });
+  mockLogin.mockImplementation(async () => {
+    useAuthStore.setState({
+      user: { ...existingUser, email: newEmail },
+      sessionScope: verifiedScope,
+    });
+  });
+  const user = await openRegistration(false);
+  const username = screen.getByLabelText("Username (optional)");
+  await fireEvent.changeText(username, "QA Reader");
+  await submitRegistration(user);
+  expect(screen.getByRole("alert")).toHaveTextContent(/Use 3–50 characters/);
+  expect(authService.register).not.toHaveBeenCalled();
+
+  await fireEvent.changeText(username, "  qa_reader  ");
+  await user.press(screen.getByRole("button", { name: "Create account" }));
+  expect(await screen.findByText("Home")).toBeVisible();
+  expect(authService.register).toHaveBeenCalledWith(
+    newEmail,
+    password,
+    "qa_reader",
+    null,
+  );
+});
+
 it.each([
-  [false, "Add account"],
+  [false, "Home"],
   [true, "Verify your email"],
 ])(
   "signs in the new account and respects email verification (required: %s)",
@@ -171,6 +221,7 @@ it.each([
           is_verified: !requiresVerification,
           email_verification_required: requiresVerification,
         },
+        sessionScope: verifiedScope,
       });
     });
     await submitRegistration(await openRegistration());

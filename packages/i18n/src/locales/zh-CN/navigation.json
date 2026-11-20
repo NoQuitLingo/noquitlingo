@@ -36,7 +36,11 @@
       "expand": "展开设置指南",
       "dismiss": "关闭设置指南",
       "bookHelp": "将 EPUB 或 PDF 放入服务器内容目录中的书籍文件夹。索引完成后，刷新首页。",
-      "hostHelp": "正在使用托管服务器？请联系管理员添加书籍。也可以先关注一个播客。"
+      "hostHelp": "正在使用托管服务器？请联系管理员添加书籍。也可以先关注一个播客。",
+      "chooseBookFile": "选择文件",
+      "findPodcasts": "找播客",
+      "searchPodcasts": "搜索播客",
+      "done": "完成"
     },
     "collections": {
       "reading": {

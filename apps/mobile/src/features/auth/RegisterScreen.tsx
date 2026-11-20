@@ -4,6 +4,8 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
   ScrollView,
 } from "react-native";
 import { useState, useEffect, useRef } from "react";
@@ -35,6 +37,7 @@ import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
+import { startHomeSetup } from "../nav/useHomeSetup";
 
 export function RegisterScreen({
   addAccount = false,
@@ -49,8 +52,11 @@ export function RegisterScreen({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [usernameInvalid, setUsernameInvalid] = useState(false);
+  const usernameField = useRef<TextInput>(null);
+  const passwordField = useRef<TextInput>(null);
+  const confirmPasswordField = useRef<TextInput>(null);
 
-  const register = useAuthStore((state) => state.register);
   const sessionScope = useAuthStore((state) => state.sessionScope);
   const router = useRouter();
   const navigation = useNavigation();
@@ -102,8 +108,15 @@ export function RegisterScreen({
       return;
     }
     const accountEmail = email.trim();
+    const accountUsername = username.trim();
     if (!accountEmail || !password || !confirmPassword) {
       setError(t("auth:register.errors.requiredFields"));
+      return;
+    }
+
+    if (accountUsername && !/^[A-Za-z0-9_-]{3,50}$/.test(accountUsername)) {
+      setError(null);
+      setUsernameInvalid(true);
       return;
     }
 
@@ -117,29 +130,19 @@ export function RegisterScreen({
       return;
     }
 
+    Keyboard.dismiss();
     setLoading(true);
     setError(null);
     let loginAttempt: LoginAccountAttempt | null = null;
     let requiresVerification = false;
     try {
-      if (!addAccount) {
-        // The root auth guard handles navigation for signed-out registration.
-        await register(
-          accountEmail,
-          password,
-          username || undefined,
-          turnstileToken,
-        );
-        return;
-      }
-
       const backendBaseUrl = getApiBaseUrl();
-      // Signup is public. Don't switch accounts (or write new tokens) until it
-      // succeeds, then give the automatic login its own saved account scope.
+      // Keep public signup separate from the automatic sign-in. The sign-in
+      // must have a saved account scope before it can admit protected tabs.
       await authService.register(
         accountEmail,
         password,
-        username || null,
+        accountUsername || null,
         turnstileToken,
       );
       if (!isStatusCurrent() || !navigation.isFocused()) return;
@@ -148,8 +151,9 @@ export function RegisterScreen({
         backendBaseUrl,
       });
       await useAuthStore.getState().login(accountEmail, password);
-      const user = useAuthStore.getState().user;
-      if (!user) throw new AuthSessionExpiredError();
+      const { user, sessionScope: verifiedScope } = useAuthStore.getState();
+      if (!user || !verifiedScope) throw new AuthSessionExpiredError();
+      startHomeSetup(verifiedScope);
       requiresVerification = Boolean(
         user.email_verification_required && user.is_verified !== true,
       );
@@ -192,11 +196,12 @@ export function RegisterScreen({
       });
     });
     void warmAuthenticatedSseHeader();
-    if (!navigation.isFocused()) return;
+    // The root auth guard routes signed-out signup once the user is published.
+    if (!addAccount || !navigation.isFocused()) return;
     if (requiresVerification) {
       router.replace("/auth/verify-email");
     } else {
-      router.dismissTo("/settings/account");
+      router.dismissTo(mobileRoutes.tabHome() as never);
     }
   };
 
@@ -215,179 +220,211 @@ export function RegisterScreen({
       className="flex-1 bg-surface-canvas px-6"
       style={surfaces.page}
     >
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          flexGrow: 1,
-          justifyContent: "center",
-          paddingVertical: 24,
-        }}
-      >
-        <View className="mb-10">
-          <Text className="text-3xl font-serif text-text-primary mb-2">
-            {t("auth:register.title")}
-          </Text>
-          <Text className="text-text-secondary">
-            {t("auth:register.mobileSubtitle")}
-          </Text>
-        </View>
-
-        <View className="space-y-4">
-          <View>
-            <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-              {t("auth:register.emailLabel")}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <ScrollView
+          contentInsetAdjustmentBehavior="never"
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            paddingVertical: 24,
+          }}
+        >
+          <View className="mb-10">
+            <Text className="text-3xl font-serif text-text-primary mb-2">
+              {t("auth:register.title")}
             </Text>
-            <TextInput
-              className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
-              style={nativeWindFallbacks.borderDefault}
-              placeholder={t("auth:login.email.placeholder")}
-              placeholderTextColor={colors.text.muted}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-            />
+            <Text className="text-text-secondary">
+              {t("auth:register.mobileSubtitle")}
+            </Text>
           </View>
 
-          <View className="mt-4">
-            <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-              {t("auth:register.usernameLabel")}
-            </Text>
-            <TextInput
-              className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
-              style={nativeWindFallbacks.borderDefault}
-              placeholder={t("auth:register.usernamePlaceholder")}
-              placeholderTextColor={colors.text.muted}
-              autoCapitalize="none"
-              value={username}
-              onChangeText={setUsername}
-            />
-          </View>
-
-          <View className="mt-4">
-            <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-              {t("auth:register.passwordLabel")}
-            </Text>
-            <TextInput
-              className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
-              style={nativeWindFallbacks.borderDefault}
-              placeholder={t("auth:register.passwordPlaceholder")}
-              placeholderTextColor={colors.text.muted}
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-            />
-          </View>
-
-          <View className="mt-4">
-            <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-              {t("auth:register.confirmPasswordLabel")}
-            </Text>
-            <TextInput
-              className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
-              style={nativeWindFallbacks.borderDefault}
-              placeholder={t("auth:register.confirmPasswordPlaceholder")}
-              placeholderTextColor={colors.text.muted}
-              secureTextEntry
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-            />
-          </View>
-
-          {error && (
-            <Text
-              accessibilityLiveRegion="polite"
-              accessibilityRole="alert"
-              className="text-action-destructive-bg text-sm mt-2"
-            >
-              {error}
-            </Text>
-          )}
-
-          {checkingStatus ? <ActivityIndicator /> : null}
-          {statusFailed ? (
+          <View className="space-y-4">
             <View>
+              <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                {t("auth:register.emailLabel")}
+              </Text>
+              <TextInput
+                className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                style={nativeWindFallbacks.borderDefault}
+                placeholder={t("auth:login.email.placeholder")}
+                placeholderTextColor={colors.text.muted}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => usernameField.current?.focus()}
+                value={email}
+                onChangeText={setEmail}
+              />
+            </View>
+
+            <View className="mt-4">
+              <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                {t("auth:register.usernameLabel")}
+              </Text>
+              <TextInput
+                className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                style={nativeWindFallbacks.borderDefault}
+                accessibilityLabel={t("auth:register.usernameLabel")}
+                placeholder="reader_123"
+                placeholderTextColor={colors.text.muted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                ref={usernameField}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordField.current?.focus()}
+                value={username}
+                onChangeText={(value) => {
+                  setUsername(value);
+                  setUsernameInvalid(false);
+                }}
+              />
+              {usernameInvalid ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  accessibilityRole="alert"
+                  className="text-action-destructive-bg text-sm mt-2"
+                >
+                  {t("auth:register.errors.invalidUsername")}
+                </Text>
+              ) : null}
+            </View>
+
+            <View className="mt-4">
+              <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                {t("auth:register.passwordLabel")}
+              </Text>
+              <TextInput
+                className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                style={nativeWindFallbacks.borderDefault}
+                placeholder={t("auth:register.passwordPlaceholder")}
+                placeholderTextColor={colors.text.muted}
+                ref={passwordField}
+                secureTextEntry
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => confirmPasswordField.current?.focus()}
+                value={password}
+                onChangeText={setPassword}
+              />
+            </View>
+
+            <View className="mt-4">
+              <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                {t("auth:register.confirmPasswordLabel")}
+              </Text>
+              <TextInput
+                className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                style={nativeWindFallbacks.borderDefault}
+                placeholder={t("auth:register.confirmPasswordPlaceholder")}
+                placeholderTextColor={colors.text.muted}
+                ref={confirmPasswordField}
+                secureTextEntry
+                returnKeyType="done"
+                onSubmitEditing={() => void handleRegister()}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+              />
+            </View>
+
+            {error && (
+              <Text
+                accessibilityLiveRegion="polite"
+                accessibilityRole="alert"
+                className="text-action-destructive-bg text-sm mt-2"
+              >
+                {error}
+              </Text>
+            )}
+
+            {checkingStatus ? <ActivityIndicator /> : null}
+            {statusFailed ? (
+              <View>
+                <Text
+                  accessibilityRole="alert"
+                  className="text-action-destructive-bg"
+                >
+                  {t("auth:register.errors.statusMessage")}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setStatusReload((value) => value + 1)}
+                  accessibilityRole="button"
+                >
+                  <Text className="text-action-primary-bg">
+                    {t("auth:register.actions.retry")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+            {settings && !settings.registration_allowed ? (
               <Text
                 accessibilityRole="alert"
                 className="text-action-destructive-bg"
               >
-                {t("auth:register.errors.statusMessage")}
+                {t("auth:registrationClosed.message")}
               </Text>
-              <TouchableOpacity
-                onPress={() => setStatusReload((value) => value + 1)}
-                accessibilityRole="button"
-              >
-                <Text className="text-action-primary-bg">
-                  {t("auth:register.actions.retry")}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-          {settings && !settings.registration_allowed ? (
-            <Text
-              accessibilityRole="alert"
-              className="text-action-destructive-bg"
+            ) : null}
+            {settings?.registration_allowed && settings.turnstile_required ? (
+              <RegistrationChallenge
+                key={sessionScope}
+                settings={settings}
+                attempt={challengeAttempt}
+                pauseSeconds={retry.retrySeconds}
+                onToken={setTurnstileToken}
+              />
+            ) : null}
+
+            {retry.retrySeconds > 0 ? (
+              <Text className="mt-3 text-text-muted">
+                {t("auth:verification.wait", { seconds: retry.retrySeconds })}
+              </Text>
+            ) : null}
+            <TouchableOpacity
+              className={`bg-action-primary-bg p-4 rounded-lg mt-6 items-center ${
+                loading ? "opacity-70" : ""
+              }`}
+              accessibilityLabel={t(
+                loading
+                  ? "auth:register.actions.creating"
+                  : "auth:register.actions.create",
+              )}
+              accessibilityRole="button"
+              onPress={handleRegister}
+              disabled={
+                loading ||
+                retry.retrySeconds > 0 ||
+                checkingStatus ||
+                !settings?.registration_allowed ||
+                (settings.turnstile_required && !turnstileToken)
+              }
             >
-              {t("auth:registrationClosed.message")}
-            </Text>
-          ) : null}
-          {settings?.registration_allowed && settings.turnstile_required ? (
-            <RegistrationChallenge
-              key={sessionScope}
-              settings={settings}
-              attempt={challengeAttempt}
-              pauseSeconds={retry.retrySeconds}
-              onToken={setTurnstileToken}
-            />
-          ) : null}
+              {loading ? (
+                <ActivityIndicator color={colors.text.inverse} />
+              ) : (
+                <Text className="text-text-inverse font-bold uppercase tracking-wider">
+                  {t("auth:register.actions.create")}
+                </Text>
+              )}
+            </TouchableOpacity>
 
-          {retry.retrySeconds > 0 ? (
-            <Text className="mt-3 text-text-muted">
-              {t("auth:verification.wait", { seconds: retry.retrySeconds })}
-            </Text>
-          ) : null}
-          <TouchableOpacity
-            className={`bg-action-primary-bg p-4 rounded-lg mt-6 items-center ${
-              loading ? "opacity-70" : ""
-            }`}
-            accessibilityLabel={t(
-              loading
-                ? "auth:register.actions.creating"
-                : "auth:register.actions.create",
-            )}
-            accessibilityRole="button"
-            onPress={handleRegister}
-            disabled={
-              loading ||
-              retry.retrySeconds > 0 ||
-              checkingStatus ||
-              !settings?.registration_allowed ||
-              (settings.turnstile_required && !turnstileToken)
-            }
-          >
-            {loading ? (
-              <ActivityIndicator color={colors.text.inverse} />
-            ) : (
-              <Text className="text-text-inverse font-bold uppercase tracking-wider">
-                {t("auth:register.actions.create")}
+            <TouchableOpacity
+              className="mt-6 items-center py-2"
+              disabled={loading}
+              onPress={handleLoginLink}
+            >
+              <Text className="text-text-secondary">
+                {t("auth:register.existingAccount")}{" "}
+                <Text className="text-action-primary-bg">
+                  {t("auth:register.actions.signIn")}
+                </Text>
               </Text>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            className="mt-6 items-center py-2"
-            disabled={loading}
-            onPress={handleLoginLink}
-          >
-            <Text className="text-text-secondary">
-              {t("auth:register.existingAccount")}{" "}
-              <Text className="text-action-primary-bg">
-                {t("auth:register.actions.signIn")}
-              </Text>
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

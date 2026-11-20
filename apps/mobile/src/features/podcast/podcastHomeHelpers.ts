@@ -1,6 +1,8 @@
 import type { PodcastEpisode, PodcastFavoriteItem } from "@lumoralingo/api";
 import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 
+export const PODCAST_DISCOVERY_LIMIT = 100;
+
 export type PodcastHomeHelpersLocalization = {
   formatter: LocaleFormatter;
   t: I18nRuntime["t"];

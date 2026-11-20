@@ -36,7 +36,11 @@
       "expand": "Einrichtungsanleitung ausklappen",
       "dismiss": "Einrichtungsanleitung schließen",
       "bookHelp": "Lege eine EPUB- oder PDF-Datei im Bücherordner des Inhaltsverzeichnisses deines Servers ab. Aktualisiere die Startseite, sobald die Indexierung abgeschlossen ist.",
-      "hostHelp": "Nutzt du einen gehosteten Server? Bitte den Administrator, das Buch hinzuzufügen. Du kannst auch mit einem Podcast beginnen."
+      "hostHelp": "Nutzt du einen gehosteten Server? Bitte den Administrator, das Buch hinzuzufügen. Du kannst auch mit einem Podcast beginnen.",
+      "chooseBookFile": "Datei auswählen",
+      "findPodcasts": "Podcasts entdecken",
+      "searchPodcasts": "Podcasts suchen",
+      "done": "Fertig"
     },
     "collections": {
       "reading": {

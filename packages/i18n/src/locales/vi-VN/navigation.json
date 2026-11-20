@@ -36,7 +36,11 @@
       "expand": "Mở rộng hướng dẫn thiết lập",
       "dismiss": "Đóng hướng dẫn thiết lập",
       "bookHelp": "Đặt tệp EPUB hoặc PDF vào thư mục sách trong thư mục nội dung của máy chủ. Sau khi lập chỉ mục xong, hãy làm mới Trang chủ.",
-      "hostHelp": "Bạn đang dùng máy chủ được lưu trữ? Hãy nhờ quản trị viên thêm sách. Bạn cũng có thể bắt đầu bằng cách theo dõi một podcast."
+      "hostHelp": "Bạn đang dùng máy chủ được lưu trữ? Hãy nhờ quản trị viên thêm sách. Bạn cũng có thể bắt đầu bằng cách theo dõi một podcast.",
+      "chooseBookFile": "Chọn tệp",
+      "findPodcasts": "Tìm podcast",
+      "searchPodcasts": "Tìm kiếm podcast",
+      "done": "Xong"
     },
     "collections": {
       "reading": {

@@ -36,7 +36,11 @@
       "expand": "Perluas panduan penyiapan",
       "dismiss": "Tutup panduan penyiapan",
       "bookHelp": "Letakkan EPUB atau PDF di folder buku dalam direktori konten server Anda. Setelah pengindeksan selesai, muat ulang Beranda.",
-      "hostHelp": "Menggunakan server yang dihosting? Minta administratornya menambahkan buku. Anda juga bisa mulai dengan mengikuti podcast."
+      "hostHelp": "Menggunakan server yang dihosting? Minta administratornya menambahkan buku. Anda juga bisa mulai dengan mengikuti podcast.",
+      "chooseBookFile": "Pilih file",
+      "findPodcasts": "Temukan podcast",
+      "searchPodcasts": "Cari podcast",
+      "done": "Selesai"
     },
     "collections": {
       "reading": {

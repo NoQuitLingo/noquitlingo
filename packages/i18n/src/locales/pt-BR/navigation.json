@@ -36,7 +36,11 @@
       "expand": "Expandir guia de configuração",
       "dismiss": "Fechar guia de configuração",
       "bookHelp": "Coloque um EPUB ou PDF na pasta de livros dentro do diretório de conteúdo do servidor. Após a indexação, atualize o Início.",
-      "hostHelp": "Usa um servidor hospedado? Peça ao administrador para adicionar o livro. Você também pode começar seguindo um podcast."
+      "hostHelp": "Usa um servidor hospedado? Peça ao administrador para adicionar o livro. Você também pode começar seguindo um podcast.",
+      "chooseBookFile": "Escolher um arquivo",
+      "findPodcasts": "Encontrar podcasts",
+      "searchPodcasts": "Buscar podcasts",
+      "done": "Concluir"
     },
     "collections": {
       "reading": {

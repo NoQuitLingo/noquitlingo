@@ -36,7 +36,11 @@
       "expand": "Expand setup guide",
       "dismiss": "Dismiss setup guide",
       "bookHelp": "Place an EPUB or PDF in the books folder inside your server’s content directory. Once indexing finishes, refresh Home.",
-      "hostHelp": "Using a hosted server? Ask its administrator to add the book. Following a podcast is another way to get started."
+      "hostHelp": "Using a hosted server? Ask its administrator to add the book. Following a podcast is another way to get started.",
+      "chooseBookFile": "Choose a file",
+      "findPodcasts": "Find podcasts",
+      "searchPodcasts": "Search podcasts",
+      "done": "Done"
     },
     "collections": {
       "reading": {

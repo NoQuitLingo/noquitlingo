@@ -55,6 +55,16 @@ jest.mock("expo-router", () => ({
 jest.mock("./useRefreshDashboardOnFocus", () => ({
   useRefreshDashboardOnFocus: () => undefined,
 }));
+jest.mock("./components/HomeSetupGuide", () => {
+  const { Button, View } = require("react-native");
+  return {
+    HomeSetupGuide: ({ onFinish }: { onFinish: () => void }) => (
+      <View testID="mobile-home-setup">
+        <Button title="Done" onPress={onFinish} />
+      </View>
+    ),
+  };
+});
 jest.mock("./components/NavCoverAuthBoundary", () => ({
   NavCoverAuthBoundary: ({ children }: { children: React.ReactNode }) =>
     children,
@@ -171,10 +181,8 @@ it("keeps restored Home books when startup validation returns a different sample
     ),
   ).toBeNull();
   expect(
-    screen.getByText(
-      "Use one audiobook for casual listening and timeline study.",
-    ),
-  ).toBeVisible();
+    screen.queryByTestId("mobile-home-collection-strip-audiobook"),
+  ).toBeNull();
   await act(async () => release(Response.json(payload("new", "Next batch"))));
   await waitFor(() => expect(client.isFetching()).toBe(0));
   expect(screen.getByText("Saved book")).toBeVisible();
@@ -243,6 +251,97 @@ it("waits for the saved summary before promoting a Continue miss to a dashboard 
   }
 });
 
+it("refreshes the source shelf on setup completion while keeping the old empty prompt hidden", async () => {
+  mockCache.setScope(createCacheScope("https://home.test", "completed-setup"));
+  const summary = (populated: boolean) =>
+    Response.json({
+      schema_version: "1",
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: {
+          count: populated ? 1 : 0,
+          previews: populated
+            ? [
+                {
+                  id: "feed-preview",
+                  source_type: "podcast",
+                  item_id: "feed",
+                  title: "Subscribed show",
+                },
+              ]
+            : [],
+        },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+  let release!: (response: Response) => void;
+  const nextSummary = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  let summaryRequests = 0;
+  mockRequest.mockImplementation(async (path: string) => {
+    if (path.includes("/source-summary?"))
+      return ++summaryRequests === 1 ? summary(false) : nextSummary;
+    if (path.includes("/continue?")) return Response.json({ items: [] });
+    throw new Error(`Unexpected Home request: ${path}`);
+  });
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <NavScreen />
+      </QueryClientProvider>,
+    );
+    fireEvent.press(await screen.findByRole("button", { name: "Done" }));
+    await waitFor(() => expect(summaryRequests).toBe(2));
+    expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
+    expect(screen.queryByText("Add something to start learning")).toBeNull();
+    expect(screen.queryByText("Subscribed show")).toBeNull();
+    act(() => release(summary(true)));
+    expect(await screen.findByText("Subscribed show")).toBeVisible();
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+  } finally {
+    release(summary(true));
+  }
+});
+
+it("waits for source coverage before offering actions to an account with no Continue history", async () => {
+  mockCache.setScope(createCacheScope("https://home.test", "pending-sources"));
+  let release!: (reply: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const emptySummary = () =>
+    Response.json({
+      schema_version: "1",
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+  mockRequest.mockImplementation(async (path: string) =>
+    path.includes("/source-summary?") ? pending : Response.json({ items: [] }),
+  );
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <NavScreen />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByLabelText("Loading source collections"),
+    ).toBeVisible();
+    expect(screen.queryByText(/5-minute session/)).toBeNull();
+    expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
+    act(() => release(emptySummary()));
+    expect(await screen.findByTestId("mobile-home-setup")).toBeVisible();
+  } finally {
+    release(emptySummary());
+  }
+});
+
 it("settles a failed explicit Home Retry through the existing notice", async () => {
   mockRequest.mockRejectedValue(new Error("private network detail"));
   render(
@@ -299,13 +398,13 @@ it("settles a held Home Retry quietly when the account withdraws", async () => {
     mockCache.setScope(createCacheScope("https://home.test", "next-account"));
     pending.forEach(({ path, resolve }) => resolve(reply(path)));
   });
-  await screen.findByText("Add something to start learning");
+  await screen.findByTestId("mobile-home-setup");
   await waitFor(() => expect(client.isFetching()).toBe(0));
   expect(mockShowRefreshNotice).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(
-  "never paints onboarding before the committed Continue result publishes (knownEmpty=%s)",
+  "waits for the committed Continue result before showing the populated Home (knownEmpty=%s)",
   async (knownEmpty) => {
     let reply!: (response: Response) => void;
     let release!: () => void;
@@ -398,10 +497,20 @@ it.each([false, true])(
       expect(screen.getByTestId("mobile-home-continue-loading")).toBeVisible();
       expect(screen.queryByText(/5-minute session/)).toBeNull();
       expect(screen.queryByText("Continue book")).toBeNull();
-      act(() => release());
-      if (knownEmpty)
-        expect(await screen.findByText(/5-minute session/)).toBeVisible();
-      else {
+      await act(async () => {
+        release();
+        // TanStack Query delivers the committed reread on the next timer turn.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+      if (knownEmpty) {
+        await waitFor(() => {
+          expect(
+            screen.queryAllByTestId("mobile-home-continue-loading").length,
+          ).toBe(0);
+        });
+        expect(screen.getByText("Shelf book")).toBeVisible();
+        expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
+      } else {
         expect(await screen.findByText("Continue book")).toBeVisible();
         expect(screen.queryByText(/5-minute session/)).toBeNull();
       }

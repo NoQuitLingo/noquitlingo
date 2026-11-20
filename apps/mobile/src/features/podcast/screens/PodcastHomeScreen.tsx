@@ -166,6 +166,7 @@ import {
   resolvePodcastEpisodeArtworkImageUrls,
   resolveDownloadedEpisodeCoverImageUrls,
   normalizeTopTab,
+  PODCAST_DISCOVERY_LIMIT,
   readStringParam,
   sortFavoritesByFavoriteTime,
   type PodcastTopTab,
@@ -267,8 +268,6 @@ const formatTopTabLabel = (
   if (tab === "playlists") return t("podcast:tabs.playlists");
   return t("podcast:tabs.library");
 };
-
-const PODCAST_DISCOVERY_LIMIT = 100;
 
 // Playback metadata can repair a download without re-rendering the retained
 // Home/list tree for every active-episode change.

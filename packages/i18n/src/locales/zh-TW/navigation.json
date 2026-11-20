@@ -36,7 +36,11 @@
       "expand": "展開設定指南",
       "dismiss": "關閉設定指南",
       "bookHelp": "將 EPUB 或 PDF 放入伺服器內容目錄中的書籍資料夾。索引完成後，重新整理首頁。",
-      "hostHelp": "正在使用託管伺服器？請聯絡管理員加入書籍。也可以先追蹤一個 Podcast。"
+      "hostHelp": "正在使用託管伺服器？請聯絡管理員加入書籍。也可以先追蹤一個 Podcast。",
+      "chooseBookFile": "選擇檔案",
+      "findPodcasts": "找 Podcast",
+      "searchPodcasts": "搜尋 Podcast",
+      "done": "完成"
     },
     "collections": {
       "reading": {
