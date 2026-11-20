@@ -16,7 +16,7 @@ import {
   View,
   type ListRenderItemInfo,
 } from "react-native";
-import { Search } from "lucide-react-native";
+import { Search, X } from "lucide-react-native";
 import { authService, type PodcastDiscoveryEntry } from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -331,6 +331,7 @@ export function HomeSetupPodcasts({
         />
         {searchInput ? (
           <TouchableOpacity
+            accessibilityLabel={t("common:actions.clear")}
             accessibilityRole="button"
             style={style.smallAction}
             onPress={() => {
@@ -338,7 +339,7 @@ export function HomeSetupPodcasts({
               changeQuery("");
             }}
           >
-            <Text style={style.actionLabel}>{t("common:actions.clear")}</Text>
+            <X size={18} color={colors.text.secondary} />
           </TouchableOpacity>
         ) : null}
       </View>
