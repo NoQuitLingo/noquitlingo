@@ -37,35 +37,6 @@ jobs:
           pnpm --filter @lumoralingo/shared typecheck
           pnpm --filter @lumoralingo/i18n typecheck
 
-  backend-fast:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Install schema generator dependencies
-        # The schema freshness test imports openapi-typescript from the root.
-        # Use the isolated linker here so the filter excludes other workspaces.
-        run: pnpm --filter . --config.node-linker=isolated install --frozen-lockfile
-      - name: Setup Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v8.2.0
-      - name: Install deterministic media prerequisites
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg libsndfile1
-      - name: Install locked backend dependencies
-        run: uv sync --locked
-      - name: Run backend default gate
-        # No live provider, PostgreSQL, browser or device environment is provisioned.
-        run: uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
-
   frontend-fast:
     runs-on: ubuntu-latest
     steps:

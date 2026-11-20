@@ -1,18 +1,17 @@
-name: Backend PR Preview
+name: Backend Tests
 
 on:
   pull_request:
-    branches: [main]
+  push:
+    branches: [main, dev]
 
 permissions:
   contents: read
 
 jobs:
-  backend-pr-preview:
-    # Pilot on the CI baseline PR only. The existing full gate is unchanged.
-    if: github.event.pull_request.number == 10
+  backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 35 || 360 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -35,4 +34,9 @@ jobs:
       - name: Install locked backend dependencies
         run: uv sync --locked
       - name: Run and time the lean backend suite
+        if: github.event_name == 'pull_request'
         run: time uv run --no-sync python scripts/test-backend-pr.py --durations=12
+      - name: Run backend default gate
+        if: github.event_name == 'push'
+        # No live provider, PostgreSQL, browser or device environment is provisioned.
+        run: uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile

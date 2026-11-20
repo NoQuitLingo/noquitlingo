@@ -345,9 +345,10 @@ workflow comment. Fixing the failure is preferred; quarantine is only for a
 verified environment limitation or explicit temporary product decision.
 
 `.github/workflows/frontend-mobile-tests.yml` runs explicit Web/Mobile commands,
-Shared/API/i18n/token contracts and typechecks, and the default backend pytest
-lane. Direct package commands do not traverse Turbo dependencies; these lanes
-are explicit, not implied by a green frontend job. Local `test:ci` schedules
+Shared/API/i18n/token contracts and typechecks. The
+[backend workflow](backend-testing.md#default-gate-expectations) runs separately.
+Direct package commands do not traverse Turbo dependencies; these lanes are
+explicit, not implied by a green frontend job. Local `test:ci` schedules
 Web/Mobile tasks serially through Turbo, whose `^test` edges also select their
 workspace dependency tests; `scripts/test.ps1` additionally selects backend tests.
 The separate Playwright job runs the maintained browser journeys after Chromium
