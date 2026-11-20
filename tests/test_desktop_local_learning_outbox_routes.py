@@ -1,10 +1,12 @@
-from datetime import datetime, timezone
+from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
 
 from app.api.routers.learning import content_review as content_review_router
 from app.api.routers.learning import wordbooks as wordbooks_router
+from app.core.datetime_utils import utc_now
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.learning.content_review_schemas import (
     AbandonContentReviewRequest,
@@ -13,8 +15,10 @@ from app.models.learning.content_review_schemas import (
     PodcastReviewProgressState,
     UpdateContentReviewProgressRequest,
 )
-from app.models.orm import ReviewSchedule, SentenceReviewItem
+from app.models.learning.reading_target_review_orm import ReadingReviewTarget
+from app.models.orm import ReviewSchedule
 from app.services import desktop_local_mutation_service
+from tests.review_test_factory import readable_review_source
 
 
 def _enable_desktop_local_outbox(monkeypatch) -> None:
@@ -157,56 +161,72 @@ async def test_wordbook_deactivation_persists_without_desktop_local_outbox(
 
 
 @pytest.mark.asyncio
-async def test_review_create_answer_and_correction_record_local_mutations(
+async def test_reading_enrollment_and_target_evidence_record_local_mutations(
     client,
     db_session,
     monkeypatch,
 ):
     _enable_desktop_local_outbox(monkeypatch)
-
+    source_id = "epub:review-outbox:0"
+    await readable_review_source(db_session, source_id=source_id)
     created = await client.post(
         "/api/review/create",
         json={
-            "source_id": "epub:review-outbox:0",
+            "source_id": source_id,
             "sentence_index": 0,
             "sentence_text": "Review me.",
-            "highlighted_items": ["review"],
-            "difficulty_type": "vocabulary",
+            "highlighted_items": [],
+            "difficulty_type": "meaning",
             "enrollment_reason": "explicit_sentence",
         },
     )
-    item_id = created.json()["id"]
-    item = await db_session.scalar(
-        select(SentenceReviewItem).where(SentenceReviewItem.id == item_id)
-    )
-    schedule = await db_session.get(ReviewSchedule, item.schedule_id)
-    schedule.due_at = datetime.now(timezone.utc)
-    await db_session.flush()
-    completed = await client.post(
-        "/api/review/complete",
-        json={"item_id": item_id, "action": "remembered"},
-    )
-    corrected = await client.post(
-        "/api/review/correct",
-        json={
-            "item_id": item_id,
-            "transition_id": completed.json()["transition_id"],
-            "action": "easy",
-        },
-    )
-
     assert created.status_code == 200
+    target_id = created.json()["id"]
+    target = await db_session.get(ReadingReviewTarget, target_id)
+    schedule = await db_session.get(ReviewSchedule, target.schedule_id)
+    schedule.due_at = utc_now() - timedelta(minutes=1)
+    await db_session.flush()
+
+    response = await client.get(
+        f"/api/learning/local/prepare/reading-target/{target_id}"
+    )
+    assert response.status_code == 200
+    snapshot = response.json()
+    attempt_id = str(uuid4())
+    start = {
+        "protocol_version": 2,
+        "domain": "reading-target",
+        "target": target_id,
+        "operation_id": str(uuid4()),
+        "basis": snapshot["basis"],
+        "content_revision": snapshot["content_revision"],
+        "command": {"type": "target.start", "attempt_id": attempt_id},
+    }
+    started = await client.post("/api/learning/local/evidence", json=start)
+    assert started.status_code == 200
+    complete = {
+        **start,
+        "operation_id": str(uuid4()),
+        "basis": f"after:{start['operation_id']}",
+        "command": {
+            "type": "target.complete",
+            "attempt_id": attempt_id,
+            "evidence_count": 0,
+        },
+    }
+    completed = await client.post("/api/learning/local/evidence", json=complete)
     assert completed.status_code == 200
-    assert corrected.status_code == 200
+
     rows = await _mutation_rows(db_session)
-    assert [(row.entity_type, row.operation) for row in rows] == [
-        ("sentence_review_item", "enroll"),
-        ("sentence_review_item", "complete"),
-        ("sentence_review_item", "correct"),
+    assert [(row.entity_type, row.entity_id, row.operation) for row in rows] == [
+        ("reading_review_target", target_id, "enroll"),
+        ("local_learning_evidence", start["operation_id"], "target.start"),
+        ("local_learning_evidence", complete["operation_id"], "target.complete"),
     ]
     assert all(row.mutation_class == "append_only_event" for row in rows)
     assert rows[0].payload_json["request"]["enrollment_reason"] == "explicit_sentence"
-    assert rows[1].payload_json["request"]["item_id"] == item_id
+    assert rows[2].payload_json["request"] == complete
+    assert rows[2].payload_json["response"] == completed.json()
 
 
 @pytest.mark.asyncio
@@ -216,6 +236,10 @@ async def test_review_enrollment_rolls_back_when_local_outbox_write_fails(
     monkeypatch,
 ):
     _enable_desktop_local_outbox(monkeypatch)
+
+    source_id = "epub:review-outbox-failure:0"
+    await readable_review_source(db_session, source_id=source_id)
+    await db_session.commit()
 
     async def _fail_outbox(*args, **kwargs):
         raise RuntimeError("outbox unavailable")
@@ -230,7 +254,7 @@ async def test_review_enrollment_rolls_back_when_local_outbox_write_fails(
         await client.post(
             "/api/review/create",
             json={
-                "source_id": "epub:review-outbox-failure:0",
+                "source_id": source_id,
                 "sentence_index": 0,
                 "sentence_text": "The review item and outbox are one transaction.",
                 "highlighted_items": ["transaction"],
@@ -238,12 +262,9 @@ async def test_review_enrollment_rolls_back_when_local_outbox_write_fails(
                 "enrollment_reason": "explicit_sentence",
             },
         )
-    item = await db_session.scalar(
-        select(SentenceReviewItem).where(
-            SentenceReviewItem.source_id == "epub:review-outbox-failure:0"
-        )
-    )
-    assert item is None
+    assert await db_session.scalar(select(ReadingReviewTarget)) is None
+    assert await db_session.scalar(select(ReviewSchedule)) is None
+    assert await _mutation_rows(db_session) == []
 
 
 @pytest.mark.asyncio
@@ -254,11 +275,13 @@ async def test_sentence_study_record_records_local_mutation(
 ):
     _enable_desktop_local_outbox(monkeypatch)
 
+    source_id = "epub:sentence-outbox:0"
+    await readable_review_source(db_session, source_id=source_id)
     recorded = await client.post(
         "/api/sentence-study/record",
         json={
             "source_type": "epub",
-            "source_id": "epub:sentence-outbox:0",
+            "source_id": source_id,
             "sentence_index": 0,
             "sentence_text": "A sentence to study.",
             "initial_response": "unclear",
@@ -273,12 +296,11 @@ async def test_sentence_study_record_records_local_mutation(
         ("sentence_study_record", "record"),
     ]
     assert rows[0].payload_json["request"]["word_clicks"] == ["sentence"]
-    item = await db_session.scalar(
-        select(SentenceReviewItem).where(
-            SentenceReviewItem.source_id == "epub:sentence-outbox:0"
-        )
+    target = await db_session.get(
+        ReadingReviewTarget, recorded.json()["review_item_id"]
     )
-    assert item is not None
+    assert target is not None
+    assert target.source_id == source_id
 
 
 @pytest.mark.asyncio

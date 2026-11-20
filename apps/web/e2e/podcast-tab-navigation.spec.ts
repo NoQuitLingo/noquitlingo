@@ -12,6 +12,30 @@ test.use({
   viewport: { width: 1440, height: 900 },
 });
 
+const navigationFeeds = Array.from({ length: 30 }, (_, index) => ({
+  id: index + 1,
+  title: `Navigation Feed ${index + 1}`,
+  author: "Navigation fixture",
+  episode_count: 1,
+  image_url: null,
+}));
+
+function navigationEpisode(feedId: number) {
+  return {
+    id: 900 + feedId,
+    guid: `navigation-episode-${feedId}`,
+    title:
+      feedId === 1
+        ? "Continue Navigation Episode"
+        : `Navigation Episode ${feedId}`,
+    audio_url: "https://example.test/episode.mp3",
+    duration_seconds: 600,
+    position_seconds: feedId === 1 ? 120 : 0,
+    is_finished: false,
+    image_url: null,
+  };
+}
+
 async function installPodcastTabs(page: Page, trendingGate?: Promise<void>) {
   await installAuthenticatedSession(page);
   await installStrictApiMock(
@@ -19,18 +43,28 @@ async function installPodcastTabs(page: Page, trendingGate?: Promise<void>) {
     "podcast tab navigation",
     async (route, url) => {
       if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      // Idle account preparation can read a subscribed feed's first page
+      // without navigating to the detail view. Keep other reads strict.
+      if (
+        route.request().method() === "GET" &&
+        url.search === "?limit=50&offset=0"
+      ) {
+        const feed = navigationFeeds.find(
+          ({ id }) => url.pathname === `/api/podcast/feed/${id}`,
+        );
+        if (feed) {
+          await fulfillJson(route, {
+            feed,
+            episodes: [navigationEpisode(feed.id)],
+            total_episodes: feed.episode_count,
+            is_subscribed: true,
+          });
+          return true;
+        }
+      }
       switch (url.pathname) {
         case "/api/podcast/feeds":
-          await fulfillJson(
-            route,
-            Array.from({ length: 30 }, (_, index) => ({
-              id: index + 1,
-              title: `Navigation Feed ${index + 1}`,
-              author: "Navigation fixture",
-              episode_count: 1,
-              image_url: null,
-            })),
-          );
+          await fulfillJson(route, navigationFeeds);
           return true;
         case "/api/podcast/trending":
           // Keep the short pending state observable across multiple frames.
@@ -81,15 +115,8 @@ for (const hasContinueListening of [false, true]) {
         hasContinueListening
           ? [
               {
-                episode: {
-                  id: 901,
-                  title: "Continue Navigation Episode",
-                  audio_url: "https://example.test/episode.mp3",
-                  duration_seconds: 600,
-                  position_seconds: 120,
-                  image_url: null,
-                },
-                feed: { id: 1, title: "Navigation Feed 1", image_url: null },
+                episode: navigationEpisode(1),
+                feed: navigationFeeds[0],
               },
             ]
           : [],

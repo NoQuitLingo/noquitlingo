@@ -376,34 +376,36 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       );
     }, message);
 
+  const nativeMessages = () =>
+    page.evaluate(() =>
+      (window as NativePdfFixtureWindow).__nativePackets.map(
+        (packet) => packet.message,
+      ),
+    );
+  const readyMessage = expect.objectContaining({
+    type: "PDF_READY",
+    sourceId,
+    documentRevision: revision,
+    title: "Native cached PDF",
+    pageCount: 2,
+  });
+  const expectReady = () =>
+    expect.poll(nativeMessages).toContainEqual(readyMessage);
+  const canvases = page.getByLabel(/PDF page \d+ canvas/);
+
   await page.goto("/mobile-pdf/native-cache");
-  await expect(
-    page.getByRole("heading", { name: "Native cached PDF" }),
-  ).toBeVisible();
   await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
   await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window as NativePdfFixtureWindow).__nativePackets.map(
-          (packet) => packet.message,
-        ),
-      ),
-    )
-    .toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          type: "PDF_READY",
-          documentRevision: revision,
-          pageCount: 2,
-        }),
-        expect.objectContaining({
-          type: "PDF_PAGE_RENDERED",
-          documentRevision: revision,
-          pageIndex: 1,
-        }),
-      ]),
-    );
+  await expect.poll(nativeMessages).toEqual(
+    expect.arrayContaining([
+      readyMessage,
+      expect.objectContaining({
+        type: "PDF_PAGE_RENDERED",
+        documentRevision: revision,
+        pageIndex: 1,
+      }),
+    ]),
+  );
   await expect.poll(() => rangeReads).toBeGreaterThan(0);
   expect(headReads).toBe(1);
   expect(fullDocumentGets).toBe(0);
@@ -443,9 +445,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
 
   phase = "warm";
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(
-    page.getByRole("heading", { name: "Native cached PDF" }),
-  ).toBeVisible();
+  await expectReady();
   await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
   await expect
     .poll(() => reads.filter((read) => read.phase === "warm").length)
@@ -457,9 +457,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   phase = "held";
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { name: "Native cached PDF" }),
-    ).toBeVisible();
+    await expectReady();
     await expect(
       page.getByText(
         "You can browse this PDF. Page progress is not saved until your reading position is confirmed.",
@@ -504,10 +502,14 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       "Your session expired. Sign in again, then reopen this PDF.",
     ),
   ).toBeVisible();
+  const readyBeforeLateAuth = (await nativeMessages()).filter(
+    (message) => message?.type === "PDF_READY",
+  ).length;
   await send({ type: "SET_AUTH", accessToken: "late-token", retry: true });
-  await expect(
-    page.getByRole("heading", { name: "Native cached PDF" }),
-  ).toHaveCount(0);
+  await expect(canvases).toHaveCount(0);
+  expect(
+    (await nativeMessages()).filter((message) => message?.type === "PDF_READY"),
+  ).toHaveLength(readyBeforeLateAuth);
   expect(authRequests).toEqual([]);
 
   phase = "other-account";
@@ -522,22 +524,27 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     await expect
       .poll(() => reads.filter((read) => read.phase === "other-account").length)
       .toBeGreaterThan(0);
-    await expect(
-      page.getByRole("heading", { name: "Native cached PDF" }),
-    ).toHaveCount(0);
+    await expect(canvases).toHaveCount(0);
+    expect(await nativeMessages()).not.toContainEqual(
+      expect.objectContaining({ type: "PDF_READY" }),
+    );
   } finally {
     phase = "ready";
     release();
   }
-  await expect(
-    page.getByRole("heading", { name: "Native cached PDF" }),
-  ).toBeVisible();
+  await expectReady();
   phase = "asset-denied";
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect.poll(() => deniedAssetReads).toBeGreaterThan(0);
-  await expect(
-    page.getByRole("heading", { name: "Native cached PDF" }),
-  ).toHaveCount(0);
+  await expect.poll(nativeMessages).toContainEqual(
+    expect.objectContaining({
+      type: "PDF_ERROR",
+      code: "access_denied",
+      operation: "document",
+      fatal: true,
+    }),
+  );
+  await expect(canvases).toHaveCount(0);
   await expect(page.getByText("private PDF asset failure")).toHaveCount(0);
   expect(bridgeFailures).toEqual([]);
   expect(browserRuntimeRequests).toEqual([]);

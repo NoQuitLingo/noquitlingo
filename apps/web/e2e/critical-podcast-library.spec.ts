@@ -11,6 +11,7 @@ import {
 import {
   fulfillIdleInteractionRoute,
   fulfillActivityReceipt,
+  fulfillPlayerCore,
   readCommittedBusinessRows,
 } from "./helpers/interactionLocalData";
 
@@ -28,7 +29,7 @@ const podcastEpisode = {
   id: 701,
   guid: "critical-episode-701",
   title: "Critical Podcast Episode",
-  audio_url: "/api/podcast/episode/701/audio",
+  audio_url: "https://podcast-audio.test/episodes/701.mp3",
   published_at: "2026-06-28T00:00:00.000Z",
   duration_seconds: 180,
   position_seconds: 0,
@@ -59,6 +60,34 @@ async function mockPodcastApis(page: Page) {
   await installStrictApiMock(page, "critical podcast", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
+    // Starting normal playback also prepares the completed transcript.
+    if (
+      route.request().method() === "GET" &&
+      url.pathname === `/api/content/player/podcast/${podcastEpisode.id}` &&
+      url.search === "?core=true"
+    ) {
+      await fulfillPlayerCore(route, {
+        id: `podcast:${podcastEpisode.id}`,
+        source_type: "podcast",
+        title: podcastEpisode.title,
+        blocks: [
+          {
+            type: "audio_segment",
+            text: "Welcome to the Critical Feed.",
+            start_time: 0,
+            end_time: 6,
+          },
+        ],
+        metadata: {
+          episode_id: podcastEpisode.id,
+          feed_id: podcastFeed.id,
+          feed_title: podcastFeed.title,
+          duration_seconds: podcastEpisode.duration_seconds,
+          transcript_revision: "legacy",
+        },
+      });
+      return true;
+    }
     if (
       route.request().method() === "GET" &&
       url.pathname === "/api/content/continue" &&
@@ -107,13 +136,6 @@ async function mockPodcastApis(page: Page) {
         ]);
         return true;
       }
-      case `/api/podcast/episode/${podcastEpisode.id}/audio`:
-        await route.fulfill({
-          status: 204,
-          contentType: "audio/mpeg",
-          body: "",
-        });
-        return true;
       case `/api/podcast/episode/${podcastEpisode.id}/position`:
         await fulfillJson(route, {
           position_seconds: 0,

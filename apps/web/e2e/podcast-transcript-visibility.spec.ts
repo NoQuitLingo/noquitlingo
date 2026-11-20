@@ -15,6 +15,7 @@ import {
 } from "./helpers/interactionLocalData";
 
 const episodeId = "9310";
+const audioUrl = `https://podcast-audio.test/episodes/${episodeId}.mp3`;
 const activeIndex = 8;
 const positionSeconds = activeIndex * 10 + 2;
 const sentences = [
@@ -117,7 +118,7 @@ for (const { width, theme } of [
             id: `podcast:${episodeId}`,
             source_type: "podcast",
             title: "Transcript visibility fixture",
-            audio_url: `/api/podcast/episode/${episodeId}/audio`,
+            audio_url: audioUrl,
             blocks,
             metadata: {
               episode_id: Number(episodeId),
@@ -142,7 +143,7 @@ for (const { width, theme } of [
                   title: "Transcript visibility fixture",
                   guid: "transcript-fixture",
                   transcript_status: "completed",
-                  audio_url: `/api/podcast/episode/${episodeId}/audio`,
+                  audio_url: audioUrl,
                   duration_seconds: 180,
                 },
                 feed: { id: 17, title: "Transcript fixture" },
@@ -159,13 +160,6 @@ for (const { width, theme } of [
               transcripts: {
                 [episodeId]: { revision: "legacy", available: true },
               },
-            });
-            return true;
-          case `/api/podcast/episode/${episodeId}/audio`:
-            await route.fulfill({
-              status: 204,
-              contentType: "audio/mpeg",
-              body: "",
             });
             return true;
           case `/api/podcast/episode/${episodeId}/position`:

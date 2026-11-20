@@ -14,6 +14,10 @@ Podcast transcription has two roles:
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
 - **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, Qwen3/Cohere aligned ASR, or a cloud provider adapter) and returns `TranscriptionResult`.
 
+Hosted metering uses PyAV from the base backend dependencies to verify decoded
+audio duration before submitting a job, including remote jobs. The main
+backend does not need a local inference extra for this check.
+
 The mobile app never talks to a worker directly and never holds transcription provider keys. It only calls the main backend:
 
 ```text

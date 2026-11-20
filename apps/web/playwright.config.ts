@@ -16,9 +16,8 @@ const reuseConfiguredServer =
 
 export default defineConfig({
   testDir: "./e2e",
-  // Browsers share one cold Vite transform server. Concurrent route imports
-  // compete with rendering; serialize local hooks and CI consistently instead
-  // of loosening assertions/timeouts. Capacity probes may override --workers.
+  // Concurrent lazy route transforms compete with rendering. Keep local hooks
+  // and CI serial even after the owned server has prepared the common shell.
   workers: 1,
   retries: 1,
   use: {
@@ -28,8 +27,8 @@ export default defineConfig({
     video: "retain-on-failure",
   },
   webServer: {
-    command: `pnpm exec vite --host 127.0.0.1 --port ${configuredPort} --strictPort`,
-    url: `${webBaseUrl}/login`,
+    command: `node ./scripts/playwright-vite.mjs ${configuredPort}`,
+    url: `${webBaseUrl}/__playwright-ready`,
     reuseExistingServer:
       !process.env.CI && (!isolatedPortConfigured || reuseConfiguredServer),
   },

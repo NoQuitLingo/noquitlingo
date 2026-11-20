@@ -28,6 +28,10 @@ async function readPersistedPlayerRevisions(page: Page) {
     }));
 }
 
+// Each intercepted reload refetches the unbundled player module graph. Allow
+// time for that boot before judging the live requests on the controlled clock.
+const playerReloadTimeout = 10_000;
+
 const playerKey = JSON.stringify([
   "player-core",
   "player-core-v1",
@@ -42,7 +46,12 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   await installAuthenticatedSession(page);
   await installPodcastTestAudio(page);
   let phase = "warm";
-  let releaseStatus!: () => void, releaseCore!: () => void;
+  let releaseStatus!: () => void,
+    releaseProgress!: () => void,
+    releaseCore!: () => void;
+  const progressBarrier = new Promise<void>((done) => {
+    releaseProgress = done;
+  });
   const statusBarrier = new Promise<void>((done) => {
     releaseStatus = done;
   });
@@ -99,7 +108,7 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
     }
     if (url.pathname === "/api/content/audiobook/book/progress") {
       calls.push({ phase, lane: "progress" });
-      if (phase === "held") await statusBarrier;
+      if (phase === "held" || phase === "changed") await progressBarrier;
       await route.fulfill({
         json: {
           track_index: 0,
@@ -157,28 +166,18 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   try {
     await reloadWithControlledCacheRestoration(
       page,
-      async () =>
-        (await page
-          .getByText("Saved words before the network.", { exact: true })
-          .isVisible())
-          ? [
-              ...new Set(
-                calls
-                  .filter((call) => call.phase === "held")
-                  .map((call) => call.lane),
-              ),
-            ].sort()
-          : [],
+      () =>
+        [
+          ...new Set(
+            calls
+              .filter((call) => call.phase === "held")
+              .map((call) => call.lane),
+          ),
+        ].sort(),
       ["progress", "status"],
+      playerReloadTimeout,
     );
-    await expect
-      .poll(() => {
-        const heldLanes = calls
-          .filter((call) => call.phase === "held")
-          .map((call) => call.lane);
-        return heldLanes.includes("progress") && heldLanes.includes("status");
-      })
-      .toBe(true);
+    // Both live lanes have started, but neither may supply the retained text.
     await expect(
       page.getByText("Saved words before the network.", { exact: true }),
     ).toBeVisible();
@@ -194,6 +193,7 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   } finally {
     phase = "updated";
     releaseStatus();
+    releaseProgress();
     releaseCore();
   }
   await expect(
@@ -207,26 +207,12 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
     .toEqual([{ key: playerKey, revision: "b".repeat(64) }]);
   await reloadWithControlledCacheRestoration(
     page,
-    async () =>
-      (await page
-        .getByText("Updated words after transcription.", { exact: true })
-        .isVisible())
-        ? calls
-            .filter(
-              (call) => call.phase === "updated" && call.lane === "status",
-            )
-            .map((call) => call.lane)
-        : [],
-    ["status"],
+    () =>
+      calls.filter((call) => call.phase === "updated" && call.lane === "status")
+        .length,
+    1,
+    playerReloadTimeout,
   );
-  await expect
-    .poll(
-      () =>
-        calls.filter(
-          (call) => call.phase === "updated" && call.lane === "status",
-        ).length,
-    )
-    .toBe(1);
   await expect(
     page.getByText("Updated words after transcription.", { exact: true }),
   ).toBeVisible();

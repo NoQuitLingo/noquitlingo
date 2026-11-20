@@ -2,7 +2,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -25,7 +24,10 @@ import {
   type CacheSqlDatabase,
 } from "../clientCache/sqliteStorage";
 import { bindLocalDataRuntime } from "../localData/runtime";
-import { createLocalSqliteFixture } from "../localData/testing/sqliteFixture";
+import {
+  createLocalSqliteFixture,
+  DatabaseSync,
+} from "../localData/testing/sqliteFixture";
 import { registerActivityCommands } from "../localData/features/activity";
 import {
   learningSubjectResource,

@@ -743,11 +743,21 @@ test("comic library opens a visual reader and restores page progress", async ({
 
   await expect(page).toHaveURL(/\/comic\/critical-comic/);
   await expect(page.getByText("Critical Comic").first()).toBeVisible();
-  await expect(page.getByRole("banner").getByText("Page 2/3")).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Jump to comic page. Page 2/3",
+      exact: true,
+    }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Next page" }).click();
 
-  await expect(page.getByRole("banner").getByText("Page 3/3")).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Jump to comic page. Page 3/3",
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect
     .poll(() =>
       progressWrites.some(

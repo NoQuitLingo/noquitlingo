@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateTable
 
 from app.api.routers.core import auth as auth_router
-from app.api.security.auth_deps import AuthenticatedPrincipal, require_current_user
+from app.api.security.auth_deps import AuthenticatedPrincipal, require_account
 from app.core.db import Base, get_async_session_factory
 from app.db.pragmas import build_engine_pool_options, install_sqlite_pragmas
 from app.db.types import AppDateTime
@@ -175,7 +175,7 @@ async def test_auth_api_serializes_utc_and_compares_real_sqlite_lock(
     app = FastAPI()
     app.include_router(auth_router.router)
     app.dependency_overrides[get_async_session_factory] = lambda: factory
-    app.dependency_overrides[require_current_user] = lambda: AuthenticatedPrincipal(
+    app.dependency_overrides[require_account] = lambda: AuthenticatedPrincipal(
         user_id=user_id
     )
 
@@ -183,8 +183,8 @@ async def test_auth_api_serializes_utc_and_compares_real_sqlite_lock(
         async with factory() as session:
             return await session.get(User, user_id)
 
-    # Only password verification is replaced; the returned lock is read from the
-    # actual model, and the real login/profile routes perform comparison/JSON.
+    # After injecting the profile principal, stub the login password check.
+    # Both routes still read/serialize the real ORM values and compare the lock.
     monkeypatch.setattr(auth_router, "authenticate_user", authenticated_fixture)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://fixture"

@@ -17,6 +17,7 @@ import {
 } from "./helpers/interactionLocalData";
 
 const podcastEpisodeId = "9307";
+const audioUrl = `https://podcast-audio.test/episodes/${podcastEpisodeId}.mp3`;
 const podcastSegments = [
   {
     type: "audio_segment",
@@ -120,7 +121,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
             id: `podcast:${podcastEpisodeId}`,
             source_type: "podcast",
             title: "Analytics Podcast Episode",
-            audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+            audio_url: audioUrl,
             blocks: podcastSegments,
             metadata: {
               episode_id: Number(podcastEpisodeId),
@@ -140,7 +141,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
                 id: Number(podcastEpisodeId),
                 guid: "analytics-podcast-fixture",
                 title: "Analytics Podcast Episode",
-                audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+                audio_url: audioUrl,
                 duration_seconds: 14,
                 transcript_status: "completed",
               },
@@ -158,13 +159,6 @@ test("podcast intensive interactions emit normalized analytics events", async ({
             transcripts: {
               [podcastEpisodeId]: { revision: "legacy", available: true },
             },
-          });
-          return true;
-        case `/api/podcast/episode/${podcastEpisodeId}/audio`:
-          await route.fulfill({
-            status: 204,
-            contentType: "audio/mpeg",
-            body: "",
           });
           return true;
         case `/api/podcast/episode/${podcastEpisodeId}/position`:
@@ -320,15 +314,15 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowUp");
   const isEpisodeAudioPaused = () =>
-    page.evaluate((episodeId) => {
+    page.evaluate((src) => {
       const testWindow = window as Window & {
         __podcastTestAudios?: Array<{ paused: boolean; src: string }>;
       };
-      const episodeAudio = testWindow.__podcastTestAudios?.find((audio) =>
-        audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+      const episodeAudio = testWindow.__podcastTestAudios?.find(
+        (audio) => audio.src === src,
       );
       return episodeAudio?.paused ?? null;
-    }, podcastEpisodeId);
+    }, audioUrl);
   if (await isEpisodeAudioPaused()) {
     await page.keyboard.press("Space");
   }

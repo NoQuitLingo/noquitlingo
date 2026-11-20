@@ -26,6 +26,8 @@ def _expected_block(start: float, end: float, text: str) -> dict:
         "inline_spans": [],
         "semantic_role": None,
         "white_space": "normal",
+        "first_line_indent_em": None,
+        "text_align": None,
         "list_kind": None,
         "list_level": None,
         "list_index": None,

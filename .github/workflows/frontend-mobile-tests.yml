@@ -37,25 +37,6 @@ jobs:
           pnpm --filter @lumoralingo/shared typecheck
           pnpm --filter @lumoralingo/i18n typecheck
 
-  backend-fast:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Setup Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v8.2.0
-      - name: Install deterministic media prerequisites
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg libsndfile1
-      - name: Install locked backend dependencies
-        run: uv sync --locked
-      - name: Run backend default gate
-        # No live provider, PostgreSQL, browser or device environment is provisioned.
-        run: uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
-
   frontend-fast:
     runs-on: ubuntu-latest
     steps:

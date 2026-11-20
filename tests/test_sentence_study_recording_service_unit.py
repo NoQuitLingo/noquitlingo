@@ -1,9 +1,12 @@
 import pytest
+from sqlalchemy import select
 
+from app.models.learning.reading_target_review_orm import ReadingReviewTarget
 from app.models.learning.sentence_study_schemas import RecordRequest
 from app.models.orm import SentenceLearningRecord
 from app.services.core import cache_invalidation
 from app.services.learning import sentence_study_recording_service
+from tests.review_test_factory import readable_review_source
 
 
 class _ExecResult:
@@ -63,8 +66,9 @@ class _FakeDB:
 
 
 @pytest.mark.asyncio
-async def test_record_learning_creates_sentence_record_and_optional_review_item(
+async def test_record_learning_persists_study_and_independent_review_targets(
     monkeypatch,
+    db_session,
 ):
     class _DiagnosisService:
         async def perform_deep_diagnosis(self, **kwargs):
@@ -78,36 +82,11 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
         async def update_user_profile_deep(self, *args, **kwargs):
             _ = (args, kwargs)
 
-        def calculate_review_interval(self, review_count, gap):
-            _ = gap
-            from datetime import timedelta
-
-            return timedelta(days=review_count + 1)
-
-    async def _noop_progress(*args, **kwargs):
-        _ = (args, kwargs)
-
     async def _noop_bump(namespace, user_id):
         _ = (namespace, user_id)
 
-    monkeypatch.setattr(
-        sentence_study_recording_service,
-        "upsert_progress_cursor",
-        _noop_progress,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        cache_invalidation.cache_service,
-        "bump_version",
-        _noop_bump,
-    )
-
-    db = _FakeDB(
-        [
-            _ExecResult(rows=[]),
-            _ExecResult(scalar_one_or_none=None),
-        ]
-    )
+    monkeypatch.setattr(cache_invalidation.cache_service, "bump_version", _noop_bump)
+    await readable_review_source(db_session, source_id="epub:book:1", user_id="u1")
     req = RecordRequest(
         source_type="epub",
         source_id="epub:book:1",
@@ -125,18 +104,26 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
     )
 
     out = await sentence_study_recording_service.record_learning_command(
-        db=db,
+        db=db_session,
         user_id="u1",
         req=req,
         diagnosis_service=_DiagnosisService(),
     )
 
     assert out["status"] == "ok"
-    assert out["review_item_id"] is not None
-    assert len(db.added) == 3
-    review_item = next(item for item in db.added if hasattr(item, "enrollment_reasons"))
-    assert review_item.highlighted_items == ["take", "take off"]
-    assert review_item.enrollment_reasons == ["lookup", "sentence_unclear"]
+    record = (await db_session.scalars(select(SentenceLearningRecord))).one()
+    assert record.id == out["record_id"]
+    assert record.word_clicks == ["take"]
+    assert record.phrase_clicks == ["take off"]
+    assert record.diagnosed_gap_type == "vocabulary"
+    targets = (await db_session.scalars(select(ReadingReviewTarget))).all()
+    assert {(target.kind, target.lexical_key) for target in targets} == {
+        ("word", "take"),
+        ("phrase", "take off"),
+        ("sentence", ""),
+    }
+    assert out["review_item_id"] in {target.id for target in targets}
+    assert {target.sentence_index for target in targets} == {10}
 
 
 @pytest.mark.asyncio

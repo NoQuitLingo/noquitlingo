@@ -18,62 +18,73 @@ for (const useProxy of [false, true]) {
           </body></html>`,
       }),
     );
-    let networkReads = 0;
+    const publisherAudioUrl =
+      "https://podcast-audio.test/fixture-provider-audio?signature=private";
+    const proxyAudioPath = "/api/podcast/episode/42/download";
+    const networkReads: string[] = [];
     await page.route(
-      /\/(fixture-provider-audio|api\/podcast\/episode\/42\/download)/,
+      (url) =>
+        url.href === publisherAudioUrl || url.pathname === proxyAudioPath,
       (route) => {
-        networkReads++;
+        networkReads.push(new URL(route.request().url()).pathname);
         return route.fulfill({
           body: route.request().method() === "HEAD" ? "" : "0123456789",
           headers: {
             "Content-Type": "audio/mpeg",
             "Cache-Control": "no-store",
+            "Access-Control-Allow-Origin": "*",
           },
         });
       },
     );
     await page.goto("/offline-audio-fixture");
-    const accountIds = await page.evaluate(async (proxy) => {
-      const authPath = "/src/api/auth.ts";
-      const accountsPath = "/src/auth/accountProfiles.ts";
-      const offlinePath = "/src/utils/offline.ts";
-      const auth = (await import(
-        /* @vite-ignore */ authPath
-      )) as typeof import("../src/api/auth");
-      const accounts = (await import(
-        /* @vite-ignore */ accountsPath
-      )) as typeof import("../src/auth/accountProfiles");
-      const offline = (await import(
-        /* @vite-ignore */ offlinePath
-      )) as typeof import("../src/utils/offline");
-      const a = accounts.createOrUpdateAccountProfile({
-        email: "offline-a@test.invalid",
-        backendBaseUrl: location.origin,
-      });
-      const b = accounts.createOrUpdateAccountProfile({
-        email: "offline-b@test.invalid",
-        backendBaseUrl: location.origin,
-      });
-      for (const account of [a, b]) {
-        auth.activateAccountById(account.id);
-        await auth.setAccessToken(
-          `fixture.${btoa(JSON.stringify({ sub: "shared-token-subject", exp: Math.floor(Date.now() / 1000) + 3600 }))}.signature`,
-          3600,
+    const accountIds = await page.evaluate(
+      async ({ proxy, publisherAudioUrl }) => {
+        const authPath = "/src/api/auth.ts";
+        const accountsPath = "/src/auth/accountProfiles.ts";
+        const offlinePath = "/src/utils/offline.ts";
+        const auth = (await import(
+          /* @vite-ignore */ authPath
+        )) as typeof import("../src/api/auth");
+        const accounts = (await import(
+          /* @vite-ignore */ accountsPath
+        )) as typeof import("../src/auth/accountProfiles");
+        const offline = (await import(
+          /* @vite-ignore */ offlinePath
+        )) as typeof import("../src/utils/offline");
+        const a = accounts.createOrUpdateAccountProfile({
+          email: "offline-a@test.invalid",
+          backendBaseUrl: location.origin,
+        });
+        const b = accounts.createOrUpdateAccountProfile({
+          email: "offline-b@test.invalid",
+          backendBaseUrl: location.origin,
+        });
+        for (const account of [a, b]) {
+          auth.activateAccountById(account.id);
+          await auth.setAccessToken(
+            `fixture.${btoa(JSON.stringify({ sub: "shared-token-subject", exp: Math.floor(Date.now() / 1000) + 3600 }))}.signature`,
+            3600,
+          );
+        }
+        auth.activateAccountById(a.id);
+        await offline.downloadEpisodeForOffline(
+          42,
+          publisherAudioUrl,
+          undefined,
+          null,
+          null,
+          proxy,
         );
-      }
-      auth.activateAccountById(a.id);
-      await offline.downloadEpisodeForOffline(
-        42,
-        `${location.origin}/fixture-provider-audio?signature=private`,
-        undefined,
-        null,
-        null,
-        proxy,
-      );
-      return { a: a.id, b: b.id };
-    }, useProxy);
-    expect(networkReads).toBeGreaterThanOrEqual(2);
-    const readsAfterDownload = networkReads;
+        return { a: a.id, b: b.id };
+      },
+      { proxy: useProxy, publisherAudioUrl },
+    );
+    expect(networkReads.length).toBeGreaterThanOrEqual(2);
+    expect([...new Set(networkReads)]).toEqual([
+      useProxy ? proxyAudioPath : new URL(publisherAudioUrl).pathname,
+    ]);
+    const readsAfterDownload = networkReads.length;
     await page.reload();
     const result = await page.evaluate(async (ids) => {
       const authPath = "/src/api/auth.ts";
@@ -142,6 +153,6 @@ for (const useProxy of [false, true]) {
     expect(result.keys[0]).not.toMatch(
       /signature|private|fixture-provider-audio/,
     );
-    expect(networkReads).toBe(readsAfterDownload);
+    expect(networkReads).toHaveLength(readsAfterDownload);
   });
 }

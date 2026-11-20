@@ -12,6 +12,11 @@ const png = Buffer.from(
   "base64",
 );
 const asset = "/api/content/asset";
+const bookTitle = "Cached Cover Book";
+const coverSlot = [
+  `button[aria-label="${bookTitle}"]:not([aria-hidden="true"]) .cover-loading-boundary`,
+  `button[aria-label="Open ${bookTitle} details"] .source-shelf-cover`,
+].join(", ");
 const summary = {
   schema_version: "1.0",
   collections: {
@@ -22,7 +27,7 @@ const summary = {
           id: "epub:cached-book",
           source_type: "epub",
           item_id: "cached-book",
-          title: "Cached Cover Book",
+          title: bookTitle,
           subtitle: "Local EPUB Library",
           thumbnail_url: `${asset}?source_id=epub%3Acached-book&path=cover.png`,
         },
@@ -76,20 +81,35 @@ for (const validation of [
         runtimeModuleUrl = request.url();
     });
     let refreshing = false;
-    let requests = 0;
+    const freshReads: (string | undefined)[] = [];
+    const ownerRevalidations: (string | undefined)[] = [];
+    const peerReads: (string | undefined)[] = [];
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const validators: (string | undefined)[] = [];
+    let finishPeer!: () => void;
+    const peerPending = new Promise<void>((resolve) => {
+      finishPeer = resolve;
+    });
     const handler: Parameters<typeof installStrictApiMock>[2] = async (
       route,
       url,
     ) => {
       if (url.pathname === asset) {
-        requests++;
+        const request = route.request();
+        const owner = request.frame().page() === page;
+        const validator = request.headers()["if-none-match"];
+        if (!refreshing) freshReads.push(validator);
+        else if (owner) ownerRevalidations.push(validator);
+        else peerReads.push(validator);
         if (refreshing) {
-          validators.push(route.request().headers()["if-none-match"]);
+          if (validation === "denied" && !owner) {
+            // The peer must withdraw on the owner's denial, not its own 403.
+            await peerPending;
+            await route.abort();
+            return true;
+          }
           await pending;
           if (validation === "denied")
             await route.fulfill({ status: 403, json: { detail: "Forbidden" } });
@@ -161,7 +181,7 @@ for (const validation of [
                       {
                         item_db_id: 1,
                         item_id: "cached-book",
-                        title: "Cached Cover Book",
+                        title: bookTitle,
                         item_type: "epub",
                         index_status: "indexed",
                         mode_capabilities: { reading: "native" },
@@ -206,9 +226,11 @@ for (const validation of [
     await installStrictApiMock(page, "home cover cache", handler);
     await page.goto("/nav");
     await expect(
-      page.getByText("Cached Cover Book", { exact: true }).first(),
+      page.getByText(bookTitle, { exact: true }).first(),
     ).toBeVisible();
-    const local = page.locator('img[data-client-media-source="local"]').first();
+    const local = page
+      .locator(coverSlot)
+      .locator('img[data-client-media-source="local"]');
     await expect(local).toBeVisible();
     await expect
       .poll(() =>
@@ -217,39 +239,40 @@ for (const validation of [
         ),
       )
       .toBe(true);
-    expect(requests).toBe(1);
+    expect(freshReads).toEqual([undefined]);
     const warmUri = await local.getAttribute("src");
-    await page.evaluate(() => {
-      const state = { blankFrames: 0, paintedFrames: 0, frame: 0 };
+    await page.evaluate((slotSelector) => {
+      const state = { blankFrames: 0, sampledFrames: 0, frame: 0 };
       (
         window as typeof window & { coverPaintProbe: typeof state }
       ).coverPaintProbe = state;
       const sample = () => {
-        if (["/nav", "/library"].includes(location.pathname)) {
-          for (const image of document.querySelectorAll<HTMLImageElement>(
-            "img.object-cover",
-          )) {
-            const bounds = image.getBoundingClientRect();
-            if (
-              !bounds.width ||
-              !bounds.height ||
-              bounds.bottom <= 0 ||
-              bounds.top >= innerHeight
-            )
-              continue;
-            state.paintedFrames++;
-            if (
-              !image.complete ||
-              !image.naturalWidth ||
-              getComputedStyle(image).opacity === "0"
-            )
-              state.blankFrames++;
-          }
+        for (const slot of document.querySelectorAll(slotSelector)) {
+          const bounds = slot.getBoundingClientRect();
+          if (
+            !bounds.width ||
+            !bounds.height ||
+            bounds.bottom <= 0 ||
+            bounds.top >= innerHeight ||
+            !slot.checkVisibility({
+              opacityProperty: true,
+              visibilityProperty: true,
+            })
+          )
+            continue;
+          state.sampledFrames++;
+          const image = slot.querySelector("img");
+          if (
+            !image?.complete ||
+            !image.naturalWidth ||
+            getComputedStyle(image).opacity === "0"
+          )
+            state.blankFrames++;
         }
         state.frame = requestAnimationFrame(sample);
       };
       state.frame = requestAnimationFrame(sample);
-    });
+    }, coverSlot);
     for (const destination of ["Home", "Library", "Home"] as const) {
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await expect(page).toHaveURL(/\/settings/);
@@ -262,14 +285,14 @@ for (const validation of [
       );
       await expect(local).toHaveAttribute("src", warmUri!);
       await expect(local).toBeVisible();
-      expect(requests).toBe(1);
+      expect(freshReads).toEqual([undefined]);
     }
     const paint = await page.evaluate(() => {
       const state = (
         window as typeof window & {
           coverPaintProbe: {
             blankFrames: number;
-            paintedFrames: number;
+            sampledFrames: number;
             frame: number;
           };
         }
@@ -277,23 +300,27 @@ for (const validation of [
       cancelAnimationFrame(state.frame);
       return state;
     });
-    expect(paint.paintedFrames).toBeGreaterThan(0);
+    expect(paint.sampledFrames).toBeGreaterThan(0);
     expect(paint.blankFrames).toBe(0);
-    const peer = await context.newPage();
-    await installAuthenticatedSession(peer);
-    await installStrictApiMock(peer, "peer home cover cache", handler);
-    await peer.goto("/nav");
-    await expect(
-      peer.locator('img[data-client-media-source="local"]').first(),
-    ).toBeVisible();
-    expect(requests).toBe(1);
+    // Only denial needs a peer. Each tab can independently validate a stale
+    // cover during background thumbnail preparation.
+    const peer = validation === "denied" ? await context.newPage() : null;
+    if (peer) {
+      // Reuse the seeded session without rewriting its expiry.
+      await installStrictApiMock(peer, "peer home cover cache", handler);
+      const peerLocal = peer
+        .locator(coverSlot)
+        .locator('img[data-client-media-source="local"]');
+      await peer.goto("/nav");
+      await expect(peerLocal).toBeVisible();
+      expect(freshReads).toEqual([undefined]);
+    }
     await ageImages(page);
     refreshing = true;
     let restoringUri: string | null = null;
     try {
       await page.reload({ waitUntil: "domcontentloaded" });
-      await expect.poll(() => validators.length).toBe(1);
-      expect(validators).toEqual(['"cover-v1"']);
+      await expect.poll(() => ownerRevalidations).toEqual(['"cover-v1"']);
       await expect(local).toBeVisible();
       await expect
         .poll(() =>
@@ -302,97 +329,108 @@ for (const validation of [
           ),
         )
         .toBe(true);
-      expect(requests).toBe(2);
-      if (validation !== "denied") {
-        restoringUri = await local.getAttribute("src");
-        await local.evaluate((image) => {
-          const changes: string[] = [];
-          (
-            window as typeof window & { mediaRefreshMutations: string[] }
-          ).mediaRefreshMutations = changes;
-          new MutationObserver((records) => {
-            for (const record of records) changes.push(record.attributeName!);
-          }).observe(image, {
-            attributes: true,
-            attributeFilter: ["src", "style"],
+      expect(ownerRevalidations).toEqual(['"cover-v1"']);
+      if (peer) {
+        release();
+        const tabs = [page, peer];
+        const coverImages = (tab: Page) =>
+          tab.locator(coverSlot).locator("img[data-client-media-source]");
+        for (const tab of tabs) {
+          await expect(coverImages(tab)).toHaveCount(0);
+          await expect(
+            tab.getByText(bookTitle, { exact: true }).first(),
+          ).toBeVisible();
+        }
+
+        // Before observing the denial, the peer can independently start a read
+        // with the stale validator or miss after eviction. It never gets its
+        // own 403 in this fixture: both covers withdrew on the owner's denial.
+        const readsBeforeReconnect = [...peerReads];
+        expect(readsBeforeReconnect.length).toBeLessThanOrEqual(1);
+        for (const validator of readsBeforeReconnect)
+          expect([undefined, '"cover-v1"']).toContain(validator);
+
+        for (const tab of tabs) {
+          await tab.evaluate(async () => {
+            window.dispatchEvent(new Event("online"));
+            await new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            );
           });
-        });
+          await expect(coverImages(tab)).toHaveCount(0);
+        }
+        expect(ownerRevalidations).toEqual(['"cover-v1"']);
+        expect(peerReads).toEqual(readsBeforeReconnect);
+        return;
       }
+      restoringUri = await local.getAttribute("src");
+      await local.evaluate((image) => {
+        const changes: string[] = [];
+        (
+          window as typeof window & { mediaRefreshMutations: string[] }
+        ).mediaRefreshMutations = changes;
+        new MutationObserver((records) => {
+          for (const record of records) changes.push(record.attributeName!);
+        }).observe(image, {
+          attributes: true,
+          attributeFilter: ["src", "style"],
+        });
+      });
     } finally {
       release();
+      finishPeer();
     }
-    if (validation !== "denied") {
-      // A renewed warm lease proves onCached -> final has completed in the real
-      // shared hook, not merely that the HTTP headers or index commit arrived.
-      await expect
-        .poll(() =>
-          page.evaluate(
-            async ({ modulePath, uri, runtimePath }) => {
-              // Use the app's actual URL including Vite's HMR stamp, not a
-              // second unbound singleton from an unstamped dynamic import.
-              if (!runtimePath)
-                throw new Error("Mounted cache runtime was not loaded");
-              const backendPath = "/src/utils/backendEndpoint.ts";
-              const { getWebMediaCache } = (await import(
-                /* @vite-ignore */ runtimePath
-              )) as typeof import("../src/lib/webClientCache");
-              const { resolveBackendOrigin } = (await import(
-                /* @vite-ignore */ backendPath
-              )) as typeof import("../src/utils/backendEndpoint");
-              const { createMediaDescriptor } = (await import(
-                /* @vite-ignore */ modulePath
-              )) as typeof import("../../../packages/shared/src/clientCache/media/validation");
-              const descriptor = createMediaDescriptor(
-                uri,
-                resolveBackendOrigin(),
-              );
-              const updatedAt = descriptor
-                ? getWebMediaCache().warm.peek(descriptor)?.result.updatedAt
-                : undefined;
-              return updatedAt !== undefined && Date.now() - updatedAt < 60_000;
-            },
-            {
-              modulePath: `/@fs/${resolve("../../packages/shared/src/clientCache/media/validation.ts").replace(/\\/g, "/")}`,
-              uri: summary.collections.reading.previews[0].thumbnail_url,
-              runtimePath: runtimeModuleUrl,
-            },
-          ),
-        )
-        .toBe(true);
+    // A renewed warm lease proves onCached -> final has completed in the real
+    // shared hook, not merely that the HTTP headers or index commit arrived.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async ({ modulePath, uri, runtimePath }) => {
+            // Use the app's actual URL including Vite's HMR stamp, not a
+            // second unbound singleton from an unstamped dynamic import.
+            if (!runtimePath)
+              throw new Error("Mounted cache runtime was not loaded");
+            const backendPath = "/src/utils/backendEndpoint.ts";
+            const { getWebMediaCache } = (await import(
+              /* @vite-ignore */ runtimePath
+            )) as typeof import("../src/lib/webClientCache");
+            const { resolveBackendOrigin } = (await import(
+              /* @vite-ignore */ backendPath
+            )) as typeof import("../src/utils/backendEndpoint");
+            const { createMediaDescriptor } = (await import(
+              /* @vite-ignore */ modulePath
+            )) as typeof import("../../../packages/shared/src/clientCache/media/validation");
+            const descriptor = createMediaDescriptor(
+              uri,
+              resolveBackendOrigin(),
+            );
+            const updatedAt = descriptor
+              ? getWebMediaCache().warm.peek(descriptor)?.result.updatedAt
+              : undefined;
+            return updatedAt !== undefined && Date.now() - updatedAt < 60_000;
+          },
+          {
+            modulePath: `/@fs/${resolve("../../packages/shared/src/clientCache/media/validation.ts").replace(/\\/g, "/")}`,
+            uri: summary.collections.reading.previews[0].thumbnail_url,
+            runtimePath: runtimeModuleUrl,
+          },
+        ),
+      )
+      .toBe(true);
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+    await expect(local).toHaveAttribute("src", restoringUri!);
+    await expect(local).toBeVisible();
+    expect(
       await page.evaluate(
         () =>
-          new Promise<void>((done) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => done())),
-          ),
-      );
-      await expect(local).toHaveAttribute("src", restoringUri!);
-      await expect(local).toBeVisible();
-      expect(
-        await page.evaluate(
-          () =>
-            (window as typeof window & { mediaRefreshMutations: string[] })
-              .mediaRefreshMutations,
-        ),
-      ).toEqual([]);
-      expect(requests).toBe(2);
-      await peer.close();
-      return;
-    }
-    await expect(
-      page.locator('img[data-client-media-source="local"]'),
-    ).toHaveCount(0);
-    await expect(
-      page.locator('img[data-client-media-source="remote"]'),
-    ).toHaveCount(0);
-    await expect(peer.locator("img[data-client-media-source]")).toHaveCount(0);
-    await expect(
-      peer.getByText("Cached Cover Book", { exact: true }).first(),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Cached Cover Book", { exact: true }).first(),
-    ).toBeVisible();
-    // A confirmed image denial is not an automatic retry or loss of the whole shelf.
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await expect.poll(() => requests).toBe(2);
-    await peer.close();
+          (window as typeof window & { mediaRefreshMutations: string[] })
+            .mediaRefreshMutations,
+      ),
+    ).toEqual([]);
+    expect(ownerRevalidations).toEqual(['"cover-v1"']);
   });

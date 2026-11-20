@@ -134,6 +134,14 @@ The root `scripts/test.ps1` command runs `pnpm test:ci` first, then uses `pytest
 uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
 
+Hosted [Backend Tests](../../.github/workflows/backend-tests.yml) runs the lean
+selection (`uv run --no-sync python scripts/test-backend-pr.py --durations=12`)
+on every PR. Pushes to `main` (including merges) and `dev` run the unchanged
+full default command above. Both branches of the workflow use Python 3.13,
+locked backend dependencies, FFmpeg, and locked root Node dependencies for
+schema freshness. Neither provisions PostgreSQL, provider credentials, or a
+browser/device environment.
+
 ## Reusable Fixture Ownership
 
 Reusable managed SQL/storage setup lives in `tests/helpers/library_runtime.py`
@@ -200,6 +208,3 @@ Be careful with services that open independent sessions. Inject `get_async_sessi
 
 - Content progress write/read/idempotency belongs in a future Postgres integration layer or after the service has a dialect-safe test path.
 - Unfamiliar/proficiency aggregation should wait until tests can safely provide a real current user and avoid or explicitly manage independent `AsyncSessionLocal()` writes.
-- The `backend-fast` job in `.github/workflows/frontend-mobile-tests.yml` runs the
-  same default selection on Python 3.13 with locked dependencies and FFmpeg. It
-  provisions no PostgreSQL, provider credentials or browser/device environment.

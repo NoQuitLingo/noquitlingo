@@ -113,7 +113,7 @@ function buildLocalSourceLibrary() {
   };
 }
 
-function buildBlockedSourceLibrary() {
+function buildBlockedSourceLibrary(title: string) {
   return {
     schema_version: "1",
     sources: [
@@ -127,7 +127,7 @@ function buildBlockedSourceLibrary() {
           {
             item_db_id: 21,
             item_id: "blocked-book",
-            title: "Blocked Reading Book",
+            title,
             item_type: "book",
             summary:
               "A local book that cannot enter reading until indexing is fixed.",
@@ -379,6 +379,7 @@ async function mockSourceToReadingApis(
 async function mockBlockedSourceLibraryApis(page: Page) {
   const refreshRequests: Array<Record<string, unknown>> = [];
   const openRequests: Array<Record<string, unknown>> = [];
+  let bookTitle = "Blocked Reading Book";
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(
@@ -389,7 +390,7 @@ async function mockBlockedSourceLibraryApis(page: Page) {
 
       switch (url.pathname) {
         case "/api/content/local-source-library":
-          await fulfillJson(route, buildBlockedSourceLibrary());
+          await fulfillJson(route, buildBlockedSourceLibrary(bookTitle));
           return true;
         case "/api/content/index/status":
           await fulfillJson(route, {
@@ -428,7 +429,13 @@ async function mockBlockedSourceLibraryApis(page: Page) {
     },
   );
 
-  return { openRequests, refreshRequests };
+  return {
+    openRequests,
+    refreshRequests,
+    renameBook: (title: string) => {
+      bookTitle = title;
+    },
+  };
 }
 
 async function mockSentenceStudyApis(page: Page, summaryFailsOnce = false) {
@@ -450,8 +457,10 @@ async function mockSentenceStudyApis(page: Page, summaryFailsOnce = false) {
       data: studyData(sentenceStudySourceId, 2),
       commands: ["study.enroll", "study.record"],
       onEvidence: ({ command }) => {
-        if (command.type === "study.enroll")
+        if (command.type === "study.enroll") {
           reviewEvidenceRequests.push(command.value!);
+          return { id: "45707edb-f18f-4fec-9714-ae02bba504be" };
+        }
         if (command.type === "study.record") records.push(command.value!);
       },
     },
@@ -1261,20 +1270,22 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
     .locator('[data-word="precise"]')
     .first()
     .evaluate((node) => {
-      const paragraph = node.closest("p")!;
-      paragraph.style.fontSize = "32px";
-      paragraph.style.maxWidth = "110px";
+      const sentence = node.closest<HTMLElement>(
+        ":has(> [data-wordwise-hints])",
+      )!;
+      sentence.style.fontSize = "32px";
+      sentence.style.maxWidth = "110px";
     });
   await toggle.click();
   await expect
     .poll(() =>
       page.locator('[data-wordwise-tip="every clue"]').evaluate((label) => {
-        const paragraph = label.closest("p")!;
-        const target = paragraph.querySelector('[data-word="every clue"]')!;
+        const sentence = label.closest("[data-wordwise-hints]")!.parentElement!;
+        const target = sentence.querySelector('[data-word="every clue"]')!;
         const fragments = [...target.getClientRects()];
         const lastBottom = Math.max(...fragments.map((rect) => rect.bottom));
         const tip = label.getBoundingClientRect();
-        const bounds = paragraph.getBoundingClientRect();
+        const bounds = sentence.getBoundingClientRect();
         return (
           fragments.length > 1 &&
           Math.abs(tip.top - lastBottom - 2) < 2 &&
@@ -1360,9 +1371,11 @@ test("Reading WordWise centers actual gloss text at both reading edges", async (
     for (const term of Object.keys(meanings)) {
       await page.locator(`[data-word="${term}"]`).evaluate(
         (node, { term, fontSize }) => {
-          const paragraph = node.closest("p")!;
-          paragraph.style.fontSize = `${fontSize}px`;
-          paragraph.style.textAlign = term === "rebelling" ? "right" : "left";
+          const sentence = node.closest<HTMLElement>(
+            ":has(> [data-wordwise-hints])",
+          )!;
+          sentence.style.fontSize = `${fontSize}px`;
+          sentence.style.textAlign = term === "rebelling" ? "right" : "left";
         },
         { term, fontSize },
       );
@@ -1373,10 +1386,12 @@ test("Reading WordWise centers actual gloss text at both reading edges", async (
       await expect
         .poll(() =>
           label.evaluate((label, term) => {
-            const paragraph = label.closest("p")!;
-            const target = paragraph.querySelector(`[data-word="${term}"]`)!;
+            const sentence = label.closest(
+              "[data-wordwise-hints]",
+            )!.parentElement!;
+            const target = sentence.querySelector(`[data-word="${term}"]`)!;
             const word = target.getBoundingClientRect();
-            const bounds = paragraph.getBoundingClientRect();
+            const bounds = sentence.getBoundingClientRect();
             const textRange = document.createRange();
             textRange.selectNodeContents(label);
             const text = textRange.getBoundingClientRect();
@@ -1398,7 +1413,7 @@ test("Reading WordWise centers actual gloss text at both reading edges", async (
 test("source library blocks failed indexed books and refreshes the reading shelf", async ({
   page,
 }) => {
-  const { openRequests, refreshRequests } =
+  const { openRequests, refreshRequests, renameBook } =
     await mockBlockedSourceLibraryApis(page);
 
   await page.goto("/library");
@@ -1429,12 +1444,17 @@ test("source library blocks failed indexed books and refreshes the reading shelf
   ).toBeDisabled();
 
   await page.getByRole("button", { name: "Back to Library" }).click();
+  await expect(
+    page.getByRole("button", { name: /Open Blocked Reading Book/ }),
+  ).toBeVisible();
+  renameBook("Renamed Blocked Book");
   await page.getByRole("button", { name: "Refresh shelf" }).click();
 
-  await expect
-    .poll(() => refreshRequests)
-    .toEqual([{ method: "POST", scope: "reading", wait: "false" }]);
-  expect(openRequests).toHaveLength(0);
+  await expect(
+    page.getByRole("button", { name: /Open Renamed Blocked Book/ }),
+  ).toBeVisible();
+  expect(refreshRequests).toEqual([]);
+  expect(openRequests).toEqual([]);
 });
 
 test("sentence study retries only the accepted bookmark after disk failure and waits for its commit before cold reopening", async ({

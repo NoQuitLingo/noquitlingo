@@ -141,7 +141,7 @@ async function mockRegisterFlowApis(page: Page) {
 }
 
 test(
-  "protected route redirects to login and login enters the nav shell",
+  "protected Reading route redirects to login and resumes after sign-in",
   { tag: "@smoke" },
   async ({ page }) => {
     const { loginRequests } = await mockLoginFlowApis(page);
@@ -157,10 +157,8 @@ test(
     await page.getByLabel("Password", { exact: true }).fill("secret123");
     await page.getByRole("button", { name: /sign in/i }).click();
 
-    await expect(page).toHaveURL(/\/nav/);
-    await expect(
-      page.getByRole("heading", { name: "Home", exact: true }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(/\/reading(?:\?|$)/);
+    await expect(page.getByText("No articles available")).toBeVisible();
     expect(loginRequests).toHaveLength(1);
     expect(loginRequests[0]).toMatchObject({
       email: "reader@example.com",

@@ -31,6 +31,9 @@ from tests.helpers.epub_fixtures import (
     write_epub_fixture,
 )
 
+# Bound deadlocks without making these synchronization checks latency tests.
+_DEADLOCK_TIMEOUT_SECONDS = 30
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("lookup_kind", ["indexed", "indexed-byte-alias"])
@@ -83,7 +86,9 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
             assert threading.get_ident() != loop_thread, (
                 "EPUB parsing blocks the event loop"
             )
-            assert release.wait(5), "test must release its owned parser"
+            assert release.wait(_DEADLOCK_TIMEOUT_SECONDS), (
+                "test must release its owned parser"
+            )
             if interference == "parse-failure":
                 raise ValueError("controlled parser failure")
             self.parsed = True
@@ -196,15 +201,27 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
                     },
                 )
             task = asyncio.create_task(request)
-            await asyncio.wait_for(entered.wait(), timeout=3)
-            if task.done():
-                await task
+            parser_entered = asyncio.create_task(entered.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    (parser_entered, task),
+                    timeout=_DEADLOCK_TIMEOUT_SECONDS,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if task in done:
+                    await task
+                    pytest.fail("request completed without waiting for the held parser")
+                assert parser_entered in done, "request never entered the parser"
+            finally:
+                parser_entered.cancel()
+                await asyncio.gather(parser_entered, return_exceptions=True)
             try:
                 assert engine.pool.checkedout() == 0
                 async with sessions() as unrelated:
                     assert (
                         await asyncio.wait_for(
-                            unrelated.scalar(text("SELECT 1")), timeout=1
+                            unrelated.scalar(text("SELECT 1")),
+                            timeout=_DEADLOCK_TIMEOUT_SECONDS,
                         )
                         == 1
                     )
@@ -279,8 +296,11 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
             ).first() is None
     finally:
         release.set()
-        if task and not task.done():
-            await task
+        if task is not None:
+            if not task.done():
+                task.cancel()
+            # Keep any test failure instead of replacing it with a cleanup error.
+            await asyncio.gather(task, return_exceptions=True)
         await engine.dispose()
 
 

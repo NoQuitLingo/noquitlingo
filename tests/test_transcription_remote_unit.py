@@ -214,7 +214,7 @@ def test_transcribe_url_and_file_and_wrapped_errors(monkeypatch, tmp_path: Path)
 
     engine = RemoteTranscriptionEngine("http://localhost:8000/transcribe", api_key="k")
 
-    def _fake_job(client, headers, files=None, payload=None):
+    def _fake_job(client, headers, files=None, payload=None, on_submitted=None):
         assert headers["Authorization"] == "Bearer k"
         assert headers["x-api-key"] == "k"
         if payload:
