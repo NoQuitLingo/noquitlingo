@@ -1091,8 +1091,10 @@ const SettingsPage = () => {
 
   const handleRefreshWordbooks = async () => {
     setWordbookRefreshBusy(true);
+    setWordbookMessage(null);
     try {
-      await refreshWordbooks();
+      const result = await wordbookRecords.refresh();
+      if (result.error) throw result.error;
     } catch (error) {
       setWordbookMessage(
         resolveSettingsActionFailure(

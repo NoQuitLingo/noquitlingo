@@ -1723,6 +1723,24 @@ describe("SettingsPage Storybook opener", () => {
     ).toHaveTextContent("");
   });
 
+  it("refreshes a locally cached wordbook after its active state changes on the server", async () => {
+    const user = userEvent.setup();
+    const book = { id: 1, name: "Core", word_count: 12, is_active: true };
+    settingsMocks.getWordbooks.mockResolvedValue({ items: [book] });
+    renderSettingsPage();
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Core wordbook",
+      checked: true,
+    });
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [{ ...book, is_active: false }],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Refresh wordbooks" }));
+    await waitFor(() => expect(checkbox).not.toBeChecked());
+  });
+
   it("does not leave a success message below shared wordbooks after deletion", async () => {
     const user = userEvent.setup();
     let deleted = false;
