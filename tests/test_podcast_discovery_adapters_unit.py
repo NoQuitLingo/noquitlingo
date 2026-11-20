@@ -32,6 +32,9 @@ from app.services.content.podcast.discovery.provider import (
 
 def test_category_and_normalization_helpers_are_provider_neutral():
     assert normalize_category_slug("1304") == "education"
+    assert normalize_category_slug("1315") == "science"
+    assert normalize_category_slug("1484") == "history"
+    assert normalize_category_slug("1487") == "leisure"
     assert normalize_category_slug(" Education ") == "education"
     refs = map_provider_categories(["Education", "language learning", "Education"])
     assert [(ref.slug, ref.name) for ref in refs] == [("education", "Education")]
@@ -46,7 +49,7 @@ def test_category_and_normalization_helpers_are_provider_neutral():
 
 
 @pytest.mark.asyncio
-async def test_apple_search_maps_params_filters_explicit_and_requires_rss():
+async def test_apple_search_filters_by_category_explicitness_language_and_rss():
     requests = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -70,11 +73,26 @@ async def test_apple_search_maps_params_filters_explicit_and_requires_rss():
                         "collectionName": "Explicit",
                         "feedUrl": "https://feeds.example.com/explicit.xml",
                         "collectionExplicitness": "explicit",
+                        "primaryGenreName": "Education",
                     },
-                    {"collectionName": "No RSS", "collectionId": 99},
+                    {
+                        "collectionName": "Other category",
+                        "feedUrl": "https://feeds.example.com/news.xml",
+                        "primaryGenreName": "News",
+                    },
+                    {
+                        "collectionName": "No category",
+                        "feedUrl": "https://feeds.example.com/uncategorized.xml",
+                    },
+                    {
+                        "collectionName": "No RSS",
+                        "collectionId": 99,
+                        "primaryGenreName": "Education",
+                    },
                     {
                         "collectionName": "Wrong language",
                         "feedUrl": "https://feeds.example.com/zh.xml",
+                        "primaryGenreName": "Education",
                         "language": "zh-CN",
                     },
                 ]
@@ -133,7 +151,7 @@ async def test_apple_trending_uses_category_adapter_and_surfaces_provider_errors
     assert entries[0].categories[0].slug == "science"
     assert calls == [
         {
-            "category_id": "1315",
+            "category_id": "1533",
             "limit": 5,
             "country": "US",
             "raise_on_failure": True,

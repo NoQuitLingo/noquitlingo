@@ -37,6 +37,7 @@
       "dismiss": "關閉設定指南",
       "bookHelp": "將 EPUB 或 PDF 放入伺服器內容目錄中的書籍資料夾。索引完成後，重新整理首頁。",
       "hostHelp": "正在使用託管伺服器？請聯絡管理員加入書籍。也可以先追蹤一個 Podcast。",
+      "skipBook": "跳過，前往找 Podcast",
       "chooseBookFile": "選擇檔案",
       "findPodcasts": "找 Podcast",
       "searchPodcasts": "搜尋 Podcast",
@@ -131,6 +132,8 @@
     },
     "errors": {
       "homeTitle": "首頁暫不可用",
+      "homeReadFailed": "暫時無法載入首頁。",
+      "recentActivityReadFailed": "暫時無法載入近期活動。",
       "homeMessage": "無法載入首頁，請重試。",
       "dashboardTitle": "主頁暫不可用",
       "dashboardMessage": "無法載入主頁，請重試。",

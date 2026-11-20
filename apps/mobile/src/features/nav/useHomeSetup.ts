@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { usePathname } from "expo-router";
+import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
+import { useCacheAdmission } from "@lumoralingo/shared";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileMMKV, mobileStorage } from "../../lib/mmkvStorage";
 
 export type HomeSetupStep = "book" | "podcasts";
@@ -12,13 +15,7 @@ export function startHomeSetup(scope: string) {
   if (!mobileStorage.getItem(key)) mobileStorage.setItem(key, "book");
 }
 
-export function useHomeSetup({
-  scope,
-  isEmpty,
-}: {
-  scope: string | null;
-  isEmpty: boolean;
-}) {
+function useSavedHomeSetup(scope: string | null) {
   const key = scope ? setupKey(scope) : null;
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -34,7 +31,30 @@ export function useHomeSetup({
     () => (key ? mobileStorage.getItem(key) : null),
     [key],
   );
-  const saved = useSyncExternalStore(subscribe, read, read);
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+function savedSetupStep(saved: string | null): HomeSetupStep | null {
+  if (saved === "podcasts" || saved === "podcasts-with-book") return "podcasts";
+  return saved === "book" ? "book" : null;
+}
+
+export function useIsHomeSetupVisible() {
+  const pathname = usePathname();
+  const { scope } = useCacheAdmission(getMobileClientCache());
+  const saved = useSavedHomeSetup(scope);
+  return pathname === "/nav" && savedSetupStep(saved) !== null;
+}
+
+export function useHomeSetup({
+  scope,
+  isEmpty,
+}: {
+  scope: string | null;
+  isEmpty: boolean;
+}) {
+  const saved = useSavedHomeSetup(scope);
+  const key = scope ? setupKey(scope) : null;
   const save = useCallback(
     (step: SavedSetup) => {
       if (key && mobileStorage.getItem(key) !== "complete") {
@@ -45,14 +65,9 @@ export function useHomeSetup({
   );
   const startForEmptyHome = !!scope && saved === null && isEmpty;
   const bookAdded = saved === "podcasts-with-book";
-  const step: HomeSetupStep | null =
-    saved === "podcasts" || bookAdded
-      ? "podcasts"
-      : saved === "book" || startForEmptyHome
-        ? "book"
-        : null;
+  const step = savedSetupStep(saved) ?? (startForEmptyHome ? "book" : null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (startForEmptyHome && scope) startHomeSetup(scope);
   }, [scope, startForEmptyHome]);
 

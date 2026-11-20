@@ -8,7 +8,6 @@ import {
 import Animated from "react-native-reanimated";
 import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
 import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
-import { LearningEmptyState } from "../../src/components/ui/LearningEmptyState";
 import {
   usePerformanceStats,
   useStudyTimeDetail,
@@ -720,19 +719,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
           </View>
         ) : null}
 
-        {emptyHistory ? (
-          <LearningEmptyState
-            testID="stats-empty-history"
-            title={t("learning:performance.empty.title")}
-            description={t("learning:performance.empty.description")}
-            action={{
-              label: t("navigation:actions.goHome"),
-              onPress: () => router.navigate(mobileRoutes.tabHome() as never),
-            }}
-          />
-        ) : !isInitialLoading &&
-          !hasData &&
-          (missingDetails || missingSummary) ? (
+        {!isInitialLoading && !hasData && (missingDetails || missingSummary) ? (
           <PerformanceRefreshNotice
             kind={missingSummary ? "summary" : "details"}
             showingSavedData={false}
@@ -776,7 +763,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
               >
                 <View>
                   {emptyPeriod ? (
-                    <Text className="py-3 text-text-secondary">
+                    <Text className="py-4 text-sm text-text-secondary">
                       {t("learning:performance.empty.period")}
                     </Text>
                   ) : mountedDetail ? (

@@ -15,7 +15,6 @@ import {
   Modal,
   Pressable,
   SectionList,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -89,6 +88,7 @@ import {
   type PodcastHomeContinueItem,
 } from "../PodcastHomeSurfaces";
 import { PodcastTabPager } from "../PodcastTabPager";
+import { PodcastDiscoveryCategories } from "../PodcastDiscoveryCategories";
 import {
   PodcastHomeDownloadedPlaybackRow,
   PodcastHomeFavoritePlaybackRow,
@@ -202,18 +202,7 @@ const styles = createThemedStyles(({ colors }) => ({
   discoverySearchField: {
     height: 56,
   },
-  discoveryCategoryActive: {
-    backgroundColor: colors.action.primaryBg,
-    borderColor: colors.action.primaryBg,
-  },
-  discoveryCategoryInactive: {
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-  },
-  discoveryCategoryContent: {
-    gap: 8,
-    paddingEnd: 4,
-  },
+  discoveryCategories: { marginBottom: 24 },
   discoveryEmptyState: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
@@ -1796,69 +1785,12 @@ function PodcastHomeContent() {
             />
           </View>
 
-          {podcastCategories.length > 0 ? (
-            <View className="mb-6">
-              <ScrollView
-                testID="podcast-discovery-categories"
-                horizontal
-                nestedScrollEnabled
-                directionalLockEnabled
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={themedStyles.discoveryCategoryContent}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    selected: selectedPodcastCategorySlug === null,
-                  }}
-                  onPress={() => setSelectedPodcastCategorySlug(null)}
-                  className="rounded-full border px-3 py-1.5"
-                  style={
-                    selectedPodcastCategorySlug === null
-                      ? themedStyles.discoveryCategoryActive
-                      : themedStyles.discoveryCategoryInactive
-                  }
-                >
-                  <Text
-                    className={`text-xs font-bold uppercase ${
-                      selectedPodcastCategorySlug === null
-                        ? "text-text-inverse"
-                        : "text-text-secondary"
-                    }`}
-                  >
-                    {t("podcast:discovery.allCategories")}
-                  </Text>
-                </Pressable>
-                {podcastCategories.map((category) => {
-                  const active = selectedPodcastCategorySlug === category.slug;
-                  return (
-                    <Pressable
-                      key={category.slug}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      onPress={() =>
-                        setSelectedPodcastCategorySlug(category.slug)
-                      }
-                      className="rounded-full border px-3 py-1.5"
-                      style={
-                        active
-                          ? themedStyles.discoveryCategoryActive
-                          : themedStyles.discoveryCategoryInactive
-                      }
-                    >
-                      <Text
-                        className={`text-xs font-bold uppercase ${
-                          active ? "text-text-inverse" : "text-text-secondary"
-                        }`}
-                      >
-                        {category.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          ) : null}
+          <PodcastDiscoveryCategories
+            categories={podcastCategories}
+            selectedSlug={selectedPodcastCategorySlug}
+            onSelect={setSelectedPodcastCategorySlug}
+            style={themedStyles.discoveryCategories}
+          />
 
           <FlatList
             testID="podcast-discovery-list"

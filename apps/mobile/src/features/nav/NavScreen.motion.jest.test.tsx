@@ -175,6 +175,7 @@ jest.mock("lucide-react-native", () => ({
   ArrowRight: () => null,
   BookOpen: () => null,
   Download: () => null,
+  RefreshCw: () => null,
   FileText: () => null,
   Headphones: () => null,
   ListMusic: () => null,

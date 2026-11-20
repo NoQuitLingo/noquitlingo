@@ -42,6 +42,7 @@ import {
   podcastRecentResource,
 } from "@lumoralingo/shared/client-cache";
 import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
+import { HomeSetupPodcasts } from "../nav/components/HomeSetupPodcasts";
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 import { PodcastHomeDownloadedPlaybackRow } from "./PodcastHomePlaybackRows";
 import { preparePodcastArtworkPreview } from "./podcastArtworkPreview";
@@ -127,6 +128,7 @@ jest.mock("@lumoralingo/api", () => ({
     getCategories: jest.fn(),
     getFavorites: jest.fn(),
     search: jest.fn(),
+    subscribe: jest.fn(),
     getRecentlyPlayed: jest.fn(async () => []),
     getPlaylists: jest.fn(),
     getEpisodesBatch: jest.fn(async () => []),
@@ -191,8 +193,7 @@ jest.mock("./usePodcastIntensiveListeningAction", () => ({
 jest.mock("./PodcastCards", () => {
   const { Text } = require("react-native");
   return {
-    PodcastDiscoveryCard:
-      jest.requireActual("./PodcastCards").PodcastDiscoveryCard,
+    ...jest.requireActual("./PodcastCards"),
     LibraryFeedCard: ({ item }: { item: { title: string } }) => {
       mockLibraryRender(item.title);
       return <Text>{item.title}</Text>;
@@ -2007,4 +2008,88 @@ it("loads discovery categories and updates the selected category", async () => {
   expect(screen.getByLabelText("Subscribe to Trending show")).toBeTruthy();
   fireEvent.press(screen.getByText("Education"));
   expect(await screen.findByText("Trending in Education")).toBeTruthy();
+});
+
+it("filters onboarding charts and searches by category and subscribes to a filtered show", async () => {
+  const filteredShow = {
+    title: "Physics podcast",
+    rss_url: "https://example.test/physics.xml",
+    categories: [{ slug: "science", name: "Science" }],
+    is_subscribed: false,
+  };
+  jest
+    .mocked(podcastApi.getCategories)
+    .mockResolvedValue([{ id: "science", slug: "science", name: "Science" }]);
+  jest
+    .mocked(podcastApi.getTrending)
+    .mockImplementation(async (_limit, slug) =>
+      slug === "science"
+        ? [filteredShow]
+        : [
+            {
+              title: "General chart",
+              rss_url: "https://example.test/chart.xml",
+              categories: [],
+              is_subscribed: false,
+            },
+          ],
+    );
+  jest.mocked(podcastApi.search).mockResolvedValueOnce([filteredShow]);
+  jest.mocked(podcastApi.subscribe).mockResolvedValueOnce({
+    id: 15,
+    title: filteredShow.title,
+    rss_url: filteredShow.rss_url,
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("General chart")).toBeVisible();
+  const science = await screen.findByRole("button", { name: "Science" });
+  fireEvent.press(science);
+  expect(
+    screen.getByRole("button", { name: "Science", selected: true }),
+  ).toBeVisible();
+  expect(await screen.findByText("Physics podcast")).toBeVisible();
+  expect(screen.queryByText("General chart")).toBeNull();
+  expect(podcastApi.getTrending).toHaveBeenCalledWith(
+    expect.any(Number),
+    "science",
+  );
+
+  const search = screen.getByLabelText("Search podcasts");
+  fireEvent.changeText(search, "physics");
+  fireEvent(search, "submitEditing");
+  await waitFor(() =>
+    expect(podcastApi.search).toHaveBeenCalledWith(
+      "physics",
+      expect.any(Number),
+      "science",
+    ),
+  );
+  fireEvent.press(
+    await screen.findByLabelText("Subscribe to Physics podcast"),
+    {
+      stopPropagation: jest.fn(),
+    },
+  );
+  expect(
+    await screen.findByLabelText("Subscribed to Physics podcast"),
+  ).toBeVisible();
+  expect(podcastApi.subscribe).toHaveBeenCalledWith(filteredShow.rss_url);
+
+  fireEvent.press(screen.getByRole("button", { name: "Clear" }));
+  expect(
+    await screen.findByLabelText("Subscribed to Physics podcast"),
+  ).toBeVisible();
+  fireEvent.press(screen.getByRole("button", { name: "All" }));
+  expect(await screen.findByText("General chart")).toBeVisible();
 });

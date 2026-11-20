@@ -37,6 +37,7 @@
       "dismiss": "Tutup panduan penyiapan",
       "bookHelp": "Letakkan EPUB atau PDF di folder buku dalam direktori konten server Anda. Setelah pengindeksan selesai, muat ulang Beranda.",
       "hostHelp": "Menggunakan server yang dihosting? Minta administratornya menambahkan buku. Anda juga bisa mulai dengan mengikuti podcast.",
+      "skipBook": "Lewati ke podcast",
       "chooseBookFile": "Pilih file",
       "findPodcasts": "Temukan podcast",
       "searchPodcasts": "Cari podcast",
@@ -131,6 +132,8 @@
     },
     "errors": {
       "homeTitle": "Beranda tidak tersedia",
+      "homeReadFailed": "Beranda tidak dapat dimuat.",
+      "recentActivityReadFailed": "Aktivitas terbaru tidak dapat dimuat.",
       "homeMessage": "Kami tidak dapat memuat layar beranda Anda. Coba lagi.",
       "dashboardTitle": "Dasbor tidak tersedia",
       "dashboardMessage": "Dasbor tidak dapat dimuat. Silakan coba lagi.",

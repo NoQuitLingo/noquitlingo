@@ -37,6 +37,7 @@
       "dismiss": "Đóng hướng dẫn thiết lập",
       "bookHelp": "Đặt tệp EPUB hoặc PDF vào thư mục sách trong thư mục nội dung của máy chủ. Sau khi lập chỉ mục xong, hãy làm mới Trang chủ.",
       "hostHelp": "Bạn đang dùng máy chủ được lưu trữ? Hãy nhờ quản trị viên thêm sách. Bạn cũng có thể bắt đầu bằng cách theo dõi một podcast.",
+      "skipBook": "Bỏ qua để tìm podcast",
       "chooseBookFile": "Chọn tệp",
       "findPodcasts": "Tìm podcast",
       "searchPodcasts": "Tìm kiếm podcast",
@@ -131,6 +132,8 @@
     },
     "errors": {
       "homeTitle": "Trang chủ không khả dụng",
+      "homeReadFailed": "Không tải được trang chủ.",
+      "recentActivityReadFailed": "Không tải được hoạt động gần đây.",
       "homeMessage": "Chúng tôi không thể tải màn hình chính của bạn. Hãy thử lại.",
       "dashboardTitle": "Bảng điều khiển không khả dụng",
       "dashboardMessage": "Không thể tải bảng điều khiển. Vui lòng thử lại.",

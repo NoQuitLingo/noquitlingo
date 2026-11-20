@@ -108,7 +108,6 @@ const mockUsePerformanceStats = jest.fn();
 const mockSummaryUpdates = React.createContext<React.ReactNode>(null);
 const mockRefetch = jest.fn(async () => undefined);
 const mockRouterPush = jest.fn();
-const mockRouterNavigate = jest.fn();
 const mockFocusEffects: Array<() => void | (() => void)> = [];
 let mockFocusActive: boolean | undefined;
 const mockFocusActivations = jest.fn();
@@ -152,10 +151,7 @@ jest.mock(
 jest.mock("expo-router", () => ({
   useIsFocused: () => mockFocusActive !== false,
   useRouter: () =>
-    require("react").useMemo(
-      () => ({ push: mockRouterPush, navigate: mockRouterNavigate }),
-      [],
-    ),
+    require("react").useMemo(() => ({ push: mockRouterPush }), []),
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockFocusEffects.push(effect);
     jest.requireActual("react").useEffect(() => {
@@ -694,7 +690,7 @@ describe("StatsScreen", () => {
     }
   });
 
-  it("replaces the report cards after the empty learning history is confirmed", async () => {
+  it("keeps the report, zero metrics and activity calendar for a new account", async () => {
     realSummary();
     const empty = statisticsSnapshot({ minutes: 0, daily: [] });
     empty.windows.forEach(({ totals }) => {
@@ -704,11 +700,14 @@ describe("StatsScreen", () => {
     await prepareStatistics(fixture);
     render(<StatsScreen />);
 
-    expect(await screen.findByText("No learning activity yet")).toBeVisible();
-    expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
-    expect(screen.queryByText("Podcast Listening Ranking")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Go home" }));
-    expect(mockRouterNavigate).toHaveBeenCalledWith("/(tabs)/nav");
+    const report = within(screen.getByTestId("stats-report-day"));
+    expect(
+      await report.findByText("No activity in this period."),
+    ).toBeVisible();
+    expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
+    expect(report.getByTestId("stats-learning-activity-reveal")).toBeVisible();
+    expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
+    expect(report.queryByText("Go home")).toBeNull();
   });
 
   it("keeps the report when this period is empty but the account has recent history", async () => {
@@ -732,7 +731,6 @@ describe("StatsScreen", () => {
       await report.findByText("No activity in this period."),
     ).toBeVisible();
     expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
-    expect(report.queryByTestId("stats-empty-history")).toBeNull();
     expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
   });
 
@@ -744,7 +742,6 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.queryByTestId("stats-empty-history")).toBeNull();
     expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
     expect(screen.queryByText("Learning Trends")).toBeNull();
     expect(screen.queryByText(/Your summary is still available/)).toBeNull();

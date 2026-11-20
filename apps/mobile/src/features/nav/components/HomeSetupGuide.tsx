@@ -1,11 +1,23 @@
-import { type ReactNode, useEffect, useMemo } from "react";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { useEffect, useState } from "react";
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BookOpen, FileUp } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
+import {
+  BackArrowIcon,
+  ForwardArrowIcon,
+} from "../../../components/ui/DirectionalIcons";
+import { MobileContentUploadProgressCard } from "../../content-upload/MobileContentUploadProgressBubble";
 import { useMobileContentUploads } from "../../content-upload/MobileContentUploadProvider";
-import { getFloatingTabBarInset } from "../../../navigation/tabBarStyle";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -14,58 +26,100 @@ import {
 import type { HomeSetupStep } from "../useHomeSetup";
 import { HomeSetupPodcasts } from "./HomeSetupPodcasts";
 
+const BOOK_READY_DELAY_MS = 900;
+
 const styles = createThemedStyles(({ colors }) => ({
-  screen: { flex: 1, paddingHorizontal: 20, paddingTop: 28 },
-  step: { flex: 1, marginTop: 18 },
-  heading: {
+  screen: { flex: 1, backgroundColor: colors.surface.canvas },
+  viewport: { flex: 1 },
+  column: { alignSelf: "center", width: "100%", maxWidth: 500 },
+  step: { flex: 1 },
+  progress: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  headingCopy: { flex: 1, gap: 8 },
-  title: {
-    color: colors.text.primary,
-    fontSize: 22,
-    fontWeight: "700",
+  toolbar: {
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
   },
-  progress: { flexDirection: "row", gap: 4 },
   segment: {
-    width: 22,
-    height: 3,
+    flex: 1,
+    height: 4,
     borderRadius: 2,
     backgroundColor: colors.border.default,
   },
-  currentSegment: { backgroundColor: colors.text.primary },
-  guidance: {
+  reachedSegment: { backgroundColor: colors.action.primaryBg },
+  count: {
     color: colors.text.secondary,
-    fontSize: 15,
-    lineHeight: 22,
-    marginTop: 10,
+    fontSize: 13,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "600",
+    marginStart: 4,
   },
-  choose: {
-    minHeight: 48,
+  bookContent: { flexGrow: 1, justifyContent: "center", paddingVertical: 16 },
+  card: {
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 24,
+    borderCurve: "continuous",
+    padding: 20,
+  },
+  bookCard: { gap: 16 },
+  podcastCard: { flex: 1, paddingVertical: 12 },
+  bookIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: colors.surface.raised,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 16,
-    paddingHorizontal: 16,
+  },
+  introduction: { gap: 6 },
+  heading: { flexDirection: "row", alignItems: "center", gap: 4 },
+  title: {
+    flexShrink: 1,
+    color: colors.text.primary,
+    fontSize: 24,
+    fontWeight: "700",
+  },
+  guidance: { color: colors.text.secondary, fontSize: 15, lineHeight: 22 },
+  back: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginStart: -8,
+  },
+  choose: {
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    marginTop: 20,
     backgroundColor: colors.action.primaryBg,
   },
   chooseLabel: {
     color: colors.action.primaryFg,
     fontSize: 15,
     fontWeight: "600",
+    flexShrink: 1,
   },
   next: {
     minHeight: 48,
     alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    marginTop: 8,
+    marginTop: 6,
   },
   nextLabel: {
     color: colors.text.secondary,
@@ -77,10 +131,10 @@ const styles = createThemedStyles(({ colors }) => ({
 
 type Props = {
   step: HomeSetupStep;
-  header: ReactNode;
   active: boolean;
   bookAdded: boolean;
-  hasContent: boolean;
+  hasBook: boolean;
+  hasPodcast: boolean;
   onStep: (step: HomeSetupStep) => void;
   onBookReady: () => void;
   onFinish: () => void;
@@ -88,108 +142,230 @@ type Props = {
 
 export function HomeSetupGuide({
   step,
-  header,
   active,
   bookAdded,
-  hasContent,
+  hasBook,
+  hasPodcast,
   onStep,
   onBookReady,
   onFinish,
 }: Props) {
-  const { t } = useI18n();
-  const { colors, surfaces } = useMobileTheme();
+  const { t, formatter } = useI18n();
+  const { colors } = useMobileTheme();
   const style = useThemedStyles(styles);
-  const { bottom } = useSafeAreaInsets();
-  const { chooseFiles, snapshot } = useMobileContentUploads();
-  const bookReady = snapshot.items.some(
-    (item) => item.contentKind === "reading" && item.phase === "ready",
+  const insets = useSafeAreaInsets();
+  const {
+    cancelReadingBatch,
+    chooseFiles,
+    snapshot,
+    clearSettled,
+    pause,
+    reselect,
+    resume,
+    retry,
+  } = useMobileContentUploads();
+  const [picking, setPicking] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(() =>
+    Keyboard.isVisible(),
   );
   useEffect(() => {
-    if (!bookAdded && bookReady) onBookReady();
-  }, [bookAdded, bookReady, onBookReady]);
-  const bottomInset = getFloatingTabBarInset(bottom) + 16;
-  const entering = useMemo(
-    () => FadeIn.duration(160).reduceMotion(ReduceMotion.System),
-    [],
-  );
+    const show = Keyboard.addListener("keyboardDidShow", () =>
+      setKeyboardVisible(true),
+    );
+    const hide = Keyboard.addListener("keyboardDidHide", () =>
+      setKeyboardVisible(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const bookStep = step === "book";
-  const renderHeading = (actions?: ReactNode) => (
-    <View style={style.heading}>
-      <View style={style.headingCopy}>
-        <Text
-          accessibilityRole="header"
-          style={style.title}
-          testID={`mobile-home-setup-${step}-heading`}
-        >
-          {t(
-            bookStep
-              ? "navigation:dashboard.setup.addBook"
-              : "navigation:dashboard.setup.findPodcasts",
-          )}
-        </Text>
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 2, now: bookStep ? 1 : 2 }}
-          style={style.progress}
-        >
-          <View style={[style.segment, bookStep && style.currentSegment]} />
-          <View style={[style.segment, !bookStep && style.currentSegment]} />
-        </View>
-      </View>
-      {actions}
-    </View>
+  const uploadedBook = snapshot.items.some(
+    (item) => item.contentKind === "reading" && item.phase === "ready",
   );
+  const bookConfirmed = bookAdded || hasBook || uploadedBook;
+
+  useEffect(() => {
+    if (!active) return;
+    if (uploadedBook && !snapshot.isActive && snapshot.failedCount === 0) {
+      // Keep the completion card mounted until the book step has been replaced.
+      if (bookAdded) {
+        clearSettled();
+        return;
+      }
+      if (!bookStep) {
+        onBookReady();
+        return;
+      }
+      const timer = setTimeout(onBookReady, BOOK_READY_DELAY_MS);
+      return () => clearTimeout(timer);
+    }
+    if (bookStep && hasBook && snapshot.totalCount === 0) onBookReady();
+  }, [
+    active,
+    bookAdded,
+    bookStep,
+    clearSettled,
+    hasBook,
+    onBookReady,
+    snapshot,
+    uploadedBook,
+  ]);
+
+  const pickBook = async () => {
+    if (picking) return;
+    setPicking(true);
+    try {
+      await chooseFiles("reading");
+    } finally {
+      setPicking(false);
+    }
+  };
+  const nextStep = () => {
+    if (bookConfirmed) onBookReady();
+    else onStep("podcasts");
+  };
+  const goBack = () => {
+    Keyboard.dismiss();
+    onStep("book");
+  };
+  const showBack = !bookStep && !bookConfirmed;
+  const uploadFeedback = (
+    <MobileContentUploadProgressCard
+      inline
+      snapshot={snapshot}
+      onCancelReadingBatch={cancelReadingBatch}
+      onChooseFiles={() => void pickBook()}
+      onDismiss={clearSettled}
+      onPause={pause}
+      onReselect={reselect}
+      onResume={resume}
+      onRetry={retry}
+    />
+  );
+  const current = bookStep ? 1 : 2;
 
   return (
-    <View
-      style={[style.screen, surfaces.pageBackground]}
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={style.screen}
       testID="mobile-home-setup"
     >
-      {header}
-      <Animated.View key={step} entering={entering} style={style.step}>
-        {bookStep ? (
-          <>
-            {renderHeading()}
-            <ScrollView contentContainerStyle={{ paddingBottom: bottomInset }}>
-              <Text style={style.guidance}>
-                {t("sources:uploads.drop.supportedA11y")}
-              </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={style.choose}
-                testID="mobile-home-setup-choose-book"
-                onPress={() => void chooseFiles("reading")}
-              >
-                <Text style={style.chooseLabel}>
-                  {t("navigation:dashboard.setup.chooseBookFile")}
-                </Text>
-              </TouchableOpacity>
+      <View
+        style={[
+          style.viewport,
+          {
+            paddingTop: 8,
+            paddingBottom: keyboardVisible ? 6 : insets.bottom + 8,
+            paddingHorizontal: 18,
+          },
+        ]}
+      >
+        <View style={[style.column, style.toolbar]}>
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: 2, now: current }}
+            style={style.progress}
+          >
+            <View style={[style.segment, style.reachedSegment]} />
+            <View style={[style.segment, !bookStep && style.reachedSegment]} />
+            <Text style={style.count}>
+              {`${formatter.formatNumber(current)} / ${formatter.formatNumber(2)}`}
+            </Text>
+          </View>
+        </View>
+        <View style={[style.column, style.step]}>
+          {bookStep ? (
+            <ScrollView contentContainerStyle={style.bookContent}>
+              <View style={[style.card, style.bookCard]}>
+                <View style={style.bookIcon}>
+                  <BookOpen size={25} color={colors.text.primary} />
+                </View>
+                <View style={style.introduction}>
+                  <Text
+                    accessibilityRole="header"
+                    style={style.title}
+                    testID="mobile-home-setup-book-heading"
+                  >
+                    {t("navigation:dashboard.setup.addBook")}
+                  </Text>
+                  <Text style={style.guidance}>
+                    {t("sources:uploads.drop.supportedA11y")}
+                  </Text>
+                </View>
+                {snapshot.totalCount > 0 ? (
+                  uploadFeedback
+                ) : (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: picking }}
+                    disabled={picking}
+                    style={style.choose}
+                    testID="mobile-home-setup-choose-book"
+                    onPress={() => void pickBook()}
+                  >
+                    <FileUp size={18} color={colors.action.primaryFg} />
+                    <Text style={style.chooseLabel}>
+                      {t("navigation:dashboard.setup.chooseBookFile")}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
               <TouchableOpacity
                 accessibilityRole="button"
                 style={style.next}
                 testID="mobile-home-setup-find-podcasts"
-                onPress={() => onStep("podcasts")}
+                onPress={nextStep}
               >
                 <Text style={style.nextLabel}>
-                  {t("navigation:dashboard.setup.findPodcasts")}
+                  {t(
+                    snapshot.totalCount > 0
+                      ? "navigation:dashboard.setup.findPodcasts"
+                      : "navigation:dashboard.setup.skipBook",
+                  )}
                 </Text>
                 <ForwardArrowIcon size={16} color={colors.text.secondary} />
               </TouchableOpacity>
             </ScrollView>
-          </>
-        ) : (
-          <HomeSetupPodcasts
-            active={active}
-            bottomInset={bottomInset}
-            hasUploadFeedback={snapshot.totalCount > 0}
-            canFinish={bookAdded || hasContent}
-            renderHeading={renderHeading}
-            onBack={bookAdded ? undefined : () => onStep("book")}
-            onFinish={onFinish}
-          />
-        )}
-      </Animated.View>
-    </View>
+          ) : (
+            <View style={[style.card, style.podcastCard]}>
+              <View style={style.heading}>
+                {showBack ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={t("common:actions.back")}
+                    testID="mobile-home-setup-back-to-book"
+                    onPress={goBack}
+                    style={style.back}
+                  >
+                    <BackArrowIcon size={20} color={colors.text.primary} />
+                  </TouchableOpacity>
+                ) : null}
+                <Text
+                  accessibilityRole="header"
+                  style={style.title}
+                  testID="mobile-home-setup-podcasts-heading"
+                >
+                  {t("navigation:dashboard.setup.findPodcasts")}
+                </Text>
+              </View>
+              <HomeSetupPodcasts
+                active={active}
+                keyboardVisible={keyboardVisible}
+                canFinish={bookConfirmed || hasPodcast}
+                uploadFeedback={
+                  snapshot.isActive || snapshot.failedCount > 0
+                    ? uploadFeedback
+                    : null
+                }
+                onFinish={onFinish}
+              />
+            </View>
+          )}
+        </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 }

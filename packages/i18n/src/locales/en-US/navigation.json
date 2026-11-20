@@ -37,6 +37,7 @@
       "dismiss": "Dismiss setup guide",
       "bookHelp": "Place an EPUB or PDF in the books folder inside your server’s content directory. Once indexing finishes, refresh Home.",
       "hostHelp": "Using a hosted server? Ask its administrator to add the book. Following a podcast is another way to get started.",
+      "skipBook": "Skip to podcasts",
       "chooseBookFile": "Choose a file",
       "findPodcasts": "Find podcasts",
       "searchPodcasts": "Search podcasts",
@@ -135,6 +136,8 @@
     },
     "errors": {
       "homeTitle": "Home unavailable",
+      "homeReadFailed": "Couldn’t load Home.",
+      "recentActivityReadFailed": "Couldn’t load recent activity.",
       "homeMessage": "We couldn't load your home screen. Try again.",
       "dashboardTitle": "Dashboard unavailable",
       "dashboardMessage": "The dashboard could not be loaded. Please retry.",

@@ -35,7 +35,7 @@ import {
   useStablePreviewSources,
   type ReadRefreshOutcome,
 } from "@lumoralingo/shared";
-import { Download, Settings } from "lucide-react-native";
+import { Download, RefreshCw, Settings } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { SavedTabQueriesWarmup } from "../SavedTabQueriesWarmup";
@@ -142,7 +142,61 @@ const navScreenStyles = createThemedStyles(({ colors }) => ({
   scrollContent: {
     paddingBottom: 120,
   },
+  recovery: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: 12,
+    paddingVertical: 6,
+  },
+  recoveryMessage: {
+    flexGrow: 1,
+    flexShrink: 1,
+    color: colors.text.secondary,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  recoveryAction: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  recoveryLabel: {
+    color: colors.text.primary,
+    fontSize: 14,
+    fontWeight: "600",
+  },
 }));
+
+function HomeReadRecovery({
+  message,
+  label,
+  testID,
+  onRetry,
+}: {
+  message: string;
+  label: string;
+  testID: string;
+  onRetry: () => void;
+}) {
+  const styles = useThemedStyles(navScreenStyles);
+  const { colors } = useMobileTheme();
+  return (
+    <View style={styles.recovery} testID={testID}>
+      <Text style={styles.recoveryMessage}>{message}</Text>
+      <TouchableOpacity
+        accessibilityRole="button"
+        onPress={onRetry}
+        style={styles.recoveryAction}
+      >
+        <RefreshCw size={16} color={colors.text.primary} />
+        <Text style={styles.recoveryLabel}>{label}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 const deferNavSideEffect = (callback: () => void) => {
   const run = () => setTimeout(callback, 0);
@@ -505,12 +559,23 @@ const NavDashboard = memo(function NavDashboard({
       continueItemsCount: continueQuery.value?.items.length ?? 0,
       collectionCounts,
     });
-  const setup = useHomeSetup({ scope, isEmpty: isNoHistoryAndAllSourcesEmpty });
+  const {
+    step: setupStep,
+    bookAdded,
+    save: saveSetup,
+  } = useHomeSetup({
+    scope,
+    isEmpty: isNoHistoryAndAllSourcesEmpty,
+  });
+  const markSetupBookReady = useCallback(
+    () => saveSetup("podcasts-with-book"),
+    [saveSetup],
+  );
   const waitingForSetupSources =
     refreshingSetupSources && isNoHistoryAndAllSourcesEmpty;
   const finishSetup = () => {
     setRefreshingSetupSources(true);
-    setup.save("complete");
+    saveSetup("complete");
     void retryHomeRead(refreshSummary).finally(() =>
       setRefreshingSetupSources(false),
     );
@@ -594,36 +659,15 @@ const NavDashboard = memo(function NavDashboard({
   const dashboardStatus = loading ? (
     <NavHomeLoadingSkeleton contentWidth={contentWidth} />
   ) : error ? (
-    <View
-      className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <Text className="text-text-primary font-semibold">
-        {t("navigation:dashboard.errors.dashboardTitle")}
-      </Text>
-      <Text className="text-text-muted text-xs mt-1 leading-5">
-        {formatMessage(
-          getMobileActionFailureFeedback(error, {
-            titleDescriptor: describeMessage(
-              "navigation:dashboard.errors.dashboardTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "navigation:dashboard.errors.dashboardMessage",
-            ),
-          }).messageDescriptor,
-        )}
-      </Text>
-      <TouchableOpacity
-        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
-        style={nativeWindFallbacks.borderDefault}
-        onPress={() => void retryHomeRead(refetchContinue, refreshSummary)}
-      >
-        <Text className="text-text-secondary text-[11px] font-bold uppercase">
-          {t("common:actions.retry")}
-        </Text>
-      </TouchableOpacity>
-      {downloadsRecoveryAction}
-    </View>
+    <>
+      <HomeReadRecovery
+        message={t("navigation:dashboard.errors.homeReadFailed")}
+        label={t("common:actions.retry")}
+        testID="mobile-home-read-recovery"
+        onRetry={() => void retryHomeRead(refetchContinue, refreshSummary)}
+      />
+      {!isOnline ? downloadsRecoveryAction : null}
+    </>
   ) : null;
 
   const header = (
@@ -658,20 +702,17 @@ const NavDashboard = memo(function NavDashboard({
     </View>
   );
 
-  if (setup.step) {
+  if (setupStep) {
     return (
       <MobileTabScreen testID="mobile-home-screen">
-        <MobileNavBackdrop />
         <HomeSetupGuide
-          step={setup.step}
-          header={header}
+          step={setupStep}
           active={isNavScreenFocused}
-          bookAdded={setup.bookAdded}
-          hasContent={
-            collectionCounts.reading > 0 || collectionCounts.podcast > 0
-          }
-          onStep={setup.save}
-          onBookReady={() => setup.save("podcasts-with-book")}
+          bookAdded={bookAdded}
+          hasBook={collectionCounts.reading > 0}
+          hasPodcast={collectionCounts.podcast > 0}
+          onStep={saveSetup}
+          onBookReady={markSetupBookReady}
           onFinish={finishSetup}
         />
       </MobileTabScreen>
@@ -712,18 +753,14 @@ const NavDashboard = memo(function NavDashboard({
               <>
                 <View>
                   {continueError ? (
-                    <View testID="mobile-home-continue-error">
-                      <Text className="text-text-muted text-xs mt-1 leading-5">
-                        {t("navigation:dashboard.errors.homeMessage")}
-                      </Text>
-                      <TouchableOpacity
-                        onPress={() => void retryHomeRead(refetchContinue)}
-                      >
-                        <Text className="text-text-secondary text-xs py-3">
-                          {t("common:actions.retry")}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
+                    <HomeReadRecovery
+                      message={t(
+                        "navigation:dashboard.errors.recentActivityReadFailed",
+                      )}
+                      label={t("common:actions.retry")}
+                      testID="mobile-home-continue-error"
+                      onRetry={() => void retryHomeRead(refetchContinue)}
+                    />
                   ) : continueLoading ? (
                     <View
                       testID="mobile-home-continue-loading"
@@ -833,27 +870,15 @@ const NavDashboard = memo(function NavDashboard({
                   {homeSourcesLoading || waitingForSetupSources ? (
                     <NavHomeCollectionLoadingSkeleton />
                   ) : homeSourcesError ? (
-                    <View
-                      className="bg-surface-card border border-border-default rounded-2xl p-4"
-                      style={nativeWindFallbacks.borderDefault}
-                    >
-                      <Text className="text-text-primary font-semibold">
-                        {t("navigation:dashboard.errors.sourcesTitle")}
-                      </Text>
-                      <Text className="text-text-muted text-xs mt-1 leading-5">
-                        {formatSourcesFailureMessage(homeSourcesError)}
-                      </Text>
-                      <TouchableOpacity
-                        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
-                        style={nativeWindFallbacks.borderDefault}
-                        onPress={() => void retryHomeRead(refreshSummary)}
-                      >
-                        <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                          {t("navigation:dashboard.actions.retrySources")}
-                        </Text>
-                      </TouchableOpacity>
-                      {downloadsRecoveryAction}
-                    </View>
+                    <>
+                      <HomeReadRecovery
+                        message={formatSourcesFailureMessage(homeSourcesError)}
+                        label={t("navigation:dashboard.actions.retrySources")}
+                        testID="mobile-home-sources-error"
+                        onRetry={() => void retryHomeRead(refreshSummary)}
+                      />
+                      {!isOnline ? downloadsRecoveryAction : null}
+                    </>
                   ) : (
                     <View className="mt-4" testID="mobile-home-collections">
                       {collections

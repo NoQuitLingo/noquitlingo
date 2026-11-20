@@ -37,6 +37,7 @@
       "dismiss": "Fechar guia de configuração",
       "bookHelp": "Coloque um EPUB ou PDF na pasta de livros dentro do diretório de conteúdo do servidor. Após a indexação, atualize o Início.",
       "hostHelp": "Usa um servidor hospedado? Peça ao administrador para adicionar o livro. Você também pode começar seguindo um podcast.",
+      "skipBook": "Pular para os podcasts",
       "chooseBookFile": "Escolher um arquivo",
       "findPodcasts": "Encontrar podcasts",
       "searchPodcasts": "Buscar podcasts",
@@ -139,6 +140,8 @@
     },
     "errors": {
       "homeTitle": "Início indisponível",
+      "homeReadFailed": "Não foi possível carregar o início.",
+      "recentActivityReadFailed": "Não foi possível carregar a atividade recente.",
       "homeMessage": "Não foi possível carregar a tela inicial. Tente novamente.",
       "dashboardTitle": "Painel indisponível",
       "dashboardMessage": "Não foi possível carregar o painel. Tente novamente.",

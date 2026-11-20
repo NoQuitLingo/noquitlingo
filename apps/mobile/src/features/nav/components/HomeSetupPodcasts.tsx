@@ -9,7 +9,6 @@ import {
 import {
   ActivityIndicator,
   FlatList,
-  Keyboard,
   StyleSheet,
   Text,
   TextInput,
@@ -17,16 +16,11 @@ import {
   View,
   type ListRenderItemInfo,
 } from "react-native";
-import { Check, Search } from "lucide-react-native";
+import { Search } from "lucide-react-native";
 import { authService, type PodcastDiscoveryEntry } from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  usePodcastMutations,
-  usePodcastSearch,
-  useTrendingPodcasts,
-} from "@lumoralingo/shared";
-import { BackArrowIcon } from "../../../components/ui/DirectionalIcons";
+import { usePodcastMutations, usePodcastSearch } from "@lumoralingo/shared";
 import {
   showNativeNotice,
   showRefreshNotice,
@@ -41,6 +35,12 @@ import {
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
+import { PodcastDiscoverySubscribeAction } from "../../podcast/PodcastCards";
+import { PodcastDiscoveryCategories } from "../../podcast/PodcastDiscoveryCategories";
+import {
+  useMobilePodcastCategories,
+  useMobileTrendingPodcasts,
+} from "../../podcast/libraryQueries";
 import {
   PODCAST_DISCOVERY_LIMIT,
   resolvePodcastArtworkImageUrls,
@@ -76,15 +76,17 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     alignItems: "center",
   },
+  categories: { marginVertical: 6 },
   list: { flex: 1 },
   listContent: { flexGrow: 1 },
-  uploadClearance: { paddingBottom: 88 },
+  footer: { gap: 8, paddingTop: 8 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     minHeight: 69,
     paddingVertical: 7,
+    paddingEnd: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border.subtle,
   },
@@ -92,14 +94,6 @@ const styles = createThemedStyles(({ colors }) => ({
   names: { flex: 1, gap: 2 },
   title: { color: colors.text.primary, fontSize: 14, fontWeight: "600" },
   author: { color: colors.text.secondary, fontSize: 13 },
-  subscribe: {
-    minHeight: 44,
-    minWidth: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-  },
   actionLabel: {
     color: colors.text.primary,
     fontSize: 14,
@@ -119,20 +113,16 @@ const styles = createThemedStyles(({ colors }) => ({
     fontSize: 14,
     textAlign: "center",
   },
-  headingActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
   finish: {
     minHeight: 44,
-    justifyContent: "center",
     alignItems: "center",
+    justifyContent: "center",
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: colors.action.primaryBg,
   },
+  finishLater: { backgroundColor: colors.surface.raised },
   finishLabel: {
     color: colors.action.primaryFg,
     fontSize: 15,
@@ -144,19 +134,15 @@ const podcastKey = (item: PodcastDiscoveryEntry) => item.rss_url;
 
 export function HomeSetupPodcasts({
   active,
-  bottomInset,
+  keyboardVisible,
   canFinish,
-  hasUploadFeedback,
-  renderHeading,
-  onBack,
+  uploadFeedback,
   onFinish,
 }: {
   active: boolean;
-  bottomInset: number;
+  keyboardVisible: boolean;
   canFinish: boolean;
-  hasUploadFeedback: boolean;
-  renderHeading: (actions: ReactNode) => ReactNode;
-  onBack?: () => void;
+  uploadFeedback: ReactNode;
   onFinish: () => void;
 }) {
   const { t } = useI18n();
@@ -164,9 +150,7 @@ export function HomeSetupPodcasts({
   const style = useThemedStyles(styles);
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
-  const [keyboardVisible, setKeyboardVisible] = useState(() =>
-    Keyboard.isVisible(),
-  );
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const list = useRef<FlatList<PodcastDiscoveryEntry>>(null);
   const [pendingUrl, setPendingUrl] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -174,12 +158,18 @@ export function HomeSetupPodcasts({
   const [confirmedUrls, setConfirmedUrls] = useState<string[]>([]);
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const options = { scopeKey, enabled: active && !!scopeKey };
-  const trending = useTrendingPodcasts(PODCAST_DISCOVERY_LIMIT, {
-    ...options,
+  const {
+    categories,
+    failure: categoriesFailure,
+    refetch: refetchCategories,
+  } = useMobilePodcastCategories(options);
+  const discoveryOptions = { ...options, category: selectedCategory };
+  const trending = useMobileTrendingPodcasts(PODCAST_DISCOVERY_LIMIT, {
+    ...discoveryOptions,
     enabled: options.enabled && !query,
   });
   const search = usePodcastSearch(query, {
-    ...options,
+    ...discoveryOptions,
     limit: PODCAST_DISCOVERY_LIMIT,
   });
   const subscriptions = useMobilePodcastSubscriptions(options);
@@ -216,19 +206,6 @@ export function HomeSetupPodcasts({
   }, []);
 
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", () =>
-      setKeyboardVisible(true),
-    );
-    const hide = Keyboard.addListener("keyboardDidHide", () =>
-      setKeyboardVisible(false),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-
-  useEffect(() => {
     if (active && failure) {
       reportMobileActionFailure(failure, {
         operation: query
@@ -241,9 +218,25 @@ export function HomeSetupPodcasts({
     }
   }, [active, failure, hasEntries, query]);
 
+  useEffect(() => {
+    if (active && categoriesFailure) {
+      reportMobileActionFailure(categoriesFailure, {
+        operation: "podcast.discovery.categories.load",
+        severity: "warning",
+      });
+    }
+  }, [active, categoriesFailure]);
+
+  const scrollToResultsStart = () => {
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
   const changeQuery = (next: string) => {
     setQuery(next);
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+    scrollToResultsStart();
+  };
+  const selectCategory = (slug: string | null) => {
+    setSelectedCategory(slug);
+    scrollToResultsStart();
   };
 
   const subscribeTo = useCallback(
@@ -283,7 +276,6 @@ export function HomeSetupPodcasts({
       const completed =
         subscribed.has(rssUrl) ||
         (!subscriptionStateKnown && item.is_subscribed);
-      const pending = pendingUrl === rssUrl;
       return (
         <View style={style.row}>
           <PodcastArtworkImage
@@ -301,100 +293,24 @@ export function HomeSetupPodcasts({
               </Text>
             ) : null}
           </View>
-          {completed ? (
-            <View
-              accessible
-              accessibilityLabel={t("podcast:actions.subscribedTo", {
-                title: item.title,
-              })}
-              style={style.subscribe}
-            >
-              <Check size={19} color={colors.text.secondary} />
-            </View>
-          ) : (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={t("podcast:actions.subscribeTo", {
-                title: item.title,
-              })}
-              accessibilityState={{
-                busy: pending,
-                disabled: pendingUrl !== null,
-              }}
-              disabled={pendingUrl !== null}
-              onPress={() => void subscribeTo(rssUrl)}
-              style={[
-                style.subscribe,
-                pendingUrl && !pending ? style.muted : null,
-              ]}
-            >
-              {pending ? (
-                <ActivityIndicator color={colors.text.primary} />
-              ) : (
-                <Text style={style.actionLabel}>
-                  {t("podcast:feed.subscribe")}
-                </Text>
-              )}
-            </TouchableOpacity>
-          )}
+          <PodcastDiscoverySubscribeAction
+            title={item.title}
+            subscribed={!!completed}
+            pending={pendingUrl === rssUrl}
+            disabled={pendingUrl !== null}
+            onPress={() => void subscribeTo(rssUrl)}
+          />
         </View>
       );
     },
-    [
-      colors.text.primary,
-      colors.text.secondary,
-      pendingUrl,
-      style,
-      subscribeTo,
-      subscribed,
-      subscriptionStateKnown,
-      t,
-    ],
+    [pendingUrl, style, subscribeTo, subscribed, subscriptionStateKnown],
   );
   const unavailable = discovery.hasError || discovery.isPaused;
   const mayFinish =
     canFinish || confirmedUrls.length > 0 || subscriptions.feeds.length > 0;
 
   return (
-    <View
-      style={[style.list, { paddingBottom: keyboardVisible ? 0 : bottomInset }]}
-    >
-      {renderHeading(
-        onBack || mayFinish ? (
-          <View style={style.headingActions}>
-            {onBack ? (
-              <TouchableOpacity
-                accessibilityLabel={t("common:actions.back")}
-                accessibilityRole="button"
-                style={style.smallAction}
-                testID="mobile-home-setup-back-to-book"
-                onPress={() => {
-                  Keyboard.dismiss();
-                  onBack();
-                }}
-              >
-                <BackArrowIcon size={20} color={colors.text.primary} />
-              </TouchableOpacity>
-            ) : null}
-            {mayFinish ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                disabled={pendingUrl !== null}
-                style={[style.finish, pendingUrl ? style.muted : null]}
-                testID="mobile-home-setup-finish"
-                onPress={() => {
-                  Keyboard.dismiss();
-                  onFinish();
-                }}
-              >
-                <Text style={style.finishLabel}>
-                  {t("navigation:dashboard.setup.done")}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        ) : null,
-      )}
+    <View style={style.list}>
       <View style={style.searchField}>
         <Search size={18} color={colors.text.secondary} />
         <TextInput
@@ -426,14 +342,32 @@ export function HomeSetupPodcasts({
           </TouchableOpacity>
         ) : null}
       </View>
+      {categoriesFailure && categories.length === 0 ? (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t(
+            "podcast:discovery.categoriesUnavailableMessage",
+          )}
+          style={style.smallAction}
+          onPress={() => void refetchCategories()}
+        >
+          <Text style={style.actionLabel}>
+            {t("podcast:discovery.categoriesUnavailableTitle")} ·{" "}
+            {t("common:actions.retry")}
+          </Text>
+        </TouchableOpacity>
+      ) : (
+        <PodcastDiscoveryCategories
+          categories={categories}
+          selectedSlug={selectedCategory}
+          onSelect={selectCategory}
+          style={style.categories}
+        />
+      )}
       <FlatList
         ref={list}
         style={style.list}
-        contentContainerStyle={[
-          style.listContent,
-          hasUploadFeedback && !keyboardVisible && style.uploadClearance,
-        ]}
-        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={style.listContent}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         data={items}
@@ -478,6 +412,31 @@ export function HomeSetupPodcasts({
           </View>
         }
       />
+      {!keyboardVisible ? (
+        <View style={style.footer}>
+          {uploadFeedback}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled: pendingUrl !== null }}
+            disabled={pendingUrl !== null}
+            style={[
+              style.finish,
+              !mayFinish && style.finishLater,
+              pendingUrl && style.muted,
+            ]}
+            testID="mobile-home-setup-finish"
+            onPress={onFinish}
+          >
+            <Text style={mayFinish ? style.finishLabel : style.actionLabel}>
+              {t(
+                mayFinish
+                  ? "navigation:dashboard.setup.done"
+                  : "common:actions.notNow",
+              )}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -36,6 +36,7 @@ jest.mock("lucide-react-native", () => ({
   ArrowLeft: () => null,
   ArrowRight: () => null,
   Download: () => null,
+  RefreshCw: () => null,
   ListMusic: () => null,
   Search: () => null,
   Settings: () => null,
@@ -337,6 +338,7 @@ it("waits for source coverage before offering actions to an account with no Cont
     expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
     act(() => release(emptySummary()));
     expect(await screen.findByTestId("mobile-home-setup")).toBeVisible();
+    expect(screen.queryByTestId("mobile-home-settings")).toBeNull();
   } finally {
     release(emptySummary());
   }
@@ -349,7 +351,9 @@ it("settles a failed explicit Home Retry through the existing notice", async () 
       <NavScreen />
     </QueryClientProvider>,
   );
-  const retry = await screen.findByText("Try again");
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByTestId("mobile-home-read-recovery")).toBeVisible();
+  expect(screen.queryByText("Dashboard unavailable")).toBeNull();
   expect(mockShowRefreshNotice).not.toHaveBeenCalled();
   fireEvent.press(retry);
   await waitFor(() =>

@@ -13,6 +13,7 @@ class ProductPodcastCategory:
     apple_genre_id: str
     podcast_index_category: str
     aliases: tuple[str, ...] = ()
+    legacy_apple_genre_id: str | None = None
 
 
 PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
@@ -80,7 +81,7 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
     ProductPodcastCategory(
         "news",
         "News",
-        "1311",
+        "1489",
         "News",
         (
             "business news",
@@ -91,6 +92,7 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
             "sports news",
             "tech news",
         ),
+        legacy_apple_genre_id="1311",
     ),
     ProductPodcastCategory(
         "religion-spirituality",
@@ -110,7 +112,7 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
     ProductPodcastCategory(
         "science",
         "Science",
-        "1315",
+        "1533",
         "Science",
         (
             "astronomy",
@@ -123,11 +125,12 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
             "physics",
             "social sciences",
         ),
+        legacy_apple_genre_id="1315",
     ),
     ProductPodcastCategory(
         "sports",
         "Sports",
-        "1316",
+        "1545",
         "Sports",
         (
             "baseball",
@@ -146,6 +149,7 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
             "wilderness",
             "wrestling",
         ),
+        legacy_apple_genre_id="1316",
     ),
     ProductPodcastCategory(
         "technology", "Technology", "1318", "Technology", ("tech news",)
@@ -165,7 +169,12 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
         ),
     ),
     ProductPodcastCategory(
-        "games", "Games", "1323", "Video Games", ("games", "video games")
+        "games",
+        "Games",
+        "1507",
+        "Video Games",
+        ("games", "video games"),
+        legacy_apple_genre_id="1323",
     ),
     ProductPodcastCategory(
         "society-culture",
@@ -180,11 +189,13 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
             "relationships",
         ),
     ),
-    ProductPodcastCategory("government", "Government", "1325", "Government"),
+    ProductPodcastCategory(
+        "government", "Government", "1511", "Government", legacy_apple_genre_id="1325"
+    ),
     ProductPodcastCategory(
         "health-fitness",
         "Health & Fitness",
-        "1482",
+        "1512",
         "Health & Fitness",
         (
             "alternative health",
@@ -194,16 +205,21 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
             "nutrition",
             "sexuality",
         ),
+        legacy_apple_genre_id="1482",
     ),
     ProductPodcastCategory(
         "fiction", "Fiction", "1483", "Fiction", ("comedy fiction",)
     ),
-    ProductPodcastCategory("history", "History", "1484", "History"),
-    ProductPodcastCategory("true-crime", "True Crime", "1486", "True Crime"),
+    ProductPodcastCategory(
+        "history", "History", "1487", "History", legacy_apple_genre_id="1484"
+    ),
+    ProductPodcastCategory(
+        "true-crime", "True Crime", "1488", "True Crime", legacy_apple_genre_id="1486"
+    ),
     ProductPodcastCategory(
         "leisure",
         "Leisure",
-        "1487",
+        "1502",
         "Leisure",
         (
             "animation & manga",
@@ -213,16 +229,25 @@ PRODUCT_PODCAST_CATEGORIES: tuple[ProductPodcastCategory, ...] = (
             "hobbies",
             "home & garden",
         ),
+        legacy_apple_genre_id="1487",
     ),
     ProductPodcastCategory(
-        "science-fiction", "Science Fiction", "1488", "Science Fiction"
+        "science-fiction",
+        "Science Fiction",
+        "1485",
+        "Science Fiction",
+        legacy_apple_genre_id="1488",
     ),
-    ProductPodcastCategory("drama", "Drama", "1489", "Drama"),
+    ProductPodcastCategory(
+        "drama", "Drama", "1484", "Drama", legacy_apple_genre_id="1489"
+    ),
 )
 
 _BY_SLUG = {category.slug: category for category in PRODUCT_PODCAST_CATEGORIES}
-_BY_APPLE_ID = {
-    category.apple_genre_id: category for category in PRODUCT_PODCAST_CATEGORIES
+# Some current Apple IDs collide with IDs already published by the app.
+_BY_LEGACY_APPLE_ID = {
+    (category.legacy_apple_genre_id or category.apple_genre_id): category
+    for category in PRODUCT_PODCAST_CATEGORIES
 }
 
 
@@ -248,7 +273,7 @@ def normalize_category_slug(value: str | None) -> str | None:
         return None
     if normalized in _BY_SLUG:
         return normalized
-    legacy = _BY_APPLE_ID.get(normalized)
+    legacy = _BY_LEGACY_APPLE_ID.get(normalized)
     if legacy is not None:
         return legacy.slug
     raise ValueError(f"Unknown podcast category: {value}")

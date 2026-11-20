@@ -38,6 +38,7 @@ import {
   type MobileContentUploadAsset,
   type MobileContentUploadSource,
 } from "../../lib/contentUploads";
+import { markMobileBooksForRefresh } from "../../lib/mobileReadingCatalog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
@@ -58,6 +59,7 @@ interface MobileContentUploadActions {
   pause: (id: string) => boolean;
   resume: (id: string) => boolean;
   cancel: (id: string) => Promise<boolean>;
+  cancelReadingBatch: (id: string) => void;
   reselect: (id: string) => void;
   retry: (id: string) => boolean;
   retryAll: () => number;
@@ -67,6 +69,8 @@ interface MobileContentUploadActions {
 interface MobileContentUploadContextValue extends MobileContentUploadActions {
   snapshot: ContentUploadQueueSnapshot;
 }
+
+const UPLOAD_COMPLETE_DISMISS_MS = 2400;
 
 interface MobileContentUploadProviderProps {
   children: ReactNode;
@@ -95,6 +99,7 @@ export function MobileContentUploadProvider({
   }, [scopeKey]);
   const currentOwnerRef = useRef<typeof owner | null>(null);
   const batchOwnerRef = useRef<typeof owner | null>(null);
+  const batchHasReadyBook = useRef(false);
   const feedbackOwnerRef = useRef<typeof owner | null>(null);
   const pickerRef = useRef<object | null>(null);
   const reportedFailuresRef = useRef(new Set<string>());
@@ -104,34 +109,54 @@ export function MobileContentUploadProvider({
   );
   const [queue] = useState(
     () =>
-      new ContentUploadQueue(executor, {
-        cancelSession: (session, options) =>
-          cancelContentUploadSession(session, options),
-        onBatchSettled: ({ readyCount, failedCount }) => {
-          const completedOwner = batchOwnerRef.current;
-          const feedbackOwner = feedbackOwnerRef.current;
-          batchOwnerRef.current = null;
-          feedbackOwnerRef.current = null;
-          // Restored server work is silent; only a locally initiated batch gets
-          // one foreground outcome cue, never one cue per imported file.
-          if (feedbackOwner && (failedCount > 0 || readyCount > 0)) {
-            playMobileHaptic(
-              failedCount > 0 ? "error" : "complete",
-              () =>
-                currentOwnerRef.current === feedbackOwner &&
-                feedbackOwner.isCurrent(),
-            );
-          }
+      new ContentUploadQueue<MobileContentUploadSource>(
+        async (source, options) => {
+          const runOwner = currentOwnerRef.current;
+          const upload = await executor(source, options);
           if (
-            readyCount > 0 &&
-            completedOwner &&
-            currentOwnerRef.current === completedOwner &&
-            completedOwner.isCurrent()
+            upload.status === "ready" &&
+            upload.content_kind === "reading" &&
+            !options.signal?.aborted &&
+            currentOwnerRef.current === runOwner &&
+            runOwner?.isCurrent()
           ) {
-            notifyContentUploadBatchCompleted(completedOwner.scopeKey);
+            batchHasReadyBook.current = true;
           }
+          return upload;
         },
-      }),
+        {
+          cancelSession: (session, options) =>
+            cancelContentUploadSession(session, options),
+          onBatchSettled: ({ readyCount, failedCount }) => {
+            const completedOwner = batchOwnerRef.current;
+            const feedbackOwner = feedbackOwnerRef.current;
+            const hasReadyBook = batchHasReadyBook.current;
+            batchOwnerRef.current = null;
+            batchHasReadyBook.current = false;
+            feedbackOwnerRef.current = null;
+            // Restored server work is silent; only a locally initiated batch gets
+            // one foreground outcome cue, never one cue per imported file.
+            if (feedbackOwner && (failedCount > 0 || readyCount > 0)) {
+              playMobileHaptic(
+                failedCount > 0 ? "error" : "complete",
+                () =>
+                  currentOwnerRef.current === feedbackOwner &&
+                  feedbackOwner.isCurrent(),
+              );
+            }
+            if (
+              readyCount > 0 &&
+              completedOwner?.scopeKey &&
+              currentOwnerRef.current === completedOwner &&
+              completedOwner.isCurrent()
+            ) {
+              if (hasReadyBook)
+                markMobileBooksForRefresh(completedOwner.scopeKey);
+              notifyContentUploadBatchCompleted(completedOwner.scopeKey);
+            }
+          },
+        },
+      ),
   );
   const snapshot = useSyncExternalStore(
     queue.subscribe,
@@ -144,6 +169,7 @@ export function MobileContentUploadProvider({
     return () => {
       currentOwnerRef.current = null;
       batchOwnerRef.current = null;
+      batchHasReadyBook.current = false;
       feedbackOwnerRef.current = null;
       pickerRef.current = null;
       reportedFailuresRef.current.clear();
@@ -186,6 +212,22 @@ export function MobileContentUploadProvider({
       });
     }
     if (snapshot.totalCount === 0) reportedFailuresRef.current.clear();
+  }, [isCurrent, queue, snapshot]);
+
+  useEffect(() => {
+    if (
+      !isCurrent() ||
+      snapshot.totalCount === 0 ||
+      snapshot.isActive ||
+      snapshot.failedCount > 0
+    )
+      return;
+    // Failed batches remain reachable. A timer from an earlier batch cannot
+    // clear a newer upload or a different account’s queue.
+    const timeout = setTimeout(() => {
+      if (isCurrent() && snapshot === queue.getSnapshot()) queue.clearSettled();
+    }, UPLOAD_COMPLETE_DISMISS_MS);
+    return () => clearTimeout(timeout);
   }, [isCurrent, queue, snapshot]);
 
   const enqueueSelected = useCallback(
@@ -311,6 +353,24 @@ export function MobileContentUploadProvider({
     (id: string) => (isCurrent() ? queue.cancel(id) : Promise.resolve(false)),
     [isCurrent, queue],
   );
+  const cancelReadingBatch = useCallback(
+    (id: string) => {
+      if (!isCurrent()) return;
+      const { items } = queue.getSnapshot();
+      const current = items.find((item) => item.id === id);
+      if (current?.contentKind !== "reading" || current.phase !== "uploading")
+        return;
+      // Cancel waiting books first to stop the queue from starting the next
+      // transfer when the active request aborts.
+      for (const item of items) {
+        if (item.contentKind === "reading" && item.phase === "waiting") {
+          void queue.cancel(item.id);
+        }
+      }
+      void queue.cancel(id);
+    },
+    [isCurrent, queue],
+  );
   const reselect = useCallback(
     (id: string) => {
       void pickFiles(undefined, id);
@@ -357,6 +417,7 @@ export function MobileContentUploadProvider({
       pause,
       resume,
       cancel,
+      cancelReadingBatch,
       reselect,
       retry,
       retryAll,
@@ -365,6 +426,7 @@ export function MobileContentUploadProvider({
     [
       addAssets,
       cancel,
+      cancelReadingBatch,
       chooseFiles,
       clearSettled,
       pause,

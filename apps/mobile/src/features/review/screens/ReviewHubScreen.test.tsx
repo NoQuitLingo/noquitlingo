@@ -166,9 +166,13 @@ describe("native Review workspace", () => {
     mount();
     await screen.findByText("No matching items");
 
-    fireEvent.press(screen.getByText("Clear filters"));
+    expect(
+      screen.getByRole("button", { name: "Review", disabled: true }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Search review items")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
 
-    expect(Boolean(screen.queryByText("No reviews yet"))).toBe(false);
+    expect(screen.queryByTestId("review-empty-state")).toBeNull();
     await screen.findByRole("button", { name: "Book one" });
   });
 
