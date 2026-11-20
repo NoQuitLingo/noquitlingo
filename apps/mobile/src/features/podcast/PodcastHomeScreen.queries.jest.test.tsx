@@ -1,5 +1,11 @@
 import React from "react";
-import { FlatList, ScrollView, StyleSheet } from "react-native";
+import {
+  FlatList,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+} from "react-native";
 import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import {
   QueryClient,
@@ -22,6 +28,16 @@ import {
   type PodcastEpisode,
 } from "@lumoralingo/api";
 import { usePodcastStore } from "@lumoralingo/store";
+import { getDocumentAsync } from "expo-document-picker";
+import {
+  dismissActiveNativeDialog,
+  getActiveNativeDialog,
+  resetNativeDialogsForTests,
+} from "../../components/ui/nativeDialog";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../components/ui/nativeNotice";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
 import {
   createMobileLocalFixture,
@@ -49,6 +65,7 @@ import { preparePodcastArtworkPreview } from "./podcastArtworkPreview";
 jest.mock("./podcastArtworkPreview", () => ({
   preparePodcastArtworkPreview: jest.fn(),
 }));
+import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { downloadService } from "../../services/DownloadService";
@@ -129,6 +146,7 @@ jest.mock("@lumoralingo/api", () => ({
     getFavorites: jest.fn(),
     search: jest.fn(),
     subscribe: jest.fn(),
+    importOPMLFromFile: jest.fn(),
     getRecentlyPlayed: jest.fn(async () => []),
     getPlaylists: jest.fn(),
     getEpisodesBatch: jest.fn(async () => []),
@@ -241,14 +259,14 @@ jest.mock("./PodcastPlaylistModal", () => ({
 jest.mock("./PodcastPlaylistEditorSheet", () => ({
   PodcastPlaylistEditorSheet: () => null,
 }));
-jest.mock("./PodcastImportReportSurface", () => ({
-  PodcastImportReportSurface: () => null,
-}));
 jest.mock("expo-file-system/legacy", () => ({
   cacheDirectory: "file:///cache/",
+  deleteAsync: jest.fn(async () => undefined),
   EncodingType: {},
 }));
-jest.mock("expo-document-picker", () => ({}));
+jest.mock("expo-document-picker", () => ({
+  getDocumentAsync: jest.fn(),
+}));
 jest.mock("expo-sharing", () => ({}));
 
 let client: QueryClient;
@@ -272,6 +290,8 @@ function selectTab(tab: string) {
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  resetNativeDialogsForTests();
+  resetNativeNoticesForTests();
   mockFocusEffects.clear();
   mockDownloads.downloads = {};
   mockDownloads.activeDownloads = {};
@@ -2092,4 +2112,251 @@ it("filters onboarding charts and searches by category and subscribes to a filte
   ).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "All" }));
   expect(await screen.findByText("General chart")).toBeVisible();
+});
+
+const subscriptionFile = {
+  uri: "file:///cache/DocumentPicker/subscriptions.opml",
+  name: "subscriptions.opml",
+  mimeType: "application/octet-stream",
+  lastModified: 0,
+};
+
+it("lets the user finish onboarding after a successful OPML import without closing a report", async () => {
+  jest
+    .mocked(getDocumentAsync)
+    .mockResolvedValueOnce({ canceled: true, assets: null })
+    .mockResolvedValueOnce({ canceled: false, assets: [subscriptionFile] });
+  jest.mocked(podcastApi.importOPMLFromFile).mockResolvedValueOnce({
+    total: 2,
+    imported: 1,
+    skipped: 1,
+    errors: [],
+  });
+  const onFinish = jest.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={onFinish}
+      />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Trending show");
+
+  const importButton = () =>
+    screen.getByRole("button", { name: "Import podcast subscriptions" });
+  expect(screen.getByRole("button", { name: "Not now" })).toBeEnabled();
+  await act(async () => fireEvent.press(importButton()));
+  expect(podcastApi.importOPMLFromFile).not.toHaveBeenCalled();
+  expect(getActiveNativeNotice()).toBeNull();
+  expect(getActiveNativeDialog()).toBeNull();
+  expect(importButton()).toBeEnabled();
+
+  await act(async () => fireEvent.press(importButton()));
+  expect(screen.queryByText("Subscription import results")).toBeNull();
+  expect(getActiveNativeDialog()).toBeNull();
+  expect(getActiveNativeNotice()).toMatchObject({
+    message: {
+      id: "podcast:import.importedCount",
+      values: { count: 1, formattedCount: "1" },
+    },
+    tone: "success",
+  });
+  expect(podcastApi.importOPMLFromFile).toHaveBeenCalledWith(
+    subscriptionFile.uri,
+    subscriptionFile.name,
+    nativeMultipartFetch,
+  );
+  expect(mockRefetchSubscriptions).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  expect(onFinish).toHaveBeenCalledTimes(1);
+});
+
+it("queues a separate scrollable list of failure details after partial import progress closes", async () => {
+  jest.mocked(getDocumentAsync).mockResolvedValueOnce({
+    canceled: false,
+    assets: [subscriptionFile],
+  });
+  let finishImport!: () => void;
+  jest.mocked(podcastApi.importOPMLFromFile).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishImport = () =>
+          resolve({
+            total: 5,
+            imported: 1,
+            skipped: 0,
+            failed: 4,
+            errors: [
+              {
+                title: "Unavailable show",
+                rss_url: "https://example.test/unavailable.xml",
+                error: "HTTP 404 for https://example.test/unavailable.xml",
+              },
+              {
+                title: "Slow show",
+                rss_url: "https://example.test/slow.xml",
+                error: "Connection timed out",
+              },
+              {
+                title: "https://example.test/private.xml?token=secret",
+                rss_url: "https://example.test/private.xml",
+                error: "Invalid feed at /private/feed.xml",
+              },
+            ],
+          });
+      }),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+
+  const importButton = await screen.findByRole("button", {
+    name: "Import podcast subscriptions",
+  });
+  await act(async () => {
+    fireEvent.press(importButton);
+  });
+  const progressModal = screen
+    .UNSAFE_getAllByType(Modal)
+    .find((modal) => modal.props.visible);
+  expect(progressModal).toBeDefined();
+  const dismissProgress = progressModal?.props.onDismiss;
+  await act(async () => finishImport());
+  if (Platform.OS === "ios") {
+    expect(getActiveNativeDialog()).toBeNull();
+    await act(async () => dismissProgress());
+  }
+  expect(getActiveNativeDialog()).toMatchObject({
+    kind: "alert",
+    title: { id: "podcast:transfer.importTitle" },
+    message: {
+      id: "podcast:import.partialAlertMessage",
+      values: { imported: "1", failed: "4" },
+    },
+    scrollableDetails: {
+      actionLabel: { id: "podcast:import.viewFailedDetails" },
+      title: { id: "podcast:import.resultsTitle" },
+      content: [
+        "Unavailable show · Feed not found",
+        "Slow show · Feed unreachable",
+        "Podcast subscription · Invalid feed",
+        "Details unavailable for 1 more",
+      ].join("\n"),
+    },
+  });
+  expect(screen.queryByText("Subscription import results")).toBeNull();
+  expect(getActiveNativeNotice()).toBeNull();
+  expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+  await act(async () => dismissActiveNativeDialog(true));
+  expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+});
+
+it.each([
+  {
+    label: "no details",
+    errors: [],
+    expectedMessage: {
+      id: "podcast:import.partialAlertMessage",
+      values: { imported: "1", failed: "2" },
+    },
+  },
+  {
+    label: "two details",
+    errors: [
+      {
+        title: "Unavailable show",
+        rss_url: "https://example.test/unavailable.xml",
+        error: "HTTP 404",
+      },
+      {
+        title: "Slow show",
+        rss_url: "https://example.test/slow.xml",
+        error: "Connection timed out",
+      },
+    ],
+    expectedMessage:
+      "1 imported, 2 failed.\n\nUnavailable show · Feed not found\nSlow show · Feed unreachable",
+  },
+])(
+  "keeps the compact system alert for a partial import with $label",
+  async ({ errors, expectedMessage }) => {
+    jest.mocked(getDocumentAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [subscriptionFile],
+    });
+    jest.mocked(podcastApi.importOPMLFromFile).mockResolvedValueOnce({
+      total: 3,
+      imported: 1,
+      skipped: 0,
+      failed: 2,
+      errors,
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <HomeSetupPodcasts
+          active
+          canFinish={false}
+          keyboardVisible={false}
+          uploadFeedback={null}
+          onFinish={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+
+    const importButton = await screen.findByRole("button", {
+      name: "Import podcast subscriptions",
+    });
+    await act(async () => fireEvent.press(importButton));
+    const dialog = getActiveNativeDialog();
+    expect(dialog).toMatchObject({ kind: "alert", message: expectedMessage });
+    expect(dialog?.scrollableDetails).toBeUndefined();
+  },
+);
+
+it("shows the native failure alert for an unreadable OPML file and allows another import", async () => {
+  jest.mocked(getDocumentAsync).mockResolvedValueOnce({
+    canceled: false,
+    assets: [subscriptionFile],
+  });
+  jest
+    .mocked(podcastApi.importOPMLFromFile)
+    .mockRejectedValueOnce({ status: 400 });
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+
+  const importButton = () =>
+    screen.getByRole("button", { name: "Import podcast subscriptions" });
+  await screen.findByText("Trending show");
+  await act(async () => fireEvent.press(importButton()));
+  expect(getActiveNativeDialog()).toMatchObject({
+    kind: "alert",
+    title: { id: "podcast:import.failedTitle" },
+    message: { id: "podcast:import.failedMessage" },
+  });
+  expect(getActiveNativeNotice()).toBeNull();
+  expect(mockRefetchSubscriptions).not.toHaveBeenCalled();
+  await act(async () => dismissActiveNativeDialog(true));
+  expect(importButton()).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Not now" })).toBeEnabled();
 });

@@ -330,6 +330,9 @@
     "resultsTitle": "نتائج استيراد الاشتراكات",
     "closeResults": "إغلاق نتائج استيراد الاشتراكات",
     "partialMessage": "قد تكون بعض الاشتراكات غير متاحة مؤقتًا أو تتطلب صلاحية وصول. تم الاحتفاظ باشتراكاتك الأخرى.",
+    "partialAlertMessage": "تم استيراد {{imported}} · تعذّر استيراد {{failed}}",
+    "partialAlertMissingDetails": "التفاصيل غير متاحة ({{formattedCount}})",
+    "viewFailedDetails": "عرض تفاصيل الإخفاق",
     "readyMessage": "اشتراكاتك جاهزة.",
     "finishedNotificationTitle": "اكتمل استيراد الاشتراكات",
     "failedTitle": "لم تُستورد الاشتراكات",
@@ -361,6 +364,14 @@
     "attentionCount_many": "{{formattedCount}} اشتراكًا يتطلب الانتباه",
     "attentionCount_other": "{{formattedCount}} اشتراك يتطلب الانتباه",
     "issueLabel": "اشتراك بودكاست",
+    "shortIssues": {
+      "secureConnection": "فشل الاتصال الآمن",
+      "network": "تعذّر الوصول إلى الخلاصة",
+      "access": "يتطلب إذن الوصول",
+      "notFound": "لم يُعثر على الخلاصة",
+      "invalidFormat": "خلاصة غير صالحة",
+      "default": "فشل الاستيراد"
+    },
     "issues": {
       "secureConnection": "تعذّر التحقق من الاتصال الآمن لهذا البودكاست.",
       "network": "تعذّر الوصول إلى هذا البودكاست. حاول استيراده مرة أخرى لاحقًا.",

@@ -300,6 +300,9 @@
     "resultsTitle": "ผลการนำเข้าการติดตาม",
     "closeResults": "ปิดผลการนำเข้าการติดตาม",
     "partialMessage": "การติดตามบางรายการอาจไม่พร้อมใช้งานชั่วคราวหรือต้องมีสิทธิ์เข้าถึง การติดตามอื่นของคุณยังคงอยู่",
+    "partialAlertMessage": "นำเข้าสำเร็จ {{imported}} รายการ ไม่สำเร็จ {{failed}} รายการ",
+    "partialAlertMissingDetails": "ไม่มีรายละเอียดอีก {{formattedCount}} รายการ",
+    "viewFailedDetails": "ดูรายละเอียดที่นำเข้าไม่สำเร็จ",
     "readyMessage": "การติดตามของคุณพร้อมแล้ว",
     "finishedNotificationTitle": "นำเข้าการติดตามเสร็จแล้ว",
     "failedTitle": "ไม่ได้นำเข้าการติดตาม",
@@ -316,6 +319,14 @@
     "existingCount_other": "การติดตามที่มีอยู่ {{formattedCount}} รายการ",
     "attentionCount_other": "การติดตามที่ต้องตรวจสอบ {{formattedCount}} รายการ",
     "issueLabel": "การติดตามพอดแคสต์",
+    "shortIssues": {
+      "secureConnection": "เชื่อมต่ออย่างปลอดภัยไม่สำเร็จ",
+      "network": "เข้าถึงฟีดไม่ได้",
+      "access": "ต้องมีสิทธิ์เข้าถึง",
+      "notFound": "ไม่พบฟีด",
+      "invalidFormat": "ฟีดไม่ถูกต้อง",
+      "default": "นำเข้าไม่สำเร็จ"
+    },
     "issues": {
       "secureConnection": "ยืนยันการเชื่อมต่อที่ปลอดภัยของพอดแคสต์นี้ไม่ได้",
       "network": "เชื่อมต่อพอดแคสต์นี้ไม่ได้ ลองนำเข้าอีกครั้งภายหลัง",

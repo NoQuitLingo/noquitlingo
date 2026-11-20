@@ -306,6 +306,9 @@
     "resultsTitle": "सदस्यता इंपोर्ट के परिणाम",
     "closeResults": "सदस्यता इंपोर्ट के परिणाम बंद करें",
     "partialMessage": "कुछ सदस्यताएँ अस्थायी रूप से अनुपलब्ध हो सकती हैं या उन्हें एक्सेस की आवश्यकता हो सकती है। आपकी दूसरी सदस्यताएँ रखी गई हैं।",
+    "partialAlertMessage": "आयात सफल {{imported}} · आयात विफल {{failed}}",
+    "partialAlertMissingDetails": "अन्य {{formattedCount}} की जानकारी उपलब्ध नहीं",
+    "viewFailedDetails": "विफलताओं का विवरण देखें",
     "readyMessage": "आपकी सदस्यताएँ तैयार हैं।",
     "finishedNotificationTitle": "सदस्यता इंपोर्ट पूरा हुआ",
     "failedTitle": "सदस्यताएँ इंपोर्ट नहीं हुईं",
@@ -325,6 +328,14 @@
     "attentionCount_one": "{{formattedCount}} सदस्यता पर ध्यान आवश्यक",
     "attentionCount_other": "{{formattedCount}} सदस्यताओं पर ध्यान आवश्यक",
     "issueLabel": "पॉडकास्ट सदस्यता",
+    "shortIssues": {
+      "secureConnection": "सुरक्षित कनेक्शन विफल",
+      "network": "फ़ीड तक पहुँच नहीं",
+      "access": "पहुँच की अनुमति चाहिए",
+      "notFound": "फ़ीड नहीं मिली",
+      "invalidFormat": "अमान्य फ़ीड",
+      "default": "आयात विफल"
+    },
     "issues": {
       "secureConnection": "इस पॉडकास्ट का सुरक्षित कनेक्शन सत्यापित नहीं हो सका।",
       "network": "इस पॉडकास्ट तक पहुँचा नहीं जा सका। इसे बाद में फिर इंपोर्ट करें।",

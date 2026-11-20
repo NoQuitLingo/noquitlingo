@@ -21,10 +21,7 @@ import { authService, type PodcastDiscoveryEntry } from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastMutations, usePodcastSearch } from "@lumoralingo/shared";
-import {
-  showNativeNotice,
-  showRefreshNotice,
-} from "../../../components/ui/nativeNotice";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -38,6 +35,11 @@ import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
 import { PodcastDiscoverySubscribeAction } from "../../podcast/PodcastCards";
 import { PodcastDiscoveryCategories } from "../../podcast/PodcastDiscoveryCategories";
 import {
+  PodcastSubscriptionImportButton,
+  PodcastSubscriptionImportFeedback,
+} from "../../podcast/PodcastSubscriptionImportControls";
+import { usePodcastSubscriptionFileImport } from "../../podcast/usePodcastSubscriptionFileImport";
+import {
   useMobilePodcastCategories,
   useMobileTrendingPodcasts,
 } from "../../podcast/libraryQueries";
@@ -49,7 +51,15 @@ import { getPodcastSubscriptionErrorMessage } from "../../podcast/podcastSubscri
 import { useMobilePodcastSubscriptions } from "../../podcast/subscriptionQueries";
 
 const styles = createThemedStyles(({ colors }) => ({
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 4,
+  },
   searchField: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     minHeight: 48,
@@ -59,8 +69,6 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.raised,
     borderRadius: 14,
     paddingStart: 14,
-    marginTop: 14,
-    marginBottom: 4,
   },
   searchInput: {
     flex: 1,
@@ -156,6 +164,7 @@ export function HomeSetupPodcasts({
   const inFlight = useRef(false);
   const mounted = useRef(false);
   const [confirmedUrls, setConfirmedUrls] = useState<string[]>([]);
+  const [hasImported, setHasImported] = useState(false);
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const options = { scopeKey, enabled: active && !!scopeKey };
   const {
@@ -173,6 +182,12 @@ export function HomeSetupPodcasts({
     limit: PODCAST_DISCOVERY_LIMIT,
   });
   const subscriptions = useMobilePodcastSubscriptions(options);
+  const importer = usePodcastSubscriptionFileImport({
+    enabled: options.enabled && pendingUrl === null,
+    refreshLibrary: subscriptions.refetch,
+    presentation: "onboarding",
+    onImported: () => setHasImported(true),
+  });
   const { subscribe } = usePodcastMutations(options);
   const discovery = query ? search : trending;
   const entries = query ? search.results : trending.trending;
@@ -196,7 +211,6 @@ export function HomeSetupPodcasts({
   const subscriptionStateKnown =
     subscriptions.hasLoaded && !subscriptions.hasError;
   const { failure } = discovery;
-  const hasEntries = items.length > 0;
 
   useEffect(() => {
     mounted.current = true;
@@ -212,11 +226,8 @@ export function HomeSetupPodcasts({
           ? "podcast.discovery.search"
           : "podcast.discovery.trending",
       });
-      if (hasEntries) {
-        showRefreshNotice(message("podcast:discovery.unavailableMessage"));
-      }
     }
-  }, [active, failure, hasEntries, query]);
+  }, [active, failure, query]);
 
   useEffect(() => {
     if (active && categoriesFailure) {
@@ -307,41 +318,53 @@ export function HomeSetupPodcasts({
   );
   const unavailable = discovery.hasError || discovery.isPaused;
   const mayFinish =
-    canFinish || confirmedUrls.length > 0 || subscriptions.feeds.length > 0;
+    canFinish ||
+    hasImported ||
+    confirmedUrls.length > 0 ||
+    subscriptions.feeds.length > 0;
+  const importPending = importer.pending || importer.result !== null;
+  const finishDisabled = pendingUrl !== null || importPending;
 
   return (
     <View style={style.list}>
-      <View style={style.searchField}>
-        <Search size={18} color={colors.text.secondary} />
-        <TextInput
-          value={searchInput}
-          onChangeText={(value) => {
-            setSearchInput(value);
-            if (query && !value.trim()) changeQuery("");
-          }}
-          onSubmitEditing={() => changeQuery(searchInput.trim())}
-          accessibilityLabel={t("navigation:dashboard.setup.searchPodcasts")}
-          placeholder={t("navigation:dashboard.setup.searchPodcasts")}
-          placeholderTextColor={colors.text.secondary}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          testID="mobile-home-setup-podcast-search"
-          style={style.searchInput}
-        />
-        {searchInput ? (
-          <TouchableOpacity
-            accessibilityLabel={t("common:actions.clear")}
-            accessibilityRole="button"
-            style={style.smallAction}
-            onPress={() => {
-              setSearchInput("");
-              changeQuery("");
+      <View style={style.searchRow}>
+        <View style={style.searchField}>
+          <Search size={18} color={colors.text.secondary} />
+          <TextInput
+            value={searchInput}
+            onChangeText={(value) => {
+              setSearchInput(value);
+              if (query && !value.trim()) changeQuery("");
             }}
-          >
-            <X size={18} color={colors.text.secondary} />
-          </TouchableOpacity>
-        ) : null}
+            onSubmitEditing={() => changeQuery(searchInput.trim())}
+            accessibilityLabel={t("navigation:dashboard.setup.searchPodcasts")}
+            placeholder={t("navigation:dashboard.setup.searchPodcasts")}
+            placeholderTextColor={colors.text.secondary}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            testID="mobile-home-setup-podcast-search"
+            style={style.searchInput}
+          />
+          {searchInput ? (
+            <TouchableOpacity
+              accessibilityLabel={t("common:actions.clear")}
+              accessibilityRole="button"
+              style={style.smallAction}
+              onPress={() => {
+                setSearchInput("");
+                changeQuery("");
+              }}
+            >
+              <X size={18} color={colors.text.secondary} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        <PodcastSubscriptionImportButton
+          busy={importer.pending}
+          disabled={!options.enabled || pendingUrl !== null || importPending}
+          onPress={importer.start}
+        />
       </View>
       {categoriesFailure && categories.length === 0 ? (
         <TouchableOpacity
@@ -418,12 +441,12 @@ export function HomeSetupPodcasts({
           {uploadFeedback}
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ disabled: pendingUrl !== null }}
-            disabled={pendingUrl !== null}
+            accessibilityState={{ disabled: finishDisabled }}
+            disabled={finishDisabled}
             style={[
               style.finish,
               !mayFinish && style.finishLater,
-              pendingUrl && style.muted,
+              finishDisabled && style.muted,
             ]}
             testID="mobile-home-setup-finish"
             onPress={onFinish}
@@ -438,6 +461,11 @@ export function HomeSetupPodcasts({
           </TouchableOpacity>
         </View>
       ) : null}
+      <PodcastSubscriptionImportFeedback
+        importing={importer.importing}
+        result={importer.result}
+        closeResult={importer.closeResult}
+      />
     </View>
   );
 }

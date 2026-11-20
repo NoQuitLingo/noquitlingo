@@ -312,6 +312,9 @@
     "resultsTitle": "Resultados da importação de inscrições",
     "closeResults": "Fechar resultados da importação",
     "partialMessage": "Algumas inscrições podem estar temporariamente indisponíveis ou exigir acesso. As demais inscrições foram mantidas.",
+    "partialAlertMessage": "Importados {{imported}} · Falhas {{failed}}",
+    "partialAlertMissingDetails": "Detalhes indisponíveis ({{formattedCount}})",
+    "viewFailedDetails": "Ver detalhes das falhas",
     "readyMessage": "Suas inscrições estão prontas.",
     "finishedNotificationTitle": "Importação de inscrições concluída",
     "failedTitle": "Inscrições não importadas",
@@ -334,6 +337,14 @@
     "attentionCount_many": "{{formattedCount}} inscrições requerem atenção",
     "attentionCount_other": "{{formattedCount}} inscrições requerem atenção",
     "issueLabel": "Inscrição de podcast",
+    "shortIssues": {
+      "secureConnection": "Falha na conexão segura",
+      "network": "Feed inacessível",
+      "access": "Acesso necessário",
+      "notFound": "Feed não encontrado",
+      "invalidFormat": "Feed inválido",
+      "default": "Falha na importação"
+    },
     "issues": {
       "secureConnection": "Não foi possível verificar a conexão segura deste podcast.",
       "network": "Não foi possível acessar este podcast. Tente importá-lo novamente mais tarde.",

@@ -306,6 +306,9 @@
     "resultsTitle": "登録インポートの結果",
     "closeResults": "登録インポートの結果を閉じる",
     "partialMessage": "一部の登録は一時的に利用できないか、アクセス権が必要な場合があります。その他の登録は保持されました。",
+    "partialAlertMessage": "{{imported}} 件をインポートしました。{{failed}} 件は失敗しました。",
+    "partialAlertMissingDetails": "詳細不明（ほか {{formattedCount}} 件）",
+    "viewFailedDetails": "失敗の詳細を見る",
     "readyMessage": "登録の準備ができました。",
     "finishedNotificationTitle": "登録のインポートが完了しました",
     "failedTitle": "登録をインポートできませんでした",
@@ -325,6 +328,14 @@
     "attentionCount_one": "確認が必要な登録{{formattedCount}}件",
     "attentionCount_other": "確認が必要な登録{{formattedCount}}件",
     "issueLabel": "ポッドキャスト登録",
+    "shortIssues": {
+      "secureConnection": "安全な接続に失敗",
+      "network": "フィードに接続できません",
+      "access": "アクセス権が必要",
+      "notFound": "フィードが見つかりません",
+      "invalidFormat": "無効なフィード",
+      "default": "インポート失敗"
+    },
     "issues": {
       "secureConnection": "このポッドキャストの安全な接続を確認できませんでした。",
       "network": "このポッドキャストに接続できませんでした。後でもう一度インポートしてください。",

@@ -318,6 +318,9 @@
     "resultsTitle": "Результаты импорта подписок",
     "closeResults": "Закрыть результаты импорта подписок",
     "partialMessage": "Некоторые подписки могут быть временно недоступны или требовать доступа. Остальные подписки сохранены.",
+    "partialAlertMessage": "Импортировано {{imported}} · Не удалось импортировать {{failed}}",
+    "partialAlertMissingDetails": "Подробности недоступны ({{formattedCount}})",
+    "viewFailedDetails": "Посмотреть ошибки импорта",
     "readyMessage": "Подписки готовы.",
     "finishedNotificationTitle": "Импорт подписок завершён",
     "failedTitle": "Подписки не импортированы",
@@ -343,6 +346,14 @@
     "attentionCount_many": "{{formattedCount}} подписок требуют внимания",
     "attentionCount_other": "{{formattedCount}} подписки требуют внимания",
     "issueLabel": "Подписка на подкаст",
+    "shortIssues": {
+      "secureConnection": "Сбой защищённого соединения",
+      "network": "Лента недоступна",
+      "access": "Требуется доступ",
+      "notFound": "Лента не найдена",
+      "invalidFormat": "Недопустимый формат ленты",
+      "default": "Сбой импорта"
+    },
     "issues": {
       "secureConnection": "Не удалось проверить защищённое соединение этого подкаста.",
       "network": "Не удалось связаться с этим подкастом. Попробуйте импортировать его позже.",

@@ -306,6 +306,9 @@
     "resultsTitle": "Ergebnisse des Abonnementimports",
     "closeResults": "Ergebnisse des Abonnementimports schließen",
     "partialMessage": "Einige Abonnements sind möglicherweise vorübergehend nicht verfügbar oder erfordern Zugriff. Ihre anderen Abonnements wurden beibehalten.",
+    "partialAlertMessage": "Importiert {{imported}} · Fehlgeschlagen {{failed}}",
+    "partialAlertMissingDetails": "Keine Details verfügbar ({{formattedCount}})",
+    "viewFailedDetails": "Fehlerdetails anzeigen",
     "readyMessage": "Ihre Abonnements sind bereit.",
     "finishedNotificationTitle": "Abonnementimport abgeschlossen",
     "failedTitle": "Abonnements nicht importiert",
@@ -325,6 +328,14 @@
     "attentionCount_one": "{{formattedCount}} Abonnement benötigt Aufmerksamkeit",
     "attentionCount_other": "{{formattedCount}} Abonnements benötigen Aufmerksamkeit",
     "issueLabel": "Podcast-Abonnement",
+    "shortIssues": {
+      "secureConnection": "Sichere Verbindung fehlgeschlagen",
+      "network": "Feed nicht erreichbar",
+      "access": "Zugriff erforderlich",
+      "notFound": "Feed nicht gefunden",
+      "invalidFormat": "Ungültiger Feed",
+      "default": "Import fehlgeschlagen"
+    },
     "issues": {
       "secureConnection": "Die sichere Verbindung dieses Podcasts konnte nicht bestätigt werden.",
       "network": "Dieser Podcast war nicht erreichbar. Versuchen Sie später erneut, ihn zu importieren.",

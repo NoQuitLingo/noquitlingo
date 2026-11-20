@@ -300,6 +300,9 @@
     "resultsTitle": "Kết quả nhập đăng ký",
     "closeResults": "Đóng kết quả nhập đăng ký",
     "partialMessage": "Một số đăng ký có thể tạm thời không khả dụng hoặc cần quyền truy cập. Các đăng ký khác của bạn vẫn được giữ nguyên.",
+    "partialAlertMessage": "Đã nhập {{imported}}, thất bại {{failed}}.",
+    "partialAlertMissingDetails": "Không có chi tiết cho {{formattedCount}} mục khác",
+    "viewFailedDetails": "Xem chi tiết lỗi nhập",
     "readyMessage": "Các đăng ký của bạn đã sẵn sàng.",
     "finishedNotificationTitle": "Đã nhập xong đăng ký",
     "failedTitle": "Chưa nhập đăng ký",
@@ -316,6 +319,14 @@
     "existingCount_other": "{{formattedCount}} đăng ký hiện có",
     "attentionCount_other": "{{formattedCount}} đăng ký cần chú ý",
     "issueLabel": "Đăng ký podcast",
+    "shortIssues": {
+      "secureConnection": "Kết nối bảo mật thất bại",
+      "network": "Không thể truy cập nguồn cấp",
+      "access": "Cần quyền truy cập",
+      "notFound": "Không tìm thấy nguồn cấp",
+      "invalidFormat": "Nguồn cấp không hợp lệ",
+      "default": "Nhập thất bại"
+    },
     "issues": {
       "secureConnection": "Không thể xác minh kết nối bảo mật của podcast này.",
       "network": "Không thể kết nối đến podcast này. Hãy thử nhập lại sau.",

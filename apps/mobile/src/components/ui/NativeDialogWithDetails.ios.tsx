@@ -15,20 +15,24 @@ import {
   VStack,
 } from "@expo/ui/swift-ui";
 import {
+  accessibilityAddTraits,
   font,
   padding,
   presentationDetents,
   presentationDragIndicator,
 } from "@expo/ui/swift-ui/modifiers";
+import { useI18n } from "@lumoralingo/i18n/react";
 
+import { NativeAlertDetailsSheet } from "./NativeAlertDetailsSheet.ios";
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
 
-/** Native alert and read-only details share one queued, abortable confirmation. */
+/** Keep the summary and its read-only sheet in the same queued dialog. */
 export function NativeDialogWithDetails({
   request,
   visible,
   onResolve,
 }: NativeDialogRendererProps) {
+  const { t } = useI18n();
   const [promptOpen, setPromptOpen] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [expanded, setExpanded] = useState(true);
@@ -42,8 +46,16 @@ export function NativeDialogWithDetails({
     };
   }, [visible]);
 
-  const details = request.iosDetails;
+  const confirmationDetails = request.iosDetails;
+  const alertDetails = request.scrollableDetails;
+  const details = confirmationDetails ?? alertDetails;
   if (!visible || !details) return null;
+
+  const closeDetails = () => {
+    if (active.current) setDetailsOpen(false);
+  };
+  const closeLabel =
+    confirmationDetails?.closeLabel ?? t("common:actions.close");
 
   const choose = (confirmed: boolean) => {
     if (!active.current) return;
@@ -52,94 +64,111 @@ export function NativeDialogWithDetails({
   };
 
   return (
-    <Host matchContents>
-      <Alert
-        title={request.title}
-        isPresented={promptOpen}
-        onIsPresentedChange={(presented) => {
-          if (active.current) setPromptOpen(presented);
-        }}
-      >
-        <Alert.Trigger>
-          <Text>{""}</Text>
-        </Alert.Trigger>
-        <Alert.Message>
-          <Text>{request.message}</Text>
-        </Alert.Message>
-        <Alert.Actions>
-          <Button
-            label={request.confirmLabel}
-            role={request.role === "destructive" ? "destructive" : undefined}
-            onPress={() => choose(true)}
-          />
-          <Button
-            label={details.actionLabel}
-            onPress={() => {
-              if (!active.current) return;
-              setPromptOpen(false);
-              setExpanded(true);
-              setDetailsOpen(true);
-            }}
-          />
-          <Button
-            label={request.cancelLabel}
-            role="cancel"
-            onPress={() => choose(false)}
-          />
-        </Alert.Actions>
-      </Alert>
-      <BottomSheet
-        isPresented={detailsOpen}
-        onIsPresentedChange={(presented) => {
-          if (active.current) setDetailsOpen(presented);
-        }}
-        onDismiss={() => {
-          if (active.current) setPromptOpen(true);
-        }}
-      >
-        <Group
-          modifiers={[
-            presentationDetents(["large"]),
-            presentationDragIndicator("visible"),
-          ]}
+    <>
+      <Host matchContents>
+        <Alert
+          title={request.title}
+          isPresented={promptOpen}
+          onIsPresentedChange={(presented) => {
+            if (active.current) setPromptOpen(presented);
+          }}
         >
-          <VStack
-            alignment="leading"
-            spacing={16}
-            modifiers={[padding({ all: 24 })]}
-          >
-            <HStack spacing={16}>
-              <Text modifiers={[font({ textStyle: "title2" })]}>
-                {details.title}
-              </Text>
-              <Spacer />
+          <Alert.Trigger>
+            <Text>{""}</Text>
+          </Alert.Trigger>
+          <Alert.Message>
+            <Text>{request.message}</Text>
+          </Alert.Message>
+          <Alert.Actions>
+            <Button
+              label={request.confirmLabel ?? t("common:actions.ok")}
+              role={request.role === "destructive" ? "destructive" : undefined}
+              onPress={() => choose(true)}
+            />
+            <Button
+              label={details.actionLabel}
+              onPress={() => {
+                if (!active.current) return;
+                setPromptOpen(false);
+                setExpanded(true);
+                setDetailsOpen(true);
+              }}
+            />
+            {request.kind === "confirm" ? (
               <Button
-                label={details.closeLabel}
-                onPress={() => {
-                  if (active.current) setDetailsOpen(false);
-                }}
+                label={request.cancelLabel ?? t("common:actions.cancel")}
+                role="cancel"
+                onPress={() => choose(false)}
               />
-            </HStack>
-            <ScrollView>
-              <VStack alignment="leading" spacing={16}>
-                <Text>{details.description}</Text>
-                <DisclosureGroup
-                  label={details.contentLabel}
-                  isExpanded={expanded}
-                  onIsExpandedChange={setExpanded}
-                >
-                  <RNHostView matchContents={{ vertical: true }}>
-                    <CodeText selectable style={styles.json}>
-                      {details.content}
-                    </CodeText>
-                  </RNHostView>
-                </DisclosureGroup>
+            ) : null}
+          </Alert.Actions>
+        </Alert>
+        {confirmationDetails ? (
+          <BottomSheet
+            isPresented={detailsOpen}
+            onIsPresentedChange={(presented) => {
+              if (active.current) setDetailsOpen(presented);
+            }}
+            onDismiss={() => {
+              if (active.current) setPromptOpen(true);
+            }}
+          >
+            <Group
+              modifiers={[
+                presentationDetents(["large"]),
+                presentationDragIndicator("visible"),
+              ]}
+            >
+              <VStack
+                alignment="leading"
+                spacing={16}
+                modifiers={[padding({ all: 24 })]}
+              >
+                <HStack spacing={16}>
+                  <Text
+                    modifiers={[
+                      font({ textStyle: "title2" }),
+                      accessibilityAddTraits(["isHeader"]),
+                    ]}
+                  >
+                    {confirmationDetails.title}
+                  </Text>
+                  <Spacer />
+                  <Button label={closeLabel} onPress={closeDetails} />
+                </HStack>
+                <ScrollView>
+                  <VStack alignment="leading" spacing={16}>
+                    <Text>{confirmationDetails.description}</Text>
+                    <DisclosureGroup
+                      label={confirmationDetails.contentLabel}
+                      isExpanded={expanded}
+                      onIsExpandedChange={setExpanded}
+                    >
+                      <RNHostView matchContents={{ vertical: true }}>
+                        <CodeText selectable style={styles.json}>
+                          {confirmationDetails.content}
+                        </CodeText>
+                      </RNHostView>
+                    </DisclosureGroup>
+                  </VStack>
+                </ScrollView>
               </VStack>
-            </ScrollView>
-          </VStack>
-        </Group>
-      </BottomSheet>
-    </Host>
+            </Group>
+          </BottomSheet>
+        ) : null}
+      </Host>
+      {request.kind === "alert" && alertDetails ? (
+        <NativeAlertDetailsSheet
+          visible={detailsOpen}
+          title={alertDetails.title}
+          summary={request.message}
+          content={alertDetails.content}
+          closeLabel={closeLabel}
+          onClose={closeDetails}
+          onDismiss={() => choose(true)}
+        />
+      ) : null}
+    </>
   );
 }
 

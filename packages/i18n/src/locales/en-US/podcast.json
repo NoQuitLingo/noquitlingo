@@ -306,6 +306,9 @@
     "resultsTitle": "Subscription import results",
     "closeResults": "Close subscription import results",
     "partialMessage": "Some subscriptions may be temporarily unavailable or require access. Your other subscriptions were kept.",
+    "partialAlertMessage": "{{imported}} imported, {{failed}} failed.",
+    "partialAlertMissingDetails": "Details unavailable for {{formattedCount}} more",
+    "viewFailedDetails": "View failure details",
     "readyMessage": "Your subscriptions are ready.",
     "finishedNotificationTitle": "Subscription import finished",
     "failedTitle": "Subscriptions not imported",
@@ -325,6 +328,14 @@
     "attentionCount_one": "{{formattedCount}} subscription needing attention",
     "attentionCount_other": "{{formattedCount}} subscriptions needing attention",
     "issueLabel": "Podcast subscription",
+    "shortIssues": {
+      "secureConnection": "Secure connection failed",
+      "network": "Feed unreachable",
+      "access": "Access required",
+      "notFound": "Feed not found",
+      "invalidFormat": "Invalid feed",
+      "default": "Import failed"
+    },
     "issues": {
       "secureConnection": "This podcast's secure connection couldn't be verified.",
       "network": "This podcast couldn't be reached. Try importing it again later.",

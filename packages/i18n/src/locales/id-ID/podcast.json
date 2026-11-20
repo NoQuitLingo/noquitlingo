@@ -300,6 +300,9 @@
     "resultsTitle": "Hasil impor langganan",
     "closeResults": "Tutup hasil impor langganan",
     "partialMessage": "Beberapa langganan mungkin sementara tidak tersedia atau memerlukan akses. Langganan lainnya dipertahankan.",
+    "partialAlertMessage": "Berhasil diimpor {{imported}} · Gagal {{failed}}",
+    "partialAlertMissingDetails": "Detail tidak tersedia ({{formattedCount}})",
+    "viewFailedDetails": "Lihat detail kegagalan",
     "readyMessage": "Langganan Anda siap.",
     "finishedNotificationTitle": "Impor langganan selesai",
     "failedTitle": "Langganan tidak diimpor",
@@ -316,6 +319,14 @@
     "existingCount_other": "{{formattedCount}} langganan yang ada",
     "attentionCount_other": "{{formattedCount}} langganan perlu perhatian",
     "issueLabel": "Langganan podcast",
+    "shortIssues": {
+      "secureConnection": "Koneksi aman gagal",
+      "network": "Feed tidak dapat dijangkau",
+      "access": "Akses diperlukan",
+      "notFound": "Feed tidak ditemukan",
+      "invalidFormat": "Feed tidak valid",
+      "default": "Impor gagal"
+    },
     "issues": {
       "secureConnection": "Koneksi aman podcast ini tidak dapat diverifikasi.",
       "network": "Podcast ini tidak dapat dijangkau. Coba impor lagi nanti.",

@@ -11,7 +11,15 @@ interface NativeDialogBaseOptions {
   signal?: AbortSignal;
 }
 
-export interface NativeAlertOptions extends NativeDialogBaseOptions {}
+interface NativeAlertDetails {
+  actionLabel: NativeDialogText;
+  title: NativeDialogText;
+  content: string;
+}
+
+export interface NativeAlertOptions extends NativeDialogBaseOptions {
+  scrollableDetails?: NativeAlertDetails;
+}
 
 export interface NativeDialogDetails {
   actionLabel: string;
@@ -38,6 +46,7 @@ export interface NativeDialogRequest {
   cancelLabel?: NativeDialogText;
   role: NativeDialogRole;
   dedupeKey?: string;
+  scrollableDetails?: NativeAlertDetails;
   iosDetails?: NativeDialogDetails;
 }
 
@@ -123,6 +132,9 @@ const enqueueDialog = (
         ? ((options as NativeConfirmOptions).role ?? "default")
         : "default",
     dedupeKey: options.dedupeKey,
+    ...("scrollableDetails" in options && options.scrollableDetails
+      ? { scrollableDetails: { ...options.scrollableDetails } }
+      : {}),
     ...(iosDetails ? { iosDetails: { ...iosDetails } } : {}),
   };
   nextDialogId += 1;

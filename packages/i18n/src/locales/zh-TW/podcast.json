@@ -300,6 +300,9 @@
     "resultsTitle": "訂閱匯入結果",
     "closeResults": "關閉訂閱匯入結果",
     "partialMessage": "部分訂閱可能暫時不可用或需要存取權限，其他訂閱已保留。",
+    "partialAlertMessage": "已匯入 {{imported}} 個訂閱，{{failed}} 個未能匯入。",
+    "partialAlertMissingDetails": "另有 {{formattedCount}} 個節目無失敗詳情",
+    "viewFailedDetails": "查看失敗詳情",
     "readyMessage": "你的訂閱已準備就緒。",
     "finishedNotificationTitle": "訂閱匯入已完成",
     "failedTitle": "未能匯入訂閱",
@@ -316,6 +319,14 @@
     "existingCount_other": "已有 {{formattedCount}} 個訂閱",
     "attentionCount_other": "{{formattedCount}} 個訂閱需要處理",
     "issueLabel": "Podcast訂閱",
+    "shortIssues": {
+      "secureConnection": "安全連線失敗",
+      "network": "無法連線至訂閱來源",
+      "access": "需要存取權限",
+      "notFound": "找不到訂閱來源",
+      "invalidFormat": "訂閱來源格式無效",
+      "default": "匯入失敗"
+    },
     "issues": {
       "secureConnection": "無法驗證這個Podcast的安全連線。",
       "network": "無法連線這個Podcast，請稍後重新匯入。",

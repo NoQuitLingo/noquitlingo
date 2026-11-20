@@ -306,6 +306,9 @@
     "resultsTitle": "구독 가져오기 결과",
     "closeResults": "구독 가져오기 결과 닫기",
     "partialMessage": "일부 구독은 일시적으로 사용할 수 없거나 접근 권한이 필요할 수 있습니다. 다른 구독은 유지되었습니다.",
+    "partialAlertMessage": "{{imported}}개를 가져왔으며 {{failed}}개는 실패했습니다.",
+    "partialAlertMissingDetails": "다른 {{formattedCount}}개의 세부 정보 없음",
+    "viewFailedDetails": "실패 상세 보기",
     "readyMessage": "구독 준비가 완료되었습니다.",
     "finishedNotificationTitle": "구독 가져오기 완료",
     "failedTitle": "구독을 가져오지 못함",
@@ -325,6 +328,14 @@
     "attentionCount_one": "확인이 필요한 구독 {{formattedCount}}개",
     "attentionCount_other": "확인이 필요한 구독 {{formattedCount}}개",
     "issueLabel": "팟캐스트 구독",
+    "shortIssues": {
+      "secureConnection": "보안 연결 실패",
+      "network": "피드에 연결할 수 없음",
+      "access": "접근 권한 필요",
+      "notFound": "피드를 찾을 수 없음",
+      "invalidFormat": "잘못된 피드",
+      "default": "가져오기 실패"
+    },
     "issues": {
       "secureConnection": "이 팟캐스트의 보안 연결을 확인하지 못했습니다.",
       "network": "이 팟캐스트에 연결하지 못했습니다. 나중에 다시 가져오세요.",

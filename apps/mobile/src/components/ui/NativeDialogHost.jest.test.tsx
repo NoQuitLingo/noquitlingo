@@ -1,5 +1,6 @@
 import React from "react";
 import { AppState, type AppStateStatus } from "react-native";
+import { message } from "@lumoralingo/i18n";
 import {
   act,
   fireEvent,
@@ -15,6 +16,12 @@ jest.mock("./NativeDialogRenderer", () => {
       visible ? (
         <View accessibilityRole="alert">
           <Text>{request.title}</Text>
+          {request.scrollableDetails ? (
+            <>
+              <Text>{request.scrollableDetails.title}</Text>
+              <Text>{request.scrollableDetails.actionLabel}</Text>
+            </>
+          ) : null}
           {request.iosDetails ? (
             <>
               <Text>{request.iosDetails.content}</Text>
@@ -89,6 +96,22 @@ describe("NativeDialogHost", () => {
     });
 
     expect(screen.getByText("OK")).toBeTruthy();
+  });
+
+  it("localizes the action and title of an alert's scrollable details", () => {
+    render(<NativeDialogHost />);
+    act(() => {
+      void showNativeAlert({
+        title: "Import subscriptions",
+        scrollableDetails: {
+          actionLabel: message("podcast:import.viewFailedDetails"),
+          title: message("podcast:import.resultsTitle"),
+          content: "Last show · Import failed",
+        },
+      });
+    });
+    expect(screen.getByText("View failure details")).toBeVisible();
+    expect(screen.getByText("Subscription import results")).toBeVisible();
   });
 
   it("forwards read-only details with a localized default close action", () => {

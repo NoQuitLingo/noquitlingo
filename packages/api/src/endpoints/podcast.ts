@@ -7,6 +7,7 @@ import {
   authService,
   AuthRuntimeChangedError,
   ApiError,
+  type FetchImplementation,
 } from "../auth";
 
 import type { components, operations } from "../schema";
@@ -783,6 +784,7 @@ export const podcastApi = {
   async importOPMLFromFile(
     fileUri: string,
     fileName: string = "podcasts.opml",
+    fetchImplementation?: FetchImplementation,
   ) {
     const formData = new FormData();
     formData.append("file", {
@@ -791,13 +793,15 @@ export const podcastApi = {
       type: "text/xml",
     } as any);
 
-    const response = await authFetch("/api/podcast/opml/import", {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
+    const response = await authFetch(
+      "/api/podcast/opml/import",
+      {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        body: formData,
       },
-      body: formData,
-    });
+      fetchImplementation,
+    );
 
     if (!response.ok) {
       const text = await response.text();

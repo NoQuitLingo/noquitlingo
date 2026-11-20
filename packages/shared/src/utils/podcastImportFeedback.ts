@@ -59,36 +59,38 @@ export function formatPodcastImportSummary(
 export function getPodcastImportIssueMessage(
   issue: unknown,
   t: I18nRuntime["t"],
+  variant: "full" | "short" = "full",
 ): string {
   const message = typeof issue === "string" ? issue : "";
+  const key = variant === "short" ? "shortIssues" : "issues";
 
   if (/certificate|\bssl\b|\btls\b/i.test(message)) {
-    return t("podcast:import.issues.secureConnection");
+    return t(`podcast:import.${key}.secureConnection`);
   }
   if (
     /timed?\s*out|timeout|failed to connect|network|resolve host|dns/i.test(
       message,
     )
   ) {
-    return t("podcast:import.issues.network");
+    return t(`podcast:import.${key}.network`);
   }
   if (
     /\b401\b|\b403\b|unauthori[sz]ed|forbidden|requires? (?:sign-in|authentication)/i.test(
       message,
     )
   ) {
-    return t("podcast:import.issues.access");
+    return t(`podcast:import.${key}.access`);
   }
   if (/\b404\b|not found/i.test(message)) {
-    return t("podcast:import.issues.notFound");
+    return t(`podcast:import.${key}.notFound`);
   }
   if (
     /parse|invalid (?:feed|xml)|malformed|no entries|not a feed/i.test(message)
   ) {
-    return t("podcast:import.issues.invalidFormat");
+    return t(`podcast:import.${key}.invalidFormat`);
   }
 
-  return t("podcast:import.issues.default");
+  return t(`podcast:import.${key}.default`);
 }
 
 export function getPodcastImportIssueLabel(

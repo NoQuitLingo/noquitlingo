@@ -312,6 +312,9 @@
     "resultsTitle": "Résultats de l’importation des abonnements",
     "closeResults": "Fermer les résultats de l’importation des abonnements",
     "partialMessage": "Certains abonnements peuvent être temporairement indisponibles ou nécessiter un accès. Vos autres abonnements ont été conservés.",
+    "partialAlertMessage": "Importations réussies {{imported}} · Échecs {{failed}}",
+    "partialAlertMissingDetails": "Détails indisponibles ({{formattedCount}})",
+    "viewFailedDetails": "Voir le détail des échecs",
     "readyMessage": "Vos abonnements sont prêts.",
     "finishedNotificationTitle": "Importation des abonnements terminée",
     "failedTitle": "Abonnements non importés",
@@ -334,6 +337,14 @@
     "attentionCount_many": "{{formattedCount}} abonnements nécessitant votre intervention",
     "attentionCount_other": "{{formattedCount}} abonnements nécessitant votre intervention",
     "issueLabel": "Abonnement à un podcast",
+    "shortIssues": {
+      "secureConnection": "Échec de la connexion sécurisée",
+      "network": "Flux inaccessible",
+      "access": "Accès requis",
+      "notFound": "Flux introuvable",
+      "invalidFormat": "Flux invalide",
+      "default": "Échec de l’importation"
+    },
     "issues": {
       "secureConnection": "Impossible de vérifier la connexion sécurisée de ce podcast.",
       "network": "Impossible de joindre ce podcast. Essayez de l’importer à nouveau plus tard.",
