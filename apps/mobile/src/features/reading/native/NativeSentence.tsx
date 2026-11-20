@@ -28,6 +28,8 @@ import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import {
   createNativeWordWiseGeometry,
   NativeWordWiseTips,
+  nativeWordWiseTokenKey,
+  type NativeWordWiseFlow,
 } from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
 import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
@@ -77,6 +79,8 @@ interface NativeSentenceProps {
   paragraphContinues?: boolean;
   /** Defined when these tokens flow directly in their source paragraph. */
   flowSeparator?: " " | "";
+  wordWiseFlow?: NativeWordWiseFlow;
+  flowHintGap?: number;
   firstLineIndentEm?: number;
   textAlign?: SourceTextAlign;
   rich?: boolean;
@@ -214,7 +218,6 @@ const cjkNoBreakUnitStyle = {
 export const NATIVE_PARAGRAPH_GAP = 18;
 const sentenceContainerStyle = { marginBottom: NATIVE_PARAGRAPH_GAP };
 const continuingParagraphSentenceContainerStyle = { marginBottom: 0 };
-const fullLineStyle = { width: "100%" as const };
 const hardBreakStyle = { height: 0, width: "100%" as const };
 // This subtree only uses explicit React Native styles. NativeWind otherwise
 // inserts a CssInterop component around every token-level Text/View, doubling
@@ -624,6 +627,8 @@ export const NativeSentence = React.memo(function NativeSentence({
   compactSpacing = false,
   paragraphContinues = false,
   flowSeparator,
+  wordWiseFlow,
+  flowHintGap,
   firstLineIndentEm,
   textAlign,
   showHighlights = true,
@@ -1479,6 +1484,7 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   // A flowing sentence has no native wrapper to measure. Its first and last
   // units report coordinates in the paragraph cell, including wrapped lines.
+  const flowLineGap = Math.max(richTokenLineGap, flowHintGap ?? 0);
   const sentenceLayoutReporter = React.useRef(onSentenceLayout);
   sentenceLayoutReporter.current = onSentenceLayout;
   const flowLayout = React.useMemo(() => {
@@ -1502,23 +1508,21 @@ export const NativeSentence = React.memo(function NativeSentence({
       sentenceLayoutReporter.current?.(
         sentenceIndex,
         start,
-        end - start + richTokenLineGap,
+        end - start + flowLineGap,
       );
     };
     return {
       first: (event: LayoutChangeEvent) => report(event, true, false),
       last: (event: LayoutChangeEvent) => report(event, false, true),
       only: (event: LayoutChangeEvent) => report(event, true, true),
-      reset() {
-        start = end = publishedStart = publishedEnd = undefined;
-      },
     };
-  }, [flowSeparator, sentenceIndex, text]);
+  }, [flowLineGap, flowSeparator, sentenceIndex, text]);
 
   const renderSpan = (
     span: NativeSentenceTokenSpan,
-    inline = false,
+    inline: boolean,
     onUnitLayout?: (event: LayoutChangeEvent) => void,
+    hintedTerms?: ReadonlySet<string>,
   ) => {
     if (span.hardBreak) {
       return (
@@ -1564,6 +1568,13 @@ export const NativeSentence = React.memo(function NativeSentence({
             onTouchCancel: handleTokenTouchCancel,
           }
         : undefined;
+    const hintGeometry = inline
+      ? span.lookupText && hintedTerms?.has(span.lookupText)
+        ? wordWiseFlow?.geometry
+        : undefined
+      : wordWise
+        ? wordWiseGeometry
+        : undefined;
 
     return (
       <Text
@@ -1571,11 +1582,12 @@ export const NativeSentence = React.memo(function NativeSentence({
         key={span.key}
         {...inlineTouchProps}
         ref={
-          (!inline && wordWise) || reviewSpanKeys.has(span.key)
+          hintGeometry || reviewSpanKeys.has(span.key)
             ? (node) => {
-                if (wordWise && !inline) {
-                  if (node) wordWiseGeometry.tokens.set(span.key, node);
-                  else wordWiseGeometry.tokens.delete(span.key);
+                if (hintGeometry) {
+                  const key = nativeWordWiseTokenKey(sentenceIndex, span.key);
+                  if (node) hintGeometry.tokens.set(key, node);
+                  else hintGeometry.tokens.delete(key);
                 }
                 if (reviewSpanKeys.has(span.key)) {
                   if (node) reviewTokens.current.set(span.key, node);
@@ -1595,7 +1607,11 @@ export const NativeSentence = React.memo(function NativeSentence({
         }
         style={[
           themeValues.tokenTextStyle,
-          !inline && wordWiseGap > 0 && { marginBottom: wordWiseGap },
+          inline && flowLineGap > richTokenLineGap
+            ? { marginBottom: flowLineGap }
+            : !inline && wordWiseGap > 0
+              ? { marginBottom: wordWiseGap }
+              : undefined,
           ...(tokenBoxStyle || []),
           getNativeInlineSemanticStyle(span.inlineSemantics, themeId),
         ]}
@@ -1643,11 +1659,11 @@ export const NativeSentence = React.memo(function NativeSentence({
     );
   };
 
-  const renderUnits = (inline: boolean) =>
+  const renderUnits = (inline: boolean, hintedTerms?: ReadonlySet<string>) =>
     layoutUnits.map((unit, index) => {
       const first = index === 0;
       const last = index === layoutUnits.length - 1;
-      const onLayout = inline
+      const reportLayout = inline
         ? first && last
           ? flowLayout?.only
           : first
@@ -1656,9 +1672,23 @@ export const NativeSentence = React.memo(function NativeSentence({
               ? flowLayout?.last
               : undefined
         : undefined;
+      // A grouped token can move without an onLayout on its inner Text.
+      const hintGeometry =
+        inline &&
+        unit.spans.some(
+          (span) => span.lookupText && hintedTerms?.has(span.lookupText),
+        )
+          ? wordWiseFlow?.geometry
+          : undefined;
+      const onLayout = hintGeometry
+        ? (event: LayoutChangeEvent) => {
+            reportLayout?.(event);
+            hintGeometry.changed();
+          }
+        : reportLayout;
       const spaceAfter = inline && last ? flowSeparator : "";
       if (unit.spans.length === 1 && !spaceAfter) {
-        return renderSpan(unit.spans[0], inline, onLayout);
+        return renderSpan(unit.spans[0], inline, onLayout, hintedTerms);
       }
       return (
         <View
@@ -1667,11 +1697,16 @@ export const NativeSentence = React.memo(function NativeSentence({
           style={cjkNoBreakUnitStyle}
           onLayout={onLayout}
         >
-          {unit.spans.map((span) => renderSpan(span, inline))}
+          {unit.spans.map((span) =>
+            renderSpan(span, inline, undefined, hintedTerms),
+          )}
           {spaceAfter ? (
             <Text
               {...disableCssInteropProps}
-              style={themeValues.tokenTextStyle}
+              style={[
+                themeValues.tokenTextStyle,
+                flowLineGap > richTokenLineGap && { marginBottom: flowLineGap },
+              ]}
             >
               {spaceAfter}
             </Text>
@@ -1694,7 +1729,6 @@ export const NativeSentence = React.memo(function NativeSentence({
   };
 
   const handleContainerLayout = (event: LayoutChangeEvent) => {
-    flowLayout?.reset();
     onSentenceLayout?.(
       sentenceIndex,
       event.nativeEvent.layout.y,
@@ -1712,32 +1746,23 @@ export const NativeSentence = React.memo(function NativeSentence({
       : sentenceContainerStyle;
 
   if (flowSeparator !== undefined) {
-    const renderInFlow = (hintLayer: React.ReactElement | null) =>
-      hintLayer ? (
-        <View
-          {...disableCssInteropProps}
-          testID={`sentence-${sentenceIndex}`}
-          onLayout={handleContainerLayout}
-          style={[
-            fullLineStyle,
-            paragraphContinues ? containerStyle : undefined,
-          ]}
-        >
-          {renderTokenRow(hintLayer)}
-        </View>
-      ) : (
-        <>
-          <NativeFirstLineIndent
-            em={firstLineIndentEm}
-            testID={`native-first-line-indent-${sentenceIndex}`}
-          />
-          {renderUnits(true)}
-        </>
-      );
-    return wordWise ? (
-      <NativeWordWiseTips {...hintProps} renderInFlow={renderInFlow} />
+    const renderFlowTokens = (hintedTerms?: ReadonlySet<string>) => (
+      <>
+        <NativeFirstLineIndent
+          em={firstLineIndentEm}
+          testID={`native-first-line-indent-${sentenceIndex}`}
+        />
+        {renderUnits(true, hintedTerms)}
+      </>
+    );
+    return wordWiseFlow ? (
+      <NativeWordWiseTips
+        {...hintProps}
+        flow={wordWiseFlow}
+        renderFlowTokens={renderFlowTokens}
+      />
     ) : (
-      renderInFlow(null)
+      renderFlowTokens()
     );
   }
 

@@ -291,6 +291,11 @@
       "reviewMinutes": "Ulasan (mnt)",
       "podcastNormalMinutes": "Podcast Biasa (mnt)",
       "podcastIntensiveMinutes": "Podcast Intensif (mnt)"
+    },
+    "empty": {
+      "title": "Belum ada aktivitas belajar",
+      "description": "Waktu belajar dan kemajuanmu akan muncul di sini setelah sesi pertama.",
+      "period": "Tidak ada aktivitas pada periode ini."
     }
   },
   "practice": {
@@ -455,7 +460,11 @@
     "selectionUnavailable": "Item ulasan ini tidak lagi tersedia. Kembali ke daftar dan pilih item lain.",
     "reviewScope": "Ulas pilihan ini",
     "chapters": "Bab",
-    "episodes": "Episode"
+    "episodes": "Episode",
+    "emptyTitle": "Belum ada ulasan",
+    "emptyReading": "Cari arti kata saat membaca untuk menambahkannya ke daftar ulasan.",
+    "emptyPodcast": "Simpan Clip saat mendengarkan podcast untuk mengulasnya di sini.",
+    "clearFilters": "Hapus filter"
   },
   "reviewHub": {
     "activityTitle": "Ulasan",
@@ -506,25 +515,25 @@
         "title": "Ulasan Podcast",
         "short": "Podcast",
         "eyebrow": "Ulasan Mendengarkan",
-        "description": "Ingat Klip pendek terlebih dahulu, lalu tampilkan transkrip atau konteks hanya saat diperlukan.",
-        "mobileDescription": "Putar ulang Klip pendek yang tidak berubah dari sesi mendengarkan intensif, lalu jawab apakah Anda memahaminya sekarang.",
+        "description": "Ingat Clip pendek terlebih dahulu, lalu tampilkan transkrip atau konteks hanya saat diperlukan.",
+        "mobileDescription": "Putar ulang Clip pendek yang tidak berubah dari sesi mendengarkan intensif, lalu jawab apakah Anda memahaminya sekarang.",
         "emptyTitle": "Antrean podcast selesai",
-        "emptyDescription": "Tidak ada Klip Podcast yang siap saat ini.",
-        "mobileEmptyDescription": "Tidak ada Klip Podcast yang siap. Selesaikan sesi mendengarkan intensif untuk membuatnya.",
+        "emptyDescription": "Tidak ada Clip Podcast yang siap saat ini.",
+        "mobileEmptyDescription": "Tidak ada Clip Podcast yang siap. Selesaikan sesi mendengarkan intensif untuk membuatnya.",
         "start": "Lanjutkan Ulasan Podcast",
         "fallback": "Tetap di ulasan Podcast"
       }
     },
     "podcast": {
       "partialWarning": "Beberapa antrean ulasan tidak dapat disegarkan. Item yang ada tetap ditampilkan.",
-      "syncFailed": "Sinkronisasi Klip tidak selesai. Klip tersimpan Anda tetap dalam antrean agar dapat dicoba lagi.",
-      "waitingToSync_other": "{{formattedCount}} Klip menunggu disinkronkan.",
-      "needsSync_other": "{{formattedCount}} Klip memerlukan upaya sinkronisasi lagi.",
+      "syncFailed": "Sinkronisasi Clip tidak selesai. Clip tersimpan Anda tetap dalam antrean agar dapat dicoba lagi.",
+      "waitingToSync_other": "{{formattedCount}} Clip menunggu disinkronkan.",
+      "needsSync_other": "{{formattedCount}} Clip memerlukan upaya sinkronisasi lagi.",
       "waiting": "Menunggu sinkronisasi",
       "syncNeeded": "Perlu sinkronisasi",
-      "reviewDue": "Ulas Klip yang jatuh tempo",
-      "learnNew": "Pelajari Klip baru",
-      "retrySync": "Coba sinkronisasi Klip lagi",
+      "reviewDue": "Ulas Clip yang jatuh tempo",
+      "learnNew": "Pelajari Clip baru",
+      "retrySync": "Coba sinkronisasi Clip lagi",
       "pendingSync_other": "{{formattedCount}} sinkronisasi tertunda",
       "needSync_other": "{{formattedCount}} perlu disinkronkan"
     }

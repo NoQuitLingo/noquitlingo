@@ -161,6 +161,7 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
     continuityKey: resource.id,
   });
   const page = model.data.value;
+  const pagePending = Boolean(page?.hasMore && page.items.length < windowSize);
   useEffect(() => {
     if (enabled && active && page?.eligibleCountReady === false)
       void model.actions.revalidate().catch(() => undefined);
@@ -202,10 +203,14 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
       eligibleCountReady: page?.eligibleCountReady !== false,
       initials: page?.initials ?? {},
       hasMore: page?.hasMore ?? false,
-      paginationError:
-        page?.hasMore && page.items.length < windowSize
-          ? model.data.error
-          : undefined,
+      // A remote refresh can finish before the expanded local read is visible.
+      isLoadingMore:
+        active &&
+        windowSize > pageSize &&
+        pagePending &&
+        !model.data.isDeferred &&
+        !model.data.error,
+      paginationError: pagePending ? model.data.error : undefined,
       version: page?.version,
     },
     actions: { ...model.actions, loadMore, reset },

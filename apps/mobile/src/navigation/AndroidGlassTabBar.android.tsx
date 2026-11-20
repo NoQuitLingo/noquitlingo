@@ -6,6 +6,7 @@ import {
 import { memo } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 
+import { useIsHomeSetupVisible } from "../features/nav/useHomeSetup";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import { AndroidTabIcon } from "./AndroidTabIcon.android";
 import {
@@ -22,6 +23,9 @@ export default function AndroidGlassTabBar({
   onOwnedAccessibilitySelect,
 }: BottomTabBarProps & { onOwnedAccessibilitySelect?: (key: string) => void }) {
   const { colors, colorScheme } = useMobileTheme();
+  const setupVisible = useIsHomeSetupVisible();
+  if (setupVisible) return null;
+
   // The detailed light material needs AGSL; preserve prior blur on older Android.
   const supportsRuntimeShaders = Number(Platform.Version) >= 33;
   // Expo Router translates href:null into display:none for custom JS tab bars.

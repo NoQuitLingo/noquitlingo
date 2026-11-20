@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "버전 복사",
+    "copied": "복사됨",
+    "copyFailed": "복사하지 못했어요",
+    "updatesAndSupport": "업데이트 및 지원",
+    "noReleaseNotes": "아직 이 앱의 릴리스 노트가 없습니다.",
+    "comingSoon": "출시 예정",
+    "whatsNew": "새로운 소식",
+    "helpCenter": "도움말 센터",
+    "legalAndCredits": "법적 정보 및 크레딧",
+    "openSourceLicenses": "오픈 소스 라이선스",
+    "selectedThirdPartyNotices": "주요 타사 고지",
+    "termsOfUse": "이용 약관",
+    "privacyPolicy": "개인정보 처리방침"
+  },
   "feedback": {
-    "entry": "도움말 및 의견",
     "title": "의견 보내기",
     "message": "의견 내용",
     "placeholder": "어떤 문제가 있었나요? 개선할 점을 알려 주세요.",
@@ -167,8 +181,15 @@
       "core": "중간 난이도와 어려운 연어를 표시합니다.",
       "full": "감지된 모든 연어를 표시합니다."
     },
-    "collocation": { "basic": "기본", "core": "핵심", "full": "전체" },
-    "shortcut": { "standard": "표준", "vim": "Vim" },
+    "collocation": {
+      "basic": "기본",
+      "core": "핵심",
+      "full": "전체"
+    },
+    "shortcut": {
+      "standard": "표준",
+      "vim": "Vim"
+    },
     "questions_one": "질문 {{count}}개",
     "questions_other": "질문 {{count}}개",
     "replayOff": "끔",
@@ -247,6 +268,7 @@
     "title": "팟캐스트",
     "speed": "기본 팟캐스트 속도",
     "speedSummary": "{{speed}}배속 재생",
+    "shakeToClip": "흔들어서 Clip 열기",
     "proxyAudio": "팟캐스트 오디오에 서버 사용",
     "cache": {
       "title": "재생 캐시",
@@ -291,7 +313,9 @@
     "designSystemDescription": "이 개발 클라이언트 안에서 네이티브 Storybook을 엽니다."
   },
   "web": {
-    "actionFailure": { "title": "설정 작업을 완료하지 못함" },
+    "actionFailure": {
+      "title": "설정 작업을 완료하지 못함"
+    },
     "accountSettings": "계정 설정",
     "preferences": {
       "themeDescription": "이 기기의 화면 모양을 따르거나 웹, 데스크톱 및 모바일에서 고정 라이트 또는 다크 테마를 선택합니다.",

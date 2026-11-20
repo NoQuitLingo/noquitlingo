@@ -30,6 +30,10 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/localDictionaries/index.ts",
     "^@lumoralingo/shared/feature-release$":
       "<rootDir>/../../packages/shared/src/featureRelease.ts",
+    "^@lumoralingo/shared/release-notes$":
+      "<rootDir>/../../packages/shared/src/releaseNotes/index.ts",
+    "^@lumoralingo/shared/open-source-licenses$":
+      "<rootDir>/../../packages/shared/src/openSourceLicenses/index.ts",
     "^@lumoralingo/shared/reader-chrome$":
       "<rootDir>/../../packages/shared/src/hooks/useReaderChrome.ts",
     "^@lumoralingo/shared/podcast-media$":

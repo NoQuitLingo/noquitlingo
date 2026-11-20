@@ -4,10 +4,12 @@ import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import { rgbaToken } from "../styles/tokens";
 import { useMobileContentUploadSnapshot } from "../features/content-upload/MobileContentUploadProvider";
+import { useIsHomeSetupVisible } from "../features/nav/useHomeSetup";
 
 export default function AndroidNativeTabLayout() {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
+  const setupVisible = useIsHomeSetupVisible();
   const uploads = useMobileContentUploadSnapshot();
   const libraryLabel = uploads.isActive
     ? t("sources:uploads.mobile.tabUploading")
@@ -18,6 +20,7 @@ export default function AndroidNativeTabLayout() {
   return (
     <NativeTabs
       backBehavior="history"
+      hidden={setupVisible}
       backgroundColor={colors.surface.canvas}
       iconColor={{
         default: colors.text.secondary,

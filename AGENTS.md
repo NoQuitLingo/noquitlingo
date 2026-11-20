@@ -18,6 +18,7 @@ and full Playbook Index in this file; do not delete or relocate them when trimmi
 - Prefer pragmatic abstractions and do not over-engineering! tests need not follow rigid red-green cycles.
 - Check existing coverage before adding tests; cover distinct behavior or explicit contracts at the smallest reliable layer, using independent expected results and minimal fixtures/mocks; avoid duplicate cases, incidental implementation assertions, and speculative test infrastructure.
 - Keep the UI focused on information that helps users understand, decide, or act; avoid persistent labels or explanations that repeat information already clearly conveyed visually.
+- **UI Feedback:** Use the app's existing toast/notice system for transient errors, warnings, success messages, and status updates; never insert ad-hoc inline messages into primary content areas, except for field validation or persistent, actionable states that require inline feedback.
 
 ## How To Use This File
 

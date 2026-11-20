@@ -12,7 +12,7 @@ export function NativeDialogRenderer({
 }: NativeDialogRendererProps) {
   const { t } = useI18n();
   if (!visible) return null;
-  if (request.kind === "confirm" && request.iosDetails) {
+  if (request.scrollableDetails || request.iosDetails) {
     return (
       <NativeDialogWithDetails
         key={request.id}

@@ -312,6 +312,9 @@
     "resultsTitle": "Resultados de la importación de suscripciones",
     "closeResults": "Cerrar resultados de la importación",
     "partialMessage": "Es posible que algunas suscripciones no estén disponibles temporalmente o requieran acceso. Se conservaron tus demás suscripciones.",
+    "partialAlertMessage": "Importados {{imported}} · Fallidos {{failed}}",
+    "partialAlertMissingDetails": "Sin detalles ({{formattedCount}})",
+    "viewFailedDetails": "Ver detalles de los errores",
     "readyMessage": "Tus suscripciones están listas.",
     "finishedNotificationTitle": "Finalizó la importación de suscripciones",
     "failedTitle": "No se importaron las suscripciones",
@@ -334,6 +337,14 @@
     "attentionCount_many": "{{formattedCount}} suscripciones requieren atención",
     "attentionCount_other": "{{formattedCount}} suscripciones requieren atención",
     "issueLabel": "Suscripción de podcast",
+    "shortIssues": {
+      "secureConnection": "Error de conexión segura",
+      "network": "No se pudo conectar con el canal",
+      "access": "Se requiere acceso",
+      "notFound": "Canal no encontrado",
+      "invalidFormat": "Canal no válido",
+      "default": "Error de importación"
+    },
     "issues": {
       "secureConnection": "No se pudo verificar la conexión segura de este podcast.",
       "network": "No se pudo acceder a este podcast. Intenta importarlo de nuevo más tarde.",

@@ -963,17 +963,32 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const seekingLetterPage = Boolean(
     initial && hasMore && matchingRows.length < SOURCE_PAGE_SIZE,
   );
-  // Fill the first visible page for the selected letter. The grouped view
-  // pages the category, and the directory knows when the bucket is complete.
   const { loadMore } = browse.actions;
-  const { isLoading, isRefreshing, error, availability } = browse.data;
+  const {
+    isLoading,
+    isRefreshing,
+    isLoadingMore,
+    isDeferred,
+    error,
+    availability,
+  } = browse.data;
+  // Six collapsed sources can fit on the first screen. Start just one
+  // continuation after showing the head, without delaying initial paint.
+  const prefetchNextPage =
+    !initial &&
+    !scope.source_id &&
+    !scope.query &&
+    !isDeferred &&
+    hasMore &&
+    browse.data.items.length === SOURCE_PAGE_SIZE;
   useEffect(() => {
     if (
       focused &&
       !preview &&
-      seekingLetterPage &&
+      (seekingLetterPage || prefetchNextPage) &&
       !isLoading &&
       !isRefreshing &&
+      !isLoadingMore &&
       !error
     )
       loadMore();
@@ -981,8 +996,10 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     focused,
     preview,
     seekingLetterPage,
+    prefetchNextPage,
     isLoading,
     isRefreshing,
+    isLoadingMore,
     error,
     loadMore,
   ]);
@@ -1051,6 +1068,15 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     [visibleUnits, expanded],
   );
   rowIds.current = rows.map((item) => item.id);
+  const confirmedEmpty =
+    query === value.query &&
+    rows.length === 0 &&
+    units.data.coverage === "complete" &&
+    !isLoading &&
+    !isRefreshing &&
+    !error &&
+    !hasMore;
+  const hasFilters = Boolean(query.trim() || value.source || value.initial);
   const listHeader =
     value.category === "podcast" ? ReviewPodcastUploadStatus : null;
   // FlatList counts the upload status header before all source rows.
@@ -1110,7 +1136,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     units.actions.loadMore,
   ]);
   const showSourceIndex =
-    Boolean(initial) || !sources.data.version || sources.data.totalCount !== 1;
+    Boolean(initial) || (sources.data.totalCount ?? 0) > 1;
   const activity = useMemo(
     () => ({
       contribution: {
@@ -1138,12 +1164,13 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     focused ? activity : null,
   );
   useEffect(() => {
+    if (query === value.query) return;
     const timer = setTimeout(
       () => setValue((previous) => ({ ...previous, query })),
       180,
     );
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, value.query]);
   const choose = useCallback(
     (
       source?: string,
@@ -1335,6 +1362,14 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       if (current()) setBusy(false);
     }
   };
+  const clearFilters = () => {
+    dismissSearch();
+    setQuery("");
+    choose();
+    setValue((previous) => ({ ...previous, query: "" }));
+  };
+  const EmptyCategoryIcon = category === "podcast" ? Headphones : BookOpen;
+
   return (
     <>
       <View
@@ -1349,6 +1384,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       >
         <Pressable
           hitSlop={6}
+          accessibilityRole="button"
           accessibilityLabel={t("learning:reviewWorkspace.search")}
           onPress={() => setSearching(true)}
           style={{
@@ -1573,8 +1609,10 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               onEndReached={
                 !preview &&
                 units.data.hasMore &&
+                !isLoadingMore &&
+                !error &&
                 paginationScope === checkpoint.identity
-                  ? units.actions.loadMore
+                  ? loadMore
                   : undefined
               }
               onEndReachedThreshold={0.6}
@@ -1588,32 +1626,80 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                   (!focused && availability === "missing") ||
                   (seekingLetterPage && isRefreshing) ? (
                   <ReviewHubLoadingState />
-                ) : (
+                ) : units.data.error || availability === "restricted" ? (
                   <Text
                     style={{
-                      paddingVertical: 48,
-                      textAlign: "center",
-                      color: colors.text.muted,
+                      paddingVertical: 24,
+                      color: colors.text.secondary,
                     }}
                   >
-                    {t(
-                      units.data.error
-                        ? "learning:reviewHub.unavailableMessage"
-                        : "learning:reviewWorkspace.empty",
-                    )}
+                    {t("learning:reviewHub.unavailableMessage")}
                   </Text>
-                )
+                ) : confirmedEmpty ? (
+                  <View
+                    testID="review-empty-state"
+                    style={{
+                      alignItems: "center",
+                      backgroundColor: colors.surface.raised,
+                      borderRadius: 12,
+                      flexDirection: "row",
+                      gap: 10,
+                      minHeight: 56,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                    }}
+                  >
+                    <EmptyCategoryIcon
+                      size={17}
+                      color={colors.text.secondary}
+                    />
+                    <Text
+                      style={{
+                        flex: 1,
+                        color: colors.text.secondary,
+                        fontSize: 13,
+                        lineHeight: 19,
+                      }}
+                    >
+                      {t(
+                        hasFilters
+                          ? "learning:reviewWorkspace.empty"
+                          : category === "podcast"
+                            ? "learning:reviewWorkspace.emptyPodcast"
+                            : "learning:reviewWorkspace.emptyReading",
+                      )}
+                    </Text>
+                    {hasFilters ? (
+                      <Pressable
+                        accessible
+                        accessibilityRole="button"
+                        accessibilityLabel={t(
+                          "learning:reviewWorkspace.clearFilters",
+                        )}
+                        onPress={clearFilters}
+                        style={{
+                          minHeight: 44,
+                          justifyContent: "center",
+                          maxWidth: "45%",
+                        }}
+                        testID="review-empty-clear-filters"
+                      >
+                        <Text
+                          style={{
+                            color: colors.text.primary,
+                            fontWeight: "600",
+                            fontSize: 13,
+                          }}
+                        >
+                          {t("learning:reviewWorkspace.clearFilters")}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null
               }
               ListFooterComponent={
-                preview || units.data.isLoading ? null : paginationScope ===
-                    checkpoint.identity &&
-                  units.data.isRefreshing &&
-                  visibleUnits.length > 0 ? (
-                  <ActivityIndicator
-                    color={colors.text.muted}
-                    style={{ margin: 12 }}
-                  />
-                ) : units.data.error ? (
+                preview || isLoading ? null : error ? (
                   <Pressable
                     onPress={() => void units.actions.refresh()}
                     style={{ padding: 12 }}
@@ -1626,16 +1712,29 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                   <Pressable
                     accessible
                     accessibilityRole="button"
-                    disabled={units.data.isRefreshing}
+                    accessibilityLabel={t("learning:reviewWorkspace.loadMore")}
+                    accessibilityState={{ busy: isLoadingMore }}
+                    disabled={isLoadingMore || isRefreshing}
                     onPress={() => {
                       setPaginationScope(checkpoint.identity);
-                      void units.actions.loadMore();
+                      loadMore();
                     }}
                     style={{ padding: 16, alignItems: "center" }}
                   >
-                    <Text style={{ color: colors.text.secondary }}>
+                    <Text
+                      style={{
+                        color: colors.text.secondary,
+                        opacity: isLoadingMore ? 0 : 1,
+                      }}
+                    >
                       {t("learning:reviewWorkspace.loadMore")}
                     </Text>
+                    {isLoadingMore ? (
+                      <ActivityIndicator
+                        color={colors.text.muted}
+                        style={StyleSheet.absoluteFill}
+                      />
+                    ) : null}
                   </Pressable>
                 ) : null
               }

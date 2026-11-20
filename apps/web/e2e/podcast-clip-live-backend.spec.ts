@@ -103,21 +103,23 @@ test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
     await planTrigger.click();
   }
   await expect(
-    page.getByRole("heading", { name: "Create review clips" }).first(),
+    page.getByRole("heading", { name: "Create review Clips" }).first(),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: /^Save \d+ clips?$/ })
+    .getByRole("button", { name: /^Save \d+ Clips?$/ })
     .first()
     .click();
-  await expect(page.getByText(/Clips ready to review$/).first()).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(
+    page
+      .getByRole("region", { name: "Notifications" })
+      .getByText(/Clips? ready to review\.$/),
+  ).toBeVisible({ timeout: 60_000 });
 
   await page.goto("/review/podcast-clips?queue=new");
   await expect(
     page.getByRole("heading", { name: "Podcast Clip End-to-End Fixture" }),
   ).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Play clip", exact: true }).click();
+  await page.getByRole("button", { name: "Play Clip", exact: true }).click();
   await page.waitForTimeout(500);
   const audioState = await page.locator("audio").evaluate((audio) => ({
     currentTime: audio.currentTime,

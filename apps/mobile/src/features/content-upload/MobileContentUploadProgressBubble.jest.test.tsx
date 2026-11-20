@@ -129,15 +129,15 @@ describe("MobileContentUploadProgressBubble", () => {
     );
 
     expect(screen.getByText("Current Book.epub")).toBeTruthy();
-    expect(screen.getByText("Preparing for reading")).toBeTruthy();
+    expect(screen.getByText("Preparing for reading · 2/3")).toBeVisible();
     expect(screen.getByLabelText("Current Book.epub")).toHaveAccessibilityValue(
       {
         text: "Preparing for reading · 2/3",
       },
     );
     expect(
-      screen.getByText("2/3", { includeHiddenElements: true }),
-    ).toBeTruthy();
+      screen.queryByText("2/3", { includeHiddenElements: true }),
+    ).toBeNull();
     expect(
       screen.getByTestId("mobile-content-upload-indeterminate", {
         includeHiddenElements: true,
@@ -296,6 +296,31 @@ describe("MobileContentUploadProgressBubble", () => {
     expect(retry).toHaveBeenCalledWith("failed");
     fireEvent.press(screen.getByLabelText("Dismiss upload status"));
     expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Cancel during onboarding book transfer until the server starts processing", () => {
+    const cancel = jest.fn();
+    const card = (phase: ContentUploadQueueItem["phase"]) => (
+      <MobileContentUploadProgressCard
+        inline
+        onCancelReadingBatch={cancel}
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onPause={noop}
+        onRetry={noop}
+        snapshot={snapshot([item("book", "Book.epub", phase)])}
+      />
+    );
+    const view = render(card("uploading"));
+
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+    const cancelButton = screen.getByRole("button", { name: "Cancel" });
+    expect(screen.getByText("Cancel")).toBeVisible();
+    fireEvent.press(cancelButton);
+    expect(cancel).toHaveBeenCalledWith("book");
+
+    view.rerender(card("validating"));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
   it("shows byte progress and pause/cancel controls for an audiobook", () => {

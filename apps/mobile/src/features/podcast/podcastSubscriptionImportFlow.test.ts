@@ -88,8 +88,7 @@ describe("performPodcastSubscriptionImport", () => {
     const outcome = await performPodcastSubscriptionImport({
       asset,
       importFile: vi.fn().mockResolvedValue(report),
-      refreshLibrary: vi.fn().mockRejectedValue(refreshFailure),
-      refreshPlaylists: vi.fn().mockResolvedValue(undefined),
+      refreshLibrary: vi.fn().mockResolvedValue({ error: refreshFailure }),
     });
 
     expect(outcome).toEqual({
@@ -101,6 +100,28 @@ describe("performPodcastSubscriptionImport", () => {
 });
 
 describe("normalizePodcastSubscriptionImportReport", () => {
+  it("reports failed feeds separately from existing subscriptions for the file endpoint", () => {
+    const issue = {
+      title: "Unavailable show",
+      rss_url: "https://feeds.example/unavailable.xml",
+      error: "Not found",
+    };
+    expect(
+      normalizePodcastSubscriptionImportReport({
+        imported: 1,
+        skipped: 2,
+        total: 3,
+        errors: [issue],
+      }),
+    ).toEqual({
+      imported: 1,
+      skipped: 1,
+      failed: 1,
+      total: 3,
+      errors: [issue],
+    });
+  });
+
   it("drops malformed issue entries and bounds invalid counts", () => {
     expect(
       normalizePodcastSubscriptionImportReport({

@@ -36,6 +36,7 @@ export const mobileRoutes = Object.freeze({
   authLogin: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/auth/login", query),
   authAddAccount: () => "/auth/add-account",
+  authAddAccountRegister: () => "/auth/add-account/register",
   authReauthenticate: (returnTo: string = tabNavigatorRoutes.home) =>
     withQuery("/auth/login", { mode: "reauthenticate", returnTo }),
   authRegister: () => "/auth/register",
@@ -67,6 +68,8 @@ export const mobileRoutes = Object.freeze({
     withQuery(tabNavigatorRoutes.review, query),
   tabSettings: () => tabNavigatorRoutes.settings,
   settingsAbout: () => "/settings/about",
+  settingsWhatsNew: () => "/settings/whats-new",
+  settingsOpenSourceLicenses: () => "/settings/open-source-licenses",
   tabStats: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.stats, query),
   podcastRoot: (query?: Record<string, RouteQueryValue>) =>

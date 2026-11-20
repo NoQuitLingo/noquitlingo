@@ -327,7 +327,11 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         },
         openAdvanced: () => setAdvancedOptionsOpen(true),
         openRegistration: () =>
-          router.push(mobileRoutes.authRegister() as never),
+          router.push(
+            (isAddAccountMode
+              ? mobileRoutes.authAddAccountRegister()
+              : mobileRoutes.authRegister()) as never,
+          ),
         selectBackendMode: (custom) => {
           setConnectionError(null);
           setBackendOverrideEnabled(custom);

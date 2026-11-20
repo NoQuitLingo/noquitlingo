@@ -5,7 +5,11 @@ import {
   createMemoryCacheStorage,
   epubStudyCatalogResource,
 } from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import {
+  libraryDirectoryLocalResource,
+  libraryPageLocalResource,
+  snapshotLocalResource,
+} from "@lumoralingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -19,7 +23,13 @@ vi.mock("@lumoralingo/api", async (original) => ({
   authFetch: request,
 }));
 vi.mock("./mobileClientCache", () => ({ getMobileClientCache: () => cache }));
-import { getMobileReadingCatalog } from "./mobileReadingCatalog";
+vi.mock("../i18n/mobileI18n", () => ({
+  getResolvedMobileUiLocale: () => "en-US",
+}));
+import {
+  getMobileReadingCatalog,
+  markMobileBooksForRefresh,
+} from "./mobileReadingCatalog";
 
 afterEach(() => {
   fixture?.dispose();
@@ -93,6 +103,41 @@ it.each(["transport", "503"])(
     );
   },
 );
+
+it("reacquires cached Books reads after an import while the shelf is unmounted", async () => {
+  const scope = createCacheScope("https://mobile.test", "account-a");
+  cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope(scope);
+  fixture = await createMobileLocalFixture(cache);
+  const { runtime } = fixture;
+  runtime.setAvailable(true);
+  const sourceId = "builtin:reading:local";
+  const directory = libraryDirectoryLocalResource(request, "en-US");
+  const books = libraryPageLocalResource(request, {
+    sourceId,
+    locale: "en-US",
+    limit: 36,
+  });
+  request.mockImplementation(async () => Response.json({ sources: [] }));
+  const loadShelf = () =>
+    Promise.all([runtime.synchronize(directory), runtime.synchronize(books)]);
+  await loadShelf();
+  request.mockClear();
+
+  markMobileBooksForRefresh(
+    createCacheScope("https://mobile.test", "account-b"),
+  );
+  await loadShelf();
+  expect(request).not.toHaveBeenCalled();
+
+  markMobileBooksForRefresh(scope);
+  await loadShelf();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledWith(
+    expect.stringContaining("source_id=builtin%3Areading%3Alocal"),
+    expect.any(Object),
+  );
+});
 
 it("does not admit another account's saved catalog", async () => {
   cache = new ClientReadCache(createMemoryCacheStorage());

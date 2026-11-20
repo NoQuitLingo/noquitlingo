@@ -36,7 +36,12 @@
       "expand": "展开设置指南",
       "dismiss": "关闭设置指南",
       "bookHelp": "将 EPUB 或 PDF 放入服务器内容目录中的书籍文件夹。索引完成后，刷新首页。",
-      "hostHelp": "正在使用托管服务器？请联系管理员添加书籍。也可以先关注一个播客。"
+      "hostHelp": "正在使用托管服务器？请联系管理员添加书籍。也可以先关注一个播客。",
+      "skipBook": "跳过，去找播客",
+      "chooseBookFile": "选择文件",
+      "findPodcasts": "找播客",
+      "searchPodcasts": "搜索播客",
+      "done": "完成"
     },
     "collections": {
       "reading": {
@@ -127,6 +132,8 @@
     },
     "errors": {
       "homeTitle": "首页暂不可用",
+      "homeReadFailed": "暂时无法加载首页。",
+      "recentActivityReadFailed": "暂时无法加载最近的活动。",
       "homeMessage": "无法加载首页，请重试。",
       "dashboardTitle": "主页暂不可用",
       "dashboardMessage": "无法加载主页，请重试。",

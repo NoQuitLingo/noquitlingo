@@ -293,6 +293,11 @@
       "reviewMinutes": "복습(분)",
       "podcastNormalMinutes": "팟캐스트 일반(분)",
       "podcastIntensiveMinutes": "팟캐스트 집중(분)"
+    },
+    "empty": {
+      "title": "아직 학습 기록이 없어요",
+      "description": "첫 학습을 마치면 학습 시간과 진도가 여기에 표시돼요.",
+      "period": "이 기간에는 학습 기록이 없어요."
     }
   },
   "practice": {
@@ -458,7 +463,11 @@
     "selectionUnavailable": "이 복습 항목을 더 이상 사용할 수 없습니다. 목록으로 돌아가 다른 항목을 선택하세요.",
     "reviewScope": "선택 범위 복습",
     "chapters": "장",
-    "episodes": "에피소드"
+    "episodes": "에피소드",
+    "emptyTitle": "아직 복습할 항목이 없어요",
+    "emptyReading": "읽다가 단어를 찾아보면 복습 목록에 추가돼요.",
+    "emptyPodcast": "팟캐스트를 들으면서 Clip을 저장하면 여기에서 복습할 수 있어요.",
+    "clearFilters": "필터 지우기"
   },
   "reviewHub": {
     "activityTitle": "복습",
@@ -510,27 +519,27 @@
         "title": "팟캐스트 복습",
         "short": "팟캐스트",
         "eyebrow": "듣기 복습",
-        "description": "짧은 클립을 먼저 떠올린 뒤 필요할 때만 받아쓰기나 문맥을 표시합니다.",
-        "mobileDescription": "집중 듣기 세션의 짧고 고정된 클립을 다시 재생한 뒤 지금 이해하는지 답하세요.",
+        "description": "짧은 Clip을 먼저 떠올린 뒤 필요할 때만 받아쓰기나 문맥을 표시합니다.",
+        "mobileDescription": "집중 듣기 세션의 짧고 고정된 Clip을 다시 재생한 뒤 지금 이해하는지 답하세요.",
         "emptyTitle": "팟캐스트 대기열 완료",
-        "emptyDescription": "현재 준비된 팟캐스트 클립이 없습니다.",
-        "mobileEmptyDescription": "준비된 팟캐스트 클립이 없습니다. 집중 듣기 세션을 마치면 생성됩니다.",
+        "emptyDescription": "현재 준비된 팟캐스트 Clip이 없습니다.",
+        "mobileEmptyDescription": "준비된 팟캐스트 Clip이 없습니다. 집중 듣기 세션을 마치면 생성됩니다.",
         "start": "팟캐스트 복습 계속",
         "fallback": "팟캐스트 복습에 머무르기"
       }
     },
     "podcast": {
       "partialWarning": "일부 복습 대기열을 새로 고치지 못했습니다. 기존 항목은 계속 표시됩니다.",
-      "syncFailed": "클립 동기화를 완료하지 못했습니다. 저장한 클립은 대기열에 남아 있어 다시 시도할 수 있습니다.",
-      "waitingToSync_one": "클립 {{formattedCount}}개가 동기화를 기다리고 있습니다.",
-      "waitingToSync_other": "클립 {{formattedCount}}개가 동기화를 기다리고 있습니다.",
-      "needsSync_one": "클립 {{formattedCount}}개를 다시 동기화해야 합니다.",
-      "needsSync_other": "클립 {{formattedCount}}개를 다시 동기화해야 합니다.",
+      "syncFailed": "Clip 동기화를 완료하지 못했습니다. 저장한 Clip은 대기열에 남아 있어 다시 시도할 수 있습니다.",
+      "waitingToSync_one": "Clip {{formattedCount}}개가 동기화를 기다리고 있습니다.",
+      "waitingToSync_other": "Clip {{formattedCount}}개가 동기화를 기다리고 있습니다.",
+      "needsSync_one": "Clip {{formattedCount}}개를 다시 동기화해야 합니다.",
+      "needsSync_other": "Clip {{formattedCount}}개를 다시 동기화해야 합니다.",
       "waiting": "동기화 대기",
       "syncNeeded": "동기화 필요",
-      "reviewDue": "기한인 클립 복습",
-      "learnNew": "새 클립 학습",
-      "retrySync": "클립 동기화 다시 시도",
+      "reviewDue": "기한인 Clip 복습",
+      "learnNew": "새 Clip 학습",
+      "retrySync": "Clip 동기화 다시 시도",
       "pendingSync_one": "동기화 대기 {{formattedCount}}개",
       "pendingSync_other": "동기화 대기 {{formattedCount}}개",
       "needSync_one": "동기화 필요 {{formattedCount}}개",

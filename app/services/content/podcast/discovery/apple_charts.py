@@ -18,6 +18,8 @@ from app.services.content.podcast.podcast_http_client import (
     get_podcast_ssl_verify,
 )
 
+from .categories import PRODUCT_PODCAST_CATEGORIES
+
 logger = logging.getLogger(__name__)
 
 _APPLE_V1_URL = "https://itunes.apple.com/{country}/rss/toppodcasts/limit={limit}/genre={category}/json"
@@ -69,29 +71,8 @@ def enrich_trending_results_from_lookup(
 class AppleChartCache:
     """Apple-only chart retrieval, cache, and last-known-good snapshot."""
 
-    category_ids = (
-        "1301",
-        "1303",
-        "1304",
-        "1305",
-        "1309",
-        "1310",
-        "1311",
-        "1314",
-        "1315",
-        "1316",
-        "1318",
-        "1321",
-        "1323",
-        "1324",
-        "1325",
-        "1482",
-        "1483",
-        "1484",
-        "1486",
-        "1487",
-        "1488",
-        "1489",
+    category_ids = tuple(
+        category.apple_genre_id for category in PRODUCT_PODCAST_CATEGORIES
     )
 
     def __init__(

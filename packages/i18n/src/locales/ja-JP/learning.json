@@ -293,6 +293,11 @@
       "reviewMinutes": "復習（分）",
       "podcastNormalMinutes": "通常ポッドキャスト（分）",
       "podcastIntensiveMinutes": "集中ポッドキャスト（分）"
+    },
+    "empty": {
+      "title": "学習記録はまだありません",
+      "description": "最初の学習を終えると、学習時間と進捗がここに表示されます。",
+      "period": "この期間の学習記録はありません。"
     }
   },
   "practice": {
@@ -458,7 +463,11 @@
     "selectionUnavailable": "この復習項目は利用できなくなりました。一覧に戻って別の項目を選んでください。",
     "reviewScope": "選択範囲を復習",
     "chapters": "章",
-    "episodes": "エピソード"
+    "episodes": "エピソード",
+    "emptyTitle": "復習する項目はまだありません",
+    "emptyReading": "読書中に単語を調べると、復習リストに追加されます。",
+    "emptyPodcast": "ポッドキャストを聴きながら Clip を保存すると、ここで復習できます。",
+    "clearFilters": "絞り込みを解除"
   },
   "reviewHub": {
     "activityTitle": "復習",
@@ -510,27 +519,27 @@
         "title": "ポッドキャストの復習",
         "short": "ポッドキャスト",
         "eyebrow": "リスニング復習",
-        "description": "最初に短いクリップを思い出し、必要なときだけ文字起こしや文脈を表示します。",
-        "mobileDescription": "集中リスニングセッションの短い固定クリップを再生し、今は理解できるか回答します。",
+        "description": "最初に短い Clip を思い出し、必要なときだけ文字起こしや文脈を表示します。",
+        "mobileDescription": "集中リスニングセッションの短い固定 Clip を再生し、今は理解できるか回答します。",
         "emptyTitle": "ポッドキャストのキューは完了しました",
-        "emptyDescription": "現在、復習できるポッドキャストクリップはありません。",
-        "mobileEmptyDescription": "復習できるポッドキャストクリップはありません。集中リスニングセッションを完了すると作成されます。",
+        "emptyDescription": "現在、復習できるポッドキャスト Clip はありません。",
+        "mobileEmptyDescription": "復習できるポッドキャスト Clip はありません。集中リスニングセッションを完了すると作成されます。",
         "start": "ポッドキャストの復習を続ける",
         "fallback": "ポッドキャストの復習に留まる"
       }
     },
     "podcast": {
       "partialWarning": "一部の復習キューを更新できませんでした。既存の項目を引き続き表示しています。",
-      "syncFailed": "クリップの同期を完了できませんでした。保存済みクリップはキューに残っているため、もう一度試せます。",
-      "waitingToSync_one": "{{formattedCount}}件のクリップが同期を待っています。",
-      "waitingToSync_other": "{{formattedCount}}件のクリップが同期を待っています。",
-      "needsSync_one": "{{formattedCount}}件のクリップをもう一度同期する必要があります。",
-      "needsSync_other": "{{formattedCount}}件のクリップをもう一度同期する必要があります。",
+      "syncFailed": "Clip の同期を完了できませんでした。保存済み Clip はキューに残っているため、もう一度試せます。",
+      "waitingToSync_one": "{{formattedCount}}件の Clip が同期を待っています。",
+      "waitingToSync_other": "{{formattedCount}}件の Clip が同期を待っています。",
+      "needsSync_one": "{{formattedCount}}件の Clip をもう一度同期する必要があります。",
+      "needsSync_other": "{{formattedCount}}件の Clip をもう一度同期する必要があります。",
       "waiting": "同期待ち",
       "syncNeeded": "同期が必要",
-      "reviewDue": "期限を迎えたクリップを復習",
-      "learnNew": "新しいクリップを学習",
-      "retrySync": "クリップの同期を再試行",
+      "reviewDue": "期限を迎えた Clip を復習",
+      "learnNew": "新しい Clip を学習",
+      "retrySync": "Clip の同期を再試行",
       "pendingSync_one": "同期待ち {{formattedCount}}件",
       "pendingSync_other": "同期待ち {{formattedCount}}件",
       "needSync_one": "同期が必要 {{formattedCount}}件",

@@ -128,8 +128,13 @@ describe("NativeParagraphBlock", () => {
     fireEvent(screen.getByTestId("token-4-good"), "layout", layout(6));
     fireEvent(screen.getByTestId("token-5-pay"), "layout", layout(6));
     fireEvent(screen.getByTestId("token-5-first"), "layout", layout(40));
-    expect(onSentenceLayout).toHaveBeenCalledWith(4, 6, 34);
-    expect(onSentenceLayout).toHaveBeenCalledWith(5, 6, 68);
+    expect(onSentenceLayout.mock.calls).toEqual([
+      [4, 6, expect.any(Number)],
+      [5, 6, expect.any(Number)],
+    ]);
+    const [[, , singleLineHeight], [, , wrappedHeight]] =
+      onSentenceLayout.mock.calls;
+    expect(wrappedHeight - singleLineHeight).toBe(34);
 
     const chip = screen.getByTestId("token-6-chip");
     const touch = (pageY: number) => ({ nativeEvent: { pageX: 10, pageY } });
@@ -155,15 +160,17 @@ describe("NativeParagraphBlock", () => {
       jest.useRealTimers();
     }
 
+    const pay = screen.getByTestId("token-5-pay");
+    const payStyle = flattenStyle(pay.props.style);
     act(() => wordWise.reveal("pay", node.sentences[1]));
-    expect(screen.getByTestId("wordwise-hints-5")).toBeVisible();
-    expect(
-      screen
-        .getAllByTestId(/^native-token-row-/)
-        .map((row) => row.props.testID),
-    ).toEqual(["native-token-row-5"]);
-    act(() => wordWise.dismiss("pay"));
+    const hintLayer = `wordwise-hints-${node.nodeId}`;
+    expect(screen.getByTestId(hintLayer)).toBeVisible();
     expect(screen.queryAllByTestId(/^native-token-row-/)).toHaveLength(0);
+    expect(screen.getByTestId("token-5-pay")).toBe(pay);
+    expect(flattenStyle(pay.props.style)).toEqual(payStyle);
+    act(() => wordWise.dismiss("pay"));
+    expect(screen.queryByTestId(hintLayer)).toBeNull();
+    expect(screen.getByTestId("token-5-pay")).toBe(pay);
   });
 
   it("adds a prose gap only after the final source paragraph chunk", () => {

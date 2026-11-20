@@ -7,6 +7,7 @@ import {
   ReadingWordWiseContext,
 } from "@lumoralingo/shared";
 import type { WordWiseTarget } from "@lumoralingo/api";
+import { NativeParagraphBlock } from "./NativeParagraphBlock";
 import { NativeSentence, type NativeSentenceProps } from "./NativeSentence";
 
 const sentence = "A fragile box takes off.";
@@ -191,6 +192,75 @@ it("anchors a marked meaning below its token without replacing token hosts or op
   expect(lookup).toHaveBeenCalledTimes(1);
   expect(client).toHaveBeenCalledTimes(1);
   act(() => controller.configure({ autoEnabled: false, active: false }));
+});
+
+it("shares a non-overlapping hint lane across sentences on one prose line", async () => {
+  const controller = createReadingWordWise(async (items) => ({
+    items: items.map(({ id, term }) => ({
+      id,
+      status: "ready" as const,
+      gloss: term === "fragile" ? "easily broken" : "leaves the ground",
+    })),
+  }));
+  controller.configure({ autoEnabled: false, active: true });
+  controller.setVisibleRange({ start: 0, end: 1 });
+  const result = render(
+    <ReadingWordWiseContext.Provider value={controller}>
+      <NativeParagraphBlock
+        node={{
+          kind: "paragraph",
+          nodeId: "paragraph:shared-line",
+          blockIndex: 0,
+          sentenceStartIndex: 0,
+          sentenceEndIndex: 1,
+          sentences: ["A fragile box.", "It takes off."],
+          flowSeparators: [" ", ""],
+        }}
+        getCollocations={(text) =>
+          text === "It takes off."
+            ? [{ text: "takes off", start_word_idx: 1, end_word_idx: 2 }]
+            : []
+        }
+        onWordPress={(term, text) => controller.reveal(term, text)}
+      />
+    </ReadingWordWiseContext.Provider>,
+  );
+  for (const host of result.UNSAFE_root.findAll(
+    (node) => typeof node.instance?.measureLayout === "function",
+  )) {
+    host.instance.measureLayout = (
+      _row: unknown,
+      success: (x: number, y: number, width: number, height: number) => void,
+    ) => {
+      const text = host.props.children;
+      success(
+        text === "fragile" ? 28 : text === "takes" ? 90 : 134,
+        0,
+        text === " " ? 7 : 45,
+        22,
+      );
+    };
+  }
+  fireEvent(screen.getByTestId("paragraph:shared-line:paragraph"), "layout", {
+    nativeEvent: { layout: { width: 340, height: 62 } },
+  });
+  fireEvent.press(screen.getByText("fragile"));
+  fireEvent.press(screen.getByText("takes"));
+  await act(async () => jest.advanceTimersByTimeAsync(500));
+  // The shared layer first mounts on reveal; let its post-commit frame
+  // measure the newly attached token hosts before feeding the probe widths.
+  await settle();
+
+  const first = StyleSheet.flatten(
+    screen.getByRole("button", { name: "fragile: easily broken" }).props.style,
+  );
+  const second = StyleSheet.flatten(
+    screen.getByRole("button", { name: "takes off: leaves the ground" }).props
+      .style,
+  );
+  expect(first.top).toBe(24);
+  expect(second.top).toBe(first.top);
+  expect(first.left + first.width).toBeLessThanOrEqual(second.left);
 });
 
 it("keeps existing tips visible while marking another word and receiving its gloss", async () => {

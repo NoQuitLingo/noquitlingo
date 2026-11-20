@@ -47,8 +47,8 @@ export const PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE = {
 interface PodcastSubscriptionImportDependencies {
   asset: PodcastSubscriptionImportAsset;
   importFile: (uri: string, name: string) => Promise<unknown>;
-  refreshLibrary: () => Promise<unknown>;
-  refreshPlaylists: () => Promise<unknown>;
+  refreshLibrary: () => Promise<{ error?: unknown } | void>;
+  refreshPlaylists?: () => Promise<unknown>;
 }
 
 function toCount(value: unknown): number {
@@ -89,10 +89,16 @@ export function normalizePodcastSubscriptionImportReport(
         )
     : [];
 
+  const hasFailedCount =
+    typeof report.failed === "number" && Number.isFinite(report.failed);
+  const failed = hasFailedCount ? toCount(report.failed) : errors.length;
+  const skipped = toCount(report.skipped);
+
   return {
     imported: toCount(report.imported),
-    skipped: toCount(report.skipped),
-    failed: toCount(report.failed),
+    // The file endpoint counts error entries among skipped subscriptions.
+    skipped: hasFailedCount ? skipped : Math.max(0, skipped - failed),
+    failed,
     total: toCount(report.total),
     ...(errors.length > 0 ? { errors } : {}),
   };
@@ -119,8 +125,11 @@ export async function performPodcastSubscriptionImport({
   }
 
   const refreshResults = await Promise.allSettled([
-    refreshLibrary(),
-    refreshPlaylists(),
+    (async () => {
+      const result = await refreshLibrary();
+      if (result && result.error) throw result.error;
+    })(),
+    Promise.resolve().then(refreshPlaylists),
   ]);
   const rejectedRefresh = refreshResults.find(
     (result): result is PromiseRejectedResult => result.status === "rejected",

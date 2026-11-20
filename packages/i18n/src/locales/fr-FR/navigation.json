@@ -36,7 +36,12 @@
       "expand": "Développer le guide de configuration",
       "dismiss": "Fermer le guide de configuration",
       "bookHelp": "Placez un EPUB ou un PDF dans le dossier des livres du répertoire de contenu de votre serveur. Une fois l’indexation terminée, actualisez l’accueil.",
-      "hostHelp": "Vous utilisez un serveur hébergé ? Demandez à son administrateur d’ajouter le livre. Vous pouvez aussi commencer en suivant un podcast."
+      "hostHelp": "Vous utilisez un serveur hébergé ? Demandez à son administrateur d’ajouter le livre. Vous pouvez aussi commencer en suivant un podcast.",
+      "skipBook": "Passer aux podcasts",
+      "chooseBookFile": "Choisir un fichier",
+      "findPodcasts": "Découvrir des podcasts",
+      "searchPodcasts": "Rechercher des podcasts",
+      "done": "Terminer"
     },
     "collections": {
       "reading": {
@@ -135,6 +140,8 @@
     },
     "errors": {
       "homeTitle": "Accueil indisponible",
+      "homeReadFailed": "Impossible de charger l’accueil.",
+      "recentActivityReadFailed": "Impossible de charger l’activité récente.",
       "homeMessage": "Impossible de charger votre écran d’accueil. Réessayez.",
       "dashboardTitle": "Tableau de bord indisponible",
       "dashboardMessage": "Impossible de charger le tableau de bord. Réessayez.",

@@ -269,7 +269,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     await planTrigger.click();
     await expect(
       page
-        .getByRole("heading", { name: "Create review clips", exact: true })
+        .getByRole("heading", { name: "Create review Clips", exact: true })
         .first(),
     ).toBeVisible();
     completed.push(phase);
@@ -335,7 +335,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       ),
     ).toBe(true);
     await expect(
-      page.getByText("1 manual clips + 0 strongest signals").first(),
+      page.getByText("1 manual Clips + 0 strongest signals").first(),
     ).toBeVisible();
     completed.push(phase);
 
@@ -344,7 +344,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       matches(response, `${prefix}/plans/${plan.id}/confirm`, "POST"),
     );
     await page
-      .getByRole("button", { name: "Save 1 clip", exact: true })
+      .getByRole("button", { name: "Save 1 Clip", exact: true })
       .first()
       .click();
     const confirmation = await confirmedResponse;
@@ -416,7 +416,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     ).toBeVisible();
     // Confirmation refreshes to an empty draft while coverage remains usable.
     const saveNoMore = page
-      .getByRole("button", { name: "Save 0 clips", exact: true })
+      .getByRole("button", { name: "Save 0 Clips", exact: true })
       .first();
     await expect(saveNoMore).toBeDisabled();
     const coverage = page
@@ -619,7 +619,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     ).toBeVisible();
     const audio = page.locator('audio[src^="blob:"]');
     await expect(audio).toHaveCount(1);
-    await page.getByRole("button", { name: "Play clip", exact: true }).click();
+    await page.getByRole("button", { name: "Play Clip", exact: true }).click();
     await expect
       .poll(
         () =>
@@ -647,7 +647,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       )
       .toBeGreaterThan(baseline + 0.15);
     checks.reviewPlaybackAdvanced = true;
-    await page.getByRole("button", { name: "Pause clip", exact: true }).click();
+    await page.getByRole("button", { name: "Pause Clip", exact: true }).click();
     completed.push(phase);
 
     phase = "first-answer-and-schedule";

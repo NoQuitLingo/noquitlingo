@@ -12,10 +12,8 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
-  Modal,
   Pressable,
   SectionList,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -40,7 +38,6 @@ import { useMobilePodcastRecentlyPlayed } from "../recentlyPlayedQueries";
 import { useMobilePodcastPlaylists } from "../useMobilePodcastPlaylists";
 import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   authService,
   podcastApi,
@@ -71,7 +68,6 @@ import {
   cacheDirectory,
   EncodingType,
 } from "expo-file-system/legacy";
-import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
 import { mobileRoutes } from "../../../navigation/routes";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
@@ -89,6 +85,7 @@ import {
   type PodcastHomeContinueItem,
 } from "../PodcastHomeSurfaces";
 import { PodcastTabPager } from "../PodcastTabPager";
+import { PodcastDiscoveryCategories } from "../PodcastDiscoveryCategories";
 import {
   PodcastHomeDownloadedPlaybackRow,
   PodcastHomeFavoritePlaybackRow,
@@ -103,15 +100,12 @@ import {
 } from "../podcastPlaylistState";
 import { PodcastPlaylistModal } from "../PodcastPlaylistModal";
 import { PodcastPlaylistEditorSheet } from "../PodcastPlaylistEditorSheet";
-import { PodcastImportReportSurface } from "../PodcastImportReportSurface";
-import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import {
-  performPodcastSubscriptionImport,
-  PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
-  PODCAST_SUBSCRIPTION_IMPORT_INTERRUPTED_FEEDBACK,
-  PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE,
-  type PodcastSubscriptionImportReport,
-} from "../podcastSubscriptionImportFlow";
+  PodcastSubscriptionImportButton,
+  PodcastSubscriptionImportFeedback,
+} from "../PodcastSubscriptionImportControls";
+import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
+import { usePodcastSubscriptionFileImport } from "../usePodcastSubscriptionFileImport";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   CloudOff,
@@ -123,14 +117,8 @@ import {
   RefreshCw,
   Rss,
   Search,
-  Upload,
 } from "lucide-react-native";
-import {
-  IconButton,
-  NativeBottomSheet,
-  SearchInput,
-  SurfaceCard,
-} from "../../../components/ui";
+import { IconButton, SearchInput, SurfaceCard } from "../../../components/ui";
 import {
   confirmNativeDialog,
   showNativeAlert,
@@ -166,6 +154,7 @@ import {
   resolvePodcastEpisodeArtworkImageUrls,
   resolveDownloadedEpisodeCoverImageUrls,
   normalizeTopTab,
+  PODCAST_DISCOVERY_LIMIT,
   readStringParam,
   sortFavoritesByFavoriteTime,
   type PodcastTopTab,
@@ -178,10 +167,6 @@ import {
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const styles = createThemedStyles(({ colors }) => ({
-  neutralBorder: {
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-  },
   libraryColumnWrapper: {
     justifyContent: "space-between",
   },
@@ -201,18 +186,7 @@ const styles = createThemedStyles(({ colors }) => ({
   discoverySearchField: {
     height: 56,
   },
-  discoveryCategoryActive: {
-    backgroundColor: colors.action.primaryBg,
-    borderColor: colors.action.primaryBg,
-  },
-  discoveryCategoryInactive: {
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-  },
-  discoveryCategoryContent: {
-    gap: 8,
-    paddingEnd: 4,
-  },
+  discoveryCategories: { marginBottom: 24 },
   discoveryEmptyState: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
@@ -241,9 +215,6 @@ const styles = createThemedStyles(({ colors }) => ({
   emptyIconSurface: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
-  modalScrimMuted: {
-    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.4),
-  },
 }));
 
 const topTabMeta: Array<{
@@ -267,8 +238,6 @@ const formatTopTabLabel = (
   if (tab === "playlists") return t("podcast:tabs.playlists");
   return t("podcast:tabs.library");
 };
-
-const PODCAST_DISCOVERY_LIMIT = 100;
 
 // Playback metadata can repair a download without re-rendering the retained
 // Home/list tree for every active-episode change.
@@ -551,7 +520,17 @@ function PodcastHomeContent() {
   >(null);
   const [playlistSaving, setPlaylistSaving] = useState(false);
   const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
+  const {
+    start: handleImportOpml,
+    pending: importPending,
+    importing,
+    result: importResult,
+    closeResult: closeImportResult,
+  } = usePodcastSubscriptionFileImport({
+    enabled: podcastQueryOptions.enabled,
+    refreshLibrary: refetch,
+    refreshPlaylists: loadPlaylists,
+  });
   const [exporting, setExporting] = useState(false);
   // The retained Library pane must carry its rail through the native page slide,
   // including while Search is selected. Disabling the read withdraws its data.
@@ -602,9 +581,6 @@ function PodcastHomeContent() {
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
   >({});
-  const [importStatusText, setImportStatusText] = useState("");
-  const [importReport, setImportReport] =
-    useState<PodcastSubscriptionImportReport | null>(null);
   const isMountedRef = useRef(true);
   const rssResolveInFlightRef = useRef(false);
   const latestDownloadScopeKeyRef = useRef<string | null>(downloadScopeKey);
@@ -1305,84 +1281,6 @@ function PodcastHomeContent() {
     }
   }, [t]);
 
-  const handleImportOpml = useCallback(async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["text/xml", "application/xml", "text/x-opml"],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-
-      if (result.canceled || !result.assets?.[0]?.uri) {
-        return;
-      }
-
-      const asset = result.assets[0];
-      setImporting(true);
-      setImportStatusText(t("podcast:import.importing"));
-      const outcome = await performPodcastSubscriptionImport({
-        asset,
-        importFile: podcastApi.importOPMLFromFile,
-        refreshLibrary: refetch,
-        refreshPlaylists: loadPlaylists,
-      });
-
-      if (outcome.status === "failed") {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            outcome.failure,
-            PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
-            { operation: "podcast.subscriptions.import" },
-          ),
-        );
-        return;
-      }
-
-      const { report } = outcome;
-      podcastActivity.subscriptionsImported({
-        sourceId: "mobile:podcast-opml",
-        resource: {
-          type: "podcast_subscription_collection",
-          id: "subscriptions",
-          title: t("podcast:import.importingA11y"),
-        },
-        imported: report.imported,
-        skipped: report.skipped,
-        failed: report.failed,
-        total: report.total,
-      });
-      setImportReport(report);
-      if (report.failed > 0) {
-        reportMobileActionFailure(
-          { code: "podcast_import_partial_failure" },
-          {
-            operation: "podcast.subscriptions.import",
-            severity: "warning",
-          },
-        );
-      }
-      if (outcome.refreshFailure) {
-        reportMobileActionFailure(outcome.refreshFailure, {
-          operation: "podcast.subscriptions.refresh_after_import",
-          severity: "warning",
-        });
-        showNativeNotice(PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE);
-      }
-      setImportStatusText(t("podcast:import.completeShort"));
-    } catch (error) {
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          error,
-          PODCAST_SUBSCRIPTION_IMPORT_INTERRUPTED_FEEDBACK,
-          { operation: "podcast.subscriptions.import" },
-        ),
-      );
-    } finally {
-      setImporting(false);
-      setImportStatusText("");
-    }
-  }, [loadPlaylists, refetch, t]);
-
   const handleSubmitSearch = useCallback(async () => {
     Keyboard.dismiss();
     const input = classifyPodcastSearchInput(searchInput);
@@ -1608,15 +1506,11 @@ function PodcastHomeContent() {
                       style={themedStyles.libraryToolbarButton}
                       icon={<RefreshCw size={14} color={colors.text.muted} />}
                     />
-                    <IconButton
-                      accessibilityLabel={t(
-                        "podcast:actions.importSubscriptions",
-                      )}
+                    <PodcastSubscriptionImportButton
                       onPress={handleImportOpml}
-                      disabled={importing}
+                      disabled={!podcastQueryOptions.enabled}
+                      busy={importPending}
                       className="mr-2"
-                      style={themedStyles.libraryToolbarButton}
-                      icon={<Upload size={14} color={colors.text.muted} />}
                     />
                     <IconButton
                       accessibilityLabel={t(
@@ -1750,10 +1644,11 @@ function PodcastHomeContent() {
         handleLibraryFeedUnsubscribe,
         handleContinuePress,
         handleRefreshLibrary,
-        importing,
+        importPending,
         libraryLoading,
         openFeed,
         continueItems,
+        podcastQueryOptions.enabled,
         refetch,
         showLibraryLoadingPlaceholder,
         sortedSubscriptions,
@@ -1797,69 +1692,12 @@ function PodcastHomeContent() {
             />
           </View>
 
-          {podcastCategories.length > 0 ? (
-            <View className="mb-6">
-              <ScrollView
-                testID="podcast-discovery-categories"
-                horizontal
-                nestedScrollEnabled
-                directionalLockEnabled
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={themedStyles.discoveryCategoryContent}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    selected: selectedPodcastCategorySlug === null,
-                  }}
-                  onPress={() => setSelectedPodcastCategorySlug(null)}
-                  className="rounded-full border px-3 py-1.5"
-                  style={
-                    selectedPodcastCategorySlug === null
-                      ? themedStyles.discoveryCategoryActive
-                      : themedStyles.discoveryCategoryInactive
-                  }
-                >
-                  <Text
-                    className={`text-xs font-bold uppercase ${
-                      selectedPodcastCategorySlug === null
-                        ? "text-text-inverse"
-                        : "text-text-secondary"
-                    }`}
-                  >
-                    {t("podcast:discovery.allCategories")}
-                  </Text>
-                </Pressable>
-                {podcastCategories.map((category) => {
-                  const active = selectedPodcastCategorySlug === category.slug;
-                  return (
-                    <Pressable
-                      key={category.slug}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      onPress={() =>
-                        setSelectedPodcastCategorySlug(category.slug)
-                      }
-                      className="rounded-full border px-3 py-1.5"
-                      style={
-                        active
-                          ? themedStyles.discoveryCategoryActive
-                          : themedStyles.discoveryCategoryInactive
-                      }
-                    >
-                      <Text
-                        className={`text-xs font-bold uppercase ${
-                          active ? "text-text-inverse" : "text-text-secondary"
-                        }`}
-                      >
-                        {category.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          ) : null}
+          <PodcastDiscoveryCategories
+            categories={podcastCategories}
+            selectedSlug={selectedPodcastCategorySlug}
+            onSelect={setSelectedPodcastCategorySlug}
+            style={themedStyles.discoveryCategories}
+          />
 
           <FlatList
             testID="podcast-discovery-list"
@@ -2367,52 +2205,11 @@ function PodcastHomeContent() {
         renderPage={(tab) => pages[tab]}
       />
 
-      <Modal
-        visible={importing}
-        transparent
-        animationType="fade"
-        onRequestClose={() => undefined}
-      >
-        <View
-          accessibilityViewIsModal
-          className="flex-1 items-center justify-center px-6"
-          style={themedStyles.modalScrimMuted}
-        >
-          <View
-            className="w-full rounded-2xl border border-border-default bg-surface-card p-5"
-            style={themedStyles.neutralBorder}
-          >
-            <View className="flex-row items-center">
-              <ActivityIndicator
-                accessibilityLabel={t("podcast:import.importingA11y")}
-                size="small"
-                color={colors.text.primary}
-              />
-              <Text
-                accessibilityLiveRegion="polite"
-                className="ml-3 text-text-primary font-semibold"
-              >
-                {importStatusText || t("podcast:import.importing")}
-              </Text>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      <NativeBottomSheet
-        visible={Boolean(importReport)}
-        onDismiss={() => setImportReport(null)}
-        snapPoints={["65%", "100%"]}
-        backdropTestID="opml-import-report-backdrop"
-        testID="opml-import-report-sheet"
-      >
-        {importReport ? (
-          <PodcastImportReportSurface
-            report={importReport}
-            onClose={() => setImportReport(null)}
-          />
-        ) : null}
-      </NativeBottomSheet>
+      <PodcastSubscriptionImportFeedback
+        importing={importing}
+        result={importResult}
+        closeResult={closeImportResult}
+      />
 
       <PodcastPlaylistEditorSheet
         visible={createOpen}

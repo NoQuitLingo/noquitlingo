@@ -55,8 +55,8 @@
     "removeBookmark": "ブックマークを削除",
     "save": "保存",
     "remove": "削除",
-    "clipMomentShortcut": "この位置をクリップ（C）",
-    "removeClipShortcut": "クリップを削除（C）",
+    "clipMomentShortcut": "この位置を Clip としてマーク（C）",
+    "removeClipShortcut": "Clip を削除（C）",
     "playBlocked": "ブラウザーが音声をブロックしました。音声の権限を確認して再試行してください。",
     "playFailed": "この音声を再生できませんでした。もう一度お試しください。"
   },

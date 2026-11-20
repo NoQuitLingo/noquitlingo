@@ -1,9 +1,5 @@
 import { authService } from "@lumoralingo/api";
-import { mobileRoutes } from "../navigation/routes";
 import { rgbaToken, type ColorTokens } from "../styles/tokens";
-
-export type NavCollectionId =
-  "reading" | "podcast" | "audiobook" | "visual-reading";
 
 const getColorTones = (colors: ColorTokens) => [
   {
@@ -121,11 +117,4 @@ export const isNavFullyEmpty = (input: {
     input.collectionCounts.audiobook === 0 &&
     input.collectionCounts["visual-reading"] === 0
   );
-};
-
-export const getNoHistoryPrimaryPath = (sourceType: NavCollectionId) => {
-  if (sourceType === "reading") return mobileRoutes.tabLibrary();
-  if (sourceType === "podcast") return mobileRoutes.podcastRoot();
-  if (sourceType === "audiobook") return mobileRoutes.audiobookLibrary();
-  return mobileRoutes.visualReadingLibrary();
 };

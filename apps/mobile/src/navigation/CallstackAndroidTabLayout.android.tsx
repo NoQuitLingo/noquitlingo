@@ -11,6 +11,7 @@ import type {
 } from "expo-router/react-navigation";
 
 import { useMobileContentUploadSnapshot } from "../features/content-upload/MobileContentUploadProvider";
+import { useIsHomeSetupVisible } from "../features/nav/useHomeSetup";
 import { rgbaToken } from "../styles/tokens";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import ExpoAndroidNativeTabLayout from "./AndroidNativeTabLayout";
@@ -39,6 +40,7 @@ function AndroidCallstackTabs() {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const uploads = useMobileContentUploadSnapshot();
+  const setupVisible = useIsHomeSetupVisible();
   // Callstack uses the tab title for native accessibility as well as display.
   const libraryLabel = uploads.isActive
     ? t("sources:uploads.mobile.tabUploading")
@@ -51,6 +53,7 @@ function AndroidCallstackTabs() {
       id={undefined}
       backBehavior="history"
       labeled
+      tabBarHidden={setupVisible}
       tabBarStyle={{ backgroundColor: colors.surface.canvas }}
       tabBarActiveTintColor={colors.action.primaryBg}
       tabBarInactiveTintColor={colors.text.secondary}

@@ -1,8 +1,20 @@
+import { useWindowDimensions } from "react-native";
 import { Host } from "@expo/ui";
-import { AlertDialog, Text, TextButton } from "@expo/ui/jetpack-compose";
+import {
+  AlertDialog,
+  Column,
+  Text,
+  TextButton,
+} from "@expo/ui/jetpack-compose";
+import {
+  height,
+  verticalScroll,
+  wrapContentHeight,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
+import { getScrollableAlertMaxHeight } from "./scrollableAlertLayout";
 
 export function NativeDialogRenderer({
   request,
@@ -10,17 +22,37 @@ export function NativeDialogRenderer({
   onResolve,
 }: NativeDialogRendererProps) {
   const { t } = useI18n();
+  const { height: windowHeight, fontScale } = useWindowDimensions();
   if (!visible) return null;
+
+  const details = request.scrollableDetails?.content;
 
   return (
     <Host matchContents>
-      <AlertDialog onDismissRequest={() => onResolve(false)}>
+      <AlertDialog
+        modifiers={
+          details
+            ? [
+                height(getScrollableAlertMaxHeight(windowHeight, fontScale)),
+                wrapContentHeight(),
+              ]
+            : undefined
+        }
+        onDismissRequest={() => onResolve(false)}
+      >
         <AlertDialog.Title>
           <Text>{request.title}</Text>
         </AlertDialog.Title>
-        {request.message ? (
+        {details ? (
           <AlertDialog.Text>
-            <Text>{request.message}</Text>
+            <Column verticalArrangement={{ spacedBy: 12 }}>
+              {request.message ? <Text>{request.message}</Text> : null}
+              <Text modifiers={[verticalScroll()]}>{details}</Text>
+            </Column>
+          </AlertDialog.Text>
+        ) : request.message ? (
+          <AlertDialog.Text>
+            <Text modifiers={[verticalScroll()]}>{request.message}</Text>
           </AlertDialog.Text>
         ) : null}
         <AlertDialog.ConfirmButton>

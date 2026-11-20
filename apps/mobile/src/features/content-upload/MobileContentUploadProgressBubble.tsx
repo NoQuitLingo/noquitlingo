@@ -5,7 +5,11 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { useAnimatedProps } from "react-native-reanimated";
+import Animated, {
+  FadeOut,
+  ReduceMotion,
+  useAnimatedProps,
+} from "react-native-reanimated";
 import { StateTransition } from "../../components/ui/StateTransition";
 import { useSmoothedProgress } from "../../components/ui/useSmoothedProgress";
 import Svg, { Circle } from "react-native-svg";
@@ -44,6 +48,9 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const UPLOAD_RING_SIZE = 44;
 const UPLOAD_RING_RADIUS = 18;
 const UPLOAD_RING_CIRCUMFERENCE = 2 * Math.PI * UPLOAD_RING_RADIUS;
+const uploadFeedbackExit = FadeOut.duration(160).reduceMotion(
+  ReduceMotion.System,
+);
 
 function isSettledUploadPhase(phase: ContentUploadQueueItem["phase"]): boolean {
   return ["ready", "failed", "removed", "canceled", "expired"].includes(phase);
@@ -141,21 +148,17 @@ function phaseLabel(
 }
 
 function MobileUploadQueueRing({
-  committedSizeBytes,
-  current,
   failed,
   phase,
+  position,
   ready,
-  total,
-  totalSizeBytes,
+  transferProgress,
 }: {
-  committedSizeBytes: number;
-  current: number;
   failed: boolean;
   phase: ContentUploadQueueItem["phase"];
+  position: string;
   ready: boolean;
-  total: number;
-  totalSizeBytes: number;
+  transferProgress: number | null;
 }) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
@@ -194,35 +197,26 @@ function MobileUploadQueueRing({
     );
   }
 
-  if (!["uploading", "paused"].includes(phase) || totalSizeBytes <= 0) {
+  if (transferProgress === null) {
     return (
       <View style={themedStyles.queueRingShell}>
         <ActivityIndicator
-          size={UPLOAD_RING_SIZE}
+          size="small"
           color={colors.action.primaryBg}
           testID="mobile-content-upload-indeterminate"
         />
-        <Text style={themedStyles.queueRingCount}>{`${current}/${total}`}</Text>
       </View>
     );
   }
-  return (
-    <UploadTransferRing
-      progress={committedSizeBytes / totalSizeBytes}
-      current={current}
-      total={total}
-    />
-  );
+  return <UploadTransferRing progress={transferProgress} position={position} />;
 }
 
 function UploadTransferRing({
   progress,
-  current,
-  total,
+  position,
 }: {
   progress: number;
-  current: number;
-  total: number;
+  position: string;
 }) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
@@ -261,13 +255,15 @@ function UploadTransferRing({
           transform={`rotate(-90 ${UPLOAD_RING_SIZE / 2} ${UPLOAD_RING_SIZE / 2})`}
         />
       </Svg>
-      <Text style={themedStyles.queueRingCount}>{`${current}/${total}`}</Text>
+      <Text style={themedStyles.queueRingCount}>{position}</Text>
     </View>
   );
 }
 
 export function MobileContentUploadProgressCard({
+  inline = false,
   onCancel,
+  onCancelReadingBatch,
   onChooseFiles,
   onDismiss,
   onPause,
@@ -276,7 +272,9 @@ export function MobileContentUploadProgressCard({
   onRetry,
   snapshot,
 }: {
+  inline?: boolean;
   onCancel?: (id: string) => void;
+  onCancelReadingBatch?: (id: string) => void;
   onChooseFiles: () => void;
   onDismiss: () => void;
   onPause?: (id: string) => void;
@@ -304,6 +302,11 @@ export function MobileContentUploadProgressCard({
     snapshot.items[snapshot.items.length - 1];
   if (!displayItem) return null;
 
+  const isReading = displayItem.contentKind === "reading";
+  const cancelTransfer = isReading ? onCancelReadingBatch : onCancel;
+  const canCancel =
+    displayItem.phase === "uploading" ||
+    (!isReading && ["paused", "reselect"].includes(displayItem.phase));
   const itemIndex = snapshot.items.findIndex(
     (item) => item.id === displayItem.id,
   );
@@ -314,7 +317,8 @@ export function MobileContentUploadProgressCard({
   const position = `${formatter.formatNumber(current)}/${formatter.formatNumber(
     snapshot.totalCount,
   )}`;
-  const transferPercent =
+  const transferProgress =
+    ["uploading", "paused"].includes(displayItem.phase) &&
     displayItem.totalSizeBytes > 0
       ? Math.min(
           1,
@@ -323,14 +327,13 @@ export function MobileContentUploadProgressCard({
             displayItem.committedSizeBytes / displayItem.totalSizeBytes,
           ),
         )
-      : 0;
+      : null;
   const status = failed
     ? formatMessage(getUploadErrorDescriptor(displayItem))
     : complete
       ? t("sources:uploads.progress.completeTitle")
-      : ["uploading", "paused"].includes(displayItem.phase) &&
-          displayItem.totalSizeBytes > 0
-        ? `${phaseLabel(displayItem.phase, t)} · ${formatter.formatNumber(transferPercent, { style: "percent", maximumFractionDigits: 0 })}`
+      : transferProgress !== null
+        ? `${phaseLabel(displayItem.phase, t)} · ${formatter.formatNumber(transferProgress, { style: "percent", maximumFractionDigits: 0 })}`
         : phaseLabel(displayItem.phase, t);
   const statusWithPosition =
     !failed && snapshot.totalCount > 1 ? `${status} · ${position}` : status;
@@ -338,7 +341,7 @@ export function MobileContentUploadProgressCard({
   return (
     <View
       accessibilityLiveRegion="polite"
-      style={themedStyles.card}
+      style={[themedStyles.card, inline && themedStyles.inlineCard]}
       testID="mobile-content-upload-progress"
     >
       <View
@@ -347,17 +350,15 @@ export function MobileContentUploadProgressCard({
       >
         <StateTransition
           stateKey={`${displayItem.id}:${complete}`}
-          animate={complete}
+          animate={complete && !inline}
         >
           <MobileUploadQueueRing
             key={`${displayItem.id}:${displayItem.attempt}`}
-            committedSizeBytes={displayItem.committedSizeBytes}
-            current={current}
             failed={failed}
             phase={displayItem.phase}
+            position={position}
             ready={complete}
-            total={snapshot.totalCount}
-            totalSizeBytes={displayItem.totalSizeBytes}
+            transferProgress={transferProgress}
           />
         </StateTransition>
       </View>
@@ -370,10 +371,13 @@ export function MobileContentUploadProgressCard({
         <Text numberOfLines={1} style={themedStyles.filename}>
           {displayItem.name}
         </Text>
-        {!["uploading", "paused"].includes(displayItem.phase) ? (
-          <StateTransition stateKey={`${displayItem.id}:${displayItem.phase}`}>
+        {inline || transferProgress === null ? (
+          <StateTransition
+            stateKey={`${displayItem.id}:${displayItem.phase}`}
+            animate={!inline || !complete}
+          >
             <Text numberOfLines={2} style={themedStyles.status}>
-              {status}
+              {transferProgress === null ? statusWithPosition : status}
             </Text>
           </StateTransition>
         ) : null}
@@ -390,7 +394,7 @@ export function MobileContentUploadProgressCard({
           </Text>
         </Pressable>
       ) : null}
-      {displayItem.phase === "uploading" && onPause ? (
+      {!isReading && displayItem.phase === "uploading" && onPause ? (
         <Pressable
           accessibilityLabel={t("sources:uploads.actions.pause")}
           accessibilityRole="button"
@@ -401,7 +405,7 @@ export function MobileContentUploadProgressCard({
           <Pause color={colors.text.muted} size={16} />
         </Pressable>
       ) : null}
-      {displayItem.phase === "paused" && onResume ? (
+      {!isReading && displayItem.phase === "paused" && onResume ? (
         <Pressable
           accessibilityLabel={t("sources:uploads.actions.resume")}
           accessibilityRole="button"
@@ -412,17 +416,21 @@ export function MobileContentUploadProgressCard({
           <Play color={colors.text.muted} size={16} />
         </Pressable>
       ) : null}
-      {["uploading", "paused", "reselect"].includes(displayItem.phase) &&
-      displayItem.contentKind !== "reading" &&
-      onCancel ? (
+      {canCancel && cancelTransfer ? (
         <Pressable
           accessibilityLabel={t("common:actions.cancel")}
           accessibilityRole="button"
           hitSlop={6}
-          onPress={() => onCancel(displayItem.id)}
-          style={themedStyles.control}
+          onPress={() => cancelTransfer(displayItem.id)}
+          style={isReading ? themedStyles.action : themedStyles.control}
         >
-          <X color={colors.text.muted} size={16} />
+          {isReading ? (
+            <Text style={themedStyles.actionText}>
+              {t("common:actions.cancel")}
+            </Text>
+          ) : (
+            <X color={colors.text.muted} size={16} />
+          )}
         </Pressable>
       ) : null}
       {failed ? (
@@ -448,7 +456,7 @@ export function MobileContentUploadProgressCard({
           </Text>
         </Pressable>
       ) : null}
-      {!snapshot.isActive ? (
+      {!snapshot.isActive && (!inline || !complete) ? (
         <Pressable
           accessibilityLabel={t("sources:uploads.actions.dismiss")}
           accessibilityRole="button"
@@ -490,7 +498,8 @@ export function MobileContentUploadProgressBubbleView({
   if (snapshot.totalCount === 0) return null;
 
   return (
-    <View
+    <Animated.View
+      exiting={uploadFeedbackExit}
       pointerEvents="box-none"
       style={[
         themedStyles.root,
@@ -508,7 +517,7 @@ export function MobileContentUploadProgressBubbleView({
         onRetry={onRetry}
         snapshot={snapshot}
       />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -563,6 +572,13 @@ const styles = createThemedStyles(
       paddingVertical: 9,
       width: "100%",
       ...shadows.soft,
+    },
+    inlineCard: {
+      backgroundColor: colors.surface.raised,
+      borderColor: colors.border.subtle,
+      maxWidth: "100%",
+      elevation: 0,
+      shadowOpacity: 0,
     },
     terminalIconShell: {
       alignItems: "center",

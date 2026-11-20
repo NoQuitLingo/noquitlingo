@@ -1,10 +1,11 @@
 {
   "recentTranscription": {
-    "askPlaceholder": "Ask about this clip…",
+    "askPlaceholder": "Ask about this Clip…",
+    "saveClip": "Save Clip",
     "saved": "Saved",
     "pending": "Saved on this device. Upload pending.",
-    "saveFailed": "Couldn't save this clip. Try again.",
-    "action": "Transcribe last 15 seconds",
+    "saveFailed": "Couldn't save this Clip. Try again.",
+    "action": "Capture and transcribe the last 15 seconds",
     "title": "Last 15 seconds",
     "loading": "Transcribing…",
     "notReady": "Play for at least 15 seconds, then try again.",
@@ -77,7 +78,7 @@
     "openContentTitle": "Content unavailable",
     "openContentMessage": "We couldn't open this content. Try again.",
     "clipMarkerTitle": "Clip marker not saved",
-    "clipMarkerMessage": "We couldn't update this clip marker. Try again.",
+    "clipMarkerMessage": "We couldn't update this Clip marker. Try again.",
     "knownStatusTitle": "Status not saved",
     "knownStatusMessage": "We couldn't save this word as known. Try again.",
     "selectionReviewTitle": "Selection not added to review",

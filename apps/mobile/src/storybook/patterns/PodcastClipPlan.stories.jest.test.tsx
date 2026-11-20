@@ -43,29 +43,29 @@ describe("Podcast Clip Plan story lifecycle", () => {
     fireEvent(screen.getByLabelText("Clip coverage"), "accessibilityAction", {
       nativeEvent: { actionName: "increment" },
     });
-    await user.press(screen.getByRole("button", { name: "Save 3 clips" }));
+    await user.press(screen.getByRole("button", { name: "Save 3 Clips" }));
 
     act(() => jest.advanceTimersByTime(60_000));
-    expect(screen.getByRole("button", { name: "Save 3 clips" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save 3 Clips" })).toBeDisabled();
     expect(screen.getByLabelText("Clip coverage")).toBeDisabled();
 
     await user.press(screen.getByRole("button", { name: "Fail save locally" }));
     expect(
-      screen.getByText(/couldn't prepare these review clips/),
+      screen.getByText(/couldn't prepare these review Clips/),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Save 3 clips" })).toBeEnabled();
-    await user.press(screen.getByRole("button", { name: "Save 3 clips" }));
+    expect(screen.getByRole("button", { name: "Save 3 Clips" })).toBeEnabled();
+    await user.press(screen.getByRole("button", { name: "Save 3 Clips" }));
     await user.press(
       screen.getByRole("button", { name: "Complete save locally" }),
     );
     expect(
-      screen.getByRole("button", { name: "3 clips saved" }),
+      screen.getByRole("button", { name: "3 Clips saved" }),
     ).toBeDisabled();
 
     await user.press(screen.getByRole("button", { name: "Reset fixture" }));
-    expect(screen.getByRole("button", { name: "Save 2 clips" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save 2 Clips" })).toBeEnabled();
     expect(
-      screen.queryByText(/couldn't prepare these review clips/),
+      screen.queryByText(/couldn't prepare these review Clips/),
     ).toBeNull();
   });
 
@@ -75,15 +75,15 @@ describe("Podcast Clip Plan story lifecycle", () => {
     act(() => jest.advanceTimersByTime(60_000));
     expect(screen.getByText("Finding useful moments…")).toBeTruthy();
     await user.press(screen.getByRole("button", { name: "Complete loading" }));
-    expect(screen.getByRole("button", { name: "Save 2 clips" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save 2 Clips" })).toBeEnabled();
     loading.unmount();
 
     render(UnavailableLight.render());
-    expect(screen.getByText("Clip plan unavailable")).toBeTruthy();
+    expect(screen.getByText("Clip Plan unavailable")).toBeTruthy();
     await user.press(screen.getByRole("button", { name: "Retry locally" }));
-    expect(screen.getByRole("button", { name: "Save 2 clips" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save 2 Clips" })).toBeEnabled();
     await user.press(screen.getByRole("button", { name: "Reset fixture" }));
-    expect(screen.getByText("Clip plan unavailable")).toBeTruthy();
+    expect(screen.getByText("Clip Plan unavailable")).toBeTruthy();
   });
 
   it("preserves the zero-clip save guard when coverage changes", async () => {
@@ -92,7 +92,7 @@ describe("Podcast Clip Plan story lifecycle", () => {
     fireEvent(screen.getByLabelText("Clip coverage"), "accessibilityAction", {
       nativeEvent: { actionName: "increment" },
     });
-    const save = screen.getByRole("button", { name: "Save 0 clips" });
+    const save = screen.getByRole("button", { name: "Save 0 Clips" });
     expect(save).toBeDisabled();
     await user.press(save);
     expect(

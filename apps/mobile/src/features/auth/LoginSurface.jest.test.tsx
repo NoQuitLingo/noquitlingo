@@ -127,7 +127,7 @@ describe("LoginSurface", () => {
     expect(actions.closeAdvanced).toHaveBeenCalledTimes(4);
   });
 
-  it("keeps add-account navigation in a dedicated back action", () => {
+  it("centers the add-account form and keeps a dedicated back action", () => {
     const actions = createActions();
 
     const rendered = renderLoginSurface(
@@ -144,7 +144,7 @@ describe("LoginSurface", () => {
       StyleSheet.flatten(
         rendered.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
       ),
-    ).toEqual(expect.objectContaining({ justifyContent: "flex-start" }));
+    ).toEqual(expect.objectContaining({ justifyContent: "center" }));
   });
 
   it("centers the ordinary sign-in form within the available height", () => {

@@ -8,6 +8,7 @@ import {
   getActiveNativeDialog,
   resolveNativeDialog,
   subscribeToNativeDialogs,
+  type NativeDialogText,
 } from "./nativeDialog";
 
 export function NativeDialogHost() {
@@ -29,26 +30,35 @@ export function NativeDialogHost() {
 
   if (!request) return null;
 
+  const localize = (value: NativeDialogText) =>
+    isMessageDescriptor(value) ? formatMessage(value) : value;
+  const details = request.scrollableDetails;
+
   return (
     <NativeDialogRenderer
       key={request.id}
       request={{
         ...request,
-        title: isMessageDescriptor(request.title)
-          ? formatMessage(request.title)
-          : request.title,
-        message: isMessageDescriptor(request.message)
-          ? formatMessage(request.message)
-          : request.message,
-        confirmLabel: isMessageDescriptor(request.confirmLabel)
-          ? formatMessage(request.confirmLabel)
-          : (request.confirmLabel ?? t("common:actions.ok")),
+        title: localize(request.title),
+        message:
+          request.message != null ? localize(request.message) : undefined,
+        confirmLabel:
+          request.confirmLabel != null
+            ? localize(request.confirmLabel)
+            : t("common:actions.ok"),
         cancelLabel:
           request.kind === "confirm"
-            ? isMessageDescriptor(request.cancelLabel)
-              ? formatMessage(request.cancelLabel)
-              : (request.cancelLabel ?? t("common:actions.cancel"))
+            ? request.cancelLabel != null
+              ? localize(request.cancelLabel)
+              : t("common:actions.cancel")
             : undefined,
+        scrollableDetails: details
+          ? {
+              content: details.content,
+              actionLabel: localize(details.actionLabel),
+              title: localize(details.title),
+            }
+          : undefined,
         iosDetails: request.iosDetails
           ? {
               ...request.iosDetails,

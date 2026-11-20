@@ -293,6 +293,11 @@
       "reviewMinutes": "复习（分钟）",
       "podcastNormalMinutes": "播客常规收听（分钟）",
       "podcastIntensiveMinutes": "播客精听（分钟）"
+    },
+    "empty": {
+      "title": "还没有学习记录",
+      "description": "完成第一次学习后，这里会显示你的学习时长和进度。",
+      "period": "这段时间没有学习记录。"
     }
   },
   "practice": {
@@ -458,7 +463,11 @@
     "selectionUnavailable": "此复习内容已不可用，请返回列表选择其他内容。",
     "reviewScope": "复习当前范围",
     "chapters": "章节",
-    "episodes": "单集"
+    "episodes": "单集",
+    "emptyTitle": "还没有复习内容",
+    "emptyReading": "阅读时查词，查过的词会加入复习列表。",
+    "emptyPodcast": "听播客时保存 Clip，就可以在这里复习。",
+    "clearFilters": "清除筛选"
   },
   "reviewHub": {
     "activityTitle": "复习",
@@ -510,27 +519,27 @@
         "title": "播客复习",
         "short": "播客",
         "eyebrow": "听力复习",
-        "description": "先回忆短片段，只在需要时再查看字幕或上下文。",
-        "mobileDescription": "重播精听会话中保存的固定短片段，然后判断自己现在是否已经理解。",
+        "description": "先回忆简短的 Clip，只在需要时再查看字幕或上下文。",
+        "mobileDescription": "重播精听会话中保存的简短 Clip，然后判断自己现在是否已经理解。",
         "emptyTitle": "播客队列已清空",
-        "emptyDescription": "目前没有可复习的播客片段。",
-        "mobileEmptyDescription": "目前没有可复习的播客片段。完成一次精听会话即可创建片段。",
+        "emptyDescription": "目前没有可复习的播客 Clip。",
+        "mobileEmptyDescription": "目前没有可复习的播客 Clip。完成一次精听会话即可创建 Clip。",
         "start": "继续播客复习",
         "fallback": "留在播客复习"
       }
     },
     "podcast": {
       "partialWarning": "部分复习队列未能刷新，当前仍显示已有内容。",
-      "syncFailed": "片段同步未完成。你保存的片段仍在队列中，可以稍后重试。",
-      "waitingToSync_one": "有 {{formattedCount}} 个片段等待同步。",
-      "waitingToSync_other": "有 {{formattedCount}} 个片段等待同步。",
-      "needsSync_one": "有 {{formattedCount}} 个片段需要再次同步。",
-      "needsSync_other": "有 {{formattedCount}} 个片段需要再次同步。",
+      "syncFailed": "Clip 同步未完成。你保存的 Clip 仍在队列中，可以稍后重试。",
+      "waitingToSync_one": "有 {{formattedCount}} 个 Clip 等待同步。",
+      "waitingToSync_other": "有 {{formattedCount}} 个 Clip 等待同步。",
+      "needsSync_one": "有 {{formattedCount}} 个 Clip 需要再次同步。",
+      "needsSync_other": "有 {{formattedCount}} 个 Clip 需要再次同步。",
       "waiting": "等待同步",
       "syncNeeded": "需要同步",
-      "reviewDue": "复习到期片段",
-      "learnNew": "学习新片段",
-      "retrySync": "重试片段同步",
+      "reviewDue": "复习到期 Clip",
+      "learnNew": "学习新 Clip",
+      "retrySync": "重试 Clip 同步",
       "pendingSync_one": "{{formattedCount}} 个等待同步",
       "pendingSync_other": "{{formattedCount}} 个等待同步",
       "needSync_one": "{{formattedCount}} 个需要同步",

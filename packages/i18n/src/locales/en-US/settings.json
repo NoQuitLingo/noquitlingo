@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "Copy version",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy",
+    "updatesAndSupport": "Updates & support",
+    "noReleaseNotes": "No release notes for this app yet.",
+    "comingSoon": "Coming soon",
+    "whatsNew": "What's New",
+    "helpCenter": "Help Center",
+    "legalAndCredits": "Legal & credits",
+    "openSourceLicenses": "Open-source licenses",
+    "selectedThirdPartyNotices": "Selected third-party notices",
+    "termsOfUse": "Terms of Use",
+    "privacyPolicy": "Privacy Policy"
+  },
   "feedback": {
-    "entry": "Help & feedback",
     "title": "Send feedback",
     "message": "Your feedback",
     "placeholder": "What happened, or what could we improve?",
@@ -254,6 +268,7 @@
     "title": "Podcast",
     "speed": "Default Podcast Speed",
     "speedSummary": "{{speed}}× playback",
+    "shakeToClip": "Shake to Clip",
     "proxyAudio": "Use Server for Podcast Audio",
     "cache": {
       "title": "Playback Cache",

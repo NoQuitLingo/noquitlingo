@@ -9,6 +9,8 @@ import {
 } from "../../theme/mobileThemeContext";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 
+const COVER_RADIUS = 12;
+
 export function PodcastPlaylistCoverStack({
   coverImageUrls = [],
   compact = false,
@@ -26,6 +28,10 @@ export function PodcastPlaylistCoverStack({
   const [frontCover, middleCover, backCover] = visibleCoverUrls;
   const coverCount = visibleCoverUrls.length;
   const fallbackIconSize = compact ? 20 : 28;
+  const artworkStyle = [
+    themedStyles.artwork,
+    coverCount === 1 && themedStyles.insetArtwork,
+  ];
 
   return (
     <View
@@ -37,7 +43,7 @@ export function PodcastPlaylistCoverStack({
       {backCover ? (
         <View style={[themedStyles.coverLayer, themedStyles.coverBack]}>
           <PodcastArtworkImage
-            style={themedStyles.artwork}
+            style={artworkStyle}
             fallbackIconSize={fallbackIconSize}
             testID={`playlist-cover-${backCover}`}
             uri={backCover}
@@ -54,7 +60,7 @@ export function PodcastPlaylistCoverStack({
           ]}
         >
           <PodcastArtworkImage
-            style={themedStyles.artwork}
+            style={artworkStyle}
             fallbackIconSize={fallbackIconSize}
             testID={`playlist-cover-${middleCover}`}
             uri={middleCover}
@@ -72,11 +78,11 @@ export function PodcastPlaylistCoverStack({
               ? themedStyles.coverTwoFront
               : coverCount === 3
                 ? themedStyles.coverFront
-                : null,
+                : themedStyles.coverOutline,
           ]}
         >
           <PodcastArtworkImage
-            style={themedStyles.artwork}
+            style={artworkStyle}
             fallbackIconSize={fallbackIconSize}
             testID={`playlist-cover-${frontCover}`}
             uri={frontCover}
@@ -88,7 +94,11 @@ export function PodcastPlaylistCoverStack({
         <View
           key="placeholder"
           testID="playlist-cover-placeholder"
-          style={[themedStyles.coverLayer, themedStyles.coverFallback]}
+          style={[
+            themedStyles.coverLayer,
+            themedStyles.coverOutline,
+            themedStyles.coverFallback,
+          ]}
         >
           <ListMusic size={compact ? 22 : 32} color={colors.text.muted} />
         </View>
@@ -104,9 +114,7 @@ const styles = createThemedStyles(({ colors }) => ({
   coverLayer: {
     ...StyleSheet.absoluteFill,
     backgroundColor: rgbaToken(colors.surface.raisedRgb, 1),
-    borderColor: colors.border.default,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: COVER_RADIUS,
     shadowColor: colors.text.primary,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
@@ -114,14 +122,22 @@ const styles = createThemedStyles(({ colors }) => ({
     elevation: 2,
     transformOrigin: "center bottom",
   },
+  // A hairline on each tilted layer shows up as a jagged seam between covers.
+  coverOutline: {
+    borderColor: colors.border.default,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   coverFallback: {
     alignItems: "center",
     justifyContent: "center",
   },
   artwork: {
-    borderRadius: 11,
+    borderRadius: COVER_RADIUS,
     height: "100%",
     width: "100%",
+  },
+  insetArtwork: {
+    borderRadius: COVER_RADIUS - 1,
   },
   coverBack: {
     transform: [{ translateX: 2 }, { rotate: "6deg" }] as const,

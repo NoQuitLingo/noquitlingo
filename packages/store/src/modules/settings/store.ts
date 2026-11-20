@@ -66,6 +66,7 @@ export const useSettingsStore = create<SettingsState>()(
       iosDictationLocale: "explanation",
       ttsRate: 1.0,
       podcastSpeed: 1.0,
+      podcastClipShakeEnabled: true,
       podcastProxyPlaybackEnabled: false,
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastKeymapMode: "vim",
@@ -108,6 +109,8 @@ export const useSettingsStore = create<SettingsState>()(
         }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
+      setPodcastClipShakeEnabled: (podcastClipShakeEnabled) =>
+        set({ podcastClipShakeEnabled }),
       setPodcastProxyPlaybackEnabled: (podcastProxyPlaybackEnabled) =>
         set({ podcastProxyPlaybackEnabled }),
       setPodcastLiveCaptionLookaheadSeconds: (

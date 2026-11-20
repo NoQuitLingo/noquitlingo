@@ -1,6 +1,20 @@
 {
+  "about": {
+    "copyVersion": "バージョンをコピー",
+    "copied": "コピーしました",
+    "copyFailed": "コピーできませんでした",
+    "updatesAndSupport": "更新とサポート",
+    "noReleaseNotes": "このアプリのリリースノートはまだありません。",
+    "comingSoon": "近日公開",
+    "whatsNew": "新着情報",
+    "helpCenter": "ヘルプセンター",
+    "legalAndCredits": "法的情報とクレジット",
+    "openSourceLicenses": "オープンソースライセンス",
+    "selectedThirdPartyNotices": "サードパーティの主なライセンス表示",
+    "termsOfUse": "利用規約",
+    "privacyPolicy": "プライバシーポリシー"
+  },
   "feedback": {
-    "entry": "ヘルプとフィードバック",
     "title": "フィードバックを送信",
     "message": "フィードバック内容",
     "placeholder": "何が起きましたか？改善してほしい点はありますか？",
@@ -254,6 +268,7 @@
     "title": "ポッドキャスト",
     "speed": "既定のポッドキャスト速度",
     "speedSummary": "{{speed}}倍速で再生",
+    "shakeToClip": "振って Clip を開く",
     "proxyAudio": "ポッドキャスト音声にサーバーを使用",
     "cache": {
       "title": "再生キャッシュ",
