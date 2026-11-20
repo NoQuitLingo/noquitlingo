@@ -55,6 +55,7 @@ dependencies = [
     "boto3>=1.43.120,<2",
     "sentry-sdk==2.73.0",
     "pypinyin==0.55.0",
+    "tzdata; sys_platform == 'win32'",
 ]
 
 # CUDA-enabled PyTorch is platform-specific; choose a tested wheel command from:
