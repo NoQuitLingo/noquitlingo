@@ -126,6 +126,10 @@
       "types": "./src/currentActivity/index.ts",
       "default": "./src/currentActivity/index.ts"
     },
+    "./preferences/syncedPreferences": {
+      "types": "./src/preferences/syncedPreferences.ts",
+      "default": "./src/preferences/syncedPreferences.ts"
+    },
     "./theme": {
       "types": "./src/theme/index.ts",
       "default": "./src/theme/index.ts"

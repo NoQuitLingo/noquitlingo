@@ -272,6 +272,15 @@
     "speed": "默认播客速度",
     "speedSummary": "{{speed}} 倍速播放",
     "shakeToClip": "摇一摇触发 Clip",
+    "shakeCalibration": {
+      "title": "摇动强度",
+      "hint": "摇一摇手机，测试触发播客 Clip 的手势。",
+      "unavailable": "请在实体手机上测试触发播客 Clip 的摇动手势。",
+      "detected": "已检测到摇动。",
+      "gentle": "轻摇",
+      "default": "默认",
+      "firm": "用力摇"
+    },
     "proxyAudio": "通过服务器播放播客音频",
     "cache": {
       "title": "播放缓存",

@@ -245,6 +245,40 @@ describe("mobile account preference synchronization", () => {
     );
   });
 
+  it("restores and syncs account shake strength independently of enabling the gesture", async () => {
+    const runtime = await createRuntime();
+    runtime.store.setState({ podcastClipShakeStrength: 5 });
+    await runtime.initialize();
+    expect(runtime.store.getState().podcastClipShakeStrength).toBe(3);
+
+    runtime.getPreferences.mockResolvedValue({
+      ...snapshot("en-US", 2),
+      preferences: {
+        explanationLocale: "en-US",
+        podcastClipShakeEnabled: false,
+        podcastClipShakeStrength: 4,
+      },
+    });
+    runtime.emit("active");
+    await vi.waitFor(() =>
+      expect(runtime.store.getState().podcastClipShakeStrength).toBe(4),
+    );
+    expect(runtime.patchPreferences).not.toHaveBeenCalled();
+
+    runtime.store.getState().setPodcastClipShakeStrength(2);
+    await runtime.waitForLocalWrites();
+    expect(runtime.store.getState().podcastClipShakeEnabled).toBe(false);
+    expect(
+      JSON.parse((await runtime.storage.getItem(runtime.pendingKey))!),
+    ).toMatchObject({ changes: { podcastClipShakeStrength: { value: 2 } } });
+    await vi.waitFor(() =>
+      expect(runtime.patchPreferences).toHaveBeenCalledWith(
+        expect.objectContaining({ changes: { podcastClipShakeStrength: 2 } }),
+        expect.anything(),
+      ),
+    );
+  });
+
   it("restores a pending Arabic choice over the older cached system preference before any network work", async () => {
     const runtime = await createRuntime();
     await runtime.storage.setItem(

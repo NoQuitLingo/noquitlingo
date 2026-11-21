@@ -272,6 +272,15 @@
     "speed": "Kecepatan Podcast Bawaan",
     "speedSummary": "Pemutaran {{speed}}×",
     "shakeToClip": "Goyangkan ponsel untuk membuka Clip",
+    "shakeCalibration": {
+      "title": "Kekuatan guncangan",
+      "hint": "Goyangkan ponsel untuk mencoba gestur Clip di podcast.",
+      "unavailable": "Coba gestur Clip di podcast pada ponsel sungguhan.",
+      "detected": "Guncangan terdeteksi.",
+      "gentle": "Pelan",
+      "default": "Bawaan",
+      "firm": "Kuat"
+    },
     "proxyAudio": "Gunakan Server untuk Audio Podcast",
     "cache": {
       "title": "Cache Pemutaran",

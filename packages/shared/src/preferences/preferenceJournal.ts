@@ -6,6 +6,7 @@ import {
 import type { StorageAdapter } from "../platform/adapter";
 import {
   buildSyncedPreferencesStorageKey,
+  DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
   extractSyncableSettings,
   normalizeSyncedPreferencePatch,
 } from "./syncedPreferences";
@@ -157,6 +158,7 @@ export class PreferenceJournal {
         // Start these preferences at account defaults when no snapshot exists.
         betaFeaturesEnabled: false,
         podcastClipShakeEnabled: true,
+        podcastClipShakeStrength: DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
         lookupPronunciationSource: "client",
         lookupPronunciationServerProvider: "default",
         lookupPronunciationClientVoice: DEFAULT_NANO_VOICE,

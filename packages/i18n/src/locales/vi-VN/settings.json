@@ -272,6 +272,15 @@
     "speed": "Tốc độ Podcast Mặc định",
     "speedSummary": "Phát ở tốc độ {{speed}}×",
     "shakeToClip": "Lắc để mở Clip",
+    "shakeCalibration": {
+      "title": "Lực lắc",
+      "hint": "Lắc điện thoại để thử thao tác mở Clip trong podcast.",
+      "unavailable": "Dùng điện thoại thật để thử thao tác lắc mở Clip trong podcast.",
+      "detected": "Đã phát hiện thao tác lắc.",
+      "gentle": "Nhẹ",
+      "default": "Mặc định",
+      "firm": "Mạnh"
+    },
     "proxyAudio": "Dùng Máy chủ cho Âm thanh Podcast",
     "cache": {
       "title": "Bộ nhớ đệm Phát lại",

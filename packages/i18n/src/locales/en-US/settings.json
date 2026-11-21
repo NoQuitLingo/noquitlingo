@@ -278,6 +278,15 @@
     "speed": "Default Podcast Speed",
     "speedSummary": "{{speed}}× playback",
     "shakeToClip": "Shake to Clip",
+    "shakeCalibration": {
+      "title": "Shake Strength",
+      "hint": "Shake your phone to test the Podcast Clip gesture.",
+      "unavailable": "Test the Podcast Clip gesture on a physical phone.",
+      "detected": "Shake detected.",
+      "gentle": "Gentle",
+      "default": "Default",
+      "firm": "Firm"
+    },
     "proxyAudio": "Use Server for Podcast Audio",
     "cache": {
       "title": "Playback Cache",

@@ -284,6 +284,15 @@
     "speed": "Vitesse par défaut des podcasts",
     "speedSummary": "Lecture à {{speed}}×",
     "shakeToClip": "Secouer pour ouvrir Clip",
+    "shakeCalibration": {
+      "title": "Intensité du geste",
+      "hint": "Secouez votre téléphone pour tester le geste Clip dans les podcasts.",
+      "unavailable": "Testez le geste Clip des podcasts sur un vrai téléphone.",
+      "detected": "Secousse détectée.",
+      "gentle": "Douce",
+      "default": "Par défaut",
+      "firm": "Forte"
+    },
     "proxyAudio": "Utiliser le serveur pour l’audio des podcasts",
     "cache": {
       "title": "Cache de lecture",

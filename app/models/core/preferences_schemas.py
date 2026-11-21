@@ -75,6 +75,7 @@ PreferenceKey = Literal[
     "ttsRate",
     "podcastSpeed",
     "podcastClipShakeEnabled",
+    "podcastClipShakeStrength",
     "podcastLiveCaptionLookaheadSeconds",
     "podcastKeymapMode",
     "voiceId",
@@ -104,6 +105,7 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "ttsRate": 1.0,
     "podcastSpeed": 1.0,
     "podcastClipShakeEnabled": True,
+    "podcastClipShakeStrength": 3,
     "podcastLiveCaptionLookaheadSeconds": 4,
     "podcastKeymapMode": "vim",
     "voiceId": "en-US-AndrewMultilingualNeural",
@@ -248,6 +250,16 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             normalized[key] = _normalize_string_list(value)
         elif key == "contextualLookupMaxTurns":
             normalized[key] = _normalize_contextual_lookup_max_turns(value)
+        elif key == "podcastClipShakeStrength":
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or value not in (1, 2, 3, 4, 5)
+            ):
+                raise ValueError(
+                    "podcastClipShakeStrength must be an integer from 1 to 5"
+                )
+            normalized[key] = int(value)
         elif isinstance(SYNCABLE_PREFERENCE_DEFAULTS[key], bool):
             if not isinstance(value, bool):
                 raise ValueError(f"Invalid value for {key}")
