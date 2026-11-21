@@ -1,11 +1,49 @@
 import UIKit
 
+private struct LookupPermissions: Decodable {
+  struct Choice: Decodable {
+    let feature: String
+    let enabled: Bool
+    let disclosure_version: String
+  }
+  let choices: [Choice]
+}
+
 extension LookupViewController {
+  /// No selected text is included in this fresh application API read.
+  func readPhrasePermission(current valid: @escaping () -> Bool, complete: @escaping (Bool, LookupNetworkFailure?) -> Void) {
+    guard let state = state, canLookupOnline else { complete(false, .authentication); return }
+    network.request("/api/settings/ai-consent", state: state, current: valid) { [weak self] result in
+      guard let self = self, valid() else { return }
+      var allowed = false
+      var failure: LookupNetworkFailure?
+      switch result {
+      case .success(let value):
+        if let data = try? dictionaryJSON(value), let permissions = try? JSONDecoder().decode(LookupPermissions.self, from: data) {
+          allowed = permissions.choices.contains { $0.feature == "phrase" && $0.enabled && !$0.disclosure_version.isEmpty }
+        } else { failure = .unavailable }
+      case .failure(let error): failure = error
+      }
+      self.phraseAllowed = allowed; self.updateControls()
+      complete(self.canExplain, failure)
+    }
+  }
   func explainStage(_ stage: String) {
-    guard ["brief", "detail"].contains(stage), pendingStage == nil, let state = state,
-      canExplain, stage == "brief" || (brief != nil && detail == nil) else { return }
+    guard ["brief", "detail"].contains(stage), pendingStage == nil,
+      canLookupOnline, stage == "brief" || (canExplain && brief != nil && detail == nil) else { return }
     let valid = current
     pendingStage = stage; retryStage = nil; feedback.isHidden = true; renderExplanation()
+    readPhrasePermission(current: valid) { [weak self] allowed, failure in
+      guard let self = self, valid() else { return }
+      guard allowed, let state = self.state else {
+        self.pendingStage = nil
+        self.explanationFailed(stage, failure: failure ?? .forbidden); return
+      }
+      self.mode = "explain"; self.renderExplanation(); self.updateControls()
+      self.sendExplanation(stage, state: state, current: valid)
+    }
+  }
+  private func sendExplanation(_ stage: String, state: LookupStateEnvelope, current valid: @escaping () -> Bool) {
     let payload: DictionaryJSON = ["text": submitted, "stage": stage, "explanation_locale": state.settings.explanationLocale]
     network.request("/api/dictionary/explain-selection", body: payload, state: state, current: valid) { [weak self] result in
       guard let self = self, valid() else { return }
@@ -22,11 +60,14 @@ extension LookupViewController {
     }
   }
   func explanationFailed(_ stage: String, failure: LookupNetworkFailure) {
-    if failure == .authentication { state = try? LookupSharedState.read() }
+    if failure == .authentication { phraseAllowed = false; state = try? LookupSharedState.read() }
+    if failure == .forbidden { phraseAllowed = false; brief = nil; detail = nil; override = nil }
     if brief == nil {
       mode = "dictionary"
       feedback.text = copy(failure == .authentication ? "localFallback" : failure == .offline ? "offlineFallback" : "explainFailed")
-      feedback.isHidden = false; refreshSourceButtons(); updateControls(); showActiveSource(force: true)
+      feedback.isHidden = failure == .forbidden
+      startRemoteDictionary(submitted, current: current)
+      refreshSourceButtons(); updateControls(); showActiveSource(force: true)
     } else {
       // Exactly two stages: keep the brief through detail loading/error; Retry
       // repeats the second action, never a conversation or a third stage.

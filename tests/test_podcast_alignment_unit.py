@@ -13,10 +13,16 @@ from app.api.deps.auth import get_current_user_id
 from app.api.routers.content_interfaces import podcast_alignment_routes as routes
 from app.models.content.podcast_alignment_schemas import PodcastAlignmentRequest
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.models.core.ai_consent_schemas import AiConsentUpdate
+from app.models.core.preferences_orm import UserPreference
 from app.services.content.podcast.alignment import TimedText, estimate_alignment
 from app.services.content.podcast.alignment_service import (
     AlignmentBusy,
     PodcastAlignmentService,
+)
+from app.services.core import ai_consent
+from app.services.voice.realtime_caption.providers.fun_asr import (
+    FUN_ASR_REALTIME_WS_URL,
 )
 from app.services.voice.realtime_caption.models import (
     CaptionProviderTerminal,
@@ -281,28 +287,6 @@ async def test_provider_wait_releases_sql_and_revision_change_refuses_result(
 
 
 @pytest.mark.asyncio
-async def test_http_bounds_and_safe_failure_without_echoing_audio(monkeypatch):
-    service = PodcastAlignmentService(config=config())
-    monkeypatch.setattr(routes, "podcast_alignment_service", service)
-    app = FastAPI()
-    app.include_router(routes.router, prefix="/api/podcast")
-    app.dependency_overrides[get_current_user_id] = lambda: "u"
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        path = "/api/podcast/episode/1/align-transcript"
-        with service.admission("u"):
-            response = await client.post(path, content=b"not-even-valid-json")
-            assert response.status_code == 429
-        response = await client.post(path, json={"pcm_base64": "private-audio"})
-        assert response.status_code == 400
-        assert "private-audio" not in response.text
-        monkeypatch.setattr(routes, "MAX_BODY_BYTES", 100)
-        response = await client.post(path, content=b"x" * 101)
-        assert response.status_code == 413
-
-
-@pytest.mark.asyncio
 async def test_recent_transcription_preserves_text_without_existing_subtitles(
     tmp_path, monkeypatch
 ):
@@ -310,8 +294,21 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
         f"sqlite+aiosqlite:///{tmp_path / 'recent.db'}", pool_size=1, max_overflow=0
     )
     factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(
+        ai_consent,
+        "current_disclosures",
+        lambda: {
+            "clip": ai_consent.Disclosure(
+                "reviewed", ("Test",), ((FUN_ASR_REALTIME_WS_URL, "fun-asr-realtime"),)
+            )
+        },
+    )
     async with engine.begin() as connection:
-        for table in (PodcastFeed.__table__, PodcastEpisode.__table__):
+        for table in (
+            PodcastFeed.__table__,
+            PodcastEpisode.__table__,
+            UserPreference.__table__,
+        ):
             await connection.run_sync(table.create)
     async with factory() as db:
         db.add(PodcastFeed(id=1, rss_url="https://example.test/feed", title="Feed"))
@@ -325,6 +322,13 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
             )
         )
         await db.commit()
+        await ai_consent.update_ai_consent(
+            db,
+            "u",
+            AiConsentUpdate(
+                feature="clip", enabled=True, disclosure_version="reviewed"
+            ),
+        )
 
     class Session:
         closed = False
@@ -402,6 +406,11 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
             assert (
                 await client.post(path.replace("/1/", "/999/"), json=request)
             ).status_code == 404
+            invalid = await client.post(path, json={"pcm_base64": "private-audio"})
+            assert invalid.status_code == 400 and "private-audio" not in invalid.text
+            monkeypatch.setattr(routes, "MAX_BODY_BYTES", 100)
+            too_large = await client.post(path, content=b"x" * 101)
+            assert too_large.status_code == 413
         async with factory() as db:
             row = (
                 await db.execute(

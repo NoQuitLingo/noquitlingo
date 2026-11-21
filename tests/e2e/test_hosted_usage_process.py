@@ -161,6 +161,36 @@ class ProcessAcceptance:
             self.vendor + "/__test/control", json=values
         ).raise_for_status()
 
+    def opt_in(self, feature, *, user="1"):
+        path = "/api/settings/ai-consent"
+        response = self.request("GET", path, user=user)
+        assert response.status_code == 200, response.text
+        choice = next(
+            row for row in response.json()["choices"] if row["feature"] == feature
+        )
+        saved = self.request(
+            "PATCH",
+            path,
+            user=user,
+            json={
+                "feature": feature,
+                "enabled": True,
+                "disclosure_version": choice["disclosure_version"],
+            },
+        )
+        assert saved.status_code == 200, saved.text
+
+    def clip(self):
+        return self.request(
+            "POST",
+            "/api/podcast/episode/9/transcribe-recent",
+            json={
+                "pcm_base64": base64.b64encode(b"\0\0" * 240000).decode(),
+                "media_start_seconds": 0,
+                "media_end_seconds": 15,
+            },
+        )
+
     def explain(self, word, **kwargs):
         return self.request(
             "POST",
@@ -312,7 +342,16 @@ def test_hosted_usage_process_acceptance(tmp_path):
             }
             with case.process("backend"):
                 assert case.request("GET", "/api/usage").status_code == 404
-                assert case.explain("unverified", user="3").status_code == 403
+                missing = case.explain("not-opted-in")
+                assert (
+                    missing.status_code == 403
+                    and missing.json()["error"] == "ai.consent.required"
+                )
+                for user in ("1", "2", "3"):
+                    case.opt_in("phrase", user=user)
+                unverified = case.explain("unverified", user="3")
+                assert unverified.status_code == 403
+                assert unverified.json()["error"] == "usage.email_verification_required"
                 assert case.calls().get("text_ai", 0) == 0
                 case.record(
                     "No usage snapshot endpoint; business requests enforce verified-account admission"
@@ -405,20 +444,18 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 assert job.status_code == 200, job.text
                 finished = case.wait_job(job.json()["job_id"])
                 assert finished["status"] == "completed", finished
-                align = case.request(
-                    "POST",
-                    "/api/podcast/episode/9/align-transcript",
-                    json={
-                        "transcript_revision": "fixture-revision",
-                        "pcm_base64": base64.b64encode(b"\0\0" * 240000).decode(),
-                        "media_start_seconds": 0,
-                        "media_end_seconds": 15,
-                    },
+                denied_clip = case.clip()
+                assert (
+                    denied_clip.status_code == 403
+                    and denied_clip.json()["error"] == "ai.consent.required"
                 )
-                assert align.status_code == 200, align.text
+                assert case.calls().get("alignment", 0) == 0
+                case.opt_in("clip")
+                clip = case.clip()
+                assert clip.status_code == 200, clip.text
                 assert case.calls()["alignment"] == 1
                 case.record(
-                    "Podcast file transcription decodes real WAV duration; alignment uses actual local Fun-ASR socket"
+                    "Podcast file transcription decodes real WAV duration; opted-in Clip uses the local Fun-ASR socket"
                 )
 
                 for kind in ("caption", "conversation", "interactive"):
@@ -555,17 +592,8 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 )
                 assert blocked_job.status_code == 200, blocked_job.text
                 assert case.wait_job(blocked_job.json()["job_id"])["status"] == "failed"
-                blocked_align = case.request(
-                    "POST",
-                    "/api/podcast/episode/9/align-transcript",
-                    json={
-                        "transcript_revision": "fixture-revision",
-                        "pcm_base64": base64.b64encode(b"\0\0" * 240000).decode(),
-                        "media_start_seconds": 0,
-                        "media_end_seconds": 15,
-                    },
-                )
-                assert blocked_align.status_code == 503, blocked_align.text
+                blocked_clip = case.clip()
+                assert blocked_clip.status_code == 503, blocked_clip.text
                 assert (
                     case.request(
                         "POST", "/api/generated-images/generate", json=image

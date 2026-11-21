@@ -47,6 +47,14 @@ import { colorTokensByTheme } from "../../styles/tokens";
 import { getDocumentAsync } from "expo-document-picker";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 
+const permissions = vi.hoisted(() => ({ clip: false }));
+vi.mock("../ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: permissions.clip,
+    canUse: () => permissions.clip,
+  }),
+}));
+
 const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
   cache: null as ClientReadCache | null,
@@ -305,6 +313,7 @@ vi.mock("lucide-react-native", () => ({
   Database: () => null,
   Download: () => null,
   Gauge: () => null,
+  ShieldCheck: () => null,
   Vibrate: () => null,
   SlidersHorizontal: () => null,
   Info: () => null,
@@ -2500,15 +2509,25 @@ describe("SettingsScreen saved accounts", () => {
     expect(await screen.findByText("1.2x")).toBeTruthy();
   });
 
-  it("keeps shake calibration available while Shake to Clip is off", async () => {
-    renderWithProviders(<PodcastSettingsScreen />);
+  it("offers the shake preference only with Clip permission, without changing the saved gesture preference", async () => {
     const name = "Shake to Clip";
-    const toggle = await screen.findByRole("switch", { name });
-    fireEvent.press(toggle);
-    expect(storeMockState.settings.podcastClipShakeEnabled).toBe(false);
-    expect(screen.getByRole("button", { name: "Shake Strength" })).toBeTruthy();
-    fireEvent.press(screen.getByRole("switch", { name }));
+    const view = renderWithProviders(<PodcastSettingsScreen />);
+    expect(screen.queryByRole("switch", { name })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Shake Strength" })).toBeNull();
     expect(storeMockState.settings.podcastClipShakeEnabled).toBe(true);
+    permissions.clip = true;
+    try {
+      await view.rerender(<PodcastSettingsScreen />);
+      fireEvent.press(await screen.findByRole("switch", { name }));
+      expect(storeMockState.settings.podcastClipShakeEnabled).toBe(false);
+      expect(
+        screen.getByRole("button", { name: "Shake Strength" }),
+      ).toBeTruthy();
+      fireEvent.press(screen.getByRole("switch", { name }));
+      expect(storeMockState.settings.podcastClipShakeEnabled).toBe(true);
+    } finally {
+      permissions.clip = false;
+    }
   });
 
   it("aligns podcast playback cache with the other podcast rows", async () => {

@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Tap the highlighted phrase to see what it means here.",
+      "libraryHint": "Tap the wand to try organizing these sample books.",
+      "libraryFilterHint": "Tap a collection to see its books.",
+      "clipHint": "Tap Clip to read the last 15 seconds.",
+      "shakeHint": "With Shake to Clip enabled, shake while listening.",
+      "shakeDone": "Shake to Clip opens the same transcript."
+    },
+    "title": "AI permissions",
+    "welcome": "More ways to learn",
+    "step": "Step {{current}} of {{total}}",
+    "intro": "Try a sample, then turn on only what you want.",
+    "footer": "Manage these features anytime in Settings.",
+    "skip": "Skip for now",
+    "sample": "Try a sample",
+    "backToFeatures": "Back to features",
+    "viewed": "Viewed",
+    "sharing": "What’s shared:",
+    "open": "{{title}}. Open example",
+    "openViewed": "{{title}}. Viewed. Open example",
+    "previewFirst": "Opens an example before you can turn this on",
+    "loadFailed": "Couldn’t load your AI permissions.",
+    "unavailable": "No optional AI features are available on this server.",
+    "saveFailed": "Couldn’t save your choice. Try again.",
+    "disclosureChanged": "Sharing details changed. Review them before turning this on.",
+    "permissionRequired": "Enable in Settings → AI permissions.",
+    "phrase": {
+      "title": "Explain a phrase",
+      "summary": "Make sense of an unfamiliar expression.",
+      "disclosure": "We send your selected text, its context, and your conversation to {{recipients}} to explain phrases and answer questions. Clip questions also share the transcript, time range, and episode title."
+    },
+    "library": {
+      "title": "Organize your library",
+      "summary": "Get ideas for grouping your books.",
+      "disclosure": "We send your instructions, book details (like titles, authors, and summaries), and existing collections to {{recipients}} to suggest groups. We don’t send book files."
+    },
+    "clip": {
+      "title": "Podcast Clips",
+      "summary": "Read the last 15 seconds of an episode.",
+      "disclosure": "We send a short excerpt of the episode audio to {{recipients}} to make a transcript. We don’t use your microphone."
+    }
+  },
   "about": {
     "copyVersion": "Copy version",
     "copied": "Copied",

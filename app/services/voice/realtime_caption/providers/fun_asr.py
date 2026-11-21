@@ -65,12 +65,23 @@ def build_finish_task_message(task_id: str) -> str:
     )
 
 
+class _FixedEndpointConnect(connect_websocket):
+    def process_redirect(self, exc: Exception) -> Exception:
+        # The authorized recipient is the fixed Fun-ASR endpoint.
+        return exc
+
+
 class FunAsrRealtimeCaptionAdapter:
     provider_id = "fun_asr"
 
-    def __init__(self, *, connect=connect_websocket, include_word_timing=False) -> None:
-        self._connect = connect
+    def __init__(
+        self, *, connect=None, include_word_timing=False, consent_bound=False
+    ) -> None:
+        self._connect = connect or (
+            _FixedEndpointConnect if consent_bound else connect_websocket
+        )
         self._include_word_timing = include_word_timing
+        self._consent_bound = consent_bound
 
     async def open(
         self,
@@ -100,6 +111,10 @@ class FunAsrRealtimeCaptionAdapter:
         )
         try:
             await session.start()
+            if self._consent_bound:
+                # Expose the session only when the caller can recheck consent
+                # and send PCM without waiting for a later task-started event.
+                await session.wait_until_started()
         except BaseException:
             await session.close()
             raise
@@ -135,14 +150,14 @@ class FunAsrRealtimeCaptionSession:
     async def send_audio(self, pcm16_16khz_mono: bytes) -> None:
         if self._finished:
             return
-        await self._wait_until_started()
+        await self.wait_until_started()
         await self._upstream.send(pcm16_16khz_mono)
 
     async def finish_input(self) -> None:
         if self._finished:
             return
         self._finished = True
-        await self._wait_until_started()
+        await self.wait_until_started()
         await self._upstream.send(build_finish_task_message(self._task_id))
 
     def events(self):
@@ -162,7 +177,7 @@ class FunAsrRealtimeCaptionSession:
             await self._upstream.close()
         await self._events.end()
 
-    async def _wait_until_started(self) -> None:
+    async def wait_until_started(self) -> None:
         try:
             async with asyncio.timeout(TASK_STARTED_TIMEOUT_SECONDS):
                 await self._task_started.wait()

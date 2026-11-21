@@ -210,44 +210,46 @@ export const sourcesApi = {
   async previewLibraryCollectionAI(
     payload: LibraryCollectionAIPreviewRequest,
     signal?: AbortSignal,
+    isCurrent?: () => boolean,
   ) {
-    return apiPost(
-      "/api/content/library-collections/ai/preview",
-      payload,
-      signal ? { signal } : undefined,
-    ) as Promise<LibraryCollectionAIPreviewResponse>;
+    return apiPost("/api/content/library-collections/ai/preview", payload, {
+      signal,
+      isCurrent,
+    }) as Promise<LibraryCollectionAIPreviewResponse>;
   },
 
   async applyLibraryCollectionAI(
     payload: LibraryCollectionAIApplyRequest,
     signal?: AbortSignal,
+    isCurrent?: () => boolean,
   ) {
-    return apiPost(
-      "/api/content/library-collections/ai/apply",
-      payload,
-      signal ? { signal } : undefined,
-    ) as Promise<LibraryCollectionAIApplyResponse>;
+    return apiPost("/api/content/library-collections/ai/apply", payload, {
+      signal,
+      isCurrent,
+    }) as Promise<LibraryCollectionAIApplyResponse>;
   },
 
   async previewPendingLibraryCollectionAI(
     payload: LibraryCollectionAIPendingPreviewRequest,
     signal?: AbortSignal,
+    isCurrent?: () => boolean,
   ) {
     return apiPost(
       "/api/content/library-collections/ai/pending/preview",
       payload,
-      signal ? { signal } : undefined,
+      { signal, isCurrent },
     ) as Promise<LibraryCollectionAIPendingPreviewResponse>;
   },
 
   async applyPendingLibraryCollectionAI(
     payload: LibraryCollectionAIPendingApplyRequest,
     signal?: AbortSignal,
+    isCurrent?: () => boolean,
   ) {
     return apiPost(
       "/api/content/library-collections/ai/pending/apply",
       payload,
-      signal ? { signal } : undefined,
+      { signal, isCurrent },
     ) as Promise<LibraryCollectionAIApplyResponse>;
   },
 

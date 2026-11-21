@@ -35,6 +35,7 @@ def install_loopback_transport(port):
     import websockets.asyncio.client as ws
 
     allowed = {
+        "api.deepseek.com",
         "open.bigmodel.cn",
         "usage-images.invalid",
         "paddleocr.aistudio-app.com",
@@ -92,18 +93,19 @@ def install_loopback_transport(port):
         request.url = httpx.URL(rewrite(request.url))
         return send_sync(self, request, *args, **kwargs)
 
-    def ws_connect(uri, *args, **kwargs):
-        target = rewrite(uri)
-        kwargs["proxy"] = None
-        # Vendor SDKs pass TLS options for the logical wss endpoint. The
-        # redirected fixture connection is plaintext and stays on loopback.
-        if target != str(uri) and target.startswith("ws://127.0.0.1:"):
-            kwargs.pop("ssl", None)
-            kwargs.pop("server_hostname", None)
-        return connect(target, *args, **kwargs)
+    class LoopbackConnect(connect):
+        def __init__(self, uri, *args, **kwargs):
+            target = rewrite(uri)
+            kwargs["proxy"] = None
+            # Vendor SDKs pass TLS options for the logical wss endpoint. The
+            # redirected fixture connection is plaintext and stays on loopback.
+            if target != str(uri) and target.startswith("ws://127.0.0.1:"):
+                kwargs.pop("ssl", None)
+                kwargs.pop("server_hostname", None)
+            super().__init__(target, *args, **kwargs)
 
     httpx.AsyncClient.send, httpx.Client.send = async_send, sync_send
-    ws.connect = ws_connect
+    ws.connect = LoopbackConnect
 
 
 def configure(args):
@@ -128,7 +130,9 @@ def configure(args):
         "USAGE_GLOBAL_MAX_ACTIVE_ATTEMPTS": 3,
         "LLM_PROVIDER": "deepseek",
         "DEEPSEEK_API_KEY": "synthetic",
-        "DEEPSEEK_BASE_URL": f"http://127.0.0.1:{args.upstream}/v1",
+        # Keep the disclosed logical destination; the fixture rewrites all
+        # actual network traffic at its transport boundary.
+        "DEEPSEEK_BASE_URL": "https://api.deepseek.com/v1",
         "DEEPSEEK_MODEL_NAME": "fake-text",
         "ENABLE_IMAGE_GENERATION": True,
         "ZHIPU_API_KEY": "synthetic",
@@ -265,7 +269,7 @@ def write_configuration(args, settings):
     add(
         "text_ai",
         "deepseek",
-        base + "/v1",
+        settings.DEEPSEEK_BASE_URL,
         "fake-text",
         "chat_completions",
         "deepseek_chat_v1",

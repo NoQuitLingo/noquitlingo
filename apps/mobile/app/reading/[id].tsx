@@ -4078,11 +4078,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             chapterTitle: article?.title || null,
           }}
           contextualLookupSessionKey={explainer.contextualLookupSession?.key}
-          conversation={
-            explainer.contextualLookupSession
-              ? explainer.conversation
-              : undefined
-          }
+          conversation={explainer.aiConversation}
         />
 
         {/* Sentence Inspector Modal */}

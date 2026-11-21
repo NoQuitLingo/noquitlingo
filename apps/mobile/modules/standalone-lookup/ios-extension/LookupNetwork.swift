@@ -1,6 +1,6 @@
 import Foundation
 
-enum LookupNetworkFailure: Error { case unavailable, offline, authentication, cancelled }
+enum LookupNetworkFailure: Error { case unavailable, offline, authentication, forbidden, cancelled }
 
 /// Application API only: ephemeral, bounded, no cookies/cache/background replay,
 /// redirects, refresh or /me. Credentials are never handed to publisher WebKit.
@@ -85,8 +85,12 @@ final class LookupNetwork: NSObject, URLSessionDataDelegate {
   private func job(_ task: URLSessionTask) -> Job? { lock.lock(); defer { lock.unlock() }; return jobs[task.taskIdentifier] }
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
     guard let job = job(dataTask), job.check(), let response = response as? HTTPURLResponse else { completionHandler(.cancel); return }
-    if response.statusCode == 401 || response.statusCode == 403 {
+    if response.statusCode == 401 {
       job.failure = .authentication; LookupSharedState.rejectCredential(job.state); completionHandler(.cancel); return
+    }
+    // A consent denial (including revocation after preflight) is not logout.
+    if response.statusCode == 403 {
+      job.failure = .forbidden; completionHandler(.cancel); return
     }
     guard (200..<300).contains(response.statusCode), response.expectedContentLength <= 4 * 1024 * 1024 else {
       job.failure = .unavailable; completionHandler(.cancel); return

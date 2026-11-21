@@ -67,6 +67,7 @@ export const mobileRoutes = Object.freeze({
   tabReview: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.review, query),
   tabSettings: () => tabNavigatorRoutes.settings,
+  settingsAiConsent: () => "/settings/ai-consent",
   settingsAbout: () => "/settings/about",
   settingsWhatsNew: () => "/settings/whats-new",
   settingsOpenSourceLicenses: () => "/settings/open-source-licenses",

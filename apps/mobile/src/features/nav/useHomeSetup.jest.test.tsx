@@ -50,9 +50,11 @@ it("keeps fileless progression and completion within the admitted account", () =
   act(() => view.result.current.save("podcasts"));
   expect(view.result.current.step).toBe("podcasts");
   expect(view.result.current.bookAdded).toBe(false);
-  act(() => view.result.current.save("complete"));
-  // An upload can become ready while the user finishes with a podcast.
+  act(() => view.result.current.save("ai-consent"));
+  // An upload can become ready while the user is deciding on AI permissions.
   act(() => view.result.current.save("podcasts-with-book"));
+  expect(view.result.current.step).toBe("ai-consent");
+  act(() => view.result.current.save("complete"));
   expect(view.result.current.step).toBeNull();
 
   view.rerender({ scope: null, isEmpty: true });
@@ -66,7 +68,7 @@ it("keeps fileless progression and completion within the admitted account", () =
   expect(view.result.current.step).toBeNull();
 });
 
-it("hides Home chrome for both pending steps on the active Home route", () => {
+it("hides Home chrome for pending setup steps on the active Home route", () => {
   const setup = renderHook(useHomeSetup, { initialProps: populated });
   const visibility = renderHook(useIsHomeSetupVisible);
   expect(visibility.result.current).toBe(false);
@@ -75,7 +77,8 @@ it("hides Home chrome for both pending steps on the active Home route", () => {
   expect(visibility.result.current).toBe(true);
   act(() => setup.result.current.save("podcasts"));
   expect(visibility.result.current).toBe(true);
-  act(() => setup.result.current.save("podcasts-with-book"));
+  act(() => setup.result.current.save("ai-consent"));
+  expect(visibility.result.current).toBe(true);
 
   mockPathname = "/stats";
   visibility.rerender(undefined);

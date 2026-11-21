@@ -20,6 +20,8 @@ import {
   localDictionaryPort,
 } from "../../../modules/local-dictionaries";
 import { streamStandaloneExplanation } from "./streamStandaloneExplanation";
+import { useEventCallback } from "../../hooks/useEventCallback";
+import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 
 // sourceIds: [] alone is not a privacy boundary: an ordinary reader still asks
 // for its source catalog. Guests receive a transport with no network capability.
@@ -40,7 +42,10 @@ function captureRemoteGuard(sourceCurrent: () => boolean) {
   return () => sourceCurrent() && runtime() && Boolean(admission?.());
 }
 
-export function createMobileStandaloneLookup(sourceCurrent = () => true) {
+export function createMobileStandaloneLookup(
+  sourceCurrent = () => true,
+  canExplain = () => false,
+) {
   const beganDuringBootstrap = !useAuthStore.getState().isInitialized;
   let initialLocalGuard: (() => boolean) | undefined;
   const captureAuthLocalGuard = () => {
@@ -59,6 +64,7 @@ export function createMobileStandaloneLookup(sourceCurrent = () => true) {
     sourceCurrent() ? access() : "guest";
   return createStandaloneLookupSession({
     access: sessionAccess,
+    canExplain,
     explanationLocale: () =>
       useSettingsStore.getState().explanationLocale ?? "en-US",
     captureLocalGuard: () => {
@@ -71,7 +77,7 @@ export function createMobileStandaloneLookup(sourceCurrent = () => true) {
       return streamStandaloneExplanation(
         payload,
         signal,
-        () => current() && sessionAccess() === "online",
+        () => current() && canExplain() && sessionAccess() === "online",
         onChunk,
       );
     },
@@ -156,9 +162,13 @@ export function createMobileStandaloneLookup(sourceCurrent = () => true) {
 }
 
 export function useStandaloneLookup(sourceCurrent?: () => boolean) {
+  const { allowed, canUse } = useAiFeaturePermission("phrase");
+  const canExplain = useEventCallback(canUse);
   // A route is keyed by external request ID; its source guard never migrates
   // onto another selection even while native retirement precedes JS events.
-  const [session] = useState(() => createMobileStandaloneLookup(sourceCurrent));
+  const [session] = useState(() =>
+    createMobileStandaloneLookup(sourceCurrent, canExplain),
+  );
   const state = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
@@ -180,5 +190,6 @@ export function useStandaloneLookup(sourceCurrent?: () => boolean) {
       session.dispose();
     };
   }, [session]);
+  useEffect(() => session.accessChanged(), [allowed, session]);
   return { state, session };
 }

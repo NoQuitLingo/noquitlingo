@@ -50,6 +50,16 @@ import {
 
 const ignore = () => {};
 const phrase = "spill the beans";
+// Authored English study material, not UI copy.
+const chapter = {
+  number: "Chapter 1",
+  heading: "The surprise",
+  opening:
+    "Leo hid the birthday cake on the top shelf. His sister had already hung the paper lanterns.",
+  quoteStart: "“Don’t",
+  quoteEnd: "before Maya gets here,” he said.",
+  ending: "Just then, they heard a key turn in the lock.",
+};
 const sampleChunkCount = 12;
 const sampleChunkIntervalMs = { default: 120, simple: 175, deep: 175 };
 
@@ -64,6 +74,7 @@ export function ConsentPhraseDemo({
 }: {
   sampleExplanationLocale: ExplanationLocale | null;
 }) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const style = useThemedStyles(styles);
   const { height } = useWindowDimensions();
@@ -121,19 +132,16 @@ export function ConsentPhraseDemo({
     <>
       <ScrollView contentContainerStyle={style.rail}>
         <Text style={style.hint}>
-          Tap the highlighted phrase to see what it means here.
+          {t("settings:aiConsent.demo.phraseHint")}
         </Text>
         <View style={style.chapter}>
-          <Text style={style.kicker}>Chapter 1</Text>
+          <Text style={style.kicker}>{chapter.number}</Text>
           <Text accessibilityRole="header" style={style.sceneTitle}>
-            The surprise
+            {chapter.heading}
           </Text>
+          <Text style={style.prose}>{chapter.opening}</Text>
           <Text style={style.prose}>
-            Leo hid the birthday cake on the top shelf. His sister had already
-            hung the paper lanterns.
-          </Text>
-          <Text style={style.prose}>
-            “Don’t{" "}
+            {chapter.quoteStart}{" "}
             <Text
               accessibilityRole="button"
               accessibilityLabel={phrase}
@@ -142,11 +150,9 @@ export function ConsentPhraseDemo({
             >
               {phrase}
             </Text>{" "}
-            before Maya gets here,” he said.
+            {chapter.quoteEnd}
           </Text>
-          <Text style={style.prose}>
-            Just then, they heard a key turn in the lock.
-          </Text>
+          <Text style={style.prose}>{chapter.ending}</Text>
         </View>
       </ScrollView>
       <PodcastSheetFrame
@@ -166,7 +172,7 @@ export function ConsentPhraseDemo({
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close phrase explanation"
+              accessibilityLabel={t("common:actions.close")}
               onPress={motion.close}
               style={style.close}
             >
@@ -204,12 +210,13 @@ export function ConsentPhraseDemo({
   );
 }
 
+// These titles and names are part of the fixed demo inventory.
 const sampleBooks: LibraryCollectionAIBook[] = [
-  { item_id: "lantern", title: "The Last Lantern", author: "Eva Park" },
-  { item_id: "train", title: "The Midnight Train", author: "Noah Vale" },
-  { item_id: "coast", title: "Along the Coast", author: "Maya Chen" },
-  { item_id: "weather", title: "A Guide to Clouds", author: "Lena Cruz" },
-];
+  ["lantern", "The Last Lantern", "Eva Park"],
+  ["train", "The Midnight Train", "Noah Vale"],
+  ["coast", "Along the Coast", "Maya Chen"],
+  ["weather", "A Guide to Clouds", "Lena Cruz"],
+].map(([item_id, title, author]) => ({ item_id, title, author }));
 
 type Collections = NonNullable<
   LibraryCollectionAIPreviewResponse["collections"]
@@ -316,11 +323,11 @@ export function ConsentLibraryDemo() {
     >
       <Text style={style.hint}>
         {applied.length
-          ? "Tap a collection to see its books."
-          : "Tap the wand to try organizing these sample books."}
+          ? t("settings:aiConsent.demo.libraryFilterHint")
+          : t("settings:aiConsent.demo.libraryHint")}
       </Text>
       <Text accessibilityRole="header" style={style.sceneTitle}>
-        Books
+        {t("navigation:dashboard.collections.reading.title")}
       </Text>
       <LibraryCollectionFilter
         activeCollectionKey={activeCollectionKey}

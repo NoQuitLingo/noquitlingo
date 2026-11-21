@@ -7,6 +7,7 @@ import json
 from types import SimpleNamespace
 from fractions import Fraction
 
+from app.services.core.ai_consent import has_bound_consent, require_live_consent
 from app.services.usage.runtime import durable_cleanup, get_usage_runtime
 from app.services.usage.service import usage_error
 
@@ -145,7 +146,16 @@ async def create_metered_chat(
     **kwargs,
 ):
     runtime = runtime or get_usage_runtime()
+    destination = (endpoint.rstrip("/"), kwargs.get("model"))
+
+    async def recheck_consent():
+        # This shared transport also serves workflows outside these two scopes.
+        # Reviewed routes must bind their grant before calling it.
+        if has_bound_consent():
+            await require_live_consent(("phrase", "library"), destination=destination)
+
     if not runtime.hosted:
+        await recheck_consent()
         return await client.chat.completions.create(messages=messages, **kwargs)
     from app.services.usage.workflow import current_workflow
 
@@ -161,9 +171,21 @@ async def create_metered_chat(
     context = context or await runtime.context("text_ai")
     attempt = await runtime.reserve(context, profile, bound)
     try:
+        await recheck_consent()
         await runtime.service.start(attempt.id)
     except BaseException:
         await durable_cleanup(runtime.service.cancel_unsubmitted(attempt.id))
+        raise
+    try:
+        await recheck_consent()
+    except BaseException:
+        # Metering admission can await the ledger after the first check. Nothing
+        # was submitted on this path, so do not leave a possible provider charge.
+        await durable_cleanup(
+            runtime.service.settle(
+                attempt.id, quantities=dict.fromkeys(bound, 0), evidence="estimated"
+            )
+        )
         raise
     response = None
     try:

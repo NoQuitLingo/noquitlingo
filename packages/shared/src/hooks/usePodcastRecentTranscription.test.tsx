@@ -153,6 +153,27 @@ it("retries preparation against the same capture and pauses only when taking the
   });
 });
 
+it("does not reuse a frozen window for upload when a retry discovers permission is Off", async () => {
+  const input = options();
+  const confirmUpload = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  const post = vi
+    .spyOn(podcastApi, "transcribeRecent")
+    .mockRejectedValueOnce(new Error("fixture failure"));
+  const { result } = renderHook(() =>
+    usePodcastRecentTranscription({ ...input, confirmUpload }),
+  );
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  expect(result.current.state.status).toBe("error");
+  await act(() => result.current.transcribe());
+  expect(confirmUpload).toHaveBeenCalledTimes(2);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(input.snapshot).toHaveBeenCalledTimes(1);
+});
+
 it("does not upload incomplete history and lets the user retry after more playback", async () => {
   const input = options();
   input.snapshot.mockResolvedValueOnce(null as never);

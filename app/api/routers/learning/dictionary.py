@@ -33,7 +33,9 @@ from lumoralingo_dictionary.schemas.artifact import (
     is_valid_source_id,
 )
 from typing import Any, Literal
+from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
+from app.services.core.ai_consent import has_bound_consent
 from app.models.learning.standalone_lookup_schemas import (
     StandaloneLookupExplainRequest,
     StandaloneLookupExplainResponse,
@@ -251,7 +253,7 @@ async def get_resource_legacy(path: str):
     return Response(content=content, media_type=media_type)
 
 
-@router.post("/api/dictionary/context")
+@router.post("/api/dictionary/context", dependencies=[ai_consent_scope("phrase")])
 async def api_dict_context(
     payload: DictionaryContextRequest,
     user_id: str = Depends(get_current_user_id),
@@ -268,6 +270,14 @@ async def api_dict_context(
 
         learning_language = language_instruction(payload.learning_language)
         explanation_language = language_instruction(payload.explanation_locale)
+        visual_task = (
+            "2. Do not propose illustrations. Return needs_image=false and image_prompt=null."
+            if has_bound_consent()
+            else """2. Determine if this word/phrase is suitable for visual illustration (concrete nouns, action verbs, physical descriptions).
+           - Suitable: deforestation, sprint, glossy, stumble, volcano
+           - Unsuitable: democracy, however, realize, very, abstract concepts, grammar words
+        3. If suitable, write a specific English image prompt (max 50 words) to visualize it. If NOT suitable, "image_prompt" should be null."""
+        )
         prompt = f"""
         You are a tutor for learners of {learning_language}. Analyze the following word/phrase in the context of the sentence.
 
@@ -275,10 +285,7 @@ async def api_dict_context(
         Sentence: "{payload.sentence}"
 
         1. Provide a brief explanation of the meaning in this context in {explanation_language} (max 2 sentences).
-        2. Determine if this word/phrase is suitable for visual illustration (concrete nouns, action verbs, physical descriptions).
-           - Suitable: deforestation, sprint, glossy, stumble, volcano
-           - Unsuitable: democracy, however, realize, very, abstract concepts, grammar words
-        3. If suitable, write a specific English image prompt (max 50 words) to visualize it. If NOT suitable, "image_prompt" should be null.
+        {visual_task}
 
         Return strictly valid JSON:
         {{
@@ -301,7 +308,9 @@ async def api_dict_context(
 
         try:
             data = json.loads(content)
-            needs_image = bool(data.get("needs_image", False))
+            needs_image = not has_bound_consent() and bool(
+                data.get("needs_image", False)
+            )
             image_prompt = data.get("image_prompt")
             if needs_image and _should_suppress_dictionary_image(
                 payload.word, payload.sentence
@@ -331,6 +340,7 @@ async def api_dict_context(
 @router.post(
     "/api/dictionary/explain-selection",
     response_model=StandaloneLookupExplainResponse,
+    dependencies=[ai_consent_scope("phrase")],
     responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
 )
 async def explain_standalone_selection(

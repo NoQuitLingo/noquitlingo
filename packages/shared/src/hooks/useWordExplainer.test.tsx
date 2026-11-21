@@ -85,6 +85,40 @@ afterEach(async () => {
 });
 
 describe("useWordExplainer lookup logging", () => {
+  it("continues dictionary reads without generating or prefetching explanations when permission is Off", async () => {
+    const stream = vi.fn();
+    const prefetch = vi.fn();
+    const sources = vi.fn(async () => ({ data: { items: [] } }));
+    const dictionaryReader = { sources, lookup: vi.fn() };
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({
+        aiPermission: { allowed: false, canUse: () => false },
+        streamExplanation: stream,
+        prefetchExplanation: prefetch,
+        dictionaryReader,
+        logLookups: false,
+      });
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.prefetchContextExplanation("granted", "Don't take it for granted.");
+      hook.openLookup({
+        text: "granted",
+        sentence: "Don't take it for granted.",
+      });
+      hook.changeExplainStyle("simple");
+      await flushPromises();
+    });
+    expect(sources).toHaveBeenCalled();
+    expect(hook.contextExplanation).toBe("");
+    expect(stream).not.toHaveBeenCalled();
+    expect(prefetch).not.toHaveBeenCalled();
+  });
+
   it("silently pauses denied prefetch, ignores retired failures and permits another explicit lookup", async () => {
     let rejectRetired!: (error: unknown) => void;
     const prefetch = vi

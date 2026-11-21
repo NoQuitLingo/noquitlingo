@@ -760,7 +760,7 @@ function VisualPageReaderScreen({
     isGeneratingImage,
     imagePrompt,
     contextualLookupSession,
-    conversation,
+    aiConversation,
     openLookup,
     closeInspector,
     changeExplainStyle,
@@ -2606,7 +2606,7 @@ function VisualPageReaderScreen({
         currentSentenceContext={currentSentenceContext}
         lookupSourceMeta={{ sourceType: config.sourceType, sourceId }}
         contextualLookupSessionKey={contextualLookupSession?.key}
-        conversation={contextualLookupSession ? conversation : undefined}
+        conversation={aiConversation}
       />
     </View>
   );

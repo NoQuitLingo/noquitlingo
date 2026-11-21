@@ -488,6 +488,24 @@ export interface paths {
         patch: operations["patch_preferences_api_settings_preferences_patch"];
         trace?: never;
     };
+    "/api/settings/ai-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Consent */
+        get: operations["get_ai_consent_api_settings_ai_consent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Ai Consent */
+        patch: operations["patch_ai_consent_api_settings_ai_consent_patch"];
+        trace?: never;
+    };
     "/readyz": {
         parameters: {
             query?: never;
@@ -5575,6 +5593,37 @@ export interface components {
             request_id: string;
             /** Status */
             status: string;
+        };
+        /** AiConsentChoice */
+        AiConsentChoice: {
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "phrase" | "library" | "clip";
+            /** Enabled */
+            enabled: boolean;
+            /** Disclosure Version */
+            disclosure_version: string;
+            /** Recipients */
+            recipients: string[];
+        };
+        /** AiConsentRead */
+        AiConsentRead: {
+            /** Choices */
+            choices: components["schemas"]["AiConsentChoice"][];
+        };
+        /** AiConsentUpdate */
+        AiConsentUpdate: {
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "phrase" | "library" | "clip";
+            /** Enabled */
+            enabled: boolean;
+            /** Disclosure Version */
+            disclosure_version?: string | null;
         };
         /** AnalyticsBatchRequest */
         AnalyticsBatchRequest: {
@@ -15783,6 +15832,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserPreferencesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_consent_api_settings_ai_consent_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiConsentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_ai_consent_api_settings_ai_consent_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiConsentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiConsentRead"];
                 };
             };
             /** @description Validation Error */

@@ -62,6 +62,8 @@ const clipPressTiming = { duration: 95, reduceMotion: ReduceMotion.System };
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const artwork = require("./assets/consent-rainy-morning.svg");
 const artworkAspectRatio = 320 / 296;
+const sampleEpisodeName = "A rainy morning";
+const sampleShowName = "Small Stories";
 const transcript =
   "The rain got heavier, so we made a beeline for the café. By the time we got to the door, our shoes were soaked. We ordered two hot chocolates and waited for the rain to let up.";
 const phoneTiming = {
@@ -108,10 +110,10 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
   );
   const status =
     playingDemo && !(shakeDemo === "shaking" && motion.presented)
-      ? "With Shake to Clip enabled, shake while listening."
+      ? t("settings:aiConsent.demo.shakeHint")
       : shakeDemo === "done"
-        ? "Shake to Clip opens the same transcript."
-        : "Tap Clip to read the last 15 seconds.";
+        ? t("settings:aiConsent.demo.shakeDone")
+        : t("settings:aiConsent.demo.clipHint");
 
   const phoneMotion = useAnimatedStyle<ViewStyle>(() => ({
     borderRadius: interpolate(phoneProgress.value, [0, 1], [0, 40]),
@@ -321,8 +323,8 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
                         />
                       }
                       artworkAspectRatio={artworkAspectRatio}
-                      title="A rainy morning"
-                      subtitle="Small Stories · Sample episode"
+                      title={sampleEpisodeName}
+                      subtitle={sampleShowName}
                     />
                   }
                   actions={
@@ -384,14 +386,16 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
                     <>
                       <PodcastSkipButton
                         direction="back"
-                        label="Skip back 15 seconds"
+                        label={t("player:actions.skipBack")}
                         onPress={() => seekTo(position - 15)}
                       />
                       <PodcastPlayButtonSurface
                         isPlaying={playing}
-                        label={
-                          playing ? "Pause sample playback" : "Play sample"
-                        }
+                        label={t(
+                          playing
+                            ? "player:actions.pauseAudio"
+                            : "player:actions.playAudio",
+                        )}
                         onPress={() => {
                           if (position === duration)
                             setPosition(startingPosition);
@@ -400,7 +404,7 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
                       />
                       <PodcastSkipButton
                         direction="forward"
-                        label="Skip forward 15 seconds"
+                        label={t("player:actions.skipForward")}
                         onPress={() => seekTo(position + 15)}
                       />
                     </>
@@ -427,7 +431,7 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Close Clip"
+                  accessibilityLabel={t("common:actions.close")}
                   onPress={motion.close}
                   style={style.close}
                 >

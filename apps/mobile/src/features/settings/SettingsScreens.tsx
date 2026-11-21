@@ -44,9 +44,11 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import { NanoPreparationRow } from "./NanoPreparationRow";
 import { PodcastClipShakeCalibrationSheet } from "./PodcastClipShakeCalibrationSheet";
+import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 import {
   Bell,
   FlaskConical,
+  ShieldCheck,
   Volume2,
   Clock,
   Gauge,
@@ -646,6 +648,15 @@ const WordbookRow = memo(function WordbookRow({
 });
 
 function PodcastClipShakeSetting() {
+  const { allowed, canUse } = useAiFeaturePermission("clip");
+  return allowed ? <PermittedPodcastClipShakeSettings canUse={canUse} /> : null;
+}
+
+function PermittedPodcastClipShakeSettings({
+  canUse,
+}: {
+  canUse: () => boolean;
+}) {
   const { t } = useI18n();
   const isFocused = useIsFocused();
   const [calibrationOpen, setCalibrationOpen] = useState(false);
@@ -664,19 +675,25 @@ function PodcastClipShakeSetting() {
         label={t("settings:podcast.shakeToClip")}
         isSwitch
         switchValue={enabled}
-        onSwitch={setEnabled}
+        onSwitch={(next: boolean) => {
+          if (canUse()) setEnabled(next);
+        }}
       />
       <Item
         icon={SlidersHorizontal}
         label={t("settings:podcast.shakeCalibration.title")}
-        onPress={() => setCalibrationOpen(true)}
+        onPress={() => {
+          if (canUse()) setCalibrationOpen(true);
+        }}
       />
       {calibrationOpen && isFocused ? (
         <PodcastClipShakeCalibrationSheet
           strength={strength}
-          canUse={() => isFocused && calibrationOpen}
+          canUse={canUse}
           onDismiss={() => setCalibrationOpen(false)}
-          onStrengthChange={setStrength}
+          onStrengthChange={(next) => {
+            if (canUse()) setStrength(next);
+          }}
         />
       ) : null}
     </>
@@ -1730,6 +1747,16 @@ function SettingsScreen({
             onPress={() => router.push("/settings/podcast" as never)}
             testID="settings-category-podcast"
           />
+          {user && (
+            <CategoryRow
+              icon={ShieldCheck}
+              label={t("settings:aiConsent.title")}
+              onPress={() =>
+                router.push(mobileRoutes.settingsAiConsent() as never)
+              }
+              testID="settings-category-ai-consent"
+            />
+          )}
         </CategoryGroup>
         <CategoryGroup title={t("settings:screen.groups.system")}>
           <CategoryRow

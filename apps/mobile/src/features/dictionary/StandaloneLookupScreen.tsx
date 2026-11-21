@@ -200,7 +200,9 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
           ? hasDictionaryQuery
             ? "dictionary:lookup.offlineFallback"
             : "errors:connection.message"
-          : null
+          : !hasDictionaryQuery
+            ? "settings:aiConsent.permissionRequired"
+            : null
       : null;
   const validationNotice = useRef<number | undefined>(undefined);
   const fallbackNotice = useRef<string | null>(null);

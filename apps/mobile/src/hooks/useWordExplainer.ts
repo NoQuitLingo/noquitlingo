@@ -14,7 +14,7 @@ import {
   localDictionaryPort,
   isLocalDictionaryAvailable,
 } from "../../modules/local-dictionaries";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { showNativeNotice } from "../components/ui/nativeNotice";
 import {
@@ -42,7 +42,8 @@ import {
   createMobileExplanationStore,
   type MobileExplanationStore,
 } from "../contextualLookup/mobileExplanationStore";
-import { mobileContextualLookupStreamClient } from "../contextualLookup/mobileContextualLookupStreamClient";
+import { createMobileContextualLookupStreamClient } from "../contextualLookup/mobileContextualLookupStreamClient";
+import { useAiFeaturePermission } from "../features/ai-consent/useAiPermissions";
 import { createBufferedMobileChunkDispatcher } from "../contextualLookup/mobileSseChunkBuffer";
 import {
   buildAuthenticatedSseOptions,
@@ -165,12 +166,18 @@ const streamMobileExplanation: WordExplanationStreamer = (
           }
         } else if (parsed.type === "error") {
           fail(
-            isUsageErrorCode(parsed.code)
-              ? new ApiError(429, "AI unavailable", undefined, {
-                  code: parsed.code,
-                  params: safeUsageParams(parsed.params),
-                  retryable: false,
-                })
+            isUsageErrorCode(parsed.code) ||
+              parsed.code === "ai.consent.required"
+              ? new ApiError(
+                  parsed.code === "ai.consent.required" ? 403 : 429,
+                  "AI unavailable",
+                  undefined,
+                  {
+                    code: parsed.code,
+                    params: safeUsageParams(parsed.params),
+                    retryable: false,
+                  },
+                )
               : typeof parsed.message === "string"
                 ? parsed.message
                 : "Initial AI explanation failed.",
@@ -262,10 +269,12 @@ export const createStoreBackedExplanationStreamer =
     });
   };
 
-const prefetchMobileExplanation: WordExplanationPrefetcher = async (
-  payload,
+const prefetchMobileExplanation = async (
+  payload: ExplainWordPayload,
+  isCurrent: () => boolean,
 ) => {
   const response = await authFetch(explainWordPath, {
+    isCurrent,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -287,6 +296,19 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const aiPermission = useAiFeaturePermission(
+    "phrase",
+    options.lookupPolicy !== "local-only",
+  );
+  const { allowed: aiAllowed, canUse } = aiPermission;
+  const contextualLookupStreamClient = useMemo(
+    () => createMobileContextualLookupStreamClient({ canUse }),
+    [canUse],
+  );
+  const prefetch = useCallback<WordExplanationPrefetcher>(
+    (payload) => prefetchMobileExplanation(payload, canUse),
+    [canUse],
+  );
   const onActionFailure = useCallback(
     (error: unknown, operation: "explanation" | "image") => {
       if (options.onActionFailure)
@@ -322,6 +344,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explanationStoreRef.current = createMobileExplanationStore();
   }
   const explanationStore = explanationStoreRef.current;
+  useEffect(() => {
+    if (!aiAllowed) explanationStore.reset();
+  }, [aiAllowed, explanationStore]);
   const streamExplanation = useMemo(
     () =>
       createStoreBackedExplanationStreamer(
@@ -365,6 +390,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
+    aiPermission,
     onActionFailure,
     dictionaryReader:
       options.dictionaryReader ??
@@ -373,11 +399,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explanationLocale:
       options.explanationLocale ?? explanationLocale ?? "en-US",
     streamExplanation,
-    prefetchExplanation:
-      options.prefetchExplanation ?? prefetchMobileExplanation,
+    prefetchExplanation: options.prefetchExplanation ?? prefetch,
     contextualLookupStreamClient:
-      options.contextualLookupStreamClient ??
-      mobileContextualLookupStreamClient,
+      options.contextualLookupStreamClient ?? contextualLookupStreamClient,
     onContextualLookupTelemetry,
     onLookupObservation,
     deferDictionaryLookup: options.deferDictionaryLookup ?? false,
@@ -484,7 +508,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   return {
     ...explainer,
     addToReview,
-    explanationStore,
+    explanationStore: aiAllowed ? explanationStore : undefined,
+    aiConversation:
+      aiAllowed && explainer.contextualLookupSession
+        ? explainer.conversation
+        : undefined,
     automaticLookupAudioAllowed,
   };
 }

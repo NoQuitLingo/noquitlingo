@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "강조 표시된 표현을 눌러 문장에서 어떤 뜻인지 확인하세요.",
+      "libraryHint": "마법봉을 눌러 예시 책을 정리해 보세요.",
+      "libraryFilterHint": "컬렉션을 누르면 포함된 책을 볼 수 있어요.",
+      "clipHint": "클립을 눌러 방금 들은 15초를 읽으세요.",
+      "shakeHint": "흔들어서 클립 기능을 켠 뒤 듣는 중에 기기를 흔들어 보세요.",
+      "shakeDone": "흔들어서 클립을 열어도 같은 텍스트가 표시돼요."
+    },
+    "title": "AI 권한",
+    "welcome": "더 다양한 학습 방법",
+    "step": "{{total}}단계 중 {{current}}단계",
+    "intro": "예시를 체험한 뒤 원하는 기능만 켜세요.",
+    "footer": "설정에서 언제든지 이 기능들을 켜거나 끌 수 있어요.",
+    "skip": "지금은 건너뛰기",
+    "sample": "예시 체험하기",
+    "backToFeatures": "기능 목록으로 돌아가기",
+    "viewed": "확인함",
+    "sharing": "공유되는 정보:",
+    "open": "{{title}}. 예시 열기",
+    "openViewed": "{{title}}. 확인함. 예시 열기",
+    "previewFirst": "기능을 켜기 전에 예시를 엽니다",
+    "loadFailed": "AI 권한을 불러오지 못했어요.",
+    "unavailable": "이 서버에서는 선택적으로 켤 수 있는 AI 기능이 없어요.",
+    "saveFailed": "선택을 저장하지 못했어요. 다시 시도하세요.",
+    "disclosureChanged": "공유 정보가 변경됐어요. 기능을 켜기 전에 확인하세요.",
+    "permissionRequired": "이 기능을 사용하려면 설정 → AI 권한에서 켜세요.",
+    "phrase": {
+      "title": "표현 설명",
+      "summary": "낯선 표현의 뜻을 알아보세요.",
+      "disclosure": "표현을 설명하고 질문에 답하기 위해 선택한 텍스트, 문맥, 대화 내용을 {{recipients}}에 보냅니다. 클립에 대해 질문하면 클립의 텍스트, 시간 범위, 에피소드 제목도 보냅니다."
+    },
+    "library": {
+      "title": "라이브러리 정리",
+      "summary": "책을 어떻게 분류할지 제안받으세요.",
+      "disclosure": "책 분류를 제안하기 위해 요청 사항, 책 정보(제목, 저자, 요약 등), 기존 컬렉션을 {{recipients}}에 보냅니다. 책 파일은 보내지 않습니다."
+    },
+    "clip": {
+      "title": "팟캐스트 클립",
+      "summary": "방금 들은 15초를 글로 읽으세요.",
+      "disclosure": "텍스트로 변환하기 위해 에피소드의 짧은 오디오 일부를 {{recipients}}에 보냅니다. 마이크는 사용하지 않습니다."
+    }
+  },
   "about": {
     "copyVersion": "버전 복사",
     "copied": "복사됨",

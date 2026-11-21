@@ -6,12 +6,15 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.routers.core import ai_consent as ai_consent_router
 from app.api.routers.core import auth as auth_router
 from app.api.routers.learning import sentence_study as sentence_router
 from app.api.security import auth_deps
 from app.config import settings
-from app.core.db import get_async_session_factory
+from app.core.db import get_async_session_factory, get_db
 from app.models.auth.auth_schemas import TokenData
+from app.models.core.preferences_orm import UserPreference
+from app.services.core import ai_consent
 from app.models.orm import ContextExplanationCache, User
 from app.services.learning import sentence_study_service as sentence_service_module
 
@@ -35,6 +38,7 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
     )
     async with engine.begin() as connection:
         await connection.run_sync(User.__table__.create)
+        await connection.run_sync(UserPreference.__table__.create)
         await connection.run_sync(ContextExplanationCache.__table__.create)
     async with session_factory() as db:
         db.add(
@@ -52,6 +56,10 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
     release_provider = asyncio.Event()
     sentence_service_module._explain_cache.clear()
     monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+    disclosure = ai_consent.Disclosure("lifecycle-fixture", ("Fixture provider",), ())
+    monkeypatch.setattr(
+        ai_consent, "current_disclosures", lambda: {"phrase": disclosure}
+    )
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
@@ -76,8 +84,15 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
 
     app = FastAPI()
     app.include_router(auth_router.router)
+    app.include_router(ai_consent_router.router)
     app.include_router(sentence_router.router)
+
+    async def request_session():
+        async with session_factory() as session:
+            yield session
+
     app.dependency_overrides[get_async_session_factory] = lambda: session_factory
+    app.dependency_overrides[get_db] = request_session
     headers = {"Authorization": "Bearer valid-token"}
 
     try:
@@ -85,6 +100,16 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
             transport=ASGITransport(app=app),
             base_url="http://test",
         ) as client:
+            saved = await client.patch(
+                "/api/settings/ai-consent",
+                headers=headers,
+                json={
+                    "feature": "phrase",
+                    "enabled": True,
+                    "disclosure_version": disclosure.version,
+                },
+            )
+            assert saved.status_code == 200, saved.text
             slow_request = asyncio.create_task(
                 client.post(
                     "/api/sentence-study/explain-word",

@@ -130,7 +130,8 @@ const styles = createThemedStyles(({ colors }) => ({
 }));
 
 type Props = {
-  step: HomeSetupStep;
+  step: Exclude<HomeSetupStep, "ai-consent">;
+  totalSteps: 2 | 3;
   active: boolean;
   bookAdded: boolean;
   hasBook: boolean;
@@ -142,6 +143,7 @@ type Props = {
 
 export function HomeSetupGuide({
   step,
+  totalSteps,
   active,
   bookAdded,
   hasBook,
@@ -266,13 +268,14 @@ export function HomeSetupGuide({
           <View
             accessible
             accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: 2, now: current }}
+            accessibilityValue={{ min: 0, max: totalSteps, now: current }}
             style={style.progress}
           >
             <View style={[style.segment, style.reachedSegment]} />
             <View style={[style.segment, !bookStep && style.reachedSegment]} />
+            {totalSteps === 3 && <View style={style.segment} />}
             <Text style={style.count}>
-              {`${formatter.formatNumber(current)} / ${formatter.formatNumber(2)}`}
+              {`${formatter.formatNumber(current)} / ${formatter.formatNumber(totalSteps)}`}
             </Text>
           </View>
         </View>

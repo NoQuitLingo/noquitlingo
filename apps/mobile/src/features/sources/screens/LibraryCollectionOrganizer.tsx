@@ -28,6 +28,7 @@ import {
 } from "@lumoralingo/shared";
 
 import { mobileRoutes } from "../../../navigation/routes";
+import { useAiFeaturePermission } from "../../ai-consent/useAiPermissions";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -154,14 +155,22 @@ const appliedMessage = (
 export function LibraryCollectionOrganizer(
   props: LibraryCollectionOrganizerProps,
 ) {
-  return <SourceCollectionOrganizer key={props.source.source_id} {...props} />;
+  const { allowed, canUse } = useAiFeaturePermission("library");
+  return allowed ? (
+    <SourceCollectionOrganizer
+      key={props.source.source_id}
+      {...props}
+      canUse={canUse}
+    />
+  ) : null;
 }
 
 function SourceCollectionOrganizer({
   client = sourcesApi,
   onApplied,
   source,
-}: LibraryCollectionOrganizerProps) {
+  canUse,
+}: LibraryCollectionOrganizerProps & { canUse: () => boolean }) {
   const { formatMessage, formatter, t } = useI18n();
   const router = useRouter();
 
@@ -240,7 +249,7 @@ function SourceCollectionOrganizer({
   };
 
   const runInitialPreview = async () => {
-    if (!normalizedInstruction || initialPreviewTooLarge) return;
+    if (!canUse() || !normalizedInstruction || initialPreviewTooLarge) return;
     const controller = beginRequest();
     setError(null);
     setInitialPreview(null);
@@ -259,8 +268,9 @@ function SourceCollectionOrganizer({
             : {}),
         },
         controller.signal,
+        canUse,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !canUse()) return;
       previousPreviewRef.current = preview;
       setInitialPreview(preview);
       setStep("initial-preview");
@@ -284,6 +294,7 @@ function SourceCollectionOrganizer({
   };
 
   const runPendingPreview = async () => {
+    if (!canUse()) return;
     const controller = beginRequest();
     setError(null);
     setPendingPreview(null);
@@ -292,8 +303,9 @@ function SourceCollectionOrganizer({
       const preview = await client.previewPendingLibraryCollectionAI(
         { source_id: source.source_id },
         controller.signal,
+        canUse,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !canUse()) return;
       setPendingPreview(preview);
       setStep("pending-preview");
     } catch (requestError) {
@@ -316,6 +328,7 @@ function SourceCollectionOrganizer({
   };
 
   const openOrganizer = () => {
+    if (!canUse()) return;
     previousPreviewRef.current = null;
     setVisible(true);
     setError(null);
@@ -331,7 +344,11 @@ function SourceCollectionOrganizer({
   };
 
   const applyInitialPreview = async () => {
-    if (!initialPreview || (initialPreview.collections ?? []).length === 0) {
+    if (
+      !canUse() ||
+      !initialPreview ||
+      (initialPreview.collections ?? []).length === 0
+    ) {
       return;
     }
     const controller = beginRequest();
@@ -350,8 +367,9 @@ function SourceCollectionOrganizer({
           })),
         },
         controller.signal,
+        canUse,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !canUse()) return;
       await finishSuccessfully(
         appliedMessage(
           response,
@@ -382,7 +400,7 @@ function SourceCollectionOrganizer({
   };
 
   const applyPendingPreview = async () => {
-    if (!pendingPreview) return;
+    if (!canUse() || !pendingPreview) return;
     const pendingItemIds = pendingItemIdsFromPreview(pendingPreview);
     if (pendingItemIds.length === 0) return;
     const controller = beginRequest();
@@ -410,8 +428,9 @@ function SourceCollectionOrganizer({
           ),
         },
         controller.signal,
+        canUse,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !canUse()) return;
       await finishSuccessfully(
         appliedMessage(
           response,

@@ -33,6 +33,7 @@ from app.models.orm import (
     SentenceCollocationCache,
 )
 
+from app.services.core.ai_consent import has_bound_consent
 from app.services.core.llm import llm_service
 from app.services.core.observability import (
     ApplicationError,
@@ -1556,8 +1557,10 @@ class SentenceStudyService:
         from app.services.usage.runtime import get_usage_runtime
 
         runtime = get_usage_runtime()
-        if settings.ENABLE_IMAGE_GENERATION and (
-            not runtime.hosted or settings.USAGE_IMAGE_GENERATION_ENABLED
+        if (
+            settings.ENABLE_IMAGE_GENERATION
+            and not has_bound_consent()
+            and (not runtime.hosted or settings.USAGE_IMAGE_GENERATION_ENABLED)
         ):
             image_context = " ".join(
                 part for part in (prev_sentence, sentence, next_sentence) if part
@@ -1808,6 +1811,8 @@ class SentenceStudyService:
 
             return full_text
 
+        except ApplicationError:
+            raise
         except Exception as e:
             logger.error("Explain sync error error_type=%s", type(e).__name__)
             raise

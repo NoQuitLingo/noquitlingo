@@ -112,6 +112,45 @@ async def test_voxtral_adapter_keeps_provider_protocol_behind_the_seam():
 
 
 @pytest.mark.asyncio
+async def test_consent_bound_fun_asr_waits_for_task_ready_before_returning():
+    run_task_sent = asyncio.Event()
+
+    class Upstream(FakeUpstream):
+        async def send(self, message):
+            await super().send(message)
+            run_task_sent.set()
+
+    upstream = Upstream()
+
+    async def connect(*_args, **_kwargs):
+        return upstream
+
+    adapter = FunAsrRealtimeCaptionAdapter(connect=connect, consent_bound=True)
+    opening = asyncio.create_task(
+        adapter.open(
+            FunAsrCaptionSettings(
+                api_key="fixture-only",
+                model="fun-asr-realtime",
+                audio_format="pcm",
+                sample_rate_hz=16000,
+                proxy=None,
+            ),
+            metadata(),
+        )
+    )
+    try:
+        await asyncio.wait_for(run_task_sent.wait(), timeout=1)
+        assert not opening.done()
+        await upstream.emit({"header": {"event": "task-started"}})
+        session = await asyncio.wait_for(opening, timeout=1)
+        await session.close()
+    finally:
+        if not opening.done():
+            opening.cancel()
+            await asyncio.gather(opening, return_exceptions=True)
+
+
+@pytest.mark.asyncio
 async def test_fun_asr_adapter_maps_sentence_snapshots_and_endpoints():
     upstream = FakeUpstream()
 

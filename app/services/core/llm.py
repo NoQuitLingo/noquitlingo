@@ -4,9 +4,10 @@ import json
 import logging
 import re
 from typing import Optional, Dict, Any, List, AsyncGenerator, cast
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from google import genai
 from app.config import settings
+from app.services.core.ai_consent import has_bound_consent
 from app.services.core.llm_routing import ChatEndpoint, LLMRouter, UnusableLLMResponse
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,8 @@ class LLMService:
                 base_url=self.base_url,
                 timeout=settings.LLM_ATTEMPT_TIMEOUT_SECONDS,
                 max_retries=0,
+                # Do not redirect to a recipient the learner did not review.
+                http_client=DefaultAsyncHttpxClient(follow_redirects=False),
             )
         else:
             self.async_client = None
@@ -113,6 +116,7 @@ class LLMService:
                 base_url=self.fallback_base_url,
                 timeout=settings.LLM_ATTEMPT_TIMEOUT_SECONDS,
                 max_retries=0,
+                http_client=DefaultAsyncHttpxClient(follow_redirects=False),
             )
             if fallback_key
             else None
@@ -139,26 +143,25 @@ class LLMService:
                 base_url=self.dashscope_base,
                 timeout=60.0,  # Thinking models might take longer
                 max_retries=0,
+                http_client=DefaultAsyncHttpxClient(follow_redirects=False),
             )
         else:
             self.dashscope_client = None
 
-        from app.services.usage.runtime import get_usage_runtime
         from app.services.usage.chat import GuardedChatClient
 
-        if get_usage_runtime().hosted:
-            if self.async_client is not None:
-                self.async_client = GuardedChatClient(
-                    self.async_client, self.provider, self.base_url
-                )
-            if self.fallback_client is not None:
-                self.fallback_client = GuardedChatClient(
-                    self.fallback_client, self.fallback_provider, self.fallback_base_url
-                )
-            if self.dashscope_client is not None:
-                self.dashscope_client = GuardedChatClient(
-                    self.dashscope_client, "dashscope", self.dashscope_base
-                )
+        if self.async_client is not None:
+            self.async_client = GuardedChatClient(
+                self.async_client, self.provider, self.base_url
+            )
+        if self.fallback_client is not None:
+            self.fallback_client = GuardedChatClient(
+                self.fallback_client, self.fallback_provider, self.fallback_base_url
+            )
+        if self.dashscope_client is not None:
+            self.dashscope_client = GuardedChatClient(
+                self.dashscope_client, "dashscope", self.dashscope_base
+            )
 
     def _log_request_body(
         self,
@@ -169,7 +172,7 @@ class LLMService:
         **kwargs: Any,
     ) -> None:
         """Log a credential-safe copy of an outbound provider request."""
-        if not self.log_request_bodies:
+        if not self.log_request_bodies or has_bound_consent():
             return
 
         try:

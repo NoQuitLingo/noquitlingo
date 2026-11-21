@@ -27,6 +27,7 @@ import {
 import { renderWithProviders as renderNativeProviders } from "../../../test/renderWithProviders";
 import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
+import { aiConsentApi } from "@lumoralingo/api";
 import {
   dismissActiveNativeNotice,
   getActiveNativeNotice,
@@ -361,6 +362,7 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
       };
     }),
   },
+  aiConsentApi: { read: vi.fn() },
   libraryEntriesApi: {
     ...(await importOriginal<typeof import("@lumoralingo/api")>())
       .libraryEntriesApi,
@@ -730,6 +732,7 @@ describe("BooksLibraryScreen", () => {
         document_revision: "book-revision",
       }),
     );
+    vi.mocked(aiConsentApi.read).mockReset().mockResolvedValue({ choices: [] });
     sourcesScreenMocks.applyLibraryCollectionAI.mockReset();
     sourcesScreenMocks.applyPendingLibraryCollectionAI.mockReset();
     sourcesScreenMocks.previewLibraryCollectionAI.mockReset();
@@ -1039,6 +1042,16 @@ describe("BooksLibraryScreen", () => {
   });
 
   it("places the icon-only AI action after collection chips without a heading", async () => {
+    vi.mocked(aiConsentApi.read).mockResolvedValue({
+      choices: [
+        {
+          feature: "library",
+          enabled: true,
+          disclosure_version: "fixture",
+          recipients: ["Fixture provider"],
+        },
+      ],
+    });
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
       ...localLibrary,
       sources: localLibrary.sources.map((source) =>
@@ -1077,6 +1090,7 @@ describe("BooksLibraryScreen", () => {
     expect(screen.getByLabelText("Search books")).toBeTruthy();
     expect(screen.queryByText("AI")).toBeNull();
     expect(screen.queryByText("Auto")).toBeNull();
+    await screen.findByLabelText("Reorganize with AI");
     const collectionActions = screen
       .UNSAFE_getAllByType(Pressable)
       .map((node) => node.props.accessibilityLabel)
