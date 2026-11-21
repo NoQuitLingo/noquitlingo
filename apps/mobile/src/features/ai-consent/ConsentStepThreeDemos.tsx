@@ -47,6 +47,7 @@ import {
   getConsentPhraseExplanation,
   type ConsentPhraseExplanationStyle,
 } from "./consentPhraseExplanations";
+import { useConsentSampleAutoplay } from "./useConsentSampleAutoplay";
 
 const ignore = () => {};
 const phrase = "spill the beans";
@@ -101,6 +102,9 @@ export function ConsentPhraseDemo({
     });
     setLookup(true);
   };
+  const { start: explainPhrase } = useConsentSampleAutoplay(() =>
+    startExplanation("default"),
+  );
 
   // Only feed authored sample text into the real paced renderer. Do not mount
   // the lookup controller, which would call the explanation provider.
@@ -145,7 +149,7 @@ export function ConsentPhraseDemo({
             <Text
               accessibilityRole="button"
               accessibilityLabel={phrase}
-              onPress={() => startExplanation("default")}
+              onPress={explainPhrase}
               style={style.phrase}
             >
               {phrase}
@@ -225,23 +229,22 @@ type Collections = NonNullable<
 function ConsentLibrarySheet({
   children,
   visible,
-  dismissible = true,
   onDismiss,
 }: NativeBottomSheetProps) {
   const { height } = useWindowDimensions();
   const motion = useModalSheetMotion(visible, onDismiss, height);
-  const lastOpenPanel = useRef({ children, dismissible });
+  const lastOpenPanel = useRef(children);
+  // Keep the sample dismissible via Back, even when it opens on a proposal.
   // Apply/Close unset the panel state before its slide-out finishes.
-  if (visible) lastOpenPanel.current = { children, dismissible };
+  if (visible) lastOpenPanel.current = children;
 
   return (
     <PodcastSheetFrame
-      dismissible={lastOpenPanel.current.dismissible}
       motion={motion}
       maxHeight="85%"
       testIDPrefix="consent-library-organizer"
     >
-      {lastOpenPanel.current.children}
+      {lastOpenPanel.current}
     </PodcastSheetFrame>
   );
 }
@@ -255,10 +258,14 @@ export function ConsentLibraryDemo() {
   const [instruction, setInstruction] = useState("");
   const [applied, setApplied] = useState<Collections>([]);
   const [activeCollectionKey, setCollection] = useState<string | null>(null);
-  const exampleIndex = libraryCollectionOrganizerExamples(
-    "reading",
-    t,
-  ).findIndex((example) => example.instruction === instruction.trim());
+  const examples = libraryCollectionOrganizerExamples("reading", t);
+  const { cancel: cancelAutoplay } = useConsentSampleAutoplay(() => {
+    setInstruction(examples[0].instruction);
+    setPhase("initial-preview");
+  });
+  const exampleIndex = examples.findIndex(
+    (example) => example.instruction === instruction.trim(),
+  );
   const labels =
     exampleIndex === 1
       ? ["Intermediate", "Beginner"]
@@ -352,7 +359,10 @@ export function ConsentLibraryDemo() {
               ),
             }}
             actions={{
-              open: () => setPhase("prompt"),
+              open: () => {
+                cancelAutoplay();
+                setPhase("prompt");
+              },
               close: () => setPhase("closed"),
               changeInstruction: setInstruction,
               editInstruction: () => setPhase("prompt"),

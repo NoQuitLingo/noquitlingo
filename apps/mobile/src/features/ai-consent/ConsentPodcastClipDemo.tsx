@@ -53,6 +53,7 @@ import { PodcastPlayButtonSurface } from "../../features/podcast/PodcastPlayButt
 import { PodcastSeekBar } from "../../features/podcast/PodcastSeekBar";
 import { PodcastSheetFrame } from "../../features/podcast/PodcastSheetFrame";
 import { formatClockTime } from "../../features/podcast/podcastHomeHelpers";
+import { useConsentSampleAutoplay } from "./useConsentSampleAutoplay";
 
 const clipSeconds = 15;
 const duration = 108;
@@ -209,6 +210,8 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
       presentClip();
     }, clipPressHoldMs);
   });
+  const { start: playClipSample, cancel: cancelAutoplay } =
+    useConsentSampleAutoplay(() => openClip());
 
   useEffect(() => {
     if (shakeDemo !== "shaking" || motion.presented) return;
@@ -273,8 +276,10 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
     return () => subscription.remove();
   }, [motion.close, sheetOpen]);
 
-  const seekTo = (seconds: number) =>
+  const seekTo = (seconds: number) => {
+    cancelAutoplay();
     setPosition(Math.min(duration, Math.max(0, Math.round(seconds))));
+  };
 
   return (
     <View
@@ -335,9 +340,12 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
                       )}
                       accessibilityState={{ busy: clipOpening }}
                       disabled={playingDemo || clipOpening}
-                      onPressIn={() => setClipTouchDown(true)}
+                      onPressIn={() => {
+                        cancelAutoplay();
+                        setClipTouchDown(true);
+                      }}
                       onPressOut={() => setClipTouchDown(false)}
-                      onPress={() => openClip()}
+                      onPress={playClipSample}
                       style={[
                         STYLE_PLAYER_SPEED_OPTION,
                         style.clipAction,
@@ -397,6 +405,7 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
                             : "player:actions.playAudio",
                         )}
                         onPress={() => {
+                          cancelAutoplay();
                           if (position === duration)
                             setPosition(startingPosition);
                           setPlaying(!playing);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Check } from "lucide-react-native";
+import { Check, ChevronDown, ChevronUp } from "lucide-react-native";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,7 +7,6 @@ import type { AiConsentFeature } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { ExplanationLocale } from "@lumoralingo/shared";
 
-import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -41,7 +40,10 @@ type Props = {
   sampleExplanationLocale?: ExplanationLocale | null;
 };
 
+type ReviewedDisclosure = { version: string; expanded: boolean };
+
 const enterExample = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
+const ignoreSwitchChange = () => {};
 
 export function AiConsentOptions({
   options,
@@ -53,17 +55,31 @@ export function AiConsentOptions({
 }: Props) {
   const { t, formatter } = useI18n();
   const [example, setExample] = useState<ConsentOption | null>(null);
-  const [viewed, setViewed] = useState<
-    Partial<Record<AiConsentFeature, string>>
+  const [reviewed, setReviewed] = useState<
+    Partial<Record<AiConsentFeature, ReviewedDisclosure>>
   >({});
   const insets = useSafeAreaInsets();
   const style = useThemedStyles(styles);
 
+  const revealDisclosure = useCallback(({ id, version }: ConsentOption) => {
+    setReviewed((current) => ({
+      ...current,
+      [id]: { version, expanded: true },
+    }));
+  }, []);
+
   const closeExample = useCallback(() => {
-    if (example)
-      setViewed((current) => ({ ...current, [example.id]: example.version }));
+    if (example) revealDisclosure(example);
     setExample(null);
-  }, [example]);
+  }, [example, revealDisclosure]);
+
+  function toggleDisclosure({ id, version }: ConsentOption) {
+    setReviewed((current) => {
+      const review = current[id];
+      if (review?.version !== version) return current;
+      return { ...current, [id]: { version, expanded: !review.expanded } };
+    });
+  }
 
   useEffect(() => {
     if (!example) return;
@@ -132,23 +148,29 @@ export function AiConsentOptions({
             <>
               <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
               <View style={style.featureList}>
-                {options.map((option) => (
-                  <FeatureRow
-                    key={option.id}
-                    option={option}
-                    viewed={viewed[option.id] === option.version}
-                    pending={pending}
-                    onPreview={() => setExample(option)}
-                    onChange={(enabled) => {
-                      if (pending) return;
-                      if (enabled && viewed[option.id] !== option.version) {
-                        setExample(option);
-                        return;
-                      }
-                      onChange(option, enabled);
-                    }}
-                  />
-                ))}
+                {options.map((option) => {
+                  const review = reviewed[option.id];
+                  const viewed = review?.version === option.version;
+                  const expanded = viewed && review.expanded;
+                  return (
+                    <FeatureRow
+                      key={option.id}
+                      option={option}
+                      viewed={viewed}
+                      expanded={expanded}
+                      pending={pending}
+                      onPreview={() => setExample(option)}
+                      onToggleDisclosure={() => toggleDisclosure(option)}
+                      onTogglePermission={() => {
+                        if (pending) return;
+                        if (option.enabled) onChange(option, false);
+                        else if (!viewed) setExample(option);
+                        else if (!expanded) revealDisclosure(option);
+                        else onChange(option, true);
+                      }}
+                    />
+                  );
+                })}
               </View>
             </>
           ) : (
@@ -226,13 +248,10 @@ function ExampleHeader({
   const style = useThemedStyles(styles);
   return (
     <View style={style.exampleHeader}>
-      <View style={style.exampleNav}>
-        <HeaderBackButton
-          accessibilityLabel={t("settings:aiConsent.backToFeatures")}
-          onPress={onBack}
-        />
-        <Text style={style.eyebrow}>{t("settings:aiConsent.sample")}</Text>
-      </View>
+      <HeaderBackButton
+        accessibilityLabel={t("settings:aiConsent.backToFeatures")}
+        onPress={onBack}
+      />
       <Text
         accessibilityRole="header"
         style={[style.heading, style.exampleHeading]}
@@ -246,15 +265,19 @@ function ExampleHeader({
 function FeatureRow({
   option,
   viewed,
+  expanded,
   pending,
   onPreview,
-  onChange,
+  onToggleDisclosure,
+  onTogglePermission,
 }: {
   option: ConsentOption;
   viewed: boolean;
+  expanded: boolean;
   pending: boolean;
   onPreview: () => void;
-  onChange: (enabled: boolean) => void;
+  onToggleDisclosure: () => void;
+  onTogglePermission: () => void;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -289,43 +312,58 @@ function FeatureRow({
               <Text style={style.summary}>{summary}</Text>
             )}
           </View>
-          <ForwardChevronIcon size={16} color={colors.text.muted} />
         </StyledPressable>
-        {viewed || enabled ? (
-          <View style={style.switchSlot}>
-            <ExpoSettingsSwitch
-              label={
-                viewed && !enabled
-                  ? `${title}. ${sharingLabel} ${disclosure}`
-                  : title
-              }
-              value={enabled}
-              disabled={pending}
-              testID={`ai-consent-toggle-${id}`}
-              onValueChange={onChange}
-            />
-          </View>
-        ) : (
+        {viewed && (
           <StyledPressable
-            accessibilityLabel={title}
-            accessibilityHint={t("settings:aiConsent.previewFirst")}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: false }}
-            testID={`ai-consent-toggle-${id}`}
-            onPress={onPreview}
-            style={style.switchSlot}
+            accessibilityLabel={t("settings:aiConsent.sharingFor", { title })}
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
+            onPress={onToggleDisclosure}
+            style={({ pressed }) => [
+              style.disclosureButton,
+              pressed && style.pressed,
+            ]}
           >
-            <View
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <ExpoSettingsSwitch value={false} onValueChange={onPreview} />
-            </View>
+            {expanded ? (
+              <ChevronUp size={16} color={colors.text.muted} />
+            ) : (
+              <ChevronDown size={16} color={colors.text.muted} />
+            )}
           </StyledPressable>
         )}
+        {/* Keep the native indicator mounted and painted from the saved value.
+            The press target handles review and save gating without dimming it. */}
+        <StyledPressable
+          accessibilityLabel={
+            expanded && !enabled
+              ? `${title}. ${sharingLabel} ${disclosure}`
+              : title
+          }
+          accessibilityHint={
+            !viewed && !enabled
+              ? t("settings:aiConsent.previewFirst")
+              : undefined
+          }
+          accessibilityRole="switch"
+          accessibilityState={{ checked: enabled, disabled: pending }}
+          disabled={pending}
+          testID={`ai-consent-toggle-${id}`}
+          onPress={onTogglePermission}
+          style={style.switchSlot}
+        >
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <ExpoSettingsSwitch
+              value={enabled}
+              onValueChange={ignoreSwitchChange}
+            />
+          </View>
+        </StyledPressable>
       </View>
-      {viewed && (
+      {expanded && (
         <View style={style.disclosure}>
           <Text
             style={style.disclosureText}
@@ -408,7 +446,6 @@ const styles = createThemedStyles(({ colors }) => {
       flex: 1,
       flexDirection: "row",
       alignItems: "center",
-      gap: 11,
       paddingVertical: 14,
       paddingStart: 13,
       paddingEnd: 6,
@@ -429,6 +466,13 @@ const styles = createThemedStyles(({ colors }) => {
       color: colors.text.secondary,
       fontSize: 13,
       fontWeight: "500",
+    },
+    disclosureButton: {
+      width: 48,
+      height: 48,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
     },
     disclosure: {
       borderStartWidth: 2,
@@ -467,7 +511,6 @@ const styles = createThemedStyles(({ colors }) => {
       paddingHorizontal: 24,
       paddingTop: 6,
     },
-    exampleNav: { flexDirection: "row", alignItems: "center", gap: 12 },
     exampleHeading: { fontSize: 25, lineHeight: 34, marginTop: 4 },
   };
 });
