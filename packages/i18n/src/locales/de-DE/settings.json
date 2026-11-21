@@ -40,6 +40,11 @@
       "title": "Podcast-Clips",
       "summary": "Lies die zuletzt gehörten 15 Sekunden einer Episode.",
       "disclosure": "Wir senden einen kurzen Audioausschnitt der Episode zur Transkription an {{recipients}}. Dein Mikrofon wird nicht verwendet."
+    },
+    "dictation": {
+      "title": "Diktieren",
+      "summary": "Stelle eine Frage im Wörterbuch, ohne sie einzutippen.",
+      "disclosure": "Wir wandeln die Aufnahme deines Mikrofons in Text um. Auf dem iPhone kann Apple die Aufnahme online verarbeiten. Unter Android sendet LumoraLingo sie an Alibaba Cloud."
     }
   },
   "about": {

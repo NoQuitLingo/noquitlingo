@@ -7,7 +7,7 @@ module.exports = function withIosDictation(config) {
     pluginConfig.modResults.NSMicrophoneUsageDescription ??=
       "Allow LumoraLingo to use the microphone for voice input and practice.";
     pluginConfig.modResults.NSSpeechRecognitionUsageDescription =
-      "Allow LumoraLingo to turn your speech into text for dictionary questions.";
+      "LumoraLingo uses speech recognition to turn your voice into text in the dictionary. Apple may process your audio online.";
     return pluginConfig;
   });
 };

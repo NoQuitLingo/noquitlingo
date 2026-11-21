@@ -40,6 +40,11 @@
       "title": "Podcast Clips",
       "summary": "Read the last 15 seconds of an episode.",
       "disclosure": "We send a short excerpt of the episode audio to {{recipients}} to make a transcript. We don’t use your microphone."
+    },
+    "dictation": {
+      "title": "Dictation",
+      "summary": "Speak instead of typing a dictionary question.",
+      "disclosure": "We use your mic audio to turn speech into text. On iPhone, Apple may process it online. On Android, LumoraLingo sends it to Alibaba Cloud."
     }
   },
   "about": {

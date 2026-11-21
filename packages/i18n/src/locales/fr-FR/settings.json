@@ -40,6 +40,11 @@
       "title": "Extraits de podcasts",
       "summary": "Lisez les 15 dernières secondes écoutées.",
       "disclosure": "Nous envoyons un court extrait audio de l’épisode à {{recipients}} pour le transcrire. Nous n’utilisons pas votre microphone."
+    },
+    "dictation": {
+      "title": "Dictée",
+      "summary": "Posez une question au dictionnaire à voix haute plutôt que de l’écrire.",
+      "disclosure": "Nous utilisons le son du micro pour convertir votre voix en texte. Sur iPhone, Apple peut traiter ce son en ligne. Sur Android, LumoraLingo l’envoie à Alibaba Cloud."
     }
   },
   "about": {

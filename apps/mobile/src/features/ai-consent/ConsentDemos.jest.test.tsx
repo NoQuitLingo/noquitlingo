@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
+import { ConsentDictationDemo } from "./ConsentDictationDemo";
 import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
 import { ConsentLibraryDemo, ConsentPhraseDemo } from "./ConsentStepThreeDemos";
 
@@ -26,7 +27,24 @@ jest.mock("lucide-react-native", () => {
   );
 });
 
-beforeEach(() => jest.useFakeTimers());
+let mockReduceMotion = false;
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+  useReducedMotion: () => mockReduceMotion,
+}));
+
+jest.mock("../contextualLookup/useLookupDictation", () => ({
+  useLookupDictation: () => {
+    throw new Error("A consent sample must not mount the live microphone");
+  },
+}));
+
+beforeEach(() => {
+  mockReduceMotion = false;
+  jest.useFakeTimers();
+});
 afterEach(() => jest.useRealTimers());
 
 async function advance(ms: number) {
@@ -64,6 +82,28 @@ it("automatically shows a collection proposal without applying it", async () => 
   expect(
     screen.getByTestId("library-collection-organizer-prompt"),
   ).toBeVisible();
+});
+
+it("shows a scripted listening turn in the actual composer and leaves its question unsent", async () => {
+  await render(<ConsentDictationDemo />);
+  expect(screen.getByTestId("consent-dictation-lookup")).toBeVisible();
+  expect(screen.getByDisplayValue("")).toBeVisible();
+  await advance(2500);
+  expect(screen.getByLabelText("Stop voice input")).toBeVisible();
+  expect(screen.getByLabelText("Send follow-up question")).toBeDisabled();
+  await advance(1200);
+  expect(
+    screen.getByDisplayValue("Can you give me another example?"),
+  ).toBeVisible();
+});
+
+it("shows the finished Dictation example immediately with reduced motion", async () => {
+  mockReduceMotion = true;
+  await render(<ConsentDictationDemo />);
+  expect(
+    screen.getByDisplayValue("Can you give me another example?"),
+  ).toBeVisible();
+  expect(screen.queryByLabelText("Stop voice input")).toBeNull();
 });
 
 it("automatically starts the simulated Clip and reveals a local transcript", async () => {

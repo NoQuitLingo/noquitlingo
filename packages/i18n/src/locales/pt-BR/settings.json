@@ -40,6 +40,11 @@
       "title": "Clipes de podcast",
       "summary": "Leia os últimos 15 segundos de um episódio.",
       "disclosure": "Enviamos um trecho curto do áudio do episódio a {{recipients}} para transcrição. Não usamos seu microfone."
+    },
+    "dictation": {
+      "title": "Ditado",
+      "summary": "Faça uma pergunta ao dicionário por voz, sem digitar.",
+      "disclosure": "Usamos o áudio do seu microfone para converter sua fala em texto. No iPhone, a Apple pode processar o áudio on-line. No Android, o LumoraLingo envia o áudio para a Alibaba Cloud."
     }
   },
   "about": {

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { composeDictationDraft } from "../contextualLookup/dictation";
 import type {
@@ -22,7 +28,7 @@ export type RealtimeDictationPhase =
 
 export interface RealtimeDictationCaptureAdapter {
   available: boolean;
-  prepare?: () => Promise<void>;
+  prepare?: (isCurrent: () => boolean) => Promise<void>;
   start: (onAudio: (audio: ArrayBuffer) => void) => Promise<void>;
   stop: (options: { flush: boolean }) => Promise<void>;
 }
@@ -123,7 +129,7 @@ export function useRealtimeDictationViewModel({
     [stopCapture],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -161,7 +167,7 @@ export function useRealtimeDictationViewModel({
     };
   }, [capture.available, loadCapability]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     resetSession(true);
   }, [resetSession, sessionKey]);
 
@@ -183,6 +189,8 @@ export function useRealtimeDictationViewModel({
 
     const generation = generationRef.current + 1;
     generationRef.current = generation;
+    const isCurrent = () =>
+      mountedRef.current && generationRef.current === generation;
     baseDraftRef.current = value;
     transcriptRef.current.reset();
     setError(null);
@@ -190,8 +198,8 @@ export function useRealtimeDictationViewModel({
 
     let client: RealtimeDictationClient | null = null;
     try {
-      await capture.prepare?.();
-      if (!mountedRef.current || generationRef.current !== generation) return;
+      await capture.prepare?.(isCurrent);
+      if (!isCurrent()) return;
       client = createClient({
         onCompleted: (event) => {
           if (generationRef.current !== generation) return;
@@ -269,6 +277,8 @@ export function useRealtimeDictationViewModel({
       }
       updatePhase("listening");
     } catch (cause) {
+      // A retired permission check never owned capture and must not stop a new turn.
+      if (!client && !isCurrent()) return;
       reportSharedActionFailure(cause, {
         operation: "voice.dictation.start",
       });

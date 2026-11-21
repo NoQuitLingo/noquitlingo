@@ -187,3 +187,7 @@ def build_configured_realtime_caption_module(
 
 realtime_caption_profile_resolver = ConfiguredRealtimeCaptionProfileResolver(settings)
 realtime_caption_module = build_configured_realtime_caption_module()
+lookup_dictation_caption_module = RealtimeCaptionModule(
+    adapters={FUN_ASR_PROVIDER: FunAsrRealtimeCaptionAdapter(consent_bound=True)},
+    profile_resolver=realtime_caption_profile_resolver,
+)

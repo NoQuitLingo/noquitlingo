@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 import type { RealtimeCaptionClientCallbacks } from "@lumoralingo/shared";
 
 import { useRealtimeDictation } from "./useRealtimeDictation";
@@ -7,6 +7,7 @@ import { useRealtimeDictation } from "./useRealtimeDictation";
 const mockLoadCapability = jest.fn();
 const mockPermission = { granted: true, status: "granted" };
 const mockGetPermission = jest.fn(async () => mockPermission);
+const mockRequestPermission = jest.fn(async () => mockPermission);
 const mockStream = {
   start: jest.fn(async () => undefined),
   stop: jest.fn(async () => undefined),
@@ -38,18 +39,18 @@ jest.mock("expo-speech-recognition", () => {
 });
 jest.mock("expo-audio", () => ({
   getRecordingPermissionsAsync: () => mockGetPermission(),
-  requestRecordingPermissionsAsync: () => mockGetPermission(),
+  requestRecordingPermissionsAsync: () => mockRequestPermission(),
   useAudioStream: ({ onBuffer }: { onBuffer: typeof mockOnBuffer }) => {
     mockOnBuffer = onBuffer;
     return { stream: mockStream };
   },
 }));
 jest.mock("../../services/voice/RealtimeCaptionClient", () => ({
-  getRealtimeCaptionCapability: () => mockLoadCapability(),
-  RealtimeCaptionClient: jest.fn().mockImplementation((callbacks) => {
+  getLookupDictationCapability: () => mockLoadCapability(),
+  createLookupDictationClient: (callbacks: RealtimeCaptionClientCallbacks) => {
     mockCallbacks = callbacks;
     return mockClient;
-  }),
+  },
 }));
 jest.mock("../diagnostics/previewDiagnostics", () => ({
   beginPreviewDiagnostics: () => null,
@@ -58,16 +59,29 @@ jest.mock("../../lib/mobileHaptics", () => ({
   suppressMobileHaptics: () => jest.fn(),
 }));
 
-function setup() {
+function setup(initiallyAllowed = true) {
   const onChange = jest.fn();
+  let granted = initiallyAllowed;
+  const canUse = () => granted;
+  const confirm = async () => canUse();
   return {
-    ...renderHook(() =>
-      useRealtimeDictation({
-        sessionKey: "backend-lookup",
-        value: "Please explain:",
-        maxChars: 1_000,
-        onChange,
-      }),
+    ...renderHook(
+      ({ allowed, sessionKey }) => {
+        granted = allowed;
+        return useRealtimeDictation({
+          sessionKey,
+          value: "Please explain:",
+          maxChars: 1_000,
+          onChange,
+          permission: { allowed, canUse, confirm },
+        });
+      },
+      {
+        initialProps: {
+          allowed: initiallyAllowed,
+          sessionKey: "backend-lookup",
+        },
+      },
     ),
     onChange,
   };
@@ -75,6 +89,9 @@ function setup() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.replaceProperty(Platform, "OS", "android");
+  mockGetPermission.mockResolvedValue(mockPermission);
+  mockRequestPermission.mockResolvedValue(mockPermission);
   Object.defineProperty(AppState, "currentState", {
     configurable: true,
     value: "active",
@@ -84,6 +101,55 @@ beforeEach(() => {
     mode: "streaming",
     max_seconds: 60,
   });
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+it("requires app opt-in and device access before connecting or recording", async () => {
+  mockGetPermission.mockResolvedValueOnce({
+    granted: false,
+    status: "undetermined",
+  });
+  mockRequestPermission.mockResolvedValueOnce({
+    granted: false,
+    status: "denied",
+  });
+  const { result, rerender } = setup(false);
+  expect(result.current.available).toBe(false);
+  await act(() => result.current.start());
+  expect(mockLoadCapability).not.toHaveBeenCalled();
+  expect(mockGetPermission).not.toHaveBeenCalled();
+
+  rerender({ allowed: true, sessionKey: "backend-lookup" });
+  await waitFor(() => expect(result.current.available).toBe(true));
+  expect(mockRequestPermission).not.toHaveBeenCalled();
+  await act(() => result.current.start());
+  expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+  expect(mockClient.connect).not.toHaveBeenCalled();
+  expect(mockStream.start).not.toHaveBeenCalled();
+});
+
+it("does not prompt for a lookup that changed while checking OS permission", async () => {
+  let resolvePermission!: (permission: typeof mockPermission) => void;
+  mockGetPermission.mockImplementationOnce(
+    () => new Promise((resolve) => (resolvePermission = resolve)),
+  );
+  const { result, rerender } = setup();
+  await waitFor(() => expect(result.current.available).toBe(true));
+  let started!: Promise<void>;
+  await act(async () => {
+    started = result.current.start();
+  });
+  expect(mockGetPermission).toHaveBeenCalled();
+
+  rerender({ allowed: true, sessionKey: "another-lookup" });
+  await act(async () => {
+    resolvePermission({ granted: false, status: "undetermined" });
+    await started;
+  });
+  expect(mockRequestPermission).not.toHaveBeenCalled();
+  expect(mockClient.connect).not.toHaveBeenCalled();
+  expect(result.current.phase).toBe("idle");
 });
 
 it("uses the caption backend for microphone audio and editable transcripts", async () => {

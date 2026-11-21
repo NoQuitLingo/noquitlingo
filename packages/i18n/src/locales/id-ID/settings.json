@@ -40,6 +40,11 @@
       "title": "Klip podcast",
       "summary": "Baca 15 detik terakhir yang kamu dengar.",
       "disclosure": "Kami mengirim cuplikan pendek audio episode ke {{recipients}} untuk ditranskripsikan. Kami tidak menggunakan mikrofonmu."
+    },
+    "dictation": {
+      "title": "Dikte",
+      "summary": "Ucapkan pertanyaan untuk kamus tanpa perlu mengetik.",
+      "disclosure": "Kami menggunakan audio dari mikrofon untuk mengubah ucapan menjadi teks. Di iPhone, Apple dapat memproses audio secara daring. Di Android, LumoraLingo mengirimkan audio ke Alibaba Cloud."
     }
   },
   "about": {

@@ -40,6 +40,11 @@
       "title": "Đoạn trích podcast",
       "summary": "Đọc nội dung 15 giây vừa nghe.",
       "disclosure": "Chúng tôi gửi một đoạn âm thanh ngắn của tập podcast đến {{recipients}} để chép lời. Chúng tôi không dùng micrô của bạn."
+    },
+    "dictation": {
+      "title": "Nhập bằng giọng nói",
+      "summary": "Hỏi từ điển bằng giọng nói thay vì gõ.",
+      "disclosure": "Chúng tôi dùng âm thanh từ micrô để chuyển lời nói thành văn bản. Trên iPhone, Apple có thể xử lý âm thanh trực tuyến. Trên Android, LumoraLingo gửi âm thanh đến Alibaba Cloud."
     }
   },
   "about": {

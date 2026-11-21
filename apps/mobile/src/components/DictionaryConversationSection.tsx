@@ -16,6 +16,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getActionFailureFeedback,
   type ContextualLookupConversationViewModel,
+  type RealtimeDictationPhase,
 } from "@lumoralingo/shared";
 import { isUsageErrorCode } from "@lumoralingo/api";
 
@@ -356,9 +357,6 @@ export const DictionaryConversationComposer = memo(
     placeholder,
     enableDictation = true,
   }: ComposerProps) {
-    const { t, formatter } = useI18n();
-    const { colors } = useMobileTheme();
-    const themedStyles = useThemedStyles(styles);
     const [question, setQuestion] = useState("");
     const currentSession = useRef(sessionKey);
     currentSession.current = sessionKey;
@@ -384,10 +382,6 @@ export const DictionaryConversationComposer = memo(
     const normalized = question.trim();
     const canSend =
       conversation.data.canSubmit && Boolean(normalized) && !dictation.isActive;
-    const showComposerMeta = Boolean(
-      conversation.data.status === "streaming" ||
-      question.length >= COUNT_HINT_CHARS,
-    );
     const submit = () => {
       if (!canSend) return;
       Keyboard.dismiss();
@@ -407,109 +401,156 @@ export const DictionaryConversationComposer = memo(
     };
 
     return (
-      <View style={themedStyles.composerShell}>
-        <View
-          testID="dictionary-conversation-composer"
-          style={themedStyles.composer}
-        >
-          <TextInput
-            accessibilityLabel={t("dictionary:conversation.askLabel")}
-            placeholder={
-              placeholder ?? t("dictionary:conversation.askPlaceholder")
-            }
-            placeholderTextColor={colors.text.muted}
-            multiline
-            maxLength={MAX_QUESTION_CHARS}
-            value={question}
-            onChangeText={setQuestion}
-            editable={!dictation.isActive}
-            style={themedStyles.input}
-          />
-          {enableDictation && dictation.available ? (
-            <StyledPressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                dictation.phase === "listening"
-                  ? t("dictionary:conversation.stopVoice")
-                  : dictation.phase === "connecting"
-                    ? t("dictionary:conversation.cancelVoice")
-                    : dictation.phase === "finalizing"
-                      ? t("dictionary:conversation.finishingVoice")
-                      : t("dictionary:conversation.startVoice")
+      <DictionaryConversationComposerView
+        question={question}
+        placeholder={placeholder}
+        onChange={setQuestion}
+        onSubmit={submit}
+        canSend={canSend}
+        answering={conversation.data.status === "streaming"}
+        dictation={
+          enableDictation && dictation.available
+            ? {
+                phase: dictation.phase,
+                canStart: dictation.canStart,
+                isActive: dictation.isActive,
+                onPress: () => {
+                  if (dictation.isActive) void dictation.stop();
+                  else void dictation.start();
+                },
               }
-              accessibilityState={{
-                disabled:
-                  dictation.phase === "finalizing" ||
-                  (!dictation.canStart && !dictation.isActive),
-                selected: dictation.isActive,
-              }}
-              disabled={
-                dictation.phase === "finalizing" ||
-                (!dictation.canStart && !dictation.isActive)
-              }
-              hitSlop={8}
-              onPress={() => {
-                if (dictation.isActive) void dictation.stop();
-                else void dictation.start();
-              }}
-              style={({ pressed }) => [
-                themedStyles.dictation,
-                dictation.phase === "listening" &&
-                  themedStyles.dictationListening,
-                pressed && themedStyles.dictationPressed,
-              ]}
-            >
-              {dictation.phase === "connecting" ||
-              dictation.phase === "finalizing" ? (
-                <ActivityIndicator size="small" color={colors.text.secondary} />
-              ) : dictation.phase === "listening" ? (
-                <Square
-                  size={14}
-                  fill={colors.status.errorFg}
-                  color={colors.status.errorFg}
-                />
-              ) : (
-                <Mic size={17} color={colors.text.secondary} />
-              )}
-            </StyledPressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("dictionary:conversation.send")}
-            accessibilityState={{ disabled: !canSend }}
-            disabled={!canSend}
-            hitSlop={8}
-            onPress={submit}
-            style={[themedStyles.send, !canSend && themedStyles.sendDisabled]}
-          >
-            {conversation.data.status === "streaming" ? (
-              <ActivityIndicator size="small" color={colors.text.inverse} />
-            ) : (
-              <Send size={17} color={colors.text.inverse} />
-            )}
-          </Pressable>
-        </View>
-        {showComposerMeta ? (
-          <View style={themedStyles.composerMeta}>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={themedStyles.metaText}
-            >
-              {conversation.data.status === "streaming"
-                ? t("dictionary:conversation.answering")
-                : null}
-            </Text>
-            {question.length >= COUNT_HINT_CHARS ? (
-              <Text style={themedStyles.metaText}>
-                {t("dictionary:conversation.characterCount", {
-                  formattedCount: formatter.formatNumber(question.length),
-                  formattedMaximum: formatter.formatNumber(MAX_QUESTION_CHARS),
-                })}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
+            : undefined
+        }
+      />
     );
   },
 );
+
+interface ComposerViewProps {
+  question: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  canSend: boolean;
+  answering?: boolean;
+  dictation?: {
+    phase: RealtimeDictationPhase;
+    canStart: boolean;
+    isActive: boolean;
+    onPress: () => void;
+    pressed?: boolean;
+  };
+}
+
+/** The real composer controls, without any recording, lookup or network effects. */
+export function DictionaryConversationComposerView({
+  question,
+  placeholder,
+  onChange,
+  onSubmit,
+  canSend,
+  answering = false,
+  dictation,
+}: ComposerViewProps) {
+  const { t, formatter } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const showComposerMeta = answering || question.length >= COUNT_HINT_CHARS;
+  return (
+    <View style={themedStyles.composerShell}>
+      <View
+        testID="dictionary-conversation-composer"
+        style={themedStyles.composer}
+      >
+        <TextInput
+          accessibilityLabel={t("dictionary:conversation.askLabel")}
+          placeholder={
+            placeholder ?? t("dictionary:conversation.askPlaceholder")
+          }
+          placeholderTextColor={colors.text.muted}
+          multiline
+          maxLength={MAX_QUESTION_CHARS}
+          value={question}
+          onChangeText={onChange}
+          editable={!dictation?.isActive}
+          style={themedStyles.input}
+        />
+        {dictation ? (
+          <StyledPressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              dictation.phase === "listening"
+                ? t("dictionary:conversation.stopVoice")
+                : dictation.phase === "connecting"
+                  ? t("dictionary:conversation.cancelVoice")
+                  : dictation.phase === "finalizing"
+                    ? t("dictionary:conversation.finishingVoice")
+                    : t("dictionary:conversation.startVoice")
+            }
+            accessibilityState={{
+              disabled:
+                dictation.phase === "finalizing" ||
+                (!dictation.canStart && !dictation.isActive),
+              selected: dictation.isActive,
+            }}
+            disabled={
+              dictation.phase === "finalizing" ||
+              (!dictation.canStart && !dictation.isActive)
+            }
+            hitSlop={8}
+            onPress={dictation.onPress}
+            style={({ pressed }) => [
+              themedStyles.dictation,
+              dictation.phase === "listening" &&
+                themedStyles.dictationListening,
+              (pressed || dictation.pressed) && themedStyles.dictationPressed,
+            ]}
+          >
+            {dictation.phase === "connecting" ||
+            dictation.phase === "finalizing" ? (
+              <ActivityIndicator size="small" color={colors.text.secondary} />
+            ) : dictation.phase === "listening" ? (
+              <Square
+                size={14}
+                fill={colors.status.errorFg}
+                color={colors.status.errorFg}
+              />
+            ) : (
+              <Mic size={17} color={colors.text.secondary} />
+            )}
+          </StyledPressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("dictionary:conversation.send")}
+          accessibilityState={{ disabled: !canSend }}
+          disabled={!canSend}
+          hitSlop={8}
+          onPress={onSubmit}
+          style={[themedStyles.send, !canSend && themedStyles.sendDisabled]}
+        >
+          {answering ? (
+            <ActivityIndicator size="small" color={colors.text.inverse} />
+          ) : (
+            <Send size={17} color={colors.text.inverse} />
+          )}
+        </Pressable>
+      </View>
+      {showComposerMeta ? (
+        <View style={themedStyles.composerMeta}>
+          <Text accessibilityLiveRegion="polite" style={themedStyles.metaText}>
+            {answering ? t("dictionary:conversation.answering") : null}
+          </Text>
+          {question.length >= COUNT_HINT_CHARS ? (
+            <Text style={themedStyles.metaText}>
+              {t("dictionary:conversation.characterCount", {
+                formattedCount: formatter.formatNumber(question.length),
+                formattedMaximum: formatter.formatNumber(MAX_QUESTION_CHARS),
+              })}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}

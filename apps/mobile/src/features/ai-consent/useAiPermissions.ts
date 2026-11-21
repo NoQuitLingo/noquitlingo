@@ -55,8 +55,8 @@ export function useAiPermissions(active = true) {
     [active, client, isCurrent, queryKey],
   );
 
-  // Use a fresh permission-only read before a large Clip upload; nothing
-  // about the learner's audio or episode goes into this check.
+  // Read the current grant before recording or uploading audio. The check
+  // carries no audio, draft text or episode information.
   const confirm = useCallback(
     async (feature: AiConsentFeature) => {
       if (!canUse(feature)) return false;
@@ -79,10 +79,16 @@ export function useAiPermissions(active = true) {
   return { scope, query, queryKey, client, isCurrent, canUse, confirm };
 }
 
+export type AiFeaturePermission = {
+  allowed: boolean;
+  canUse: () => boolean;
+  confirm: () => Promise<boolean>;
+};
+
 export function useAiFeaturePermission(
   feature: AiConsentFeature,
   active = true,
-) {
+): AiFeaturePermission {
   const { canUse, confirm, query } = useAiPermissions(active);
   const online = useSyncExternalStore(subscribeOnline, isOnline, isOnline);
   const check = useCallback(() => canUse(feature), [canUse, feature]);

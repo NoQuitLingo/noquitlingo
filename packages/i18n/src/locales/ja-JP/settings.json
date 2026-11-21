@@ -40,6 +40,11 @@
       "title": "ポッドキャストクリップ",
       "summary": "直前の 15 秒を文字で読めます。",
       "disclosure": "文字起こしのため、エピソードの短い音声抜粋を {{recipients}} に送信します。マイクは使用しません。"
+    },
+    "dictation": {
+      "title": "音声入力",
+      "summary": "文字を入力せず、声で辞書に質問できます。",
+      "disclosure": "マイクの音声を文字に変換します。iPhone では Apple が音声をオンラインで処理する場合があります。Android では LumoraLingo が音声を Alibaba Cloud に送信します。"
     }
   },
   "about": {

@@ -20,6 +20,7 @@ import {
 } from "../settings/ExpoSettingsControls";
 import { ConsentLibraryDemo, ConsentPhraseDemo } from "./ConsentStepThreeDemos";
 import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
+import { ConsentDictationDemo } from "./ConsentDictationDemo";
 
 export type ConsentOption = {
   id: AiConsentFeature;
@@ -226,6 +227,8 @@ export function AiConsentOptions({
                 <ConsentPhraseDemo
                   sampleExplanationLocale={sampleExplanationLocale}
                 />
+              ) : example.id === "dictation" ? (
+                <ConsentDictationDemo />
               ) : (
                 <ConsentLibraryDemo />
               )}

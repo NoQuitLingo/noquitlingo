@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
 } from "react";
 import {
   View,
@@ -1225,6 +1226,38 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
   );
 });
 
+export function DictionaryLookupSheet({
+  style,
+  ...props
+}: ComponentProps<typeof Reanimated.View>) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  return (
+    <Reanimated.View
+      {...props}
+      className="bg-surface-raised h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
+      style={[nativeWindFallbacks.borderTopDefault, { zIndex: 1 }, style]}
+    />
+  );
+}
+
+export function DictionaryLookupDragHandle() {
+  const { colors } = useMobileTheme();
+  return (
+    <View
+      style={{ height: 24, alignItems: "center", justifyContent: "center" }}
+    >
+      <View
+        style={{
+          width: 42,
+          height: 4,
+          borderRadius: 999,
+          backgroundColor: colors.action.secondaryBg,
+        }}
+      />
+    </View>
+  );
+}
+
 export function DictionaryModal(props: DictionaryModalProps) {
   const { height } = useWindowDimensions();
   const sheetMotion = useModalSheetMotion(props.visible, props.onClose, height);
@@ -1310,7 +1343,7 @@ function DictionaryModalContent({
   sheetMotion: ReturnType<typeof useModalSheetMotion>;
 }) {
   const { t, formatter, locale, formatMessage } = useI18n();
-  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { colors } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
   const disclosureIdentity = JSON.stringify([
@@ -1805,18 +1838,13 @@ function DictionaryModalContent({
           ]}
         />
       </Reanimated.View>
-      <Reanimated.View
+      <DictionaryLookupSheet
         pointerEvents={sheetMotion.backdropVisible ? "auto" : "none"}
         accessibilityElementsHidden={!sheetMotion.backdropVisible}
         importantForAccessibility={
           sheetMotion.backdropVisible ? "auto" : "no-hide-descendants"
         }
-        className="bg-surface-raised h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
-        style={[
-          nativeWindFallbacks.borderTopDefault,
-          { zIndex: 1 },
-          sheetMotion.sheetStyle,
-        ]}
+        style={sheetMotion.sheetStyle}
         onTouchStart={onUserActivity}
       >
         <GestureDetector gesture={sheetMotion.gesture}>
@@ -1828,22 +1856,7 @@ function DictionaryModalContent({
           >
             {/* The heading shares the drag target, so the visual handle slot
                 can stay compact without shrinking the gesture hit area. */}
-            <View
-              style={{
-                height: 24,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <View
-                style={{
-                  width: 42,
-                  height: 4,
-                  borderRadius: 999,
-                  backgroundColor: colors.action.secondaryBg,
-                }}
-              />
-            </View>
+            <DictionaryLookupDragHandle />
             <DictionaryModalHeader
               selectedWord={inspectorData?.word || selectedWord}
               pronunciationText={selectedWord}
@@ -2015,7 +2028,7 @@ function DictionaryModalContent({
         ) : (
           <View style={{ height: Math.max(insets.bottom, 12) }} />
         )}
-      </Reanimated.View>
+      </DictionaryLookupSheet>
       {/* App-root notices are behind this native Modal's presentation layer. */}
       <NativeNoticeHost />
     </KeyboardAvoidingView>

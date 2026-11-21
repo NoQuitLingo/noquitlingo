@@ -67,13 +67,31 @@ const resultEvent = (transcript: string, isFinal = false) => ({
   results: [{ transcript, confidence: 1, segments: [] }],
 });
 
-function setup(value = "", maxChars = 1_000) {
+function setup(value = "", maxChars = 1_000, initiallyAllowed = true) {
   const onChange = jest.fn();
   const onComplete = jest.fn();
+  let granted = initiallyAllowed;
+  const canUse = () => granted;
+  const confirm = async () => canUse();
   const hook = renderHook(
-    ({ sessionKey }) =>
-      useNativeDictation({ sessionKey, value, maxChars, onChange, onComplete }),
-    { initialProps: { sessionKey: "lookup-a" } },
+    ({
+      sessionKey,
+      allowed = true,
+    }: {
+      sessionKey: string;
+      allowed?: boolean;
+    }) => {
+      granted = allowed;
+      return useNativeDictation({
+        sessionKey,
+        value,
+        maxChars,
+        onChange,
+        onComplete,
+        permission: { allowed, canUse, confirm },
+      });
+    },
+    { initialProps: { sessionKey: "lookup-a", allowed: initiallyAllowed } },
   );
   return { ...hook, onChange, onComplete };
 }
@@ -139,12 +157,35 @@ it("completes the bounded final draft only after Stop receives its terminal resu
   expect(onComplete).toHaveBeenCalledWith("Why this par");
 });
 
-it("does not start capture when permission is denied", async () => {
+it("reveals iPhone dictation on opt-in, asks only on live use, and stops on revocation", async () => {
+  mockRecognizer.getPermissionsAsync.mockResolvedValue({
+    granted: false,
+    status: "undetermined",
+  });
+  const { result, rerender } = setup("", 1_000, false);
+  expect(result.current.available).toBe(false);
+  await act(() => result.current.start());
+  expect(mockRecognizer.getPermissionsAsync).not.toHaveBeenCalled();
+  expect(mockRecognizer.start).not.toHaveBeenCalled();
+
+  rerender({ sessionKey: "lookup-a", allowed: true });
+  expect(result.current.available).toBe(true);
+  expect(mockRecognizer.requestPermissionsAsync).not.toHaveBeenCalled();
+  await act(() => result.current.start());
+  expect(mockRecognizer.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  expect(mockRecognizer.start).toHaveBeenCalledTimes(1);
+
+  rerender({ sessionKey: "lookup-a", allowed: false });
+  expect(result.current.available).toBe(false);
+  expect(mockRecognizer.abort).toHaveBeenCalledTimes(1);
+});
+
+it("does not start capture or reprompt when system access was denied", async () => {
   const denied = { granted: false, status: "denied" };
   mockRecognizer.getPermissionsAsync.mockResolvedValue(denied);
-  mockRecognizer.requestPermissionsAsync.mockResolvedValue(denied);
   const { result } = setup();
   await act(() => result.current.start());
+  expect(mockRecognizer.requestPermissionsAsync).not.toHaveBeenCalled();
   expect(mockRecognizer.start).not.toHaveBeenCalled();
   expect(mockPause).not.toHaveBeenCalled();
   expect(result.current.phase).toBe("error");

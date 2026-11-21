@@ -34,6 +34,23 @@ export async function getRealtimeCaptionCapability(): Promise<RealtimeCaptionCap
   ) as Promise<RealtimeCaptionCapability>;
 }
 
+const lookupDictationPath = "/api/voice/captions/dictation";
+
+export async function getLookupDictationCapability(): Promise<RealtimeCaptionCapability> {
+  return apiGet(
+    `${lookupDictationPath}/capability`,
+  ) as Promise<RealtimeCaptionCapability>;
+}
+
+export function createLookupDictationClient(
+  callbacks: RealtimeCaptionClientCallbacks,
+) {
+  return new RealtimeCaptionClient(callbacks, {
+    resolveUrl: () =>
+      resolveAuthenticatedVoiceWebSocketUrl(`${lookupDictationPath}/ws`),
+  });
+}
+
 export class RealtimeCaptionClient extends ProviderNeutralRealtimeCaptionClient {
   constructor(
     callbacks: RealtimeCaptionClientCallbacks = {},
