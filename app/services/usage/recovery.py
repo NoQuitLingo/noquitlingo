@@ -9,6 +9,7 @@ import httpx
 import sqlalchemy as sa
 
 from app.models.usage.orm import UsageAttempt
+from app.services.transcription.aliyun_bailian import ALIYUN_FILE_TRANSCRIPTION_PATH
 from app.services.usage.runtime import get_usage_runtime
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,9 @@ async def reconcile_once(runtime=None, *, client=None):
             )
         for attempt in rows:
             binding = attempt.price_snapshot["profile"]["binding"]
+            # A new provider account cannot reconcile an old account's task.
+            if binding["account_ref"] != runtime.settings.USAGE_PROVIDER_ACCOUNT_REF:
+                continue
             endpoint = binding["endpoint"].rstrip("/")
             task = quote(attempt.provider_request_id, safe="")
             provider = binding["provider"]
@@ -65,20 +69,20 @@ async def reconcile_once(runtime=None, *, client=None):
                     {"done", "completed", "success"},
                     {"failed", "cancelled"},
                 )
-            elif (
-                provider == "aliyun_official"
-                and endpoint
-                == "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription"
-            ):
-                url = f"https://dashscope.aliyuncs.com/api/v1/tasks/{task}"
-                headers = {
-                    "Authorization": f"Bearer {runtime.settings.TRANSCRIPTION_REMOTE_API_KEY}"
-                }
+            elif provider == "aliyun_official":
+                base_url = endpoint.removesuffix(ALIYUN_FILE_TRANSCRIPTION_PATH)
+                api_key = runtime.settings.TRANSCRIPTION_REMOTE_API_KEY.strip()
+                # Only poll the original workspace, with the matching active credential.
+                if (
+                    base_url == endpoint
+                    or base_url != runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL
+                    or not api_key
+                ):
+                    continue
+                url = f"{base_url}/tasks/{task}"
+                headers = {"Authorization": f"Bearer {api_key}"}
                 success, terminal = {"succeeded"}, {"failed", "canceled", "cancelled"}
             else:
-                continue
-            # A new provider account cannot reconcile an old account's task.
-            if binding["account_ref"] != runtime.settings.USAGE_PROVIDER_ACCOUNT_REF:
                 continue
             try:
                 async with client.stream("GET", url, headers=headers) as response:

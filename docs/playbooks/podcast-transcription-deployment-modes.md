@@ -38,9 +38,10 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 | `HF_TOKEN`                                         | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
 | `HF_HOME`                                          | Optional standard Hugging Face cache root.                                                                                                               |
 | `TRANSCRIPTION_REMOTE_URL`                         | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
-| `TRANSCRIPTION_REMOTE_API_KEY`                     | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
+| `TRANSCRIPTION_REMOTE_API_KEY`                     | API key for the selected remote executor. For a self-hosted worker it must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                   |
 | `TRANSCRIPTION_REMOTE_PROVIDER`                    | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
 | `TRANSCRIPTION_REMOTE_MODEL`                       | Optional provider-specific model name.                                                                                                                   |
+| `TRANSCRIPTION_ALIYUN_BASE_URL`                    | Native HTTPS `/api/v1` base for `aliyun_official` file transcription only. Blank uses the legacy Beijing endpoint.                                       |
 | `TRANSCRIPTION_SERVICE_API_KEYS`                   | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
 | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
 | `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
@@ -273,16 +274,31 @@ Main backend `.env`:
 ```env
 TRANSCRIPTION_REMOTE_URL=
 TRANSCRIPTION_REMOTE_PROVIDER=aliyun_official
-TRANSCRIPTION_REMOTE_API_KEY=<provider-api-key>
-TRANSCRIPTION_REMOTE_MODEL=<optional-provider-model>
+TRANSCRIPTION_REMOTE_API_KEY=<same-workspace-api-key>
+TRANSCRIPTION_REMOTE_MODEL=fun-asr
+# Example: use the Singapore workspace's native API base. Omit for legacy Beijing.
+TRANSCRIPTION_ALIYUN_BASE_URL=https://<workspace-id>.ap-southeast-1.maas.aliyuncs.com/api/v1
 
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<main-backend-public-domain>
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
 
+The base URL controls both submission and task polling. Do not use an OpenAI-compatible
+`/compatible-mode/v1` URL, a WebSocket URL, or `DASHSCOPE_HTTP_BASE_URL` to route
+file transcription. On installed Self-host, set it in `shared/.env` and recreate
+the App service with `lumora compose up`; a plain restart keeps the old environment.
+
+With hosted usage enforcement, approve the exact submission endpoint (the base
+plus `/services/audio/asr/transcription`), model, and provider account in the
+[usage catalog](../../config/usage/README.md). Before moving workspaces or provider
+accounts, reconcile outstanding attempts with the old route and credentials.
+Recovery skips attempts whose saved endpoint or account reference no longer
+matches the current configuration. Use a new account reference when changing
+provider accounts; do not edit historical attempts.
+
 The provider must be able to fetch staged artifact URLs. Use a public HTTPS domain unless the provider explicitly supports HTTP or private networking.
 
-If provider submission fails with `InvalidApiKey`, fix the provider credential first. The main backend may still successfully accept the mobile upload and set the episode to `processing`, but the provider job will fail.
+If provider submission fails with `InvalidApiKey`, check that the key belongs to the configured workspace and region. The main backend may still successfully accept the mobile upload and set the episode to `processing`, but the provider job will fail.
 
 ## Configuration Decision Table
 

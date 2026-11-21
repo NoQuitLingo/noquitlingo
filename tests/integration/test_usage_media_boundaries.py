@@ -324,8 +324,19 @@ async def test_interactive_speech_reserves_all_text_and_preserves_limit_error(
         assert row.state == "uncertain" and row.capacity_held
 
 
+@pytest.fixture
+def short_audio(tmp_path):
+    path = tmp_path / "audio.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(b"\0" * 40000)
+    return path
+
+
 async def test_verified_audio_worker_stores_job_reference_and_ignores_asr_duration(
-    ledger, monkeypatch, tmp_path
+    ledger, monkeypatch, short_audio
 ):
     from app.services.transcription import AudioInput
     from app.services.transcription.remote import RemoteTranscriptionEngine
@@ -341,12 +352,6 @@ async def test_verified_audio_worker_stores_job_reference_and_ignores_asr_durati
         ["audio_seconds"],
         protocol="file_transcription",
     )
-    path = tmp_path / "audio.wav"
-    with wave.open(str(path), "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(16000)
-        wav.writeframes(b"\0" * 40000)
     requests = []
 
     def upstream(request):
@@ -372,7 +377,7 @@ async def test_verified_audio_worker_stores_job_reference_and_ignores_asr_durati
     )
     async with owned_usage_scope("1", "asr", "input", runtime=runtime):
         result = await asyncio.to_thread(
-            media.metered_transcribe_sync, engine, AudioInput.from_file(path)
+            media.metered_transcribe_sync, engine, AudioInput.from_file(short_audio)
         )
     assert result.full_text == "hello" and len(requests) == 2
     async with sessions() as db:
@@ -380,6 +385,90 @@ async def test_verified_audio_worker_stores_job_reference_and_ignores_asr_durati
         assert row.observed_quantities == {"audio_seconds": "1.25"}
         assert row.product_units == 1250 and row.provider_request_id == "fake-task"
         assert row.settled_micro_usd == 1250
+
+
+async def test_aliyun_attempt_recovers_only_with_its_original_endpoint_and_account(
+    ledger, monkeypatch, short_audio
+):
+    from app.config import settings
+    from app.services.content.podcast import podcast_transcription_service as podcast
+    from app.services.transcription import (
+        AudioInput,
+        TranscriptionError,
+        get_default_engine,
+    )
+    from app.services.usage.recovery import reconcile_once
+
+    base_url = "https://test-workspace.ap-southeast-1.maas.aliyuncs.com/api/v1"
+    submit_url = f"{base_url}/services/audio/asr/transcription"
+    runtime, sessions = configure(
+        ledger,
+        monkeypatch,
+        "audio_transcription",
+        "aliyun_official",
+        submit_url,
+        "fun-asr",
+        "verified_audio_duration_v1",
+        ["audio_seconds"],
+        protocol="file_transcription",
+    )
+    runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = base_url
+    runtime.settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL = "https://app.invalid"
+    monkeypatch.setattr(settings, "TRANSCRIPTION_ALIYUN_BASE_URL", base_url)
+    monkeypatch.setattr(
+        podcast,
+        "stage_mobile_transcription_upload",
+        AsyncMock(
+            return_value=SimpleNamespace(audio_url="https://app.invalid/audio.wav")
+        ),
+    )
+
+    engine = get_default_engine(provider="aliyun_official", api_key="synthetic")
+
+    def accepted_but_result_lost(_audio, *, on_submitted):
+        on_submitted("saved-aliyun-task")
+        raise TranscriptionError("result lost", engine=engine.name)
+
+    monkeypatch.setattr(engine, "transcribe", accepted_but_result_lost)
+    async with owned_usage_scope("1", "aliyun-lost-task", "input", runtime=runtime):
+        with pytest.raises(TranscriptionError, match="result lost"):
+            await asyncio.to_thread(
+                media.metered_transcribe_sync, engine, AudioInput.from_file(short_audio)
+            )
+
+    async with sessions() as db:
+        row = await db.scalar(sa.select(UsageAttempt))
+        assert row.state == "uncertain" and row.capacity_held
+        assert row.price_snapshot["profile"]["binding"]["endpoint"] == submit_url
+
+    requests = []
+
+    def upstream(request):
+        requests.append(
+            (request.method, str(request.url), request.headers["Authorization"])
+        )
+        return httpx.Response(200, json={"output": {"task_status": "SUCCEEDED"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client:
+        runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = (
+            "https://dashscope.aliyuncs.com/api/v1"
+        )
+        assert await reconcile_once(runtime, client=client) == 0
+        runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = base_url
+        runtime.settings.USAGE_PROVIDER_ACCOUNT_REF = "different-account"
+        assert await reconcile_once(runtime, client=client) == 0
+        assert requests == []
+
+        runtime.settings.USAGE_PROVIDER_ACCOUNT_REF = "test"
+        assert await reconcile_once(runtime, client=client) == 1
+
+    assert requests == [
+        ("GET", f"{base_url}/tasks/saved-aliyun-task", "Bearer synthetic")
+    ]
+    async with sessions() as db:
+        row = await db.scalar(sa.select(UsageAttempt))
+        assert row.state == "settled" and row.settled_micro_usd == 1250
+        assert not row.capacity_held
 
 
 async def test_ocr_dimensions_and_pages_funded_before_actual_submission(

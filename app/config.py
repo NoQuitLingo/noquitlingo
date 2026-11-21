@@ -415,6 +415,7 @@ class Settings(BaseSettings):
     TRANSCRIPTION_REMOTE_PROVIDER: str = ""
     TRANSCRIPTION_REMOTE_API_KEY: str = ""
     TRANSCRIPTION_REMOTE_MODEL: str = ""
+    TRANSCRIPTION_ALIYUN_BASE_URL: str = ""
     TRANSCRIPTION_STAGING_DIR: str = ""
     TRANSCRIPTION_STAGING_PUBLIC_BASE_URL: str = ""
     TRANSCRIPTION_STAGING_TTL_SECONDS: int = 6 * 60 * 60
@@ -431,6 +432,30 @@ class Settings(BaseSettings):
         ge=1,
         le=7 * 24 * 60,
     )
+
+    @field_validator("TRANSCRIPTION_ALIYUN_BASE_URL")
+    @classmethod
+    def normalize_aliyun_transcription_base_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return "https://dashscope.aliyuncs.com/api/v1"
+        url = urlsplit(value.rstrip("/"))
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username is not None
+            or url.path != "/api/v1"
+            or any(char.isspace() or char in "?#\\" for char in value)
+        ):
+            raise ValueError(
+                "Use the native HTTPS DashScope /api/v1 base URL without credentials, query or fragment"
+            )
+        # Reading .port rejects invalid port syntax and values.
+        port = url.port
+        authority = url.netloc.lower()
+        if port == 443:
+            authority = authority.rsplit(":", 1)[0]
+        return f"https://{authority}{url.path}"
 
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod

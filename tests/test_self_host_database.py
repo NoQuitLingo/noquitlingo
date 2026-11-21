@@ -130,6 +130,23 @@ def test_settings_validation_aliases_are_kept_in_service_environment(tmp_path):
     assert actual.PREVIEW_DIAGNOSTICS_ENABLED is True
 
 
+def test_service_environment_forwards_only_supported_aliyun_routing_setting(tmp_path):
+    from app.config import Settings
+
+    base_url = "https://test-workspace.ap-southeast-1.maas.aliyuncs.com/api/v1"
+    database.render_environment(
+        configuration(
+            TRANSCRIPTION_ALIYUN_BASE_URL=base_url,
+            DASHSCOPE_HTTP_BASE_URL="https://unused.invalid/api/v1",
+        ),
+        tmp_path,
+        database.settings_environment_names(Settings),
+    )
+    app = read_env(tmp_path / "app.env")
+    assert app["TRANSCRIPTION_ALIYUN_BASE_URL"] == base_url
+    assert "DASHSCOPE_HTTP_BASE_URL" not in app
+
+
 def test_recovery_environment_limits_source_credentials_and_keeps_local_mode(tmp_path):
     values = {
         "AWS_ACCESS_KEY_ID": "source-access-fixture",
