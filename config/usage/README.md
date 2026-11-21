@@ -104,14 +104,15 @@ new generation allowance. Unknown combinations stay unavailable.
 
 The media inventory is deliberately explicit:
 
-| Path                                                               | Protocol / usage contract                           | Normalized meter                                                     |
-| ------------------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------------- |
-| Deepgram, Edge, Kitten Nano, approved worker HTTP TTS              | `speech_synthesis` / `tts_unicode_v1`               | Submitted Unicode characters; presets/default only                   |
-| Qwen realtime TTS, Deepgram Flux                                   | `live_session` / `interactive_unicode_v1`           | Submitted characters; optional connection seconds                    |
-| Voxtral, FunASR, Xfyun captions and alignment                      | `live_session` / `pcm16_duration_v1`                | Accepted 16 kHz mono PCM bytes / 32,000; optional connection seconds |
-| Gemini conversation                                                | `live_session` / `gemini_live_bounded_v1`           | Disjoint text/audio input/output tokens, per response                |
-| Aliyun official, server-configured ASR worker, known local engines | `file_transcription` / `verified_audio_duration_v1` | Full server-decoded audio duration                                   |
-| Paddle official/local OCR                                          | `ocr_page` / `ocr_page_v1`                          | Submitted pages; image pixels bound before admission                 |
+| Path                                                               | Protocol / usage contract                                       | Normalized meter                                                         |
+| ------------------------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Deepgram, Edge, Kitten Nano, approved worker HTTP TTS              | `speech_synthesis` / `tts_unicode_v1`                           | Submitted Unicode characters; presets/default only                       |
+| Qwen realtime TTS, Deepgram Flux                                   | `live_session` / `interactive_unicode_v1`                       | Submitted characters; optional connection seconds                        |
+| Voxtral, FunASR, Xfyun captions and alignment                      | `live_session` / `pcm16_duration_v1`                            | Accepted 16 kHz mono PCM bytes / 32,000; optional connection seconds     |
+| Gemini conversation                                                | `live_session` / `gemini_live_bounded_v1`                       | Disjoint text/audio input/output tokens, per response                    |
+| Aliyun official, server-configured ASR worker, known local engines | `file_transcription` / `verified_audio_duration_v1`             | Full server-decoded audio duration                                       |
+| Hosted Fun-ASR publisher enclosure                                 | `publisher_url_transcription` / `fun_asr_publisher_duration_v1` | Provider-billed seconds for money; original audio milliseconds for quota |
+| Paddle official/local OCR                                          | `ocr_page` / `ocr_page_v1`                                      | Submitted pages; image pixels bound before admission                     |
 
 These contracts require approved profiles and explicit bounds; the table grants
 no vendor-price approval. HTTP synthesis output limits count bytes. Interactive
@@ -129,13 +130,19 @@ worker to `local://speech/<id>`; this is a server trust decision, never a client
 option, and remains subject to account and resource limits. The paid-speech
 switch does not disable that zero-cost binding or device/browser pronunciation.
 
-File ASR copies/downloads into an owned bounded snapshot, decodes every audio
-frame before admission, and submits those verified bytes. Official Aliyun uses
-an owned expiring staging URL. RSS duration and ASR segment endpoints are not
-billing evidence. Hosted ASR overrides must match the server worker account and
-endpoint. The worker protocol must support durable jobs; hosted mode does not
-fall back to a second legacy submission. Worker API-key routes remain internal
-and do not make a second public-account admission.
+Byte-verified file ASR copies/downloads into an owned bounded snapshot,
+decodes every audio frame before admission, and submits those verified bytes.
+Official Aliyun uses an owned expiring staging URL for this contract. Hosted ASR
+overrides must match the server worker account and endpoint. The worker protocol
+must support durable jobs; hosted mode does not fall back to a second legacy
+submission. Worker API-key routes remain internal and do not make a second
+public-account admission.
+
+The hosted publisher contract is separate from verified-byte uploads, even at
+the same endpoint. Audio estimates are admission hints only; RSS duration and
+segment timestamps are not billing evidence. See [Podcast Transcription
+Deployment Modes](../../docs/playbooks/podcast-transcription-deployment-modes.md#hosted-fun-asr-for-public-publisher-episodes)
+for the request bound and the two required provider receipt fields.
 
 Hosted Voice Lab STT/assessment and legacy Deepgram sockets are closed at the
 server boundary. Qualified production voice modules own live sessions. Discovery

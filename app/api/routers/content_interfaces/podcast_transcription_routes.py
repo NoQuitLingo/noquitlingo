@@ -12,6 +12,7 @@ from app.models.content.podcast_schemas import (
     FailTranscriptionJobRequest,
     PodcastTranscriptionJobBatchRequest,
     PodcastTranscriptionJobBatchResponse,
+    PodcastTranscriptionCapability,
     PodcastTranscriptionJobResponse,
     PodcastTranscriptVersionResponse,
     SaveTranscriptionResultRequest,
@@ -22,6 +23,10 @@ from app.services.content.podcast import podcast_transcription_service
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
+from app.services.usage.publisher_transcription import (
+    uses_hosted_publisher_transcription,
+)
+from app.services.usage.service import usage_error
 
 router = APIRouter()
 
@@ -94,6 +99,21 @@ def _job_response(job) -> PodcastTranscriptionJobResponse:
     return PodcastTranscriptionJobResponse.model_validate(job)
 
 
+def _publisher_transcription_mode() -> bool:
+    return uses_hosted_publisher_transcription(
+        settings.TRANSCRIPTION_REMOTE_PROVIDER, settings.TRANSCRIPTION_REMOTE_MODEL
+    )
+
+
+@router.get("/transcription/capability", response_model=PodcastTranscriptionCapability)
+async def get_podcast_transcription_capability(
+    _user_id: str = Depends(get_current_user_id),
+):
+    # Input mode, not permission or offer readiness. A disabled paid gate must
+    # not cause a Mobile client to download and upload instead.
+    return PodcastTranscriptionCapability(publisher_url=_publisher_transcription_mode())
+
+
 @router.post(
     "/episode/{episode_id}/transcription-job",
     response_model=TranscribeResponse,
@@ -125,6 +145,9 @@ async def start_transcription_job(
                 message="Transcription registered.",
                 job_id=job.id,
             )
+        publisher_mode = _publisher_transcription_mode()
+        if req.executor == "publisher_url" and not publisher_mode:
+            raise usage_error("temporarily_unavailable", feature="audio_transcription")
         status = await podcast_transcription_service.queue_episode_transcription(
             db=db,
             episode_id=episode_id,
@@ -134,14 +157,24 @@ async def start_transcription_job(
             remote_provider=_setting_or_none(settings.TRANSCRIPTION_REMOTE_PROVIDER),
             remote_model=_setting_or_none(settings.TRANSCRIPTION_REMOTE_MODEL),
             user_id=user_id,
-            trigger="web",
+            trigger="publisher_url" if publisher_mode else "web",
             provider=_transcription_provider_name(),
         )
-        job = await podcast_transcription_service.get_current_transcription_job(
-            db=db,
-            user_id=user_id,
-            episode_id=episode_id,
-        )
+        if publisher_mode:
+            # The background job may deny admission before this response is
+            # serialized. Return its ID even when it is already terminal.
+            jobs = (
+                await podcast_transcription_service.list_latest_transcription_jobs(
+                    db=db, user_id=user_id, episode_ids=[episode_id]
+                )
+                if status != "completed"
+                else []
+            )
+            job = jobs[0] if jobs else None
+        else:
+            job = await podcast_transcription_service.get_current_transcription_job(
+                db=db, user_id=user_id, episode_id=episode_id
+            )
         await record_desktop_local_mutation_if_enabled(
             db,
             user_id=user_id,

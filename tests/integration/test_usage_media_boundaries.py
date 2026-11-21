@@ -12,10 +12,17 @@ import httpx
 import pytest
 import sqlalchemy as sa
 
-from app.models.usage.orm import UsageAttempt, UsageBucket
-from app.models.usage.pricing import PriceCatalog, UsagePolicy
+from app.models.usage.orm import UsageAttempt, UsageBucket, UsagePause
+from app.models.usage.pricing import (
+    FUN_ASR_PUBLISHER_USAGE_CONTRACT,
+    PriceCatalog,
+    UsagePolicy,
+)
 from app.services.core.observability import ApplicationError
-from app.services.usage import live, media, speech
+from app.services.transcription import fun_asr_file
+from app.services.transcription.base import TranscriptionError
+from app.services.usage import live, media, publisher_transcription, speech
+from app.services.usage.recovery import reconcile_once
 from app.services.usage.runtime import UsageRuntime, owned_usage_scope
 from app.services.voice.realtime_caption.models import (
     CaptionProviderTerminal,
@@ -469,6 +476,176 @@ async def test_aliyun_attempt_recovers_only_with_its_original_endpoint_and_accou
         row = await db.scalar(sa.select(UsageAttempt))
         assert row.state == "settled" and row.settled_micro_usd == 1250
         assert not row.capacity_held
+
+
+@pytest.fixture
+def publisher_runtime(ledger, monkeypatch):
+    base = "https://test-workspace.ap-southeast-1.maas.aliyuncs.com/api/v1"
+    runtime, sessions = configure(
+        ledger,
+        monkeypatch,
+        "audio_transcription",
+        "aliyun_official",
+        base + fun_asr_file.ALIYUN_FILE_TRANSCRIPTION_PATH,
+        "fun-asr",
+        FUN_ASR_PUBLISHER_USAGE_CONTRACT,
+        ["audio_seconds"],
+        protocol="publisher_url_transcription",
+        max_duration_seconds=100,
+        max_input_units=100000,
+    )
+    runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = base
+    monkeypatch.setattr(publisher_transcription, "get_usage_runtime", lambda: runtime)
+    return runtime, sessions
+
+
+@pytest.mark.parametrize("mode", ["complete", "recover", "money_overrun"])
+async def test_publisher_hold_and_settlement_use_distinct_meters(
+    publisher_runtime, monkeypatch, mode
+):
+    runtime, sessions = publisher_runtime
+    base = runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL
+    url = "https://1.1.1.1/enclosure.mp3?original=1"
+    signed_result = "https://dashscope-result-sg.oss-ap-southeast-1.aliyuncs.com/test.json?sig=redacted"
+    task_id = "provider-task"
+    calls = []
+    valid_receipt = mode != "recover"
+    billed_seconds = 43201 if mode == "money_overrun" else 44
+
+    async def provider(request):
+        request_url = str(request.url)
+        calls.append((request.method, request_url))
+        if request.method == "POST":
+            assert request_url == base + "/services/audio/asr/transcription"
+            assert request.headers["X-DashScope-Async"] == "enable"
+            assert request.headers["Authorization"] == "Bearer synthetic"
+            assert json.loads(request.content) == {
+                "model": "fun-asr",
+                "input": {"file_urls": [url]},
+                "parameters": {"channel_id": [0]},
+            }
+            async with sessions() as db:
+                row = await db.scalar(sa.select(UsageAttempt))
+                assert row.state == "submission_started"
+                assert row.bounded_quantities == {"audio_seconds": "43200"}
+                assert (
+                    row.product_units == 60_000 and row.reserved_micro_usd == 43_200_000
+                )
+            return httpx.Response(200, json={"output": {"task_id": task_id}})
+        if request_url == f"{base}/tasks/{task_id}":
+            assert request.headers["Authorization"] == "Bearer synthetic"
+            async with sessions() as db:
+                row = await db.scalar(sa.select(UsageAttempt))
+                assert row.provider_request_id == task_id
+            return httpx.Response(
+                200,
+                json={
+                    "output": {
+                        "task_status": "SUCCEEDED",
+                        "task_id": task_id,
+                        "results": [
+                            {
+                                "transcription_url": signed_result,
+                                "subtask_status": "SUCCEEDED",
+                            }
+                        ],
+                    },
+                    "usage": {"duration": billed_seconds},
+                },
+            )
+        assert request_url == signed_result  # no publisher GET; no stage URL
+        assert "Authorization" not in request.headers
+        result = {
+            "properties": {"original_duration": 60500},
+            "transcripts": [{"text": "Hello."}],
+        }
+        if valid_receipt:
+            result["properties"]["original_duration_in_milliseconds"] = 60500
+        return httpx.Response(200, json=result)
+
+    def client():
+        return httpx.AsyncClient(transport=httpx.MockTransport(provider))
+
+    monkeypatch.setattr(fun_asr_file, "_client", client)
+    inputs = {"episode_id": 7, "url": url, "rss_duration_seconds": 60}
+    if mode == "recover":
+        with pytest.raises(TranscriptionError, match="source duration"):
+            await publisher_transcription.transcribe_publisher_episode(
+                **inputs, job_id="first", owner="1"
+            )
+        with pytest.raises(ApplicationError) as conflict:
+            await publisher_transcription.transcribe_publisher_episode(
+                **inputs, job_id="second", owner="2"
+            )
+        assert conflict.value.code == "usage.operation_conflict"
+        async with sessions() as db:
+            row = await db.scalar(sa.select(UsageAttempt))
+            assert row.state == "uncertain" and row.capacity_held
+            assert row.observed_quantities is None
+        async with client() as poll:
+            runtime.settings.USAGE_PROVIDER_ACCOUNT_REF = "other"
+            assert await reconcile_once(runtime, client=poll) == 0
+            runtime.settings.USAGE_PROVIDER_ACCOUNT_REF = "test"
+            assert len(calls) == 3
+            assert (
+                await reconcile_once(runtime, client=poll) == 0
+            )  # no guessed settlement
+            valid_receipt = True
+            assert await reconcile_once(runtime, client=poll) == 1
+            assert await reconcile_once(runtime, client=poll) == 0
+    else:
+        result = await publisher_transcription.transcribe_publisher_episode(
+            **inputs, job_id="first", owner="1"
+        )
+        assert result.duration == 60.5 and result.full_text == "Hello."
+    assert [method for method, _ in calls].count("POST") == 1
+    async with sessions() as db:
+        row = await db.scalar(sa.select(UsageAttempt))
+        assert row.state == "settled" and not row.capacity_held
+        assert row.observed_quantities == {"audio_seconds": str(billed_seconds)}
+        assert row.settled_micro_usd == billed_seconds * 1000
+        assert row.evidence == "provider_reported"
+        product = list(
+            await db.scalars(
+                sa.select(UsageBucket).where(UsageBucket.unit == "milliseconds")
+            )
+        )
+        assert [(bucket.used, bucket.reserved) for bucket in product] == [
+            (60500, 0),
+            (60500, 0),
+        ]
+        pause = await db.get(UsagePause, "media")
+        assert (pause is not None) == (mode == "money_overrun")
+
+
+async def test_unknown_publisher_duration_never_reserves_or_submits(
+    publisher_runtime, monkeypatch, caplog
+):
+    from app.services.content.podcast.podcast_duration_probe import (
+        PodcastDurationUnavailable,
+    )
+
+    _, sessions = publisher_runtime
+    submit = AsyncMock()
+    monkeypatch.setattr(fun_asr_file, "submit_and_read", submit)
+    probe = AsyncMock(side_effect=PodcastDurationUnavailable("range_not_supported"))
+    monkeypatch.setattr(publisher_transcription, "publisher_audio_milliseconds", probe)
+    with caplog.at_level("INFO"), pytest.raises(ApplicationError) as rejected:
+        await publisher_transcription.transcribe_publisher_episode(
+            episode_id=8,
+            url="https://media.example/episode.mp3",
+            rss_duration_seconds=None,
+            owner="1",
+            job_id="job",
+        )
+    assert rejected.value.safe_message == "Transcription did not start."
+    assert not rejected.value.retryable
+    assert "episode_id=8 reason=range_not_supported" in caplog.text
+    submit.assert_not_awaited()
+    async with sessions() as db:
+        assert (
+            await db.scalar(sa.select(sa.func.count()).select_from(UsageAttempt))
+        ) == 0
 
 
 async def test_ocr_dimensions_and_pages_funded_before_actual_submission(

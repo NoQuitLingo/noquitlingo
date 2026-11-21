@@ -63,6 +63,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (38, "recent-podcast-clips-v1"),
     (39, "podcast-review-scope-v1"),
     (40, "reading-target-review-v1"),
+    (41, "podcast-rss-duration-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1227,6 +1228,19 @@ async def ensure_local_sqlite_schema(
                 )
 
                 await conn.run_sync(upgrade_reading_target_review_v1)
+            elif revision == 41:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(podcast_episodes)")
+                    )
+                }
+                if "rss_duration_seconds" not in columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE podcast_episodes ADD COLUMN rss_duration_seconds INTEGER"
+                        )
+                    )
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

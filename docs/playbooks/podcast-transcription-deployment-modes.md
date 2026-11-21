@@ -14,11 +14,13 @@ Podcast transcription has two roles:
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
 - **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, Qwen3/Cohere aligned ASR, or a cloud provider adapter) and returns `TranscriptionResult`.
 
-Hosted metering uses PyAV from the base backend dependencies to verify decoded
-audio duration before submitting a job, including remote jobs. The main
-backend does not need a local inference extra for this check.
+Hosted metering verifies decoded duration with PyAV for owned uploads and
+byte-verified worker inputs. Hosted Fun-ASR publisher URLs use the separate
+contract below. The main backend does not need a local inference extra for
+either path.
 
-The mobile app never talks to a worker directly and never holds transcription provider keys. It only calls the main backend:
+Mobile never contacts a worker directly or holds provider keys. Installations
+using the upload flow still send files to the main backend:
 
 ```text
 POST /api/podcast/episode/{episode_id}/mobile-transcription-job
@@ -299,6 +301,43 @@ provider accounts; do not edit historical attempts.
 The provider must be able to fetch staged artifact URLs. Use a public HTTPS domain unless the provider explicitly supports HTTP or private networking.
 
 If provider submission fails with `InvalidApiKey`, check that the key belongs to the configured workspace and region. The main backend may still successfully accept the mobile upload and set the episode to `processing`, but the provider job will fail.
+
+### Hosted Fun-ASR for public publisher episodes
+
+When usage enforcement is on and the configured provider is `aliyun_official`
+with model `fun-asr`, `GET /api/podcast/transcription/capability` tells updated
+Mobile clients to start a publisher job instead of uploading. This indicates
+transport, not offer readiness. Deploy the App before distributing the client
+change; older clients and self-hosted upload flows remain on the upload API.
+Desktop-local execution is unchanged.
+
+The job reads its stored HTTPS enclosure from RSS. A publisher-provided duration
+is preferred; playback-reported timing is not used. Older rows have no RSS-only
+duration until a feed refresh yields one. When RSS lacks a duration, the App can
+estimate MP3 length with at most four bounded Range reads (128 KiB total) in a
+15-second probe. It never reads an ignored Range body, downloads the full
+episode, or stages a copy. If duration remains unknown, the job stops before
+submission; the episode ID and reason go to operations logs, not the notice.
+
+Only the approved `publisher_url_transcription` /
+`fun_asr_publisher_duration_v1` profile can fund this path. The estimate
+checks episode and per-user audio allowance; it is **not** a hard maximum for
+publisher bytes. Fun-ASR fetches the original URL independently. The request
+has one file and selects one track with `channel_id: [0]`. The reservation uses
+the [documented 12-hour input limit](https://help.aliyun.com/en/model-studio/asr-model/)
+and [per-track API contract](https://help.aliyun.com/en/model-studio/fun-asr-recorded-speech-recognition-http-api)
+with the approved price rules, not the RSS estimate or product limit.
+Settlement and recovery use `usage.duration` for money and
+`properties.original_duration_in_milliseconds` for quota. A product estimate
+overrun debits the actual length; a monetary reservation overrun still pauses
+the profile. No receipt means no guessed settlement or replacement submission
+while the task may still be running. Reconcile promptly; Alibaba's result link
+expires after 24 hours.
+
+This implementation does not approve an offer. Confirm the actual account and
+bound, tariff/FX, rounding/minimum, budget and per-user limits, privacy and
+consent before enabling paid calls. The staging URL is not needed for publisher
+jobs, but remains necessary for any separately supported upload path.
 
 ## Configuration Decision Table
 

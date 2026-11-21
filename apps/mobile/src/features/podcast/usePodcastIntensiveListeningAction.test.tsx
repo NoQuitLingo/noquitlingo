@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   getCurrentTranscriptionJob: vi.fn(),
   getTranscriptionJob: vi.fn(),
   getEpisodesBatch: vi.fn(),
+  usesPublisherTranscription: vi.fn(),
+  startTranscriptionJob: vi.fn(),
   startMobileTranscriptionJob: vi.fn(),
   downloadEpisode: vi.fn(),
   showNativeAlert: vi.fn(),
@@ -52,6 +54,8 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
     getCurrentTranscriptionJob: mocks.getCurrentTranscriptionJob,
     getTranscriptionJob: mocks.getTranscriptionJob,
     getEpisodesBatch: mocks.getEpisodesBatch,
+    usesPublisherTranscription: mocks.usesPublisherTranscription,
+    startTranscriptionJob: mocks.startTranscriptionJob,
     startMobileTranscriptionJob: mocks.startMobileTranscriptionJob,
   },
 }));
@@ -156,6 +160,7 @@ describe("usePodcastIntensiveListeningAction", () => {
     mocks.storeState.activeDownloads = {};
     mocks.getCurrentTranscriptionJob.mockResolvedValue(null);
     mocks.getEpisodesBatch.mockResolvedValue([{ episode }]);
+    mocks.usesPublisherTranscription.mockResolvedValue(false);
     mocks.startMobileTranscriptionJob.mockResolvedValue({
       status: "pending",
       message: "Uploaded audio queued for transcription.",
@@ -185,6 +190,45 @@ describe("usePodcastIntensiveListeningAction", () => {
     expect(uploadOptions).not.toHaveProperty("fileUri");
     expect(typeof uploadOptions.file.bytes).toBe("function");
   });
+
+  it.each([
+    [
+      "podcast.transcription.not.started",
+      "errors:transcription.notStartedTitle",
+    ],
+    ["podcast.transcription.retry.later", "errors:service.message"],
+  ])(
+    "uses the publisher job without a download and shows a safe notice for %s",
+    async (code, notice) => {
+      mocks.storeState.downloads = {};
+      mocks.usesPublisherTranscription.mockResolvedValueOnce(true);
+      mocks.startTranscriptionJob.mockResolvedValueOnce({
+        status: "pending",
+        job_id: "publisher-42",
+      });
+      mocks.getTranscriptionJob.mockResolvedValueOnce({
+        id: "publisher-42",
+        status: "failed",
+        error_code: code,
+        error_message: "Internal publisher reason must not appear",
+      });
+      await openEpisode(renderAction());
+
+      expect(mocks.startTranscriptionJob).toHaveBeenCalledWith(42, {
+        force: false,
+        executor: "publisher_url",
+      });
+      expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+      expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+          message: { id: notice },
+          tone: "warning",
+          dedupeKey: "podcast-transcription-failed:42:publisher-42",
+        }),
+      );
+    },
+  );
 
   it("reports an unsupported backend without opening the development LogBox", async () => {
     mocks.startMobileTranscriptionJob.mockRejectedValue({

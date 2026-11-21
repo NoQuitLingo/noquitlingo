@@ -86,6 +86,43 @@ async def test_revision_39_preserves_global_review_and_receipt_then_allows_episo
 
 
 @pytest.mark.asyncio
+async def test_revision_41_does_not_backfill_client_playback_duration(tmp_path):
+    engine = _engine(tmp_path / "v40-podcast-duration.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("ALTER TABLE podcast_episodes DROP COLUMN rss_duration_seconds")
+            )
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision = 41")
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO podcast_feeds (id,rss_url,title) VALUES (1,'https://example.com/feed','Feed')"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO podcast_episodes (id,feed_id,guid,title,audio_url,duration_seconds,transcript_status) "
+                    "VALUES (1,1,'item','Episode','https://example.com/audio.mp3',15,'none')"
+                )
+            )
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            assert (
+                await conn.execute(
+                    text(
+                        "SELECT duration_seconds,rss_duration_seconds FROM podcast_episodes"
+                    )
+                )
+            ).one() == (15, None)
+            assert (await _history(conn))[-1][:2] == (41, "podcast-rss-duration-v1")
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_revision_six_preserves_historical_ocr_jobs_with_unknown_document(
     tmp_path,
 ):

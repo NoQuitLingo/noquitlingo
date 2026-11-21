@@ -2878,6 +2878,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/transcription/capability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Podcast Transcription Capability */
+        get: operations["get_podcast_transcription_capability_api_podcast_transcription_capability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/episode/{episode_id}/transcription-job": {
         parameters: {
             query?: never;
@@ -11885,6 +11902,11 @@ export interface components {
             /** Available */
             available: boolean;
         };
+        /** PodcastTranscriptionCapability */
+        PodcastTranscriptionCapability: {
+            /** Publisher Url */
+            publisher_url: boolean;
+        };
         /** PodcastTranscriptionJobBatchRequest */
         PodcastTranscriptionJobBatchRequest: {
             /** Episode Ids */
@@ -13464,7 +13486,7 @@ export interface components {
              * @default server
              * @enum {string}
              */
-            executor: "server" | "desktop_local";
+            executor: "server" | "desktop_local" | "publisher_url";
         };
         /** StatisticsCandidatePageRequest */
         StatisticsCandidatePageRequest: {
@@ -21111,6 +21133,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PodcastPlaybackTokenBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_podcast_transcription_capability_api_podcast_transcription_capability_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastTranscriptionCapability"];
                 };
             };
             /** @description Validation Error */

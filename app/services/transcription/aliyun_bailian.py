@@ -134,7 +134,11 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
                     )
                 )
 
-        duration_ms = float(properties.get("original_duration") or 0.0)
+        duration_ms = float(
+            properties.get("original_duration_in_milliseconds")
+            or properties.get("original_duration")
+            or 0.0
+        )
         duration = max(
             duration_ms / 1000.0,
             max((segment.end_time for segment in segments), default=0.0),

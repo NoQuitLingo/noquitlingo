@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+import logging
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -28,6 +29,7 @@ from app.models.usage.orm import (
     UsageReservation,
     UsageSubject,
 )
+from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT
 from app.services.core.observability import ApplicationError
 from app.services.usage.configuration import UsageConfiguration
 from app.services.usage.pricing import (
@@ -38,6 +40,8 @@ from app.services.usage.pricing import (
     content_hash,
     snapshot_price,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def usage_error(
@@ -511,6 +515,24 @@ class UsageService:
                 not self.paid_enabled or operation.feature not in self.enabled_features
             ):
                 raise usage_error("temporarily_unavailable", feature=operation.feature)
+            if profile.usage_contract == FUN_ASR_PUBLISHER_USAGE_CONTRACT:
+                # Publisher episode fingerprints are stable across user and job IDs.
+                # Do not submit a replacement while the prior task might still run.
+                pending = await db.scalar(
+                    sa.select(
+                        sa.exists().where(
+                            UsageAttempt.operation_id == UsageOperation.id,
+                            UsageOperation.feature == operation.feature,
+                            UsageOperation.fingerprint == operation.fingerprint,
+                            UsageAttempt.state.in_(
+                                ("reserved", "submission_started", "uncertain")
+                            ),
+                            UsageAttempt.capacity_held.is_(True),
+                        )
+                    )
+                )
+                if pending:
+                    raise usage_error("operation_conflict", feature=operation.feature)
             try:
                 snapshot = snapshot_price(
                     profile,
@@ -768,6 +790,13 @@ class UsageService:
                 "settled",
             }:
                 raise usage_error("operation_conflict")
+            publisher_receipt = (
+                attempt.price_snapshot["profile"].get("usage_contract")
+                == FUN_ASR_PUBLISHER_USAGE_CONTRACT
+                and evidence == "provider_reported"
+                and product_units is not None
+                and final
+            )
             payload_hash = content_hash(
                 {
                     "quantities": quantities,
@@ -790,9 +819,20 @@ class UsageService:
                 if attempt.state != "settled":
                     raise usage_error("operation_conflict")
             elif attempt.state == "settled":
-                if attempt.observed_quantities == quantities:
-                    return attempt.settled_micro_usd
-                raise usage_error("operation_conflict")
+                if attempt.observed_quantities != quantities:
+                    raise usage_error("operation_conflict")
+                if publisher_receipt:
+                    settled_units = await db.scalar(
+                        sa.select(UsageReservation.settled)
+                        .where(
+                            UsageReservation.attempt_id == attempt.id,
+                            UsageReservation.kind == "product",
+                        )
+                        .limit(1)
+                    )
+                    if settled_units != product_units:
+                        raise usage_error("operation_conflict")
+                return attempt.settled_micro_usd
             elif attempt.observed_quantities and any(
                 quantities.get(k, 0) < v for k, v in attempt.observed_quantities.items()
             ):
@@ -847,9 +887,13 @@ class UsageService:
             attempt.updated_at = self.clock()
             if final:
                 await self._release_attempt(db, attempt, operation, global_subject)
-            if (
-                cost.micro_usd > attempt.reserved_micro_usd
-                or units > attempt.product_units
+            if publisher_receipt and units > attempt.product_units:
+                logger.info(
+                    "usage.publisher_duration_estimate_exceeded attempt_id=%s",
+                    attempt.id,
+                )
+            if cost.micro_usd > attempt.reserved_micro_usd or (
+                units > attempt.product_units and not publisher_receipt
             ):
                 await db.execute(
                     insert_for_session(db, UsagePause)

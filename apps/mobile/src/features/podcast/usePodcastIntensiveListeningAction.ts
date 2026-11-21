@@ -114,7 +114,10 @@ export function usePodcastIntensiveListeningAction({
           podcastTaskActivity.transcriptionStarted({
             ...activityRef,
             operation: "transcribe",
-            executor: "mobile_upload",
+            executor:
+              activeJob.trigger === "publisher_url"
+                ? "server"
+                : "mobile_upload",
             stage: status === "processing" ? "transcribing" : "queued",
           });
         } else if (
@@ -159,7 +162,15 @@ export function usePodcastIntensiveListeningAction({
             delete transcriptActivityRefsRef.current[episodeId];
           }
           showNativeNotice({
-            ...getPodcastTranscriptionFailureFeedback(activeJob),
+            ...(activeJob?.error_code === "podcast.transcription.not.started"
+              ? {
+                  message: describeMessage(
+                    "errors:transcription.notStartedTitle",
+                  ),
+                }
+              : activeJob?.error_code === "podcast.transcription.retry.later"
+                ? { message: describeMessage("errors:service.message") }
+                : getPodcastTranscriptionFailureFeedback(activeJob)),
             tone: "warning",
             dedupeKey: `podcast-transcription-failed:${episodeId}:${activeJob?.id || "current"}`,
           });
@@ -266,37 +277,34 @@ export function usePodcastIntensiveListeningAction({
         return;
       }
 
-      let downloadedAudio = getScopedPodcastDownload(
-        downloadMap,
-        actionEpisodeId,
-        podcastScopeKey,
-      );
-      const activeDownload = getScopedPodcastActiveDownload(
-        activeDownloadMap,
-        actionEpisodeId,
-        podcastScopeKey,
-      );
-      const startRequirement = getPodcastTranscriptStartRequirement({
-        action,
-        hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
-        hasActiveDownload: Boolean(activeDownload),
-      });
-
-      if (startRequirement === "wait-for-download") {
-        showNativeNotice({
-          title: describeMessage(
-            "podcast:transcription.downloadInProgressTitle",
-          ),
-          message: describeMessage(
-            "podcast:transcription.downloadInProgressMessage",
-          ),
-          tone: "info",
+      const startFromDownload = async () => {
+        let downloadedAudio = getScopedPodcastDownload(
+          downloadMap,
+          actionEpisodeId,
+          podcastScopeKey,
+        );
+        const activeDownload = getScopedPodcastActiveDownload(
+          activeDownloadMap,
+          actionEpisodeId,
+          podcastScopeKey,
+        );
+        const startRequirement = getPodcastTranscriptStartRequirement({
+          action,
+          hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
+          hasActiveDownload: Boolean(activeDownload),
         });
-        return;
-      }
-
-      try {
-        onStartingChange?.(true);
+        if (startRequirement === "wait-for-download") {
+          showNativeNotice({
+            title: describeMessage(
+              "podcast:transcription.downloadInProgressTitle",
+            ),
+            message: describeMessage(
+              "podcast:transcription.downloadInProgressMessage",
+            ),
+            tone: "info",
+          });
+          return;
+        }
         if (startRequirement === "download-first") {
           showNativeNotice({
             title: describeMessage("podcast:transcription.downloadingTitle"),
@@ -326,18 +334,24 @@ export function usePodcastIntensiveListeningAction({
           throw new Error("Downloaded podcast audio is unavailable");
         }
 
-        const response = await podcastApi.startMobileTranscriptionJob(
-          actionEpisodeId,
-          {
-            file: transcriptionFile as unknown as Blob,
-            fileName: `${actionEpisodeId}.mp3`,
-            force: action.force,
-          },
-        );
+        return podcastApi.startMobileTranscriptionJob(actionEpisodeId, {
+          file: transcriptionFile as unknown as Blob,
+          fileName: `${actionEpisodeId}.mp3`,
+          force: action.force,
+        });
+      };
 
-        if (!isStillActive(actionEpisodeId)) {
-          return;
-        }
+      try {
+        onStartingChange?.(true);
+        const publisherUrl = await podcastApi.usesPublisherTranscription();
+        if (!isStillActive(actionEpisodeId)) return;
+        const response = publisherUrl
+          ? await podcastApi.startTranscriptionJob(actionEpisodeId, {
+              force: action.force,
+              executor: "publisher_url",
+            })
+          : await startFromDownload();
+        if (!response || !isStillActive(actionEpisodeId)) return;
 
         const nextStatus = resolveTranscriptStatus(response.status);
         const activityRef = {
@@ -357,7 +371,7 @@ export function usePodcastIntensiveListeningAction({
         podcastTaskActivity.transcriptionStarted({
           ...activityRef,
           operation: action.force ? "retranscribe" : "transcribe",
-          executor: "mobile_upload",
+          executor: publisherUrl ? "server" : "mobile_upload",
           stage: nextStatus === "processing" ? "transcribing" : "queued",
         });
         upsertEpisodeTranscriptStatus?.(actionEpisodeId, nextStatus);

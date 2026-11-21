@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 MAX_I64 = 2**63 - 1
+FUN_ASR_PUBLISHER_USAGE_CONTRACT = "fun_asr_publisher_duration_v1"
 Identifier = Annotated[
     str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
 ]

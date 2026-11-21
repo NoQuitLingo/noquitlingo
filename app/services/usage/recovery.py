@@ -9,6 +9,8 @@ import httpx
 import sqlalchemy as sa
 
 from app.models.usage.orm import UsageAttempt
+from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT
+from app.services.transcription import fun_asr_file
 from app.services.transcription.aliyun_bailian import ALIYUN_FILE_TRANSCRIPTION_PATH
 from app.services.usage.runtime import get_usage_runtime
 
@@ -37,7 +39,17 @@ async def reconcile_once(runtime=None, *, client=None):
                 )
             )
         for attempt in rows:
-            binding = attempt.price_snapshot["profile"]["binding"]
+            profile = attempt.price_snapshot["profile"]
+            binding = profile["binding"]
+            publisher_receipt = (
+                profile.get("usage_contract") == FUN_ASR_PUBLISHER_USAGE_CONTRACT
+            )
+            if publisher_receipt and (
+                binding["provider"] != "aliyun_official"
+                or binding["protocol"] != fun_asr_file.PROTOCOL
+                or binding["requested_model"] != fun_asr_file.MODEL
+            ):
+                continue
             # A new provider account cannot reconcile an old account's task.
             if binding["account_ref"] != runtime.settings.USAGE_PROVIDER_ACCOUNT_REF:
                 continue
@@ -85,31 +97,51 @@ async def reconcile_once(runtime=None, *, client=None):
             else:
                 continue
             try:
-                async with client.stream("GET", url, headers=headers) as response:
-                    response.raise_for_status()
-                    body = bytearray()
-                    async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
-                        if len(body) + len(chunk) > 1024 * 1024:
-                            raise ValueError(
-                                "Usage recovery response exceeds its bound"
-                            )
-                        body.extend(chunk)
-                    payload = json.loads(body)
-                data = payload.get("data") or payload.get("output") or payload
-                state = str(
-                    data.get("state")
-                    or data.get("status")
-                    or data.get("task_status")
-                    or ""
-                ).lower()
+                if publisher_receipt:
+                    task_id = attempt.provider_request_id
+                    payload = await fun_asr_file.fetch_task(
+                        client, base_url, api_key, task_id
+                    )
+                    state = fun_asr_file.task_status(payload, task_id).lower()
+                else:
+                    async with client.stream("GET", url, headers=headers) as response:
+                        response.raise_for_status()
+                        body = bytearray()
+                        async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                            if len(body) + len(chunk) > 1024 * 1024:
+                                raise ValueError(
+                                    "Usage recovery response exceeds its bound"
+                                )
+                            body.extend(chunk)
+                        payload = json.loads(body)
+                    data = payload.get("data") or payload.get("output") or payload
+                    state = str(
+                        data.get("state")
+                        or data.get("status")
+                        or data.get("task_status")
+                        or ""
+                    ).lower()
                 if state in success:
+                    if publisher_receipt:
+                        receipt = await fun_asr_file.read_receipt(
+                            payload, attempt.provider_request_id
+                        )
+                        quantities = receipt.quantities
+                        units = receipt.original_milliseconds
+                        evidence = "provider_reported"
+                    else:
+                        quantities = attempt.bounded_quantities
+                        units = attempt.product_units
+                        evidence = (
+                            "authoritative_duration"
+                            if "audio_seconds" in quantities
+                            else "estimated"
+                        )
                     await service.settle(
                         attempt.id,
-                        quantities=attempt.bounded_quantities,
-                        product_units=attempt.product_units,
-                        evidence="authoritative_duration"
-                        if "audio_seconds" in attempt.bounded_quantities
-                        else "estimated",
+                        quantities=quantities,
+                        product_units=units,
+                        evidence=evidence,
                         provider_request_id=attempt.provider_request_id,
                     )
                 elif state in terminal:

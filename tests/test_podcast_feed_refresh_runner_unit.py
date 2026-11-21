@@ -214,6 +214,7 @@ async def test_refresh_queries_only_incoming_guids_and_preserves_large_columns(
                     title=f"Episode {index}",
                     description="D" * 4096,
                     audio_url=f"https://cdn.example.com/{index}.mp3",
+                    rss_duration_seconds=70,
                     transcript_text="T" * 4096,
                     transcript_segments=[{"text": "preserve me"}],
                     transcript_status="completed",
@@ -284,6 +285,11 @@ async def test_refresh_queries_only_incoming_guids_and_preserves_large_columns(
                 )
             )
         ).scalar_one()
+        new_rss_duration = await db.scalar(
+            select(PodcastEpisode.rss_duration_seconds).where(
+                PodcastEpisode.feed_id == feed_id, PodcastEpisode.guid == "guid-new"
+            )
+        )
         feed = await db.get(PodcastFeed, feed_id)
         total = (
             await db.execute(
@@ -296,6 +302,10 @@ async def test_refresh_queries_only_incoming_guids_and_preserves_large_columns(
     assert existing.transcript_text == "T" * 4096
     assert existing.transcript_segments == [{"text": "preserve me"}]
     assert existing.duration_seconds == 111
+    # The matching GUID advertised a different enclosure URL. Its new timing
+    # cannot describe the original enclosure retained by this feed contract.
+    assert existing.rss_duration_seconds is None
+    assert new_rss_duration == 111
     assert total == 101
     assert feed is not None
     assert feed.episode_count == 101

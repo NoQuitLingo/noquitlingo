@@ -179,6 +179,7 @@ class PodcastService:
                     audio_url=ep_data["audio_url"],
                     file_size=ep_data.get("file_size"),
                     duration_seconds=ep_data["duration_seconds"],
+                    rss_duration_seconds=ep_data["duration_seconds"],
                     chapters=ep_data.get("chapters"),
                     chapters_source_url=ep_data.get("chapters_source_url"),
                     image_url=ep_data["image_url"],

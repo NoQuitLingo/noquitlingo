@@ -129,6 +129,8 @@ class PodcastEpisode(Base):
     audio_url: Mapped[str] = mapped_column(Text)
     file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Bytes
     duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Unlike playback duration, this estimate is written only by RSS ingestion.
+    rss_duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     chapters: Mapped[Optional[List[dict]]] = mapped_column(JSON, nullable=True)
     # Podcasting 2.0 chapter documents are fetched from this RSS-advertised URL
     # and normalized into ``chapters`` by the backend chapter resolver.

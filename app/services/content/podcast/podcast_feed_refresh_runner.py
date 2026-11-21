@@ -682,6 +682,8 @@ class PodcastFeedRefreshRunner:
                             load_only(
                                 PodcastEpisode.id,
                                 PodcastEpisode.guid,
+                                PodcastEpisode.audio_url,
+                                PodcastEpisode.rss_duration_seconds,
                                 PodcastEpisode.file_size,
                                 PodcastEpisode.duration_seconds,
                                 PodcastEpisode.chapters,
@@ -726,6 +728,11 @@ class PodcastFeedRefreshRunner:
                             existing.duration_seconds = episode_data.get(
                                 "duration_seconds"
                             )
+                            existing.rss_duration_seconds = (
+                                episode_data.get("duration_seconds")
+                                if episode_data.get("audio_url") == existing.audio_url
+                                else None
+                            )
                             image_url = _clean_artwork_source(
                                 episode_data.get("image_url")
                             )
@@ -747,6 +754,9 @@ class PodcastFeedRefreshRunner:
                                 audio_url=episode_data["audio_url"],
                                 file_size=episode_data.get("file_size"),
                                 duration_seconds=episode_data.get("duration_seconds"),
+                                rss_duration_seconds=episode_data.get(
+                                    "duration_seconds"
+                                ),
                                 chapters=episode_data.get("chapters"),
                                 chapters_source_url=(
                                     str(episode_data["chapters_source_url"]).strip()

@@ -363,9 +363,13 @@ class TranscribeResponse(BaseModel):
     job_id: Optional[str] = None
 
 
+class PodcastTranscriptionCapability(BaseModel):
+    publisher_url: bool
+
+
 class StartTranscriptionRequest(BaseModel):
     force: bool = False
-    executor: Literal["server", "desktop_local"] = "server"
+    executor: Literal["server", "desktop_local", "publisher_url"] = "server"
 
 
 class SaveTranscriptionResultRequest(BaseModel):

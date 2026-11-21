@@ -980,9 +980,25 @@ export const podcastApi = {
     ) as Promise<PodcastPlaylist>;
   },
 
+  async usesPublisherTranscription() {
+    try {
+      const capability = await apiGet<
+        components["schemas"]["PodcastTranscriptionCapability"]
+      >("/api/podcast/transcription/capability");
+      if (typeof capability.publisher_url !== "boolean") {
+        throw new Error("Invalid podcast transcription capability");
+      }
+      return capability.publisher_url;
+    } catch (error) {
+      // Older self-hosted Apps do not have the capability endpoint.
+      if (error instanceof ApiError && error.status === 404) return false;
+      throw error;
+    }
+  },
+
   async startTranscriptionJob(
     episodeId: number,
-    options: { force?: boolean; executor?: "server" | "desktop_local" } = {},
+    options: Partial<components["schemas"]["StartTranscriptionRequest"]> = {},
   ) {
     return apiPost(`/api/podcast/episode/${episodeId}/transcription-job`, {
       force: options.force ?? false,

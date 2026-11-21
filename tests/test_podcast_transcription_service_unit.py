@@ -342,6 +342,84 @@ async def test_queue_replaces_stale_job_instead_of_returning_it(db_session):
 
 
 @pytest.mark.asyncio
+async def test_hosted_publisher_denial_keeps_previous_publication(
+    db_engine, monkeypatch
+):
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.services.core.observability import ApplicationError
+    from app.services.usage import publisher_transcription
+
+    monkeypatch.setattr(
+        publisher_transcription,
+        "get_usage_runtime",
+        lambda: SimpleNamespace(hosted=True),
+    )
+    sessions = async_sessionmaker(db_engine, expire_on_commit=False)
+    owner = "publisher-flow"
+    coroutines = []
+    async with sessions() as db:
+        episode = await _create_subscribed_episode(db, user_id=owner)
+        episode_id = episode.id
+        episode.duration_seconds = 2  # playback hint does not replace RSS
+        episode.rss_duration_seconds = 60
+        await transcription_service.save_episode_transcription_result(
+            db=db,
+            episode_id=episode_id,
+            full_text="Keep this.",
+            segments=[{"start_time": 0, "end_time": 1, "text": "Keep this."}],
+        )
+        publication = episode.transcript_revision
+
+        async def run_job(**kwargs):
+            await transcription_service.run_transcription_job(
+                session_factory=sessions, **kwargs
+            )
+
+        async def reject(**kwargs):
+            assert db_engine.pool.checkedout() == 0
+            assert kwargs["rss_duration_seconds"] == 60
+            assert kwargs["url"] == episode.audio_url
+            raise ApplicationError(
+                code="podcast.transcription.not.started",
+                status_code=422,
+                safe_message="Transcription did not start.",
+            )
+
+        monkeypatch.setattr(
+            publisher_transcription, "transcribe_publisher_episode", reject
+        )
+        assert (
+            await transcription_service.queue_episode_transcription(
+                db=db,
+                episode_id=episode_id,
+                force=True,
+                user_id=owner,
+                remote_provider="aliyun_official",
+                run_job_fn=run_job,
+                create_task_fn=coroutines.append,
+            )
+            == "pending"
+        )
+
+    await coroutines[0]
+    async with sessions() as db:
+        (job,) = await transcription_service.list_latest_transcription_jobs(
+            db=db, user_id=owner, episode_ids=[episode_id]
+        )
+        assert (
+            job.status == "failed"
+            and job.error_code == "podcast.transcription.not.started"
+        )
+        episode = await get_episode_content(db, episode_id)
+        assert episode.transcript_revision == publication
+        assert (
+            episode.transcript_status == "completed"
+            and episode.transcript_text == "Keep this."
+        )
+
+
+@pytest.mark.asyncio
 async def test_complete_transcription_job_updates_job_and_episode_summary(db_session):
     episode = await _create_subscribed_episode(db_session)
     job = await transcription_service.create_or_reuse_transcription_job(

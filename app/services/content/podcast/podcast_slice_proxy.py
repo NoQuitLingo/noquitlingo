@@ -245,6 +245,7 @@ def validate_podcast_slice_response(
     content_range: str | None,
     content_length: str | None,
     content_encoding: str | None = None,
+    require_content_length: bool = True,
 ) -> ValidatedPodcastSlice:
     if status_code != 206:
         raise PodcastSliceUpstreamError(
@@ -274,6 +275,8 @@ def validate_podcast_slice_response(
 
     validated = ValidatedPodcastSlice(start=start, end=end, total=total)
     if content_length is None:
+        if not require_content_length:
+            return validated
         raise PodcastSliceUpstreamError(
             "Upstream did not return Content-Length for the fixed slice"
         )
