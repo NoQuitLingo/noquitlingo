@@ -435,11 +435,11 @@ export function getPdfReaderFailureMessage(
     case "document_too_large":
       return describeMessage("content:pdf.tooLargeVisual");
     case "network_error":
-      return describeMessage("content:pdf.connectionFailed");
+      return describeMessage("content:pdf.serverUnavailable");
     case "ocr_unavailable":
       return describeMessage("content:pdf.textRecognitionUnavailable");
     case "service_unavailable":
-      return describeMessage("content:pdf.serviceUnavailable");
+      return describeMessage("errors:service.title");
     case "document_revision_changed":
       return describeMessage("content:pdf.changedWhileOpen");
     case "auth_required":
@@ -448,7 +448,7 @@ export function getPdfReaderFailureMessage(
     case "request_cancelled":
     case "unknown_error":
     default:
-      return describeMessage("content:pdf.openFailed");
+      return describeMessage("content:pdf.couldNotOpenTitle");
   }
 }
 

@@ -1,9 +1,15 @@
 import React, { useEffect } from "react";
-import { fireEvent, userEvent } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  userEvent,
+  within,
+} from "@testing-library/react-native";
 import { Text } from "react-native";
 import { Link, router, Stack, useSegments } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { authService } from "@lumoralingo/api";
+import { focusManager } from "@tanstack/react-query";
 import { useAuthStore } from "@lumoralingo/store";
 import { mobileStorage } from "../lib/mmkvStorage";
 
@@ -31,11 +37,13 @@ jest.mock("../lib/platform-init", () => ({
 }));
 jest.mock("react-native-webview", () => ({ WebView: "WebView" }));
 jest.mock("lucide-react-native", () => ({
+  AlertTriangle: "AlertTriangle",
   ArrowRight: "ArrowRight",
   Check: "Check",
   ChevronLeft: "ChevronLeft",
   Eye: "Eye",
   EyeOff: "EyeOff",
+  RefreshCw: "RefreshCw",
   Settings2: "Settings2",
   X: "X",
 }));
@@ -178,6 +186,38 @@ it("binds a newly registered account before signing in from the public form", as
   });
   expect(mockLogin).toHaveBeenCalledWith(newEmail, password);
   expect(mobileStorage.getItem(setupKey)).toBe("book");
+});
+
+it("rechecks status while active without submitting or clearing the draft", async () => {
+  jest.useFakeTimers();
+  try {
+    const check = jest.mocked(authService.checkRegistrationStatus);
+    check.mockRejectedValueOnce(new Error("private status error"));
+    await openRegistration();
+    const email = screen.getByPlaceholderText("name@example.com");
+    await fireEvent.changeText(email, newEmail);
+    const notice = within(await screen.findByTestId("native-notice"));
+    expect(notice.getByText("Can't check sign-up status.")).toBeVisible();
+    expect(notice.queryByRole("button")).toBeNull();
+    const createAccount = () =>
+      screen.getByRole("button", { name: "Create account" });
+    expect(createAccount()).toBeDisabled();
+
+    focusManager.setFocused(false);
+    await act(() => jest.advanceTimersByTimeAsync(4_000));
+    expect(check).toHaveBeenCalledTimes(1);
+
+    focusManager.setFocused(true);
+    await act(() => jest.advanceTimersByTimeAsync(4_000));
+    expect(createAccount()).toBeEnabled();
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(authService.register).not.toHaveBeenCalled();
+    expect(email).toHaveDisplayValue(newEmail);
+  } finally {
+    focusManager.setFocused(undefined);
+    jest.useRealTimers();
+  }
 });
 
 it("keeps an invalid username local and submits the corrected draft", async () => {

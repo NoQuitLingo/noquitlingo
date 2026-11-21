@@ -91,6 +91,7 @@ jest.mock("lucide-react-native", () => {
     List: Icon,
     ChevronDown: Icon,
     ChevronRight: Icon,
+    RefreshCw: Icon,
     X: Icon,
   };
 });
@@ -304,7 +305,7 @@ it("keeps long titles and large item counts compact with full accessible details
   });
 });
 
-it("retains the chapter and cover through blur, background refresh failure and retry", async () => {
+it("retains the chapter and cover through blur and a quiet background refresh failure", async () => {
   const view = render(tree());
   fireEvent.press(await screen.findByRole("button", { name: "Book one" }));
   await screen.findByText("Chapter one");
@@ -329,16 +330,10 @@ it("retains the chapter and cover through blur, background refresh failure and r
       )
       .catch(() => undefined);
   });
-  await screen.findByText("Try again");
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(images()[0]).toBe(cover);
   expect(screen.getByText("Chapter one")).toBeTruthy();
   expect(screen.queryByText("private network error")).toBeNull();
-  mockHub.request.mockImplementation(async (path: string) =>
-    reviewWorkspaceReply(path),
-  );
-  fireEvent.press(screen.getByText("Try again"));
-  await waitFor(() => expect(screen.queryByText("Try again")).toBeNull());
-  expect(images()[0]).toBe(cover);
 });
 
 it("totals matching chapter items on the cover and keeps chapter disclosure counts", async () => {

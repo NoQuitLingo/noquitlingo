@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => ({
   stopTts: vi.fn(),
   openLookup: vi.fn(),
   back: vi.fn(),
+  canGoBack: vi.fn(() => true),
+  replace: vi.fn(),
   alert: vi.fn(),
   serial: 0,
   imageResource: vi.fn(async (): Promise<MediaResource | null> => null),
@@ -55,7 +57,11 @@ vi.mock("expo-crypto", () => ({
   randomUUID: () => `native-pdf-test-session-${++mocks.serial}`,
 }));
 vi.mock("expo-router", () => ({
-  useRouter: () => ({ back: mocks.back }),
+  useRouter: () => ({
+    back: mocks.back,
+    canGoBack: mocks.canGoBack,
+    replace: mocks.replace,
+  }),
   useIsFocused: () => true,
 }));
 vi.mock("../../utils/ttsAudio", () => ({
@@ -965,11 +971,11 @@ describe("native PDF host lifetime", () => {
       });
     });
     expect(screen.queryByText(diagnostic)).toBeNull();
-    expect(
-      screen.getByText("We couldn't open this PDF. Try again."),
-    ).toBeTruthy();
-    expect(screen.getByText("Back")).toBeTruthy();
-    fireEvent.press(screen.getByText("Try again"));
+    expect(screen.getByText("PDF could not be opened")).toBeTruthy();
+    mocks.canGoBack.mockReturnValueOnce(false);
+    fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(mocks.replace).toHaveBeenCalledWith("/(tabs)/library");
+    fireEvent.press(screen.getByRole("button", { name: "Reload PDF reader" }));
     await waitFor(() => expect(bootstrap().session.id).not.toBe(owner.id));
   });
 
@@ -1186,7 +1192,7 @@ describe("native PDF host lifetime", () => {
       mocks.inject.mock.calls.some(([script]) => script.includes("SET_AUTH")),
     ).toBe(false);
     expect(authService.refreshAccessToken).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText("Try again"));
+    fireEvent.press(screen.getByRole("button", { name: "Reload PDF reader" }));
     await waitFor(() => expect(bootstrap().session.id).not.toBe(oldOwner.id));
   });
 

@@ -19,6 +19,7 @@ vi.mock("react-native", async () => {
       announceForAccessibilityWithOptions: vi.fn(),
     },
     ActivityIndicator: createHostComponent("ActivityIndicator"),
+    Keyboard: { dismiss: vi.fn() },
     KeyboardAvoidingView: createHostComponent("KeyboardAvoidingView"),
     Modal: React.forwardRef<any, any>((props, ref) =>
       props.visible

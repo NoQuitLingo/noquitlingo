@@ -51,10 +51,7 @@ import {
   type ReviewBrowseLocation,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  message as describeMessage,
-  type MessageDescriptor,
-} from "@lumoralingo/i18n";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   BookOpen,
   Headphones,
@@ -76,6 +73,7 @@ import {
   MobileTopTabPager,
   type MobileTopTabLayout,
 } from "../../../components/ui/MobileTopTabPager";
+import { ReadFailureRow } from "../../../components/ui/ReadFailureRow";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
 import { ReviewSourceIndex, useReviewIndexRail } from "../ReviewSourceIndex";
@@ -100,29 +98,6 @@ export function ReviewHubLoadingState() {
   const { colors } = useMobileTheme();
   return (
     <ActivityIndicator style={{ margin: 32 }} color={colors.text.primary} />
-  );
-}
-export function ReviewHubFeedbackNotice({
-  message,
-  onRetry,
-}: {
-  message: MessageDescriptor;
-  tone: "error" | "warning";
-  onRetry: () => void;
-}) {
-  const { t, formatMessage } = useI18n();
-  const { colors } = useMobileTheme();
-  return (
-    <View style={{ padding: 16 }}>
-      <Text accessibilityRole="alert" style={{ color: colors.text.secondary }}>
-        {formatMessage(message)}
-      </Text>
-      <Pressable onPress={onRetry} style={{ paddingVertical: 12 }}>
-        <Text style={{ color: colors.action.primaryBg }}>
-          {t("common:actions.retry")}
-        </Text>
-      </Pressable>
-    </View>
   );
 }
 const SourceHeader = memo(function SourceHeader({
@@ -970,6 +945,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     isLoadingMore,
     isDeferred,
     error,
+    paginationError,
     availability,
   } = browse.data;
   // Six collapsed sources can fit on the first screen. Start just one
@@ -1068,13 +1044,24 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     [visibleUnits, expanded],
   );
   rowIds.current = rows.map((item) => item.id);
+  const restricted = availability === "restricted";
+  const initialError = Boolean(error && units.data.value === undefined);
+  const emptyWithFailure =
+    rows.length === 0 &&
+    (initialError || restricted || Boolean(paginationError));
+  const retryList = () => {
+    void units.actions.refresh().catch(() => undefined);
+    if (initialError && sources.data.error) {
+      void sources.actions.refresh().catch(() => undefined);
+    }
+  };
   const confirmedEmpty =
     query === value.query &&
     rows.length === 0 &&
     units.data.coverage === "complete" &&
     !isLoading &&
     !isRefreshing &&
-    !error &&
+    !emptyWithFailure &&
     !hasMore;
   const hasFilters = Boolean(query.trim() || value.source || value.initial);
   const listHeader =
@@ -1423,7 +1410,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
         ) : (
           <View style={{ flex: 1 }} />
         )}
-        {!searching ? (
+        {!searching && !emptyWithFailure ? (
           <View
             style={{
               flexDirection: "row",
@@ -1624,17 +1611,19 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                   isLoading &&
                   hasPresentedUnits.current) ? null : isLoading ||
                   (!focused && availability === "missing") ||
-                  (seekingLetterPage && isRefreshing) ? (
+                  (seekingLetterPage && isRefreshing && !emptyWithFailure) ? (
                   <ReviewHubLoadingState />
-                ) : units.data.error || availability === "restricted" ? (
-                  <Text
-                    style={{
-                      paddingVertical: 24,
-                      color: colors.text.secondary,
-                    }}
-                  >
-                    {t("learning:reviewHub.unavailableMessage")}
-                  </Text>
+                ) : emptyWithFailure ? (
+                  <ReadFailureRow
+                    message={t(
+                      restricted
+                        ? "learning:reviewHub.accessRestricted"
+                        : "learning:reviewHub.listLoadFailed",
+                    )}
+                    onRetry={error ? retryList : undefined}
+                    retryAccessibilityLabel={t("learning:reviewHub.reloadList")}
+                    retrying={isRefreshing}
+                  />
                 ) : confirmedEmpty ? (
                   <View
                     testID="review-empty-state"
@@ -1699,15 +1688,19 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 ) : null
               }
               ListFooterComponent={
-                preview || isLoading ? null : error ? (
-                  <Pressable
-                    onPress={() => void units.actions.refresh()}
-                    style={{ padding: 12 }}
-                  >
-                    <Text style={{ color: colors.action.primaryBg }}>
-                      {t("common:actions.retry")}
-                    </Text>
-                  </Pressable>
+                preview ||
+                isLoading ||
+                emptyWithFailure ||
+                restricted ? null : paginationError ? (
+                  <ReadFailureRow
+                    variant="footer"
+                    message={t("learning:reviewHub.moreLoadFailed")}
+                    onRetry={retryList}
+                    retryAccessibilityLabel={t(
+                      "learning:reviewHub.loadMoreAfterFailure",
+                    )}
+                    retrying={isRefreshing}
+                  />
                 ) : units.data.hasMore ? (
                   <Pressable
                     accessible

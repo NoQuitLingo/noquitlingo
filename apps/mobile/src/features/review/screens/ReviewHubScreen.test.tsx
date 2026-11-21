@@ -81,6 +81,7 @@ vi.mock("lucide-react-native", () => {
     List: Icon,
     ChevronDown: Icon,
     ChevronRight: Icon,
+    RefreshCw: Icon,
     X: Icon,
   };
 });
@@ -566,6 +567,43 @@ describe("native Review workspace", () => {
     expect(cursors).toEqual([null, "second"]);
   });
 
+  it("recovers the next page through a single footer control and keeps the first page", async () => {
+    const unit = reviewWorkspaceFixture("/api/review-workspace/units")
+      .items[0] as ReviewWorkspaceUnit;
+    const books = Array.from({ length: 7 }, (_, index) =>
+      reviewBookFixture([
+        {
+          ...unit,
+          id: `epub:fixture:${index}`,
+          source_id: `book:fixture:${index}`,
+          source_title: `Catalog book ${index + 1}`,
+        },
+      ]),
+    );
+    let failNextPage = true;
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://hub.test");
+      if (!url.pathname.endsWith("/books")) return reviewWorkspaceReply(path);
+      const isTail = url.searchParams.get("cursor") === "next";
+      if (isTail && failNextPage) return new Response(null, { status: 503 });
+      return Response.json({
+        ...reviewWorkspaceFixture(path),
+        items: isTail ? books.slice(6) : books.slice(0, 6),
+        total_count: books.length,
+        next_cursor: isTail ? null : "next",
+        complete: isTail,
+      });
+    });
+    mount();
+    await screen.findByText("We couldn't load more reviews.");
+    expect(screen.getByText("Catalog book 1")).toBeTruthy();
+    expect(screen.queryByText("We couldn't load your reviews.")).toBeNull();
+    failNextPage = false;
+    fireEvent.press(screen.getByRole("button", { name: "Load more reviews" }));
+    await screen.findByText("Catalog book 7");
+    expect(screen.getByText("Catalog book 1")).toBeTruthy();
+  });
+
   it("keeps Reading usable after Podcast acquisition fails", async () => {
     mocks.request.mockImplementation(async (path: string) => {
       if (path.includes("category=podcast"))
@@ -575,7 +613,7 @@ describe("native Review workspace", () => {
     mount();
     await expandBook();
     fireEvent.press(screen.getByText("Podcasts"));
-    await screen.findByText("We couldn't load your reviews. Try again.");
+    await screen.findByText("We couldn't load your reviews.");
     expect(screen.queryByText("private provider error")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
     await expandBook();
@@ -584,12 +622,13 @@ describe("native Review workspace", () => {
   it("retries a failed catalog and reports explicit launch failures without navigating", async () => {
     mocks.request.mockRejectedValue(new Error("private acquisition error"));
     mount();
-    await screen.findByText("We couldn't load your reviews. Try again.");
+    await screen.findByText("We couldn't load your reviews.");
+    expect(screen.queryByText("Try again")).toBeNull();
     mocks.request.mockImplementation(async (path: string) => {
       if (path.includes("/tasks?")) throw new Error("private launch error");
       return reviewWorkspaceReply(path);
     });
-    fireEvent.press(screen.getByText("Try again"));
+    fireEvent.press(screen.getByRole("button", { name: "Reload reviews" }));
     await expandBook();
     fireEvent.press(screen.getByText("Review"));
     await waitFor(() => expect(getActiveNativeNotice()?.tone).toBe("warning"));

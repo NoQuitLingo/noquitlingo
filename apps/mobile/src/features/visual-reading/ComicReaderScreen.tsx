@@ -5,7 +5,6 @@ import { useRouter } from "expo-router";
 import {
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
   SlidersHorizontal,
   X,
 } from "lucide-react-native";
@@ -78,6 +77,9 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
+import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
@@ -158,12 +160,10 @@ type VisualPageReaderConfig = {
   fallbackTitleKey: MessageKey;
   loadingLabelKey: MessageKey;
   openErrorTitleKey: MessageKey;
-  openErrorFallbackKey: MessageKey;
   unreadableTitleKey: MessageKey;
   unreadableDescriptionKey: MessageKey;
   pageTypeLabelKey: MessageKey;
   libraryFallbackPath: string;
-  libraryFallbackLabelKey: MessageKey;
   screenName: string;
   analyticsModule: string;
   analyticsOpenEvent: string;
@@ -195,10 +195,28 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     gap: 12,
   },
   cacheBannerText: { color: colors.text.primary, flex: 1, fontSize: 12 },
-  cacheRetryText: {
-    color: colors.text.primary,
-    fontWeight: "600",
-    fontSize: 12,
+  canvasStatus: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  canvasTitle: {
+    color: colors.overlay.white,
+    fontSize: 18,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  canvasMessage: {
+    color: rgbaToken(colors.overlay.whiteRgb, 0.76),
+    fontSize: 14,
+    lineHeight: 22,
+    marginTop: 8,
+    textAlign: "center",
+  },
+  statusBack: {
+    position: "absolute",
+    zIndex: 50,
   },
   canvas: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
@@ -233,14 +251,14 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   },
   pageLoadingCard: {
     ...shadows.mediaOverlay,
-    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.72),
-    borderColor: rgbaToken(colors.surface.cardRgb, 0.18),
+    backgroundColor: colors.surface.mediaCanvas,
+    borderColor: rgbaToken(colors.overlay.whiteRgb, 0.24),
   },
   pageLoadingTitle: {
-    color: colors.text.inverse,
+    color: colors.overlay.white,
   },
   pageLoadingMeta: {
-    color: rgbaToken(colors.surface.cardRgb, 0.72),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.76),
   },
   zoomContainer: {
     flex: 1,
@@ -687,14 +705,12 @@ function ScrollComicPage({
               <Text className="text-text-muted mt-1 text-center text-xs">
                 {pageLabel}
               </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={onRetryImage}
-              >
-                <Text style={themedStyles.cacheRetryText}>
-                  {t("content:comic.retryPage")}
-                </Text>
-              </TouchableOpacity>
+              <View style={{ marginTop: 8 }}>
+                <RetryIconButton
+                  accessibilityLabel={t("content:comic.retryPage")}
+                  onPress={onRetryImage}
+                />
+              </View>
             </View>
           ) : null}
         </View>
@@ -778,10 +794,7 @@ function VisualPageReaderScreen({
     ),
   );
   const loading = model.data.loading;
-  const error =
-    !bundle && model.data.error
-      ? describeMessage(config.openErrorFallbackKey)
-      : null;
+  const error = !bundle && model.data.error;
   const [resumeApplied, setResumeApplied] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
@@ -890,6 +903,15 @@ function VisualPageReaderScreen({
   const pageContentWidth = canvasWidth;
   const fitPageHeight = Math.max(240, viewportHeight);
   const currentPageData = pages[currentPage];
+  const reloadReaderLabel = t(
+    config.sourceType === "pdf"
+      ? "content:pdf.reloadReader"
+      : "content:comic.reloadReader",
+  );
+  const leaveReader = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(config.libraryFallbackPath as never);
+  };
   const documentRevision = bundle?.metadata?.document_revision;
   const imageDeliveryUrls =
     bundle?.source_type === "comic"
@@ -2054,15 +2076,12 @@ function VisualPageReaderScreen({
             {t("content:comic.pageLoadFailed")}
           </Text>
           <Text className="text-text-muted mt-1 text-xs">{pageLabel}</Text>
-          <TouchableOpacity
-            className="mt-4 flex-row items-center rounded-full bg-action-primary-bg px-4 py-2"
-            onPress={retryPageImages}
-          >
-            <RotateCcw size={15} color={colors.text.inverse} />
-            <Text className="text-text-inverse ml-1.5 text-sm font-semibold">
-              {t("content:comic.retryPage")}
-            </Text>
-          </TouchableOpacity>
+          <View style={{ marginTop: 12 }}>
+            <RetryIconButton
+              accessibilityLabel={t("content:comic.retryPage")}
+              onPress={retryPageImages}
+            />
+          </View>
         </View>
       );
     }
@@ -2083,7 +2102,7 @@ function VisualPageReaderScreen({
             ]}
             testID="visual-page-loading-card"
           >
-            <ActivityIndicator size="small" color={colors.text.inverse} />
+            <ActivityIndicator size="small" color={colors.overlay.white} />
             <Text
               className="mt-4 text-center text-sm font-bold"
               style={themedStyles.pageLoadingTitle}
@@ -2204,7 +2223,23 @@ function VisualPageReaderScreen({
       testID="visual-page-reader-root"
       onTouchStart={recordActiveLearning}
     >
-      {controlsVisible ? (
+      {!currentPageData ? (
+        <View
+          style={[
+            themedStyles.statusBack,
+            {
+              top: insets.top + 8,
+              start: Math.max(insets.left, insets.right) + 12,
+            },
+          ]}
+        >
+          <HeaderBackButton
+            accessibilityLabel={t("common:actions.back")}
+            onMediaCanvas
+            onPress={leaveReader}
+          />
+        </View>
+      ) : controlsVisible ? (
         <View
           className="absolute left-0 right-0 z-50 border-b border-border-default bg-surface-canvas px-3 pb-2"
           style={[
@@ -2216,7 +2251,7 @@ function VisualPageReaderScreen({
             <TouchableOpacity
               className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
               style={nativeWindFallbacks.borderDefault}
-              onPress={() => router.back()}
+              onPress={leaveReader}
             >
               <BackChevronIcon size={16} color={colors.text.secondary} />
               <Text className="text-text-secondary ms-1 text-xs font-bold uppercase">
@@ -2329,15 +2364,12 @@ function VisualPageReaderScreen({
             {formatMessage(readerNotice.message)}
           </Text>
           {readerNotice.retryable ? (
-            <TouchableOpacity
-              accessibilityRole="button"
+            <RetryIconButton
+              accessibilityLabel={reloadReaderLabel}
+              busy={model.data.refreshing}
               onPress={() => void model.actions.retry()}
               testID="visual-reader-retry"
-            >
-              <Text style={themedStyles.cacheRetryText}>
-                {t("common:actions.retry")}
-              </Text>
-            </TouchableOpacity>
+            />
           ) : null}
         </View>
       ) : null}
@@ -2354,58 +2386,32 @@ function VisualPageReaderScreen({
           testID="visual-page-reader-canvas"
         >
           {loading ? (
-            <View className="flex-1 items-center justify-center p-6">
-              <ActivityIndicator size="small" color={colors.text.primary} />
+            <View style={themedStyles.canvasStatus}>
+              <ActivityIndicator size="small" color={colors.overlay.white} />
               <View
                 className="mt-5 h-56 w-36 rounded-2xl"
                 style={themedStyles.pagePlaceholder}
               />
-              <Text className="text-text-muted mt-4 text-xs">
+              <Text style={themedStyles.canvasMessage}>
                 {t(config.loadingLabelKey)}
               </Text>
             </View>
           ) : error ? (
-            <View className="flex-1 items-center justify-center px-6">
-              <Text className="text-text-primary text-lg font-bold">
-                {t(config.openErrorTitleKey)}
-              </Text>
-              <Text
-                accessibilityLiveRegion="polite"
-                accessibilityRole="alert"
-                className="text-text-muted mt-2 text-center text-sm leading-6"
-              >
-                {formatMessage(error)}
-              </Text>
-              <View className="mt-5 flex-row gap-3">
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  className="rounded-full bg-action-primary-bg px-4 py-2"
-                  onPress={() => void model.actions.retry()}
-                >
-                  <Text className="text-text-inverse text-sm font-semibold">
-                    {t("common:actions.retry")}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  className="rounded-full border border-border-default bg-surface-card px-4 py-2"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() =>
-                    router.replace(config.libraryFallbackPath as never)
-                  }
-                >
-                  <Text className="text-text-primary text-sm font-semibold">
-                    {t(config.libraryFallbackLabelKey)}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+            <View style={themedStyles.canvasStatus}>
+              <ReadFailureRow
+                variant="media"
+                message={t(config.openErrorTitleKey)}
+                onRetry={() => void model.actions.retry()}
+                retryAccessibilityLabel={reloadReaderLabel}
+                retrying={model.data.refreshing}
+              />
             </View>
           ) : pageCount === 0 || !currentPageData ? (
-            <View className="flex-1 items-center justify-center px-6">
-              <Text className="text-text-primary text-lg font-bold">
+            <View style={themedStyles.canvasStatus}>
+              <Text style={themedStyles.canvasTitle}>
                 {t(config.unreadableTitleKey)}
               </Text>
-              <Text className="text-text-muted mt-2 text-center text-sm leading-6">
+              <Text style={themedStyles.canvasMessage}>
                 {t(config.unreadableDescriptionKey)}
               </Text>
             </View>
@@ -2619,12 +2625,10 @@ const getVisualPageReaderConfig = (
       fallbackTitleKey: "content:pdf.title",
       loadingLabelKey: "content:pdf.loading",
       openErrorTitleKey: "content:pdf.couldNotOpenTitle",
-      openErrorFallbackKey: "content:pdf.openFailed",
       unreadableTitleKey: "content:pdf.unreadableTitle",
       unreadableDescriptionKey: "content:pdf.unreadableMessage",
       pageTypeLabelKey: "content:pdf.title",
       libraryFallbackPath: mobileRoutes.tabLibrary(),
-      libraryFallbackLabelKey: "content:pdf.backToSources",
       screenName: "pdf_reader",
       analyticsModule: "pdf",
       analyticsOpenEvent: "pdf_open_document",
@@ -2643,12 +2647,10 @@ const getVisualPageReaderConfig = (
     fallbackTitleKey: "content:comic.visualReading",
     loadingLabelKey: "content:comic.loading",
     openErrorTitleKey: "content:comic.couldNotOpenTitle",
-    openErrorFallbackKey: "content:comic.openFailed",
     unreadableTitleKey: "content:comic.unreadableArchive",
     unreadableDescriptionKey: "content:comic.unreadableArchiveMessage",
     pageTypeLabelKey: "content:comic.pageType",
     libraryFallbackPath: mobileRoutes.visualReadingLibrary(),
-    libraryFallbackLabelKey: "content:comic.backToVisualReading",
     screenName: "visual_reading_reader",
     analyticsModule: "visual_reading",
     analyticsOpenEvent: "visual_reading_open_comic",

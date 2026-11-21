@@ -65,7 +65,6 @@ import {
   ArrowLeft,
   Bookmark,
   ChevronLeft,
-  CircleAlert,
   FileWarning,
   Flag,
   ListChecks,
@@ -82,6 +81,9 @@ import { rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
+import { HeaderBackButton } from "../../../src/components/ui/HeaderBackButton";
+import { ReadFailureRow } from "../../../src/components/ui/ReadFailureRow";
+import { RetryIconButton } from "../../../src/components/ui/RetryIconButton";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -182,6 +184,32 @@ type TranscriptVisibleWindow = {
 };
 
 const playerRouteStyles = createThemedStyles(({ colors }) => ({
+  unavailableHeader: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    minHeight: 56,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomColor: colors.border.default,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  unavailableHeaderTitle: {
+    color: colors.text.primary,
+    flex: 1,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  unavailableBody: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  unavailableMessage: {
+    color: colors.text.secondary,
+    textAlign: "center",
+  },
   studyBasketClipBadge: {
     backgroundColor: colors.action.primaryBg,
     borderRadius: 8,
@@ -579,6 +607,21 @@ export default function UnifiedPlayerRoute() {
     podcastScopeKey: podcastAccountScopeKey,
     audiobookTrackIndex,
   });
+  const retryPending = useRef(false);
+  const [contentRetrying, setContentRetrying] = useState(false);
+  const retryUnavailableContent = async () => {
+    if (retryPending.current) return;
+    retryPending.current = true;
+    setContentRetrying(true);
+    try {
+      await retryContentLoad();
+    } catch (failure) {
+      reportMobileActionFailure(failure, { operation: "player.content.retry" });
+    } finally {
+      retryPending.current = false;
+      setContentRetrying(false);
+    }
+  };
 
   const recordActiveLearning = useActiveLearning(
     !loading && !error && unshiftedSegments.length > 0,
@@ -2901,62 +2944,67 @@ export default function UnifiedPlayerRoute() {
     );
   }
 
-  if (loading) {
-    return (
-      <View
-        className="flex-1 items-center justify-center bg-surface-canvas"
-        style={surfaces.page}
-      >
-        <ActivityIndicator size="large" color={colors.text.primary} />
-      </View>
-    );
-  }
-
-  if (error) {
+  if (loading || error) {
+    const failure = error ? getMobileActionFailureFeedback(error, {}) : null;
+    const guidance =
+      failure &&
+      (failure.category === "authentication" ||
+        failure.category === "authorization" ||
+        failure.category === "connection" ||
+        failure.category === "rate_limited")
+        ? formatMessage(failure.messageDescriptor)
+        : null;
     return (
       <SafeAreaView
-        className="flex-1 bg-surface-canvas items-center justify-center px-6"
+        className="flex-1 bg-surface-canvas"
         style={surfaces.page}
-        testID="player-unavailable-screen"
+        testID={loading ? undefined : "player-unavailable-screen"}
       >
-        <CircleAlert size={28} color={colors.status.error} />
-        <Text className="text-action-destructive-bg font-bold mt-3 mb-2">
-          {t("player:status.playerUnavailable")}
-        </Text>
-        <Text
-          accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
-          className="text-text-muted text-center"
-        >
-          {
-            getMobileActionFailureFeedback(error, {
-              titleDescriptor: describeMessage(
-                "player:status.playerUnavailable",
-              ),
-              messageDescriptor: describeMessage("player:errors.loadPlayer"),
-            }).message
-          }
-        </Text>
-        <View className="mt-5 flex-row gap-3">
-          <TouchableOpacity
-            accessibilityRole="button"
-            className="rounded-lg bg-action-primary-bg px-4 py-3"
-            onPress={() => void retryContentLoad()}
+        <View style={themedPlayerRouteStyles.unavailableHeader}>
+          <HeaderBackButton
+            accessibilityLabel={t("player:actions.back")}
+            onPress={() => {
+              if (router.canGoBack()) router.back();
+              else
+                router.replace(
+                  (normalizedSourceType === "podcast"
+                    ? mobileRoutes.podcastRoot()
+                    : mobileRoutes.audiobookLibrary()) as never,
+                );
+            }}
+          />
+          <Text
+            accessibilityRole="header"
+            style={themedPlayerRouteStyles.unavailableHeaderTitle}
           >
-            <Text className="font-semibold text-text-inverse">
-              {t("player:actions.tryAgain")}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            className="rounded-lg border border-border-default bg-surface-card px-4 py-3"
-            onPress={() => router.back()}
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="font-semibold text-text-primary">
-              {t("player:actions.back")}
-            </Text>
-          </TouchableOpacity>
+            {t("player:session.intensiveListening")}
+          </Text>
+        </View>
+        <View style={themedPlayerRouteStyles.unavailableBody}>
+          {error ? (
+            <>
+              <ReadFailureRow
+                variant="screen"
+                message={t(
+                  normalizedSourceType === "podcast"
+                    ? "podcast:player.episodeUnavailableTitle"
+                    : "content:audiobook.readerUnavailable",
+                )}
+                onRetry={() => void retryUnavailableContent()}
+                retryAccessibilityLabel={t(
+                  "player:actions.reloadPlayerContent",
+                )}
+                retrying={contentRetrying || loading}
+              />
+              {guidance ? (
+                <Text style={themedPlayerRouteStyles.unavailableMessage}>
+                  {guidance}
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <ActivityIndicator size="small" color={colors.text.primary} />
+          )}
         </View>
       </SafeAreaView>
     );
@@ -2976,14 +3024,11 @@ export default function UnifiedPlayerRoute() {
           >
             {formatMessage(restrictionError)}
           </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => void retryContentLoad()}
-          >
-            <Text className="text-text-primary underline">
-              {t("player:actions.tryAgain")}
-            </Text>
-          </TouchableOpacity>
+          <RetryIconButton
+            accessibilityLabel={t("player:actions.reloadPlayerContent")}
+            busy={contentRetrying}
+            onPress={() => void retryUnavailableContent()}
+          />
         </View>
       ) : null}
       {normalizedSourceType === "audiobook" &&

@@ -130,6 +130,7 @@ vi.mock("expo-router", () => ({
   useFocusEffect: vi.fn(),
   useRouter: () => ({
     back: comicReaderMocks.back,
+    canGoBack: () => true,
     replace: comicReaderMocks.replace,
   }),
 }));
@@ -143,7 +144,7 @@ vi.mock("lucide-react-native", () => {
   return {
     ChevronLeft: Icon,
     ChevronRight: Icon,
-    RotateCcw: Icon,
+    RefreshCw: Icon,
     SlidersHorizontal: Icon,
     X: Icon,
   };

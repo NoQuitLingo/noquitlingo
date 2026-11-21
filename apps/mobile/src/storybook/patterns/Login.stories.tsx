@@ -47,7 +47,6 @@ const baseState: LoginSurfaceState = {
   loading: false,
   mode: "normal",
   password: "storybook-password",
-  reviewOptionsForError: false,
   savedAccounts: [],
   savedAccountError: null,
   switchingAccountId: null,
@@ -86,7 +85,6 @@ function LoginFixture({ initialState }: { initialState: LoginSurfaceState }) {
             ...current,
             error: null,
             loading: false,
-            reviewOptionsForError: false,
           })),
         useSavedAccount: (switchingAccountId) =>
           setState((current) => ({ ...current, switchingAccountId })),

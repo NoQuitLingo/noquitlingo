@@ -11,6 +11,7 @@ interface HeaderBackButtonProps {
   accessibilityLabel: string;
   className?: string;
   onPress: () => void;
+  onMediaCanvas?: boolean;
   testID?: string;
 }
 
@@ -18,6 +19,7 @@ export function HeaderBackButton({
   accessibilityLabel,
   className,
   onPress,
+  onMediaCanvas = false,
   testID,
 }: HeaderBackButtonProps) {
   const { colors } = useMobileTheme();
@@ -25,18 +27,23 @@ export function HeaderBackButton({
 
   return (
     <StyledPressable
+      accessible
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       className={className}
       style={({ pressed }) => [
         themedStyles.button,
-        pressed ? themedStyles.pressed : null,
+        pressed &&
+          (onMediaCanvas ? themedStyles.mediaPressed : themedStyles.pressed),
       ]}
       hitSlop={4}
       onPress={onPress}
       testID={testID}
     >
-      <BackChevronIcon color={colors.text.primary} size={20} />
+      <BackChevronIcon
+        color={onMediaCanvas ? colors.overlay.white : colors.text.primary}
+        size={20}
+      />
     </StyledPressable>
   );
 }
@@ -53,4 +60,5 @@ const styles = createThemedStyles(({ colors }) => ({
   pressed: {
     backgroundColor: colors.action.ghostBgHover,
   },
+  mediaPressed: { opacity: 0.55 },
 }));

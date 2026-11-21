@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { AuthRuntimeChangedError } from "@lumoralingo/api";
-import type { MessageKey } from "@lumoralingo/i18n";
+import { ApiError, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getSignInErrorFeedback,
@@ -11,6 +11,10 @@ import {
 } from "@lumoralingo/shared";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+} from "../../src/components/ui/nativeNotice";
 import { LoginSurface } from "../../src/features/auth/LoginSurface";
 import {
   activateMobileAccountById,
@@ -66,8 +70,15 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const signInNoticeId = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (signInNoticeId.current !== undefined)
+        dismissNativeNotice(signInNoticeId.current);
+    },
+    [],
+  );
   const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [reviewOptionsForError, setReviewOptionsForError] = useState(false);
   const [savedAccountRegistry, setSavedAccountRegistry] =
     useState<AccountRegistry | null>(null);
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
@@ -175,11 +186,14 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   };
 
   const handleLogin = async () => {
-    if (!email || !password) return;
+    if (!email || !password || loading) return;
 
+    if (signInNoticeId.current !== undefined) {
+      dismissNativeNotice(signInNoticeId.current);
+      signInNoticeId.current = undefined;
+    }
     setLoading(true);
     setError(null);
-    setReviewOptionsForError(false);
     setConnectionError(null);
     setSavedAccountError(null);
 
@@ -228,13 +242,26 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           });
         }
       }
+      if (caughtError instanceof AuthRuntimeChangedError) return;
       if (caughtError instanceof SignInConfigurationError) {
         setConnectionError(t(caughtError.messageId));
         setAdvancedOptionsOpen(true);
       } else {
+        const serverUnavailable =
+          caughtError instanceof ApiError && caughtError.isServerError();
         const feedback = getSignInErrorFeedback(caughtError);
-        setError(formatMessage(feedback.messageDescriptor));
-        setReviewOptionsForError(feedback.reviewOptions);
+        if (!serverUnavailable && feedback.kind === "credentials") {
+          setError(formatMessage(feedback.messageDescriptor));
+        } else {
+          signInNoticeId.current = showNativeNotice({
+            message: serverUnavailable
+              ? message("auth:login.errors.serviceUnavailable")
+              : feedback.messageDescriptor,
+            tone: "warning",
+            placement: "top",
+            dedupeKey: "auth.sign-in.failed",
+          });
+        }
       }
     } finally {
       setLoading(false);
@@ -291,7 +318,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
             ? "add-account"
             : "normal",
         password,
-        reviewOptionsForError,
         savedAccounts,
         savedAccountError,
         switchingAccountId,
@@ -304,12 +330,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         changeEmail: (value) => {
           setEmail(value);
           setError(null);
-          setReviewOptionsForError(false);
         },
         changePassword: (value) => {
           setPassword(value);
           setError(null);
-          setReviewOptionsForError(false);
         },
         closeAdvanced: () => {
           setAdvancedOptionsOpen(false);

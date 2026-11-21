@@ -246,6 +246,7 @@ jest.mock("lucide-react-native", () =>
       "Pause",
       "Play",
       "Plus",
+      "RefreshCw",
       "Repeat",
       "Scissors",
       "SkipBack",

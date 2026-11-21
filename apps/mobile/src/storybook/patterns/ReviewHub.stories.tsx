@@ -1,28 +1,32 @@
 import { View } from "react-native";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import {
-  ReviewHubFeedbackNotice,
-  ReviewHubLoadingState,
-} from "../../features/review/screens/ReviewHubScreen";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
+import { ReviewHubLoadingState } from "../../features/review/screens/ReviewHubScreen";
 
 export default { title: "Patterns/Mobile/Review Workspace" };
 
-export const LoadingAndCachedRecoveryStates = {
-  render: () => (
-    <View className="gap-4">
+function ReviewListStates() {
+  const { t } = useI18n();
+  return (
+    <View className="gap-4 px-4">
       <ReviewHubLoadingState />
-      <ReviewHubFeedbackNotice
-        message={describeMessage("learning:reviewHub.unavailableMessage")}
-        tone="error"
+      <ReadFailureRow
+        message={t("learning:reviewHub.listLoadFailed")}
         onRetry={() => {}}
+        retryAccessibilityLabel={t("learning:reviewHub.reloadList")}
       />
-      <ReviewHubFeedbackNotice
-        message={describeMessage("learning:reviewHub.podcast.partialWarning")}
-        tone="warning"
+      <ReadFailureRow
+        variant="footer"
+        message={t("learning:reviewHub.moreLoadFailed")}
         onRetry={() => {}}
+        retryAccessibilityLabel={t("learning:reviewHub.loadMoreAfterFailure")}
       />
     </View>
-  ),
+  );
+}
+
+export const LoadingAndCachedRecoveryStates = {
+  render: () => <ReviewListStates />,
 };
 
 export const LoadingAndCachedRecoveryStatesDark = {

@@ -12,6 +12,7 @@ interface IconButtonProps {
   busy?: boolean;
   className?: string;
   style?: ViewStyle | ViewStyle[];
+  testID?: string;
 }
 
 export function IconButton({
@@ -22,11 +23,13 @@ export function IconButton({
   busy,
   className,
   style,
+  testID,
 }: IconButtonProps) {
   const themedStyles = useThemedStyles(styles);
 
   return (
     <StyledPressable
+      accessible
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: Boolean(disabled), busy }}
@@ -34,6 +37,7 @@ export function IconButton({
       disabled={disabled}
       hitSlop={4}
       className={className}
+      testID={testID}
       style={({ pressed }) => [
         themedStyles.button,
         pressed && !disabled ? themedStyles.pressed : null,

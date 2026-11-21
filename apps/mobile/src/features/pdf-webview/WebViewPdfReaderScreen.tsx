@@ -59,6 +59,9 @@ import {
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
+import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import {
   getMobileClientCache,
@@ -100,6 +103,7 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { mobileRoutes } from "../../navigation/routes";
 
 type WebViewPdfReaderScreenProps = {
   itemId: string;
@@ -614,13 +618,7 @@ function NativePdfReaderLifetime({
       });
       if (action === "fallback_visual" && requestVisualFallback()) return;
 
-      setError(
-        describeMessage(
-          onReaderUnavailable
-            ? "content:pdf.openHereFailed"
-            : "content:pdf.openFailed",
-        ),
-      );
+      setError(describeMessage("content:pdf.couldNotOpenTitle"));
       setReaderReady(true);
     },
     [isCurrent, isDevelopmentBuild, onReaderUnavailable, requestVisualFallback],
@@ -889,26 +887,9 @@ function NativePdfReaderLifetime({
     ],
   );
 
-  if (!itemId) {
-    return (
-      <SafeAreaView style={themedStyles.container}>
-        <View style={themedStyles.loadingOverlay}>
-          <Text accessibilityRole="alert" style={themedStyles.errorText}>
-            {t("content:pdf.unavailableShort")}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={themedStyles.secondaryButton}
-          >
-            <Text style={themedStyles.secondaryButtonText}>
-              {t("common:actions.back")}
-            </Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const failure = itemId
+    ? error
+    : describeMessage("content:pdf.unavailableShort");
 
   return (
     <SafeAreaView
@@ -916,17 +897,14 @@ function NativePdfReaderLifetime({
       edges={["top", "left", "right"]}
     >
       <View style={themedStyles.toolbar}>
-        <Pressable
+        <HeaderBackButton
           testID="native-pdf-back"
-          accessibilityRole="button"
           accessibilityLabel={t("common:actions.back")}
-          onPress={() => router.back()}
-          style={themedStyles.toolbarButton}
-        >
-          <Text style={themedStyles.secondaryButtonText}>
-            {t("common:actions.back")}
-          </Text>
-        </Pressable>
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace(mobileRoutes.tabLibrary() as never);
+          }}
+        />
         <Pressable
           testID="native-pdf-title"
           accessibilityRole="button"
@@ -946,7 +924,8 @@ function NativePdfReaderLifetime({
         </Pressable>
       </View>
       <View style={themedStyles.readerSurface}>
-        {!loadingToken &&
+        {itemId &&
+        !loadingToken &&
         session &&
         (accessToken || session.version === 2) &&
         isCurrent() ? (
@@ -1022,7 +1001,7 @@ function NativePdfReaderLifetime({
                 { code: "pdf_webview_load_failed" },
                 { operation: "pdf.reader.webview.load" },
               );
-              setError(describeMessage("content:pdf.openFailed"));
+              setError(describeMessage("content:pdf.couldNotOpenTitle"));
               setReaderReady(true);
             }}
             onHttpError={(event) => {
@@ -1046,7 +1025,7 @@ function NativePdfReaderLifetime({
             }}
           />
         ) : null}
-        {loadingToken || ((!readerReady || !pageRendered) && !error) ? (
+        {!failure && (loadingToken || !readerReady || !pageRendered) ? (
           <View style={themedStyles.loadingOverlay} pointerEvents="auto">
             <ActivityIndicator color={colors.action.primaryBg} />
             <Text style={themedStyles.loadingText}>
@@ -1054,45 +1033,35 @@ function NativePdfReaderLifetime({
             </Text>
           </View>
         ) : null}
-        {preview.data && !error ? (
+        {preview.data && !failure ? (
           <PdfResumePreviewOverlay
             key={preview.data.resourceKey}
             preview={preview.data}
             onError={previewActions.failed}
           />
         ) : null}
-        {error ? (
+        {failure ? (
           <View style={themedStyles.loadingOverlay} pointerEvents="auto">
-            <Text
-              accessibilityLiveRegion="polite"
-              accessibilityRole="alert"
-              style={themedStyles.errorText}
-            >
-              {formatMessage(error)}
-            </Text>
-            <View style={themedStyles.errorActions}>
-              <Pressable
+            <ReadFailureRow
+              variant="screen"
+              message={formatMessage(failure)}
+              onRetry={itemId ? retryReader : undefined}
+              retryAccessibilityLabel={t("content:pdf.reloadReader")}
+            />
+            {itemId && onReaderUnavailable ? (
+              <StyledPressable
                 accessibilityRole="button"
-                accessibilityLabel={t("common:actions.retry")}
-                onPress={retryReader}
-                style={themedStyles.primaryButton}
+                onPress={requestVisualFallback}
+                style={({ pressed }) => [
+                  themedStyles.fallbackButton,
+                  pressed && themedStyles.fallbackPressed,
+                ]}
               >
-                <Text style={themedStyles.primaryButtonText}>
-                  {t("common:actions.retry")}
+                <Text style={themedStyles.fallbackLabel}>
+                  {t("content:pdf.useVisualReader")}
                 </Text>
-              </Pressable>
-              {onReaderUnavailable ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={requestVisualFallback}
-                  style={themedStyles.secondaryButton}
-                >
-                  <Text style={themedStyles.secondaryButtonText}>
-                    {t("content:pdf.useVisualReader")}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
+              </StyledPressable>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -1140,13 +1109,6 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.card,
     paddingHorizontal: 8,
   },
-  toolbarButton: {
-    minWidth: 48,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
   toolbarTitleButton: {
     flex: 1,
     minWidth: 0,
@@ -1179,42 +1141,17 @@ const styles = createThemedStyles(({ colors }) => ({
     fontSize: 13,
     fontWeight: "600",
   },
-  errorText: {
-    color: colors.status.danger,
-    fontSize: 14,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  errorActions: {
-    alignItems: "center",
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
+  fallbackButton: {
     justifyContent: "center",
-    marginTop: 18,
+    minHeight: 44,
+    paddingHorizontal: 12,
   },
-  primaryButton: {
-    backgroundColor: colors.action.primaryBg,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  primaryButtonText: {
-    color: colors.text.inverse,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  secondaryButton: {
-    borderColor: colors.border.default,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginTop: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  secondaryButtonText: {
-    color: colors.text.primary,
-    fontSize: 13,
-    fontWeight: "700",
+  fallbackPressed: { opacity: 0.55 },
+  fallbackLabel: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    fontWeight: "600",
+    textAlign: "center",
+    textDecorationLine: "underline",
   },
 }));

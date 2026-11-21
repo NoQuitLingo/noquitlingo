@@ -1,8 +1,13 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@lumoralingo/api";
 
 import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../components/ui/nativeNotice";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { LoginScreen } from "../../../app/auth/login";
 
@@ -148,6 +153,7 @@ function deferred<T>() {
 
 describe("LoginScreen behavior", () => {
   beforeEach(() => {
+    resetNativeNoticesForTests();
     loginMocks.login.mockReset();
     loginMocks.reauthenticate.mockReset().mockResolvedValue(undefined);
     loginMocks.dismissTo.mockReset();
@@ -197,6 +203,38 @@ describe("LoginScreen behavior", () => {
     expect(screen.queryByText("Server")).toBeNull();
     expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
+  });
+
+  it("shows a sign-in service notice and lets the user resubmit the same draft", async () => {
+    loginMocks.login.mockRejectedValueOnce(
+      new ApiError(503, "private failure"),
+    );
+    renderWithProviders(<LoginScreen />);
+    fireEvent.changeText(
+      screen.getByLabelText("Email address"),
+      "reader@test.com",
+    );
+    fireEvent.changeText(screen.getByLabelText("Password"), "saved-draft");
+    const submit = () =>
+      fireEvent.press(screen.getByTestId("login-submit-button"));
+    submit();
+    await waitFor(() =>
+      expect(getActiveNativeNotice()).toMatchObject({
+        placement: "top",
+        message: { id: "auth:login.errors.serviceUnavailable" },
+      }),
+    );
+    expect(screen.getByDisplayValue("reader@test.com")).toBeTruthy();
+    expect(screen.getByDisplayValue("saved-draft")).toBeTruthy();
+    submit();
+    await waitFor(() =>
+      expect(loginMocks.replace).toHaveBeenCalledWith("/nav"),
+    );
+    expect(loginMocks.login).toHaveBeenNthCalledWith(
+      2,
+      "reader@test.com",
+      "saved-draft",
+    );
   });
 
   it("reauthenticates the saved owner and returns without switching accounts", async () => {

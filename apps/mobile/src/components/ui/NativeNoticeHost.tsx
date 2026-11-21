@@ -27,6 +27,7 @@ import {
   dismissNativeNotice,
   getActiveNativeNotice,
   subscribeToNativeNotices,
+  type NativeNoticeOptions,
   type NativeNoticeRequest,
 } from "./nativeNotice";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
@@ -38,19 +39,16 @@ export function NativeNoticeCard({
   onPress,
   onDismiss,
 }: {
-  notice: NativeNoticeRequest;
+  notice: NativeNoticeOptions & { id?: number };
   onPress?: () => void;
   onDismiss?: () => void;
 }) {
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const themedIndicatorStyles = useThemedStyles(indicatorStyles);
+  const tone = notice.tone ?? "info";
   const Icon =
-    notice.tone === "success"
-      ? Check
-      : notice.tone === "warning"
-        ? AlertTriangle
-        : Info;
+    tone === "success" ? Check : tone === "warning" ? AlertTriangle : Info;
   const content = (
     <>
       {notice.showIcon !== false ? (
@@ -58,7 +56,7 @@ export function NativeNoticeCard({
           <Icon
             size={18}
             strokeWidth={1.8}
-            color={themedIndicatorStyles[notice.tone].color}
+            color={themedIndicatorStyles[tone].color}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />

@@ -8,6 +8,7 @@ import {
 import {
   ActivityIndicator,
   AccessibilityInfo,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -54,7 +55,6 @@ export type LoginSurfaceState = {
   loading: boolean;
   mode: LoginSurfaceMode;
   password: string;
-  reviewOptionsForError: boolean;
   savedAccounts: LoginSurfaceAccount[];
   savedAccountError: string | null;
   switchingAccountId: string | null;
@@ -509,7 +509,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
 
 export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   const { t } = useI18n();
-  const { surfaces, colors } = useMobileTheme();
+  const { surfaces, colors, colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const safeAreaInsets = useSafeAreaInsets();
   const emailInputRef = useRef<TextInput>(null);
@@ -562,6 +562,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
       return;
     }
 
+    Keyboard.dismiss();
     actions.submit();
   };
 
@@ -575,7 +576,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
   return (
     <View style={[surfaces.page, themedStyles.page]}>
-      <StatusBar style={state.advancedOpen ? "light" : "dark"} />
+      <StatusBar
+        style={state.advancedOpen || colorScheme === "dark" ? "light" : "dark"}
+      />
       {hasBackNavigation ? (
         <View
           pointerEvents="box-none"
@@ -764,27 +767,13 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
               </View>
 
               {state.error ? (
-                <View
+                <Text
                   accessibilityLiveRegion="polite"
-                  style={themedStyles.errorBox}
+                  accessibilityRole="alert"
+                  style={themedStyles.fieldErrorText}
                 >
-                  <View style={themedStyles.errorDot} />
-                  <View style={themedStyles.errorCopy}>
-                    <Text style={themedStyles.errorText}>{state.error}</Text>
-                    {state.reviewOptionsForError && !isReauthenticationMode ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        android_ripple={{ color: colors.border.default }}
-                        onPress={actions.openAdvanced}
-                        style={themedStyles.errorAction}
-                      >
-                        <Text style={themedStyles.errorActionText}>
-                          {t("auth:login.actions.reviewOptions")}
-                        </Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
+                  {state.error}
+                </Text>
               ) : null}
 
               <Pressable
@@ -1027,21 +1016,6 @@ const styles = createThemedStyles(({ colors }) => ({
     fontFamily: "Inter-Bold",
     fontSize: 12,
     lineHeight: 18,
-  },
-  errorAction: {
-    alignSelf: "flex-start",
-    justifyContent: "center",
-    marginBottom: -10,
-    marginLeft: -8,
-    marginTop: 2,
-    minHeight: 48,
-    paddingHorizontal: 8,
-  },
-  errorActionText: {
-    color: colors.text.primary,
-    fontFamily: "Inter-Bold",
-    fontSize: 12,
-    textDecorationLine: "underline",
   },
   submitButton: {
     alignItems: "center",

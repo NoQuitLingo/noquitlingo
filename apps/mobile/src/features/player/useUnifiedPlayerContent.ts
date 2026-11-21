@@ -752,7 +752,7 @@ export function useUnifiedPlayerContent({
           : coreQuery.error,
     restrictionError:
       coreData && playbackQuery.error && !playbackUrl
-        ? message("player:errors.audioUnavailableMessage")
+        ? message("player:errors.audioUnavailableTitle")
         : null,
     refreshError:
       coreData &&

@@ -43,7 +43,6 @@ const baseState: LoginSurfaceState = {
   loading: false,
   mode: "normal",
   password: "password",
-  reviewOptionsForError: false,
   savedAccounts: [],
   savedAccountError: null,
   switchingAccountId: null,
@@ -191,7 +190,7 @@ describe("LoginSurface", () => {
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
   });
 
-  it("offers sign-in options next to a recoverable connection error", () => {
+  it("shows credential feedback and keeps one sign-in options entry", () => {
     const actions = createActions();
 
     renderLoginSurface(
@@ -199,15 +198,15 @@ describe("LoginSurface", () => {
         actions={actions}
         state={{
           ...baseState,
-          error: "Unable to sign in. Check your connection and try again.",
-          reviewOptionsForError: true,
+          error: "Email or password is incorrect.",
         }}
       />,
     );
 
-    fireEvent.press(
-      screen.getByRole("button", { name: "Review sign-in options" }),
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Email or password is incorrect.",
     );
+    fireEvent.press(screen.getByText("Sign-in options"));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
   });
 

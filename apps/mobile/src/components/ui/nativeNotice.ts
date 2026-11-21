@@ -31,22 +31,23 @@ const emitChange = () => {
 };
 
 export function showNativeNotice(options: NativeNoticeOptions) {
-  if (
-    options.dedupeKey &&
-    queue.some((notice) => notice.dedupeKey === options.dedupeKey)
-  ) {
-    return;
+  if (options.dedupeKey) {
+    const existing = queue.find(
+      (notice) => notice.dedupeKey === options.dedupeKey,
+    );
+    if (existing) return existing.id;
   }
 
   const shouldNotify = queue.length === 0;
+  const id = nextNoticeId++;
   queue.push({
     ...options,
-    id: nextNoticeId,
+    id,
     tone: options.tone ?? "info",
     durationMs: options.durationMs ?? (options.action ? 0 : 4500),
   });
-  nextNoticeId += 1;
   if (shouldNotify) emitChange();
+  return id;
 }
 
 /** Explicit refresh only; never call from a background-error effect. */

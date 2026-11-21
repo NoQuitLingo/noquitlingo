@@ -15,6 +15,7 @@ import {
   type RegistrationStatus,
 } from "@lumoralingo/api";
 import { useNavigation, useRouter } from "expo-router";
+import { focusManager, onlineManager } from "@tanstack/react-query";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuthStore } from "@lumoralingo/store";
@@ -24,6 +25,7 @@ import {
 } from "@lumoralingo/shared";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RegistrationChallenge } from "../../components/auth/RegistrationChallenge";
+import { NativeNoticeCard } from "../../components/ui/NativeNoticeHost";
 import {
   beginMobileLoginAccountAttempt,
   getApiBaseUrl,
@@ -38,6 +40,9 @@ import {
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
 import { startHomeSetup } from "../nav/useHomeSetup";
+
+const INITIAL_STATUS_RETRY_DELAY = 4_000;
+const MAX_STATUS_RETRY_DELAY = 30_000;
 
 export function RegisterScreen({
   addAccount = false,
@@ -68,37 +73,73 @@ export function RegisterScreen({
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [statusFailed, setStatusFailed] = useState(false);
   const [statusReload, setStatusReload] = useState(0);
+  const statusCheckPending = useRef(true);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const statusIsCurrent = useRef<() => boolean>(() => false);
   useEffect(() => {
     let cancelled = false;
-    setCheckingStatus(true);
-    setStatusFailed(false);
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = INITIAL_STATUS_RETRY_DELAY;
     setSettings(null);
     setTurnstileToken(null);
-    const isCurrent = authService.captureRuntimeGuard();
-    statusIsCurrent.current = () => !cancelled && isCurrent();
-    void authService
-      .checkRegistrationStatus()
-      .then((status) => {
-        if (!cancelled) setSettings(status);
-      })
-      .catch(() => {
-        if (!cancelled) setStatusFailed(true);
-      })
-      .finally(() => {
-        if (!cancelled) setCheckingStatus(false);
-      });
+
+    function scheduleStatusCheck() {
+      retryTimer = setTimeout(() => {
+        if (
+          !navigation.isFocused() ||
+          !focusManager.isFocused() ||
+          !onlineManager.isOnline()
+        ) {
+          scheduleStatusCheck();
+          return;
+        }
+        retryDelay = Math.min(retryDelay * 2, MAX_STATUS_RETRY_DELAY);
+        void checkStatus();
+      }, retryDelay);
+    }
+
+    async function checkStatus() {
+      statusCheckPending.current = true;
+      setCheckingStatus(true);
+      const isCurrent = authService.captureRuntimeGuard();
+      statusIsCurrent.current = () => !cancelled && isCurrent();
+      try {
+        const status = await authService.checkRegistrationStatus();
+        if (cancelled) return;
+        setSettings(status);
+        setStatusFailed(false);
+      } catch {
+        if (cancelled) return;
+        setStatusFailed(true);
+        scheduleStatusCheck();
+      } finally {
+        if (!cancelled) {
+          statusCheckPending.current = false;
+          setCheckingStatus(false);
+        }
+      }
+    }
+
+    void checkStatus();
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
     };
-  }, [sessionScope, statusReload]);
+  }, [navigation, sessionScope, statusReload]);
 
   const handleRegister = async () => {
-    if (loading || retry.retrySeconds > 0) return;
+    if (
+      !settings ||
+      statusCheckPending.current ||
+      loading ||
+      retry.retrySeconds > 0
+    )
+      return;
     const isStatusCurrent = statusIsCurrent.current;
-    if (!settings || checkingStatus || !isStatusCurrent()) {
+    if (!isStatusCurrent()) {
+      statusCheckPending.current = true;
+      setCheckingStatus(true);
       setStatusReload((value) => value + 1);
       return;
     }
@@ -215,11 +256,30 @@ export function RegisterScreen({
     }
   };
 
+  const createDisabled =
+    loading ||
+    retry.retrySeconds > 0 ||
+    checkingStatus ||
+    !settings?.registration_allowed ||
+    (settings.turnstile_required && !turnstileToken);
+
   return (
     <SafeAreaView
       className="flex-1 bg-surface-canvas px-6"
       style={surfaces.page}
     >
+      {statusFailed ? (
+        <View
+          style={{ alignItems: "center", paddingTop: 8, paddingHorizontal: 16 }}
+        >
+          <NativeNoticeCard
+            notice={{
+              message: message("auth:register.errors.statusCheckFailed"),
+              tone: "warning",
+            }}
+          />
+        </View>
+      ) : null}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentInsetAdjustmentBehavior="never"
@@ -238,6 +298,12 @@ export function RegisterScreen({
             <Text className="text-text-secondary">
               {t("auth:register.mobileSubtitle")}
             </Text>
+            {checkingStatus && !statusFailed ? (
+              <ActivityIndicator
+                color={colors.text.secondary}
+                style={{ marginTop: 16 }}
+              />
+            ) : null}
           </View>
 
           <View className="space-y-4">
@@ -340,25 +406,6 @@ export function RegisterScreen({
               </Text>
             )}
 
-            {checkingStatus ? <ActivityIndicator /> : null}
-            {statusFailed ? (
-              <View>
-                <Text
-                  accessibilityRole="alert"
-                  className="text-action-destructive-bg"
-                >
-                  {t("auth:register.errors.statusMessage")}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setStatusReload((value) => value + 1)}
-                  accessibilityRole="button"
-                >
-                  <Text className="text-action-primary-bg">
-                    {t("auth:register.actions.retry")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : null}
             {settings && !settings.registration_allowed ? (
               <Text
                 accessibilityRole="alert"
@@ -383,28 +430,34 @@ export function RegisterScreen({
               </Text>
             ) : null}
             <TouchableOpacity
-              className={`bg-action-primary-bg p-4 rounded-lg mt-6 items-center ${
-                loading ? "opacity-70" : ""
-              }`}
+              className="p-4 rounded-lg mt-6 items-center"
+              style={{
+                backgroundColor:
+                  createDisabled && !loading
+                    ? colors.surface.subtle
+                    : colors.action.primaryBg,
+              }}
               accessibilityLabel={t(
                 loading
                   ? "auth:register.actions.creating"
                   : "auth:register.actions.create",
               )}
               accessibilityRole="button"
+              accessibilityState={{ disabled: createDisabled, busy: loading }}
               onPress={handleRegister}
-              disabled={
-                loading ||
-                retry.retrySeconds > 0 ||
-                checkingStatus ||
-                !settings?.registration_allowed ||
-                (settings.turnstile_required && !turnstileToken)
-              }
+              disabled={createDisabled}
             >
               {loading ? (
-                <ActivityIndicator color={colors.text.inverse} />
+                <ActivityIndicator color={colors.action.primaryFg} />
               ) : (
-                <Text className="text-text-inverse font-bold uppercase tracking-wider">
+                <Text
+                  className="font-bold uppercase tracking-wider"
+                  style={{
+                    color: createDisabled
+                      ? colors.text.muted
+                      : colors.action.primaryFg,
+                  }}
+                >
                   {t("auth:register.actions.create")}
                 </Text>
               )}

@@ -43,8 +43,8 @@ Client code uses `getActionFailureDiagnostics` through its platform reporter. Ba
 | Situation                           | Surface                              | Required behavior                                                |
 | ----------------------------------- | ------------------------------------ | ---------------------------------------------------------------- |
 | Successful, non-critical completion | Notice/toast                         | Brief, non-blocking, dismissible                                 |
-| Recoverable action failure          | Inline feedback or actionable notice | Keep context; offer **Try again** when safe                      |
-| Whole-screen load failure           | Persistent error state               | Explain the task; offer **Try again** and a safe exit            |
+| Recoverable action failure          | Inline feedback or actionable notice | Keep context and offer one safe recovery action                  |
+| Whole-screen load failure           | Persistent error state               | Explain the failed task and provide recovery and a way back      |
 | Destructive or irreversible choice  | Confirmation dialog                  | Name the exact action and consequence                            |
 | Permission needed                   | Dialog or inline guidance            | Explain the benefit; offer **Open Settings** when applicable     |
 | Long-running task                   | Persistent progress/status           | Do not use a sequence of short-lived toasts as the only status   |
@@ -98,6 +98,19 @@ Use contextual update feedback with a retry that does not restart healthy audio
 or learning sessions. Automatic optional OCR status checks remain quiet; an
 explicit scan may report its own failure. Pull-to-refresh indicators track the
 user's refresh gesture, not all background cache reads.
+
+## Mobile Retry Controls
+
+Reuse the form's submit button to repeat the same submission when safe. When
+recovery needs a separate control, place one retry icon button next to the
+affected item or load state. Visible **Try again**, **Retry**, and localized
+equivalents are prohibited on retry buttons, including buttons with an icon.
+State the failure once and omit instructions that repeat the adjacent action.
+
+Give the button a localized accessibility label that names the task and a
+reachable touch target. Indicate progress in place and prevent duplicate
+requests while retrying. Keep task-specific labels for distinct actions such
+as **Choose another file** or **Open Settings**.
 
 ## Session Recovery
 
