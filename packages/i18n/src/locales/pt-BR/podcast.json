@@ -133,6 +133,10 @@
     "emptyMessage": "Tente outro título, apresentador ou assunto."
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Não foi possível carregar a lista atual de podcasts.",
+      "reload": "Recarregar a lista atual de podcasts"
+    },
     "title": "Lista atual de podcasts",
     "close": "Fechar lista atual de podcasts",
     "loading": "Carregando lista atual de podcasts…",
@@ -693,6 +697,15 @@
     "openFailedMessage": "Não foi possível ler esse feed de podcast. Verifique o link e tente novamente."
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "Não foi possível carregar os Clips deste episódio.",
+      "continuationUnavailable": "Não foi possível carregar o próximo Clip de revisão.",
+      "queueUnavailable": "Não foi possível atualizar esta revisão de Clip.",
+      "reloadEntries": "Recarregar os Clips do episódio",
+      "reloadQueue": "Recarregar a revisão do Clip",
+      "audioUnavailable": "Não foi possível reproduzir o áudio deste Clip.",
+      "reloadAudio": "Recarregar o áudio do Clip"
+    },
     "title": "Revisão de podcasts",
     "loading": "Carregando Revisão de podcasts",
     "loadingClips": "Carregando Clips…",

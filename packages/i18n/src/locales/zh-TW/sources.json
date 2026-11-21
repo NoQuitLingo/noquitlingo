@@ -223,6 +223,7 @@
       "expired": "此上傳已過期。請重新選擇檔案。"
     },
     "mobile": {
+      "retryFile": "重新上傳 {{name}}",
       "tabUploading": "資料庫：正在上傳",
       "tabAttention": "資料庫：上傳需要處理"
     }

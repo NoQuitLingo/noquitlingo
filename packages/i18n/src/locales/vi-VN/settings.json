@@ -15,6 +15,11 @@
     "privacyPolicy": "Chính sách quyền riêng tư"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Không thể tải biểu mẫu góp ý.",
+      "reload": "Tải lại biểu mẫu góp ý",
+      "sendFailed": "Không thể gửi góp ý. Bản nháp của bạn vẫn còn trong biểu mẫu."
+    },
     "title": "Gửi góp ý",
     "message": "Nội dung góp ý",
     "placeholder": "Điều gì đã xảy ra hoặc chúng tôi có thể cải thiện gì?",
@@ -210,6 +215,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Không thể tải sổ từ.",
+      "refreshFailed": "Không thể làm mới sổ từ."
+    },
     "title": "Sổ Từ Dùng chung",
     "count_other": "{{formattedCount}} sổ từ",
     "entries_other": "{{formattedCount}} mục từ",

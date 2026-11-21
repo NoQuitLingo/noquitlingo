@@ -170,6 +170,10 @@
     "emptyHistory": "暂无查询历史。阅读时选择单词或搭配，然后重新打开此标签页。"
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "回答中断。",
+      "answerUnavailable": "无法加载追问回答。"
+    },
     "limitTitle": "已达到追问上限",
     "limitMessage": "本次查询已达到 {{maxTurns}} 个问题的上限。",
     "label": "追问对话",

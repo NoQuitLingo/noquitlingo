@@ -15,6 +15,11 @@
     "privacyPolicy": "개인정보 처리방침"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "의견 양식을 불러오지 못했습니다.",
+      "reload": "의견 양식 다시 불러오기",
+      "sendFailed": "의견을 보내지 못했습니다. 작성한 내용은 그대로 남아 있습니다."
+    },
     "title": "의견 보내기",
     "message": "의견 내용",
     "placeholder": "어떤 문제가 있었나요? 개선할 점을 알려 주세요.",
@@ -212,6 +217,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "단어장을 불러오지 못했습니다.",
+      "refreshFailed": "단어장을 새로 고치지 못했습니다."
+    },
     "title": "공유 단어장",
     "count_one": "단어장 {{formattedCount}}개",
     "count_other": "단어장 {{formattedCount}}개",

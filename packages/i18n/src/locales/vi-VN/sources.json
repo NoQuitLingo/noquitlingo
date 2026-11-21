@@ -223,6 +223,7 @@
       "expired": "Lượt tải lên đã hết hạn. Hãy chọn lại tệp."
     },
     "mobile": {
+      "retryFile": "Tải {{name}} lên lại",
       "tabUploading": "Thư viện, đang tải lên",
       "tabAttention": "Thư viện, cần kiểm tra tệp tải lên"
     }

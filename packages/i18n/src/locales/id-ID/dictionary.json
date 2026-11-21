@@ -170,6 +170,10 @@
     "emptyHistory": "Belum ada riwayat. Pilih kata atau kolokasi saat membaca, lalu buka kembali tab ini."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Jawaban terputus.",
+      "answerUnavailable": "Jawaban untuk pertanyaan lanjutan tidak dapat dimuat."
+    },
     "limitTitle": "Batas pertanyaan lanjutan tercapai",
     "limitMessage": "Pencarian ini telah mencapai batas {{maxTurns}} pertanyaan.",
     "label": "Percakapan lanjutan",

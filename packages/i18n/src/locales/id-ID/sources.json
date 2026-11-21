@@ -223,6 +223,7 @@
       "expired": "Unggahan ini kedaluwarsa. Pilih ulang file."
     },
     "mobile": {
+      "retryFile": "Unggah ulang {{name}}",
       "tabUploading": "Perpustakaan, unggahan berlangsung",
       "tabAttention": "Perpustakaan, unggahan perlu diperiksa"
     }

@@ -190,6 +190,10 @@
     "emptyHistory": "Ainda não há histórico. Selecione palavras ou colocações durante a leitura e reabra esta guia."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Resposta interrompida.",
+      "answerUnavailable": "Não foi possível carregar a resposta à pergunta adicional."
+    },
     "limitTitle": "Limite de perguntas adicionais atingido",
     "limitMessage": "Esta consulta atingiu o limite de {{maxTurns}} perguntas.",
     "label": "Conversa de acompanhamento",

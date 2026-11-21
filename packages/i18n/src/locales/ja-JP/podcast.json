@@ -129,6 +129,10 @@
     "emptyMessage": "別のタイトル、ホスト、またはトピックをお試しください。"
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "現在のポッドキャストリストを読み込めませんでした。",
+      "reload": "現在のポッドキャストリストを再読み込み"
+    },
     "title": "現在のポッドキャストリスト",
     "close": "現在のポッドキャストリストを閉じる",
     "loading": "現在のポッドキャストリストを読み込み中…",
@@ -681,6 +685,15 @@
     "openFailedMessage": "そのポッドキャストフィードを読み取れませんでした。リンクを確認して、もう一度お試しください。"
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "このエピソードの Clip を読み込めませんでした。",
+      "continuationUnavailable": "次の復習 Clip を読み込めませんでした。",
+      "queueUnavailable": "この Clip の復習を更新できませんでした。",
+      "reloadEntries": "エピソードの Clip を再読み込み",
+      "reloadQueue": "Clip の復習を再読み込み",
+      "audioUnavailable": "この Clip の音声を再生できませんでした。",
+      "reloadAudio": "Clip の音声を再読み込み"
+    },
     "title": "ポッドキャストの復習",
     "loading": "ポッドキャストの復習を読み込み中",
     "loadingClips": "Clip を読み込み中…",

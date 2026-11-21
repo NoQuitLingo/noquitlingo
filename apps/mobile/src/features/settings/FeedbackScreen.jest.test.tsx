@@ -1,5 +1,9 @@
 import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../components/ui/nativeNotice";
 import { renderWithProviders } from "../../test/renderWithProviders";
 const mockSubmit = jest.fn();
 const mockPick = jest.fn();
@@ -62,6 +66,7 @@ import FeedbackScreen from "./FeedbackScreen";
 beforeEach(() => {
   mockSubmit.mockReset();
   mockPick.mockReset();
+  resetNativeNoticesForTests();
 });
 
 it("preserves text after failure, reuses its identity on retry and reports success only after receipt", async () => {
@@ -74,7 +79,13 @@ it("preserves text after failure, reuses its identity on retry and reports succe
     "The controls overlap",
   );
   fireEvent.press(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByRole("alert");
+  await waitFor(() =>
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: { id: "settings:feedback.mobile.sendFailed" },
+      tone: "warning",
+    }),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByLabelText("Your feedback").props.value).toBe(
     "The controls overlap",
   );

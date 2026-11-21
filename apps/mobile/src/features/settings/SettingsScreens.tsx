@@ -126,6 +126,7 @@ import {
   showNativeAlert,
 } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
@@ -871,13 +872,22 @@ function SettingsScreen({
   );
   const {
     data: wordbookRecords,
+    availability: wordbooksAvailability,
+    failure: wordbooksFailure,
     isLoading: wordbooksLoading,
     refresh: refreshWordbookRecords,
+    refreshStatus: wordbooksRefreshStatus,
   } = useLocalWordbooks();
   const wordbooks = wordbookRecords?.items ?? [];
+  const wordbooksRefreshing = wordbooksRefreshStatus === "running";
+  const wordbooksFailed =
+    Boolean(wordbooksFailure) || wordbooksRefreshStatus === "failed";
+  const wordbooksEmpty =
+    wordbooksAvailability === "ready" &&
+    wordbooks.length === 0 &&
+    !wordbooksFailed &&
+    !wordbooksRefreshing;
   const [wordbookBusy, setWordbookBusy] = useState(false);
-  const [wordbookMessage, setWordbookMessage] =
-    useState<MessageDescriptor | null>(null);
   const updatingWordbookIdsRef = useRef(new Set<number>());
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
@@ -1078,34 +1088,31 @@ function SettingsScreen({
   };
 
   const refreshWordbooks = useCallback(async () => {
-    // A local list read deliberately honors freshness. Focus/manual refresh
-    // must request synchronization, then consume its completed outcome.
-    const result = await refreshWordbookRecords();
-    if (result.error) throw result.error;
+    try {
+      const result = await refreshWordbookRecords();
+      if (result.error) throw result.error;
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "settings.wordbooks.refresh",
+        severity: "warning",
+      });
+    }
   }, [refreshWordbookRecords]);
 
   const syncActiveWordbookWords = async () => {
-    await refreshActiveWordbookSnapshot();
-  };
-
-  const refreshWordbookCount = useCallback(async () => {
     try {
-      await refreshWordbooks();
+      await refreshActiveWordbookSnapshot();
     } catch (error) {
-      setWordbookMessage(
-        resolveFailure(
-          error,
-          "settings:wordbooks.unavailableTitle",
-          "settings:wordbooks.refreshError",
-          "settings.wordbooks.refresh",
-        ).messageDescriptor,
-      );
+      reportMobileActionFailure(error, {
+        operation: "settings.active_wordbook.load",
+        severity: "warning",
+      });
     }
-  }, [refreshWordbooks, resolveFailure]);
+  };
 
   useRefreshDashboardOnFocus({
     enabled: screen === "index",
-    refetch: refreshWordbookCount,
+    refetch: refreshWordbooks,
   });
 
   const refreshPlaybackCacheInfo = async (showBusy = true) => {
@@ -1158,25 +1165,8 @@ function SettingsScreen({
       }
     });
 
-    void refreshWordbooks().catch((error) => {
-      if (!cancelled) {
-        reportMobileActionFailure(error, {
-          operation: "settings.wordbooks.load",
-          severity: "warning",
-        });
-        setWordbookMessage(describeMessage("settings:wordbooks.loadError"));
-      }
-    });
-
-    void syncActiveWordbookWords().catch((error) => {
-      if (!cancelled) {
-        reportMobileActionFailure(error, {
-          operation: "settings.active_wordbook.load",
-          severity: "warning",
-        });
-        setWordbookMessage(describeMessage("settings:wordbooks.loadError"));
-      }
-    });
+    void refreshWordbooks();
+    void syncActiveWordbookWords();
 
     const playbackCacheTask = InteractionManager.runAfterInteractions(() => {
       if (!cancelled) {
@@ -1218,22 +1208,10 @@ function SettingsScreen({
     try {
       await activateMobileAccountById(account.id);
       detachActiveWordbookSnapshot();
-      setWordbookMessage(null);
       setActiveWordbookWords([]);
       setActiveWordbookPhrases([]);
       await Promise.all([refreshUser(), refreshAccounts()]);
-      try {
-        await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
-      } catch (error) {
-        setWordbookMessage(
-          resolveFailure(
-            error,
-            "settings:wordbooks.unavailableTitle",
-            "settings:wordbooks.refreshError",
-            "settings.wordbooks.refresh_after_account_switch",
-          ).messageDescriptor,
-        );
-      }
+      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
       void showFailureAlert(
         error,
@@ -1390,25 +1368,31 @@ function SettingsScreen({
   };
 
   const handleRefreshWordbooks = async () => {
-    setWordbookBusy(true);
-    setWordbookMessage(null);
-    try {
-      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
-    } catch (error) {
-      setWordbookMessage(
-        resolveFailure(
-          error,
-          "settings:wordbooks.unavailableTitle",
-          "settings:wordbooks.refreshError",
-          "settings.wordbooks.refresh",
-        ).messageDescriptor,
-      );
-    } finally {
-      setWordbookBusy(false);
-    }
+    if (wordbookBusy || wordbooksRefreshing) return;
+    await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+  };
+
+  const showWordbookOperationFailure = (
+    error: unknown,
+    titleId: MessageKey,
+    messageId: MessageKey,
+    operation: string,
+  ) => {
+    const { messageDescriptor } = resolveFailure(
+      error,
+      titleId,
+      messageId,
+      operation,
+    );
+    showNativeNotice({
+      message: messageDescriptor,
+      tone: "warning",
+      dedupeKey: operation,
+    });
   };
 
   const handleImportWordbook = async () => {
+    const isCurrent = authService.captureRuntimeGuard();
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["text/plain", "text/csv", "text/comma-separated-values"],
@@ -1416,15 +1400,13 @@ function SettingsScreen({
         multiple: false,
       });
 
-      if (result.canceled || !result.assets?.[0]?.uri) {
+      if (!isCurrent() || result.canceled || !result.assets?.[0]?.uri) {
         return;
       }
 
       const asset = result.assets[0];
 
       setWordbookBusy(true);
-      setWordbookMessage(null);
-
       const importResult = await userSettingsApi.importWordbook(
         {
           uri: asset.uri,
@@ -1434,24 +1416,26 @@ function SettingsScreen({
         undefined,
         { fetchImplementation: nativeMultipartFetch },
       );
-      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
-      setWordbookMessage(
-        describeMessage("settings:wordbooks.importSummary", {
+      if (!isCurrent()) return;
+      showNativeNotice({
+        message: describeMessage("settings:wordbooks.importSummary", {
           duplicateCount: importResult.duplicate_count,
           importedCount: importResult.imported_count,
           name: importResult.item.name,
           skippedCount: importResult.skipped_count,
         }),
-      );
+        tone: "success",
+      });
+      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
-      setWordbookMessage(
-        resolveFailure(
+      if (isCurrent()) {
+        showWordbookOperationFailure(
           error,
           "settings:wordbooks.importErrorTitle",
           "settings:wordbooks.importErrorMessage",
           "settings.wordbook.import",
-        ).messageDescriptor,
-      );
+        );
+      }
     } finally {
       setWordbookBusy(false);
     }
@@ -1463,7 +1447,7 @@ function SettingsScreen({
     const current = wordbooks.find((book) => book.id === bookId);
     if (!current) return;
 
-    setWordbookMessage(null);
+    const isCurrent = authService.captureRuntimeGuard();
     updatingWordbookIdsRef.current.add(bookId);
     try {
       await userSettingsApi.setWordbookActive(
@@ -1471,22 +1455,23 @@ function SettingsScreen({
         current.lifetime_id,
         !current.is_active,
       );
-      await syncActiveWordbookWords();
+      if (isCurrent()) await syncActiveWordbookWords();
     } catch (error) {
-      setWordbookMessage(
-        resolveFailure(
+      if (isCurrent()) {
+        showWordbookOperationFailure(
           error,
           "settings:wordbooks.updateErrorTitle",
           "settings:wordbooks.updateErrorMessage",
           "settings.wordbook.toggle",
-        ).messageDescriptor,
-      );
+        );
+      }
     } finally {
       updatingWordbookIdsRef.current.delete(bookId);
     }
   };
 
   const handleDeleteWordbook = async (book: WordbookSummary) => {
+    const isCurrent = authService.captureRuntimeGuard();
     const confirmed = await confirmNativeDialog({
       title: describeMessage("settings:wordbooks.deleteTitle", {
         name: book.name,
@@ -1495,22 +1480,22 @@ function SettingsScreen({
       confirmLabel: describeMessage("common:actions.delete"),
       role: "destructive",
     });
-    if (!confirmed) return;
+    if (!confirmed || !isCurrent()) return;
 
     setWordbookBusy(true);
-    setWordbookMessage(null);
     try {
       await userSettingsApi.deleteWordbook(book.id, book.lifetime_id);
-      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+      if (isCurrent())
+        await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
-      setWordbookMessage(
-        resolveFailure(
+      if (isCurrent()) {
+        showWordbookOperationFailure(
           error,
           "settings:wordbooks.deleteErrorTitle",
           "settings:wordbooks.deleteErrorMessage",
           "settings.wordbook.delete",
-        ).messageDescriptor,
-      );
+        );
+      }
     } finally {
       setWordbookBusy(false);
     }
@@ -2108,9 +2093,10 @@ function SettingsScreen({
               />
             </View>
             <SettingsActionButton
-              accessibilityLabel={t("common:actions.refresh")}
+              accessibilityLabel={t("settings:wordbooks.refresh")}
               disabled={wordbookBusy}
-              icon={<RefreshCw size={14} color={colors.text.muted} />}
+              loading={wordbooksRefreshing}
+              icon={<RefreshCw size={18} color={colors.text.primary} />}
               onPress={() => void handleRefreshWordbooks()}
               variant="secondary"
             />
@@ -2119,7 +2105,18 @@ function SettingsScreen({
             className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
             style={nativeWindFallbacks.borderSubtle}
           >
-            {wordbooksLoading ? (
+            {wordbooksFailed ? (
+              <ReadFailureRow
+                message={t(
+                  wordbooks.length
+                    ? "settings:wordbooks.mobile.refreshFailed"
+                    : "settings:wordbooks.mobile.loadFailed",
+                )}
+              />
+            ) : null}
+            {!wordbooksFailed &&
+            !wordbooks.length &&
+            (wordbooksLoading || wordbooksRefreshing) ? (
               <View className="px-3 py-3">
                 <ActivityIndicator
                   accessible
@@ -2129,30 +2126,25 @@ function SettingsScreen({
                   size="small"
                 />
               </View>
-            ) : wordbookRecords && wordbooks.length === 0 ? (
+            ) : null}
+            {wordbooksEmpty ? (
               <View className="px-3 py-3">
                 <Text className="text-text-muted text-sm">
                   {t("settings:wordbooks.empty")}
                 </Text>
               </View>
-            ) : (
-              wordbooks.map((book, index) => (
-                <WordbookRow
-                  key={book.id}
-                  book={book}
-                  disabled={wordbookBusy}
-                  isLast={index >= wordbooks.length - 1}
-                  onDelete={handleDeleteWordbook}
-                  onToggle={(bookId) => void handleToggleWordbook(bookId)}
-                />
-              ))
-            )}
+            ) : null}
+            {wordbooks.map((book, index) => (
+              <WordbookRow
+                key={book.id}
+                book={book}
+                disabled={wordbookBusy}
+                isLast={index >= wordbooks.length - 1}
+                onDelete={handleDeleteWordbook}
+                onToggle={(bookId) => void handleToggleWordbook(bookId)}
+              />
+            ))}
           </View>
-          {wordbookMessage ? (
-            <Text className="text-action-primary-bg text-xs leading-5">
-              {formatMessage(wordbookMessage)}
-            </Text>
-          ) : null}
         </View>
       </UntitledSection>
     </>

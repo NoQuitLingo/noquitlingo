@@ -190,6 +190,10 @@
     "emptyHistory": "Aún no hay historial. Selecciona palabras o colocaciones mientras lees y vuelve a abrir esta pestaña."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Se interrumpió la respuesta.",
+      "answerUnavailable": "No se pudo cargar la respuesta a la pregunta de seguimiento."
+    },
     "limitTitle": "Alcanzaste el límite de preguntas",
     "limitMessage": "Esta consulta alcanzó el límite de {{maxTurns}} preguntas.",
     "label": "Conversación de seguimiento",

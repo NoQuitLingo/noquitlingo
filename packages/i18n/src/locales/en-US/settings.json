@@ -15,6 +15,11 @@
     "privacyPolicy": "Privacy Policy"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Couldn't load the feedback form.",
+      "reload": "Reload feedback form",
+      "sendFailed": "Feedback couldn't be sent. Your draft is still here."
+    },
     "title": "Send feedback",
     "message": "Your feedback",
     "placeholder": "What happened, or what could we improve?",
@@ -212,6 +217,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Couldn't load wordbooks.",
+      "refreshFailed": "Couldn't refresh wordbooks."
+    },
     "title": "Shared Wordbooks",
     "count_one": "{{formattedCount}} wordbook",
     "count_other": "{{formattedCount}} wordbooks",

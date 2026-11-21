@@ -125,6 +125,10 @@
     "emptyMessage": "請嘗試其他標題、主持人或主題。"
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "無法載入目前的 Podcast 列表。",
+      "reload": "重新載入目前的 Podcast 列表"
+    },
     "title": "目前Podcast列表",
     "close": "關閉目前Podcast列表",
     "loading": "正在載入目前Podcast列表…",
@@ -669,6 +673,15 @@
     "openFailedMessage": "無法讀取這個Podcast頻道。請檢查連結後重試。"
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "無法載入本集的 Clip。",
+      "continuationUnavailable": "無法載入下一個待複習的 Clip。",
+      "queueUnavailable": "無法更新這次 Clip 複習。",
+      "reloadEntries": "重新載入本集的 Clip",
+      "reloadQueue": "重新載入 Clip 複習",
+      "audioUnavailable": "無法播放這個 Clip 的音訊。",
+      "reloadAudio": "重新載入 Clip 音訊"
+    },
     "title": "Podcast複習",
     "loading": "正在載入Podcast複習",
     "loadingClips": "正在載入 Clip…",

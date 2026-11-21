@@ -129,6 +129,10 @@
     "emptyMessage": "Versuchen Sie einen anderen Titel, Moderator oder ein anderes Thema."
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Die aktuelle Podcast-Liste konnte nicht geladen werden.",
+      "reload": "Aktuelle Podcast-Liste neu laden"
+    },
     "title": "Aktuelle Podcast-Liste",
     "close": "Aktuelle Podcast-Liste schließen",
     "loading": "Aktuelle Podcast-Liste wird geladen…",
@@ -681,6 +685,15 @@
     "openFailedMessage": "Dieser Podcast-Feed konnte nicht gelesen werden. Prüfen Sie den Link und versuchen Sie es erneut."
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "Die Clips dieser Folge konnten nicht geladen werden.",
+      "continuationUnavailable": "Der nächste Clip zur Wiederholung konnte nicht geladen werden.",
+      "queueUnavailable": "Diese Clip-Wiederholung konnte nicht aktualisiert werden.",
+      "reloadEntries": "Clips dieser Folge neu laden",
+      "reloadQueue": "Clip-Wiederholung neu laden",
+      "audioUnavailable": "Der Ton dieses Clips konnte nicht abgespielt werden.",
+      "reloadAudio": "Clip-Audio neu laden"
+    },
     "title": "Podcast-Wiederholung",
     "loading": "Podcast-Wiederholung wird geladen",
     "loadingClips": "Clips werden geladen…",

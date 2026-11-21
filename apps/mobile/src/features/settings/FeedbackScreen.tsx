@@ -23,9 +23,12 @@ import {
   isFeedbackImageError,
 } from "@lumoralingo/api";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { SettingsActionButton } from "./ExpoSettingsControls";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
@@ -47,9 +50,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
   const [images, setImages] = useState<{ uri: string; mimeType: string }[]>([]);
   const [pending, setPending] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [error, setError] = useState<"send" | "image" | "permission" | null>(
-    null,
-  );
+  const [invalidAttachments, setInvalidAttachments] = useState(false);
   const [sent, setSent] = useState(false);
   const submission = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -63,7 +64,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
   }, []);
   const edited = () => {
     submission.current = null;
-    setError(null);
+    setInvalidAttachments(false);
     setSent(false);
   };
   const pick = async () => {
@@ -84,7 +85,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
       )
         return;
       if (images.length + result.assets.length > FEEDBACK_LIMITS.screenshots) {
-        setError("image");
+        setInvalidAttachments(true);
         return;
       }
       const picked = [];
@@ -95,7 +96,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
         );
         const size = asset.fileSize ?? new File(asset.uri).size;
         if (!mimeType || !(size > 0 && size <= FEEDBACK_LIMITS.imageBytes)) {
-          setError("image");
+          setInvalidAttachments(true);
           return;
         }
         picked.push({ uri: asset.uri, mimeType });
@@ -103,43 +104,49 @@ function FeedbackForm({ scope }: { scope: string | null }) {
       edited();
       setImages((previous) => [...previous, ...picked]);
     } catch {
-      if (mounted.current && current()) setError("permission");
+      if (mounted.current && current()) {
+        showNativeNotice({
+          message: describeMessage("settings:feedback.permission"),
+          tone: "warning",
+          dedupeKey: "feedback-photo-permission",
+        });
+      }
     } finally {
       if (mounted.current) setPicking(false);
     }
   };
   const send = async () => {
-    if (pending || picking || !message.trim()) return;
+    if (request.current || picking || !message.trim()) return;
     const current = authService.captureRuntimeGuard();
     const controller = new AbortController();
     request.current = controller;
-    const id = submission.current ?? Crypto.randomUUID();
-    submission.current = id;
-    const form = new FormData();
-    form.append("message", message.trim());
-    form.append(
-      "context",
-      JSON.stringify({
-        platform: Platform.OS,
-        app_version: Constants.expoConfig?.version || "",
-        app_build: String(
-          Platform.OS === "ios"
-            ? Constants.expoConfig?.ios?.buildNumber || ""
-            : Constants.expoConfig?.android?.versionCode || "",
-        ),
-        os_version: String(Platform.Version),
-      }),
-    );
-    for (const [index, image] of images.entries()) {
-      form.append("screenshots", {
-        uri: image.uri,
-        name: "screenshot-" + index,
-        type: image.mimeType,
-      } as unknown as Blob);
-    }
     setPending(true);
-    setError(null);
+    setInvalidAttachments(false);
     try {
+      const id = submission.current ?? Crypto.randomUUID();
+      submission.current = id;
+      const form = new FormData();
+      form.append("message", message.trim());
+      form.append(
+        "context",
+        JSON.stringify({
+          platform: Platform.OS,
+          app_version: Constants.expoConfig?.version || "",
+          app_build: String(
+            Platform.OS === "ios"
+              ? Constants.expoConfig?.ios?.buildNumber || ""
+              : Constants.expoConfig?.android?.versionCode || "",
+          ),
+          os_version: String(Platform.Version),
+        }),
+      );
+      for (const [index, image] of images.entries()) {
+        form.append("screenshots", {
+          uri: image.uri,
+          name: "screenshot-" + index,
+          type: image.mimeType,
+        } as unknown as Blob);
+      }
       await feedbackApi.submit(form, id, {
         signal: controller.signal,
         fetchImplementation: nativeMultipartFetch,
@@ -150,9 +157,18 @@ function FeedbackForm({ scope }: { scope: string | null }) {
       submission.current = null;
       setSent(true);
     } catch (cause) {
-      if (mounted.current && current() && !controller.signal.aborted)
-        setError(isFeedbackImageError(cause) ? "image" : "send");
+      if (mounted.current && current() && !controller.signal.aborted) {
+        if (isFeedbackImageError(cause)) setInvalidAttachments(true);
+        else {
+          showNativeNotice({
+            message: describeMessage("settings:feedback.mobile.sendFailed"),
+            tone: "warning",
+            dedupeKey: "feedback-send-failed",
+          });
+        }
+      }
     } finally {
+      if (request.current === controller) request.current = null;
       if (mounted.current) setPending(false);
     }
   };
@@ -177,19 +193,14 @@ function FeedbackForm({ scope }: { scope: string | null }) {
           <Text className="mt-4 mb-6 text-2xl font-serif font-bold text-text-primary">
             {t("settings:feedback.title")}
           </Text>
-          {capability.error ? (
-            <View>
-              <Text
-                accessibilityRole="alert"
-                className="text-text-secondary mb-4"
-              >
-                {t("settings:feedback.error")}
-              </Text>
-              <SettingsActionButton
-                label={t("common:actions.retry")}
-                onPress={capability.reload}
-              />
-            </View>
+          {capability.error || capability.retrying ? (
+            <ReadFailureRow
+              message={t("settings:feedback.mobile.loadFailed")}
+              onRetry={capability.reload}
+              retryAccessibilityLabel={t("settings:feedback.mobile.reload")}
+              retrying={capability.retrying}
+              variant="footer"
+            />
           ) : !capability.data ? (
             <ActivityIndicator color={colors.text.primary} />
           ) : !capability.data.enabled ? (
@@ -274,18 +285,12 @@ function FeedbackForm({ scope }: { scope: string | null }) {
               <Text className="text-text-muted text-xs leading-5 my-5">
                 {t("settings:feedback.privacy")}
               </Text>
-              {error ? (
+              {invalidAttachments ? (
                 <Text
                   accessibilityRole="alert"
                   className="text-text-secondary mb-4"
                 >
-                  {t(
-                    error === "image"
-                      ? "settings:feedback.imageError"
-                      : error === "permission"
-                        ? "settings:feedback.permission"
-                        : "settings:feedback.error",
-                  )}
+                  {t("settings:feedback.imageError")}
                 </Text>
               ) : null}
               <SettingsActionButton

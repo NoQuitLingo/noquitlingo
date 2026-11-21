@@ -170,6 +170,10 @@
     "emptyHistory": "Chưa có lịch sử. Hãy chọn từ hoặc cụm từ kết hợp khi đọc, rồi mở lại thẻ này."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Câu trả lời bị gián đoạn.",
+      "answerUnavailable": "Không thể tải câu trả lời cho câu hỏi tiếp theo."
+    },
     "limitTitle": "Đã đạt giới hạn câu hỏi tiếp theo",
     "limitMessage": "Lượt tra cứu này đã đạt giới hạn {{maxTurns}} câu hỏi.",
     "label": "Cuộc trò chuyện tiếp theo",

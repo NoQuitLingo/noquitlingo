@@ -15,6 +15,11 @@
     "privacyPolicy": "プライバシーポリシー"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "フィードバックフォームを読み込めませんでした。",
+      "reload": "フィードバックフォームを再読み込み",
+      "sendFailed": "フィードバックを送信できませんでした。下書きは残っています。"
+    },
     "title": "フィードバックを送信",
     "message": "フィードバック内容",
     "placeholder": "何が起きましたか？改善してほしい点はありますか？",
@@ -212,6 +217,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "単語帳を読み込めませんでした。",
+      "refreshFailed": "単語帳を更新できませんでした。"
+    },
     "title": "共有単語帳",
     "count_one": "単語帳{{formattedCount}}冊",
     "count_other": "単語帳{{formattedCount}}冊",

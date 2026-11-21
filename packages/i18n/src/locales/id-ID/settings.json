@@ -15,6 +15,11 @@
     "privacyPolicy": "Kebijakan Privasi"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Formulir masukan tidak dapat dimuat.",
+      "reload": "Muat ulang formulir masukan",
+      "sendFailed": "Masukan tidak dapat dikirim. Draf Anda masih ada."
+    },
     "title": "Kirim masukan",
     "message": "Masukan Anda",
     "placeholder": "Apa yang terjadi atau apa yang bisa kami perbaiki?",
@@ -210,6 +215,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Buku kata tidak dapat dimuat.",
+      "refreshFailed": "Buku kata tidak dapat disegarkan."
+    },
     "title": "Buku Kata Bersama",
     "count_other": "{{formattedCount}} buku kata",
     "entries_other": "{{formattedCount}} entri",

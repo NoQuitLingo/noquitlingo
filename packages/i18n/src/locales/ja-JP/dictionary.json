@@ -170,6 +170,10 @@
     "emptyHistory": "履歴はまだありません。リーディング中に単語やコロケーションを選択してから、このタブをもう一度開いてください。"
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "回答が中断されました。",
+      "answerUnavailable": "追加質問への回答を読み込めませんでした。"
+    },
     "limitTitle": "追加質問の上限に達しました",
     "limitMessage": "この検索は質問上限の {{maxTurns}} 件に達しました。",
     "label": "追加質問の会話",

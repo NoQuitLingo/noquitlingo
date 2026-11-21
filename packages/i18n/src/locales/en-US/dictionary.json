@@ -180,6 +180,10 @@
     "emptyHistory": "No history yet. Select words or collocations while reading, then reopen this tab."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Answer interrupted.",
+      "answerUnavailable": "Couldn't load the follow-up answer."
+    },
     "limitTitle": "Follow-up limit reached",
     "limitMessage": "This lookup reached the {{maxTurns}}-question limit.",
     "label": "Follow-up conversation",

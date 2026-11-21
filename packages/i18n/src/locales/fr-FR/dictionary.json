@@ -190,6 +190,10 @@
     "emptyHistory": "Aucun historique pour le moment. Sélectionnez des mots ou des collocations pendant la lecture, puis rouvrez cet onglet."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Réponse interrompue.",
+      "answerUnavailable": "Impossible de charger la réponse à la question de suivi."
+    },
     "limitTitle": "Limite des questions de suivi atteinte",
     "limitMessage": "Cette recherche a atteint la limite de {{maxTurns}} questions.",
     "label": "Conversation de suivi",

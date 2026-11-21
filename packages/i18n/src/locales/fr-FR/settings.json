@@ -15,6 +15,11 @@
     "privacyPolicy": "Politique de confidentialité"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Impossible de charger le formulaire de commentaires.",
+      "reload": "Recharger le formulaire de commentaires",
+      "sendFailed": "Votre commentaire n’a pas pu être envoyé. Votre brouillon est toujours là."
+    },
     "title": "Envoyer un commentaire",
     "message": "Votre commentaire",
     "placeholder": "Que s’est-il passé ou que pourrions-nous améliorer ?",
@@ -214,6 +219,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Impossible de charger les carnets de mots.",
+      "refreshFailed": "Impossible d’actualiser les carnets de mots."
+    },
     "title": "Carnets de mots partagés",
     "count_one": "{{formattedCount}} carnet de mots",
     "count_many": "{{formattedCount}} carnets de mots",

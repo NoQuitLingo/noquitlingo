@@ -3344,24 +3344,18 @@ describe("SettingsScreen saved accounts", () => {
 
     renderWithProviders(<WordbooksSettingsScreen />);
 
-    expect(
-      await screen.findByText(
-        "We couldn't load your wordbooks. Try refreshing.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("Couldn't load wordbooks.")).toBeTruthy();
     expect(
       screen.queryByText("No wordbooks yet. Import a file to create one."),
     ).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Refresh"));
+    fireEvent.press(screen.getByLabelText("Refresh wordbooks"));
 
     expect(
       await screen.findByText("No wordbooks yet. Import a file to create one."),
     ).toBeTruthy();
-    expect(
-      screen.queryByText("We couldn't load your wordbooks. Try refreshing."),
-    ).toBeNull();
+    expect(screen.queryByText("Couldn't load wordbooks.")).toBeNull();
   });
 
   it("imports a picked wordbook with its native URI transport and refreshes the list", async () => {
@@ -3551,9 +3545,13 @@ describe("SettingsScreen saved accounts", () => {
     expect(await screen.findByText("Travel")).toBeTruthy();
     const refresh = deferred<{ items: WordbookSummary[] }>();
     settingsMocks.getWordbooks.mockReturnValueOnce(refresh.promise);
-    fireEvent.press(screen.getByLabelText("Refresh"));
+    fireEvent.press(screen.getByLabelText("Refresh wordbooks"));
     expect(screen.getByText("Travel")).toBeTruthy();
-    expect(screen.queryByRole("progressbar")).toBeNull();
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("Refresh wordbooks").props.accessibilityState,
+      ).toMatchObject({ busy: true, disabled: true }),
+    );
     expect(
       screen.queryByText("No wordbooks yet. Import a file to create one."),
     ).toBeNull();
@@ -3561,9 +3559,7 @@ describe("SettingsScreen saved accounts", () => {
       refresh.reject(new TypeError("private/account/token/offline"));
       await refresh.promise.catch(() => undefined);
     });
-    expect(
-      await screen.findByText("We couldn't refresh your wordbooks. Try again."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Couldn't refresh wordbooks.")).toBeTruthy();
     expect(screen.getByText("Travel")).toBeTruthy();
     expect(screen.queryByText(/private\/account\/token/)).toBeNull();
     expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
@@ -3574,12 +3570,10 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.getWordbooks.mockResolvedValue({
       items: [book(2, "Updated", 4, false)],
     });
-    fireEvent.press(screen.getByLabelText("Refresh"));
+    fireEvent.press(screen.getByLabelText("Refresh wordbooks"));
     expect(await screen.findByText("Updated")).toBeTruthy();
     expect(screen.queryByText("Travel")).toBeNull();
-    expect(
-      screen.queryByText("We couldn't refresh your wordbooks. Try again."),
-    ).toBeNull();
+    expect(screen.queryByText("Couldn't refresh wordbooks.")).toBeNull();
     expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(3);
   });
 

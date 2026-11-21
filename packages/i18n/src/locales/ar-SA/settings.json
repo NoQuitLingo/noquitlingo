@@ -15,6 +15,11 @@
     "privacyPolicy": "سياسة الخصوصية"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "تعذّر تحميل نموذج الملاحظات.",
+      "reload": "إعادة تحميل نموذج الملاحظات",
+      "sendFailed": "تعذّر إرسال ملاحظاتك. لا تزال المسودة في النموذج."
+    },
     "title": "إرسال ملاحظات",
     "message": "ملاحظاتك",
     "placeholder": "ماذا حدث أو ما الذي يمكننا تحسينه؟",
@@ -220,6 +225,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "تعذّر تحميل دفاتر الكلمات.",
+      "refreshFailed": "تعذّر تحديث دفاتر الكلمات."
+    },
     "title": "دفاتر الكلمات المشتركة",
     "count_zero": "{{formattedCount}} دفتر كلمات",
     "count_one": "{{formattedCount}} دفتر كلمات",

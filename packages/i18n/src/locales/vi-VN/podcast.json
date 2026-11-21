@@ -125,6 +125,10 @@
     "emptyMessage": "Hãy thử tiêu đề, người dẫn hoặc chủ đề khác."
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Không thể tải danh sách podcast hiện tại.",
+      "reload": "Tải lại danh sách podcast hiện tại"
+    },
     "title": "Danh sách podcast hiện tại",
     "close": "Đóng danh sách podcast hiện tại",
     "loading": "Đang tải danh sách podcast hiện tại…",
@@ -669,6 +673,15 @@
     "openFailedMessage": "Không thể đọc nguồn cấp podcast đó. Hãy kiểm tra liên kết rồi thử lại."
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "Không thể tải các Clip của tập này.",
+      "continuationUnavailable": "Không thể tải Clip ôn tập tiếp theo.",
+      "queueUnavailable": "Không thể cập nhật lượt ôn tập Clip này.",
+      "reloadEntries": "Tải lại các Clip của tập này",
+      "reloadQueue": "Tải lại lượt ôn tập Clip",
+      "audioUnavailable": "Không thể phát âm thanh của Clip này.",
+      "reloadAudio": "Tải lại âm thanh Clip"
+    },
     "title": "Ôn tập podcast",
     "loading": "Đang tải Ôn tập podcast",
     "loadingClips": "Đang tải Clip…",

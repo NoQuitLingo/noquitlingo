@@ -227,6 +227,7 @@
       "expired": "This upload expired. Select the files again."
     },
     "mobile": {
+      "retryFile": "Retry uploading {{name}}",
       "tabUploading": "Library, upload in progress",
       "tabAttention": "Library, uploads need attention"
     }

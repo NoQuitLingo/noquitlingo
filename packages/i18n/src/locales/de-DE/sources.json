@@ -227,6 +227,7 @@
       "expired": "Dieser Upload ist abgelaufen. Wähle die Dateien erneut aus."
     },
     "mobile": {
+      "retryFile": "{{name}} erneut hochladen",
       "tabUploading": "Bibliothek, Upload läuft",
       "tabAttention": "Bibliothek, Uploads prüfen"
     }

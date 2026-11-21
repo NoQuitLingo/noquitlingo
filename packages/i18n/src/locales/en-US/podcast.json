@@ -129,6 +129,10 @@
     "emptyMessage": "Try a different title, host, or topic."
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Couldn't load the current podcast list.",
+      "reload": "Reload current podcast list"
+    },
     "title": "Current podcast list",
     "close": "Close current podcast list",
     "loading": "Loading current podcast list…",
@@ -681,6 +685,15 @@
     "openFailedMessage": "We couldn't read that podcast feed. Check the link and try again."
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "Couldn't load the Clips for this episode.",
+      "continuationUnavailable": "Couldn't load the next review Clip.",
+      "queueUnavailable": "Couldn't update this Clip review.",
+      "reloadEntries": "Reload episode Clips",
+      "reloadQueue": "Reload Clip review",
+      "audioUnavailable": "Couldn't play this Clip's audio.",
+      "reloadAudio": "Reload Clip audio"
+    },
     "title": "Podcast Review",
     "loading": "Loading Podcast Review",
     "loadingClips": "Loading Clips…",

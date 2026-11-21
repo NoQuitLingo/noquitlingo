@@ -125,6 +125,10 @@
     "emptyMessage": "Coba judul, pembawa acara, atau topik lain."
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Daftar podcast saat ini tidak dapat dimuat.",
+      "reload": "Muat ulang daftar podcast saat ini"
+    },
     "title": "Daftar podcast saat ini",
     "close": "Tutup daftar podcast saat ini",
     "loading": "Memuat daftar podcast saat ini…",
@@ -669,6 +673,15 @@
     "openFailedMessage": "Kami tidak dapat membaca feed podcast tersebut. Periksa tautan lalu coba lagi."
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "Clip episode ini tidak dapat dimuat.",
+      "continuationUnavailable": "Clip ulasan berikutnya tidak dapat dimuat.",
+      "queueUnavailable": "Ulasan Clip ini tidak dapat diperbarui.",
+      "reloadEntries": "Muat ulang Clip episode ini",
+      "reloadQueue": "Muat ulang ulasan Clip",
+      "audioUnavailable": "Audio Clip ini tidak dapat diputar.",
+      "reloadAudio": "Muat ulang audio Clip"
+    },
     "title": "Ulasan Podcast",
     "loading": "Memuat Ulasan Podcast",
     "loadingClips": "Memuat Clip…",

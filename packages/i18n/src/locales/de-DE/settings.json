@@ -15,6 +15,11 @@
     "privacyPolicy": "Datenschutzerklärung"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Das Feedbackformular konnte nicht geladen werden.",
+      "reload": "Feedbackformular neu laden",
+      "sendFailed": "Das Feedback konnte nicht gesendet werden. Ihr Entwurf ist noch da."
+    },
     "title": "Feedback senden",
     "message": "Dein Feedback",
     "placeholder": "Was ist passiert oder was können wir verbessern?",
@@ -212,6 +217,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Die Vokabelhefte konnten nicht geladen werden.",
+      "refreshFailed": "Die Vokabelhefte konnten nicht aktualisiert werden."
+    },
     "title": "Geteilte Vokabelhefte",
     "count_one": "{{formattedCount}} Vokabelheft",
     "count_other": "{{formattedCount}} Vokabelhefte",

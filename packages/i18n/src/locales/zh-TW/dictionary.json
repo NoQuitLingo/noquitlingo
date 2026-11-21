@@ -170,6 +170,10 @@
     "emptyHistory": "暫無查詢歷史。閱讀時選擇單字或搭配，然後重新開啟此標簽頁。"
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "回答中斷。",
+      "answerUnavailable": "無法載入追問回答。"
+    },
     "limitTitle": "已達到追問上限",
     "limitMessage": "本次查詢已達到 {{maxTurns}} 個問題的上限。",
     "label": "追問對話",

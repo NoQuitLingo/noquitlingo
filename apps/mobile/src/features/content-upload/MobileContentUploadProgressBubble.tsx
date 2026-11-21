@@ -11,6 +11,7 @@ import Animated, {
   useAnimatedProps,
 } from "react-native-reanimated";
 import { StateTransition } from "../../components/ui/StateTransition";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useSmoothedProgress } from "../../components/ui/useSmoothedProgress";
 import Svg, { Circle } from "react-native-svg";
 import {
@@ -19,7 +20,6 @@ import {
   FileUp,
   Pause,
   Play,
-  RotateCcw,
   X,
 } from "lucide-react-native";
 import {
@@ -102,15 +102,15 @@ function getUploadErrorDescriptor(
   if (code === "content_upload.removed_by_admin") {
     return describeMessage("sources:uploads.errors.removed");
   }
-  if (item.failure) {
-    return getActionFailureFeedback(item.failure, {
-      titleDescriptor: describeMessage("sources:uploads.errors.title"),
-      messageDescriptor: describeMessage(
-        "sources:uploads.errors.defaultMessage",
-      ),
-    }).messageDescriptor;
-  }
-  return describeMessage("sources:uploads.errors.defaultMessage");
+  const fallback = describeMessage("sources:uploads.errors.title");
+  if (!item.failure) return fallback;
+  const feedback = getActionFailureFeedback(item.failure, {
+    titleDescriptor: fallback,
+    messageDescriptor: fallback,
+  });
+  return feedback.category === "service" || feedback.category === "connection"
+    ? feedback.titleDescriptor
+    : feedback.messageDescriptor;
 }
 
 function phaseLabel(
@@ -344,127 +344,131 @@ export function MobileContentUploadProgressCard({
       style={[themedStyles.card, inline && themedStyles.inlineCard]}
       testID="mobile-content-upload-progress"
     >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <StateTransition
-          stateKey={`${displayItem.id}:${complete}`}
-          animate={complete && !inline}
+      <View style={themedStyles.taskRow}>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <MobileUploadQueueRing
-            key={`${displayItem.id}:${displayItem.attempt}`}
-            failed={failed}
-            phase={displayItem.phase}
-            position={position}
-            ready={complete}
-            transferProgress={transferProgress}
-          />
-        </StateTransition>
-      </View>
-      <View
-        accessible
-        accessibilityLabel={displayItem.name}
-        accessibilityValue={{ text: statusWithPosition }}
-        style={themedStyles.copy}
-      >
-        <Text numberOfLines={1} style={themedStyles.filename}>
-          {displayItem.name}
-        </Text>
-        {inline || transferProgress === null ? (
           <StateTransition
-            stateKey={`${displayItem.id}:${displayItem.phase}`}
-            animate={!inline || !complete}
+            stateKey={`${displayItem.id}:${complete}`}
+            animate={complete && !inline}
           >
-            <Text numberOfLines={2} style={themedStyles.status}>
-              {transferProgress === null ? statusWithPosition : status}
-            </Text>
+            <MobileUploadQueueRing
+              key={`${displayItem.id}:${displayItem.attempt}`}
+              failed={failed}
+              phase={displayItem.phase}
+              position={position}
+              ready={complete}
+              transferProgress={transferProgress}
+            />
           </StateTransition>
+        </View>
+        <View
+          accessible
+          accessibilityLabel={displayItem.name}
+          accessibilityValue={{ text: statusWithPosition }}
+          style={themedStyles.copy}
+        >
+          <Text numberOfLines={failed ? 2 : 1} style={themedStyles.filename}>
+            {displayItem.name}
+          </Text>
+          {inline || transferProgress === null ? (
+            <StateTransition
+              stateKey={`${displayItem.id}:${displayItem.phase}`}
+              animate={!inline || !complete}
+            >
+              <Text
+                numberOfLines={failed ? undefined : 2}
+                style={[
+                  themedStyles.status,
+                  failed && themedStyles.failureReason,
+                ]}
+              >
+                {transferProgress === null ? statusWithPosition : status}
+              </Text>
+            </StateTransition>
+          ) : null}
+        </View>
+        {displayItem.phase === "reselect" && onReselect ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onReselect(displayItem.id)}
+            style={themedStyles.action}
+          >
+            <FileUp color={colors.text.primary} size={14} />
+            <Text style={themedStyles.actionText}>
+              {t("sources:uploads.actions.reselect")}
+            </Text>
+          </Pressable>
+        ) : null}
+        {!isReading && displayItem.phase === "uploading" && onPause ? (
+          <Pressable
+            accessibilityLabel={t("sources:uploads.actions.pause")}
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => onPause(displayItem.id)}
+            style={themedStyles.control}
+          >
+            <Pause color={colors.text.muted} size={16} />
+          </Pressable>
+        ) : null}
+        {!isReading && displayItem.phase === "paused" && onResume ? (
+          <Pressable
+            accessibilityLabel={t("sources:uploads.actions.resume")}
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => onResume(displayItem.id)}
+            style={themedStyles.control}
+          >
+            <Play color={colors.text.muted} size={16} />
+          </Pressable>
+        ) : null}
+        {canCancel && cancelTransfer ? (
+          <Pressable
+            accessibilityLabel={t("common:actions.cancel")}
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => cancelTransfer(displayItem.id)}
+            style={isReading ? themedStyles.action : themedStyles.control}
+          >
+            {isReading ? (
+              <Text style={themedStyles.actionText}>
+                {t("common:actions.cancel")}
+              </Text>
+            ) : (
+              <X color={colors.text.muted} size={16} />
+            )}
+          </Pressable>
+        ) : null}
+        {failed && displayItem.retryable ? (
+          <RetryIconButton
+            accessibilityLabel={t("sources:uploads.mobile.retryFile", {
+              name: displayItem.name,
+            })}
+            onPress={() => onRetry(displayItem.id)}
+          />
+        ) : null}
+        {!snapshot.isActive && (!inline || !complete) ? (
+          <Pressable
+            accessibilityLabel={t("sources:uploads.actions.dismiss")}
+            accessibilityRole="button"
+            onPress={onDismiss}
+            style={themedStyles.dismiss}
+          >
+            <X color={colors.text.muted} size={16} />
+          </Pressable>
         ) : null}
       </View>
-      {displayItem.phase === "reselect" && onReselect ? (
+      {failed && !displayItem.retryable ? (
         <Pressable
           accessibilityRole="button"
-          onPress={() => onReselect(displayItem.id)}
-          style={themedStyles.action}
+          onPress={onChooseFiles}
+          style={[themedStyles.action, themedStyles.replacementAction]}
         >
           <FileUp color={colors.text.primary} size={14} />
           <Text style={themedStyles.actionText}>
-            {t("sources:uploads.actions.reselect")}
+            {t("sources:uploads.actions.chooseAnother")}
           </Text>
-        </Pressable>
-      ) : null}
-      {!isReading && displayItem.phase === "uploading" && onPause ? (
-        <Pressable
-          accessibilityLabel={t("sources:uploads.actions.pause")}
-          accessibilityRole="button"
-          hitSlop={6}
-          onPress={() => onPause(displayItem.id)}
-          style={themedStyles.control}
-        >
-          <Pause color={colors.text.muted} size={16} />
-        </Pressable>
-      ) : null}
-      {!isReading && displayItem.phase === "paused" && onResume ? (
-        <Pressable
-          accessibilityLabel={t("sources:uploads.actions.resume")}
-          accessibilityRole="button"
-          hitSlop={6}
-          onPress={() => onResume(displayItem.id)}
-          style={themedStyles.control}
-        >
-          <Play color={colors.text.muted} size={16} />
-        </Pressable>
-      ) : null}
-      {canCancel && cancelTransfer ? (
-        <Pressable
-          accessibilityLabel={t("common:actions.cancel")}
-          accessibilityRole="button"
-          hitSlop={6}
-          onPress={() => cancelTransfer(displayItem.id)}
-          style={isReading ? themedStyles.action : themedStyles.control}
-        >
-          {isReading ? (
-            <Text style={themedStyles.actionText}>
-              {t("common:actions.cancel")}
-            </Text>
-          ) : (
-            <X color={colors.text.muted} size={16} />
-          )}
-        </Pressable>
-      ) : null}
-      {failed ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            if (displayItem.retryable) onRetry(displayItem.id);
-            else onChooseFiles();
-          }}
-          style={themedStyles.action}
-        >
-          {displayItem.retryable ? (
-            <RotateCcw color={colors.text.primary} size={14} />
-          ) : (
-            <FileUp color={colors.text.primary} size={14} />
-          )}
-          <Text style={themedStyles.actionText}>
-            {t(
-              displayItem.retryable
-                ? "sources:uploads.actions.retry"
-                : "sources:uploads.actions.chooseAnother",
-            )}
-          </Text>
-        </Pressable>
-      ) : null}
-      {!snapshot.isActive && (!inline || !complete) ? (
-        <Pressable
-          accessibilityLabel={t("sources:uploads.actions.dismiss")}
-          accessibilityRole="button"
-          hitSlop={6}
-          onPress={onDismiss}
-          style={themedStyles.dismiss}
-        >
-          <X color={colors.text.muted} size={16} />
         </Pressable>
       ) : null}
     </View>
@@ -560,18 +564,21 @@ const styles = createThemedStyles(
     },
     card: {
       ...floatingGlassSurface,
-      alignItems: "center",
       borderCurve: "continuous",
       borderRadius: 20,
       borderWidth: StyleSheet.hairlineWidth,
-      flexDirection: "row",
-      gap: 10,
+      gap: 8,
       maxWidth: 360,
       minHeight: 62,
       paddingHorizontal: 10,
       paddingVertical: 9,
       width: "100%",
       ...shadows.soft,
+    },
+    taskRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 8,
     },
     inlineCard: {
       backgroundColor: colors.surface.raised,
@@ -618,6 +625,10 @@ const styles = createThemedStyles(
       lineHeight: 15,
       marginTop: 2,
     },
+    failureReason: {
+      fontSize: 12,
+      lineHeight: 17,
+    },
     action: {
       alignItems: "center",
       backgroundColor: colors.surface.card,
@@ -629,6 +640,10 @@ const styles = createThemedStyles(
       justifyContent: "center",
       minHeight: 40,
       paddingHorizontal: 11,
+    },
+    replacementAction: {
+      alignSelf: "flex-end",
+      minHeight: 44,
     },
     actionText: {
       color: colors.text.primary,
@@ -645,9 +660,9 @@ const styles = createThemedStyles(
     dismiss: {
       alignItems: "center",
       borderRadius: 999,
-      height: 40,
+      height: 44,
       justifyContent: "center",
-      width: 36,
+      width: 44,
     },
   }),
 );

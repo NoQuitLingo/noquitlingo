@@ -231,6 +231,7 @@
       "expired": "Este envio expirou. Selecione os arquivos novamente."
     },
     "mobile": {
+      "retryFile": "Enviar {{name}} novamente",
       "tabUploading": "Biblioteca, envio em andamento",
       "tabAttention": "Biblioteca, envios precisam de atenção"
     }

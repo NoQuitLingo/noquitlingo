@@ -75,6 +75,8 @@ export function usePodcastEpisodeReview({
   }, [episodeId, initialClipId]);
   const seenStart = useRef(new Set<string>());
   const [starting, setStarting] = useState(false);
+  const retryFlight = useRef(false);
+  const [retrying, setRetrying] = useState(false);
   const [completedHere, setCompletedHere] = useState<Set<number>>(
     () => new Set(),
   );
@@ -138,7 +140,13 @@ export function usePodcastEpisodeReview({
     starting,
   ]);
   useEffect(() => {
-    if (!current?.task.eligible || owner.data.loading || starting || membership)
+    if (
+      !current?.task.eligible ||
+      owner.data.loading ||
+      owner.data.error ||
+      starting ||
+      membership
+    )
       return;
     if (
       owner.data.session?.status === "active" &&
@@ -152,6 +160,7 @@ export function usePodcastEpisodeReview({
   }, [
     current,
     owner.data.loading,
+    owner.data.error,
     owner.data.session,
     owner.data.items,
     membership,
@@ -278,6 +287,52 @@ export function usePodcastEpisodeReview({
       if (current()) setContinuing(false);
     }
   }, [cache, request, scope, episodeId]);
+  const scopeConflict =
+    owner.data.error instanceof PodcastReviewScopeConflict
+      ? owner.data.error.canRecover
+        ? "recoverable"
+        : "saved-answers"
+      : null;
+  const errorSource = scopeConflict
+    ? "queue"
+    : entries.data.error
+      ? "entries"
+      : owner.data.error
+        ? "queue"
+        : scopeError
+          ? "continuation"
+          : null;
+  const retry = async () => {
+    if (retryFlight.current || scopeConflict === "saved-answers") return;
+    if (
+      errorSource === "entries"
+        ? entries.data.isRefreshing
+        : owner.data.loading || owner.data.submitting || starting
+    )
+      return;
+
+    retryFlight.current = true;
+    setRetrying(true);
+    try {
+      if (errorSource === "entries") {
+        await entries.actions.refresh();
+      } else {
+        if (current)
+          seenStart.current.delete(
+            `${current.task.queue_kind}:${current.task.item_id}`,
+          );
+        // Resume the owned session first. Automatic preparation can run again
+        // once the owner is ready and only if no pending session was restored.
+        await owner.actions.load(true);
+      }
+    } catch {
+      // A retired admission can reject an explicit read. Its replacement owns
+      // the next state; ordinary failures are exposed by the underlying model.
+    } finally {
+      retryFlight.current = false;
+      setRetrying(false);
+    }
+  };
   return {
     data: {
       ...entries.data,
@@ -286,13 +341,12 @@ export function usePodcastEpisodeReview({
       clip: membership?.clip ?? current?.clip,
       loading: entries.data.isLoading,
       submitting: owner.data.submitting || starting,
-      error: entries.data.error ?? owner.data.error ?? scopeError,
-      scopeConflict:
-        owner.data.error instanceof PodcastReviewScopeConflict
-          ? owner.data.error.canRecover
-            ? "recoverable"
-            : "saved-answers"
-          : null,
+      error: scopeConflict
+        ? owner.data.error
+        : (entries.data.error ?? owner.data.error ?? scopeError),
+      errorSource,
+      scopeConflict,
+      retrying,
       selectionUnavailable:
         !entries.data.isLoading && !entries.data.hasMore && !current,
       scopeFinished,
@@ -323,9 +377,7 @@ export function usePodcastEpisodeReview({
       answer,
       markAssistance,
       prepare,
-      retry: () => {
-        void owner.actions.load(true).then(() => prepare());
-      },
+      retry,
     },
   };
 }

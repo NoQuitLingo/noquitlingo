@@ -129,6 +129,10 @@
     "emptyMessage": "다른 제목, 진행자 또는 주제를 시도하세요."
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "현재 팟캐스트 목록을 불러오지 못했습니다.",
+      "reload": "현재 팟캐스트 목록 다시 불러오기"
+    },
     "title": "현재 팟캐스트 목록",
     "close": "현재 팟캐스트 목록 닫기",
     "loading": "현재 팟캐스트 목록 불러오는 중…",
@@ -681,6 +685,15 @@
     "openFailedMessage": "해당 팟캐스트 피드를 읽지 못했습니다. 링크를 확인하고 다시 시도하세요."
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "이 에피소드의 Clip을 불러오지 못했습니다.",
+      "continuationUnavailable": "다음 복습 Clip을 불러오지 못했습니다.",
+      "queueUnavailable": "이 Clip 복습을 업데이트하지 못했습니다.",
+      "reloadEntries": "이 에피소드의 Clip 다시 불러오기",
+      "reloadQueue": "Clip 복습 다시 불러오기",
+      "audioUnavailable": "이 Clip의 오디오를 재생하지 못했습니다.",
+      "reloadAudio": "Clip 오디오 다시 불러오기"
+    },
     "title": "팟캐스트 복습",
     "loading": "팟캐스트 복습 불러오는 중",
     "loadingClips": "Clip 불러오는 중…",

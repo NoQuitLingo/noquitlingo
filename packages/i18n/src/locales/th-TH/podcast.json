@@ -125,6 +125,10 @@
     "emptyMessage": "ลองใช้ชื่อ ผู้จัด หรือหัวข้ออื่น"
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "โหลดรายการพอดแคสต์ปัจจุบันไม่ได้",
+      "reload": "โหลดรายการพอดแคสต์ปัจจุบันใหม่"
+    },
     "title": "รายการพอดแคสต์ปัจจุบัน",
     "close": "ปิดรายการพอดแคสต์ปัจจุบัน",
     "loading": "กำลังโหลดรายการพอดแคสต์ปัจจุบัน…",
@@ -669,6 +673,15 @@
     "openFailedMessage": "อ่านฟีดพอดแคสต์นั้นไม่ได้ ตรวจสอบลิงก์แล้วลองอีกครั้ง"
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "โหลด Clip ของตอนนี้ไม่ได้",
+      "continuationUnavailable": "โหลด Clip ถัดไปสำหรับทบทวนไม่ได้",
+      "queueUnavailable": "อัปเดตการทบทวน Clip นี้ไม่ได้",
+      "reloadEntries": "โหลด Clip ของตอนนี้ใหม่",
+      "reloadQueue": "โหลดการทบทวน Clip ใหม่",
+      "audioUnavailable": "เล่นเสียงของ Clip นี้ไม่ได้",
+      "reloadAudio": "โหลดเสียง Clip ใหม่"
+    },
     "title": "ทบทวนพอดแคสต์",
     "loading": "กำลังโหลดการทบทวนพอดแคสต์",
     "loadingClips": "กำลังโหลด Clip…",

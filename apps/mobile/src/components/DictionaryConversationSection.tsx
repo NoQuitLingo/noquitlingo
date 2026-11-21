@@ -10,7 +10,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
-import { Mic, RefreshCw, Send, Square } from "lucide-react-native";
+import { Mic, Send, Square } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -24,6 +24,7 @@ import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { showNativeNotice } from "./ui/nativeNotice";
 import { StyledPressable } from "./ui/StyledPressable";
+import { ReadFailureRow } from "./ui/ReadFailureRow";
 import { useLookupDictation } from "../features/contextualLookup/useLookupDictation";
 import { rgbaToken } from "../styles/tokens";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
@@ -72,27 +73,8 @@ const styles = createThemedStyles(({ colors }) => ({
   streaming: { flexDirection: "row", alignItems: "center", gap: 8 },
   error: {
     marginTop: 8,
-    paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border.subtle,
-  },
-  errorText: { color: colors.status.errorFg, fontSize: 12 },
-  retry: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.status.errorFg,
-  },
-  retryText: {
-    color: colors.status.errorFg,
-    fontSize: 12,
-    fontWeight: "600",
   },
   notice: { color: colors.text.muted, fontSize: 12, textAlign: "center" },
   composerShell: {
@@ -313,30 +295,32 @@ export const DictionaryConversationSection = memo(
                 ) : null}
 
                 {message.role === "assistant" && message.status === "error" ? (
-                  <View accessibilityRole="alert" style={themedStyles.error}>
-                    <Text style={themedStyles.errorText}>
-                      {isUsageErrorCode(message.error?.code)
-                        ? formatMessage(
-                            getActionFailureFeedback(message.error)
-                              .messageDescriptor,
-                          )
-                        : t("dictionary:conversation.answerFailed")}
-                    </Text>
-                    {message.error?.retryable ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t(
-                          "dictionary:conversation.retryLabel",
-                        )}
-                        onPress={() => conversation.actions.retry(message.id)}
-                        style={themedStyles.retry}
-                      >
-                        <RefreshCw size={13} color={colors.status.errorFg} />
-                        <Text style={themedStyles.retryText}>
-                          {t("dictionary:conversation.retry")}
-                        </Text>
-                      </Pressable>
-                    ) : null}
+                  <View
+                    style={message.content ? themedStyles.error : undefined}
+                  >
+                    <ReadFailureRow
+                      message={
+                        isUsageErrorCode(message.error?.code)
+                          ? formatMessage(
+                              getActionFailureFeedback(message.error)
+                                .messageDescriptor,
+                            )
+                          : t(
+                              message.content
+                                ? "dictionary:conversation.mobile.interrupted"
+                                : "dictionary:conversation.mobile.answerUnavailable",
+                            )
+                      }
+                      onRetry={
+                        message.error?.retryable &&
+                        conversation.data.status !== "streaming"
+                          ? () => conversation.actions.retry(message.id)
+                          : undefined
+                      }
+                      retryAccessibilityLabel={t(
+                        "dictionary:conversation.retryLabel",
+                      )}
+                    />
                   </View>
                 ) : null}
               </View>
@@ -344,11 +328,15 @@ export const DictionaryConversationSection = memo(
           );
         })}
         {error && messages.length === 0 ? (
-          <Text accessibilityRole="alert" style={themedStyles.errorText}>
-            {isUsageErrorCode(error.code)
-              ? formatMessage(getActionFailureFeedback(error).messageDescriptor)
-              : t("dictionary:conversation.answerFailed")}
-          </Text>
+          <ReadFailureRow
+            message={
+              isUsageErrorCode(error.code)
+                ? formatMessage(
+                    getActionFailureFeedback(error).messageDescriptor,
+                  )
+                : t("dictionary:conversation.mobile.answerUnavailable")
+            }
+          />
         ) : null}
       </View>
     );

@@ -180,6 +180,10 @@
     "emptyHistory": "아직 기록이 없습니다. 읽는 동안 단어나 연어를 선택한 뒤 이 탭을 다시 여세요."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "답변이 중단되었습니다.",
+      "answerUnavailable": "후속 답변을 불러오지 못했습니다."
+    },
     "limitTitle": "후속 질문 한도에 도달함",
     "limitMessage": "이 검색은 질문 {{maxTurns}}개 한도에 도달했습니다.",
     "label": "후속 대화",

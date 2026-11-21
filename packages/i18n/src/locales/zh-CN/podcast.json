@@ -125,6 +125,10 @@
     "emptyMessage": "请尝试其他标题、主持人或主题。"
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "无法加载当前播客列表。",
+      "reload": "重新加载当前播客列表"
+    },
     "title": "当前播客列表",
     "close": "关闭当前播客列表",
     "loading": "正在加载当前播客列表…",
@@ -669,6 +673,15 @@
     "openFailedMessage": "无法读取这个播客频道。请检查链接后重试。"
   },
   "review": {
+    "mobile": {
+      "entriesUnavailable": "无法加载本集的 Clip。",
+      "continuationUnavailable": "无法加载下一个待复习的 Clip。",
+      "queueUnavailable": "无法更新本次 Clip 复习。",
+      "reloadEntries": "重新加载本集的 Clip",
+      "reloadQueue": "重新加载 Clip 复习",
+      "audioUnavailable": "无法播放这个 Clip 的音频。",
+      "reloadAudio": "重新加载 Clip 音频"
+    },
     "title": "播客复习",
     "loading": "正在加载播客复习",
     "loadingClips": "正在加载 Clip…",

@@ -18,6 +18,7 @@ import {
 jest.mock("lucide-react-native", () => ({
   Headphones: "Headphones",
   ListMusic: "ListMusic",
+  RefreshCw: "RefreshCw",
   X: "X",
 }));
 
@@ -182,11 +183,12 @@ describe("PodcastCurrentListModal under Jest", () => {
       />,
     );
     expect(screen.getByRole("progressbar")).toBeTruthy();
-    await screen.findByText(
-      "We couldn't load the current podcast list. Try again.",
-    );
+    await screen.findByText("Couldn't load the current podcast list.");
     expect(screen.queryByText("private provider detail")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    expect(screen.queryByText(/^try again$/i)).toBeNull();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Reload current podcast list" }),
+    );
     await screen.findByText("Current episode");
     expect(mockGetCurrentList).toHaveBeenCalledTimes(2);
   });

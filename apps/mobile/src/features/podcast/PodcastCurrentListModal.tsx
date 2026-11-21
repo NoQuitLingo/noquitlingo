@@ -30,6 +30,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
 import {
@@ -294,28 +295,27 @@ export function PodcastCurrentListModal({
 
     let cancelled = false;
     setIsLoading(true);
-    setError(null);
     void loadPodcastCurrentListWithRetry(loadCurrentList, 25)
       .then((list) => {
         if (!cancelled) {
           setCurrentList(list);
+          setError(null);
         }
       })
       .catch((loadError: unknown) => {
         if (!cancelled) {
+          const fallback = describeMessage(
+            "podcast:currentList.mobile.loadFailed",
+          );
+          const feedback = getMobileActionFailureFeedback(
+            loadError,
+            { messageDescriptor: fallback },
+            { operation: "podcast.current_list.load" },
+          );
           setError(
-            getMobileActionFailureFeedback(
-              loadError,
-              {
-                titleDescriptor: describeMessage(
-                  "podcast:currentList.unavailableTitle",
-                ),
-                messageDescriptor: describeMessage(
-                  "podcast:currentList.unavailableMessage",
-                ),
-              },
-              { operation: "podcast.current_list.load" },
-            ).messageDescriptor,
+            feedback.category === "service"
+              ? fallback
+              : feedback.messageDescriptor,
           );
         }
       })
@@ -334,11 +334,13 @@ export function PodcastCurrentListModal({
     () => (currentList ? getPodcastCurrentListModalItems(currentList) : []),
     [currentList],
   );
-  const sourceLabel = currentList?.source_name
-    ? currentList.source_name
-    : currentList?.source_type === "single"
-      ? t("podcast:currentList.singleEpisode")
-      : t("podcast:currentList.title");
+  const sourceLabel =
+    !error && !isLoading
+      ? currentList?.source_name ||
+        (currentList?.source_type === "single"
+          ? t("podcast:currentList.singleEpisode")
+          : null)
+      : null;
 
   const handleSelect = useCallback(
     (item: PodcastCurrentListItem) => {
@@ -391,9 +393,11 @@ export function PodcastCurrentListModal({
             <Text className="text-text-primary text-lg font-bold">
               {t("podcast:currentList.title")}
             </Text>
-            <Text className="mt-1 text-text-muted text-sm" numberOfLines={1}>
-              {sourceLabel}
-            </Text>
+            {sourceLabel ? (
+              <Text className="mt-1 text-text-muted text-sm" numberOfLines={1}>
+                {sourceLabel}
+              </Text>
+            ) : null}
           </View>
           <TouchableOpacity
             accessibilityRole="button"
@@ -405,7 +409,19 @@ export function PodcastCurrentListModal({
           </TouchableOpacity>
         </View>
 
-        {isLoading ? (
+        {error ? (
+          <ReadFailureRow
+            message={formatMessage(error)}
+            onRetry={() => {
+              if (isLoading) return;
+              setIsLoading(true);
+              setReloadVersion((version) => version + 1);
+            }}
+            retryAccessibilityLabel={t("podcast:currentList.mobile.reload")}
+            retrying={isLoading}
+            variant="footer"
+          />
+        ) : isLoading || !currentList ? (
           <View
             accessible
             accessibilityRole="progressbar"
@@ -417,31 +433,6 @@ export function PodcastCurrentListModal({
             <Text className="mt-3 text-text-muted text-sm">
               {t("podcast:currentList.loading")}
             </Text>
-          </View>
-        ) : error ? (
-          <View
-            accessibilityRole="alert"
-            className="items-start rounded-2xl border bg-surface-canvas px-4 py-5"
-            style={STYLE_BORDER_DEFAULT}
-          >
-            <Text
-              accessibilityRole="header"
-              className="text-text-primary text-base font-semibold"
-            >
-              {t("podcast:currentList.unavailableTitle")}
-            </Text>
-            <Text className="mt-2 text-status-error-fg text-sm">
-              {formatMessage(error)}
-            </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => setReloadVersion((version) => version + 1)}
-              className="mt-4 rounded-xl bg-action-primary-bg px-4 py-2.5"
-            >
-              <Text className="text-text-inverse text-sm font-semibold">
-                {t("podcast:actions.tryAgain")}
-              </Text>
-            </TouchableOpacity>
           </View>
         ) : items.length > 0 ? (
           <FlatList

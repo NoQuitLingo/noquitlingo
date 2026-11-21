@@ -15,6 +15,11 @@
     "privacyPolicy": "Política de privacidade"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Não foi possível carregar o formulário de comentários.",
+      "reload": "Recarregar o formulário de comentários",
+      "sendFailed": "Não foi possível enviar seus comentários. Seu rascunho ainda está aqui."
+    },
     "title": "Enviar comentários",
     "message": "Seus comentários",
     "placeholder": "O que aconteceu ou o que podemos melhorar?",
@@ -214,6 +219,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Não foi possível carregar as listas de palavras.",
+      "refreshFailed": "Não foi possível atualizar as listas de palavras."
+    },
     "title": "Listas de palavras compartilhadas",
     "count_one": "{{formattedCount}} lista de palavras",
     "count_many": "{{formattedCount}} listas de palavras",

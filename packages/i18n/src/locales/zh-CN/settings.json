@@ -15,6 +15,11 @@
     "privacyPolicy": "隐私政策"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "无法加载反馈表单。",
+      "reload": "重新加载反馈表单",
+      "sendFailed": "未能发送反馈，草稿已保留。"
+    },
     "title": "发送反馈",
     "message": "反馈内容",
     "placeholder": "发生了什么，或有哪些地方可以改进？",
@@ -210,6 +215,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "无法加载词书。",
+      "refreshFailed": "无法刷新词书。"
+    },
     "title": "共享词书",
     "count_other": "{{formattedCount}} 本词书",
     "entries_other": "{{formattedCount}} 个词条",

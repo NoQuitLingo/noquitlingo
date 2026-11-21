@@ -26,6 +26,7 @@ import { Pause, Play, List, RotateCcw, ChevronLeft } from "lucide-react-native";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import { ReadFailureRow } from "../../../components/ui/ReadFailureRow";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import {
   mobileAudioOwnership,
@@ -198,6 +199,18 @@ export function PodcastEpisodeReviewScreen({
       if (current() && playerRef.current === player) setAudioError(true);
     }
   };
+  const entriesFailed = data.errorSource === "entries";
+  const continuationFailed = data.errorSource === "continuation";
+  const reviewErrorMessage =
+    data.scopeConflict === "saved-answers"
+      ? t("learning:reviewWorkspace.scopeConflictSaved")
+      : data.scopeConflict
+        ? t("learning:reviewWorkspace.scopeConflict")
+        : entriesFailed
+          ? t("podcast:review.mobile.entriesUnavailable")
+          : continuationFailed
+            ? t("podcast:review.mobile.continuationUnavailable")
+            : t("podcast:review.mobile.queueUnavailable");
   const button = (
     label: string,
     onPress: () => void,
@@ -266,29 +279,35 @@ export function PodcastEpisodeReviewScreen({
       <ScrollView
         contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 32 }}
       >
-        {data.loading ? <ActivityIndicator /> : null}
-        {data.error ? (
-          <View>
-            <Text
-              accessibilityRole="alert"
-              style={{ color: colors.status.errorFg }}
-            >
-              {t(
-                data.scopeConflict === "saved-answers"
-                  ? "learning:reviewWorkspace.scopeConflictSaved"
-                  : data.scopeConflict
-                    ? "learning:reviewWorkspace.scopeConflict"
-                    : "podcast:review.loadOrUpdateMessage",
-              )}
-            </Text>
-            {data.scopeConflict === "saved-answers"
-              ? button(t("learning:reviewWorkspace.back"), () =>
-                  router.replace(returnTo as never),
-                )
-              : button(t("common:actions.retry"), actions.retry)}
-          </View>
+        {!data.error && (data.loading || data.retrying) ? (
+          <ActivityIndicator
+            accessible
+            accessibilityLabel={t("podcast:review.loadingClips")}
+            accessibilityRole="progressbar"
+            color={colors.text.primary}
+          />
         ) : null}
-        {data.selectionUnavailable && !data.error ? (
+        {data.error ? (
+          <ReadFailureRow
+            message={reviewErrorMessage}
+            onRetry={
+              data.scopeConflict === "saved-answers" || continuationFailed
+                ? undefined
+                : () => void actions.retry()
+            }
+            retryAccessibilityLabel={t(
+              entriesFailed
+                ? "podcast:review.mobile.reloadEntries"
+                : "podcast:review.mobile.reloadQueue",
+            )}
+            retrying={
+              data.retrying ||
+              (entriesFailed ? data.isRefreshing : data.submitting)
+            }
+            variant="footer"
+          />
+        ) : null}
+        {data.selectionUnavailable && !data.error && !data.retrying ? (
           <View style={{ gap: 12 }}>
             <Text style={{ color: colors.text.primary }}>
               {t("learning:reviewWorkspace.selectionUnavailable")}
@@ -359,17 +378,12 @@ export function PodcastEpisodeReviewScreen({
               </Pressable>
             </View>
             {audioError ? (
-              <View>
-                <Text
-                  accessibilityRole="alert"
-                  style={{ color: colors.status.errorFg }}
-                >
-                  {t("podcast:review.audio.clipPlayMessage")}
-                </Text>
-                {button(t("common:actions.retry"), () =>
-                  setAttempt((value) => value + 1),
-                )}
-              </View>
+              <ReadFailureRow
+                message={t("podcast:review.mobile.audioUnavailable")}
+                onRetry={() => setAttempt((value) => value + 1)}
+                retryAccessibilityLabel={t("podcast:review.mobile.reloadAudio")}
+                variant="footer"
+              />
             ) : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {button(
@@ -452,11 +466,11 @@ export function PodcastEpisodeReviewScreen({
                 true,
                 data.submitting,
               )
-            ) : (
+            ) : data.errorSource !== "queue" ? (
               <Text style={{ color: colors.text.muted, fontSize: 12 }}>
                 {t("learning:reviewWorkspace.readOnly")}
               </Text>
-            )}
+            ) : null}
           </>
         ) : null}
         {data.completed

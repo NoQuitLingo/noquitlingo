@@ -231,6 +231,7 @@
       "expired": "Esta carga venció. Vuelve a elegir los archivos."
     },
     "mobile": {
+      "retryFile": "Volver a subir {{name}}",
       "tabUploading": "Biblioteca, carga en curso",
       "tabAttention": "Biblioteca, cargas pendientes"
     }

@@ -180,6 +180,10 @@
     "emptyHistory": "Noch kein Verlauf. Wählen Sie beim Lesen Wörter oder Kollokationen aus und öffnen Sie diesen Tab anschließend erneut."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Antwort unterbrochen.",
+      "answerUnavailable": "Die Antwort auf die Anschlussfrage konnte nicht geladen werden."
+    },
     "limitTitle": "Limit für Anschlussfragen erreicht",
     "limitMessage": "Für diesen Suchvorgang wurde das Limit von {{maxTurns}} Fragen erreicht.",
     "label": "Gespräch mit Anschlussfragen",

@@ -30,7 +30,7 @@ jest.mock("lucide-react-native", () => {
     FileUp: Icon,
     Pause: Icon,
     Play: Icon,
-    RotateCcw: Icon,
+    RefreshCw: Icon,
     X: Icon,
   };
 });
@@ -274,7 +274,9 @@ describe("MobileContentUploadProgressBubble", () => {
       />,
     );
     expect(screen.getByText("Failed book.epub")).toBeTruthy();
-    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Retry uploading Failed book.epub" }),
+    ).toBeTruthy();
     expect(screen.queryByText(/^Canceled$/)).toBeNull();
   });
 
@@ -292,7 +294,12 @@ describe("MobileContentUploadProgressBubble", () => {
       />,
     );
 
-    fireEvent.press(screen.getByText("Try again"));
+    expect(screen.queryByText(/^try again$/i)).toBeNull();
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "Retry uploading Weekend Reader.epub",
+      }),
+    );
     expect(retry).toHaveBeenCalledWith("failed");
     fireEvent.press(screen.getByLabelText("Dismiss upload status"));
     expect(dismiss).toHaveBeenCalledTimes(1);
