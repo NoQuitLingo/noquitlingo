@@ -4,7 +4,7 @@ import { useCacheAdmission } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileMMKV, mobileStorage } from "../../lib/mmkvStorage";
 
-export type HomeSetupStep = "book" | "podcasts";
+export type HomeSetupStep = "book" | "podcasts" | "ai-consent";
 type SavedSetup = HomeSetupStep | "podcasts-with-book" | "complete";
 
 const setupKey = (scope: string) => `lumoralingo:home-setup:v1:${scope}`;
@@ -36,7 +36,7 @@ function useSavedHomeSetup(scope: string | null) {
 
 function savedSetupStep(saved: string | null): HomeSetupStep | null {
   if (saved === "podcasts" || saved === "podcasts-with-book") return "podcasts";
-  return saved === "book" ? "book" : null;
+  return saved === "book" || saved === "ai-consent" ? saved : null;
 }
 
 export function useIsHomeSetupVisible() {
@@ -57,11 +57,16 @@ export function useHomeSetup({
   const key = scope ? setupKey(scope) : null;
   const save = useCallback(
     (step: SavedSetup) => {
-      if (key && mobileStorage.getItem(key) !== "complete") {
-        mobileStorage.setItem(key, step);
-      }
+      if (!key || getMobileClientCache().getAdmission().scope !== scope) return;
+      const current = mobileStorage.getItem(key);
+      if (
+        current === "complete" ||
+        (current === "ai-consent" && step !== "complete")
+      )
+        return;
+      mobileStorage.setItem(key, step);
     },
-    [key],
+    [key, scope],
   );
   const startForEmptyHome = !!scope && saved === null && isEmpty;
   const bookAdded = saved === "podcasts-with-book";

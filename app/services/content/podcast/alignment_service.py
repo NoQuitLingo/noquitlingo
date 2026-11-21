@@ -23,6 +23,7 @@ from app.services.voice.realtime_caption.models import (
     FunAsrCaptionSettings,
 )
 from app.services.voice.realtime_caption.providers.fun_asr import (
+    FUN_ASR_REALTIME_WS_URL,
     FunAsrRealtimeCaptionAdapter,
 )
 from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
@@ -43,7 +44,7 @@ class PodcastAlignmentService:
     def __init__(self, *, config: Settings = settings, adapter=None) -> None:
         self.config = config
         self.adapter = adapter or FunAsrRealtimeCaptionAdapter(include_word_timing=True)
-        self.text_adapter = adapter or FunAsrRealtimeCaptionAdapter()
+        self.text_adapter = adapter or FunAsrRealtimeCaptionAdapter(consent_bound=True)
         self._active_users: set[str] = set()
 
     def available(self) -> bool:
@@ -208,8 +209,20 @@ class PodcastAlignmentService:
         sender = None
         try:
             async with asyncio.timeout(60):
+                from app.services.core.ai_consent import require_live_consent
                 from app.services.usage.live import open_metered_session
 
+                async def check_clip():
+                    await require_live_consent(
+                        ("clip",),
+                        destination=(FUN_ASR_REALTIME_WS_URL, provider_settings.model),
+                    )
+
+                # Automatic alignment is not offered by the HTTP API; the
+                # word-timing recognizer is retained separately for that work.
+                before_open = None if require_word_timing else check_clip
+                if before_open is not None:
+                    await before_open()
                 session = await open_metered_session(
                     "audio_transcription",
                     self.adapter if require_word_timing else self.text_adapter,
@@ -224,7 +237,13 @@ class PodcastAlignmentService:
                         "dashscope-api-key",
                     ),
                     max_seconds=max(1, int(duration + 0.999)),
+                    before_open=before_open,
                 )
+
+                # Clip open includes the provider's task-ready acknowledgement.
+                # A revocation during it must not send PCM.
+                if before_open is not None:
+                    await before_open()
 
                 async def send():
                     for start in range(0, len(pcm), 3200):

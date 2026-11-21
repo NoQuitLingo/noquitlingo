@@ -35,6 +35,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   var submitted = ""
   var mode = "dictionary"
   var override: String?
+  var phraseAllowed = false
   var brief: String?
   var detail: String?
   var pendingStage: String?
@@ -76,11 +77,11 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     }
     return bundledCopy[key] ?? ""
   }
-  var canExplain: Bool {
-    guard let state = state, let until = state.accessUntil,
-      until > Date().timeIntervalSince1970 * 1000 + 60_000 else { return false }
-    return (try? LookupSharedState.check(state)) != nil
+  var canLookupOnline: Bool {
+    guard let state = state else { return false }
+    return (try? LookupSharedState.check(state, access: true)) != nil
   }
+  var canExplain: Bool { phraseAllowed && canLookupOnline }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -231,7 +232,8 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     guard settings != nil else { return }
     search.isEnabled = editor.isEditable && !LookupInput.normalized(editor.text).isEmpty
     dictionary.isEnabled = editor.isEditable
-    explain.isEnabled = editor.isEditable && (canExplain || brief != nil)
+    explain.isHidden = !canExplain
+    explain.isEnabled = editor.isEditable && canExplain
     let active = submitted.isEmpty ? (override ?? "dictionary") : mode
     for (button, name) in [(dictionary, "dictionary"), (explain, "explain")] {
       button.backgroundColor = name == active ? LookupAppearance.color(palette.selectedBackground) : .clear
@@ -251,7 +253,10 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   }
   @objc func searchPressed() { submit() }
   @objc func dictionaryPressed() { override = "dictionary"; submit(mode: "dictionary") }
-  @objc func explainPressed() { override = "explain"; submit(mode: "explain") }
+  @objc func explainPressed() {
+    guard canExplain else { return }
+    override = "explain"; submit(mode: "explain")
+  }
   @objc func clearInput() {
     cancelQuery(); editor.text = ""; submitted = ""; override = nil; brief = nil; detail = nil; feedback.isHidden = true
     sourceScroll.isHidden = true; showMessage(nil); textViewDidChange(editor); editor.becomeFirstResponder()
@@ -259,7 +264,8 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   func loadSelection() {
     let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
     guard let provider = providers.first(where: LookupSelection.canRead) else {
-      editor.isEditable = true; feedback.text = copy("selectionUnavailable"); feedback.isHidden = false; updateControls(); return
+      editor.isEditable = true; feedback.text = copy("selectionUnavailable"); feedback.isHidden = false; updateControls()
+      readPhrasePermission(current: current) { _, _ in }; return
     }
     let valid = current
     providerProgress = LookupSelection.load(provider) { [weak self] result in
@@ -272,6 +278,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
         case .failure(let error):
           self.feedback.text = self.copy(dictionaryError(error) == "too-long" ? "tooLong" : "selectionUnavailable")
           self.feedback.isHidden = false; self.updateControls()
+          self.readPhrasePermission(current: valid) { _, _ in }
         }
         // Never focus external text automatically, even when it is oversized.
       }
@@ -296,12 +303,15 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
       feedback.text = copy(dictionaryError(error) == "too-long" ? "tooLong" : "empty"); feedback.textColor = LookupAppearance.color(palette.error); feedback.isHidden = false; updateControls(); return
     }
     cancelQuery(); state = try? LookupSharedState.read(); if let latest = state?.settings { settings = latest }
-    submitted = input.text; mode = input.mode == "explain" && !canExplain ? "dictionary" : input.mode
-    brief = nil; detail = nil; feedback.isHidden = mode == input.mode
-    if mode != input.mode { feedback.text = copy("localFallback") }
-    applyAppearance(); updateControls(); showMessage(mode == "explain" ? copy("analyzing") : copy("lookingUp"), loading: true)
-    startDictionary(input.text, current: current, remote: mode == "dictionary" && canExplain)
-    if mode == "explain" { explainStage("brief") }
+    let wantsExplanation = input.mode == "explain" && canLookupOnline
+    submitted = input.text; mode = "dictionary"
+    phraseAllowed = false; brief = nil; detail = nil; feedback.isHidden = true
+    applyAppearance(); updateControls(); showMessage(copy("lookingUp"), loading: true)
+    // Both readers remain independent of AI. A phrase starts with local lookup;
+    // use ordinary server dictionaries if there is no permitted explanation.
+    startDictionary(input.text, current: current, remote: !wantsExplanation && canLookupOnline)
+    if wantsExplanation { explainStage("brief") }
+    else { readPhrasePermission(current: current) { _, _ in } }
   }
   func showMessage(_ message: String?, loading: Bool = false) {
     clearBody()
@@ -332,7 +342,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   func retireWork() {
     lifetime.retire(); providerProgress?.cancel(); providerProgress = nil; network.retire(); reader?.retire(); reader = nil
     publisher?.retired(); publisher?.removeFromSuperview(); publisher = nil; editor.resignFirstResponder()
-    rows.removeAll(); submitted = ""; editor.text = ""; brief = nil; detail = nil
+    rows.removeAll(); submitted = ""; editor.text = ""; phraseAllowed = false; brief = nil; detail = nil
     body.subviews.forEach { $0.removeFromSuperview() }; resultQuery.text = nil; feedback.text = nil
   }
   func observeRetirement() {
@@ -350,7 +360,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
           if let latest = next?.settings { owner.settings = latest; owner.applyAppearance() }
           let sourceRetired = owner.reader.map { (try? $0.lease.check()) == nil } ?? false
           if !owner.current() || next?.generation != previous || sourceRetired || (next != nil && (try? LookupSharedState.check(next!)) == nil) {
-            owner.cancelQuery(); owner.editor.text = ""; owner.submitted = ""; owner.brief = nil; owner.detail = nil
+            owner.cancelQuery(); owner.editor.text = ""; owner.submitted = ""; owner.phraseAllowed = false; owner.brief = nil; owner.detail = nil
             owner.showMessage(owner.copy("selectionUnavailable"))
           }
           owner.updateControls()

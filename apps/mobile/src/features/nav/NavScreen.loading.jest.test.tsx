@@ -23,6 +23,8 @@ import NavScreen from "./screens/NavScreen";
 
 let mockCache: ClientReadCache;
 const mockRequest = jest.fn();
+const mockConsentRead = jest.fn();
+const mockConsentUpdate = jest.fn();
 const mockShowRefreshNotice = jest.fn();
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: jest.fn(),
@@ -31,6 +33,10 @@ jest.mock("../../components/ui/nativeNotice", () => ({
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
   authFetch: (...args: unknown[]) => mockRequest(...args),
+  aiConsentApi: {
+    read: (...args: unknown[]) => mockConsentRead(...args),
+    update: (...args: unknown[]) => mockConsentUpdate(...args),
+  },
 }));
 jest.mock("lucide-react-native", () => ({
   ArrowLeft: () => null,
@@ -63,6 +69,14 @@ jest.mock("./components/HomeSetupGuide", () => {
       <View testID="mobile-home-setup">
         <Button title="Done" onPress={onFinish} />
       </View>
+    ),
+  };
+});
+jest.mock("../ai-consent/AiConsentScreen", () => {
+  const { Button } = require("react-native");
+  return {
+    AiConsentScreen: ({ finish }: { finish: () => void }) => (
+      <Button title="Skip for now" onPress={finish} />
     ),
   };
 });
@@ -110,6 +124,8 @@ let fixture: MobileLocalFixture;
 let client: QueryClient;
 beforeEach(async () => {
   mockRequest.mockReset();
+  mockConsentRead.mockReset().mockResolvedValue({ choices: [] });
+  mockConsentUpdate.mockReset();
   mockShowRefreshNotice.mockReset();
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope(createCacheScope("https://home.test", "new-login"));
@@ -252,59 +268,85 @@ it("waits for the saved summary before promoting a Continue miss to a dashboard 
   }
 });
 
-it("refreshes the source shelf on setup completion while keeping the old empty prompt hidden", async () => {
-  mockCache.setScope(createCacheScope("https://home.test", "completed-setup"));
-  const summary = (populated: boolean) =>
-    Response.json({
-      schema_version: "1",
-      collections: {
-        reading: { count: 0, previews: [] },
-        podcast: {
-          count: populated ? 1 : 0,
-          previews: populated
-            ? [
-                {
-                  id: "feed-preview",
-                  source_type: "podcast",
-                  item_id: "feed",
-                  title: "Subscribed show",
-                },
-              ]
-            : [],
-        },
-        audiobook: { count: 0, previews: [] },
-        "visual-reading": { count: 0, previews: [] },
-      },
-    });
-  let release!: (response: Response) => void;
-  const nextSummary = new Promise<Response>((resolve) => {
-    release = resolve;
-  });
-  let summaryRequests = 0;
-  mockRequest.mockImplementation(async (path: string) => {
-    if (path.includes("/source-summary?"))
-      return ++summaryRequests === 1 ? summary(false) : nextSummary;
-    if (path.includes("/continue?")) return Response.json({ items: [] });
-    throw new Error(`Unexpected Home request: ${path}`);
-  });
-  try {
-    render(
-      <QueryClientProvider client={client}>
-        <NavScreen />
-      </QueryClientProvider>,
+it.each([false, true])(
+  "finishes setup and refreshes Home (consent available: %s)",
+  async (supported) => {
+    mockCache.setScope(
+      createCacheScope("https://home.test", `completed-setup-${supported}`),
     );
-    fireEvent.press(await screen.findByRole("button", { name: "Done" }));
-    await waitFor(() => expect(summaryRequests).toBe(2));
-    expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
-    expect(screen.queryByText("Add something to start learning")).toBeNull();
-    expect(screen.queryByText("Subscribed show")).toBeNull();
-    act(() => release(summary(true)));
-    expect(await screen.findByText("Subscribed show")).toBeVisible();
-    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
-  } finally {
-    release(summary(true));
-  }
-});
+    if (supported) {
+      mockConsentRead.mockResolvedValue({
+        choices: [
+          {
+            feature: "phrase",
+            enabled: false,
+            disclosure_version: "v1",
+            recipients: ["Fixture"],
+          },
+        ],
+      });
+    }
+    const summary = (populated: boolean) =>
+      Response.json({
+        schema_version: "1",
+        collections: {
+          reading: { count: 0, previews: [] },
+          podcast: {
+            count: populated ? 1 : 0,
+            previews: populated
+              ? [
+                  {
+                    id: "feed-preview",
+                    source_type: "podcast",
+                    item_id: "feed",
+                    title: "Subscribed show",
+                  },
+                ]
+              : [],
+          },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      });
+    let release!: (response: Response) => void;
+    const nextSummary = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    let summaryRequests = 0;
+    mockRequest.mockImplementation(async (path: string) => {
+      if (path.includes("/source-summary?"))
+        return ++summaryRequests === 1 ? summary(false) : nextSummary;
+      if (path.includes("/continue?")) return Response.json({ items: [] });
+      throw new Error(`Unexpected Home request: ${path}`);
+    });
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <NavScreen />
+        </QueryClientProvider>,
+      );
+      await fireEvent.press(
+        await screen.findByRole("button", { name: "Done" }),
+      );
+      if (supported) {
+        expect(summaryRequests).toBe(1);
+        await fireEvent.press(
+          await screen.findByRole("button", { name: "Skip for now" }),
+        );
+      }
+      expect(mockConsentUpdate).not.toHaveBeenCalled();
+      await waitFor(() => expect(summaryRequests).toBe(2));
+      expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
+      expect(screen.queryByText("Add something to start learning")).toBeNull();
+      expect(screen.queryByText("Subscribed show")).toBeNull();
+      act(() => release(summary(true)));
+      expect(await screen.findByText("Subscribed show")).toBeVisible();
+      expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+    } finally {
+      release(summary(true));
+    }
+  },
+);
 
 it("waits for source coverage before offering actions to an account with no Continue history", async () => {
   mockCache.setScope(createCacheScope("https://home.test", "pending-sources"));

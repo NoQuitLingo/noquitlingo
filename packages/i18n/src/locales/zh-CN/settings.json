@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "点按高亮短语，查看它在这里的意思。",
+      "libraryHint": "点按魔法棒，试着整理这些示例图书。",
+      "libraryFilterHint": "点按分组，查看其中的图书。",
+      "clipHint": "点按「片段」，阅读刚播放的 15 秒。",
+      "shakeHint": "开启摇一摇截取片段后，收听时摇动手机。",
+      "shakeDone": "摇动手机也能打开同一段转录文本。"
+    },
+    "title": "AI 权限",
+    "welcome": "探索更多学习方式",
+    "step": "第 {{current}} 步，共 {{total}} 步",
+    "intro": "先体验示例，再开启你想用的功能。",
+    "footer": "你可以随时在设置中开启或关闭这些功能。",
+    "skip": "暂时跳过",
+    "sample": "体验示例",
+    "backToFeatures": "返回功能列表",
+    "viewed": "已查看",
+    "sharing": "共享内容：",
+    "open": "{{title}}。打开示例",
+    "openViewed": "{{title}}。已查看。打开示例",
+    "previewFirst": "先打开示例，再决定是否开启",
+    "loadFailed": "无法加载你的 AI 权限。",
+    "unavailable": "此服务器没有可选的 AI 功能。",
+    "saveFailed": "无法保存你的选择，请重试。",
+    "disclosureChanged": "共享详情已变更，开启前请重新查看。",
+    "permissionRequired": "请在「设置 → AI 权限」中开启此功能后再使用。",
+    "phrase": {
+      "title": "解释短语",
+      "summary": "理解不熟悉的表达。",
+      "disclosure": "为了讲解短语和回答问题，我们会将你选中的文本、相关上下文和对话发送给 {{recipients}}。针对播客片段提问时，也会发送该片段的转录文本、时间范围和单集标题。"
+    },
+    "library": {
+      "title": "整理书库",
+      "summary": "获取图书分组建议。",
+      "disclosure": "为了提供分组建议，我们会将你的指示、图书信息（如书名、作者和简介）以及现有分组发送给 {{recipients}}，不会发送图书文件。"
+    },
+    "clip": {
+      "title": "播客片段",
+      "summary": "查看刚刚播放的 15 秒内容。",
+      "disclosure": "为了生成转录文本，我们会将单集的一小段音频发送给 {{recipients}}，不会使用你的麦克风。"
+    }
+  },
   "about": {
     "copyVersion": "复制版本信息",
     "copied": "已复制",

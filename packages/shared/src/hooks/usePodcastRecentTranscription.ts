@@ -44,6 +44,10 @@ type Options = {
   episodeId: number | null;
   identity: string | null;
   snapshot: (seconds: 15 | 30) => Promise<PodcastAlignmentWindow | null>;
+  /** A fresh permission-only check for each attempt, including frozen-window retries. */
+  confirmUpload?: () => Promise<boolean>;
+  /** Also fence the actual send, which may have to wait for auth. */
+  canUpload?: () => boolean;
   prepareAudio?: boolean;
   pause?: () => void | Promise<void>;
   /** Keep playback and the panel idle until a full click-time window is available. */
@@ -126,8 +130,13 @@ export function usePodcastRecentTranscription(options: Options) {
 
   const transcribe = useCallback(
     async (trigger?: CaptureTrigger) => {
-      if (active.current || trigger?.canStart?.() === false) return;
       const captured = latest.current;
+      if (
+        active.current ||
+        trigger?.canStart?.() === false ||
+        captured.canUpload?.() === false
+      )
+        return;
       if (
         !capability.available &&
         !(captured.waitForCapture && captured.identity)
@@ -146,6 +155,7 @@ export function usePodcastRecentTranscription(options: Options) {
         runtimeCurrent() &&
         latest.current.episodeId === captured.episodeId &&
         latest.current.identity === captured.identity &&
+        captured.canUpload?.() !== false &&
         (started || trigger?.canStart?.() !== false);
       const start = async () => {
         started = true;
@@ -164,17 +174,22 @@ export function usePodcastRecentTranscription(options: Options) {
           return;
         }
         if (!capture) {
-          const [window] = await Promise.all([
+          // Keep the capture anchored to the tap while verifying permission;
+          // don't pause playback or transmit audio while permission is unknown.
+          const [window, permitted] = await Promise.all([
             captured.snapshot(15),
-            captured.waitForCapture ? undefined : start(),
+            captured.confirmUpload?.(),
+            captured.waitForCapture || captured.confirmUpload
+              ? undefined
+              : start(),
           ]);
-          if (!current()) return;
+          if (permitted === false || !current()) return;
           if (!window || !window.isCurrent()) {
             if (trigger?.onNotReady) trigger.onNotReady();
             else setState({ status: "notReady" });
             return;
           }
-          if (captured.waitForCapture) {
+          if (!started) {
             if (!capability.available) {
               setState({ status: "unavailable" });
               return;
@@ -185,6 +200,8 @@ export function usePodcastRecentTranscription(options: Options) {
           capture = { captureId: newLocalEvidenceId(), window, runtimeCurrent };
           frozen.current = capture;
         } else {
+          if ((await captured.confirmUpload?.()) === false || !current())
+            return;
           started = true;
           setState({ status: "loading" });
         }
@@ -216,7 +233,7 @@ export function usePodcastRecentTranscription(options: Options) {
                     }
                   : {}),
               },
-              { signal },
+              { signal, isCurrent: current },
             ),
           75_000,
           controller.signal,

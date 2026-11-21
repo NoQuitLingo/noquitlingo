@@ -1,0 +1,425 @@
+"""Real auth, routes and preference persistence; provider I/O is replaced at the edge."""
+
+import base64
+import json
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock
+import uuid
+
+import pytest
+from sqlalchemy import select
+
+from app.config import settings
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.models.core.preferences_orm import UserPreference
+from app.models.orm import ContentSource, LibraryEntry, SourceItem
+from app.services.content.podcast import alignment_service
+from app.services.core.llm import llm_service
+from app.services.usage.chat import GuardedChatClient
+from app.services.voice.realtime_caption.models import (
+    CaptionProviderTerminal,
+    CaptionTranscriptFinal,
+)
+
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+PATH = "/api/settings/ai-consent"
+WORD = "/api/sentence-study/explain-word"
+LIBRARY = "/api/content/library-collections/ai/preview"
+
+
+async def account(client):
+    email = f"consent-{uuid.uuid4().hex}@example.com"
+    password = "fixture-only-12"
+    registered = await client.post(
+        "/api/auth/register", json={"email": email, "password": password}
+    )
+    assert registered.status_code == 201, registered.text
+    logged_in = await client.post(
+        "/api/auth/login", json={"email": email, "password": password}
+    )
+    assert logged_in.status_code == 200
+    return {"Authorization": f"Bearer {logged_in.json()['access_token']}"}
+
+
+def word_request():
+    return {
+        "text": "spill the beans",
+        "sentence": f"Don't spill the beans before the surprise. {uuid.uuid4().hex}",
+        "learning_language": "en",
+        "explanation_locale": "en-US",
+    }
+
+
+async def snapshot(client, headers):
+    reply = await client.get(PATH, headers=headers)
+    assert reply.status_code == 200, reply.text
+    assert reply.headers["cache-control"] == "private, no-store"
+    return {row["feature"]: row for row in reply.json()["choices"]}
+
+
+async def change(client, headers, feature, enabled, version=None):
+    return await client.patch(
+        PATH,
+        headers=headers,
+        json={"feature": feature, "enabled": enabled, "disclosure_version": version},
+    )
+
+
+class ClipSession:
+    def __init__(self):
+        self.audio = bytearray()
+        self.finished = False
+        self.closed = False
+
+    async def send_audio(self, chunk):
+        self.audio.extend(chunk)
+
+    async def finish_input(self):
+        self.finished = True
+
+    async def events(self):
+        yield CaptionTranscriptFinal("fixture transcript")
+        yield CaptionProviderTerminal()
+
+    async def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def providers(monkeypatch):
+    for key, value in {
+        "ALLOW_REGISTRATION": True,
+        "ENABLE_IMAGE_GENERATION": True,  # explanation consent still does not authorize this
+        "USAGE_ENFORCEMENT": "self_hosted",
+        "PODCAST_ALIGNMENT_ENABLED": True,
+        "REALTIME_CAPTION_ENABLED_PROVIDERS": ["fun_asr"],
+        "DASHSCOPE_API_KEY": "fixture-only",
+        "FUN_ASR_REALTIME_MODEL": "fun-asr-realtime",
+        "FUN_ASR_REALTIME_FORMAT": "pcm",
+        "FUN_ASR_REALTIME_SAMPLE_RATE": 16000,
+    }.items():
+        monkeypatch.setattr(settings, key, value)
+
+    def chat(endpoint, content):
+        async def create(*, stream=False, **_kwargs):
+            if stream:
+
+                async def chunks():
+                    yield NS(
+                        choices=[NS(delta=NS(content=content), finish_reason=None)]
+                    )
+                    yield NS(choices=[NS(delta=NS(content=None), finish_reason="stop")])
+
+                return chunks()
+            return NS(choices=[NS(message=NS(content=content))])
+
+        send = AsyncMock(side_effect=create)
+        raw = NS(chat=NS(completions=NS(create=send)))
+        return send, GuardedChatClient(raw, "fixture", endpoint)
+
+    first = "https://llm-fixture.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1"
+    second = "https://api.deepseek.com/v1"
+    primary, client = chat(first, "fixture explanation")
+    fallback, backup = chat(second, "fixture backup")
+    for key, value in {
+        "async_client": client,
+        "base_url": first,
+        "model_name": "fixture-a",
+        "fallback_client": backup,
+        "fallback_base_url": second,
+        "fallback_model_name": "fixture-b",
+    }.items():
+        monkeypatch.setattr(llm_service, key, value)
+    clip = ClipSession()
+    opened = AsyncMock(return_value=clip)
+    monkeypatch.setattr(
+        alignment_service.podcast_alignment_service,
+        "text_adapter",
+        NS(provider_id="fun_asr", open=opened),
+    )
+    return primary, fallback, opened, clip
+
+
+async def test_account_choices_deny_by_default_and_refresh_after_recipient_change(
+    db_only_client, db_session, monkeypatch, providers
+):
+    client = db_only_client
+    primary, fallback, open_clip, _ = providers
+    assert (await client.get(PATH)).status_code == 401
+    first, second = await account(client), await account(client)
+    choices = await snapshot(client, first)
+    assert {feature: row["enabled"] for feature, row in choices.items()} == {
+        "phrase": False,
+        "library": False,
+        "clip": False,
+    }
+    version = choices["phrase"]["disclosure_version"]
+    assert choices["phrase"]["recipients"] == ["Alibaba Cloud Model Studio", "DeepSeek"]
+    assert choices["clip"]["recipients"] == ["Alibaba Cloud Fun-ASR"]
+    assert (
+        await db_session.scalar(
+            select(UserPreference).where(UserPreference.namespace == "ai_consent")
+        )
+        is None
+    )
+
+    payload = word_request()
+    blocked = await client.post(WORD, json=payload, headers=first)
+    assert blocked.status_code == 403
+    assert blocked.json()["error"] == "ai.consent.required"
+    selection = await client.post(
+        "/api/dictionary/explain-selection",
+        headers=first,
+        json={"text": "spill the beans", "explanation_locale": "en-US"},
+    )
+    assert (
+        selection.status_code == 403
+        and selection.json()["error"] == "ai.consent.required"
+    )
+    assert (
+        await client.post(f"{WORD}-sync", json=payload, headers=first)
+    ).status_code == 403
+    assert (
+        await client.post(
+            LIBRARY, json={"instruction": "Group by genre"}, headers=first
+        )
+    ).status_code == 403
+    assert (
+        await client.post(
+            "/api/podcast/episode/1/transcribe-recent", json={}, headers=first
+        )
+    ).status_code == 403
+    primary.assert_not_awaited()
+    fallback.assert_not_awaited()
+    open_clip.assert_not_awaited()
+
+    stale = await change(client, first, "phrase", True, "stale")
+    assert stale.status_code == 409
+    assert stale.json()["error"] == "ai.consent.disclosure.changed"
+    assert (await change(client, first, "phrase", True, version)).status_code == 200
+    own = await snapshot(client, first)
+    assert own["phrase"]["enabled"] and not own["library"]["enabled"]
+    assert not (await snapshot(client, second))["phrase"]["enabled"]
+    allowed = await client.post(WORD, json=payload, headers=first)
+    assert "fixture explanation" in allowed.text
+    primary.assert_awaited_once()
+    fallback.assert_not_awaited()
+    assert (
+        await client.post(
+            LIBRARY, json={"instruction": "Group by genre"}, headers=first
+        )
+    ).status_code == 403
+    assert (
+        await client.post(f"{WORD}-sync", json=word_request(), headers=second)
+    ).status_code == 403
+
+    assert (await change(client, first, "phrase", False)).status_code == 200
+    # Off blocks the optional action even if a prior result exists in cache.
+    assert (await client.post(WORD, json=payload, headers=first)).status_code == 403
+    assert (await change(client, first, "phrase", True, version)).status_code == 200
+
+    monkeypatch.setattr(llm_service, "fallback_base_url", "https://api.openai.com/v1")
+    changed = (await snapshot(client, first))["phrase"]
+    assert not changed["enabled"]
+    assert changed["recipients"] == ["Alibaba Cloud Model Studio", "OpenAI"]
+    assert changed["disclosure_version"] != version
+    assert (await change(client, first, "phrase", True, version)).status_code == 409
+    assert (
+        await client.post(f"{WORD}-sync", json=word_request(), headers=first)
+    ).status_code == 403
+    primary.assert_awaited_once()
+    fallback.assert_not_awaited()
+
+
+async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(
+    db_only_client, db_session, providers
+):
+    client = db_only_client
+    primary, fallback, _, _ = providers
+    headers = await account(client)
+    user = (await client.get("/api/auth/me", headers=headers)).json()
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Books",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    book = SourceItem(
+        source_db_id=source.id,
+        item_id="fixture-book",
+        item_type="book",
+        title="Sample Mystery",
+        status="active",
+        detail_json={
+            "local_book_id": "fixture-book",
+            "source_format": "epub",
+            "author": "Sample Author",
+            "full_text": "PRIVATE book body",
+        },
+    )
+    db_session.add(book)
+    await db_session.flush()
+    db_session.add(LibraryEntry(user_id=str(user["id"]), source_item_id=book.id))
+    await db_session.flush()
+
+    async def classify(*, messages, tool_choice, **unused):
+        context = messages[1]["content"]
+        assert "Group mysteries" in context and "Sample Mystery" in context
+        assert "PRIVATE book body" not in context
+        name = tool_choice["function"]["name"]
+        if name == "return_library_collection_taxonomy":
+            result = {"collections": [{"title": "Mystery", "summary": "Mysteries"}]}
+        else:
+            prompt = json.loads(context)
+            assert name == "return_new_book_collection_assignments"
+            result = {
+                "assignments": [
+                    {
+                        "i": prompt["books"][0]["item_id"],
+                        "c": [prompt["available_collections"][0]["collection_key"]],
+                    }
+                ]
+            }
+        return NS(
+            choices=[
+                NS(
+                    message=NS(
+                        tool_calls=[
+                            NS(
+                                function=NS(name=name, arguments=json.dumps(result)),
+                            )
+                        ]
+                    )
+                )
+            ]
+        )
+
+    primary.side_effect = classify
+    version = (await snapshot(client, headers))["library"]["disclosure_version"]
+    assert (await change(client, headers, "library", True, version)).status_code == 200
+    payload = {"source_id": source.source_id, "instruction": "Group mysteries"}
+    response = await client.post(LIBRARY, headers=headers, json=payload)
+    assert response.status_code == 200, response.text
+    assert response.json()["collections"][0]["item_ids"] == ["fixture-book"]
+    assert primary.await_count == 2
+    assert (await change(client, headers, "library", False)).status_code == 200
+    response = await client.post(LIBRARY, headers=headers, json=payload)
+    assert response.status_code == 403
+    assert primary.await_count == 2
+    fallback.assert_not_awaited()
+
+
+async def test_revocation_between_text_attempts_denies_fallback(
+    db_only_client, providers
+):
+    primary, fallback, _, _ = providers
+    headers = await account(db_only_client)
+    version = (await snapshot(db_only_client, headers))["phrase"]["disclosure_version"]
+    assert (
+        await change(db_only_client, headers, "phrase", True, version)
+    ).status_code == 200
+
+    async def revoke_then_fail(**_kwargs):
+        assert (
+            await change(db_only_client, headers, "phrase", False)
+        ).status_code == 200
+        # A later opt-in doesn't revive work started under the old decision.
+        assert (
+            await change(db_only_client, headers, "phrase", True, version)
+        ).status_code == 200
+        raise TimeoutError()
+
+    primary.side_effect = revoke_then_fail
+    denied = await db_only_client.post(
+        f"{WORD}-sync", headers=headers, json=word_request()
+    )
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error"] == "ai.consent.required"
+    primary.assert_awaited_once()
+    fallback.assert_not_awaited()
+
+
+async def test_clip_authorizes_only_the_excerpt_and_rechecks_after_preparation(
+    db_only_client, db_session, monkeypatch, providers
+):
+    client = db_only_client
+    primary, _, open_clip, clip = providers
+    headers = await account(client)
+    feed = PodcastFeed(rss_url="https://example.invalid/clip-feed", title="Demo feed")
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="clip-demo",
+        title="Demo episode",
+        audio_url="https://example.invalid/episode.mp3",
+    )
+    db_session.add(episode)
+    await db_session.flush()
+
+    pcm = bytes(480_000)
+    payload = {
+        "pcm_base64": base64.b64encode(pcm).decode(),
+        "media_start_seconds": 10,
+        "media_end_seconds": 25,
+        "prepare_audio": True,
+        "capture_stage": "pre_speed",
+        "capture_playback_rate": 1,
+    }
+    path = f"/api/podcast/episode/{episode.id}"
+    version = (await snapshot(client, headers))["clip"]["disclosure_version"]
+    assert (await change(client, headers, "clip", True, version)).status_code == 200
+    response = await client.post(
+        f"{path}/transcribe-recent", headers=headers, json=payload
+    )
+    assert response.status_code == 200, response.text[:200]
+    assert (
+        response.json()["text"] == "fixture transcript"
+        and clip.audio == pcm
+        and clip.closed
+    )
+    assert (
+        await client.post(f"{path}/align-transcript", headers=headers, json={})
+    ).status_code == 403
+    assert (
+        await client.post(f"{WORD}-sync", headers=headers, json=word_request())
+    ).status_code == 403
+    primary.assert_not_awaited()
+
+    async def revoke_during_preparation(pcm, **_kwargs):
+        assert (await change(client, headers, "clip", False)).status_code == 200
+        return pcm
+
+    monkeypatch.setattr(
+        alignment_service, "prepare_recent_audio", revoke_during_preparation
+    )
+    denied = await client.post(
+        f"{path}/transcribe-recent", headers=headers, json=payload
+    )
+    assert denied.status_code == 403, denied.text[:200]
+    assert denied.json()["error"] == "ai.consent.required"
+    open_clip.assert_awaited_once()
+
+    assert (await change(client, headers, "clip", True, version)).status_code == 200
+    waiting_clip = ClipSession()
+
+    async def revoke_during_open(*_args):
+        assert (await change(client, headers, "clip", False)).status_code == 200
+        return waiting_clip
+
+    open_clip.side_effect = revoke_during_open
+    denied = await client.post(
+        f"{path}/transcribe-recent",
+        headers=headers,
+        json={**payload, "prepare_audio": False},
+    )
+    assert denied.status_code == 403
+    assert waiting_clip.closed and not waiting_clip.audio
+    assert not waiting_clip.finished
+    denied = await client.post(
+        f"{path}/transcribe-recent", headers=headers, json=payload
+    )
+    assert denied.status_code == 403
+    assert open_clip.await_count == 2

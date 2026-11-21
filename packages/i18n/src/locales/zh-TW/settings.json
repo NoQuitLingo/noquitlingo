@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "點一下醒目標示的片語，看看它在文中的意思。",
+      "libraryHint": "點一下魔法棒，試著整理這些範例書籍。",
+      "libraryFilterHint": "點一下分組，查看其中的書籍。",
+      "clipHint": "點一下「片段」，閱讀剛播放的 15 秒。",
+      "shakeHint": "開啟搖一搖擷取片段後，收聽時搖動手機。",
+      "shakeDone": "搖動手機也能開啟同一段逐字稿。"
+    },
+    "title": "AI 權限",
+    "welcome": "探索更多學習方式",
+    "step": "第 {{current}} 步，共 {{total}} 步",
+    "intro": "先試用範例，再開啟想使用的功能。",
+    "footer": "你可以隨時在設定中開啟或關閉這些功能。",
+    "skip": "暫時略過",
+    "sample": "試用範例",
+    "backToFeatures": "返回功能列表",
+    "viewed": "已查看",
+    "sharing": "分享內容：",
+    "open": "{{title}}。開啟範例",
+    "openViewed": "{{title}}。已查看。開啟範例",
+    "previewFirst": "先開啟範例，再決定是否啟用",
+    "loadFailed": "無法載入你的 AI 權限。",
+    "unavailable": "此伺服器沒有可選的 AI 功能。",
+    "saveFailed": "無法儲存你的選擇，請再試一次。",
+    "disclosureChanged": "分享詳情已變更，開啟前請重新查看。",
+    "permissionRequired": "請在「設定 → AI 權限」中開啟此功能後再使用。",
+    "phrase": {
+      "title": "解釋片語",
+      "summary": "理解不熟悉的表達方式。",
+      "disclosure": "為了講解片語和回答問題，我們會將你選取的文字、相關上下文和對話傳送給 {{recipients}}。針對 Podcast 片段提問時，也會傳送該片段的逐字稿、時間範圍和單集標題。"
+    },
+    "library": {
+      "title": "整理書庫",
+      "summary": "取得書籍分組建議。",
+      "disclosure": "為了提供分組建議，我們會將你的指示、書籍資訊（如書名、作者及簡介）和現有分組傳送給 {{recipients}}，不會傳送書籍檔案。"
+    },
+    "clip": {
+      "title": "Podcast 片段",
+      "summary": "閱讀剛播放的 15 秒內容。",
+      "disclosure": "為了製作逐字稿，我們會將單集的一小段音訊傳送給 {{recipients}}，不會使用你的麥克風。"
+    }
+  },
   "about": {
     "copyVersion": "複製版本資訊",
     "copied": "已複製",

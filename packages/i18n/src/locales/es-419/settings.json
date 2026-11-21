@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Toca la frase resaltada para ver qué significa aquí.",
+      "libraryHint": "Toca la varita para probar cómo se organizan estos libros de ejemplo.",
+      "libraryFilterHint": "Toca una colección para ver sus libros.",
+      "clipHint": "Toca Clip para leer los últimos 15 segundos.",
+      "shakeHint": "Si activas la opción de agitar para crear un clip, agita el teléfono mientras escuchas.",
+      "shakeDone": "Al agitar el teléfono se abre la misma transcripción."
+    },
+    "title": "Permisos de IA",
+    "welcome": "Más formas de aprender",
+    "step": "Paso {{current}} de {{total}}",
+    "intro": "Prueba un ejemplo y activa solo lo que quieras.",
+    "footer": "Puedes activar o desactivar estas funciones en Ajustes cuando quieras.",
+    "skip": "Omitir por ahora",
+    "sample": "Probar un ejemplo",
+    "backToFeatures": "Volver a las funciones",
+    "viewed": "Visto",
+    "sharing": "Qué se comparte:",
+    "open": "{{title}}. Abrir ejemplo",
+    "openViewed": "{{title}}. Visto. Abrir ejemplo",
+    "previewFirst": "Abre un ejemplo antes de que puedas activar esta función",
+    "loadFailed": "No pudimos cargar tus permisos de IA.",
+    "unavailable": "No hay funciones de IA opcionales disponibles en este servidor.",
+    "saveFailed": "No pudimos guardar tu elección. Inténtalo de nuevo.",
+    "disclosureChanged": "Cambió la información sobre lo que compartimos. Revísala antes de activar esta función.",
+    "permissionRequired": "Para usar esta función, actívala en Ajustes → Permisos de IA.",
+    "phrase": {
+      "title": "Explicar una frase",
+      "summary": "Entiende una expresión que no conoces.",
+      "disclosure": "Enviamos el texto que seleccionas, su contexto y tu conversación a {{recipients}} para explicar frases y responder preguntas. Si preguntas sobre un clip, también enviamos la transcripción, el intervalo y el título del episodio."
+    },
+    "library": {
+      "title": "Organizar tu biblioteca",
+      "summary": "Recibe ideas para agrupar tus libros.",
+      "disclosure": "Enviamos tus instrucciones, datos de los libros (como títulos, autores y resúmenes) y tus colecciones actuales a {{recipients}} para sugerir grupos. No enviamos los archivos de tus libros."
+    },
+    "clip": {
+      "title": "Clips de pódcast",
+      "summary": "Lee los últimos 15 segundos de un episodio.",
+      "disclosure": "Enviamos un fragmento breve del audio del episodio a {{recipients}} para transcribirlo. No usamos tu micrófono."
+    }
+  },
   "about": {
     "copyVersion": "Copiar versión",
     "copied": "Copiado",

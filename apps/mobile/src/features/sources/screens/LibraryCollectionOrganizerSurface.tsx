@@ -10,8 +10,6 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -39,13 +37,13 @@ import {
   X,
 } from "lucide-react-native";
 
-import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   AI_ICON_SHEEN_WIDTH,
   organizerStyles,
 } from "./LibraryCollectionOrganizer.styles";
+import { LibraryCollectionOrganizerSheet } from "./LibraryCollectionOrganizerSheet";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -582,14 +580,14 @@ export function LibraryCollectionOrganizerSurface({
   state,
   trigger,
   sourceType = "reading",
-  SheetComponent = NativeBottomSheet,
+  SheetComponent = LibraryCollectionOrganizerSheet,
 }: LibraryCollectionOrganizerSurfaceProps) {
   const { formatter, t } = useI18n();
   const instructionExamples = libraryCollectionOrganizerExamples(sourceType, t);
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
-  const useNativeInsets = SheetComponent === NativeBottomSheet;
+  const useNativeInsets = SheetComponent === LibraryCollectionOrganizerSheet;
   const isReviewingPreview =
     state.phase === "initial-preview" || state.phase === "pending-preview";
   const locksSheetDismissal = isReviewingPreview || state.phase === "applying";
@@ -700,12 +698,7 @@ export function LibraryCollectionOrganizerSurface({
           edges={useNativeInsets ? ["bottom"] : []}
           style={themedStyles.sheetPanel}
         >
-          <KeyboardAvoidingView
-            behavior={
-              useNativeInsets && Platform.OS === "ios" ? "padding" : undefined
-            }
-            style={themedStyles.sheetPanel}
-          >
+          <View style={themedStyles.sheetPanel}>
             <View style={themedStyles.header}>
               <Text numberOfLines={2} style={themedStyles.headerTitle}>
                 {dialogTitle}
@@ -882,7 +875,7 @@ export function LibraryCollectionOrganizerSurface({
                 {footer}
               </View>
             ) : null}
-          </KeyboardAvoidingView>
+          </View>
         </SafeAreaView>
       </SheetComponent>
     </>

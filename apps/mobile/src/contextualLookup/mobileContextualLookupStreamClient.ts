@@ -79,6 +79,7 @@ export interface MobileContextualLookupStreamDependencies {
     options: EventSourceOptions,
   ) => NativeEventSourceLike;
   getBaseUrl?: () => string;
+  canUse?: () => boolean;
   getCachedOptions?: (options: EventSourceOptions) => EventSourceOptions | null;
   authenticateOptions?: (
     options: EventSourceOptions,
@@ -99,6 +100,7 @@ export function createMobileFollowUpStreamClient<TRequest>(
   {
     createEventSource = (url, options) => new EventSource(url, options),
     getBaseUrl = getApiBaseUrl,
+    canUse = () => true,
     getCachedOptions = buildCachedAuthenticatedSseOptions,
     authenticateOptions = buildAuthenticatedSseOptions,
   }: MobileContextualLookupStreamDependencies = {},
@@ -141,6 +143,10 @@ export function createMobileFollowUpStreamClient<TRequest>(
       const connect = (options: EventSourceOptions) => {
         if (closed || !runtimeCurrent()) {
           cleanup();
+          return;
+        }
+        if (!canUse()) {
+          failTransport({ code: "feature_unavailable", retryable: false });
           return;
         }
         try {
@@ -215,6 +221,10 @@ export function createMobileFollowUpStreamClient<TRequest>(
         });
       };
 
+      if (!canUse()) {
+        failTransport({ code: "feature_unavailable", retryable: false });
+        return cleanup;
+      }
       const baseOptions = buildContextualLookupSseOptions(request);
       const cached = getCachedOptions(baseOptions);
       if (cached) {
@@ -234,6 +244,3 @@ export function createMobileFollowUpStreamClient<TRequest>(
     },
   };
 }
-
-export const mobileContextualLookupStreamClient =
-  createMobileContextualLookupStreamClient();

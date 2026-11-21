@@ -192,6 +192,9 @@ jest.mock("../../components/nav/NavCards", () => ({
   CoverCard: () => null,
   NoHistoryTaskHero: () => null,
 }));
+jest.mock("../ai-consent/useAiConsent", () => ({
+  useAiConsent: () => ({ data: null }),
+}));
 jest.mock("./components/HomeSetupGuide", () => ({
   HomeSetupGuide: () => null,
 }));

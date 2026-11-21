@@ -67,21 +67,28 @@ def _binding(adapter, settings):
 
 
 async def open_metered_session(
-    feature, adapter, settings, metadata, *, max_seconds=None
+    feature, adapter, settings, metadata, *, max_seconds=None, before_open=None
 ):
     try:
         return await _open_metered_session(
-            feature, adapter, settings, metadata, max_seconds=max_seconds
+            feature,
+            adapter,
+            settings,
+            metadata,
+            max_seconds=max_seconds,
+            before_open=before_open,
         )
     except ApplicationError as exc:
         raise UsageVoiceError(exc) from exc
 
 
 async def _open_metered_session(
-    feature, adapter, settings, metadata, *, max_seconds=None
+    feature, adapter, settings, metadata, *, max_seconds=None, before_open=None
 ):
     runtime = get_usage_runtime()
     if not runtime.hosted:
+        if before_open is not None:
+            await before_open()
         return await adapter.open(settings, metadata)
     provider, endpoint, model = _binding(adapter, settings)
     profile, limits = runtime.profile(
@@ -161,6 +168,19 @@ async def _open_metered_session(
     except BaseException:
         await durable_cleanup(runtime.service.cancel_unsubmitted(attempt.id))
         raise
+    if before_open is not None:
+        try:
+            await before_open()
+        except BaseException:
+            await durable_cleanup(
+                runtime.service.settle(
+                    attempt.id,
+                    quantities=dict.fromkeys(quantities, 0),
+                    product_units=0,
+                    evidence="estimated",
+                )
+            )
+            raise
     try:
         source = await adapter.open(settings, metadata)
     except BaseException:

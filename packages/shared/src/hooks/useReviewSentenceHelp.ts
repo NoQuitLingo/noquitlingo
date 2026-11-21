@@ -142,7 +142,7 @@ export function useReviewSentenceHelp({
   learningLanguage: string;
   explanationLocale: ExplanationLocale;
   explanationClient: ReviewHelpExplanationClient;
-  followUpClient: ContextualLookupStreamClient;
+  followUpClient?: ContextualLookupStreamClient;
   beforeReveal: () => Promise<boolean>;
   /** The event binds this exact attempt to one response or explicit action.
    * The evidence owner must retain it when retrying a failed admission. */
@@ -442,7 +442,7 @@ export function useReviewSentenceHelp({
   );
   const conversationClient = useMemo(
     () =>
-      context
+      context && followUpClient
         ? {
             streamTurn(
               turn: FollowUpTurn,
@@ -493,7 +493,8 @@ export function useReviewSentenceHelp({
     ],
   );
   const conversation = useFollowUpConversation({
-    session: target ? { key: identity, sceneKind: "review" } : null,
+    session:
+      target && followUpClient ? { key: identity, sceneKind: "review" } : null,
     ready: !loading,
     streamClient: conversationClient,
   });

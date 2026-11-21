@@ -245,7 +245,7 @@ function NativePdfReaderLifetime({
     isGeneratingImage,
     imagePrompt,
     contextualLookupSession,
-    conversation,
+    aiConversation,
     openLookup,
     closeInspector,
     changeExplainStyle,
@@ -1090,7 +1090,7 @@ function NativePdfReaderLifetime({
         currentSentenceContext={currentSentenceContext}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}
         contextualLookupSessionKey={contextualLookupSession?.key}
-        conversation={contextualLookupSession ? conversation : undefined}
+        conversation={aiConversation}
       />
     </SafeAreaView>
   );

@@ -47,6 +47,14 @@ import { colorTokensByTheme } from "../../styles/tokens";
 import { getDocumentAsync } from "expo-document-picker";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 
+const permissions = vi.hoisted(() => ({ clip: false }));
+vi.mock("../ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: permissions.clip,
+    canUse: () => permissions.clip,
+  }),
+}));
+
 const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
   cache: null as ClientReadCache | null,
@@ -305,6 +313,7 @@ vi.mock("lucide-react-native", () => ({
   Database: () => null,
   Download: () => null,
   Gauge: () => null,
+  ShieldCheck: () => null,
   Vibrate: () => null,
   Info: () => null,
   Key: () => null,
@@ -1054,7 +1063,11 @@ vi.mock("@lumoralingo/store", async () => {
   return {
     useAuthStore: (select?: (state: typeof authState) => unknown) =>
       select ? select(authState) : authState,
-    useSettingsStore: () => {
+    useSettingsStore: (
+      select?: (
+        state: typeof storeMockState.settings & typeof settingsActions,
+      ) => unknown,
+    ) => {
       ReactModule.useSyncExternalStore(
         (listener) => {
           storeMockState.listeners.add(listener);
@@ -1063,7 +1076,8 @@ vi.mock("@lumoralingo/store", async () => {
         () => storeMockState.settings,
         () => storeMockState.settings,
       );
-      return { ...storeMockState.settings, ...settingsActions };
+      const state = { ...storeMockState.settings, ...settingsActions };
+      return select ? select(state) : state;
     },
   };
 });
@@ -2494,14 +2508,21 @@ describe("SettingsScreen saved accounts", () => {
     expect(await screen.findByText("1.2x")).toBeTruthy();
   });
 
-  it("lets the user turn shake to Clip off and back on in podcast settings", async () => {
-    renderWithProviders(<PodcastSettingsScreen />);
+  it("offers the shake preference only with Clip permission, without changing the saved gesture preference", async () => {
     const name = "Shake to Clip";
-    const toggle = await screen.findByRole("switch", { name });
-    fireEvent.press(toggle);
-    expect(storeMockState.settings.podcastClipShakeEnabled).toBe(false);
-    fireEvent.press(screen.getByRole("switch", { name }));
+    const view = renderWithProviders(<PodcastSettingsScreen />);
+    expect(screen.queryByRole("switch", { name })).toBeNull();
     expect(storeMockState.settings.podcastClipShakeEnabled).toBe(true);
+    permissions.clip = true;
+    try {
+      await view.rerender(<PodcastSettingsScreen />);
+      fireEvent.press(await screen.findByRole("switch", { name }));
+      expect(storeMockState.settings.podcastClipShakeEnabled).toBe(false);
+      fireEvent.press(screen.getByRole("switch", { name }));
+      expect(storeMockState.settings.podcastClipShakeEnabled).toBe(true);
+    } finally {
+      permissions.clip = false;
+    }
   });
 
   it("aligns podcast playback cache with the other podcast rows", async () => {

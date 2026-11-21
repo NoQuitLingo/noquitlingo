@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Touchez l’expression surlignée pour voir ce qu’elle veut dire ici.",
+      "libraryHint": "Touchez la baguette pour essayer de classer ces livres d’exemple.",
+      "libraryFilterHint": "Touchez une collection pour voir ses livres.",
+      "clipHint": "Touchez Extrait pour lire les 15 dernières secondes.",
+      "shakeHint": "Si le raccourci est activé, secouez votre téléphone pendant l’écoute pour ouvrir un extrait.",
+      "shakeDone": "Secouer le téléphone ouvre la même transcription."
+    },
+    "title": "Autorisations IA",
+    "welcome": "D’autres façons d’apprendre",
+    "step": "Étape {{current}} sur {{total}}",
+    "intro": "Essayez un exemple, puis activez uniquement ce qui vous intéresse.",
+    "footer": "Vous pouvez activer ou désactiver ces fonctionnalités à tout moment dans les paramètres.",
+    "skip": "Passer pour l’instant",
+    "sample": "Essayer un exemple",
+    "backToFeatures": "Revenir aux fonctionnalités",
+    "viewed": "Consulté",
+    "sharing": "Données partagées :",
+    "open": "{{title}}. Ouvrir l’exemple",
+    "openViewed": "{{title}}. Consulté. Ouvrir l’exemple",
+    "previewFirst": "Ouvre un exemple avant que vous puissiez activer cette fonctionnalité",
+    "loadFailed": "Impossible de charger vos autorisations IA.",
+    "unavailable": "Aucune fonctionnalité d’IA facultative n’est disponible sur ce serveur.",
+    "saveFailed": "Votre choix n’a pas pu être enregistré. Réessayez.",
+    "disclosureChanged": "Les informations sur le partage ont changé. Consultez-les avant l’activation.",
+    "permissionRequired": "Pour utiliser cette fonctionnalité, activez-la dans Paramètres → Autorisations IA.",
+    "phrase": {
+      "title": "Expliquer une expression",
+      "summary": "Comprenez une expression que vous ne connaissez pas.",
+      "disclosure": "Nous envoyons le texte sélectionné, son contexte et votre conversation à {{recipients}} pour expliquer les expressions et répondre à vos questions. Une question sur un extrait partage aussi sa transcription, sa plage temporelle et le titre de l’épisode."
+    },
+    "library": {
+      "title": "Organiser votre bibliothèque",
+      "summary": "Recevez des suggestions pour regrouper vos livres.",
+      "disclosure": "Nous envoyons vos consignes, les informations sur vos livres (titres, auteurs, résumés, etc.) et vos collections à {{recipients}} pour proposer des groupes. Nous n’envoyons pas les fichiers des livres."
+    },
+    "clip": {
+      "title": "Extraits de podcasts",
+      "summary": "Lisez les 15 dernières secondes écoutées.",
+      "disclosure": "Nous envoyons un court extrait audio de l’épisode à {{recipients}} pour le transcrire. Nous n’utilisons pas votre microphone."
+    }
+  },
   "about": {
     "copyVersion": "Copier la version",
     "copied": "Copié",

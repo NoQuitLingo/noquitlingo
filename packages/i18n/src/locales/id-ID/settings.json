@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Ketuk frasa yang disorot untuk melihat maknanya di sini.",
+      "libraryHint": "Ketuk tongkat ajaib untuk mencoba mengelompokkan buku contoh ini.",
+      "libraryFilterHint": "Ketuk koleksi untuk melihat buku di dalamnya.",
+      "clipHint": "Ketuk Klip untuk membaca 15 detik terakhir.",
+      "shakeHint": "Jika fitur Goyang untuk Klip aktif, goyangkan perangkat saat mendengarkan.",
+      "shakeDone": "Menggoyangkan perangkat membuka transkrip yang sama."
+    },
+    "title": "Izin AI",
+    "welcome": "Lebih banyak cara belajar",
+    "step": "Langkah {{current}} dari {{total}}",
+    "intro": "Coba contohnya, lalu aktifkan hanya fitur yang kamu inginkan.",
+    "footer": "Kamu dapat mengaktifkan atau menonaktifkan fitur ini kapan saja di Pengaturan.",
+    "skip": "Lewati untuk sekarang",
+    "sample": "Coba contoh",
+    "backToFeatures": "Kembali ke daftar fitur",
+    "viewed": "Sudah dilihat",
+    "sharing": "Data yang dibagikan:",
+    "open": "{{title}}. Buka contoh",
+    "openViewed": "{{title}}. Sudah dilihat. Buka contoh",
+    "previewFirst": "Membuka contoh sebelum kamu bisa mengaktifkan fitur ini",
+    "loadFailed": "Izin AI Anda tidak dapat dimuat.",
+    "unavailable": "Tidak ada fitur AI opsional yang tersedia di server ini.",
+    "saveFailed": "Pilihanmu tidak bisa disimpan. Coba lagi.",
+    "disclosureChanged": "Rincian data yang dibagikan telah berubah. Periksa sebelum mengaktifkan fitur ini.",
+    "permissionRequired": "Untuk menggunakan fitur ini, aktifkan di Pengaturan → Izin AI.",
+    "phrase": {
+      "title": "Jelaskan frasa",
+      "summary": "Pahami ungkapan yang belum kamu kenal.",
+      "disclosure": "Kami mengirim teks yang kamu pilih, konteksnya, dan percakapanmu ke {{recipients}} untuk menjelaskan frasa dan menjawab pertanyaan. Jika bertanya tentang klip, transkrip, rentang waktu, dan judul episode juga dikirim."
+    },
+    "library": {
+      "title": "Atur perpustakaanmu",
+      "summary": "Dapatkan saran untuk mengelompokkan buku.",
+      "disclosure": "Kami mengirim instruksi, detail buku (seperti judul, penulis, dan ringkasan), serta koleksi yang ada ke {{recipients}} untuk menyarankan pengelompokan. Kami tidak mengirim berkas buku."
+    },
+    "clip": {
+      "title": "Klip podcast",
+      "summary": "Baca 15 detik terakhir yang kamu dengar.",
+      "disclosure": "Kami mengirim cuplikan pendek audio episode ke {{recipients}} untuk ditranskripsikan. Kami tidak menggunakan mikrofonmu."
+    }
+  },
   "about": {
     "copyVersion": "Salin versi",
     "copied": "Disalin",

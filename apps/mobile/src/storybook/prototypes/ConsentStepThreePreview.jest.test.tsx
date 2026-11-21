@@ -20,11 +20,11 @@ jest.mock("expo/virtual/env", () => ({
   },
 }));
 // Exercise the welcome/Settings choices, not the native sample animations.
-jest.mock("./ConsentPodcastClipDemo", () => ({
+jest.mock("../../features/ai-consent/ConsentPodcastClipDemo", () => ({
   ConsentPodcastClipDemo: ({ children }: { children: React.ReactNode }) =>
     children,
 }));
-jest.mock("./ConsentStepThreeDemos", () => ({
+jest.mock("../../features/ai-consent/ConsentStepThreeDemos", () => ({
   ConsentLibraryDemo: () => null,
   ConsentPhraseDemo: () => null,
 }));
@@ -101,7 +101,7 @@ it("previews a feature without opting in and carries only an explicit choice int
 
   await fireEvent(clipSwitch(), "valueChange", true);
   await fireEvent.press(button("Continue"));
-  await fireEvent.press(button("AI & audio settings"));
+  await fireEvent.press(button("AI permissions"));
   expect(clipSwitch()).toBeChecked();
   expect(
     screen.getByRole("switch", { name: "Explain a phrase" }),
@@ -109,5 +109,5 @@ it("previews a feature without opting in and carries only an explicit choice int
 
   await fireEvent(clipSwitch(), "valueChange", false);
   expect(clipSwitch()).not.toBeChecked();
-  expect(screen.getByRole("header", { name: "AI & audio" })).toBeVisible();
+  expect(screen.getByRole("header", { name: "AI permissions" })).toBeVisible();
 });

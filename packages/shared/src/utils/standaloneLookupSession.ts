@@ -32,6 +32,7 @@ export interface StandaloneLookupState {
 }
 export interface StandaloneLookupDependencies {
   access(): StandaloneLookupAccess;
+  canExplain?(): boolean;
   explanationLocale(): StandaloneLookupExplainRequest["explanation_locale"];
   captureLocalGuard(): () => boolean;
   captureRemoteGuard(): () => boolean;
@@ -52,6 +53,7 @@ export interface StandaloneLookupDependencies {
 export function createStandaloneLookupSession(
   deps: StandaloneLookupDependencies,
 ) {
+  const canExplain = () => deps.canExplain?.() !== false;
   let epoch = 0;
   let localAdmission = deps.captureLocalGuard();
   const empty = (): StandaloneLookupState => ({
@@ -143,6 +145,19 @@ export function createStandaloneLookupSession(
       reset();
       return;
     }
+    if (state.mode === "explain" && !canExplain()) {
+      cancelAI(owner);
+      publish({
+        mode: "dictionary",
+        pendingStage: null,
+        brief: null,
+        detail: null,
+        briefComplete: false,
+        detailComplete: false,
+        explanationError: null,
+        explanationErrorStage: null,
+      });
+    }
     const withdrawn = owner.remoteCurrent && !owner.remoteCurrent();
     if (deps.access() !== "online" || withdrawn) {
       cancelAI(owner);
@@ -189,7 +204,7 @@ export function createStandaloneLookupSession(
       state.pendingStage === stage
     )
       return;
-    if (deps.access() !== "online") {
+    if (deps.access() !== "online" || !canExplain()) {
       accessChanged();
       return;
     }
@@ -221,6 +236,7 @@ export function createStandaloneLookupSession(
       current(owner) &&
       owner.request === request &&
       !controller.signal.aborted &&
+      canExplain() &&
       Boolean(owner.remoteCurrent?.());
     void deps
       .explain(
@@ -277,7 +293,9 @@ export function createStandaloneLookupSession(
     };
     active = owner;
     const mode =
-      selection.mode === "explain" && !online ? "dictionary" : selection.mode;
+      selection.mode === "explain" && (!online || !canExplain())
+        ? "dictionary"
+        : selection.mode;
     publish({ text: selection.text, mode, requestedMode: selection.mode });
     // Start AI first, but never make a short-phrase dictionary lookup wait for
     // it. Both local and admitted remote sources still receive the full query.
@@ -291,7 +309,7 @@ export function createStandaloneLookupSession(
   function retryExplanation() {
     if (!active || !current(active) || state.requestedMode !== "explain")
       return;
-    if (deps.access() !== "online") {
+    if (deps.access() !== "online" || !canExplain()) {
       accessChanged();
       return;
     }

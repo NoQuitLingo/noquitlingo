@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Tippe auf den markierten Ausdruck, um seine Bedeutung im Satz zu sehen.",
+      "libraryHint": "Tippe auf den Zauberstab, um diese Beispielbücher zu gruppieren.",
+      "libraryFilterHint": "Tippe auf eine Sammlung, um ihre Bücher zu sehen.",
+      "clipHint": "Tippe auf Clip, um die letzten 15 Sekunden zu lesen.",
+      "shakeHint": "Wenn Schütteln für Clips aktiviert ist, schüttle das Gerät beim Hören.",
+      "shakeDone": "Beim Schütteln öffnet sich dasselbe Transkript."
+    },
+    "title": "KI-Berechtigungen",
+    "welcome": "Weitere Möglichkeiten zum Lernen",
+    "step": "Schritt {{current}} von {{total}}",
+    "intro": "Probiere ein Beispiel aus und aktiviere nur, was du möchtest.",
+    "footer": "Du kannst diese Funktionen jederzeit in den Einstellungen ein- oder ausschalten.",
+    "skip": "Vorerst überspringen",
+    "sample": "Beispiel ausprobieren",
+    "backToFeatures": "Zurück zu den Funktionen",
+    "viewed": "Angesehen",
+    "sharing": "Geteilte Daten:",
+    "open": "{{title}}. Beispiel öffnen",
+    "openViewed": "{{title}}. Angesehen. Beispiel öffnen",
+    "previewFirst": "Öffnet ein Beispiel, bevor du diese Funktion aktivieren kannst",
+    "loadFailed": "Deine KI-Berechtigungen konnten nicht geladen werden.",
+    "unavailable": "Auf diesem Server sind keine optionalen KI-Funktionen verfügbar.",
+    "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
+    "disclosureChanged": "Die Angaben zur Datenweitergabe haben sich geändert. Prüfe sie vor dem Aktivieren.",
+    "permissionRequired": "Aktiviere diese Funktion unter Einstellungen → KI-Berechtigungen.",
+    "phrase": {
+      "title": "Ausdruck erklären",
+      "summary": "Verstehe einen unbekannten Ausdruck.",
+      "disclosure": "Wir senden den ausgewählten Text, seinen Kontext und deinen Dialog an {{recipients}}, um Ausdrücke zu erklären und Fragen zu beantworten. Bei Fragen zu einem Clip senden wir auch das Transkript, den Zeitbereich und den Episodentitel."
+    },
+    "library": {
+      "title": "Bibliothek organisieren",
+      "summary": "Erhalte Vorschläge zum Gruppieren deiner Bücher.",
+      "disclosure": "Wir senden deine Anweisungen, Buchdaten (etwa Titel, Autor und Zusammenfassung) und vorhandene Sammlungen an {{recipients}}, um Gruppen vorzuschlagen. Buchdateien werden nicht gesendet."
+    },
+    "clip": {
+      "title": "Podcast-Clips",
+      "summary": "Lies die zuletzt gehörten 15 Sekunden einer Episode.",
+      "disclosure": "Wir senden einen kurzen Audioausschnitt der Episode zur Transkription an {{recipients}}. Dein Mikrofon wird nicht verwendet."
+    }
+  },
   "about": {
     "copyVersion": "Version kopieren",
     "copied": "Kopiert",

@@ -62,6 +62,8 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
+import { AiConsentScreen } from "../../ai-consent/AiConsentScreen";
+import { useAiConsent } from "../../ai-consent/useAiConsent";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
 import { useHomeSetup } from "../useHomeSetup";
 import {
@@ -567,6 +569,8 @@ const NavDashboard = memo(function NavDashboard({
     scope,
     isEmpty: isNoHistoryAndAllSourcesEmpty,
   });
+  const aiConsent = useAiConsent(Boolean(setupStep));
+  const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
   const markSetupBookReady = useCallback(
     () => saveSetup("podcasts-with-book"),
     [saveSetup],
@@ -702,18 +706,23 @@ const NavDashboard = memo(function NavDashboard({
     </View>
   );
 
+  if (setupStep === "ai-consent") {
+    return <AiConsentScreen consent={aiConsent} finish={finishSetup} />;
+  }
+
   if (setupStep) {
     return (
       <MobileTabScreen testID="mobile-home-screen">
         <HomeSetupGuide
           step={setupStep}
+          totalSteps={offerConsent ? 3 : 2}
           active={isNavScreenFocused}
           bookAdded={bookAdded}
           hasBook={collectionCounts.reading > 0}
           hasPodcast={collectionCounts.podcast > 0}
           onStep={saveSetup}
           onBookReady={markSetupBookReady}
-          onFinish={finishSetup}
+          onFinish={offerConsent ? () => saveSetup("ai-consent") : finishSetup}
         />
       </MobileTabScreen>
     );

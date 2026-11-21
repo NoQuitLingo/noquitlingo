@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -62,6 +62,7 @@ import { formatClockTime } from "./podcastHomeHelpers";
 import { useRecentClipReplay } from "./useRecentClipReplay";
 import { PodcastSheetFrame } from "./PodcastSheetFrame";
 import { usePodcastClipShake } from "./usePodcastClipShake";
+import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 
 function showPlaybackHint(signal?: AbortSignal) {
   void showNativeAlert({
@@ -72,17 +73,29 @@ function showPlaybackHint(signal?: AbortSignal) {
   });
 }
 
-export function PodcastRecentClip({
-  episodeId,
-  sourceIdentity,
-  title,
-  shakeEnabled,
-}: {
+type ClipProps = {
   episodeId: number;
   sourceIdentity: string | null;
   title: string;
   shakeEnabled: boolean;
-}) {
+};
+
+export function PodcastRecentClip(props: ClipProps) {
+  const { allowed, canUse, confirm } = useAiFeaturePermission("clip");
+  if (!allowed) return null;
+  return (
+    <PermittedPodcastRecentClip {...props} canUse={canUse} confirm={confirm} />
+  );
+}
+
+function PermittedPodcastRecentClip({
+  episodeId,
+  sourceIdentity,
+  title,
+  shakeEnabled,
+  canUse,
+  confirm,
+}: ClipProps & { canUse: () => boolean; confirm: () => Promise<boolean> }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(panelStyles);
@@ -104,10 +117,16 @@ export function PodcastRecentClip({
   const controller = usePodcastRecentTranscription({
     episodeId,
     identity,
-    snapshot: (seconds) =>
-      usePodcastStore.getState().currentEpisode?.id === episodeId
-        ? audioService.snapshotRecentAudio(seconds)
-        : Promise.resolve(null),
+    canUpload: canUse,
+    confirmUpload: confirm,
+    snapshot: async (seconds) => {
+      if (
+        !canUse() ||
+        usePodcastStore.getState().currentEpisode?.id !== episodeId
+      )
+        return null;
+      return audioService.snapshotRecentAudio(seconds);
+    },
     pause: () => {
       const playback = usePodcastStore.getState();
       if (playback.currentEpisode?.id !== episodeId) return;
@@ -141,6 +160,7 @@ export function PodcastRecentClip({
     const playback = usePodcastStore.getState();
     return (
       canListen &&
+      canUse() &&
       useSettingsStore.getState().podcastClipShakeEnabled &&
       playback.currentEpisode?.id === episodeId &&
       playback.isPlaying &&
@@ -171,10 +191,9 @@ export function PodcastRecentClip({
     return () => alert.abort();
   }, [state]);
 
-  const dismiss = () => {
+  const resumePlayback = useCallback(() => {
     const paused = pausedPlayback.current;
     pausedPlayback.current = null;
-    clear();
     const playback = usePodcastStore.getState();
     if (
       paused?.identity === identity &&
@@ -187,6 +206,16 @@ export function PodcastRecentClip({
     ) {
       void audioService.resume({ restartFinishedEpisode: false });
     }
+  }, [episodeId, identity]);
+  useEffect(
+    () => () => {
+      if (!canUse()) resumePlayback();
+    },
+    [canUse, resumePlayback],
+  );
+  const dismiss = () => {
+    clear();
+    resumePlayback();
   };
   return (
     <>
@@ -195,6 +224,7 @@ export function PodcastRecentClip({
         accessibilityRole="button"
         accessibilityLabel={t("player:recentTranscription.action")}
         onPress={() => {
+          if (!canUse()) return;
           if (sourceIdentity && currentEpisodeId !== episodeId)
             showPlaybackHint();
           else void controller.transcribe();
@@ -258,15 +288,20 @@ function RecentClipSheet({
   }, [closing, motion.presented, onDismiss]);
   const learningLanguage = useSettingsStore((s) => s.learningLanguage);
   const explanationLocale = useSettingsStore((s) => s.explanationLocale);
+  const { allowed: phraseAllowed, canUse: canExplain } = useAiFeaturePermission(
+    "phrase",
+    Boolean(segment),
+  );
   const client = useMemo(
     () =>
       createMobileFollowUpStreamClient<PodcastRecentQuestionRequest>(
         `/api/podcast/episode/${segment?.episodeId ?? 0}/recent-follow-up`,
+        { canUse: canExplain },
       ),
-    [segment?.episodeId],
+    [canExplain, segment?.episodeId],
   );
   const conversation = useRecentPodcastQuestions({
-    segment,
+    segment: phraseAllowed ? segment : null,
     client,
     learningLanguage,
     explanationLocale,
@@ -454,11 +489,13 @@ function RecentClipSheet({
                   )}
                 </Text>
               ) : null}
-              <DictionaryConversationSection conversation={conversation} />
+              {phraseAllowed ? (
+                <DictionaryConversationSection conversation={conversation} />
+              ) : null}
             </>
           )}
         </ScrollView>
-        {segment ? (
+        {phraseAllowed && segment ? (
           <DictionaryConversationComposer
             conversation={conversation}
             sessionKey={segment.captureId}
@@ -488,11 +525,7 @@ function RecentClipSheet({
           onLookupTerm={(term) => lookup(term)}
           currentSentenceContext={dictionary.currentSentenceContext ?? ""}
           contextualLookupSessionKey={dictionary.contextualLookupSession?.key}
-          conversation={
-            dictionary.contextualLookupSession
-              ? dictionary.conversation
-              : undefined
-          }
+          conversation={dictionary.aiConversation}
         />
       </View>
     </PodcastSheetFrame>

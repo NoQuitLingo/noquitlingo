@@ -170,6 +170,12 @@ vi.mock("./components/HomeCollectionRail", async () => {
   };
 });
 vi.mock("./components/HomeSetupGuide", () => ({ HomeSetupGuide: () => null }));
+vi.mock("../ai-consent/AiConsentScreen", () => ({
+  AiConsentScreen: () => null,
+}));
+vi.mock("../ai-consent/useAiConsent", () => ({
+  useAiConsent: () => ({ data: null }),
+}));
 vi.mock("lucide-react-native", () => ({
   ArrowLeft: () => null,
   ArrowRight: () => null,

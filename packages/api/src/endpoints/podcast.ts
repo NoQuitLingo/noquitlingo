@@ -617,7 +617,7 @@ export const podcastApi = {
   transcribeRecent(
     episodeId: number,
     request: PodcastRecentTranscriptionRequest,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; isCurrent?: () => boolean },
   ) {
     return apiPost<PodcastRecentTranscriptionResponse>(
       `/api/podcast/episode/${episodeId}/transcribe-recent`,

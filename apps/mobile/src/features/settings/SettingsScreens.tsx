@@ -43,9 +43,11 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import { NanoPreparationRow } from "./NanoPreparationRow";
+import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 import {
   Bell,
   FlaskConical,
+  ShieldCheck,
   Volume2,
   Clock,
   Gauge,
@@ -635,6 +637,26 @@ const WordbookRow = memo(function WordbookRow({
   );
 });
 
+function PodcastClipShakeSetting() {
+  const { allowed, canUse } = useAiFeaturePermission("clip");
+  const { t } = useI18n();
+  const enabled = useSettingsStore((state) => state.podcastClipShakeEnabled);
+  const setEnabled = useSettingsStore(
+    (state) => state.setPodcastClipShakeEnabled,
+  );
+  return allowed ? (
+    <Item
+      icon={Vibrate}
+      label={t("settings:podcast.shakeToClip")}
+      isSwitch
+      switchValue={enabled}
+      onSwitch={(next: boolean) => {
+        if (canUse()) setEnabled(next);
+      }}
+    />
+  ) : null;
+}
+
 function SettingsScreen({
   screen = "index",
   backToPrevious = false,
@@ -664,7 +686,6 @@ function SettingsScreen({
     explanationLocale,
     ttsRate,
     podcastSpeed,
-    podcastClipShakeEnabled,
     podcastProxyPlaybackEnabled,
     podcastKeymapMode,
     notificationsEnabled,
@@ -692,7 +713,6 @@ function SettingsScreen({
     setExplanationLocale,
     setTtsRate,
     setPodcastSpeed,
-    setPodcastClipShakeEnabled,
     setPodcastProxyPlaybackEnabled,
     setPodcastKeymapMode,
     setNotificationsEnabled,
@@ -1684,6 +1704,16 @@ function SettingsScreen({
             onPress={() => router.push("/settings/podcast" as never)}
             testID="settings-category-podcast"
           />
+          {user && (
+            <CategoryRow
+              icon={ShieldCheck}
+              label={t("settings:aiConsent.title")}
+              onPress={() =>
+                router.push(mobileRoutes.settingsAiConsent() as never)
+              }
+              testID="settings-category-ai-consent"
+            />
+          )}
         </CategoryGroup>
         <CategoryGroup title={t("settings:screen.groups.system")}>
           <CategoryRow
@@ -2221,13 +2251,7 @@ function SettingsScreen({
           pickerOptions={podcastSpeedOptions}
           onPickerChange={setPodcastSpeed}
         />
-        <Item
-          icon={Vibrate}
-          label={t("settings:podcast.shakeToClip")}
-          isSwitch
-          switchValue={podcastClipShakeEnabled}
-          onSwitch={setPodcastClipShakeEnabled}
-        />
+        <PodcastClipShakeSetting />
         <Item
           icon={Cloud}
           label={t("settings:podcast.proxyAudio")}

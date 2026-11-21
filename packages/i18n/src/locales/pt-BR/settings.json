@@ -1,4 +1,47 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Toque na expressão destacada para ver o que ela significa aqui.",
+      "libraryHint": "Toque na varinha para experimentar organizar estes livros de exemplo.",
+      "libraryFilterHint": "Toque em uma coleção para ver os livros dela.",
+      "clipHint": "Toque em Clipe para ler os últimos 15 segundos.",
+      "shakeHint": "Com a opção de agitar para criar clipes ativa, agite o aparelho enquanto escuta.",
+      "shakeDone": "Agitar o aparelho abre a mesma transcrição."
+    },
+    "title": "Permissões de IA",
+    "welcome": "Mais formas de aprender",
+    "step": "Etapa {{current}} de {{total}}",
+    "intro": "Experimente um exemplo e ative só o que quiser.",
+    "footer": "Você pode ativar ou desativar esses recursos a qualquer momento nos Ajustes.",
+    "skip": "Pular por enquanto",
+    "sample": "Experimentar um exemplo",
+    "backToFeatures": "Voltar aos recursos",
+    "viewed": "Visualizado",
+    "sharing": "O que é compartilhado:",
+    "open": "{{title}}. Abrir exemplo",
+    "openViewed": "{{title}}. Visualizado. Abrir exemplo",
+    "previewFirst": "Abre um exemplo antes que você possa ativar este recurso",
+    "loadFailed": "Não foi possível carregar suas permissões de IA.",
+    "unavailable": "Não há recursos opcionais de IA disponíveis neste servidor.",
+    "saveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
+    "disclosureChanged": "As informações sobre o compartilhamento mudaram. Revise antes de ativar.",
+    "permissionRequired": "Para usar este recurso, ative-o em Ajustes → Permissões de IA.",
+    "phrase": {
+      "title": "Explicar uma expressão",
+      "summary": "Entenda uma expressão desconhecida.",
+      "disclosure": "Enviamos o texto selecionado, seu contexto e sua conversa a {{recipients}} para explicar expressões e responder a perguntas. Perguntas sobre um clipe também compartilham a transcrição, o intervalo e o título do episódio."
+    },
+    "library": {
+      "title": "Organizar sua biblioteca",
+      "summary": "Receba sugestões para agrupar seus livros.",
+      "disclosure": "Enviamos suas instruções, dados dos livros (como títulos, autores e resumos) e as coleções existentes a {{recipients}} para sugerir grupos. Não enviamos os arquivos dos livros."
+    },
+    "clip": {
+      "title": "Clipes de podcast",
+      "summary": "Leia os últimos 15 segundos de um episódio.",
+      "disclosure": "Enviamos um trecho curto do áudio do episódio a {{recipients}} para transcrição. Não usamos seu microfone."
+    }
+  },
   "about": {
     "copyVersion": "Copiar versão",
     "copied": "Copiado",

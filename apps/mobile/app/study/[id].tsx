@@ -1274,9 +1274,7 @@ function ReadyStudyScreen({
         onLookupTerm={(term, origin) => openStudyLookup(term, term, origin)}
         currentSentenceContext={explainer.currentSentenceContext}
         contextualLookupSessionKey={explainer.contextualLookupSession?.key}
-        conversation={
-          explainer.contextualLookupSession ? explainer.conversation : undefined
-        }
+        conversation={explainer.aiConversation}
       />
     </SafeAreaView>
   );

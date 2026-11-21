@@ -565,7 +565,7 @@ export default function UnifiedPlayerRoute() {
     isGeneratingImage,
     imagePrompt,
     contextualLookupSession,
-    conversation,
+    aiConversation,
     openLookup,
     setExtraContext,
     closeInspector,
@@ -4067,7 +4067,7 @@ export default function UnifiedPlayerRoute() {
         onUserActivity={recordPodcastInteraction}
         currentSentenceContext={currentSentenceContext}
         contextualLookupSessionKey={contextualLookupSession?.key}
-        conversation={contextualLookupSession ? conversation : undefined}
+        conversation={aiConversation}
       />
     </SafeAreaView>
   );

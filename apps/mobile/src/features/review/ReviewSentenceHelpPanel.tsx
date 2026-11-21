@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -27,7 +27,7 @@ import {
 } from "../../contextualLookup/mobileContextualLookupStreamClient";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
-const followUpClient = createMobileContextualLookupStreamClient();
+import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 const explanationClient = createMobileFollowUpStreamClient<
   Record<string, unknown>
 >("/api/sentence-study/simplify");
@@ -52,6 +52,14 @@ export function MobileReviewSentenceHelpPanel({
   const { t } = useI18n();
   const learningLanguage = useSettingsStore((s) => s.learningLanguage);
   const explanationLocale = useSettingsStore((s) => s.explanationLocale);
+  const { allowed, canUse } = useAiFeaturePermission("phrase");
+  const followUpClient = useMemo(
+    () =>
+      allowed
+        ? createMobileContextualLookupStreamClient({ canUse })
+        : undefined,
+    [allowed, canUse],
+  );
   const help = useReviewSentenceHelp({
     target,
     beforeReveal,
@@ -184,10 +192,16 @@ export function MobileReviewSentenceHelpPanel({
               accessibilityState={{
                 selected: help.reportedUnclear,
                 disabled:
-                  help.reportedUnclear || !help.conversation.data.canSubmit,
+                  help.reportedUnclear ||
+                  help.loading ||
+                  help.gating ||
+                  (allowed && !help.conversation.data.canSubmit),
               }}
               disabled={
-                help.reportedUnclear || !help.conversation.data.canSubmit
+                help.reportedUnclear ||
+                help.loading ||
+                help.gating ||
+                (allowed && !help.conversation.data.canSubmit)
               }
               onPress={() => void help.reportStillUnclear()}
               style={{
@@ -214,12 +228,16 @@ export function MobileReviewSentenceHelpPanel({
               </Text>
             </Pressable>
           ) : null}
-          <DictionaryConversationSection conversation={help.conversation} />
+          {allowed ? (
+            <DictionaryConversationSection conversation={help.conversation} />
+          ) : null}
         </ScrollView>
-        <DictionaryConversationComposer
-          conversation={help.conversation}
-          sessionKey={target.key}
-        />
+        {allowed ? (
+          <DictionaryConversationComposer
+            conversation={help.conversation}
+            sessionKey={target.key}
+          />
+        ) : null}
       </View>
     </NativeBottomSheet>
   );

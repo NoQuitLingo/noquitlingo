@@ -9,7 +9,9 @@ from pydantic import ValidationError
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
+from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
+from app.services.core.ai_consent import consent_unavailable
 from app.core.db import (
     AsyncSessionFactory,
     get_async_session_factory,
@@ -43,7 +45,8 @@ async def alignment_capability(
     user_id: str = Depends(get_current_user_id),
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    return PodcastAlignmentCapability(available=podcast_alignment_service.available())
+    # The Clip disclosure covers transcription of an explicit Clip only.
+    return PodcastAlignmentCapability(available=False)
 
 
 @router.post(
@@ -61,30 +64,12 @@ async def alignment_capability(
     },
 )
 async def align_transcript(
-    request: Request,
     response: Response,
     episode_id: int = Path(gt=0),
     user_id: str = Depends(get_current_user_id),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    try:
-        with podcast_alignment_service.admission(user_id) as operation:
-            return await _read_and_align(
-                request, episode_id, session_factory, operation
-            )
-    except EpisodeNotFound as exc:
-        raise HTTPException(404, "Episode not found") from exc
-    except AlignmentBusy as exc:
-        raise HTTPException(
-            429, "Alignment is busy", headers={"Retry-After": "5"}
-        ) from exc
-    except VoiceError as exc:
-        from app.services.usage.live import UsageVoiceError
-
-        if isinstance(exc, UsageVoiceError):
-            raise exc.error from exc
-        raise HTTPException(503, exc.code) from exc
+    raise consent_unavailable()
 
 
 @router.get(
@@ -106,6 +91,7 @@ async def recent_transcription_capability(
     "/episode/{episode_id}/transcribe-recent",
     response_model=PodcastRecentTranscriptionResponse,
     response_model_exclude_none=True,
+    dependencies=[ai_consent_scope("clip")],
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -151,7 +137,9 @@ async def transcribe_recent_audio(
         raise HTTPException(503, exc.code) from exc
 
 
-@router.post("/episode/{episode_id}/recent-follow-up")
+@router.post(
+    "/episode/{episode_id}/recent-follow-up", dependencies=[ai_consent_scope("phrase")]
+)
 async def recent_segment_follow_up(
     payload: PodcastRecentQuestionRequest,
     episode_id: int = Path(gt=0),

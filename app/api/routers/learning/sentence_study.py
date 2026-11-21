@@ -46,6 +46,7 @@ from app.models.learning.sentence_study_schemas import (
     ProfileResponse,
     CollocationItem,
 )
+from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
 from app.services.core.observability import (
     ApplicationError,
@@ -336,7 +337,7 @@ async def simplify_sentence(
     )
 
 
-@router.post("/explain-word")
+@router.post("/explain-word", dependencies=[ai_consent_scope("phrase")])
 async def explain_word_in_context(
     req: ExplainWordRequest,
     user_id: str = Depends(get_current_user_id),
@@ -412,7 +413,7 @@ async def explain_word_in_context(
     )
 
 
-@router.post("/explain-word-sync")
+@router.post("/explain-word-sync", dependencies=[ai_consent_scope("phrase")])
 async def explain_word_sync(
     req: ExplainWordRequest,
     user_id: str = Depends(get_current_user_id),

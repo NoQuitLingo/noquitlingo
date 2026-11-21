@@ -32,7 +32,11 @@ extension LookupViewController {
         }
       }
     }
-    guard remote, let state = state, state.settings.serverSourceIds?.isEmpty != true else { return }
+    if remote { startRemoteDictionary(text, current: valid) }
+  }
+  func startRemoteDictionary(_ text: String, current valid: @escaping () -> Bool) {
+    guard canLookupOnline, let state = state, state.settings.serverSourceIds?.isEmpty != true,
+      !remotePending, !rows.contains(where: { $0.device == nil }) else { return }
     remotePending = true
     network.request("/api/dictionary/sources", state: state, current: valid) { [weak self] result in
       guard let self = self, valid() else { return }
@@ -186,7 +190,7 @@ extension LookupViewController {
     row.status = "pending"; row.version += 1
     if row.device != nil, let store = reader {
       readLocal(row, text: submitted, store: store, current: current, offset: row.offset)
-    } else if let state = state, canExplain { readRemote(row, text: submitted, state: state, current: current) }
+    } else if let state = state, canLookupOnline { readRemote(row, text: submitted, state: state, current: current) }
     else { row.status = "unavailable" }
     refreshSourceButtons(); showActiveSource()
   }
