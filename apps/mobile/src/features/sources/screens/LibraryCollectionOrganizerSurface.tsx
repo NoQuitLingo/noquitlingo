@@ -1,5 +1,11 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -34,6 +40,7 @@ import {
 } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   AI_ICON_SHEEN_WIDTH,
@@ -102,6 +109,8 @@ export type LibraryCollectionOrganizerSurfaceProps = {
   state: LibraryCollectionOrganizerSurfaceState;
   trigger: LibraryCollectionOrganizerTrigger;
   sourceType?: string;
+  /** A non-native host owns the keyboard and safe-area padding. */
+  SheetComponent?: ComponentType<NativeBottomSheetProps>;
 };
 
 type PreviewRow = {
@@ -573,12 +582,14 @@ export function LibraryCollectionOrganizerSurface({
   state,
   trigger,
   sourceType = "reading",
+  SheetComponent = NativeBottomSheet,
 }: LibraryCollectionOrganizerSurfaceProps) {
   const { formatter, t } = useI18n();
   const instructionExamples = libraryCollectionOrganizerExamples(sourceType, t);
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
+  const useNativeInsets = SheetComponent === NativeBottomSheet;
   const isReviewingPreview =
     state.phase === "initial-preview" || state.phase === "pending-preview";
   const locksSheetDismissal = isReviewingPreview || state.phase === "applying";
@@ -675,7 +686,7 @@ export function LibraryCollectionOrganizerSurface({
         <GlossyWandIcon />
       </StyledPressable>
 
-      <NativeBottomSheet
+      <SheetComponent
         backgroundColor={colors.surface.card}
         backdropTestID="library-collection-organizer-backdrop"
         dismissible={!locksSheetDismissal}
@@ -685,9 +696,14 @@ export function LibraryCollectionOrganizerSurface({
         testID="library-collection-organizer-sheet"
         visible={isOpen}
       >
-        <SafeAreaView edges={["bottom"]} style={themedStyles.sheetPanel}>
+        <SafeAreaView
+          edges={useNativeInsets ? ["bottom"] : []}
+          style={themedStyles.sheetPanel}
+        >
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            behavior={
+              useNativeInsets && Platform.OS === "ios" ? "padding" : undefined
+            }
             style={themedStyles.sheetPanel}
           >
             <View style={themedStyles.header}>
@@ -868,7 +884,7 @@ export function LibraryCollectionOrganizerSurface({
             ) : null}
           </KeyboardAvoidingView>
         </SafeAreaView>
-      </NativeBottomSheet>
+      </SheetComponent>
     </>
   );
 }

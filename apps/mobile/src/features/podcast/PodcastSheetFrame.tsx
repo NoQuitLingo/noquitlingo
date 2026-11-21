@@ -22,20 +22,89 @@ import { useThemedStyles } from "../../theme/mobileThemeContext";
 export function PodcastSheetFrame({
   children,
   dragHeader,
+  dismissible = true,
   height,
   maxHeight = "100%",
   motion,
   testIDPrefix,
+  embedded = false,
 }: {
   children: ReactNode;
   dragHeader?: ReactNode;
+  dismissible?: boolean;
   height?: DimensionValue;
   maxHeight?: DimensionValue;
   motion: ReturnType<typeof useModalSheetMotion>;
   testIDPrefix: string;
+  /** Present inside a bounded player preview instead of the device window. */
+  embedded?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const styles = useThemedStyles(sheetStyles);
+
+  const content = (
+    <>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, motion.backdropStyle]}
+        pointerEvents={motion.backdropVisible ? "auto" : "none"}
+      >
+        <Pressable
+          testID={`${testIDPrefix}-backdrop`}
+          accessible={false}
+          importantForAccessibility="no"
+          pointerEvents={motion.backdropVisible ? "auto" : "none"}
+          onPress={dismissible ? motion.close : undefined}
+          style={styles.backdrop}
+        />
+      </Animated.View>
+      <Animated.View
+        testID={`${testIDPrefix}-sheet`}
+        pointerEvents={motion.backdropVisible ? "auto" : "none"}
+        accessibilityElementsHidden={!motion.backdropVisible}
+        importantForAccessibility={
+          motion.backdropVisible ? "auto" : "no-hide-descendants"
+        }
+        style={[
+          styles.sheet,
+          { height, maxHeight, paddingBottom: embedded ? 20 : insets.bottom },
+          motion.sheetStyle,
+        ]}
+      >
+        {dismissible ? (
+          <GestureDetector gesture={motion.gesture}>
+            <View
+              testID={`${testIDPrefix}-drag-area`}
+              accessible={false}
+              importantForAccessibility="no"
+            >
+              <View
+                testID={`${testIDPrefix}-drag-handle`}
+                style={styles.handleArea}
+              >
+                <View style={styles.handle} />
+              </View>
+              {dragHeader}
+            </View>
+          </GestureDetector>
+        ) : (
+          dragHeader
+        )}
+        {children}
+      </Animated.View>
+    </>
+  );
+
+  if (embedded) {
+    return motion.presented ? (
+      <View
+        accessibilityViewIsModal
+        pointerEvents="box-none"
+        style={styles.embedded}
+      >
+        {content}
+      </View>
+    ) : null;
+  }
 
   return (
     <Modal
@@ -47,7 +116,9 @@ export function PodcastSheetFrame({
       presentationStyle="overFullScreen"
       animationType="none"
       visible={motion.presented}
-      onRequestClose={motion.close}
+      onRequestClose={() => {
+        if (dismissible) motion.close();
+      }}
     >
       <GestureHandlerRootView style={styles.root}>
         <KeyboardAvoidingView
@@ -55,53 +126,7 @@ export function PodcastSheetFrame({
           behavior="padding"
           style={[styles.root, { paddingTop: Math.max(insets.top, 16) }]}
         >
-          <Animated.View
-            style={[StyleSheet.absoluteFill, motion.backdropStyle]}
-            pointerEvents={motion.backdropVisible ? "auto" : "none"}
-          >
-            <Pressable
-              testID={`${testIDPrefix}-backdrop`}
-              accessible={false}
-              importantForAccessibility="no"
-              pointerEvents={motion.backdropVisible ? "auto" : "none"}
-              onPress={motion.close}
-              style={styles.backdrop}
-            />
-          </Animated.View>
-          <Animated.View
-            testID={`${testIDPrefix}-sheet`}
-            pointerEvents={motion.backdropVisible ? "auto" : "none"}
-            accessibilityElementsHidden={!motion.backdropVisible}
-            importantForAccessibility={
-              motion.backdropVisible ? "auto" : "no-hide-descendants"
-            }
-            style={[
-              styles.sheet,
-              {
-                height,
-                maxHeight,
-                paddingBottom: insets.bottom,
-              },
-              motion.sheetStyle,
-            ]}
-          >
-            <GestureDetector gesture={motion.gesture}>
-              <View
-                testID={`${testIDPrefix}-drag-area`}
-                accessible={false}
-                importantForAccessibility="no"
-              >
-                <View
-                  testID={`${testIDPrefix}-drag-handle`}
-                  style={styles.handleArea}
-                >
-                  <View style={styles.handle} />
-                </View>
-                {dragHeader}
-              </View>
-            </GestureDetector>
-            {children}
-          </Animated.View>
+          {content}
         </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
@@ -110,6 +135,7 @@ export function PodcastSheetFrame({
 
 const sheetStyles = createThemedStyles(({ colors }) => ({
   root: { flex: 1, justifyContent: "flex-end" },
+  embedded: { ...StyleSheet.absoluteFill, justifyContent: "flex-end" },
   backdrop: {
     ...StyleSheet.absoluteFill,
     backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.28),
