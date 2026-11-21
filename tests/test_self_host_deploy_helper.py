@@ -494,7 +494,16 @@ def test_staging_transfers_archive_by_the_selected_route(tmp_path, use_s3):
         fetch_command, options = calls[2]
         assert fetch_command[0] == "ssh"
         assert all(url not in argument for argument in fetch_command)
-        assert options["input_bytes"] == f"url = {json.dumps(url)}\n".encode()
+        assert str(_MODULE.S3_DOWNLOAD_SCRIPT) in scp_command
+        assert "python3" in fetch_command[-1]
+        assert "deploy_s3_download.py" in fetch_command[-1]
+        assert json.loads(options["input_bytes"]) == {
+            "url": url,
+            "sha256": "a" * 64,
+            "size": 123,
+            "part_bytes": 64 * 1024**2,
+            "workers": 4,
+        }
     else:
         assert str(archive) in scp_command
         assert len(calls) == 2

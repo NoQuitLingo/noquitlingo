@@ -379,16 +379,27 @@ uv run python scripts/deploy_prod.py --config /private/deployment.json --target 
 
 The deployment helper loads the configuration locally. It uses a unique key under
 `deploy-transfers/` and sends a 30-minute presigned download link over SSH stdin.
-The SSH user needs `curl` and `sha256sum` on the target. The helper transfers the
-manifest, bootstrap and Runtime files over SSH, then downloads the archive into
-staging and checks its SHA-256 before installing or switching the Release.
+Archives larger than 64 MiB use multipart upload with 64 MiB parts and at most four
+concurrent uploads; smaller archives use a single PUT. The completed upload is
+still one private object, not a collection of chunk objects.
 
-The bucket must accept private single-object uploads up to 5 GiB. Grant the local
-S3 credentials write, read and delete access under `deploy-transfers/`, including
-version-specific read and delete on a versioned bucket. The helper removes the
-object at the end of deployment and attempts removal when the run unwinds after an
-error. For an interrupted cleanup, use the exact printed `deploy-transfers/` key
-to locate and remove the leftover object version in the configured bucket.
+The SSH user needs Python 3.10 or newer (`python3`) on the target; no remote S3 SDK
+or credentials are needed. The helper transfers the manifest, bootstrap, Runtime
+files and a standalone downloader over SSH. The downloader fetches 64 MiB byte
+ranges with at most four workers into a temporary archive, validates each range
+and checks the complete SHA-256 before atomically publishing it in staging. Only
+then can the helper install or switch the Release.
+
+The archive limit remains 5 GiB. Grant the local S3 credentials write, read, delete
+and multipart-abort access under `deploy-transfers/`, including version-specific
+read and delete on a versioned bucket. Completing a multipart upload consumes its
+parts; the helper removes the resulting exact object version at the end of
+deployment and attempts removal when the run unwinds after an error. Failed
+multipart uploads are aborted, and temporary remote download files are removed.
+For an interrupted or failed cleanup, use the exact printed `deploy-transfers/`
+key to remove leftover object versions or abort its incomplete multipart upload.
+Configure a bucket lifecycle rule to abort abandoned multipart uploads as a
+backstop for forced termination or a lost upload-creation response.
 
 ## Install And Update
 

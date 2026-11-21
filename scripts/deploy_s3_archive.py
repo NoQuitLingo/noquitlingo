@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 import hashlib
@@ -15,7 +16,9 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 
-_MAX_PUT_BYTES = 5 * 1024**3
+S3_PART_BYTES = 64 * 1024**2
+S3_TRANSFER_WORKERS = 4
+_MAX_ARCHIVE_BYTES = 5 * 1024**3
 
 
 class S3ArchiveError(RuntimeError):
@@ -115,7 +118,7 @@ def _configured_client(env_file: Path):
 
 def _archive_checksums(source: BinaryIO) -> tuple[int, str, str]:
     size = os.fstat(source.fileno()).st_size
-    if not 0 < size <= _MAX_PUT_BYTES:
+    if not 0 < size <= _MAX_ARCHIVE_BYTES:
         raise S3ArchiveError("The S3 image archive must be nonempty and at most 5 GiB.")
     sha256 = hashlib.sha256()
     md5 = hashlib.md5(usedforsecurity=False)
@@ -160,6 +163,72 @@ def _delete_archive(
     client.delete_object(**location)
 
 
+def _upload_part(client, location, upload_id: str, number: int, body: bytes):
+    response = client.upload_part(
+        **location,
+        UploadId=upload_id,
+        PartNumber=number,
+        Body=body,
+        ContentLength=len(body),
+        ContentMD5=base64.b64encode(
+            hashlib.md5(body, usedforsecurity=False).digest()
+        ).decode("ascii"),
+    )
+    return {"PartNumber": number, "ETag": response["ETag"]}
+
+
+def _upload_multipart_archive(client, location, source: BinaryIO, size: int, options):
+    response = client.create_multipart_upload(**location, **options)
+    upload_id = response["UploadId"]
+    completed = False
+    try:
+        parts = []
+        with ThreadPoolExecutor(max_workers=S3_TRANSFER_WORKERS) as executor:
+            pending = set()
+            number = 1
+            try:
+                while source.tell() < size:
+                    if len(pending) == S3_TRANSFER_WORKERS:
+                        done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                        parts.extend(future.result() for future in done)
+                    length = min(S3_PART_BYTES, size - source.tell())
+                    body = source.read(length)
+                    if len(body) != length:
+                        raise S3ArchiveError("The image archive changed during upload.")
+                    pending.add(
+                        executor.submit(
+                            _upload_part, client, location, upload_id, number, body
+                        )
+                    )
+                    number += 1
+                if source.read(1):
+                    raise S3ArchiveError("The image archive changed during upload.")
+                parts.extend(future.result() for future in as_completed(pending))
+            finally:
+                for future in pending:
+                    future.cancel()
+        response = client.complete_multipart_upload(
+            **location,
+            UploadId=upload_id,
+            MultipartUpload={
+                "Parts": sorted(parts, key=lambda part: part["PartNumber"])
+            },
+        )
+        completed = True
+        return response
+    finally:
+        if not completed:
+            try:
+                # Wait for upload workers to stop before aborting their parts.
+                client.abort_multipart_upload(**location, UploadId=upload_id)
+            except Exception as exc:
+                if _http_status(exc) != " (HTTP 404)":
+                    print(
+                        f"WARNING: S3 multipart cleanup failed for {location['Key']}{_http_status(exc)}. Abort its incomplete multipart upload in the configured bucket.",
+                        file=sys.stderr,
+                    )
+
+
 @contextmanager
 def temporary_s3_archive(archive: Path, env_file: Path) -> Iterator[S3ArchiveDownload]:
     """Upload one private object and remove it when the deployment leaves the context."""
@@ -173,16 +242,27 @@ def temporary_s3_archive(archive: Path, env_file: Path) -> Iterator[S3ArchiveDow
         print(f"  Uploading image archive to S3 as {key}.", flush=True)
         try:
             try:
-                response = client.put_object(
-                    **location,
-                    Body=source,
-                    ContentLength=size,
-                    ContentMD5=md5,
-                    ContentType="application/octet-stream",
-                    CacheControl="private, no-store",
-                    ACL="private",
-                    Metadata={"sha256": sha256},
-                )
+                options = {
+                    "ContentType": "application/octet-stream",
+                    "CacheControl": "private, no-store",
+                    "ACL": "private",
+                    "Metadata": {"sha256": sha256},
+                }
+                if size > S3_PART_BYTES:
+                    print(
+                        "  Using 64 MiB upload parts with up to 4 workers.", flush=True
+                    )
+                    response = _upload_multipart_archive(
+                        client, location, source, size, options
+                    )
+                else:
+                    response = client.put_object(
+                        **location,
+                        **options,
+                        Body=source,
+                        ContentLength=size,
+                        ContentMD5=md5,
+                    )
                 uploaded = True
                 if version := response.get("VersionId"):
                     location["VersionId"] = version

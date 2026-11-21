@@ -24,12 +24,16 @@ from typing import Any
 
 if __name__ == "__main__" and not __package__:
     from deploy_s3_archive import (
+        S3_PART_BYTES,
+        S3_TRANSFER_WORKERS,
         S3ArchiveDownload,
         S3ArchiveError,
         temporary_s3_archive,
     )
 else:
     from scripts.deploy_s3_archive import (
+        S3_PART_BYTES,
+        S3_TRANSFER_WORKERS,
         S3ArchiveDownload,
         S3ArchiveError,
         temporary_s3_archive,
@@ -42,6 +46,7 @@ REMOTE_CURRENT_MANIFEST = "/opt/lumoralingo/current/release-manifest.json"
 REMOTE_ENV_FILE = "/opt/lumoralingo/shared/.env"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 S3_ENV_FILE = REPO_ROOT / ".env.apk.s3"
+S3_DOWNLOAD_SCRIPT = REPO_ROOT / "scripts" / "deploy_s3_download.py"
 OUTPUT_ROOT = REPO_ROOT / "dist" / "self-host"
 BUILD_SCRIPT = REPO_ROOT / "scripts" / "build-self-host-release.ps1"
 RUNTIME_SOURCE = REPO_ROOT / "deploy" / "self-host"
@@ -947,37 +952,34 @@ def _download_s3_archive(
     *,
     target: DeploymentTarget,
 ) -> None:
-    script = r"""set -eu
-archive=$1
-partial=$(mktemp -- "${archive}.part.XXXXXXXX")
-trap 'rm -f -- "$partial"' EXIT
-curl --disable --silent --fail --globoff --proto '=https' \
-    --connect-timeout 15 --max-time 1800 --max-filesize "$3" \
-    --output "$partial" --config -
-actual=$(sha256sum < "$partial")
-[ "$actual" = "$2  -" ] || exit 65
-mv -T -- "$partial" "$archive"
-"""
+    remote_directory = destination.rsplit("/", 1)[0]
     command = _remote_command(
         [
-            "bash",
-            "-c",
-            script,
-            "download-image-archive",
+            "python3",
+            f"{remote_directory}/{S3_DOWNLOAD_SCRIPT.name}",
             destination,
-            download.sha256,
-            str(download.size),
         ]
     )
-    # curl reads the URL from stdin rather than from process arguments or logs.
-    curl_config = f"url = {json.dumps(download.url)}\n".encode("utf-8")
-    print("  Downloading the S3 image archive on the selected target.", flush=True)
+    # The signed URL travels only over stdin, never process arguments or logs.
+    download_config = json.dumps(
+        {
+            "url": download.url,
+            "sha256": download.sha256,
+            "size": download.size,
+            "part_bytes": S3_PART_BYTES,
+            "workers": S3_TRANSFER_WORKERS,
+        }
+    ).encode("utf-8")
+    print(
+        "  Downloading the S3 image archive with 64 MiB ranges and up to 4 workers.",
+        flush=True,
+    )
     try:
         runner.run(
             ["ssh", *SSH_OPTIONS, "-T", target.host, command],
             timeout=1830,
             capture_output=True,
-            input_bytes=curl_config,
+            input_bytes=download_config,
         )
     except subprocess.CalledProcessError as exc:
         detail = (
@@ -1018,6 +1020,8 @@ def _stage_release(
         files = [str(descriptor.manifest_path), str(descriptor.bootstrap_path)]
         if archive is not None and s3_archive is None:
             files.append(str(archive))
+        if s3_archive is not None:
+            files.append(str(S3_DOWNLOAD_SCRIPT))
         runner.run(
             [
                 "scp",
