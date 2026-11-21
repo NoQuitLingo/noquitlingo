@@ -579,6 +579,11 @@ pnpm --filter @lumoralingo/mobile typecheck
   and actively playing its episode. A deliberate back-and-forth shake requests
   the same 15-second capture as the Clip button and gives one haptic cue.
   An incomplete window shows a three-second notice and leaves playback running.
+  **Settings → Podcast → Shake Strength** saves an account preference from
+  1 (Gentle) to 5 (Firm). Level 3 preserves the original threshold. Calibration
+  uses the same detector as playback, but only changes the icon and plays a
+  haptic cue; it never captures audio, pauses playback, or opens Clip. Deploy
+  the updated preference allowlist before shipping clients that save this key.
   Android builds compile `expo-sensors` from source to apply the repository's
   patch for 50 Hz accelerometer sampling. Check the sensor list and rate with
   `adb -s <serial> shell dumpsys sensorservice`. When Android reports no default

@@ -278,6 +278,15 @@
     "speed": "既定のポッドキャスト速度",
     "speedSummary": "{{speed}}倍速で再生",
     "shakeToClip": "振って Clip を開く",
+    "shakeCalibration": {
+      "title": "振る強さ",
+      "hint": "端末を振って、ポッドキャストの Clip を開く動作を試してください。",
+      "unavailable": "ポッドキャストの Clip を開く動作は実機でお試しください。",
+      "detected": "振る動作を検出しました。",
+      "gentle": "弱め",
+      "default": "標準",
+      "firm": "強め"
+    },
     "proxyAudio": "ポッドキャスト音声にサーバーを使用",
     "cache": {
       "title": "再生キャッシュ",

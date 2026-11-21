@@ -284,6 +284,15 @@
     "speed": "Velocidade padrão de podcasts",
     "speedSummary": "Reprodução em {{speed}}×",
     "shakeToClip": "Agitar para abrir Clip",
+    "shakeCalibration": {
+      "title": "Força do movimento",
+      "hint": "Agite o celular para testar o gesto de Clip nos podcasts.",
+      "unavailable": "Teste o gesto de Clip dos podcasts em um celular de verdade.",
+      "detected": "Movimento detectado.",
+      "gentle": "Suave",
+      "default": "Padrão",
+      "firm": "Forte"
+    },
     "proxyAudio": "Usar o servidor para áudio de podcasts",
     "cache": {
       "title": "Cache de reprodução",

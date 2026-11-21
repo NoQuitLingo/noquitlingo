@@ -306,6 +306,7 @@ vi.mock("lucide-react-native", () => ({
   Download: () => null,
   Gauge: () => null,
   Vibrate: () => null,
+  SlidersHorizontal: () => null,
   Info: () => null,
   Key: () => null,
   ListChecks: () => null,
@@ -1054,7 +1055,11 @@ vi.mock("@lumoralingo/store", async () => {
   return {
     useAuthStore: (select?: (state: typeof authState) => unknown) =>
       select ? select(authState) : authState,
-    useSettingsStore: () => {
+    useSettingsStore: (
+      select?: (
+        state: typeof storeMockState.settings & typeof settingsActions,
+      ) => unknown,
+    ) => {
       ReactModule.useSyncExternalStore(
         (listener) => {
           storeMockState.listeners.add(listener);
@@ -1063,7 +1068,8 @@ vi.mock("@lumoralingo/store", async () => {
         () => storeMockState.settings,
         () => storeMockState.settings,
       );
-      return { ...storeMockState.settings, ...settingsActions };
+      const state = { ...storeMockState.settings, ...settingsActions };
+      return select ? select(state) : state;
     },
   };
 });
@@ -2494,12 +2500,13 @@ describe("SettingsScreen saved accounts", () => {
     expect(await screen.findByText("1.2x")).toBeTruthy();
   });
 
-  it("lets the user turn shake to Clip off and back on in podcast settings", async () => {
+  it("keeps shake calibration available while Shake to Clip is off", async () => {
     renderWithProviders(<PodcastSettingsScreen />);
     const name = "Shake to Clip";
     const toggle = await screen.findByRole("switch", { name });
     fireEvent.press(toggle);
     expect(storeMockState.settings.podcastClipShakeEnabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Shake Strength" })).toBeTruthy();
     fireEvent.press(screen.getByRole("switch", { name }));
     expect(storeMockState.settings.podcastClipShakeEnabled).toBe(true);
   });

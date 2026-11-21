@@ -131,6 +131,9 @@ export function PodcastRecentClip({
   const clipShakeEnabled = useSettingsStore(
     (settings) => settings.podcastClipShakeEnabled,
   );
+  const clipShakeStrength = useSettingsStore(
+    (settings) => settings.podcastClipShakeStrength,
+  );
   const canListen =
     shakeEnabled &&
     clipShakeEnabled &&
@@ -160,7 +163,7 @@ export function PodcastRecentClip({
         }),
     });
   });
-  usePodcastClipShake(canListen, onShake);
+  usePodcastClipShake(canListen, clipShakeStrength, onShake);
   useEffect(() => {
     if (state.status === "idle" || state.status === "notReady") {
       pausedPlayback.current = null;

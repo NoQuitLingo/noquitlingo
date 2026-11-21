@@ -43,6 +43,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import { NanoPreparationRow } from "./NanoPreparationRow";
+import { PodcastClipShakeCalibrationSheet } from "./PodcastClipShakeCalibrationSheet";
 import {
   Bell,
   FlaskConical,
@@ -50,6 +51,7 @@ import {
   Clock,
   Gauge,
   Vibrate,
+  SlidersHorizontal,
   Cloud,
   Upload,
   BookOpen,
@@ -76,7 +78,7 @@ import {
   Eye,
   Info,
 } from "lucide-react-native";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import {
   memo,
   type ReactNode,
@@ -450,8 +452,16 @@ const Item = memo(function SettingsItem({
   return (
     <TouchableOpacity
       onPress={onPress}
+      accessibilityRole={onPress && !hasNativeControl ? "button" : undefined}
+      accessibilityLabel={onPress && !hasNativeControl ? label : undefined}
       disabled={hasNativeControl}
-      accessible={Platform.OS === "ios" && hasNativeControl ? false : undefined}
+      accessible={
+        Platform.OS === "ios" && hasNativeControl
+          ? false
+          : onPress
+            ? true
+            : undefined
+      }
       className="flex-row items-center justify-between py-4"
       style={themedStyles.rowShell}
       testID={testID}
@@ -635,6 +645,44 @@ const WordbookRow = memo(function WordbookRow({
   );
 });
 
+function PodcastClipShakeSetting() {
+  const { t } = useI18n();
+  const isFocused = useIsFocused();
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const enabled = useSettingsStore((state) => state.podcastClipShakeEnabled);
+  const setEnabled = useSettingsStore(
+    (state) => state.setPodcastClipShakeEnabled,
+  );
+  const strength = useSettingsStore((state) => state.podcastClipShakeStrength);
+  const setStrength = useSettingsStore(
+    (state) => state.setPodcastClipShakeStrength,
+  );
+  return (
+    <>
+      <Item
+        icon={Vibrate}
+        label={t("settings:podcast.shakeToClip")}
+        isSwitch
+        switchValue={enabled}
+        onSwitch={setEnabled}
+      />
+      <Item
+        icon={SlidersHorizontal}
+        label={t("settings:podcast.shakeCalibration.title")}
+        onPress={() => setCalibrationOpen(true)}
+      />
+      {calibrationOpen && isFocused ? (
+        <PodcastClipShakeCalibrationSheet
+          strength={strength}
+          canUse={() => isFocused && calibrationOpen}
+          onDismiss={() => setCalibrationOpen(false)}
+          onStrengthChange={setStrength}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function SettingsScreen({
   screen = "index",
   backToPrevious = false,
@@ -664,7 +712,6 @@ function SettingsScreen({
     explanationLocale,
     ttsRate,
     podcastSpeed,
-    podcastClipShakeEnabled,
     podcastProxyPlaybackEnabled,
     podcastKeymapMode,
     notificationsEnabled,
@@ -692,7 +739,6 @@ function SettingsScreen({
     setExplanationLocale,
     setTtsRate,
     setPodcastSpeed,
-    setPodcastClipShakeEnabled,
     setPodcastProxyPlaybackEnabled,
     setPodcastKeymapMode,
     setNotificationsEnabled,
@@ -2221,13 +2267,7 @@ function SettingsScreen({
           pickerOptions={podcastSpeedOptions}
           onPickerChange={setPodcastSpeed}
         />
-        <Item
-          icon={Vibrate}
-          label={t("settings:podcast.shakeToClip")}
-          isSwitch
-          switchValue={podcastClipShakeEnabled}
-          onSwitch={setPodcastClipShakeEnabled}
-        />
+        <PodcastClipShakeSetting />
         <Item
           icon={Cloud}
           label={t("settings:podcast.proxyAudio")}

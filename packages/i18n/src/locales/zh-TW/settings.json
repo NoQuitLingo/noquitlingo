@@ -272,6 +272,15 @@
     "speed": "預設Podcast速度",
     "speedSummary": "{{speed}} 倍速播放",
     "shakeToClip": "搖一搖觸發 Clip",
+    "shakeCalibration": {
+      "title": "搖動強度",
+      "hint": "搖一搖手機，測試觸發 Podcast Clip 的手勢。",
+      "unavailable": "請用實體手機測試觸發 Podcast Clip 的搖動手勢。",
+      "detected": "已偵測到搖動。",
+      "gentle": "輕搖",
+      "default": "預設",
+      "firm": "用力搖"
+    },
     "proxyAudio": "通過伺服器播放Podcast音訊",
     "cache": {
       "title": "播放快取",

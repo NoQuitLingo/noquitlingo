@@ -278,6 +278,15 @@
     "speed": "Standardgeschwindigkeit für Podcasts",
     "speedSummary": "Wiedergabe mit {{speed}}×",
     "shakeToClip": "Clip durch Schütteln öffnen",
+    "shakeCalibration": {
+      "title": "Schüttelstärke",
+      "hint": "Schüttle dein Handy, um die Geste für Podcast-Clips zu testen.",
+      "unavailable": "Teste die Geste für Podcast-Clips auf einem echten Handy.",
+      "detected": "Schütteln erkannt.",
+      "gentle": "Sanft",
+      "default": "Standard",
+      "firm": "Kräftig"
+    },
     "proxyAudio": "Server für Podcast-Audio verwenden",
     "cache": {
       "title": "Wiedergabecache",

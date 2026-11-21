@@ -284,6 +284,15 @@
     "speed": "Velocidad predeterminada de podcast",
     "speedSummary": "Reproducción a {{speed}}×",
     "shakeToClip": "Agitar para abrir Clip",
+    "shakeCalibration": {
+      "title": "Fuerza de sacudida",
+      "hint": "Agita tu teléfono para probar el gesto de Clip en podcasts.",
+      "unavailable": "Prueba el gesto de Clip en podcasts en un teléfono real.",
+      "detected": "Sacudida detectada.",
+      "gentle": "Suave",
+      "default": "Predeterminada",
+      "firm": "Fuerte"
+    },
     "proxyAudio": "Usar el servidor para el audio de podcasts",
     "cache": {
       "title": "Caché de reproducción",
