@@ -89,7 +89,12 @@
     "unavailableMessage": "We couldn't load your podcast subscriptions. Check your connection and try again.",
     "emptyTitle": "No podcasts yet",
     "emptyMessage": "Search for your favorite podcasts or import existing subscriptions.",
-    "emptyWebMessage": "Search for your favorite podcasts or import an existing OPML subscription file."
+    "emptyWebMessage": "Search for your favorite podcasts or import an existing OPML subscription file.",
+    "mobile": {
+      "loadFailed": "Couldn't load your podcast subscriptions.",
+      "reload": "Reload podcast subscriptions",
+      "refreshFailed": "Couldn't refresh your podcast subscriptions."
+    }
   },
   "discovery": {
     "searchPlaceholder": "Search podcasts or paste a feed link…",
@@ -126,7 +131,14 @@
     "noResults": "No podcasts found",
     "noResultsFor": "No podcasts found for “{{query}}”.",
     "emptyTitle": "No search results",
-    "emptyMessage": "Try a different title, host, or topic."
+    "emptyMessage": "Try a different title, host, or topic.",
+    "mobile": {
+      "trendingFailed": "Couldn't load trending podcasts.",
+      "reloadTrending": "Reload trending podcasts",
+      "searchFailed": "Couldn't load podcast search results.",
+      "reloadSearch": "Reload podcast search results",
+      "rateLimited": "Podcast search is busy right now."
+    }
   },
   "currentList": {
     "mobile": {
@@ -180,7 +192,11 @@
     "favoritedOn": "Favorited {{date}}",
     "publishedOn": "Published {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "We couldn't remove this favorite. It is still in your favorites."
+    "removeFailed": "We couldn't remove this favorite. It is still in your favorites.",
+    "mobile": {
+      "loadFailed": "Couldn't load your favorite episodes.",
+      "reload": "Reload favorite episodes"
+    }
   },
   "playlists": {
     "activityTitle": "Podcast playlists",
@@ -273,7 +289,17 @@
       "moveDown": "Move down",
       "dragHint": "Drag to reorder",
       "reorder": "Reorder {{title}}",
-      "removeEpisode": "Remove {{title}}"
+      "removeEpisode": "Remove {{title}}",
+      "mobile": {
+        "loadFailed": "Couldn't load this playlist.",
+        "reload": "Reload playlist",
+        "episodesFailed": "Couldn't load this playlist's episodes.",
+        "reloadEpisodes": "Reload playlist episodes"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Couldn't load your playlists.",
+      "reload": "Reload playlists"
     }
   },
   "subscription": {

@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import {
+  act,
   fireEvent,
   fireEventAsync,
   render,
@@ -47,8 +48,11 @@ jest.mock("lucide-react-native", () => {
     Check: Icon,
     ChevronLeft: Icon,
     GripVertical: Icon,
+    ListMusic: Icon,
+    ListX: Icon,
     Pencil: Icon,
     Play: Icon,
+    RefreshCw: Icon,
     X: Icon,
   };
 });
@@ -179,30 +183,59 @@ describe("PodcastPlaylistDetailScreen", () => {
 
     render(<PodcastPlaylistDetailScreen />);
 
-    await screen.findByText("Playlist unavailable");
+    const retry = await screen.findByRole("button", {
+      name: "Reload playlist",
+    });
+    expect(screen.getByText("Couldn't load this playlist.")).toBeTruthy();
     expect(screen.queryByText(/private\.example|secret/)).toBeNull();
-    fireEvent.press(screen.getByText("Try Again"));
+    fireEvent.press(retry);
 
     await screen.findByText("Learning Mix");
     expect(getPlaylistById).toHaveBeenCalledTimes(2);
   });
 
-  it("retries when playlist episodes cannot be loaded", async () => {
+  it("keeps episode retry busy under the playlist title until the same episodes load", async () => {
+    let resolveEpisodes!: (
+      episodes: Awaited<ReturnType<typeof podcastApi.getEpisodesBatch>>,
+    ) => void;
     jest
       .mocked(podcastApi.getEpisodesBatch)
-      .mockRejectedValueOnce(new Error("private episode request failed"));
+      .mockRejectedValueOnce(new Error("private episode request failed"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveEpisodes = resolve;
+          }),
+      );
 
     render(<PodcastPlaylistDetailScreen />);
 
-    await screen.findByText("Episodes unavailable");
-    jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValueOnce([
-      { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
-      { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
-    ] as never);
-    fireEvent.press(screen.getByText("Try Again"));
+    const retry = await screen.findByRole("button", {
+      name: "Reload playlist episodes",
+    });
+    fireEvent.press(retry);
+    expect(screen.getByText("Learning Mix")).toBeTruthy();
+    expect(
+      screen.getByText("Couldn't load this playlist's episodes."),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Reload playlist episodes" }),
+    ).toBeDisabled();
+    fireEvent.press(retry);
+    expect(
+      jest.mocked(podcastApi.getEpisodesBatch).mock.calls.map(([ids]) => ids),
+    ).toEqual([
+      [42, 43],
+      [42, 43],
+    ]);
 
-    await screen.findByText("Current episode");
-    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledTimes(2);
+    await act(async () =>
+      resolveEpisodes([
+        { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
+        { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
+      ] as never),
+    );
+    expect(await screen.findByText("Current episode")).toBeTruthy();
   });
 
   it("renames the playlist from the detail title", async () => {

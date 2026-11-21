@@ -5,11 +5,11 @@ import {
   type ReadRefreshOutcome,
 } from "@lumoralingo/shared";
 
-/** RefreshControl reflects a gesture, never an unrelated background read. */
+/** Track an explicit refresh independently of background reads. */
 export function useManualRefresh(
   action: () => Promise<ReadRefreshOutcome>,
   scope: string | null,
-  onFailure: (error: unknown) => void,
+  onFailure?: (error: unknown) => void,
 ) {
   const [refreshing, setRefreshing] = useState(false);
   const pending = useRef<object | null>(null);
@@ -29,7 +29,7 @@ export function useManualRefresh(
     try {
       assertReadRefreshSucceeded(await action());
     } catch (error) {
-      if (pending.current === request && isCurrent()) onFailure(error);
+      if (pending.current === request && isCurrent()) onFailure?.(error);
     } finally {
       if (pending.current === request) {
         pending.current = null;

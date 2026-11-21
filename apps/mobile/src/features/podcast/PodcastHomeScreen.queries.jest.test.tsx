@@ -1425,12 +1425,16 @@ it("does not claim that unavailable discovery or local favorites returned empty 
     .spyOn(fixture.storage, "query")
     .mockRejectedValue(new Error("storage unavailable"));
   renderHome();
-  expect(await screen.findByText("Podcasts unavailable")).toBeTruthy();
+  expect(
+    await screen.findByRole("button", { name: "Reload trending podcasts" }),
+  ).toBeEnabled();
   expect(screen.queryByText("No podcasts found")).toBeNull();
   expect(podcastApi.getTrending).not.toHaveBeenCalled();
 
   selectTab("favorites");
-  expect(await screen.findByText("Favorites unavailable")).toBeTruthy();
+  const retryFavorites = await screen.findByRole("button", {
+    name: "Reload favorite episodes",
+  });
   expect(screen.queryByText("No favorite episodes yet")).toBeNull();
   expect(podcastApi.getFavorites).not.toHaveBeenCalled();
 
@@ -1440,7 +1444,7 @@ it("does not claim that unavailable discovery or local favorites returned empty 
     jest.mocked(fixture.storage.query).mockRestore();
     fixture.runtime.setAvailable(true);
   });
-  fireEvent.press(screen.getByRole("button", { name: /try again/i }));
+  fireEvent.press(retryFavorites);
   expect(await screen.findByText("Saved favorite")).toBeTruthy();
   expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(1);
   selectTab("search");
@@ -1460,15 +1464,20 @@ it("distinguishes a paused submitted search from a successful empty response", a
       name: "Search podcasts or enter a podcast feed link",
     }),
   );
-  expect(await screen.findByText("Podcasts unavailable")).toBeTruthy();
+  const retrySearch = await screen.findByRole("button", {
+    name: "Reload podcast search results",
+  });
   expect(screen.queryByText(/No podcasts found/)).toBeNull();
   expect(podcastApi.search).not.toHaveBeenCalled();
 
   jest
     .mocked(refreshMobileQueryConnectivity)
     .mockImplementation(() => onlineManager.setOnline(true));
-  fireEvent.press(screen.getByRole("button", { name: /try again/i }));
+  fireEvent.press(retrySearch);
   expect(await screen.findByText("Matching show")).toBeTruthy();
+  expect(
+    jest.mocked(podcastApi.search).mock.calls.map(([query]) => query),
+  ).toEqual(["science"]);
 });
 
 it("keeps in-hub tab changes local instead of round-tripping through route params", async () => {
@@ -1502,7 +1511,9 @@ it("keeps already loaded favorites visible when a refresh pauses", async () => {
     void client.invalidateQueries();
   });
   expect(screen.getByText("Saved favorite")).toBeTruthy();
-  expect(screen.queryByText("Favorites unavailable")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Reload favorite episodes" }),
+  ).toBeNull();
   expect(screen.queryByText("No favorite episodes yet")).toBeNull();
 });
 
@@ -1524,7 +1535,9 @@ it("only shows empty states after successful empty responses", async () => {
   expect(await screen.findByText("No podcasts found")).toBeTruthy();
   selectTab("favorites");
   expect(await screen.findByText("No favorite episodes yet")).toBeTruthy();
-  expect(screen.queryByText("Favorites unavailable")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Reload favorite episodes" }),
+  ).toBeNull();
 });
 
 it("waits for account admission rather than claiming another empty library", async () => {

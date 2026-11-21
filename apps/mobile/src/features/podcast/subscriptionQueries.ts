@@ -53,7 +53,8 @@ export function useMobilePodcastSubscriptions(
   return {
     feeds: denied ? [] : (model.data.value ?? []),
     isLoading: model.data.isLoading,
-    hasLoaded: options.enabled !== false && model.data.value !== undefined,
+    hasLoaded:
+      !denied && options.enabled !== false && model.data.value !== undefined,
     hasError: !!denied || !!model.data.error,
     failure: denied ?? model.data.error,
     refetch: model.actions.refresh,

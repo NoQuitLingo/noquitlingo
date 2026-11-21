@@ -93,7 +93,12 @@
     "unavailableMessage": "Não foi possível carregar suas inscrições de podcasts. Verifique sua conexão e tente novamente.",
     "emptyTitle": "Ainda não há podcasts",
     "emptyMessage": "Pesquise seus podcasts favoritos ou importe suas inscrições existentes.",
-    "emptyWebMessage": "Pesquise seus podcasts favoritos ou importe um arquivo OPML de inscrições."
+    "emptyWebMessage": "Pesquise seus podcasts favoritos ou importe um arquivo OPML de inscrições.",
+    "mobile": {
+      "loadFailed": "Não foi possível carregar suas assinaturas de podcasts.",
+      "reload": "Recarregar assinaturas de podcasts",
+      "refreshFailed": "Não foi possível atualizar suas assinaturas de podcasts."
+    }
   },
   "discovery": {
     "searchPlaceholder": "Pesquise podcasts ou cole o link de um feed…",
@@ -130,7 +135,14 @@
     "noResults": "Nenhum podcast encontrado",
     "noResultsFor": "Nenhum podcast encontrado para “{{query}}”.",
     "emptyTitle": "Nenhum resultado de pesquisa",
-    "emptyMessage": "Tente outro título, apresentador ou assunto."
+    "emptyMessage": "Tente outro título, apresentador ou assunto.",
+    "mobile": {
+      "trendingFailed": "Não foi possível carregar os podcasts em alta.",
+      "reloadTrending": "Recarregar podcasts em alta",
+      "searchFailed": "Não foi possível carregar os resultados da busca de podcasts.",
+      "reloadSearch": "Recarregar resultados da busca de podcasts",
+      "rateLimited": "A busca de podcasts está congestionada no momento."
+    }
   },
   "currentList": {
     "mobile": {
@@ -184,7 +196,11 @@
     "favoritedOn": "Adicionado aos favoritos em {{date}}",
     "publishedOn": "Publicado em {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "Não foi possível remover este favorito. Ele continua nos seus favoritos."
+    "removeFailed": "Não foi possível remover este favorito. Ele continua nos seus favoritos.",
+    "mobile": {
+      "loadFailed": "Não foi possível carregar seus episódios favoritos.",
+      "reload": "Recarregar episódios favoritos"
+    }
   },
   "playlists": {
     "activityTitle": "Playlists de podcasts",
@@ -279,7 +295,17 @@
       "moveDown": "Mover para baixo",
       "dragHint": "Arraste para reordenar",
       "reorder": "Reordenar {{title}}",
-      "removeEpisode": "Remover {{title}}"
+      "removeEpisode": "Remover {{title}}",
+      "mobile": {
+        "loadFailed": "Não foi possível carregar esta playlist.",
+        "reload": "Recarregar esta playlist",
+        "episodesFailed": "Não foi possível carregar os episódios desta playlist.",
+        "reloadEpisodes": "Recarregar episódios da playlist"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Não foi possível carregar suas playlists.",
+      "reload": "Recarregar playlists"
     }
   },
   "subscription": {

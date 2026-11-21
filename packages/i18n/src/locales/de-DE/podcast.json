@@ -89,7 +89,12 @@
     "unavailableMessage": "Ihre Podcast-Abonnements konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "emptyTitle": "Noch keine Podcasts",
     "emptyMessage": "Suchen Sie nach Ihren Lieblingspodcasts oder importieren Sie vorhandene Abonnements.",
-    "emptyWebMessage": "Suchen Sie nach Ihren Lieblingspodcasts oder importieren Sie eine vorhandene OPML-Abonnementdatei."
+    "emptyWebMessage": "Suchen Sie nach Ihren Lieblingspodcasts oder importieren Sie eine vorhandene OPML-Abonnementdatei.",
+    "mobile": {
+      "loadFailed": "Deine Podcast-Abos konnten nicht geladen werden.",
+      "reload": "Podcast-Abos neu laden",
+      "refreshFailed": "Deine Podcast-Abos konnten nicht aktualisiert werden."
+    }
   },
   "discovery": {
     "searchPlaceholder": "Podcasts suchen oder Feed-Link einfügen…",
@@ -126,7 +131,14 @@
     "noResults": "Keine Podcasts gefunden",
     "noResultsFor": "Keine Podcasts für „{{query}}“ gefunden.",
     "emptyTitle": "Keine Suchergebnisse",
-    "emptyMessage": "Versuchen Sie einen anderen Titel, Moderator oder ein anderes Thema."
+    "emptyMessage": "Versuchen Sie einen anderen Titel, Moderator oder ein anderes Thema.",
+    "mobile": {
+      "trendingFailed": "Beliebte Podcasts konnten nicht geladen werden.",
+      "reloadTrending": "Beliebte Podcasts neu laden",
+      "searchFailed": "Die Podcast-Suchergebnisse konnten nicht geladen werden.",
+      "reloadSearch": "Podcast-Suchergebnisse neu laden",
+      "rateLimited": "Die Podcast-Suche ist vorübergehend ausgelastet."
+    }
   },
   "currentList": {
     "mobile": {
@@ -180,7 +192,11 @@
     "favoritedOn": "Am {{date}} favorisiert",
     "publishedOn": "Am {{date}} veröffentlicht",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "Dieser Favorit konnte nicht entfernt werden. Er befindet sich weiterhin in Ihren Favoriten."
+    "removeFailed": "Dieser Favorit konnte nicht entfernt werden. Er befindet sich weiterhin in Ihren Favoriten.",
+    "mobile": {
+      "loadFailed": "Deine Lieblingsepisoden konnten nicht geladen werden.",
+      "reload": "Lieblingsepisoden neu laden"
+    }
   },
   "playlists": {
     "activityTitle": "Podcast-Playlists",
@@ -273,7 +289,17 @@
       "moveDown": "Nach unten",
       "dragHint": "Zum Neuanordnen ziehen",
       "reorder": "{{title}} neu anordnen",
-      "removeEpisode": "{{title}} entfernen"
+      "removeEpisode": "{{title}} entfernen",
+      "mobile": {
+        "loadFailed": "Diese Playlist konnte nicht geladen werden.",
+        "reload": "Playlist neu laden",
+        "episodesFailed": "Die Episoden dieser Playlist konnten nicht geladen werden.",
+        "reloadEpisodes": "Playlist-Episoden neu laden"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Deine Playlists konnten nicht geladen werden.",
+      "reload": "Playlists neu laden"
     }
   },
   "subscription": {

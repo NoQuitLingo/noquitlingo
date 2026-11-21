@@ -89,7 +89,12 @@
     "unavailableMessage": "팟캐스트 구독을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
     "emptyTitle": "팟캐스트가 아직 없습니다",
     "emptyMessage": "좋아하는 팟캐스트를 검색하거나 기존 구독을 가져오세요.",
-    "emptyWebMessage": "좋아하는 팟캐스트를 검색하거나 기존 OPML 구독 파일을 가져오세요."
+    "emptyWebMessage": "좋아하는 팟캐스트를 검색하거나 기존 OPML 구독 파일을 가져오세요.",
+    "mobile": {
+      "loadFailed": "팟캐스트 구독을 불러오지 못했습니다.",
+      "reload": "팟캐스트 구독 다시 불러오기",
+      "refreshFailed": "팟캐스트 구독을 새로 고치지 못했습니다."
+    }
   },
   "discovery": {
     "searchPlaceholder": "팟캐스트 검색 또는 피드 링크 붙여넣기…",
@@ -126,7 +131,14 @@
     "noResults": "팟캐스트를 찾지 못했습니다",
     "noResultsFor": "‘{{query}}’에 대한 팟캐스트를 찾지 못했습니다.",
     "emptyTitle": "검색 결과 없음",
-    "emptyMessage": "다른 제목, 진행자 또는 주제를 시도하세요."
+    "emptyMessage": "다른 제목, 진행자 또는 주제를 시도하세요.",
+    "mobile": {
+      "trendingFailed": "인기 팟캐스트를 불러오지 못했습니다.",
+      "reloadTrending": "인기 팟캐스트 다시 불러오기",
+      "searchFailed": "팟캐스트 검색 결과를 불러오지 못했습니다.",
+      "reloadSearch": "팟캐스트 검색 결과 다시 불러오기",
+      "rateLimited": "팟캐스트 검색이 일시적으로 혼잡합니다."
+    }
   },
   "currentList": {
     "mobile": {
@@ -180,7 +192,11 @@
     "favoritedOn": "{{date}}에 즐겨찾기 등록",
     "publishedOn": "{{date}}에 게시",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "이 즐겨찾기를 삭제하지 못했습니다. 즐겨찾기에 계속 남아 있습니다."
+    "removeFailed": "이 즐겨찾기를 삭제하지 못했습니다. 즐겨찾기에 계속 남아 있습니다.",
+    "mobile": {
+      "loadFailed": "즐겨찾는 에피소드를 불러오지 못했습니다.",
+      "reload": "즐겨찾는 에피소드 다시 불러오기"
+    }
   },
   "playlists": {
     "activityTitle": "팟캐스트 재생목록",
@@ -273,7 +289,17 @@
       "moveDown": "아래로 이동",
       "dragHint": "끌어서 순서 변경",
       "reorder": "{{title}} 순서 변경",
-      "removeEpisode": "{{title}} 삭제"
+      "removeEpisode": "{{title}} 삭제",
+      "mobile": {
+        "loadFailed": "이 재생목록을 불러오지 못했습니다.",
+        "reload": "이 재생목록 다시 불러오기",
+        "episodesFailed": "이 재생목록의 에피소드를 불러오지 못했습니다.",
+        "reloadEpisodes": "재생목록 에피소드 다시 불러오기"
+      }
+    },
+    "mobile": {
+      "loadFailed": "재생목록을 불러오지 못했습니다.",
+      "reload": "재생목록 목록 다시 불러오기"
     }
   },
   "subscription": {

@@ -133,6 +133,7 @@ export function usePodcastSearch(
 
   return {
     results: q.data || [],
+    hasLoaded: q.data !== undefined,
     isLoading: q.isLoading,
     isPaused: q.isPaused,
     hasError: Boolean(error),

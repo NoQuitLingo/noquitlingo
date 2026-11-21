@@ -85,7 +85,12 @@
     "unavailableMessage": "Kami tidak dapat memuat langganan podcast Anda. Periksa koneksi lalu coba lagi.",
     "emptyTitle": "Belum ada podcast",
     "emptyMessage": "Cari podcast favorit Anda atau impor langganan yang ada.",
-    "emptyWebMessage": "Cari podcast favorit Anda atau impor berkas langganan OPML yang ada."
+    "emptyWebMessage": "Cari podcast favorit Anda atau impor berkas langganan OPML yang ada.",
+    "mobile": {
+      "loadFailed": "Langganan podcast Anda tidak dapat dimuat.",
+      "reload": "Muat ulang langganan podcast",
+      "refreshFailed": "Langganan podcast Anda tidak dapat diperbarui."
+    }
   },
   "discovery": {
     "searchPlaceholder": "Cari podcast atau tempel tautan feed…",
@@ -122,7 +127,14 @@
     "noResults": "Tidak ada podcast ditemukan",
     "noResultsFor": "Tidak ada podcast untuk “{{query}}”.",
     "emptyTitle": "Tidak ada hasil pencarian",
-    "emptyMessage": "Coba judul, pembawa acara, atau topik lain."
+    "emptyMessage": "Coba judul, pembawa acara, atau topik lain.",
+    "mobile": {
+      "trendingFailed": "Podcast populer tidak dapat dimuat.",
+      "reloadTrending": "Muat ulang podcast populer",
+      "searchFailed": "Hasil pencarian podcast tidak dapat dimuat.",
+      "reloadSearch": "Muat ulang hasil pencarian podcast",
+      "rateLimited": "Pencarian podcast sedang sibuk."
+    }
   },
   "currentList": {
     "mobile": {
@@ -176,7 +188,11 @@
     "favoritedOn": "Difavoritkan {{date}}",
     "publishedOn": "Diterbitkan {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "Kami tidak dapat menghapus favorit ini. Episode tetap ada dalam favorit Anda."
+    "removeFailed": "Kami tidak dapat menghapus favorit ini. Episode tetap ada dalam favorit Anda.",
+    "mobile": {
+      "loadFailed": "Episode favorit Anda tidak dapat dimuat.",
+      "reload": "Muat ulang episode favorit"
+    }
   },
   "playlists": {
     "activityTitle": "Daftar putar podcast",
@@ -267,7 +283,17 @@
       "moveDown": "Pindah ke bawah",
       "dragHint": "Seret untuk mengubah urutan",
       "reorder": "Ubah urutan {{title}}",
-      "removeEpisode": "Hapus {{title}}"
+      "removeEpisode": "Hapus {{title}}",
+      "mobile": {
+        "loadFailed": "Daftar putar ini tidak dapat dimuat.",
+        "reload": "Muat ulang daftar putar ini",
+        "episodesFailed": "Episode di daftar putar ini tidak dapat dimuat.",
+        "reloadEpisodes": "Muat ulang episode di daftar putar"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Daftar putar Anda tidak dapat dimuat.",
+      "reload": "Muat ulang daftar putar"
     }
   },
   "subscription": {

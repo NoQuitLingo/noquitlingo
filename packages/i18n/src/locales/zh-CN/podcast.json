@@ -85,7 +85,12 @@
     "unavailableMessage": "无法加载你的播客订阅。请检查网络连接后重试。",
     "emptyTitle": "还没有播客",
     "emptyMessage": "搜索你喜欢的播客，或导入已有订阅。",
-    "emptyWebMessage": "搜索你喜欢的播客，或导入已有的 OPML 订阅文件。"
+    "emptyWebMessage": "搜索你喜欢的播客，或导入已有的 OPML 订阅文件。",
+    "mobile": {
+      "loadFailed": "无法加载播客订阅。",
+      "reload": "重新加载播客订阅",
+      "refreshFailed": "无法刷新播客订阅。"
+    }
   },
   "discovery": {
     "searchPlaceholder": "搜索播客或粘贴频道链接…",
@@ -122,7 +127,14 @@
     "noResults": "未找到播客",
     "noResultsFor": "未找到与“{{query}}”相关的播客。",
     "emptyTitle": "没有搜索结果",
-    "emptyMessage": "请尝试其他标题、主持人或主题。"
+    "emptyMessage": "请尝试其他标题、主持人或主题。",
+    "mobile": {
+      "trendingFailed": "无法加载热门播客。",
+      "reloadTrending": "重新加载热门播客",
+      "searchFailed": "无法加载播客搜索结果。",
+      "reloadSearch": "重新加载播客搜索结果",
+      "rateLimited": "播客搜索暂时繁忙。"
+    }
   },
   "currentList": {
     "mobile": {
@@ -176,7 +188,11 @@
     "favoritedOn": "收藏于 {{date}}",
     "publishedOn": "发布于 {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "无法移除这个收藏，它仍保留在你的收藏中。"
+    "removeFailed": "无法移除这个收藏，它仍保留在你的收藏中。",
+    "mobile": {
+      "loadFailed": "无法加载收藏的单集。",
+      "reload": "重新加载收藏的单集"
+    }
   },
   "playlists": {
     "activityTitle": "播客播放列表",
@@ -267,7 +283,17 @@
       "moveDown": "下移",
       "dragHint": "拖动以重新排序",
       "reorder": "重新排序{{title}}",
-      "removeEpisode": "移除{{title}}"
+      "removeEpisode": "移除{{title}}",
+      "mobile": {
+        "loadFailed": "无法加载此播放列表。",
+        "reload": "重新加载此播放列表",
+        "episodesFailed": "无法加载此播放列表中的单集。",
+        "reloadEpisodes": "重新加载播放列表中的单集"
+      }
+    },
+    "mobile": {
+      "loadFailed": "无法加载播放列表。",
+      "reload": "重新加载播放列表"
     }
   },
   "subscription": {

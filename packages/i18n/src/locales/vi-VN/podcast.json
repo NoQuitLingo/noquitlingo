@@ -85,7 +85,12 @@
     "unavailableMessage": "Không thể tải các đăng ký podcast của bạn. Hãy kiểm tra kết nối rồi thử lại.",
     "emptyTitle": "Chưa có podcast",
     "emptyMessage": "Tìm podcast yêu thích hoặc nhập các đăng ký hiện có.",
-    "emptyWebMessage": "Tìm podcast yêu thích hoặc nhập tệp đăng ký OPML hiện có."
+    "emptyWebMessage": "Tìm podcast yêu thích hoặc nhập tệp đăng ký OPML hiện có.",
+    "mobile": {
+      "loadFailed": "Không thể tải danh sách podcast bạn theo dõi.",
+      "reload": "Tải lại danh sách podcast đang theo dõi",
+      "refreshFailed": "Không thể cập nhật danh sách podcast bạn theo dõi."
+    }
   },
   "discovery": {
     "searchPlaceholder": "Tìm podcast hoặc dán liên kết nguồn cấp…",
@@ -122,7 +127,14 @@
     "noResults": "Không tìm thấy podcast",
     "noResultsFor": "Không tìm thấy podcast cho “{{query}}”.",
     "emptyTitle": "Không có kết quả tìm kiếm",
-    "emptyMessage": "Hãy thử tiêu đề, người dẫn hoặc chủ đề khác."
+    "emptyMessage": "Hãy thử tiêu đề, người dẫn hoặc chủ đề khác.",
+    "mobile": {
+      "trendingFailed": "Không thể tải các podcast thịnh hành.",
+      "reloadTrending": "Tải lại podcast thịnh hành",
+      "searchFailed": "Không thể tải kết quả tìm kiếm podcast.",
+      "reloadSearch": "Tải lại kết quả tìm kiếm podcast",
+      "rateLimited": "Dịch vụ tìm kiếm podcast đang bận."
+    }
   },
   "currentList": {
     "mobile": {
@@ -176,7 +188,11 @@
     "favoritedOn": "Đã thêm vào yêu thích {{date}}",
     "publishedOn": "Đã phát hành {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "Không thể xóa mục yêu thích này. Tập vẫn nằm trong mục yêu thích của bạn."
+    "removeFailed": "Không thể xóa mục yêu thích này. Tập vẫn nằm trong mục yêu thích của bạn.",
+    "mobile": {
+      "loadFailed": "Không thể tải các tập yêu thích.",
+      "reload": "Tải lại các tập yêu thích"
+    }
   },
   "playlists": {
     "activityTitle": "Danh sách phát podcast",
@@ -267,7 +283,17 @@
       "moveDown": "Di chuyển xuống",
       "dragHint": "Kéo để sắp xếp lại",
       "reorder": "Sắp xếp lại {{title}}",
-      "removeEpisode": "Xóa {{title}}"
+      "removeEpisode": "Xóa {{title}}",
+      "mobile": {
+        "loadFailed": "Không thể tải danh sách phát này.",
+        "reload": "Tải lại danh sách phát này",
+        "episodesFailed": "Không thể tải các tập trong danh sách phát này.",
+        "reloadEpisodes": "Tải lại các tập trong danh sách phát"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Không thể tải các danh sách phát.",
+      "reload": "Tải lại các danh sách phát"
     }
   },
   "subscription": {

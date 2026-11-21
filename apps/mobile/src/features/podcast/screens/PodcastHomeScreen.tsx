@@ -23,7 +23,7 @@ import {
 import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { onlineManager, useQuery } from "@tanstack/react-query";
 import {
   classifyPodcastSearchInput,
   usePodcastSearch,
@@ -39,6 +39,7 @@ import { useMobilePodcastPlaylists } from "../useMobilePodcastPlaylists";
 import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
+  ApiError,
   authService,
   podcastApi,
   type PodcastEpisode,
@@ -73,6 +74,7 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { refreshMobileQueryConnectivity } from "../../../lib/queryLifecycle";
+import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import {
   getScopedPodcastDownload,
   selectScopedPodcastActiveDownloads,
@@ -91,6 +93,10 @@ import {
   PodcastHomeFavoritePlaybackRow,
 } from "../PodcastHomePlaybackRows";
 import { PodcastDownloadTaskRow } from "../PodcastDownloadTaskRow";
+import {
+  PodcastContentState,
+  PodcastLoadFailure,
+} from "../PodcastContentState";
 import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
 import { usePodcastPlaylistCovers } from "../usePodcastPlaylistCovers";
@@ -117,13 +123,17 @@ import {
   RefreshCw,
   Rss,
   Search,
+  type LucideIcon,
 } from "lucide-react-native";
 import { IconButton, SearchInput, SurfaceCard } from "../../../components/ui";
 import {
   confirmNativeDialog,
   showNativeAlert,
 } from "../../../components/ui/nativeDialog";
-import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../../components/ui/nativeNotice";
 import { ForwardChevronIcon } from "../../../components/ui/DirectionalIcons";
 import {
   getMobileActionFailureFeedback,
@@ -217,16 +227,13 @@ const styles = createThemedStyles(({ colors }) => ({
   },
 }));
 
-const topTabMeta: Array<{
-  key: PodcastTopTab;
-  Icon: typeof Library;
-}> = [
-  { key: "library", Icon: Library },
-  { key: "search", Icon: Search },
-  { key: "downloads", Icon: CloudOff },
-  { key: "favorites", Icon: Heart },
-  { key: "playlists", Icon: ListMusic },
-];
+const topTabIcons: Record<PodcastTopTab, LucideIcon> = {
+  library: Library,
+  search: Search,
+  downloads: CloudOff,
+  favorites: Heart,
+  playlists: ListMusic,
+};
 
 const formatTopTabLabel = (
   tab: PodcastTopTab,
@@ -365,6 +372,23 @@ function PodcastHomeContent() {
     failure: subscriptionsFailure,
     refetch,
   } = useMobilePodcastSubscriptions(podcastQueryOptions);
+  const reloadSubscriptions = useCallback(() => {
+    refreshMobileQueryConnectivity();
+    return refetch();
+  }, [refetch]);
+  const notifySubscriptionRefreshFailure = useCallback(() => {
+    if (subscriptionsLoaded) {
+      showRefreshNotice(
+        describeMessage("podcast:library.mobile.refreshFailed"),
+      );
+    }
+  }, [subscriptionsLoaded]);
+  const { refreshing: subscriptionsRetrying, refresh: retrySubscriptions } =
+    useManualRefresh(
+      reloadSubscriptions,
+      downloadScopeKey,
+      notifySubscriptionRefreshFailure,
+    );
   const { categories: podcastCategories, failure: podcastCategoriesFailure } =
     usePodcastCategories(podcastDiscoveryQueryOptions);
   const {
@@ -384,6 +408,7 @@ function PodcastHomeContent() {
   });
   const {
     results: searchResults,
+    hasLoaded: searchLoaded,
     isLoading: searchLoading,
     isPaused: searchPaused,
     hasError: searchError,
@@ -406,6 +431,15 @@ function PodcastHomeContent() {
     // Keep admitted local data observed; only remote refresh follows the tab.
     synchronize: activeTab === "favorites" || activeTab === "downloads",
   });
+  const reloadFavorites = useCallback(() => {
+    refreshMobileQueryConnectivity();
+    return refetchFavorites();
+  }, [refetchFavorites]);
+  const { refreshing: favoritesRetrying, refresh: retryFavorites } =
+    useManualRefresh(reloadFavorites, downloadScopeKey);
+  const favoritesUnavailable =
+    favoritesError ||
+    (favoriteItems.length === 0 && (favoritesPaused || favoritesRetrying));
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations(podcastQueryOptions);
 
@@ -465,16 +499,54 @@ function PodcastHomeContent() {
       classifiedSearchInput.kind !== "invalid-feed-url");
   const visibleDiscoveryItems = isResolvingRssFeed ? [] : discoveryItems;
   const discoveryError = isDiscoverySearchMode
-    ? searchError || searchPaused
-    : trendingError || trendingPaused;
-  const discoveryErrorCode = isDiscoverySearchMode
-    ? searchErrorCode
-    : trendingErrorCode;
+    ? !searchLoaded && (searchError || searchPaused)
+    : trendingError || (trendingPaused && trending.length === 0);
+  const discoveryRateLimited = isDiscoverySearchMode
+    ? searchErrorCode === "discovery_rate_limited" ||
+      (searchFailure instanceof ApiError && searchFailure.status === 429)
+    : trendingErrorCode === "discovery_rate_limited";
   const discoveryErrorMessage = discoveryError
-    ? discoveryErrorCode === "discovery_rate_limited"
-      ? t("podcast:discovery.rateLimited")
-      : t("podcast:discovery.unavailableMessage")
+    ? t(
+        discoveryRateLimited
+          ? "podcast:discovery.mobile.rateLimited"
+          : isDiscoverySearchMode
+            ? "podcast:discovery.mobile.searchFailed"
+            : "podcast:discovery.mobile.trendingFailed",
+      )
     : null;
+  const discoveryScope = podcastDiscoveryQueryOptions.enabled
+    ? JSON.stringify([
+        downloadScopeKey,
+        searchQuery,
+        selectedPodcastCategorySlug,
+      ])
+    : null;
+  const reloadDiscovery = useCallback(async () => {
+    refreshMobileQueryConnectivity();
+    if (!isDiscoverySearchMode)
+      return refetchTrending({ cancelRefetch: false });
+    if (onlineManager.isOnline())
+      return refetchSearch({ cancelRefetch: false });
+  }, [isDiscoverySearchMode, refetchSearch, refetchTrending]);
+  const { refreshing: discoveryRetrying, refresh: refreshDiscovery } =
+    useManualRefresh(reloadDiscovery, discoveryScope);
+  const [discoveryRetryMessage, setDiscoveryRetryMessage] = useState<{
+    scope: string | null;
+    message: string;
+  } | null>(null);
+  const retryDiscovery = useCallback(() => {
+    if (!discoveryErrorMessage) return;
+    setDiscoveryRetryMessage({
+      scope: discoveryScope,
+      message: discoveryErrorMessage,
+    });
+    void refreshDiscovery();
+  }, [discoveryErrorMessage, discoveryScope, refreshDiscovery]);
+  const visibleDiscoveryError = isResolvingRssFeed
+    ? null
+    : discoveryRetrying && discoveryRetryMessage?.scope === discoveryScope
+      ? discoveryRetryMessage?.message
+      : discoveryErrorMessage;
   const discoveryTitle = isDiscoverySearchMode
     ? selectedPodcastCategory
       ? t("podcast:discovery.searchResultsIn", {
@@ -508,6 +580,8 @@ function PodcastHomeContent() {
     load: loadPlaylists,
     loading: playlistsLoading,
     loadFailed: playlistsLoadFailed,
+    retry: retryPlaylists,
+    retrying: playlistsRetrying,
   } = useMobilePodcastPlaylists(Boolean(downloadScopeKey) && playlistsActive);
   const playlistLoadVersion = useRef(0);
   const playlistCoverImageUrls = usePodcastPlaylistCovers(
@@ -571,11 +645,15 @@ function PodcastHomeContent() {
       }),
     [recentlyPlayed, t],
   );
-  const libraryLoading = !subscriptionsLoaded && !subscriptionsError;
+  const subscriptionsUnavailable =
+    !subscriptionsLoaded && (subscriptionsError || subscriptionsRetrying);
+  const libraryLoading = !subscriptionsLoaded && !subscriptionsUnavailable;
   // The two reads share one cold-entry placeholder. Once the rail is visible,
   // only an unfinished subscription read needs a separate list loading surface.
   const showLibraryLoadingPlaceholder =
-    recentlyPlayed.length === 0 && (recentlyPlayedLoading || libraryLoading);
+    !subscriptionsUnavailable &&
+    recentlyPlayed.length === 0 &&
+    (recentlyPlayedLoading || libraryLoading);
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<
@@ -865,10 +943,16 @@ function PodcastHomeContent() {
   );
 
   const handleRefreshLibrary = useCallback(() => {
-    void refetch();
+    if (subscriptionsRetrying) return;
+    void retrySubscriptions();
     void refetchRecentlyPlayed();
     void loadSubscriptionAccessCounts();
-  }, [refetchRecentlyPlayed, loadSubscriptionAccessCounts, refetch]);
+  }, [
+    loadSubscriptionAccessCounts,
+    refetchRecentlyPlayed,
+    retrySubscriptions,
+    subscriptionsRetrying,
+  ]);
 
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
 
@@ -1461,9 +1545,10 @@ function PodcastHomeContent() {
 
   const tabs = useMemo(
     () =>
-      topTabMeta.map((tab) => ({
-        ...tab,
-        label: formatTopTabLabel(tab.key, t),
+      (Object.keys(topTabIcons) as PodcastTopTab[]).map((key) => ({
+        key,
+        Icon: topTabIcons[key],
+        label: formatTopTabLabel(key, t),
       })),
     [t],
   );
@@ -1490,22 +1575,37 @@ function PodcastHomeContent() {
             ListHeaderComponent={
               <>
                 <View className="mb-3 flex-row items-center justify-between">
-                  <Text className="text-text-muted text-xs">
-                    {t("podcast:counts.subscription", {
-                      count: subscriptions.length,
-                      formattedCount: formatter.formatNumber(
-                        subscriptions.length,
-                      ),
-                    })}
-                  </Text>
-                  <View className="flex-row items-center">
-                    <IconButton
-                      accessibilityLabel={t("podcast:actions.refreshLibrary")}
-                      onPress={handleRefreshLibrary}
-                      className="mr-2"
-                      style={themedStyles.libraryToolbarButton}
-                      icon={<RefreshCw size={14} color={colors.text.muted} />}
-                    />
+                  {subscriptionsLoaded ? (
+                    <Text className="text-text-muted text-xs">
+                      {t("podcast:counts.subscription", {
+                        count: subscriptions.length,
+                        formattedCount: formatter.formatNumber(
+                          subscriptions.length,
+                        ),
+                      })}
+                    </Text>
+                  ) : null}
+                  <View className="ms-auto flex-row items-center">
+                    {subscriptionsLoaded ? (
+                      <IconButton
+                        accessibilityLabel={t("podcast:actions.refreshLibrary")}
+                        onPress={handleRefreshLibrary}
+                        busy={subscriptionsRetrying}
+                        disabled={subscriptionsRetrying}
+                        className="mr-2"
+                        style={themedStyles.libraryToolbarButton}
+                        icon={
+                          subscriptionsRetrying ? (
+                            <ActivityIndicator
+                              size="small"
+                              color={colors.text.muted}
+                            />
+                          ) : (
+                            <RefreshCw size={14} color={colors.text.muted} />
+                          )
+                        }
+                      />
+                    ) : null}
                     <PodcastSubscriptionImportButton
                       onPress={handleImportOpml}
                       disabled={!podcastQueryOptions.enabled}
@@ -1571,30 +1671,14 @@ function PodcastHomeContent() {
                     />
                   </View>
                 )
-              ) : subscriptionsError ? (
-                <SurfaceCard className="items-center px-5 py-10">
-                  <Text
-                    accessibilityRole="header"
-                    className="text-text-primary text-xl font-bold"
-                  >
-                    {t("podcast:library.unavailableTitle")}
-                  </Text>
-                  <Text className="mt-2 text-center text-text-secondary text-sm">
-                    {t("podcast:library.unavailableMessage")}
-                  </Text>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
-                    onPress={() => void refetch()}
-                  >
-                    <View className="flex-row items-center">
-                      <RefreshCw size={14} color={colors.text.inverse} />
-                      <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-                        {t("podcast:actions.tryAgain")}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                </SurfaceCard>
+              ) : subscriptionsUnavailable ? (
+                <PodcastLoadFailure
+                  Icon={topTabIcons.library}
+                  message={t("podcast:library.mobile.loadFailed")}
+                  onRetry={retrySubscriptions}
+                  retryAccessibilityLabel={t("podcast:library.mobile.reload")}
+                  retrying={subscriptionsRetrying}
+                />
               ) : (
                 <SurfaceCard className="items-center px-5 py-10">
                   <View
@@ -1649,11 +1733,13 @@ function PodcastHomeContent() {
         openFeed,
         continueItems,
         podcastQueryOptions.enabled,
-        refetch,
+        retrySubscriptions,
         showLibraryLoadingPlaceholder,
         sortedSubscriptions,
         subscriptions,
-        subscriptionsError,
+        subscriptionsLoaded,
+        subscriptionsRetrying,
+        subscriptionsUnavailable,
         switchTab,
         t,
         themedStyles,
@@ -1683,7 +1769,7 @@ function PodcastHomeContent() {
               className="ml-3"
               style={themedStyles.discoverySearchButton}
               icon={
-                searchSubmitBusy ? (
+                searchSubmitBusy && !discoveryRetrying ? (
                   <ActivityIndicator size="small" color={colors.text.inverse} />
                 ) : (
                   <Search size={18} color={colors.text.inverse} />
@@ -1729,7 +1815,19 @@ function PodcastHomeContent() {
               ) : null
             }
             ListEmptyComponent={
-              discoveryBusy ? (
+              visibleDiscoveryError ? (
+                <PodcastLoadFailure
+                  Icon={topTabIcons.search}
+                  message={visibleDiscoveryError}
+                  onRetry={retryDiscovery}
+                  retryAccessibilityLabel={t(
+                    isDiscoverySearchMode
+                      ? "podcast:discovery.mobile.reloadSearch"
+                      : "podcast:discovery.mobile.reloadTrending",
+                  )}
+                  retrying={discoveryRetrying}
+                />
+              ) : discoveryBusy ? (
                 <View
                   accessible
                   accessibilityRole="progressbar"
@@ -1749,38 +1847,6 @@ function PodcastHomeContent() {
                       ? t("podcast:discovery.opening")
                       : t("podcast:discovery.searching")}
                   </Text>
-                </View>
-              ) : discoveryErrorMessage ? (
-                <View
-                  className="items-center rounded-2xl px-4 py-12"
-                  style={themedStyles.discoveryEmptyState}
-                >
-                  <Text
-                    accessibilityRole="header"
-                    className="text-center text-text-primary text-base font-semibold"
-                  >
-                    {t("podcast:discovery.unavailableTitle")}
-                  </Text>
-                  <Text
-                    accessibilityRole="alert"
-                    className="mt-2 text-center text-text-muted text-sm"
-                  >
-                    {discoveryErrorMessage}
-                  </Text>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
-                    onPress={() => {
-                      refreshMobileQueryConnectivity();
-                      void (isDiscoverySearchMode
-                        ? refetchSearch()
-                        : refetchTrending());
-                    }}
-                  >
-                    <Text className="text-text-inverse text-[11px] font-bold uppercase">
-                      {t("podcast:actions.tryAgain")}
-                    </Text>
-                  </TouchableOpacity>
                 </View>
               ) : (
                 <View
@@ -1803,21 +1869,21 @@ function PodcastHomeContent() {
       [
         colors,
         discoveryBusy,
-        discoveryErrorMessage,
+        discoveryRetrying,
         discoveryTitle,
         handleSubmitSearch,
         isDiscoverySearchMode,
         isResolvingRssFeed,
         podcastCategories,
-        refetchSearch,
-        refetchTrending,
         renderDiscoveryItem,
+        retryDiscovery,
         searchInput,
         searchQuery,
         searchSubmitBusy,
         selectedPodcastCategorySlug,
         t,
         themedStyles,
+        visibleDiscoveryError,
         visibleDiscoveryItems,
       ],
     ),
@@ -2004,7 +2070,15 @@ function PodcastHomeContent() {
             </TouchableOpacity>
           </View>
 
-          {!podcastQueryOptions.enabled || favoritesLoading ? (
+          {favoritesUnavailable ? (
+            <PodcastLoadFailure
+              Icon={topTabIcons.favorites}
+              message={t("podcast:favorites.mobile.loadFailed")}
+              onRetry={retryFavorites}
+              retryAccessibilityLabel={t("podcast:favorites.mobile.reload")}
+              retrying={favoritesRetrying}
+            />
+          ) : !podcastQueryOptions.enabled || favoritesLoading ? (
             <View
               accessible
               accessibilityRole="progressbar"
@@ -2013,34 +2087,6 @@ function PodcastHomeContent() {
             >
               <ActivityIndicator color={colors.text.primary} />
             </View>
-          ) : favoritesError ||
-            (favoritesPaused && favoriteItems.length === 0) ? (
-            <SurfaceCard className="items-center px-5 py-10">
-              <Text
-                accessibilityRole="header"
-                className="text-text-primary text-xl font-bold"
-              >
-                {t("podcast:favorites.unavailableTitle")}
-              </Text>
-              <Text className="mt-2 text-center text-text-secondary text-sm">
-                {t("podcast:favorites.unavailableMessage")}
-              </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
-                onPress={() => {
-                  refreshMobileQueryConnectivity();
-                  void refetchFavorites();
-                }}
-              >
-                <View className="flex-row items-center">
-                  <RefreshCw size={14} color={colors.text.inverse} />
-                  <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-                    {t("podcast:actions.tryAgain")}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </SurfaceCard>
           ) : sortMode === "favorite-time" ? (
             <FlatList
               data={sortedByFavoriteTime}
@@ -2107,14 +2153,13 @@ function PodcastHomeContent() {
       [
         collapsedFavoriteFeedIds,
         colors,
-        favoriteItems,
-        favoritesError,
         favoritesLoading,
-        favoritesPaused,
+        favoritesRetrying,
+        favoritesUnavailable,
         formatter,
         podcastQueryOptions,
-        refetchFavorites,
         renderFavoriteEpisodeRow,
+        retryFavorites,
         sortMode,
         sortedByFavoriteTime,
         t,
@@ -2130,39 +2175,32 @@ function PodcastHomeContent() {
             className="mb-3 flex-row items-center justify-between"
             onPress={Keyboard.dismiss}
           >
-            <Text className="text-text-muted text-xs">
-              {t("podcast:counts.playlist", {
-                count: playlists.length,
-                formattedCount: formatter.formatNumber(playlists.length),
-              })}
-            </Text>
-            <PodcastNewPlaylistButton onPress={() => setCreateOpen(true)} />
+            {!playlistsLoading && !playlistsLoadFailed && !playlistsRetrying ? (
+              <Text className="text-text-muted text-xs">
+                {t("podcast:counts.playlist", {
+                  count: playlists.length,
+                  formattedCount: formatter.formatNumber(playlists.length),
+                })}
+              </Text>
+            ) : null}
+            <View className="ms-auto">
+              <PodcastNewPlaylistButton onPress={() => setCreateOpen(true)} />
+            </View>
           </Pressable>
 
-          {playlistsLoading ? (
-            <ActivityIndicator
-              accessibilityRole="progressbar"
-              accessibilityLabel={t("podcast:playlists.loading")}
-              color={colors.text.primary}
+          {playlistsLoadFailed || playlistsRetrying ? (
+            <PodcastLoadFailure
+              Icon={topTabIcons.playlists}
+              message={t("podcast:playlists.mobile.loadFailed")}
+              onRetry={retryPlaylists}
+              retryAccessibilityLabel={t("podcast:playlists.mobile.reload")}
+              retrying={playlistsRetrying}
             />
-          ) : playlistsLoadFailed ? (
-            <View className="items-center py-14">
-              <Text accessibilityRole="alert" className="text-text-secondary">
-                {t("podcast:playlists.unavailableMessage")}
-              </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => {
-                  refreshMobileQueryConnectivity();
-                  void loadPlaylists(true);
-                }}
-                className="px-4 py-3"
-              >
-                <Text className="text-text-primary">
-                  {t("podcast:actions.tryAgain")}
-                </Text>
-              </TouchableOpacity>
-            </View>
+          ) : playlistsLoading ? (
+            <PodcastContentState
+              kind="loading"
+              message={t("podcast:playlists.loading")}
+            />
           ) : (
             <PodcastPlaylistList
               playlists={playlists}
@@ -2182,8 +2220,8 @@ function PodcastHomeContent() {
         playlists,
         playlistsLoading,
         playlistsLoadFailed,
-        loadPlaylists,
-        colors,
+        playlistsRetrying,
+        retryPlaylists,
         t,
         themedStyles,
       ],

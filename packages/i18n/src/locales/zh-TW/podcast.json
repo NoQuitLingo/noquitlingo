@@ -85,7 +85,12 @@
     "unavailableMessage": "無法載入你的Podcast訂閱。請檢查網路連線後重試。",
     "emptyTitle": "還沒有Podcast",
     "emptyMessage": "搜尋你喜歡的Podcast，或匯入已有訂閱。",
-    "emptyWebMessage": "搜尋你喜歡的Podcast，或匯入已有的 OPML 訂閱檔案。"
+    "emptyWebMessage": "搜尋你喜歡的Podcast，或匯入已有的 OPML 訂閱檔案。",
+    "mobile": {
+      "loadFailed": "無法載入 Podcast 訂閱。",
+      "reload": "重新載入 Podcast 訂閱",
+      "refreshFailed": "無法重新整理 Podcast 訂閱。"
+    }
   },
   "discovery": {
     "searchPlaceholder": "搜尋Podcast或粘貼頻道連結…",
@@ -122,7 +127,14 @@
     "noResults": "未找到Podcast",
     "noResultsFor": "未找到與“{{query}}”相關的Podcast。",
     "emptyTitle": "沒有搜尋結果",
-    "emptyMessage": "請嘗試其他標題、主持人或主題。"
+    "emptyMessage": "請嘗試其他標題、主持人或主題。",
+    "mobile": {
+      "trendingFailed": "無法載入熱門 Podcast。",
+      "reloadTrending": "重新載入熱門 Podcast",
+      "searchFailed": "無法載入 Podcast 搜尋結果。",
+      "reloadSearch": "重新載入 Podcast 搜尋結果",
+      "rateLimited": "Podcast 搜尋暫時忙碌。"
+    }
   },
   "currentList": {
     "mobile": {
@@ -176,7 +188,11 @@
     "favoritedOn": "最愛于 {{date}}",
     "publishedOn": "發布于 {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "無法移除這個最愛，它仍保留在你的最愛中。"
+    "removeFailed": "無法移除這個最愛，它仍保留在你的最愛中。",
+    "mobile": {
+      "loadFailed": "無法載入收藏的單集。",
+      "reload": "重新載入收藏的單集"
+    }
   },
   "playlists": {
     "activityTitle": "Podcast播放清單",
@@ -267,7 +283,17 @@
       "moveDown": "下移",
       "dragHint": "拖動以重新排序",
       "reorder": "重新排序{{title}}",
-      "removeEpisode": "移除{{title}}"
+      "removeEpisode": "移除{{title}}",
+      "mobile": {
+        "loadFailed": "無法載入這份播放清單。",
+        "reload": "重新載入這份播放清單",
+        "episodesFailed": "無法載入這份播放清單中的單集。",
+        "reloadEpisodes": "重新載入播放清單中的單集"
+      }
+    },
+    "mobile": {
+      "loadFailed": "無法載入播放清單。",
+      "reload": "重新載入播放清單"
     }
   },
   "subscription": {

@@ -8,16 +8,23 @@ export function RetryIconButton({
   busy = false,
   accessibilityLabel,
   onMediaCanvas = false,
+  appearance = "plain",
   testID,
 }: {
   onPress: () => void;
   busy?: boolean;
   accessibilityLabel: string;
   onMediaCanvas?: boolean;
+  appearance?: "plain" | "filled";
   testID?: string;
 }) {
   const { colors } = useMobileTheme();
-  const color = onMediaCanvas ? colors.overlay.white : colors.text.primary;
+  const filled = appearance === "filled";
+  const color = filled
+    ? colors.action.primaryFg
+    : onMediaCanvas
+      ? colors.overlay.white
+      : colors.text.primary;
   return (
     <StyledPressable
       accessible
@@ -27,7 +34,11 @@ export function RetryIconButton({
       disabled={busy}
       onPress={onPress}
       testID={testID}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.button,
+        filled && [styles.filled, { backgroundColor: colors.action.primaryBg }],
+        pressed && styles.pressed,
+      ]}
     >
       {busy ? (
         <ActivityIndicator size="small" color={color} />
@@ -46,5 +57,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 44,
   },
+  filled: { borderRadius: 22 },
   pressed: { opacity: 0.55 },
 });

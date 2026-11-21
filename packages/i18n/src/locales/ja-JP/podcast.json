@@ -89,7 +89,12 @@
     "unavailableMessage": "ポッドキャスト登録を読み込めませんでした。接続を確認して、もう一度お試しください。",
     "emptyTitle": "ポッドキャストはまだありません",
     "emptyMessage": "お気に入りのポッドキャストを検索するか、既存の登録をインポートしてください。",
-    "emptyWebMessage": "お気に入りのポッドキャストを検索するか、既存のOPML登録ファイルをインポートしてください。"
+    "emptyWebMessage": "お気に入りのポッドキャストを検索するか、既存のOPML登録ファイルをインポートしてください。",
+    "mobile": {
+      "loadFailed": "登録したポッドキャストを読み込めませんでした。",
+      "reload": "登録したポッドキャストを再読み込み",
+      "refreshFailed": "登録したポッドキャストを更新できませんでした。"
+    }
   },
   "discovery": {
     "searchPlaceholder": "ポッドキャストを検索するかフィードリンクを貼り付け…",
@@ -126,7 +131,14 @@
     "noResults": "ポッドキャストが見つかりませんでした",
     "noResultsFor": "「{{query}}」のポッドキャストが見つかりませんでした。",
     "emptyTitle": "検索結果がありません",
-    "emptyMessage": "別のタイトル、ホスト、またはトピックをお試しください。"
+    "emptyMessage": "別のタイトル、ホスト、またはトピックをお試しください。",
+    "mobile": {
+      "trendingFailed": "人気のポッドキャストを読み込めませんでした。",
+      "reloadTrending": "人気のポッドキャストを再読み込み",
+      "searchFailed": "ポッドキャストの検索結果を読み込めませんでした。",
+      "reloadSearch": "ポッドキャストの検索結果を再読み込み",
+      "rateLimited": "ポッドキャスト検索が混み合っています。"
+    }
   },
   "currentList": {
     "mobile": {
@@ -180,7 +192,11 @@
     "favoritedOn": "{{date}}にお気に入り登録",
     "publishedOn": "{{date}}に公開",
     "favoritedAndPublished": "{{favorited}}・{{published}}",
-    "removeFailed": "このお気に入りを削除できませんでした。お気に入りには引き続き残っています。"
+    "removeFailed": "このお気に入りを削除できませんでした。お気に入りには引き続き残っています。",
+    "mobile": {
+      "loadFailed": "お気に入りのエピソードを読み込めませんでした。",
+      "reload": "お気に入りのエピソードを再読み込み"
+    }
   },
   "playlists": {
     "activityTitle": "ポッドキャストのプレイリスト",
@@ -273,7 +289,17 @@
       "moveDown": "下へ移動",
       "dragHint": "ドラッグして並べ替え",
       "reorder": "{{title}}を並べ替え",
-      "removeEpisode": "{{title}}を削除"
+      "removeEpisode": "{{title}}を削除",
+      "mobile": {
+        "loadFailed": "このプレイリストを読み込めませんでした。",
+        "reload": "このプレイリストを再読み込み",
+        "episodesFailed": "このプレイリストのエピソードを読み込めませんでした。",
+        "reloadEpisodes": "プレイリストのエピソードを再読み込み"
+      }
+    },
+    "mobile": {
+      "loadFailed": "プレイリストを読み込めませんでした。",
+      "reload": "プレイリスト一覧を再読み込み"
     }
   },
   "subscription": {
