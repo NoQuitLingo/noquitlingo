@@ -183,12 +183,6 @@ class _CaptionSession:
                 self.check_authority = check_authority
                 await check_authority()
             self.max_seconds = profile.max_seconds_for(start.mode)
-            self.max_audio_bytes = (
-                self.max_seconds
-                * CONVERSATION_INPUT_PCM_FORMAT.sample_rate_hz
-                * CONVERSATION_INPUT_PCM_FORMAT.channels
-                * 2
-            )
             adapter = self.adapters.get(self.profile.provider_id)
             if adapter is None:
                 raise VoiceError(
@@ -206,7 +200,10 @@ class _CaptionSession:
             )
             try:
                 async with asyncio.timeout(self.limits.provider_open_timeout_seconds):
-                    from app.services.usage.live import open_metered_session
+                    from app.services.usage.live import (
+                        MeteredLiveSession,
+                        open_metered_session,
+                    )
 
                     self.provider_session = await open_metered_session(
                         "realtime_captions",
@@ -223,6 +220,14 @@ class _CaptionSession:
             except TimeoutError as exc:
                 raise ProviderTimeoutError("Caption provider open timed out") from exc
 
+            if isinstance(self.provider_session, MeteredLiveSession):
+                self.max_seconds = self.provider_session.duration
+            self.max_audio_bytes = (
+                self.max_seconds
+                * CONVERSATION_INPUT_PCM_FORMAT.sample_rate_hz
+                * CONVERSATION_INPUT_PCM_FORMAT.channels
+                * 2
+            )
             await self.writer.send_json(
                 session_ready_message(
                     session_id=self.session_id,

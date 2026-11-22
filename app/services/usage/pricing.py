@@ -108,7 +108,7 @@ def snapshot_price(
     if now.utcoffset() is None:
         raise PricingError("pricing time must include a timezone")
     if production:
-        if profile.status not in {"approved", "local_zero"}:
+        if not profile.offerable:
             raise PricingError("profile is not approved for paid admission")
         if profile.effective_from is None or now < profile.effective_from:
             raise PricingError("tariff is not yet applicable")

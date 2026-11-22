@@ -147,7 +147,14 @@ class PriceProfile(FileModel):
     id: Identifier
     revision: Identifier
     feature: Feature
-    status: Literal["unresolved", "reference", "synthetic", "approved", "local_zero"]
+    status: Literal[
+        "unresolved",
+        "reference",
+        "synthetic",
+        "approved",
+        "local_zero",
+        "beta_estimate",
+    ]
     binding: PriceBinding
     native_currency: Literal["USD", "CNY"]
     effective_from: datetime | None = None
@@ -163,6 +170,10 @@ class PriceProfile(FileModel):
     minimum_native_amount: str = "0"
     meters: tuple[MeterPrice, ...] = Field(min_length=1)
 
+    @property
+    def offerable(self) -> bool:
+        return self.status in {"approved", "local_zero", "beta_estimate"}
+
     @model_validator(mode="after")
     def valid_profile(self):
         decimal_value(self.minimum_native_amount)
@@ -171,12 +182,6 @@ class PriceProfile(FileModel):
         for instant in (self.effective_from, self.effective_until):
             if instant is not None and instant.utcoffset() is None:
                 raise ValueError("tariff timestamps require a timezone")
-        if (
-            self.effective_from
-            and self.effective_until
-            and self.effective_until <= self.effective_from
-        ):
-            raise ValueError("invalid tariff interval")
         if self.status in {"approved", "local_zero"}:
             if (
                 not self.rules_verified
@@ -186,14 +191,38 @@ class PriceProfile(FileModel):
                 raise ValueError(
                     "approved tariffs require verified rules, work bounds and applicability"
                 )
-            if any(
-                meter.rate is None
-                or meter.quantity_increment is None
-                or meter.minimum_quantity is None
-                for meter in self.meters
+        if self.offerable and any(
+            meter.rate is None
+            or meter.quantity_increment is None
+            or meter.minimum_quantity is None
+            for meter in self.meters
+        ):
+            raise ValueError(
+                "offered tariffs require resolved rates and quantity rules"
+            )
+        if self.status == "beta_estimate":
+            binding = self.binding
+            if (
+                self.feature != "realtime_captions"
+                or self.usage_contract != "pcm16_duration_v1"
+                or binding.provider != "fun_asr"
+                or binding.protocol != "live_session"
+                or binding.region != "ap-southeast-1"
+                or binding.requested_model != "fun-asr-realtime"
+                or self.billing_entity != "task"
+                or {(meter.name, meter.quantity_kind) for meter in self.meters}
+                != {("audio_seconds", "decimal")}
+            ):
+                raise ValueError("beta estimate is only for Singapore Fun-ASR captions")
+            if (
+                self.effective_from is None
+                or self.effective_until is None
+                or self.rules_verified
+                or self.max_work_verified
+                or decimal_value(self.meters[0].rate) <= 0
             ):
                 raise ValueError(
-                    "approved tariffs require resolved rates and quantity rules"
+                    "beta estimate requires a positive rate, expiry and unverified rules and work bound"
                 )
         if self.status == "local_zero":
             if not self.binding.endpoint.startswith("local://"):
@@ -202,6 +231,12 @@ class PriceProfile(FileModel):
                 raise ValueError("local zero rates must be explicitly zero")
             if decimal_value(self.minimum_native_amount) != 0:
                 raise ValueError("local zero cannot have a minimum charge")
+        if (
+            self.effective_from
+            and self.effective_until
+            and self.effective_until <= self.effective_from
+        ):
+            raise ValueError("invalid tariff interval")
         return self
 
 
@@ -214,9 +249,9 @@ class PriceCatalog(FileModel):
     def unique_profiles(self):
         if len({profile.id for profile in self.profiles}) != len(self.profiles):
             raise ValueError("duplicate price profile")
-        approved = [p for p in self.profiles if p.status in {"approved", "local_zero"}]
-        for index, left in enumerate(approved):
-            for right in approved[index + 1 :]:
+        offered = [p for p in self.profiles if p.offerable]
+        for index, left in enumerate(offered):
+            for right in offered[index + 1 :]:
                 if left.feature != right.feature or left.binding != right.binding:
                     continue
                 left_start, right_start = left.effective_from, right.effective_from
