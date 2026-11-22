@@ -1,13 +1,16 @@
-"""Explicit backend configuration for the default realtime caption profile."""
+"""Resolve feature-selected ASR routes or the pre-existing caption defaults."""
 
 from urllib.parse import urlparse
 
 from app.config import Settings, settings
+from app.realtime_asr_config import RealtimeAsrFeature, canonical_fun_asr_endpoint
 from app.services.voice.shared.errors import VoiceError
 
 from .models import (
+    CaptionMode,
     FunAsrCaptionSettings,
     ResolvedCaptionProfile,
+    ResolvedFunAsrRoute,
     VoxtralCaptionSettings,
     XfyunCaptionSettings,
 )
@@ -39,12 +42,86 @@ def normalize_provider_id(value: str | None) -> str:
     return aliases.get(normalized, normalized)
 
 
+def _disabled(message: str) -> VoiceError:
+    return VoiceError(
+        "provider_disabled",
+        scope="session",
+        retryable=False,
+        internal_message=message,
+    )
+
+
+def _resolve_proxy(config: Settings) -> str | bool | None:
+    if not config.REALTIME_CAPTION_USE_PROXY:
+        return None
+    return config.PROXY_URL.strip() or True
+
+
+def resolve_named_fun_asr(
+    config: Settings, feature: RealtimeAsrFeature
+) -> ResolvedFunAsrRoute | None:
+    asr = config.REALTIME_ASR
+    if feature not in asr.use_profiles_for:
+        return None
+    name = asr.overrides.get(feature, asr.default_profile)
+    profile = asr.profiles.get(name) if name else None
+    if profile is None or profile.provider != FUN_ASR_PROVIDER or not profile.key_name:
+        raise _disabled("Realtime ASR profile is missing or unsupported")
+    endpoint = canonical_fun_asr_endpoint(profile.endpoint)
+    key = asr.api_key(profile).get_secret_value().strip()
+    model = profile.model.strip()
+    if not endpoint or not key or not model:
+        raise _disabled("Realtime ASR profile is incomplete or invalid")
+    return ResolvedFunAsrRoute(
+        id=name,
+        secret_ref=profile.key_name,
+        settings=FunAsrCaptionSettings(
+            api_key=key,
+            model=model,
+            audio_format="pcm",
+            sample_rate_hz=16_000,
+            proxy=_resolve_proxy(config),
+            upstream_url=endpoint,
+        ),
+    )
+
+
+def legacy_fun_asr_settings(config: Settings) -> FunAsrCaptionSettings:
+    api_key = config.DASHSCOPE_API_KEY.strip()
+    model = config.FUN_ASR_REALTIME_MODEL.strip()
+    if (
+        not api_key
+        or not model
+        or config.FUN_ASR_REALTIME_FORMAT.strip() != "pcm"
+        or config.FUN_ASR_REALTIME_SAMPLE_RATE != 16_000
+    ):
+        raise _disabled("Fun-ASR realtime caption profile is incomplete")
+    return FunAsrCaptionSettings(api_key, model, "pcm", 16_000, _resolve_proxy(config))
+
+
 class ConfiguredRealtimeCaptionProfileResolver:
     def __init__(self, config: Settings) -> None:
         self._config = config
 
-    def resolve(self, user_id: str) -> ResolvedCaptionProfile:
+    def resolve(self, user_id: str, mode: CaptionMode) -> ResolvedCaptionProfile:
         del user_id
+        dictation_max_seconds = self._config.REALTIME_CAPTION_MAX_SECONDS
+        continuous_max_seconds = self._config.REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS
+        if dictation_max_seconds <= 0 or continuous_max_seconds <= 0:
+            raise _disabled("Realtime caption duration limits are invalid")
+        named = resolve_named_fun_asr(
+            self._config, "dictation" if mode == "dictation" else "live_cc"
+        )
+        if named is not None:
+            return ResolvedCaptionProfile(
+                id=named.id,
+                provider_id=FUN_ASR_PROVIDER,
+                secret_ref=named.secret_ref,
+                settings=named.settings,
+                dictation_max_seconds=dictation_max_seconds,
+                continuous_max_seconds=continuous_max_seconds,
+                uses_named_profile=True,
+            )
         provider_id = normalize_provider_id(self._config.REALTIME_CAPTION_PROVIDER)
         enabled = {
             normalize_provider_id(provider)
@@ -59,47 +136,22 @@ class ConfiguredRealtimeCaptionProfileResolver:
             }
             or provider_id not in enabled
         ):
-            raise self._disabled("Default realtime caption provider is not enabled")
-
-        dictation_max_seconds = int(self._config.REALTIME_CAPTION_MAX_SECONDS)
-        continuous_max_seconds = int(
-            self._config.REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS
-        )
-        if dictation_max_seconds <= 0 or continuous_max_seconds <= 0:
-            raise self._disabled("Realtime caption duration limits are invalid")
-        proxy = self._resolve_proxy()
+            raise _disabled("Default realtime caption provider is not enabled")
 
         if provider_id == VOXTRAL_PROVIDER:
             upstream_url = self._config.REALTIME_CAPTION_DEFAULT_WS_URL.strip()
             model = self._config.REALTIME_CAPTION_VOXTRAL_MODEL.strip()
             if not _is_websocket_url(upstream_url) or not model:
-                raise self._disabled("Voxtral realtime caption profile is incomplete")
+                raise _disabled("Voxtral realtime caption profile is incomplete")
             provider_settings = VoxtralCaptionSettings(
                 upstream_url=upstream_url,
                 api_key=self._config.REALTIME_CAPTION_API_KEY.strip(),
                 model=model,
-                proxy=proxy,
+                proxy=_resolve_proxy(self._config),
             )
             secret_ref = "realtime-caption-api-key"
         elif provider_id == FUN_ASR_PROVIDER:
-            api_key = self._config.DASHSCOPE_API_KEY.strip()
-            model = self._config.FUN_ASR_REALTIME_MODEL.strip()
-            audio_format = self._config.FUN_ASR_REALTIME_FORMAT.strip()
-            sample_rate = int(self._config.FUN_ASR_REALTIME_SAMPLE_RATE)
-            if (
-                not api_key
-                or not model
-                or audio_format != "pcm"
-                or sample_rate != 16_000
-            ):
-                raise self._disabled("Fun-ASR realtime caption profile is incomplete")
-            provider_settings = FunAsrCaptionSettings(
-                api_key=api_key,
-                model=model,
-                audio_format=audio_format,
-                sample_rate_hz=sample_rate,
-                proxy=proxy,
-            )
+            provider_settings = legacy_fun_asr_settings(self._config)
             secret_ref = "dashscope-api-key"
         else:
             upstream_url = self._config.XFYUN_RTASR_WS_URL.strip()
@@ -118,7 +170,7 @@ class ConfiguredRealtimeCaptionProfileResolver:
                 or not language
                 or sample_rate != 16_000
             ):
-                raise self._disabled("Xfyun realtime caption profile is incomplete")
+                raise _disabled("Xfyun realtime caption profile is incomplete")
             provider_settings = XfyunCaptionSettings(
                 upstream_url=upstream_url,
                 app_id=app_id,
@@ -127,7 +179,7 @@ class ConfiguredRealtimeCaptionProfileResolver:
                 audio_encoding=audio_encoding,
                 language=language,
                 sample_rate_hz=sample_rate,
-                proxy=proxy,
+                proxy=_resolve_proxy(self._config),
             )
             secret_ref = "xfyun-rtasr-credentials"
 
@@ -138,27 +190,6 @@ class ConfiguredRealtimeCaptionProfileResolver:
             settings=provider_settings,
             dictation_max_seconds=dictation_max_seconds,
             continuous_max_seconds=continuous_max_seconds,
-        )
-
-    def is_available(self) -> bool:
-        try:
-            self.resolve("capability-probe")
-            return True
-        except VoiceError:
-            return False
-
-    def _resolve_proxy(self) -> str | bool | None:
-        if not self._config.REALTIME_CAPTION_USE_PROXY:
-            return None
-        return self._config.PROXY_URL.strip() or True
-
-    @staticmethod
-    def _disabled(message: str) -> VoiceError:
-        return VoiceError(
-            "provider_disabled",
-            scope="session",
-            retryable=False,
-            internal_message=message,
         )
 
 

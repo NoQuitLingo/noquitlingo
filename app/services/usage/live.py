@@ -45,11 +45,7 @@ def _binding(adapter, settings):
             settings.model,
         )
     if provider == "fun_asr":
-        return (
-            provider,
-            "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
-            settings.model,
-        )
+        return provider, *settings.destination
     if provider == "voxtral":
         return provider, settings.upstream_url, settings.model
     if provider == "xfyun":

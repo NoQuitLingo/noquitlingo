@@ -15,6 +15,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
+from app.realtime_asr_config import RealtimeAsrConfig, parse_realtime_asr
 
 
 def _default_user_home() -> Path:
@@ -389,6 +390,11 @@ class Settings(BaseSettings):
     TRANSCRIPTION_SERVICE_API_KEYS: Annotated[list[str], NoDecode] = [
         "change-me-to-a-secure-random-key"
     ]
+
+    # Realtime ASR profiles opt in per feature; unselected routes remain legacy.
+    REALTIME_ASR: Annotated[RealtimeAsrConfig, NoDecode] = Field(
+        default_factory=RealtimeAsrConfig, repr=False
+    )
 
     # AI service client settings (for this app calling remote workers)
     REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
@@ -812,6 +818,46 @@ class Settings(BaseSettings):
         extra="ignore",
         hide_input_in_errors=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls,
+        init_settings,
+        env_settings,
+        dotenv_settings,
+        file_secret_settings,
+    ):
+        def realtime_asr_source():
+            # Use the Settings sources' already-loaded snapshots, including an
+            # explicit _env_file, without populating the process environment.
+            name = "REALTIME_ASR"
+            field = settings_cls.model_fields[name]
+            raw = init_settings.init_kwargs.get(name)
+            if name not in init_settings.init_kwargs:
+                raw = env_settings.get_field_value(field, name)[0]
+                if raw is None:
+                    raw = dotenv_settings.get_field_value(field, name)[0]
+            if raw is None:
+                return {}
+            config = parse_realtime_asr(raw)
+            keys = {}
+            for name in config.key_names():
+                env_name = name if env_settings.case_sensitive else name.lower()
+                value = env_settings.env_vars.get(env_name)
+                if value is None:
+                    value = dotenv_settings.env_vars.get(env_name)
+                if value is not None:
+                    keys[name] = SecretStr(value)
+            return {"REALTIME_ASR": config.with_keys(keys)}
+
+        return (
+            realtime_asr_source,
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+        )
 
     @property
     def llm_provider(self) -> str:

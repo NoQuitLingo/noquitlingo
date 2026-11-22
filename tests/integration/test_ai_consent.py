@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import select
 
 from app.api.routers.voice_interfaces import realtime_caption
-from app.config import settings
+from app.config import Settings, settings
 from app.core.db import get_async_session_factory
 from app.main import app
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
@@ -31,6 +31,30 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 PATH = "/api/settings/ai-consent"
 WORD = "/api/sentence-study/explain-word"
 LIBRARY = "/api/content/library-collections/ai/preview"
+
+
+def select_fixture_asr(monkeypatch, feature):
+    endpoint = (
+        "wss://consent-fixture.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
+    )
+    monkeypatch.setenv("ASR_CONSENT_API_KEY", "consent-fixture-key")
+    config = Settings(
+        _env_file=None,
+        REALTIME_ASR={
+            "default_profile": "consent-asr",
+            "use_profiles_for": [feature],
+            "profiles": {
+                "consent-asr": {
+                    "provider": "fun_asr",
+                    "model": settings.FUN_ASR_REALTIME_MODEL,
+                    "endpoint": endpoint,
+                    "api_key_env": "ASR_CONSENT_API_KEY",
+                }
+            },
+        },
+    )
+    monkeypatch.setattr(settings, "REALTIME_ASR", config.REALTIME_ASR)
+    return endpoint
 
 
 async def account(client):
@@ -343,8 +367,23 @@ async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
         assert (await dictate())[0]["code"] == "ai.consent.required"
         upstream_open.assert_awaited_once()
 
+    endpoint = select_fixture_asr(monkeypatch, "dictation")
+    named = (await snapshot(client, headers))["dictation"]
+    assert named["recipients"] == choices["dictation"]["recipients"]
+    assert named["disclosure_version"] != version and not named["enabled"]
+    assert (await dictate())[0]["code"] == "ai.consent.required"
+    upstream_open.assert_awaited_once()
+    assert (
+        await change(client, headers, "dictation", True, named["disclosure_version"])
+    ).status_code == 200
+    assert (await client.get(capability, headers=headers)).json()["enabled"]
     retired = await dictate(revoke_after_ready=True)
+    assert retired[0]["type"] == "session.ready"
     assert retired[-1]["code"] == "ai.consent.required"
+    assert upstream_open.await_args.args[0].destination == (
+        endpoint,
+        "fun-asr-realtime",
+    )
     audio_sink.assert_awaited_once_with(pcm)
     assert not (await snapshot(client, headers))["dictation"]["enabled"]
 
@@ -493,7 +532,19 @@ async def test_clip_authorizes_only_the_excerpt_and_rechecks_after_preparation(
         "capture_playback_rate": 1,
     }
     path = f"/api/podcast/episode/{episode.id}"
-    version = (await snapshot(client, headers))["clip"]["disclosure_version"]
+    original = await snapshot(client, headers)
+    endpoint = select_fixture_asr(monkeypatch, "podcast_clip")
+    with monkeypatch.context() as disabled:
+        disabled.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
+        clip_capability = "/api/podcast/recent-transcription/capability"
+        assert not (await client.get(clip_capability, headers=headers)).json()[
+            "available"
+        ]
+    monkeypatch.setattr(settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", [])
+    choices = await snapshot(client, headers)
+    assert choices["dictation"] == original["dictation"]
+    version = choices["clip"]["disclosure_version"]
+    assert version != original["clip"]["disclosure_version"]
     assert (await change(client, headers, "clip", True, version)).status_code == 200
     response = await client.post(
         f"{path}/transcribe-recent", headers=headers, json=payload
@@ -504,6 +555,7 @@ async def test_clip_authorizes_only_the_excerpt_and_rechecks_after_preparation(
         and clip.audio == pcm
         and clip.closed
     )
+    assert open_clip.await_args.args[0].destination == (endpoint, "fun-asr-realtime")
     assert (
         await client.post(f"{path}/align-transcript", headers=headers, json={})
     ).status_code == 403

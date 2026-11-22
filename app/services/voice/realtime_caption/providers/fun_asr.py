@@ -8,6 +8,7 @@ from typing import Any
 
 from websockets.asyncio.client import connect as connect_websocket
 
+from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL as FUN_ASR_REALTIME_WS_URL
 from app.services.voice.shared.errors import (
     ProviderProtocolError,
     ProviderTimeoutError,
@@ -25,7 +26,6 @@ from ..models import (
 from ._events import CaptionEventStream
 from .fun_asr_words import project_final_words
 
-FUN_ASR_REALTIME_WS_URL = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
 TASK_STARTED_TIMEOUT_SECONDS = 10.0
 
 
@@ -67,7 +67,7 @@ def build_finish_task_message(task_id: str) -> str:
 
 class _FixedEndpointConnect(connect_websocket):
     def process_redirect(self, exc: Exception) -> Exception:
-        # The authorized recipient is the fixed Fun-ASR endpoint.
+        # Do not follow a redirect outside the admitted Fun-ASR route.
         return exc
 
 
@@ -77,9 +77,7 @@ class FunAsrRealtimeCaptionAdapter:
     def __init__(
         self, *, connect=None, include_word_timing=False, consent_bound=False
     ) -> None:
-        self._connect = connect or (
-            _FixedEndpointConnect if consent_bound else connect_websocket
-        )
+        self._connect = connect or _FixedEndpointConnect
         self._include_word_timing = include_word_timing
         self._consent_bound = consent_bound
 
@@ -93,15 +91,15 @@ class FunAsrRealtimeCaptionAdapter:
             raise ProviderProtocolError("Fun-ASR caption settings were invalid")
         try:
             upstream = await self._connect(
-                FUN_ASR_REALTIME_WS_URL,
+                settings.upstream_url,
                 additional_headers={"Authorization": f"Bearer {settings.api_key}"},
                 max_size=1_048_576,
                 proxy=settings.proxy,
             )
-        except Exception as exc:
+        except Exception:
             raise ProviderUnavailableError(
                 "Fun-ASR realtime caption connection failed"
-            ) from exc
+            ) from None
         task_id = uuid.uuid4().hex
         session = FunAsrRealtimeCaptionSession(
             upstream=upstream,

@@ -113,9 +113,7 @@ async def transcribe_recent_audio(
     response.headers["Cache-Control"] = "private, no-store"
     try:
         # Share the bounded per-account/provider admission with alignment.
-        with podcast_alignment_service.admission(
-            user_id, operation=podcast_alignment_service.transcribe_recent
-        ) as operation:
+        with podcast_alignment_service.admission(user_id, clip=True) as operation:
             return await _read_and_align(
                 request,
                 episode_id,

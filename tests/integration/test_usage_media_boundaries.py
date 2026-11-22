@@ -226,12 +226,13 @@ async def test_synthesis_owns_stream_then_replay_cannot_resubmit(
 async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
     ledger, monkeypatch
 ):
+    endpoint = "wss://metering.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
     runtime, sessions = configure(
         ledger,
         monkeypatch,
         "realtime_captions",
         "fun_asr",
-        "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+        endpoint,
         "test-asr",
         "pcm16_duration_v1",
         ["audio_seconds"],
@@ -250,7 +251,16 @@ async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
     adapter = SimpleNamespace(
         provider_id="fun_asr", open=AsyncMock(return_value=source)
     )
-    settings = FunAsrCaptionSettings("synthetic", "test-asr", "pcm", 16000, None)
+    legacy = FunAsrCaptionSettings("synthetic", "test-asr", "pcm", 16000, None)
+    async with owned_usage_scope("1", "failed-caption", "input", runtime=runtime):
+        with pytest.raises(live.UsageVoiceError) as denial:
+            await live.open_metered_session("realtime_captions", adapter, legacy, None)
+        assert denial.value.code == "usage.temporarily_unavailable"
+        adapter.open.assert_not_awaited()
+
+    settings = FunAsrCaptionSettings(
+        "synthetic", "test-asr", "pcm", 16000, None, endpoint
+    )
     async with owned_usage_scope("1", "caption", "input", runtime=runtime):
         session = await live.open_metered_session(
             "realtime_captions",

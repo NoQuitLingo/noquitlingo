@@ -450,6 +450,51 @@ clients require the configured default profile; the backend never infers one
 from allowlist order. Provider failures do not trigger fallback, and
 interruption never migrates an utterance to another profile.
 
+### Realtime ASR profiles
+
+Add optional `REALTIME_ASR` JSON on one line in the **existing backend dotenv**
+(local `.env` or Self-host `shared/.env`). Set the referenced keys separately
+in the same file, or use process environment variables when launching the
+backend directly. Do not put key values in the JSON.
+
+```env
+REALTIME_ASR='{"default_profile":"main","profiles":{"main":{"provider":"fun_asr","model":"fun-asr-realtime","endpoint":"wss://example-workspace.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference","api_key_env":"ASR_MAIN_API_KEY"}},"use_profiles_for":["podcast_clip","live_cc","dictation"]}'
+ASR_MAIN_API_KEY='<workspace-api-key>'
+```
+
+- Use the actual workspace hostname and matching workspace API key. Key names
+  must be uppercase `ASR_<NAME>_API_KEY` (letters, digits and underscore-separated
+  words within the name). A process value wins over the dotenv value, even if
+  explicitly blank.
+- Only `fun_asr` is supported in named profiles. Endpoints are exact WSS
+  `/api-ws/v1/inference` URLs on one workspace label under
+  `ap-southeast-1.maas.aliyuncs.com` or `cn-beijing.maas.aliyuncs.com`, or the
+  legacy hosts `dashscope.aliyuncs.com` and `dashscope-intl.aliyuncs.com`. No
+  user info, ports, query, fragments or redirects. Audio stays PCM16 mono at
+  16 kHz, with the existing duration limits and proxy policy.
+- Opt in explicitly in `use_profiles_for`. An optional
+  `"overrides":{"dictation":"other"}` sends an opted-in feature to another
+  named entry in `profiles`. An override alone does not opt in. A selected
+  feature with an unresolved name, unsupported provider, invalid endpoint or
+  missing key is unavailable; neither the default nor the legacy route is a
+  fallback. Invalid JSON or an invalid configuration shape is a startup error.
+- Unselected features retain legacy routing and enablement. In particular, named
+  Clip still requires `PODCAST_ALIGNMENT_ENABLED`. Hosted routes still require
+  exact provider, endpoint, model, protocol and account matches in the existing
+  usage policy; adding a profile does not change hosted or paid enablement.
+  `USAGE_PROVIDER_ACCOUNT_REF` is global to the App instance: profiles can route
+  to distinct endpoints, but one App cannot attribute them to different hosted
+  provider accounts. Only use profiles consistent with that configured account.
+- Self-host requires Runtime 2.5.6 or later with a compatible App Release. Only
+  referenced ASR keys are forwarded, and only to the private App environment.
+  Before downgrading to an App without profile support, deliberately restore
+  the prior `shared/.env` settings, including removing `REALTIME_ASR` and any
+  profile-only keys. The renderer for the older App rejects non-empty
+  `REALTIME_ASR` rather than silently switching selected features to legacy.
+
+See [Realtime Captions](voice-integrations.md#realtime-captions) for capability
+and consent behavior.
+
 ### Self-host quoting and reload semantics
 
 The Self-host file is parsed by Docker Compose. Keep CORS/WS JSON arrays inside

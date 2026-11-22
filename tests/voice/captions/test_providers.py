@@ -3,6 +3,9 @@ import base64
 import json
 
 import pytest
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
 
 from app.services.voice.realtime_caption.models import (
     CaptionEndOfUtterance,
@@ -15,6 +18,7 @@ from app.services.voice.realtime_caption.models import (
 )
 from app.services.voice.realtime_caption.providers.fun_asr import (
     FunAsrRealtimeCaptionAdapter,
+    _FixedEndpointConnect,
 )
 from app.services.voice.realtime_caption.providers.voxtral import (
     VoxtralRealtimeCaptionAdapter,
@@ -25,6 +29,7 @@ from app.services.voice.realtime_caption.providers.xfyun import (
     build_ws_url,
     extract_snapshot,
 )
+from app.services.voice.shared.errors import ProviderUnavailableError
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 
 
@@ -121,8 +126,13 @@ async def test_consent_bound_fun_asr_waits_for_task_ready_before_returning():
             run_task_sent.set()
 
     upstream = Upstream()
+    endpoint = (
+        "wss://socket-fixture.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
+    )
 
-    async def connect(*_args, **_kwargs):
+    async def connect(url, **kwargs):
+        assert url == endpoint
+        assert kwargs["additional_headers"] == {"Authorization": "Bearer fixture-only"}
         return upstream
 
     adapter = FunAsrRealtimeCaptionAdapter(connect=connect, consent_bound=True)
@@ -134,6 +144,7 @@ async def test_consent_bound_fun_asr_waits_for_task_ready_before_returning():
                 audio_format="pcm",
                 sample_rate_hz=16000,
                 proxy=None,
+                upstream_url=endpoint,
             ),
             metadata(),
         )
@@ -148,6 +159,33 @@ async def test_consent_bound_fun_asr_waits_for_task_ready_before_returning():
         if not opening.done():
             opening.cancel()
             await asyncio.gather(opening, return_exceptions=True)
+
+
+def test_fun_asr_does_not_follow_websocket_redirect():
+    connect = _FixedEndpointConnect("wss://initial.invalid/ws", proxy=None)
+    redirect = InvalidStatus(
+        Response(
+            307, "Temporary Redirect", Headers({"Location": "wss://other.invalid/ws"})
+        )
+    )
+    assert connect.process_redirect(redirect) is redirect
+
+
+@pytest.mark.asyncio
+async def test_fun_asr_redacts_connection_failure():
+    async def connect(_url, **kwargs):
+        raise RuntimeError(kwargs["additional_headers"]["Authorization"])
+
+    adapter = FunAsrRealtimeCaptionAdapter(connect=connect)
+    with pytest.raises(ProviderUnavailableError) as error:
+        await adapter.open(
+            FunAsrCaptionSettings(
+                "fixture-key", "fun-asr-realtime", "pcm", 16_000, None
+            ),
+            metadata(),
+        )
+    assert "fixture-key" not in str(error.value)
+    assert error.value.__cause__ is None and error.value.__suppress_context__
 
 
 @pytest.mark.asyncio

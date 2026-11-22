@@ -384,7 +384,10 @@ remain on the caption backend. See
 [Contextual Lookup](contextual-lookup.md#voice-dictation).
 
 - `GET /api/voice/captions/capability` returns only `enabled`,
-  `mode=streaming`, and `max_seconds`.
+  `mode=streaming`, and `max_seconds`. `enabled` means at least one mode is
+  available; the WebSocket still admits the requested mode independently.
+  `/api/voice/captions/dictation/capability` is specific to the consent-bound
+  mobile backend route and only offers Fun-ASR.
 - `WS /api/voice/captions/ws` accepts JSON controls and PCM16 little-endian,
   16 kHz, mono binary audio.
 - `transcript.partial` is a complete replaceable hypothesis for `segment_id`;
@@ -396,19 +399,42 @@ remain on the caption backend. See
   Mobile pause/end retires its connection without treating that cancellation as a
   failure; resume reconnects instead of leaving an upstream session idle.
 - `REALTIME_CAPTION_PROVIDER` and
-  `REALTIME_CAPTION_ENABLED_PROVIDERS` select an explicit backend profile. The
-  default is disabled and there is no fallback.
+  `REALTIME_CAPTION_ENABLED_PROVIDERS` remain the legacy mode selectors. The
+  default legacy caption route is disabled. Named `REALTIME_ASR` profiles are
+  explicit per-feature replacements; there is no fallback.
 - Provider protocols stay in adapters. Voxtral may use Base64 JSON upstream,
   Fun-ASR uses the DashScope task protocol, and Xfyun uses signed URLs plus paced
   binary frames; none are product protocols.
 - Run the opt-in redacted smoke with
-  `uv run python scripts/diagnose_realtime_captions.py`. It may report provider
+  `uv run python scripts/diagnose_realtime_captions.py --mode dictation` (or
+  `--mode continuous` for Live CC). Run this only with authorization to send
+  the fixture to the configured upstream; it bypasses product consent and usage
+  admission and is not an end-to-end product check. It may report provider
   ID, event counts, and transcript presence only—not transcripts, secrets,
   signed URLs, or raw provider payloads.
 
 Desktop supplies managed-backend caption settings through
 `providerSettings.realtime_caption`. Ordinary clients cannot select providers or
 models.
+
+### Named realtime ASR profiles
+
+Use the [backend dotenv settings](environment-configuration.md#realtime-asr-profiles)
+for explicit Podcast Clip (`podcast_clip`), Podcast Live CC (`live_cc`), and
+backend dictation (`dictation`) routing. An unselected feature keeps its legacy
+settings and consent identity; named profiles do not affect file ASR,
+conversation, synthesis, or native Apple Speech. Podcast Clip still requires
+`PODCAST_ALIGNMENT_ENABLED`; automatic alignment is not offered over HTTP.
+
+On opted-in routes, the server uses the same endpoint and model for transport,
+consent (where already required), and exact hosted usage matching. Clip and
+consent-bound mobile dictation wait for Fun-ASR task readiness and recheck the
+grant before submitting PCM. Changing a Clip or backend dictation endpoint or
+model changes its disclosure version and requires a new grant. If the named
+dictation profile cannot resolve, the disclosure is Apple-only. Apple Speech
+shares the Dictation permission, so its grant can need renewal even though its
+native transport does not change. Web dictation and Live CC retain their
+existing consent behavior.
 
 ## Provider Notes
 
@@ -417,7 +443,7 @@ models.
 | ElevenLabs  | Voice Lab uses raw endpoints for TTS, STT, sound generation, and speech-to-speech with `xi-api-key`.                                                                  |
 | Deepgram    | Product TTS uses `/v1/speak`; batch STT uses `/v1/listen`; live experiments are proxied WebSockets. `websockets` 15.x uses `additional_headers`, not `extra_headers`. |
 | Gemini      | Realtime conversation is normalized by `realtime_conversation/gemini.py`; browser and mobile clients never hold the key.                                              |
-| DashScope   | Qwen TTS/STT and Fun-ASR use backend-owned `DASHSCOPE_API_KEY`; select Fun-ASR explicitly for captions.                                                               |
+| DashScope   | Qwen TTS/STT and legacy Fun-ASR use backend-owned `DASHSCOPE_API_KEY`; named realtime ASR uses the selected profile's workspace key.                                  |
 | Xfyun RTASR | Keep app/access credentials on the backend. The adapter signs with HMAC-SHA1, sends 1,280-byte PCM frames every 40 ms, and emits the provider end marker on commit.   |
 
 Diagnostics may log request ID, provider/engine/model identifiers, declared

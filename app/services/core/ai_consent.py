@@ -24,6 +24,7 @@ from app.models.core.ai_consent_schemas import (
     AiConsentUpdate,
 )
 from app.models.core.preferences_orm import UserPreference
+from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL
 from app.services.core.observability import ApplicationError
 from app.services.core.preferences_service import preferences_service
 
@@ -84,9 +85,11 @@ def _chat_recipient(url: str) -> str | None:
 def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
     from app.services.content.podcast.alignment_service import podcast_alignment_service
     from app.services.core.llm import llm_service
-    from app.services.voice.realtime_caption.providers.fun_asr import (
-        FUN_ASR_REALTIME_WS_URL,
+    from app.services.voice.realtime_caption.configured import (
+        realtime_caption_profile_resolver,
     )
+    from app.services.voice.realtime_caption.models import FunAsrCaptionSettings
+    from app.services.voice.shared.errors import VoiceError
 
     result: dict[AiConsentFeature, Disclosure] = {}
     if llm_service.get_async_client() is not None:
@@ -100,21 +103,26 @@ def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
             recipients = tuple(dict.fromkeys(names))
             for feature in ("phrase", "library"):
                 result[feature] = _disclosure(feature, recipients, routes)
-    if podcast_alignment_service.available():
-        result["clip"] = _disclosure(
-            "clip",
-            ("Alibaba Cloud Fun-ASR",),
-            ((FUN_ASR_REALTIME_WS_URL, settings.FUN_ASR_REALTIME_MODEL.strip()),),
-        )
-    # Apple Speech is independent of the availability of the Android backend.
-    # The shared notice covers only those two routes, not other caption profiles.
+    if (clip := podcast_alignment_service.clip_destination()) is not None:
+        result["clip"] = _disclosure("clip", ("Alibaba Cloud Fun-ASR",), (clip,))
+    # Keep the legacy disclosure byte-for-byte for unselected dictation,
+    # including when the Android backend is unavailable. Apple transport is
+    # independent but shares this grant and disclosure digest.
+    alibaba = (FUN_ASR_REALTIME_WS_URL, settings.FUN_ASR_REALTIME_MODEL.strip())
+    if "dictation" in settings.REALTIME_ASR.use_profiles_for:
+        alibaba = None
+        try:
+            profile = realtime_caption_profile_resolver.resolve(
+                "disclosure", "dictation"
+            )
+            if isinstance(profile.settings, FunAsrCaptionSettings):
+                alibaba = profile.settings.destination
+        except VoiceError:
+            pass
+    names = ("Apple", "Alibaba Cloud") if alibaba else ("Apple",)
+    routes = (("apple:speech", "native"),)
     result["dictation"] = _disclosure(
-        "dictation",
-        ("Apple", "Alibaba Cloud"),
-        (
-            ("apple:speech", "native"),
-            (FUN_ASR_REALTIME_WS_URL, settings.FUN_ASR_REALTIME_MODEL.strip()),
-        ),
+        "dictation", names, (*routes, alibaba) if alibaba else routes
     )
     return result
 

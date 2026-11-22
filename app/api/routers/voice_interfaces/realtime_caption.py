@@ -30,9 +30,6 @@ from app.services.voice.realtime_caption.models import (
     ResolvedCaptionProfile,
 )
 from app.services.voice.realtime_caption.module import RealtimeCaptionModule
-from app.services.voice.realtime_caption.providers.fun_asr import (
-    FUN_ASR_REALTIME_WS_URL,
-)
 from app.services.voice.shared.errors import VoiceError
 
 router = APIRouter(
@@ -53,18 +50,22 @@ def get_realtime_caption_profile_resolver() -> ConfiguredRealtimeCaptionProfileR
 async def get_realtime_caption_capability(
     user_id: str = Depends(get_current_user_id),
 ) -> RealtimeCaptionCapabilitySchema:
-    del user_id
     resolver = get_realtime_caption_profile_resolver()
-    enabled = resolver.is_available()
     runtime = get_usage_runtime()
-    if runtime.hosted:
+    # This shared capability is mode-neutral. The socket resolves its requested
+    # mode independently and can reject it even if the other mode is available.
+    for mode in ("dictation", "continuous"):
         try:
-            enabled = enabled and bool(
-                runtime.service.offered_profiles("realtime_captions")
-            )
-        except ApplicationError:
-            enabled = False
-    return _capability(enabled)
+            profile = resolver.resolve(user_id, mode)
+            if runtime.hosted:
+                if profile.uses_named_profile:
+                    _match_hosted_fun_asr(runtime, profile)
+                elif not runtime.service.offered_profiles("realtime_captions"):
+                    continue
+            return _capability(True)
+        except (VoiceError, ApplicationError):
+            continue
+    return _capability(False)
 
 
 def _capability(enabled: bool) -> RealtimeCaptionCapabilitySchema:
@@ -80,7 +81,18 @@ def _dictation_destination(profile: ResolvedCaptionProfile) -> tuple[str, str]:
         profile.settings, FunAsrCaptionSettings
     ):
         raise VoiceError("provider_disabled", scope="session")
-    return FUN_ASR_REALTIME_WS_URL, profile.settings.model
+    return profile.settings.destination
+
+
+def _match_hosted_fun_asr(runtime, profile: ResolvedCaptionProfile) -> None:
+    endpoint, model = _dictation_destination(profile)
+    runtime.profile(
+        "realtime_captions",
+        provider=FUN_ASR_PROVIDER,
+        endpoint=endpoint,
+        protocol="live_session",
+        model=model,
+    )
 
 
 @router.get("/dictation/capability", response_model=RealtimeCaptionCapabilitySchema)
@@ -88,17 +100,11 @@ async def get_lookup_dictation_capability(
     user_id: str = Depends(get_current_user_id),
 ) -> RealtimeCaptionCapabilitySchema:
     try:
-        profile = get_realtime_caption_profile_resolver().resolve(user_id)
-        endpoint, model = _dictation_destination(profile)
+        profile = get_realtime_caption_profile_resolver().resolve(user_id, "dictation")
+        _dictation_destination(profile)
         runtime = get_usage_runtime()
         if runtime.hosted:
-            runtime.profile(
-                "realtime_captions",
-                provider=FUN_ASR_PROVIDER,
-                endpoint=endpoint,
-                protocol="live_session",
-                model=model,
-            )
+            _match_hosted_fun_asr(runtime, profile)
     except (VoiceError, ApplicationError):
         return _capability(False)
     return _capability(True)

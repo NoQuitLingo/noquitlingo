@@ -172,7 +172,7 @@ class _CaptionSession:
         try:
             start = await self._receive_start()
             self.mode = start.mode
-            profile = self.profile_resolver.resolve(self.user_id)
+            profile = self.profile_resolver.resolve(self.user_id, start.mode)
             self.profile = profile
             if self.authorize is not None:
                 authorize = self.authorize

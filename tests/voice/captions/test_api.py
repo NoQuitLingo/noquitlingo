@@ -7,6 +7,11 @@ from fastapi.testclient import TestClient
 from app.api.deps.auth import get_current_user_id
 from app.api.routers.voice_interfaces import realtime_caption
 from app.api.security import websocket_auth
+from app.config import Settings
+from app.services.core.observability import ApplicationError
+from app.services.voice.realtime_caption.configured import (
+    ConfiguredRealtimeCaptionProfileResolver,
+)
 
 
 class FakeCaptionModule:
@@ -19,8 +24,8 @@ class FakeCaptionModule:
 
 
 class FakeResolver:
-    def is_available(self):
-        return True
+    def resolve(self, user_id, mode):
+        return SimpleNamespace(uses_named_profile=False)
 
 
 @pytest.fixture
@@ -59,6 +64,77 @@ def test_capability_is_authenticated_and_provider_safe(client):
     }
     assert "provider" not in response.text
     assert "model" not in response.text
+
+
+def test_shared_capability_offers_a_usable_mode_only_after_exact_hosted_match(
+    client, monkeypatch
+):
+    test_client, _module = client
+    endpoint = "wss://capability.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference"
+    monkeypatch.setenv("ASR_CAPABILITY_API_KEY", "fixture-only")
+    config = Settings(
+        _env_file=None,
+        REALTIME_ASR={
+            "default_profile": "caption",
+            "profiles": {
+                "caption": {
+                    "provider": "fun_asr",
+                    "model": "fun-asr-realtime",
+                    "endpoint": endpoint,
+                    "api_key_env": "ASR_CAPABILITY_API_KEY",
+                },
+            },
+            "use_profiles_for": ["live_cc"],
+        },
+    )
+    monkeypatch.setattr(
+        realtime_caption,
+        "realtime_caption_profile_resolver",
+        ConfiguredRealtimeCaptionProfileResolver(config),
+    )
+    matches = []
+    allowed = False
+
+    def profile(feature, **binding):
+        matches.append((feature, binding))
+        if not allowed:
+            raise ApplicationError(
+                code="usage.temporarily_unavailable",
+                status_code=503,
+                safe_message="No matching route",
+            )
+
+    monkeypatch.setattr(
+        realtime_caption,
+        "get_usage_runtime",
+        lambda: SimpleNamespace(hosted=True, profile=profile),
+    )
+    shared = "/api/voice/captions/capability"
+    assert not test_client.get(shared).json()["enabled"]
+    allowed = True
+    assert test_client.get(shared).json() == {
+        "enabled": True,
+        "mode": "streaming",
+        "max_seconds": 60,
+    }
+    assert not test_client.get("/api/voice/captions/dictation/capability").json()[
+        "enabled"
+    ]
+    assert (
+        matches
+        == [
+            (
+                "realtime_captions",
+                {
+                    "provider": "fun_asr",
+                    "endpoint": endpoint,
+                    "model": "fun-asr-realtime",
+                    "protocol": "live_session",
+                },
+            )
+        ]
+        * 2
+    )
 
 
 def test_caption_websocket_is_authenticated_and_delegated(client):

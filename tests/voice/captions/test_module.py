@@ -103,8 +103,9 @@ class FakeAdapter:
 
 
 class FakeResolver:
-    def resolve(self, user_id):
+    def resolve(self, user_id, mode):
         assert user_id == "user-1"
+        assert mode in {"dictation", "continuous"}
         return ResolvedCaptionProfile(
             id="realtime-caption-default",
             provider_id="voxtral",

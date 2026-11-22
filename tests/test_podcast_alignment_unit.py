@@ -15,6 +15,7 @@ from app.models.content.podcast_alignment_schemas import PodcastAlignmentRequest
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.ai_consent_schemas import AiConsentUpdate
 from app.models.core.preferences_orm import UserPreference
+from app.realtime_asr_config import RealtimeAsrConfig
 from app.services.content.podcast.alignment import TimedText, estimate_alignment
 from app.services.content.podcast.alignment_service import (
     AlignmentBusy,
@@ -144,6 +145,7 @@ def payload(**overrides):
 
 def config():
     return SimpleNamespace(
+        REALTIME_ASR=RealtimeAsrConfig(),
         PODCAST_ALIGNMENT_ENABLED=True,
         REALTIME_CAPTION_ENABLED_PROVIDERS=["fun_asr"],
         DASHSCOPE_API_KEY="test",
@@ -188,7 +190,8 @@ async def test_recognizer_uses_final_native_times_and_always_closes():
             return session
 
     service = PodcastAlignmentService(config=config(), adapter=Adapter())
-    assert await service._recognize(b"\0" * 480_000, 15) == recognized()
+    route = service._resolve_route(clip=False)
+    assert await service._recognize(b"\0" * 480_000, 15, route) == recognized()
     assert session.closed and session.finished
     assert len(session.chunks) == 150
 
@@ -370,7 +373,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
-            with service.admission("u"):
+            with service.admission("u", clip=True):
                 assert (await client.post(path, json=request)).status_code == 429
             response = await client.post(path, json=request)
             assert response.status_code == 200

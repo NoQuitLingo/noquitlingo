@@ -3,6 +3,7 @@
 import asyncio
 import base64
 from contextlib import contextmanager, suppress
+from functools import partial
 import uuid
 
 from fastapi.concurrency import run_in_threadpool
@@ -17,13 +18,18 @@ from app.models.content.podcast_alignment_schemas import (
     PodcastPreparedAudio,
 )
 from app.models.content.podcast_orm import PodcastEpisode
+from app.services.core.observability import ApplicationError
+from app.services.voice.realtime_caption.configured import (
+    FUN_ASR_PROVIDER,
+    legacy_fun_asr_settings,
+    resolve_named_fun_asr,
+)
 from app.services.voice.realtime_caption.models import (
     CaptionProviderTerminal,
     CaptionTranscriptFinal,
-    FunAsrCaptionSettings,
+    ResolvedFunAsrRoute,
 )
 from app.services.voice.realtime_caption.providers.fun_asr import (
-    FUN_ASR_REALTIME_WS_URL,
     FunAsrRealtimeCaptionAdapter,
 )
 from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
@@ -47,29 +53,60 @@ class PodcastAlignmentService:
         self.text_adapter = adapter or FunAsrRealtimeCaptionAdapter(consent_bound=True)
         self._active_users: set[str] = set()
 
-    def available(self) -> bool:
-        return bool(
-            self.config.PODCAST_ALIGNMENT_ENABLED
-            and "fun_asr" in self.config.REALTIME_CAPTION_ENABLED_PROVIDERS
-            and self.config.DASHSCOPE_API_KEY.strip()
-            and self.config.FUN_ASR_REALTIME_MODEL.strip()
-            and self.config.FUN_ASR_REALTIME_FORMAT == "pcm"
-            and self.config.FUN_ASR_REALTIME_SAMPLE_RATE == 16_000
+    def _resolve_route(self, *, clip: bool) -> ResolvedFunAsrRoute:
+        config = self.config
+        if not config.PODCAST_ALIGNMENT_ENABLED:
+            raise VoiceError("provider_disabled")
+        if (
+            clip
+            and (route := resolve_named_fun_asr(config, "podcast_clip")) is not None
+        ):
+            from app.services.usage.runtime import get_usage_runtime
+
+            runtime = get_usage_runtime()
+            if runtime.hosted:
+                endpoint, model = route.settings.destination
+                runtime.profile(
+                    "audio_transcription",
+                    provider=FUN_ASR_PROVIDER,
+                    endpoint=endpoint,
+                    protocol="live_session",
+                    model=model,
+                )
+            return route
+        if (
+            FUN_ASR_PROVIDER not in config.REALTIME_CAPTION_ENABLED_PROVIDERS
+            or config.FUN_ASR_REALTIME_FORMAT != "pcm"
+        ):
+            raise VoiceError("provider_disabled")
+        return ResolvedFunAsrRoute(
+            id="podcast-recent-transcription" if clip else "podcast-alignment",
+            secret_ref="dashscope-api-key",
+            settings=legacy_fun_asr_settings(config),
         )
+
+    def clip_destination(self) -> tuple[str, str] | None:
+        try:
+            return self._resolve_route(clip=True).settings.destination
+        except (VoiceError, ApplicationError):
+            return None
+
+    def available(self) -> bool:
+        return self.clip_destination() is not None
 
     def tempo_tool(self) -> str | None:
         return resolve_tempo_tool(self.config.TRANSCRIPTION_FFMPEG_PATH)
 
     @contextmanager
-    def admission(self, user_id: str, *, operation=None):
-        """Reserve capacity before accepting any PCM (including HTTP upload)."""
-        if not self.available():
-            raise VoiceError("provider_disabled")
+    def admission(self, user_id: str, *, clip: bool = False):
+        """Bind one route and reserve capacity before accepting any PCM."""
+        route = self._resolve_route(clip=clip)
         if user_id in self._active_users or len(self._active_users) >= 4:
             raise AlignmentBusy()
         self._active_users.add(user_id)
         try:
-            yield operation or self._align
+            operation = self.transcribe_recent if clip else self._align
+            yield partial(operation, route=route)
         finally:
             self._active_users.discard(user_id)
 
@@ -84,7 +121,7 @@ class PodcastAlignmentService:
         with self.admission(user_id) as operation:
             return await operation(episode_id, request, session_factory)
 
-    async def _align(self, episode_id, request, session_factory):
+    async def _align(self, episode_id, request, session_factory, *, route):
         def response(status, revision, offset=None):
             return PodcastAlignmentResponse(
                 status=status,
@@ -116,7 +153,7 @@ class PodcastAlignmentService:
         pcm = base64.b64decode(request.pcm_base64, validate=True)
         duration = len(pcm) / 32_000
         try:
-            words = await self._recognize(pcm, duration)
+            words = await self._recognize(pcm, duration, route)
         except ProviderProtocolError:
             return response("invalid_timing", revision)
         scale = (request.media_end_seconds - request.media_start_seconds) / duration
@@ -150,7 +187,7 @@ class PodcastAlignmentService:
             return response("transcript_changed", current_revision)
         return response(result.status, revision, result.offset_seconds)
 
-    async def transcribe_recent(self, episode_id, request, session_factory):
+    async def transcribe_recent(self, episode_id, request, session_factory, *, route):
         # This read deliberately does not require or publish an episode transcript.
         async with open_async_session(session_factory) as db:
             exists = await db.scalar(
@@ -171,7 +208,7 @@ class PodcastAlignmentService:
                         ffmpeg=self.tempo_tool(),
                     )
                 text, _ = await self._recognize_audio(
-                    pcm, len(pcm) / 32_000, require_word_timing=False
+                    pcm, len(pcm) / 32_000, route, require_word_timing=False
                 )
         except TimeoutError as exc:
             raise VoiceError("provider_timeout") from exc
@@ -187,23 +224,23 @@ class PodcastAlignmentService:
             else None,
         )
 
-    async def _recognize(self, pcm: bytes, duration: float) -> list[TimedText]:
-        _, words = await self._recognize_audio(pcm, duration, require_word_timing=True)
+    async def _recognize(
+        self, pcm: bytes, duration: float, route: ResolvedFunAsrRoute
+    ) -> list[TimedText]:
+        _, words = await self._recognize_audio(
+            pcm, duration, route, require_word_timing=True
+        )
         return words
 
     async def _recognize_audio(
-        self, pcm: bytes, duration: float, *, require_word_timing: bool
+        self,
+        pcm: bytes,
+        duration: float,
+        route: ResolvedFunAsrRoute,
+        *,
+        require_word_timing: bool,
     ) -> tuple[str, list[TimedText]]:
-        config = self.config
-        provider_settings = FunAsrCaptionSettings(
-            api_key=config.DASHSCOPE_API_KEY.strip(),
-            model=config.FUN_ASR_REALTIME_MODEL.strip(),
-            audio_format="pcm",
-            sample_rate_hz=16_000,
-            proxy=(config.PROXY_URL.strip() or True)
-            if config.REALTIME_CAPTION_USE_PROXY
-            else None,
-        )
+        provider_settings = route.settings
         identity = uuid.uuid4().hex
         session = None
         sender = None
@@ -215,7 +252,7 @@ class PodcastAlignmentService:
                 async def check_clip():
                     await require_live_consent(
                         ("clip",),
-                        destination=(FUN_ASR_REALTIME_WS_URL, provider_settings.model),
+                        destination=provider_settings.destination,
                     )
 
                 # Automatic alignment is not offered by the HTTP API; the
@@ -231,10 +268,8 @@ class PodcastAlignmentService:
                         identity,
                         identity,
                         "",
-                        "podcast-alignment"
-                        if require_word_timing
-                        else "podcast-recent-transcription",
-                        "dashscope-api-key",
+                        route.id,
+                        route.secret_ref,
                     ),
                     max_seconds=max(1, int(duration + 0.999)),
                     before_open=before_open,
