@@ -177,9 +177,6 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
         and selection.json()["error"] == "ai.consent.required"
     )
     assert (
-        await client.post(f"{WORD}-sync", json=payload, headers=first)
-    ).status_code == 403
-    assert (
         await client.post(
             LIBRARY, json={"instruction": "Group by genre"}, headers=first
         )
@@ -210,7 +207,7 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
         )
     ).status_code == 403
     assert (
-        await client.post(f"{WORD}-sync", json=word_request(), headers=second)
+        await client.post(WORD, json=word_request(), headers=second)
     ).status_code == 403
 
     assert (await change(client, first, "phrase", False)).status_code == 200
@@ -225,7 +222,7 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
     assert changed["disclosure_version"] != version
     assert (await change(client, first, "phrase", True, version)).status_code == 409
     assert (
-        await client.post(f"{WORD}-sync", json=word_request(), headers=first)
+        await client.post(WORD, json=word_request(), headers=first)
     ).status_code == 403
     primary.assert_awaited_once()
     fallback.assert_not_awaited()
@@ -332,11 +329,17 @@ async def test_revocation_between_text_attempts_denies_fallback(
         raise TimeoutError()
 
     primary.side_effect = revoke_then_fail
-    denied = await db_only_client.post(
-        f"{WORD}-sync", headers=headers, json=word_request()
-    )
-    assert denied.status_code == 403, denied.text
-    assert denied.json()["error"] == "ai.consent.required"
+    denied = await db_only_client.post(WORD, headers=headers, json=word_request())
+    assert denied.status_code == 200, denied.text
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in denied.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert [(event["type"], event.get("code")) for event in events] == [
+        ("error", "ai.consent.required"),
+        ("done", None),
+    ]
     primary.assert_awaited_once()
     fallback.assert_not_awaited()
 
@@ -384,7 +387,7 @@ async def test_clip_authorizes_only_the_excerpt_and_rechecks_after_preparation(
         await client.post(f"{path}/align-transcript", headers=headers, json={})
     ).status_code == 403
     assert (
-        await client.post(f"{WORD}-sync", headers=headers, json=word_request())
+        await client.post(WORD, headers=headers, json=word_request())
     ).status_code == 403
     primary.assert_not_awaited()
 

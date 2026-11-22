@@ -175,7 +175,7 @@ export type LookupObservationDetail =
 
 export type LookupObservation = LookupObservationBase & LookupObservationDetail;
 
-export type ExplanationStyle = "default" | "simple" | "deep" | "brief";
+export type ExplanationStyle = "default" | "simple" | "deep";
 
 export interface UseWordExplainerOptions {
   learningLanguage?: string;
@@ -1178,7 +1178,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       const style = newStyle.trim();
       if (
         !canUseAi() ||
-        !["default", "simple", "deep", "brief"].includes(style) ||
+        !["default", "simple", "deep"].includes(style) ||
         style === explainStyle
       ) {
         return;
@@ -1289,9 +1289,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       const cleanWord = (word || "").toLowerCase().trim();
       const cleanSentence = (sentence || "").trim();
       const requestedStyle = (style || "default").trim() || "default";
-      const cleanStyle = ["default", "simple", "deep", "brief"].includes(
-        requestedStyle,
-      )
+      const cleanStyle = ["default", "simple", "deep"].includes(requestedStyle)
         ? (requestedStyle as ExplanationStyle)
         : "default";
 

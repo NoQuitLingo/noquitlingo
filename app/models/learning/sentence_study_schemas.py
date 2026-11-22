@@ -154,7 +154,7 @@ class ExplainWordRequest(BaseModel):
     prev_sentence: Optional[str] = None
     next_sentence: Optional[str] = None
     lookup_origin: Optional[Dict[str, str]] = None
-    style: Literal["default", "simple", "deep", "brief"] = "default"
+    style: Literal["default", "simple", "deep"] = "default"
     learning_language: LearningLanguage
     explanation_locale: ExplanationLocale
 

@@ -1,4 +1,4 @@
-SUPPORTED_EXPLAIN_STYLES = {"default", "simple", "deep", "brief"}
+SUPPORTED_EXPLAIN_STYLES = {"default", "simple", "deep"}
 
 EXPLAIN_PROMPT_VERSION = 6
 
@@ -103,6 +103,7 @@ Context:
 Target: "{text}"
 
 Give only the explanation, with no preamble.""",
+    # Standalone Lookup only; not a contextual word-explanation style.
     "brief": """Give a one-sentence explanation of "{text}" in this context.
 
 Context:

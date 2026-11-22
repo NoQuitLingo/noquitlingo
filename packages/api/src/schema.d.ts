@@ -4283,27 +4283,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sentence-study/explain-word-sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Explain Word Sync
-         * @description Non-streaming version for React Native mobile app.
-         *     Returns complete JSON response with explanation.
-         */
-        post: operations["explain_word_sync_api_sentence_study_explain_word_sync_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sentence-study/detect-collocations": {
         parameters: {
             query?: never;
@@ -9004,7 +8983,7 @@ export interface components {
              * @default default
              * @enum {string}
              */
-            style: "default" | "simple" | "deep" | "brief";
+            style: "default" | "simple" | "deep";
             /**
              * Learning Language
              * @constant
@@ -23987,41 +23966,6 @@ export interface operations {
         };
     };
     explain_word_in_context_api_sentence_study_explain_word_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExplainWordRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    explain_word_sync_api_sentence_study_explain_word_sync_post: {
         parameters: {
             query?: never;
             header?: {

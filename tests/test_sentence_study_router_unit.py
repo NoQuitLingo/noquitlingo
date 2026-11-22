@@ -108,7 +108,7 @@ async def test_last_session_and_progress_paths():
 
 
 @pytest.mark.asyncio
-async def test_explain_sync_and_streaming_validations(monkeypatch):
+async def test_streaming_explanation_requires_a_target():
     with pytest.raises(router.ApplicationError) as exc:
         await router.explain_word_in_context(
             router.ExplainWordRequest(
@@ -120,54 +120,6 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
             )
         )
     assert exc.value.status_code == 400
-
-    with pytest.raises(router.ApplicationError) as exc2:
-        await router.explain_word_sync(
-            router.ExplainWordRequest(
-                word=None,
-                text=None,
-                sentence="s",
-                learning_language="en",
-                explanation_locale="zh-CN",
-            )
-        )
-    assert exc2.value.status_code == 400
-
-    async def _ok(**kwargs):
-        return "explanation"
-
-    monkeypatch.setattr(
-        router.sentence_study_service,
-        "get_explanation_from_memory",
-        lambda _cache_key: "cached explanation",
-    )
-    monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _ok)
-    ok = await router.explain_word_sync(
-        router.ExplainWordRequest(
-            word="run",
-            text=None,
-            sentence="I run",
-            learning_language="en",
-            explanation_locale="zh-CN",
-        )
-    )
-    assert ok["content"] == "explanation"
-
-    async def _fail(**kwargs):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _fail)
-    with pytest.raises(router.ApplicationError) as exc3:
-        await router.explain_word_sync(
-            router.ExplainWordRequest(
-                word="run",
-                text=None,
-                sentence="I run",
-                learning_language="en",
-                explanation_locale="zh-CN",
-            )
-        )
-    assert exc3.value.status_code == 500
 
 
 @pytest.mark.asyncio
