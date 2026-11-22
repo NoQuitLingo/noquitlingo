@@ -3,6 +3,7 @@ import {
   apiPost,
   ApiError,
   bindLocalPodcastClipAccess,
+  podcastReviewApi,
   runWithRequestDeadline,
   type PodcastClipBasis,
   type PodcastClipCommand,
@@ -10,9 +11,11 @@ import {
   type PodcastClipReceipt,
   type PodcastReviewSessionResponse,
   type PodcastReviewInventoryResponse,
+  type PodcastReviewEvidenceInput,
   type PodcastClipAudioLease,
 } from "@lumoralingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
+import { getPodcastClipPlanScopeKey } from "../../utils/podcastClipPlan";
 import { newLocalEvidenceId } from "../identity";
 import {
   LocalDataError,
@@ -20,7 +23,11 @@ import {
   type LocalResource,
 } from "../contracts";
 import { projectedRecord, readRecord, readRecords } from "../records";
-import { readLocalResource, type LocalDataRuntime } from "../runtime";
+import {
+  getLocalDataRuntime,
+  readLocalResource,
+  type LocalDataRuntime,
+} from "../runtime";
 import { defineFeatureData } from "../registry";
 import {
   acceptedReviewRecord,
@@ -57,6 +64,7 @@ export const podcastClipData = defineFeatureData({
   ],
   commands: [
     { id: "podcast-clip.evidence", mode: "local", owner: "podcast-clips" },
+    { id: "podcast-clip.practice", mode: "local", owner: "podcast-clips" },
     {
       id: "scheduling",
       mode: "online",
@@ -527,11 +535,73 @@ function preparationResource(
   };
 }
 
+export type PodcastClipPracticeEvidence = Omit<
+  PodcastReviewEvidenceInput,
+  "kind" | "metadata"
+> & {
+  kind: "subtitle_reveal" | "repeated_replay" | "practice_loop";
+  metadata: { transcript_revision?: string };
+};
+
+export async function savePodcastClipPractice(
+  episodeId: number,
+  evidence: PodcastClipPracticeEvidence,
+) {
+  const runtime = getLocalDataRuntime();
+  if (
+    !runtime ||
+    evidence.session_key !== getPodcastClipPlanScopeKey(episodeId)
+  ) {
+    throw new LocalDataError("invalid-data");
+  }
+  await runtime.write({
+    origin: "local",
+    operation: {
+      id: newLocalEvidenceId(),
+      command: "podcast-clip.practice",
+      collection: "resource-snapshots",
+      entityId: `${evidence.session_key}:${evidence.evidence_key}`,
+      payload: { episodeId, evidence },
+      basis: null,
+    },
+  });
+}
+
 export function registerPodcastClips(
   runtime: LocalDataRuntime,
   storage: PodcastClipAudioStorage,
   request: NavigationRequest,
 ) {
+  runtime.registerCommand({
+    id: "podcast-clip.practice",
+    async execute(operation, context) {
+      const { episodeId, evidence } = operation.payload as unknown as {
+        episodeId: number;
+        evidence: PodcastClipPracticeEvidence;
+      };
+      try {
+        const saved = await podcastReviewApi.putEvidence(episodeId, evidence, {
+          signal: context.signal,
+          mutationNotification: "none",
+        });
+        if (
+          saved.episode_id !== episodeId ||
+          saved.session_key !== evidence.session_key ||
+          saved.evidence_key !== evidence.evidence_key
+        )
+          throw new LocalDataError("invalid-data");
+        return { status: "acknowledged" };
+      } catch (error) {
+        if (error instanceof ApiError) {
+          if ([403, 404, 410].includes(error.status))
+            return { status: "restricted" };
+          if ([400, 413, 422].includes(error.status))
+            return { status: "conflict" };
+        }
+        throw error;
+      }
+    },
+  });
   const audio = createPodcastClipAudioOwner(storage, request);
   const flights = new Map<string, Promise<unknown>>();
   const serial = <T>(

@@ -15,6 +15,9 @@ PodcastEvidenceKind = Literal[
     "bookmark",
     "replay",
     "slow_playback",
+    "subtitle_reveal",
+    "repeated_replay",
+    "practice_loop",
 ]
 
 
@@ -41,6 +44,17 @@ class PodcastReviewEvidenceInput(BaseModel):
     def validate_location(self) -> "PodcastReviewEvidenceInput":
         if self.kind == "manual_clip" and self.position_seconds is None:
             raise ValueError("manual_clip evidence requires position_seconds")
+        if (
+            self.kind in {"subtitle_reveal", "repeated_replay"}
+            and self.sentence_index is None
+        ):
+            raise ValueError(f"{self.kind} evidence requires sentence_index")
+        if self.kind == "repeated_replay" and self.occurrence_count < 3:
+            raise ValueError("repeated_replay evidence requires at least three returns")
+        if self.kind == "practice_loop" and (
+            self.start_seconds is None or self.end_seconds is None
+        ):
+            raise ValueError("practice_loop evidence requires a time range")
         if (
             self.start_seconds is not None
             and self.end_seconds is not None

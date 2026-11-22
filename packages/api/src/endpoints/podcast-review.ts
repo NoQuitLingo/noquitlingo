@@ -1,4 +1,11 @@
-import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from "../auth";
+import {
+  apiDelete,
+  apiGet,
+  apiPost,
+  apiPut,
+  apiPutForm,
+  type ApiRequestInit,
+} from "../auth";
 import type { components } from "../schema";
 import {
   getLocalPodcastClipAccess,
@@ -56,10 +63,12 @@ export const podcastReviewApi = {
   putEvidence(
     episodeId: string | number,
     payload: PodcastReviewEvidenceInput,
+    options?: ApiRequestInit,
   ): Promise<PodcastReviewEvidenceResponse> {
     return apiPut(
       `/api/podcast-review/episodes/${encoded(episodeId)}/evidence`,
       payload,
+      options,
     );
   },
 

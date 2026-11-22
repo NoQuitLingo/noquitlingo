@@ -27,7 +27,9 @@ from app.services.learning.podcast_review_service import (
     confirm_plan,
     get_inventory,
     get_episode_for_review,
+    list_evidence,
     start_session,
+    upsert_evidence,
 )
 
 
@@ -815,6 +817,104 @@ async def test_previous_sentence_navigation_counts_as_replay_evidence(db_session
 
     assert len(plan.candidate_snapshot) == 1
     assert plan.candidate_snapshot[0]["reasons"] == ["bookmark", "replay"]
+
+
+@pytest.mark.asyncio
+async def test_intensive_practice_survives_retry_and_is_used_by_later_plans(db_session):
+    episode = await _episode(db_session)
+    owner = "practice-owner"
+    scope = f"podcast-episode:{episode.id}"
+    now = datetime.now(UTC)
+    reveal = {
+        "session_key": scope,
+        "evidence_key": "reveal:4",
+        "kind": "subtitle_reveal",
+        "sentence_index": 4,
+    }
+    repeated = {
+        "session_key": scope,
+        "evidence_key": "returns:12",
+        "kind": "repeated_replay",
+        "observed_at": now,
+        "sentence_index": 12,
+        "occurrence_count": 3,
+    }
+    loop = {
+        "session_key": scope,
+        "evidence_key": "loop:ab:80:88",
+        "kind": "practice_loop",
+        "start_seconds": 80,
+        "end_seconds": 88,
+    }
+    for evidence in (reveal, repeated, loop):
+        await upsert_evidence(
+            db_session, user_id=owner, episode_id=episode.id, evidence=evidence
+        )
+    for offset, sentence, action, trigger in (
+        (-39, 12, "sentence_prev", None),
+        (-20, 12, "replay_start", None),
+        (0, 12, "seek_backward", None),
+        (-60, 12, "sentence_prev", None),
+        (-1, 4, "replay_start", "unclear_mark_replay"),
+        (1, 4, "lookup", None),
+    ):
+        db_session.add(
+            UserActionEvent(
+                user_id=owner,
+                event_name="unified_player_replay_start"
+                if trigger
+                else "podcast_intensive_control",
+                module="player",
+                action=action,
+                source="mobile" if trigger else "web",
+                source_type="podcast",
+                content_id=str(episode.id),
+                dedupe_key=f"practice-action:{offset}",
+                attributes={"to_segment_index": sentence, "trigger": trigger},
+                occurred_at=now + timedelta(seconds=offset),
+            )
+        )
+    await db_session.flush()
+
+    first = await build_plan(
+        db_session,
+        user_id=owner,
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=3,
+        observations=[repeated],
+    )
+    later = await build_plan(
+        db_session,
+        user_id=owner,
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=3,
+    )
+    assert first.candidate_snapshot == later.candidate_snapshot
+    assert {
+        tuple(clip["reasons"]): clip["score"] for clip in later.candidate_snapshot
+    } == {
+        ("repeated_replay", "replay"): 10.0,
+        ("practice_loop",): 6.0,
+        ("lookup", "subtitle_reveal"): 5.5,
+    }
+    assert (
+        len(
+            await list_evidence(
+                db_session, user_id=owner, episode_id=episode.id, session_key=scope
+            )
+        )
+        == 3
+    )
+    other_user = await build_plan(
+        db_session,
+        user_id="another-account",
+        episode_id=episode.id,
+        session_key=scope,
+        coverage=3,
+    )
+    assert other_user.candidate_snapshot == []
 
 
 @pytest.mark.asyncio

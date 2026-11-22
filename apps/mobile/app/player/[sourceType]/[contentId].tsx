@@ -38,7 +38,9 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "../../../src/components/ui/StateTransition";
 import {
+  buildActiveSegmentLookup,
   buildAudiobookStudySourceId,
+  findActiveSegmentIndex,
   type CollocationDisplayLevel,
   type CollocationStore,
   filterCollocationsByLevel,
@@ -47,6 +49,7 @@ import {
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
   usePodcastClipPlan,
+  usePodcastClipPractice,
   usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
   type LookupOrigin,
@@ -1025,6 +1028,16 @@ export default function UnifiedPlayerRoute() {
     ? podcastTrackingSessionKey.slice("podcast-session:".length)
     : undefined;
   const podcastClipScopeKey = getPodcastClipPlanScopeKey(podcastEpisodeId);
+  const clipPractice = usePodcastClipPractice(
+    normalizedSourceType === "podcast" && podcastClipScopeKey
+      ? podcastEpisodeId
+      : null,
+    podcastTranscriptRevision,
+  );
+  const practiceSegmentLookup = useMemo(
+    () => buildActiveSegmentLookup(adjustedSegments),
+    [adjustedSegments],
+  );
   const podcastClipAvailable =
     Platform.OS === "android" &&
     normalizedSourceType === "podcast" &&
@@ -1088,6 +1101,7 @@ export default function UnifiedPlayerRoute() {
     episodeId: podcastEpisodeId,
     audioDurationSeconds: totalAudioSeconds,
     enabled: podcastClipAvailable,
+    getObservations: clipPractice.getObservations,
     onConfirmed: async (result) => {
       if (!downloadedPodcastAudioPath || !podcastAccountScopeKey) {
         throw new Error("Downloaded Podcast audio is unavailable.");
@@ -1429,7 +1443,18 @@ export default function UnifiedPlayerRoute() {
       const target = loopSegment ?? activeSegment;
       if (!target || currentAudioSeconds < target.endTime - 0.03) return;
       lastLoopJumpAtRef.current = now;
-      void seekAudio(Math.max(0, target.startTime), "replay");
+      const canonical = unshiftedSegments[target.segmentIndex];
+      const current = authService.captureLocalAdmissionGuard();
+      void seekAudio(Math.max(0, target.startTime), "replay").then(
+        (applied) => {
+          if (applied && current() && canonical) {
+            clipPractice.loop({
+              ...canonical,
+              sentenceIndex: canonical.segmentIndex,
+            });
+          }
+        },
+      );
       return;
     }
 
@@ -1441,11 +1466,16 @@ export default function UnifiedPlayerRoute() {
       currentAudioSeconds >= loopEnd - 0.03
     ) {
       lastLoopJumpAtRef.current = now;
-      void seekAudio(Math.max(0, loopStart), "replay");
+      const current = authService.captureLocalAdmissionGuard();
+      void seekAudio(Math.max(0, loopStart), "replay").then((applied) => {
+        if (applied && current())
+          clipPractice.loop({ startTime: loopStart, endTime: loopEnd });
+      });
     }
   }, [
     activeReplayInfo,
     activeSegment,
+    clipPractice,
     currentAudioSeconds,
     isAudioPlaying,
     loopEnd,
@@ -1454,6 +1484,7 @@ export default function UnifiedPlayerRoute() {
     loopStart,
     replayTransitionActive,
     seekAudio,
+    unshiftedSegments,
   ]);
   const adjustedSegmentIds = useMemo(
     () => adjustedSegments.map((segment) => segment.id),
@@ -2250,6 +2281,8 @@ export default function UnifiedPlayerRoute() {
           target_id: targetId,
           replay_end_seconds: replayEnd,
           total_plays: totalLoops,
+          sentence_index: segment.segmentIndex,
+          trigger: triggerDetail,
         },
       });
     },
@@ -2339,7 +2372,8 @@ export default function UnifiedPlayerRoute() {
       trigger: "seek" | "skip" | "keyboard" | "touch" | "programmatic",
       triggerDetail?: string,
     ) => {
-      const fromSec = Math.max(0, currentAudioSeconds);
+      const fromSec = Math.max(0, audioPositionSecondsRef.current);
+      const current = authService.captureLocalAdmissionGuard();
       const boundedTarget = Math.max(
         0,
         totalAudioSeconds > 0
@@ -2347,7 +2381,37 @@ export default function UnifiedPlayerRoute() {
           : targetSeconds,
       );
       const applied = await seekAudio(boundedTarget);
-      if (applied && mediaActivityResource && boundedTarget < fromSec - 0.05) {
+      if (
+        applied &&
+        current() &&
+        mediaActivityResource &&
+        boundedTarget < fromSec - 0.05
+      ) {
+        if (
+          trigger !== "programmatic" &&
+          (triggerDetail === "progress_bar" ||
+            triggerDetail === "skip_back_15" ||
+            triggerDetail === "transcript_segment")
+        ) {
+          const index = findActiveSegmentIndex(
+            boundedTarget,
+            practiceSegmentLookup,
+            0.05,
+          );
+          const target = adjustedSegments[index];
+          const canonical = unshiftedSegments[index];
+          if (
+            target &&
+            canonical &&
+            boundedTarget >= target.startTime - 0.05 &&
+            boundedTarget <= target.endTime + 0.05
+          ) {
+            clipPractice.returnTo({
+              ...canonical,
+              sentenceIndex: canonical.segmentIndex,
+            });
+          }
+        }
         mediaActivity.playbackRewound({
           sourceId: "mobile:unified-player",
           resource: mediaActivityResource,
@@ -2825,6 +2889,12 @@ export default function UnifiedPlayerRoute() {
     (segment: SegmentItem) => {
       if (transcriptVisibility === "mask") {
         if (replayRevealedSegmentIds.has(segment.id)) return;
+        const canonical = unshiftedSegments[segment.segmentIndex];
+        if (canonical)
+          clipPractice.reveal({
+            ...canonical,
+            sentenceIndex: canonical.segmentIndex,
+          });
         setManuallyRevealedSegmentIds((previous) =>
           previous.has(segment.id)
             ? previous
@@ -2844,10 +2914,12 @@ export default function UnifiedPlayerRoute() {
       });
     },
     [
+      clipPractice,
       followTranscriptSegment,
       replayRevealedSegmentIds,
       seekWithActivity,
       transcriptVisibility,
+      unshiftedSegments,
     ],
   );
   const handleTranscriptViewableItemsChanged = useCallback(

@@ -73,7 +73,7 @@ interface UsePlayerHotkeysParams {
   onSubtitleOffsetHotkey?: (event: KeyboardSubtitleOffsetEvent) => void;
   audioActions: {
     togglePlay: () => void;
-    seekTo: (timeSeconds: number) => void;
+    seekTo: (timeSeconds: number, origin?: "user") => void;
   };
   navigateStudyBasketItem: (direction: StudyBasketNavigationDirection) => void;
   seekNextSentence: (trigger?: KeyboardSentenceNavigationTrigger) => void;
@@ -453,7 +453,10 @@ export function usePlayerHotkeys({
         cancelFocusReplayFlow();
         const safeCurrentTime = Number.isFinite(currentTime) ? currentTime : 0;
         const toPositionSeconds = Math.max(0, safeCurrentTime + arrowSeekDelta);
-        audioActions.seekTo(toPositionSeconds);
+        audioActions.seekTo(
+          toPositionSeconds,
+          event.repeat ? undefined : "user",
+        );
         onKeyboardSeek?.({
           key: event.key,
           deltaSeconds: arrowSeekDelta,

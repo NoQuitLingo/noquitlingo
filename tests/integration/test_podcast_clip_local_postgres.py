@@ -18,9 +18,11 @@ from app.models.auth.user_orm import User
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.local_command_orm import LocalCommandReceipt
 from app.models.core.managed_storage_orm import ManagedObject
+from app.models.learning.learning_orm import StudyBasketState, UserActionEvent
 from app.models.learning.podcast_review_orm import (
     PodcastClipPlan,
     PodcastReviewAnswer,
+    PodcastReviewEvidence,
     PodcastReviewClip,
     PodcastReviewClipAsset,
     PodcastReviewItem,
@@ -71,7 +73,10 @@ async def rehearsal():
                 User,
                 PodcastFeed,
                 PodcastEpisode,
+                StudyBasketState,
+                UserActionEvent,
                 PodcastClipPlan,
+                PodcastReviewEvidence,
                 PodcastReviewClipAsset,
                 PodcastReviewClip,
                 ReviewSchedule,
@@ -202,14 +207,20 @@ async def test_competing_selections_keep_only_the_winning_receipt(same_uuid):
         )
         failures = [value for value in outcomes if isinstance(value, BaseException)]
         assert len(failures) == 1
-        assert isinstance(failures[0], HTTPException)
-        assert failures[0].status_code == 409
         winner_index = next(
             index
             for index, value in enumerate(outcomes)
             if not isinstance(value, BaseException)
         )
         winner = outcomes[winner_index]
+        failure = failures[0]
+        if same_uuid:
+            assert isinstance(failure, HTTPException)
+            assert failure.status_code == 409
+        else:
+            assert isinstance(failure, owner.PodcastReviewConflictError)
+            assert failure.detail["code"] == "podcast_review.scope_conflict"
+            assert failure.detail["params"]["session_id"] == winner.result["session_id"]
         assert await replay(sessions, requests[winner_index]) == winner
         async with sessions() as db:
             assert (
@@ -226,6 +237,70 @@ async def test_competing_selections_keep_only_the_winning_receipt(same_uuid):
             assert [item.clip_id for item in session.items] == [
                 requests[winner_index].command.selection[0].clip_id
             ]
+
+
+@pytest.mark.asyncio
+async def test_draft_plan_allows_concurrent_evidence_write_and_counts_it_once():
+    async with rehearsal() as sessions:
+        async with sessions() as db:
+            episode_id = await db.scalar(
+                select(PodcastClipPlan.episode_id).where(
+                    PodcastClipPlan.user_id == USER_ID
+                )
+            )
+            await db.execute(
+                update(PodcastEpisode)
+                .where(PodcastEpisode.id == episode_id)
+                .values(
+                    duration_seconds=60,
+                    transcript_status="completed",
+                    transcript_segments=[
+                        {
+                            "index": 0,
+                            "start_time": 40.0,
+                            "end_time": 50.0,
+                            "text": "The listener returned to this sentence.",
+                        }
+                    ],
+                )
+            )
+            await db.commit()
+
+        session_key = f"podcast-episode:{episode_id}"
+        evidence = {
+            "session_key": session_key,
+            "evidence_key": "returns:0",
+            "kind": "repeated_replay",
+            "position_seconds": 40.0,
+            "sentence_index": 0,
+            "occurrence_count": 3,
+        }
+        plan_args = dict(
+            user_id=USER_ID,
+            episode_id=episode_id,
+            session_key=session_key,
+            coverage=1,
+        )
+        async with sessions() as planning:
+            initial = await owner.build_plan(planning, **plan_args)
+            assert initial.candidate_snapshot == []
+            async with sessions() as writer, asyncio.timeout(10):
+                saved = await owner.upsert_evidence(
+                    writer, user_id=USER_ID, episode_id=episode_id, evidence=evidence
+                )
+                await writer.commit()
+            refreshed = await owner.build_plan(
+                planning, **plan_args, observations=[evidence]
+            )
+            await planning.commit()
+
+        assert len(refreshed.candidate_snapshot) == 1
+        assert refreshed.candidate_snapshot[0]["score"] == 7.0
+        async with sessions() as reader:
+            rows = await owner.list_evidence(
+                reader, user_id=USER_ID, episode_id=episode_id, session_key=session_key
+            )
+            assert [row.id for row in rows] == [saved.id]
 
 
 @pytest.mark.asyncio

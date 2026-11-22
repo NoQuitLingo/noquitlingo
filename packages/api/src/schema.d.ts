@@ -11760,7 +11760,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "manual_clip" | "unclear" | "lookup" | "bookmark" | "replay" | "slow_playback";
+            kind: "manual_clip" | "unclear" | "lookup" | "bookmark" | "replay" | "slow_playback" | "subtitle_reveal" | "repeated_replay" | "practice_loop";
             /** Observed At */
             observed_at?: string | null;
             /** Position Seconds */
@@ -11793,7 +11793,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "manual_clip" | "unclear" | "lookup" | "bookmark" | "replay" | "slow_playback";
+            kind: "manual_clip" | "unclear" | "lookup" | "bookmark" | "replay" | "slow_playback" | "subtitle_reveal" | "repeated_replay" | "practice_loop";
             /** Observed At */
             observed_at?: string | null;
             /** Position Seconds */

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import datetime
 import hashlib
 import json
 import math
 from typing import Any, Iterable, Mapping
 
 
-ALGORITHM_VERSION = "podcast-clip-plan-v4-cumulative-coverage"
+ALGORITHM_VERSION = "podcast-clip-plan-v5-practice-evidence"
 MIN_SEMANTIC_WINDOW_SECONDS = 5.0
 SHORT_CONTEXT_FRAGMENT_SECONDS = 3.0
 TARGET_SEMANTIC_WINDOW_SECONDS = 12.0
@@ -29,7 +30,11 @@ _WEIGHTS = {
     "lookup": 3.0,
     "replay": 3.0,
     "slow_playback": 2.0,
+    "subtitle_reveal": 2.5,
+    "repeated_replay": 5.0,
+    "practice_loop": 6.0,
 }
+_RETURN_WINDOW_SECONDS = 40
 
 
 @dataclass(frozen=True, slots=True)
@@ -589,6 +594,14 @@ def _candidate_for_evidence(
     position = _number(evidence.get("position_seconds"))
     explicit_start = _number(evidence.get("start_seconds"))
     explicit_end = _number(evidence.get("end_seconds"))
+    if (
+        evidence.get("kind") == "practice_loop"
+        and evidence.get("sentence_index") is None
+        and explicit_start is not None
+        and explicit_end is not None
+    ):
+        position = (explicit_start + explicit_end) / 2
+        evidence = {**evidence, "position_seconds": position}
     segment = _segment_for_evidence(segments, evidence)
     if segment is not None:
         if (
@@ -712,6 +725,40 @@ def _merge_nearby_candidates(
     )
 
 
+def _without_duplicate_returns(
+    segments: list[TranscriptSegment], evidence: Iterable[Mapping[str, Any]]
+) -> Iterable[Mapping[str, Any]]:
+    observations = list(evidence)
+    repeated_at_by_segment: dict[int, list[datetime]] = {}
+    for item in observations:
+        observed_at = item.get("observed_at")
+        if item.get("kind") != "repeated_replay" or not isinstance(
+            observed_at, datetime
+        ):
+            continue
+        segment = _segment_for_evidence(segments, item)
+        if segment is not None:
+            repeated_at_by_segment.setdefault(segment.index, []).append(observed_at)
+
+    for item in observations:
+        observed_at = item.get("observed_at")
+        if (
+            repeated_at_by_segment
+            and item.get("kind") == "replay"
+            and str(item.get("evidence_key", "")).startswith("action:")
+            and isinstance(observed_at, datetime)
+        ):
+            segment = _segment_for_evidence(segments, item)
+            if segment is not None and any(
+                -_RETURN_WINDOW_SECONDS
+                <= (observed_at - repeated_at).total_seconds()
+                <= 1
+                for repeated_at in repeated_at_by_segment.get(segment.index, [])
+            ):
+                continue
+        yield item
+
+
 def build_clip_candidates(
     *,
     transcript_segments: Iterable[Mapping[str, Any]] | None,
@@ -729,7 +776,7 @@ def build_clip_candidates(
         return []
 
     raw: list[ClipCandidate] = []
-    for item in evidence:
+    for item in _without_duplicate_returns(segments, evidence):
         kind = str(item.get("kind") or "")
         if kind not in _WEIGHTS:
             continue
