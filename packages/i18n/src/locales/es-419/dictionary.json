@@ -254,6 +254,7 @@
     "tooLong": "Usa {{limit}} caracteres o menos. Edita la selección para continuar.",
     "empty": "Ingresa una palabra o expresión para consultar.",
     "localFallback": "La IA requiere una sesión iniciada. Se muestran los resultados del diccionario local.",
+    "signInForExplanationNotice": "Inicia sesión para usar las explicaciones con IA",
     "offlineFallback": "La IA requiere conexión. Se muestran los resultados del diccionario local.",
     "explainFailed": "No pudimos explicar esto. Los resultados del diccionario siguen disponibles.",
     "sourceFailed": "No se pudieron cargar algunos diccionarios. Los demás resultados siguen disponibles.",

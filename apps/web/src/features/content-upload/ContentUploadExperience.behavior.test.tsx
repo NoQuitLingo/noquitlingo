@@ -97,11 +97,13 @@ function fileDragEvent(type: string, files: readonly File[]) {
 
 function renderExperience(
   executor: ContentUploadQueueExecutor<WebContentUploadSource>,
+  comicsEnabled = true,
 ) {
   return render(
     <WebContentUploadProvider
       enabled
       scopeKey="https://api.test::account-1"
+      comicsEnabled={comicsEnabled}
       executor={executor}
     >
       <main>Library</main>
@@ -597,6 +599,45 @@ describe("Web content upload experience", () => {
     expect(executor).not.toHaveBeenCalled();
   });
 
+  it("does not apply a retired Comic picker result to a new selection", async () => {
+    const executor = vi.fn(async (_source: WebContentUploadSource) =>
+      upload("ready", { content_kind: "comic", format: "cbz" }),
+    );
+    const picker = (comicsEnabled: boolean) => (
+      <WebContentUploadProvider
+        enabled
+        scopeKey="account-a"
+        comicsEnabled={comicsEnabled}
+        executor={executor}
+      >
+        <ShelfPicker destination="comic" />
+      </WebContentUploadProvider>
+    );
+    const { rerender } = render(picker(true));
+    fireEvent.click(screen.getByRole("button", { name: "Select from shelf" }));
+    const retiredInput = screen.getByTestId("content-upload-input");
+    rerender(picker(false));
+    rerender(picker(true));
+    fireEvent.click(screen.getByRole("button", { name: "Select from shelf" }));
+
+    fireEvent.change(retiredInput, {
+      target: { files: [new File(["old"], "retired.cbz")] },
+    });
+    expect(executor).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("content-upload-unsupported")).toBeNull();
+
+    const selected = new File(["new"], "current.cbz");
+    fireEvent.change(screen.getByTestId("content-upload-input"), {
+      target: { files: [selected] },
+    });
+    await waitFor(() =>
+      expect(executor).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ file: selected, contentKind: "comic" }),
+        expect.any(Object),
+      ),
+    );
+  });
+
   it("restores a Comic session, preserves its destination on reselect, and refreshes its own batch", async () => {
     const session: ContentUploadSession = {
       session_id: "comic-session",
@@ -671,14 +712,69 @@ describe("Web content upload experience", () => {
       type: "text/plain",
     });
 
-    fireEvent(window, fileDragEvent("drop", [supported, unsupported]));
+    fireEvent(
+      window,
+      fileDragEvent("drop", [
+        supported,
+        unsupported,
+        new File(["html"], "notes.html"),
+      ]),
+    );
 
     await waitFor(() => expect(executor).toHaveBeenCalledTimes(1));
     expect(executor.mock.calls[0]?.[0]).toBe(supported);
-    const notice = screen.getByTestId("content-upload-unsupported");
-    expect(notice).toHaveAttribute("data-tone", "neutral");
-    expect(notice).toHaveTextContent("Try another file");
-    expect(notice).toHaveTextContent("notes.txt");
-    expect(screen.getByRole("button", { name: "Add files" })).toBeVisible();
+    const notice = screen.getByRole("alert", {
+      name: "2 unsupported files skipped",
+    });
+    expect(notice).toHaveTextContent("2 unsupported files skipped");
+    expect(
+      within(notice).getByRole("button", { name: "Add files" }),
+    ).toBeVisible();
+  });
+
+  it("rejects Comic-only drops when disabled and lets Add files pick an EPUB as a book", async () => {
+    const executor = vi.fn(async (_file: WebContentUploadSource) =>
+      upload("ready"),
+    );
+    renderExperience(executor, false);
+    fireEvent(
+      window,
+      fileDragEvent("drop", [new File(["pages"], "pages.cbz")]),
+    );
+    expect(executor).not.toHaveBeenCalled();
+    const notice = screen.getByRole("alert", {
+      name: "Pick a book or audiobook",
+    });
+
+    fireEvent.click(within(notice).getByRole("button", { name: "Add files" }));
+    const book = new File(["book"], "reader.epub");
+    fireEvent.change(screen.getByTestId("content-upload-input"), {
+      target: { files: [book] },
+    });
+    expect(
+      screen.queryByRole("dialog", { name: "Choose a library" }),
+    ).toBeNull();
+    expect(executor).toHaveBeenCalledExactlyOnceWith(book, expect.any(Object));
+  });
+
+  it("shows a server format rejection in progress, not as a skipped file", async () => {
+    const executor = vi.fn(async () =>
+      upload("failed", {
+        original_filename: "mislabeled.pdf",
+        error: {
+          code: "content_upload.format_mismatch",
+          retryable: false,
+        },
+      }),
+    );
+    renderExperience(executor);
+    fireEvent(
+      window,
+      fileDragEvent("drop", [new File(["not pdf"], "mislabeled.pdf")]),
+    );
+
+    const progress = screen.getByTestId("content-upload-progress");
+    await within(progress).findByText("Unsupported file format");
+    expect(screen.queryByTestId("content-upload-unsupported")).toBeNull();
   });
 });

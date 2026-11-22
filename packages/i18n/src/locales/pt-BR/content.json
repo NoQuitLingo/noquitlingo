@@ -411,6 +411,7 @@
     "removeChapterDownload": "Remover o download de {{title}}",
     "removeDownload": "Remover download",
     "removeDownloads": "Remover downloads",
+    "removeDownloadsFailedNotice": "Não foi possível remover os downloads",
     "removeRetainsLearning": "{{title}}\n\nSomente o áudio e as transcrições salvas neste dispositivo serão removidos. O progresso e os dados de aprendizagem serão mantidos.",
     "progressConflictTitle": "Escolha a posição de reprodução",
     "progressConflictDescription": "A posição mudou neste dispositivo e na cópia sincronizada. Escolha qual manter.",

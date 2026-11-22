@@ -612,11 +612,6 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
           mimeType: "text/csv",
           dialogTitle: t("learning:performance.export.dialogTitle"),
         });
-        showNativeNotice({
-          title: message("learning:performance.export.readyTitle"),
-          message: message("learning:performance.export.readyMessage"),
-          tone: "success",
-        });
       } else {
         showNativeNotice({
           title: message("learning:performance.export.unavailableTitle"),

@@ -239,6 +239,8 @@
     "notCreatedTitle": "प्लेलिस्ट नहीं बनी",
     "notCreatedMessage": "प्लेलिस्ट नहीं बनी। फिर कोशिश करें।",
     "createAndAddFailedMessage": "हम यह प्लेलिस्ट नहीं बना पाए। कोई दूसरा नाम आज़माएँ।",
+    "addAfterCreateFailedNotice": "एपिसोड नहीं जुड़ा। बाद में फिर कोशिश करें।",
+    "addAfterCreateUnknownNotice": "देखें कि यह एपिसोड प्लेलिस्ट में है या नहीं।",
     "notDeletedTitle": "प्लेलिस्ट नहीं हटाई गई",
     "notDeletedMessage": "प्लेलिस्ट नहीं हटाई गई। फिर कोशिश करें।",
     "created": "प्लेलिस्ट बनाई गई",
@@ -443,8 +445,7 @@
     "expandMiniPlayer": "मिनी प्लेयर बड़ा करें: {{title}}",
     "closeMiniPlayer": "पॉडकास्ट मिनी प्लेयर बंद करें",
     "seek": "पॉडकास्ट में आगे-पीछे जाएँ",
-    "nextUnavailableTitle": "अगला एपिसोड उपलब्ध नहीं है",
-    "nextUnavailableMessage": "वर्तमान सूची से कोई एपिसोड चुनें या फिर कोशिश करें।",
+    "nextUnavailableNotice": "अगला एपिसोड उपलब्ध नहीं है",
     "playlist": "प्लेलिस्ट",
     "addToPlaylist": "पॉडकास्ट एपिसोड को प्लेलिस्ट में जोड़ें",
     "skipBack": "{{time}} पीछे",
@@ -477,6 +478,7 @@
       "missingDetailsMessage": "एपिसोड का विवरण मौजूद नहीं है। डाउनलोड रीफ़्रेश करें और फिर कोशिश करें।",
       "failedTitle": "डाउनलोड विफल रहा",
       "failedMessage": "अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+      "failedNotice": "डाउनलोड नहीं हुआ। बाद में फिर कोशिश करें।",
       "notRemovedTitle": "डाउनलोड नहीं हटाया गया",
       "notRemovedMessage": "डाउनलोड किया एपिसोड अभी भी इस डिवाइस पर है। फिर कोशिश करें।"
     },
@@ -578,6 +580,8 @@
   "transcription": {
     "inProgressTitle": "ट्रांसक्रिप्शन प्रगति में है",
     "inProgressMessage": "ट्रांसक्रिप्ट पूरा होने तक प्रतीक्षा करें।",
+    "startedNotice": "ट्रांसक्रिप्शन शुरू हो गया। थोड़ा इंतज़ार करें।",
+    "processingNotice": "ट्रांसक्रिप्शन जारी है। थोड़ा इंतज़ार करें।",
     "preparingAccountTitle": "खाता तैयार हो रहा है",
     "preparingAccountMessage": "पॉडकास्ट डाउनलोड अभी लोड हो रहे हैं।",
     "downloadInProgressTitle": "डाउनलोड प्रगति में है",
@@ -586,7 +590,6 @@
     "downloadingMessage": "डाउनलोड की गई फ़ाइल ट्रांसक्रिप्ट के समय को प्लेबैक से मिलाकर रखती है।",
     "retryQueuedTitle": "दोबारा प्रयास कतार में है",
     "queuedTitle": "ट्रांसक्रिप्शन कतार में है",
-    "queuedMessage": "ट्रांसक्रिप्ट तैयार होने पर हम गहन श्रवण खोलेंगे।",
     "action": {
       "label": "ट्रांसक्रिप्ट",
       "open": "गहन श्रवण खोलें",

@@ -12,16 +12,14 @@ import {
   type ReactNode,
 } from "react";
 import * as DocumentPicker from "expo-document-picker";
-import {
-  authService,
-  getContentUploadDestinations,
-  type ContentUploadKind,
-} from "@lumoralingo/api";
+import { authService, type ContentUploadKind } from "@lumoralingo/api";
 import { MobileContentUploadDestinationSheet } from "./MobileContentUploadDestinationSheet";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuthStore } from "@lumoralingo/store";
 import {
   ContentUploadQueue,
+  getAvailableContentUploadDestinations,
   useContentUploadSelection,
   type SelectedContentUpload,
   type ContentUploadQueueExecutor,
@@ -39,6 +37,7 @@ import {
   type MobileContentUploadSource,
 } from "../../lib/contentUploads";
 import { markMobileBooksForRefresh } from "../../lib/mobileReadingCatalog";
+import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
@@ -87,6 +86,8 @@ export function MobileContentUploadProvider({
   executor = uploadMobileContentSourceAndWait,
 }: MobileContentUploadProviderProps) {
   const scopeKey = useAuthStore((state) => state.sessionScope);
+  const comicsEnabled = useFeatureEnabled("comics");
+  const { formatter } = useI18n();
   const owner = useMemo(() => {
     const isRuntimeCurrent = authService.captureRuntimeGuard();
     return {
@@ -102,6 +103,11 @@ export function MobileContentUploadProvider({
   const batchHasReadyBook = useRef(false);
   const feedbackOwnerRef = useRef<typeof owner | null>(null);
   const pickerRef = useRef<object | null>(null);
+  const pickerPolicy = useMemo(() => ({ comicsEnabled }), [comicsEnabled]);
+  const currentPickerPolicy = useRef(pickerPolicy);
+  useLayoutEffect(() => {
+    currentPickerPolicy.current = pickerPolicy;
+  }, [pickerPolicy]);
   const reportedFailuresRef = useRef(new Set<string>());
   const isCurrent = useCallback(
     () => currentOwnerRef.current === owner && owner.isCurrent(),
@@ -245,23 +251,65 @@ export function MobileContentUploadProvider({
   );
   const selection = useContentUploadSelection<MobileContentUploadAsset>({
     scopeKey,
+    comicsEnabled,
     onConfirmed: enqueueSelected,
   });
-  const addAssets = selection.actions.request;
+  const requestSelection = selection.actions.request;
+  const addAssets = useCallback<MobileContentUploadActions["addAssets"]>(
+    (assets, destination) =>
+      requestSelection(assets, destination) ?? {
+        accepted: 0,
+        rejected: assets.length,
+      },
+    [requestSelection],
+  );
+  const showSelectionNotice = useCallback(
+    (destination?: ContentUploadKind, skippedCount = 0) => {
+      const message = skippedCount
+        ? describeMessage("sources:uploads.destination.unsupportedSkipped", {
+            count: skippedCount,
+            formattedCount: formatter.formatNumber(skippedCount),
+          })
+        : describeMessage(
+            destination && (destination !== "comic" || comicsEnabled)
+              ? "sources:uploads.actions.chooseAnother"
+              : comicsEnabled
+                ? "sources:uploads.destination.unsupportedNotice"
+                : "sources:uploads.destination.unsupportedWithoutComicsNotice",
+          );
+      showNativeNotice({
+        message,
+        tone: "warning",
+        placement: "bottom",
+        durationMs: 5000,
+        dedupeKey: skippedCount
+          ? undefined
+          : "content-upload-unsupported-selection",
+      });
+    },
+    [comicsEnabled, formatter],
+  );
 
   const pickFiles = useCallback(
     async (destination?: ContentUploadKind, targetId?: string) => {
-      if (!isCurrent()) return;
+      const isCurrentPickerPolicy = () =>
+        currentPickerPolicy.current === pickerPolicy;
+      if (!isCurrent() || !isCurrentPickerPolicy()) return;
       const target = targetId
         ? queue.getSnapshot().items.find((item) => item.id === targetId)
         : null;
       if (targetId && target?.phase !== "reselect") return;
       const selectedDestination = target?.contentKind ?? destination;
+      if (selectedDestination === "comic" && !comicsEnabled) {
+        showSelectionNotice(selectedDestination);
+        return;
+      }
       // Each native picker owns its target and completion. An older picker can
       // neither publish nor clear a replacement, even after A -> B -> A.
       const picker = {};
       pickerRef.current = picker;
-      const ownsPicker = () => pickerRef.current === picker && isCurrent();
+      const ownsPicker = () =>
+        pickerRef.current === picker && isCurrent() && isCurrentPickerPolicy();
       try {
         const result = await DocumentPicker.getDocumentAsync({
           ...getMobileContentUploadPickerOptions(),
@@ -273,9 +321,10 @@ export function MobileContentUploadProvider({
           if (
             selected &&
             selectedDestination &&
-            getContentUploadDestinations(selected.name).includes(
-              selectedDestination,
-            )
+            getAvailableContentUploadDestinations(
+              selected.name,
+              comicsEnabled,
+            ).includes(selectedDestination)
           ) {
             const reselected = queue.reselect(
               targetId,
@@ -283,29 +332,16 @@ export function MobileContentUploadProvider({
             );
             if (reselected) feedbackOwnerRef.current = owner;
           } else if (selected) {
-            showNativeNotice({
-              message: describeMessage(
-                "sources:uploads.destination.unsupportedNotice",
-              ),
-              tone: "warning",
-              placement: "bottom",
-              durationMs: 5000,
-              dedupeKey: "content-upload-unsupported-selection",
-            });
+            showSelectionNotice(selectedDestination);
           }
           return;
         }
-        const added = addAssets(result.assets, selectedDestination);
-        if (added.rejected > 0) {
-          showNativeNotice({
-            message: describeMessage(
-              "sources:uploads.destination.unsupportedNotice",
-            ),
-            tone: "warning",
-            placement: "bottom",
-            durationMs: 5000,
-            dedupeKey: "content-upload-unsupported-selection",
-          });
+        const added = requestSelection(result.assets, selectedDestination);
+        if (added?.rejected) {
+          showSelectionNotice(
+            selectedDestination,
+            added.accepted ? added.rejected : 0,
+          );
         }
       } catch (error) {
         if (!ownsPicker()) return;
@@ -331,7 +367,15 @@ export function MobileContentUploadProvider({
         if (pickerRef.current === picker) pickerRef.current = null;
       }
     },
-    [addAssets, isCurrent, owner, queue],
+    [
+      comicsEnabled,
+      isCurrent,
+      owner,
+      pickerPolicy,
+      queue,
+      requestSelection,
+      showSelectionNotice,
+    ],
   );
 
   const chooseFiles = useCallback(

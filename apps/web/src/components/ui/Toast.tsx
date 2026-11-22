@@ -34,7 +34,8 @@ interface ToastContextValue {
     duration?: number,
     action?: ToastAction,
     placement?: "top" | "bottom",
-  ) => void;
+  ) => number;
+  dismissToast: (id: number) => void;
 }
 
 interface ToastProviderProps {
@@ -76,15 +77,19 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
           ? previous
           : [...previous, { id, message, type, duration, action, placement }],
       );
+      return id;
     },
     [],
   );
 
-  const removeToast = useCallback((id: number) => {
+  const dismissToast = useCallback((id: number) => {
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
   }, []);
 
-  const contextValue = useMemo(() => ({ addToast }), [addToast]);
+  const contextValue = useMemo(
+    () => ({ addToast, dismissToast }),
+    [addToast, dismissToast],
+  );
 
   return (
     <ToastContext.Provider value={contextValue}>
@@ -107,7 +112,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
               className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-50 lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+var(--app-player-notice-clearance,0px))]"}`}
             >
               {placedToasts.map((toast) => (
-                <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
+                <ToastItem key={toast.id} {...toast} onDismiss={dismissToast} />
               ))}
             </div>
           );

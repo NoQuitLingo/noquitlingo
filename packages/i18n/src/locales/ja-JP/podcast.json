@@ -239,6 +239,8 @@
     "notCreatedTitle": "プレイリストを作成できませんでした",
     "notCreatedMessage": "プレイリストを作成できませんでした。もう一度お試しください。",
     "createAndAddFailedMessage": "このプレイリストを作成できませんでした。別の名前をお試しください。",
+    "addAfterCreateFailedNotice": "エピソードを追加できませんでした。後でもう一度お試しください。",
+    "addAfterCreateUnknownNotice": "プレイリストに追加されているか確認してください。",
     "notDeletedTitle": "プレイリストを削除できませんでした",
     "notDeletedMessage": "プレイリストを削除できませんでした。もう一度お試しください。",
     "created": "プレイリストを作成しました",
@@ -443,8 +445,7 @@
     "expandMiniPlayer": "ミニプレーヤーを展開：{{title}}",
     "closeMiniPlayer": "ポッドキャストのミニプレーヤーを閉じる",
     "seek": "ポッドキャストをシーク",
-    "nextUnavailableTitle": "次のエピソードを利用できません",
-    "nextUnavailableMessage": "現在のリストからエピソードを選ぶか、もう一度お試しください。",
+    "nextUnavailableNotice": "次のエピソードを再生できません",
     "playlist": "プレイリスト",
     "addToPlaylist": "ポッドキャストエピソードをプレイリストに追加",
     "skipBack": "{{time}}戻る",
@@ -477,6 +478,7 @@
       "missingDetailsMessage": "エピソードの詳細がありません。「ダウンロード」を更新して、もう一度お試しください。",
       "failedTitle": "ダウンロードに失敗しました",
       "failedMessage": "接続を確認して、もう一度お試しください。",
+      "failedNotice": "ダウンロードに失敗しました。後でもう一度お試しください。",
       "notRemovedTitle": "ダウンロードを削除できませんでした",
       "notRemovedMessage": "ダウンロード済みエピソードはこの端末に残っています。もう一度お試しください。"
     },
@@ -578,6 +580,8 @@
   "transcription": {
     "inProgressTitle": "文字起こし中",
     "inProgressMessage": "文字起こしが完了するまでお待ちください。",
+    "startedNotice": "文字起こしを開始しました。お待ちください。",
+    "processingNotice": "文字起こし中です。お待ちください。",
     "preparingAccountTitle": "アカウントを準備中",
     "preparingAccountMessage": "ポッドキャストのダウンロードを読み込み中です。",
     "downloadInProgressTitle": "ダウンロード中",
@@ -586,7 +590,6 @@
     "downloadingMessage": "ダウンロードしたファイルにより、文字起こしのタイミングを再生と同期できます。",
     "retryQueuedTitle": "再試行を待機中",
     "queuedTitle": "文字起こしを待機中",
-    "queuedMessage": "文字起こしの準備ができたら、集中リスニングを開きます。",
     "action": {
       "label": "文字起こし",
       "open": "集中リスニングを開く",

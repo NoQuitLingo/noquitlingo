@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "导出学习趋势",
-      "readyTitle": "导出文件已就绪",
-      "readyMessage": "学习趋势已准备好，可在系统分享面板中使用。",
       "unavailableTitle": "当前无法分享",
       "unavailableMessage": "CSV 已临时保存在此设备上，但当前无法调用系统分享。",
       "failedTitle": "未能完成导出",
@@ -597,7 +595,8 @@
       "moreTitle": "更多薄弱点暂时不可用",
       "moreMessage": "无法加载更多薄弱点，请重试。",
       "moreNotice": "无法加载更多薄弱点",
-      "mobileMessage": "无法加载薄弱点。"
+      "mobileMessage": "无法加载薄弱点。",
+      "refreshNotice": "无法刷新薄弱点"
     },
     "item": {
       "inReviewQueue": "在复习队列中",

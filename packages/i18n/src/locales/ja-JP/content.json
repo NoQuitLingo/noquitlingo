@@ -405,6 +405,7 @@
     "removeChapterDownload": "{{title}}のダウンロードを削除",
     "removeDownload": "ダウンロードを削除",
     "removeDownloads": "ダウンロードを削除",
+    "removeDownloadsFailedNotice": "ダウンロードを削除できませんでした",
     "removeRetainsLearning": "{{title}}\n\nこの端末の音声と保存済み文字起こしファイルのみが削除されます。進捗と学習データは保持されます。",
     "progressConflictTitle": "再生位置を選択してください",
     "progressConflictDescription": "このデバイスと同期済みの再生位置がどちらも変更されています。使用する位置を選択してください。",

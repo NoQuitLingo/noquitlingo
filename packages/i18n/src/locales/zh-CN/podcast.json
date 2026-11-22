@@ -235,6 +235,8 @@
     "notCreatedTitle": "未能创建播放列表",
     "notCreatedMessage": "播放列表未创建，请重试。",
     "createAndAddFailedMessage": "无法创建这个播放列表，请尝试其他名称。",
+    "addAfterCreateFailedNotice": "单集添加失败，请稍后重试。",
+    "addAfterCreateUnknownNotice": "请查看这集是否已加入播放列表",
     "notDeletedTitle": "未能删除播放列表",
     "notDeletedMessage": "播放列表未删除，请重试。",
     "created": "播放列表已创建",
@@ -434,8 +436,7 @@
     "expandMiniPlayer": "展开迷你播放器：{{title}}",
     "closeMiniPlayer": "关闭播客迷你播放器",
     "seek": "跳转播客进度",
-    "nextUnavailableTitle": "下一集不可用",
-    "nextUnavailableMessage": "请从当前列表中选择一集，或重试。",
+    "nextUnavailableNotice": "下一集暂不可用",
     "playlist": "播放列表",
     "addToPlaylist": "将播客单集添加到播放列表",
     "skipBack": "后退 {{time}}",
@@ -468,6 +469,7 @@
       "missingDetailsMessage": "缺少单集详情。请刷新下载列表后重试。",
       "failedTitle": "下载失败",
       "failedMessage": "请检查网络连接后重试。",
+      "failedNotice": "下载失败，请稍后重试。",
       "notRemovedTitle": "未能移除下载",
       "notRemovedMessage": "已下载的单集仍保留在此设备上，请重试。"
     },
@@ -568,6 +570,8 @@
   "transcription": {
     "inProgressTitle": "转录进行中",
     "inProgressMessage": "请等待转录完成。",
+    "startedNotice": "转录开始，请稍等",
+    "processingNotice": "正在转录，请稍等",
     "preparingAccountTitle": "正在准备账户",
     "preparingAccountMessage": "播客下载仍在加载。",
     "downloadInProgressTitle": "下载进行中",
@@ -576,7 +580,6 @@
     "downloadingMessage": "使用下载文件可确保转录时间与播放保持对齐。",
     "retryQueuedTitle": "重试已排队",
     "queuedTitle": "转录已排队",
-    "queuedMessage": "转录就绪后会自动打开精听。",
     "action": {
       "label": "转录",
       "open": "打开精听",

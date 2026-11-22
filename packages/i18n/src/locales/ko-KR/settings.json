@@ -81,6 +81,7 @@
     "imageError": "PNG, JPEG, WebP, HEIC/HEIF 이미지를 최대 3장 선택하세요. 각 파일은 5 MB 이하여야 합니다.",
     "privacy": "계정 식별자, 앱 및 OS 정보, 메시지, 선택한 스크린샷은 LumoraLingo로 전송되어 30일 동안 비공개로 보관됩니다. 전송 전에 스크린샷의 민감한 정보를 지워 주세요.",
     "permission": "설정에서 사진 접근을 허용하세요",
+    "attachFailedNotice": "스크린샷을 추가하지 못했습니다",
     "limits": "최대 5,000자. 스크린샷은 선택 사항이며 최대 3장, 각 5 MB 이하입니다."
   },
   "usageAnalytics": {
@@ -294,7 +295,8 @@
     "updateErrorTitle": "단어장이 업데이트되지 않음",
     "updateErrorMessage": "변경 사항을 저장하지 못해 이전 설정으로 복원했습니다.",
     "deleteErrorTitle": "단어장이 삭제되지 않음",
-    "deleteErrorMessage": "이 단어장을 삭제하지 못했습니다. 계속 사용할 수 있습니다."
+    "deleteErrorMessage": "이 단어장을 삭제하지 못했습니다. 계속 사용할 수 있습니다.",
+    "deleteErrorNotice": "삭제하지 못했습니다. 나중에 다시 시도하세요."
   },
   "dictionaries": {
     "title": "사전",

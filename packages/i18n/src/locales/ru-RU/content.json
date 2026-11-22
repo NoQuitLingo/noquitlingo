@@ -414,6 +414,7 @@
     "removeChapterDownload": "Удалить скачанную главу «{{title}}»",
     "removeDownload": "Удалить скачанное",
     "removeDownloads": "Удалить скачанное",
+    "removeDownloadsFailedNotice": "Не удалось удалить скачанное",
     "removeRetainsLearning": "{{title}}\n\nБудут удалены только аудио и сохранённые файлы расшифровок на этом устройстве. Прогресс и данные обучения сохранятся.",
     "progressConflictTitle": "Выберите позицию воспроизведения",
     "progressConflictDescription": "Позиция изменилась и на этом устройстве, и в синхронизированной копии. Выберите, какую сохранить.",

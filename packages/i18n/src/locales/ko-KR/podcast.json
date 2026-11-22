@@ -239,6 +239,8 @@
     "notCreatedTitle": "재생목록이 만들어지지 않음",
     "notCreatedMessage": "재생목록을 만들지 못했습니다. 다시 시도하세요.",
     "createAndAddFailedMessage": "이 재생목록을 만들지 못했습니다. 다른 이름을 시도하세요.",
+    "addAfterCreateFailedNotice": "에피소드를 추가하지 못했습니다. 나중에 다시 시도하세요.",
+    "addAfterCreateUnknownNotice": "이 에피소드가 재생목록에 있는지 확인하세요.",
     "notDeletedTitle": "재생목록이 삭제되지 않음",
     "notDeletedMessage": "재생목록을 삭제하지 못했습니다. 다시 시도하세요.",
     "created": "재생목록 만들어짐",
@@ -443,8 +445,7 @@
     "expandMiniPlayer": "미니 플레이어 펼치기: {{title}}",
     "closeMiniPlayer": "팟캐스트 미니 플레이어 닫기",
     "seek": "팟캐스트 탐색",
-    "nextUnavailableTitle": "다음 에피소드를 사용할 수 없음",
-    "nextUnavailableMessage": "현재 목록에서 에피소드를 선택하거나 다시 시도하세요.",
+    "nextUnavailableNotice": "다음 에피소드를 재생할 수 없습니다",
     "playlist": "재생목록",
     "addToPlaylist": "팟캐스트 에피소드를 재생목록에 추가",
     "skipBack": "{{time}} 뒤로",
@@ -477,6 +478,7 @@
       "missingDetailsMessage": "에피소드 세부 정보가 없습니다. 다운로드를 새로 고치고 다시 시도하세요.",
       "failedTitle": "다운로드 실패",
       "failedMessage": "연결을 확인하고 다시 시도하세요.",
+      "failedNotice": "다운로드하지 못했습니다. 나중에 다시 시도하세요.",
       "notRemovedTitle": "다운로드가 삭제되지 않음",
       "notRemovedMessage": "다운로드한 에피소드가 이 기기에 계속 남아 있습니다. 다시 시도하세요."
     },
@@ -578,6 +580,8 @@
   "transcription": {
     "inProgressTitle": "받아쓰기 진행 중",
     "inProgressMessage": "받아쓰기가 완료될 때까지 기다려 주세요.",
+    "startedNotice": "받아쓰기를 시작했습니다. 잠시 기다려 주세요.",
+    "processingNotice": "받아쓰는 중입니다. 잠시 기다려 주세요.",
     "preparingAccountTitle": "계정 준비 중",
     "preparingAccountMessage": "팟캐스트 다운로드를 아직 불러오고 있습니다.",
     "downloadInProgressTitle": "다운로드 진행 중",
@@ -586,7 +590,6 @@
     "downloadingMessage": "다운로드한 파일로 받아쓰기 타이밍과 재생을 맞춥니다.",
     "retryQueuedTitle": "다시 시도 대기 중",
     "queuedTitle": "받아쓰기 대기 중",
-    "queuedMessage": "받아쓰기가 준비되면 집중 듣기를 엽니다.",
     "action": {
       "label": "받아쓰기",
       "open": "집중 듣기 열기",

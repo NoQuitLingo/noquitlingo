@@ -239,6 +239,8 @@
     "notCreatedTitle": "Playlist nicht erstellt",
     "notCreatedMessage": "Die Playlist wurde nicht erstellt. Versuchen Sie es erneut.",
     "createAndAddFailedMessage": "Diese Playlist konnte nicht erstellt werden. Versuchen Sie einen anderen Namen.",
+    "addAfterCreateFailedNotice": "Folge nicht hinzugefügt. Versuche es später erneut.",
+    "addAfterCreateUnknownNotice": "Schau nach, ob die Folge in der Playlist ist.",
     "notDeletedTitle": "Playlist nicht gelöscht",
     "notDeletedMessage": "Die Playlist wurde nicht gelöscht. Versuchen Sie es erneut.",
     "created": "Playlist erstellt",
@@ -443,8 +445,7 @@
     "expandMiniPlayer": "Miniplayer erweitern: {{title}}",
     "closeMiniPlayer": "Podcast-Mini-Player schließen",
     "seek": "Podcast durchsuchen",
-    "nextUnavailableTitle": "Nächste Folge nicht verfügbar",
-    "nextUnavailableMessage": "Wählen Sie eine Folge aus der aktuellen Liste aus oder versuchen Sie es erneut.",
+    "nextUnavailableNotice": "Nächste Folge nicht verfügbar",
     "playlist": "Playlist",
     "addToPlaylist": "Podcast-Folge zu Playlist hinzufügen",
     "skipBack": "{{time}} zurück",
@@ -477,6 +478,7 @@
       "missingDetailsMessage": "Folgendetails fehlen. Aktualisieren Sie Downloads und versuchen Sie es erneut.",
       "failedTitle": "Download fehlgeschlagen",
       "failedMessage": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "failedNotice": "Download fehlgeschlagen. Versuche es später erneut.",
       "notRemovedTitle": "Download nicht entfernt",
       "notRemovedMessage": "Die heruntergeladene Folge befindet sich noch auf diesem Gerät. Versuchen Sie es erneut."
     },
@@ -578,6 +580,8 @@
   "transcription": {
     "inProgressTitle": "Transkription läuft",
     "inProgressMessage": "Warten Sie, bis die Transkription abgeschlossen ist.",
+    "startedNotice": "Transkription gestartet. Bitte warten.",
+    "processingNotice": "Transkription läuft. Bitte warten.",
     "preparingAccountTitle": "Konto wird vorbereitet",
     "preparingAccountMessage": "Podcast-Downloads werden noch geladen.",
     "downloadInProgressTitle": "Download läuft",
@@ -586,7 +590,6 @@
     "downloadingMessage": "Die heruntergeladene Datei hält die Zeitangaben des Transkripts mit der Wiedergabe synchron.",
     "retryQueuedTitle": "Neuer Versuch vorgemerkt",
     "queuedTitle": "Transkription vorgemerkt",
-    "queuedMessage": "Das intensive Hören wird geöffnet, sobald das Transkript bereit ist.",
     "action": {
       "label": "Transkript",
       "open": "Intensives Hören öffnen",

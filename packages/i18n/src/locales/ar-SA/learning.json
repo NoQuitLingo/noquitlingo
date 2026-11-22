@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "تصدير اتجاهات التعلّم",
-      "readyTitle": "التصدير جاهز",
-      "readyMessage": "اتجاهات التعلّم جاهزة في قائمة المشاركة.",
       "unavailableTitle": "المشاركة غير متاحة",
       "unavailableMessage": "حُفظ ملف CSV مؤقتًا على هذا الجهاز، لكن المشاركة غير متاحة.",
       "failedTitle": "لم يكتمل التصدير",
@@ -492,7 +490,7 @@
     "loadingShort": "جارٍ تحميل القوائم",
     "unavailableTitle": "المراجعات غير متاحة",
     "unavailableMessage": "تعذّر تحميل مراجعاتك. حاول مرة أخرى.",
-    "unavailableNotice": "تعذّر تحميل المراجعات",
+    "unavailableNotice": "تعذّر تحميل محتوى المراجعة",
     "mobileUnavailableTitle": "المراجعة غير متاحة",
     "mobileUnavailableMessage": "تعذّر تحميل قوائم انتظار المراجعة. حاول مرة أخرى.",
     "listLoadFailed": "تعذّر تحميل مراجعاتك.",
@@ -638,7 +636,8 @@
       "moreTitle": "المزيد من نقاط الضعف غير متاح",
       "moreMessage": "تعذّر تحميل مزيد من نقاط الضعف. حاول مرة أخرى.",
       "moreNotice": "تعذّر تحميل مزيد من نقاط الضعف",
-      "mobileMessage": "فشل تحميل نقاط الضعف."
+      "mobileMessage": "فشل تحميل نقاط الضعف.",
+      "refreshNotice": "تعذّر تحديث نقاط الضعف"
     },
     "item": {
       "inReviewQueue": "في قائمة انتظار المراجعة",

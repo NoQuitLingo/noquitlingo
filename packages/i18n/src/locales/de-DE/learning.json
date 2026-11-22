@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "Lerntrends exportieren",
-      "readyTitle": "Export bereit",
-      "readyMessage": "Die Lerntrends stehen im Teilen-Menü bereit.",
       "unavailableTitle": "Teilen nicht verfügbar",
       "unavailableMessage": "Die CSV-Datei wurde vorübergehend auf diesem Gerät gespeichert, das Teilen ist jedoch nicht verfügbar.",
       "failedTitle": "Export nicht abgeschlossen",
@@ -476,7 +474,7 @@
     "loadingShort": "Warteschlangen werden geladen",
     "unavailableTitle": "Wiederholungen nicht verfügbar",
     "unavailableMessage": "Ihre Wiederholungen konnten nicht geladen werden. Versuchen Sie es erneut.",
-    "unavailableNotice": "Wiederholungen nicht geladen",
+    "unavailableNotice": "Wiederholungsinhalte nicht geladen",
     "mobileUnavailableTitle": "Wiederholung nicht verfügbar",
     "mobileUnavailableMessage": "Ihre Wiederholungswarteschlangen konnten nicht geladen werden. Versuchen Sie es erneut.",
     "listLoadFailed": "Deine Wiederholungen konnten nicht geladen werden.",
@@ -598,7 +596,8 @@
       "moreTitle": "Weitere Schwachstellen nicht verfügbar",
       "moreMessage": "Weitere Schwachstellen konnten nicht geladen werden. Versuchen Sie es erneut.",
       "moreNotice": "Mehr Schwachstellen nicht geladen",
-      "mobileMessage": "Schwachstellen konnten nicht geladen werden."
+      "mobileMessage": "Schwachstellen konnten nicht geladen werden.",
+      "refreshNotice": "Schwachstellen nicht aktualisiert"
     },
     "item": {
       "inReviewQueue": "In der Wiederholungswarteschlange",

@@ -408,6 +408,7 @@
     "removeChapterDownload": "Download von {{title}} entfernen",
     "removeDownload": "Download entfernen",
     "removeDownloads": "Downloads entfernen",
+    "removeDownloadsFailedNotice": "Entfernen der Downloads fehlgeschlagen",
     "removeRetainsLearning": "{{title}}\n\nNur die Audio- und gespeicherten Transkriptdateien auf diesem Gerät werden entfernt. Fortschritt und Lerndaten bleiben erhalten.",
     "progressConflictTitle": "Wiedergabeposition auswählen",
     "progressConflictDescription": "Die Position wurde sowohl auf diesem Gerät als auch in der synchronisierten Kopie geändert. Wähle die gewünschte Position.",

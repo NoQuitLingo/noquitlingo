@@ -243,6 +243,8 @@
     "notCreatedTitle": "Playlist non créée",
     "notCreatedMessage": "La playlist n’a pas été créée. Réessayez.",
     "createAndAddFailedMessage": "Impossible de créer cette playlist. Essayez un autre nom.",
+    "addAfterCreateFailedNotice": "Impossible d’ajouter l’épisode. Réessayez plus tard.",
+    "addAfterCreateUnknownNotice": "Vérifiez si l’épisode figure dans la playlist.",
     "notDeletedTitle": "Playlist non supprimée",
     "notDeletedMessage": "La playlist n’a pas été supprimée. Réessayez.",
     "created": "Playlist créée",
@@ -452,8 +454,7 @@
     "expandMiniPlayer": "Développer le mini-lecteur : {{title}}",
     "closeMiniPlayer": "Fermer le mini-lecteur de podcast",
     "seek": "Parcourir le podcast",
-    "nextUnavailableTitle": "Épisode suivant indisponible",
-    "nextUnavailableMessage": "Choisissez un épisode dans la liste actuelle ou réessayez.",
+    "nextUnavailableNotice": "Épisode suivant indisponible",
     "playlist": "Playlist",
     "addToPlaylist": "Ajouter l’épisode de podcast à une playlist",
     "skipBack": "Reculer de {{time}}",
@@ -486,6 +487,7 @@
       "missingDetailsMessage": "Les détails de l’épisode sont manquants. Actualisez Téléchargements, puis réessayez.",
       "failedTitle": "Échec du téléchargement",
       "failedMessage": "Vérifiez votre connexion, puis réessayez.",
+      "failedNotice": "Téléchargement impossible. Réessayez plus tard.",
       "notRemovedTitle": "Téléchargement non supprimé",
       "notRemovedMessage": "L’épisode téléchargé se trouve toujours sur cet appareil. Réessayez."
     },
@@ -588,6 +590,8 @@
   "transcription": {
     "inProgressTitle": "Transcription en cours",
     "inProgressMessage": "Attendez que la transcription soit terminée.",
+    "startedNotice": "Transcription lancée. Patientez.",
+    "processingNotice": "Transcription en cours. Patientez.",
     "preparingAccountTitle": "Préparation du compte",
     "preparingAccountMessage": "Les téléchargements de podcasts sont encore en cours de chargement.",
     "downloadInProgressTitle": "Téléchargement en cours",
@@ -596,7 +600,6 @@
     "downloadingMessage": "Le fichier téléchargé maintient la synchronisation de la transcription avec la lecture.",
     "retryQueuedTitle": "Nouvelle tentative mise en attente",
     "queuedTitle": "Transcription mise en attente",
-    "queuedMessage": "L’écoute intensive s’ouvrira lorsque la transcription sera prête.",
     "action": {
       "label": "Transcription",
       "open": "Ouvrir l’écoute intensive",

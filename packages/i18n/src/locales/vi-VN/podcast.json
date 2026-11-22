@@ -235,6 +235,8 @@
     "notCreatedTitle": "Chưa tạo danh sách phát",
     "notCreatedMessage": "Không thể tạo danh sách phát. Hãy thử lại.",
     "createAndAddFailedMessage": "Không thể tạo danh sách phát này. Hãy thử một tên khác.",
+    "addAfterCreateFailedNotice": "Không thêm được tập. Hãy thử lại sau.",
+    "addAfterCreateUnknownNotice": "Kiểm tra xem tập này đã có trong danh sách phát chưa.",
     "notDeletedTitle": "Chưa xóa danh sách phát",
     "notDeletedMessage": "Không thể xóa danh sách phát. Hãy thử lại.",
     "created": "Đã tạo danh sách phát",
@@ -434,8 +436,7 @@
     "expandMiniPlayer": "Mở rộng trình phát thu nhỏ: {{title}}",
     "closeMiniPlayer": "Đóng trình phát podcast thu nhỏ",
     "seek": "Tua podcast",
-    "nextUnavailableTitle": "Tập tiếp theo không khả dụng",
-    "nextUnavailableMessage": "Hãy chọn một tập từ danh sách hiện tại hoặc thử lại.",
+    "nextUnavailableNotice": "Tập tiếp theo không khả dụng",
     "playlist": "Danh sách phát",
     "addToPlaylist": "Thêm tập podcast vào danh sách phát",
     "skipBack": "Lùi {{time}}",
@@ -468,6 +469,7 @@
       "missingDetailsMessage": "Thiếu thông tin chi tiết của tập. Hãy làm mới Nội dung tải xuống rồi thử lại.",
       "failedTitle": "Tải xuống thất bại",
       "failedMessage": "Hãy kiểm tra kết nối rồi thử lại.",
+      "failedNotice": "Tải xuống thất bại. Hãy thử lại sau.",
       "notRemovedTitle": "Chưa xóa bản tải xuống",
       "notRemovedMessage": "Tập đã tải xuống vẫn ở trên thiết bị này. Hãy thử lại."
     },
@@ -568,6 +570,8 @@
   "transcription": {
     "inProgressTitle": "Đang phiên âm",
     "inProgressMessage": "Vui lòng chờ bản chép lời hoàn tất.",
+    "startedNotice": "Đã bắt đầu chép lời. Vui lòng đợi.",
+    "processingNotice": "Đang chép lời. Vui lòng đợi.",
     "preparingAccountTitle": "Đang chuẩn bị tài khoản",
     "preparingAccountMessage": "Các bản tải xuống podcast vẫn đang được tải.",
     "downloadInProgressTitle": "Đang tải xuống",
@@ -576,7 +580,6 @@
     "downloadingMessage": "Tệp đã tải xuống giúp thời gian của bản chép lời khớp với nội dung phát.",
     "retryQueuedTitle": "Đã xếp hàng thử lại",
     "queuedTitle": "Đã xếp hàng phiên âm",
-    "queuedMessage": "Chúng tôi sẽ mở Luyện nghe chuyên sâu khi bản chép lời sẵn sàng.",
     "action": {
       "label": "Bản chép lời",
       "open": "Mở Luyện nghe chuyên sâu",

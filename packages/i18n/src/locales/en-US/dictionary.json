@@ -244,6 +244,7 @@
     "tooLong": "Use {{limit}} characters or fewer. Edit your selection to continue.",
     "empty": "Enter a word or expression to look up.",
     "localFallback": "AI needs a signed-in session. Showing local dictionary results.",
+    "signInForExplanationNotice": "Sign in for AI explanations",
     "offlineFallback": "AI needs a connection. Showing local dictionary results.",
     "explainFailed": "We couldn't explain this. Your dictionary results are still available.",
     "sourceFailed": "Some dictionaries couldn't load. Other results are still available.",

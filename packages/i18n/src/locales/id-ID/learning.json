@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "Ekspor Tren Belajar",
-      "readyTitle": "Ekspor siap",
-      "readyMessage": "Tren belajar siap di lembar berbagi.",
       "unavailableTitle": "Berbagi tidak tersedia",
       "unavailableMessage": "CSV disimpan sementara di perangkat ini, tetapi berbagi tidak tersedia.",
       "failedTitle": "Ekspor tidak selesai",
@@ -472,7 +470,7 @@
     "loadingShort": "Memuat antrean",
     "unavailableTitle": "Ulasan tidak tersedia",
     "unavailableMessage": "Kami tidak dapat memuat ulasan Anda. Coba lagi.",
-    "unavailableNotice": "Ulasan gagal dimuat",
+    "unavailableNotice": "Gagal memuat materi ulasan",
     "mobileUnavailableTitle": "Ulasan tidak tersedia",
     "mobileUnavailableMessage": "Kami tidak dapat memuat antrean ulasan Anda. Coba lagi.",
     "listLoadFailed": "Kami tidak dapat memuat materi ulasan Anda.",
@@ -588,7 +586,8 @@
       "moreTitle": "Titik lemah lainnya tidak tersedia",
       "moreMessage": "Kami tidak dapat memuat titik lemah lainnya. Coba lagi.",
       "moreNotice": "Gagal memuat titik lemah lainnya",
-      "mobileMessage": "Gagal memuat titik lemah."
+      "mobileMessage": "Gagal memuat titik lemah.",
+      "refreshNotice": "Gagal memuat ulang titik lemah"
     },
     "item": {
       "inReviewQueue": "Dalam antrean ulasan",

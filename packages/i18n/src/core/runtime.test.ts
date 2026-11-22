@@ -41,6 +41,29 @@ describe("i18n runtime", () => {
     );
   });
 
+  it("keeps skipped-file counts readable without native plural rules", async () => {
+    const pluralRules = Object.getOwnPropertyDescriptor(Intl, "PluralRules")!;
+    Object.defineProperty(Intl, "PluralRules", { value: undefined });
+    try {
+      const arabic = await createI18nRuntime({ locale: "ar-SA" });
+      const russian = await createI18nRuntime({ locale: "ru-RU" });
+      expect(
+        arabic.t("sources:uploads.destination.unsupportedSkipped", {
+          count: 3,
+          formattedCount: "٣",
+        }),
+      ).toBe("تم تخطّي ملفات غير مدعومة: ٣");
+      expect(
+        russian.t("sources:uploads.destination.unsupportedSkipped", {
+          count: 3,
+          formattedCount: "3",
+        }),
+      ).toBe("Пропущено неподдерживаемых файлов: 3");
+    } finally {
+      Object.defineProperty(Intl, "PluralRules", pluralRules);
+    }
+  });
+
   it("resolves nested descriptors at the presentation boundary", async () => {
     const runtime = await createI18nRuntime({ locale: "en-US" });
     const descriptor = message("activity:recent.podcast.favoriteAdded", {

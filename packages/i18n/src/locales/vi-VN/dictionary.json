@@ -234,6 +234,7 @@
     "tooLong": "Dùng tối đa {{limit}} ký tự. Chỉnh sửa phần đã chọn để tiếp tục.",
     "empty": "Nhập từ hoặc cách diễn đạt cần tra cứu.",
     "localFallback": "AI yêu cầu đăng nhập. Đang hiển thị kết quả từ điển trên thiết bị.",
+    "signInForExplanationNotice": "Đăng nhập để dùng giải thích của AI",
     "offlineFallback": "AI cần có kết nối. Đang hiển thị kết quả từ điển trên thiết bị.",
     "explainFailed": "Không thể tạo giải thích. Kết quả từ điển vẫn có sẵn.",
     "sourceFailed": "Không tải được một số từ điển. Các kết quả khác vẫn có sẵn.",

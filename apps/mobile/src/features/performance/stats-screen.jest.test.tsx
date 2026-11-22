@@ -1367,12 +1367,7 @@ describe("StatsScreen", () => {
       mimeType: "text/csv",
       dialogTitle: "Export Learning Trends",
     });
-    expect(mockShowNativeNotice).toHaveBeenCalledWith({
-      title: { id: "learning:performance.export.readyTitle" },
-      message: { id: "learning:performance.export.readyMessage" },
-      tone: "success",
-    });
-    expect(mockShowNativeNotice.mock.calls.flat()).not.toContain(file);
+    expect(mockShowNativeNotice).not.toHaveBeenCalled();
   });
   it("offers distinct Voice Practice and Voice Lab development shortcuts", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);

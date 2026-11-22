@@ -97,6 +97,20 @@ it("preserves text after failure, reuses its identity on retry and reports succe
   );
   expect(mockSubmit.mock.calls[0][1]).toBe(mockSubmit.mock.calls[1][1]);
 });
+it("reports a picker failure without attributing it to photo permissions", async () => {
+  mockPick.mockRejectedValueOnce(new Error("Could not read the selected file"));
+  renderWithProviders(<FeedbackScreen />);
+  fireEvent.press(
+    await screen.findByRole("button", { name: "Add screenshots" }),
+  );
+  await waitFor(() =>
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: { id: "settings:feedback.attachFailedNotice" },
+      tone: "warning",
+    }),
+  );
+});
+
 it("accepts an allowlisted screenshot extension when the system picker omits MIME metadata", async () => {
   mockPick.mockResolvedValueOnce({
     canceled: false,

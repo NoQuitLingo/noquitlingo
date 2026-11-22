@@ -244,6 +244,7 @@
     "tooLong": "선택한 내용을 {{limit}}자 이하로 수정한 후 계속하세요.",
     "empty": "찾아볼 단어나 표현을 입력하세요.",
     "localFallback": "AI를 사용하려면 로그인해야 합니다. 기기의 사전 결과를 표시합니다.",
+    "signInForExplanationNotice": "AI 설명을 보려면 로그인하세요",
     "offlineFallback": "AI를 사용하려면 연결이 필요합니다. 기기의 사전 결과를 표시합니다.",
     "explainFailed": "설명하지 못했습니다. 사전 결과는 계속 볼 수 있습니다.",
     "sourceFailed": "일부 사전을 불러오지 못했습니다. 다른 결과는 계속 볼 수 있습니다.",

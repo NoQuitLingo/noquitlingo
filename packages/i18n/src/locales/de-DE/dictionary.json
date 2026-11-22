@@ -244,6 +244,7 @@
     "tooLong": "Verwende höchstens {{limit}} Zeichen. Bearbeite die Auswahl, um fortzufahren.",
     "empty": "Gib ein Wort oder einen Ausdruck zum Nachschlagen ein.",
     "localFallback": "KI erfordert eine angemeldete Sitzung. Lokale Wörterbuchergebnisse werden angezeigt.",
+    "signInForExplanationNotice": "Für KI-Erklärungen anmelden",
     "offlineFallback": "KI erfordert eine Verbindung. Lokale Wörterbuchergebnisse werden angezeigt.",
     "explainFailed": "Die Erklärung konnte nicht erstellt werden. Die Wörterbuchergebnisse bleiben verfügbar.",
     "sourceFailed": "Einige Wörterbücher konnten nicht geladen werden. Andere Ergebnisse bleiben verfügbar.",

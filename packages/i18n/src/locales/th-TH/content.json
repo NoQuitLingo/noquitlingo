@@ -405,6 +405,7 @@
     "removeChapterDownload": "นำไฟล์ดาวน์โหลดของ {{title}} ออก",
     "removeDownload": "นำไฟล์ดาวน์โหลดออก",
     "removeDownloads": "นำไฟล์ดาวน์โหลดออก",
+    "removeDownloadsFailedNotice": "ลบรายการที่ดาวน์โหลดไม่สำเร็จ",
     "removeRetainsLearning": "{{title}}\n\nระบบจะลบเฉพาะไฟล์เสียงและข้อความถอดเสียงที่เก็บไว้ในอุปกรณ์นี้ ความคืบหน้าและข้อมูลการเรียนจะยังคงอยู่",
     "progressConflictTitle": "เลือกตำแหน่งการเล่น",
     "progressConflictDescription": "ตำแหน่งบนอุปกรณ์นี้และสำเนาที่ซิงค์มีการเปลี่ยนแปลงทั้งคู่ เลือกตำแหน่งที่ต้องการเก็บไว้",

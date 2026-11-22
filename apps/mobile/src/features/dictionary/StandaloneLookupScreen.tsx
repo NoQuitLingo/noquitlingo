@@ -195,7 +195,7 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
       ? state.access === "guest"
         ? hasDictionaryQuery
           ? "dictionary:lookup.localFallback"
-          : "errors:authentication.message"
+          : "dictionary:lookup.signInForExplanationNotice"
         : state.access === "offline"
           ? hasDictionaryQuery
             ? "dictionary:lookup.offlineFallback"

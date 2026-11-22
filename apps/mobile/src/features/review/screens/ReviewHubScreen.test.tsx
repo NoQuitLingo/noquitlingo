@@ -867,7 +867,12 @@ describe("native Review workspace", () => {
     fireEvent.press(screen.getByRole("button", { name: "Reload reviews" }));
     await expandBook();
     fireEvent.press(screen.getByText("Review"));
-    await waitFor(() => expect(getActiveNativeNotice()?.tone).toBe("warning"));
+    await waitFor(() =>
+      expect(getActiveNativeNotice()).toMatchObject({
+        message: { id: "learning:reviewHub.unavailableNotice" },
+        tone: "warning",
+      }),
+    );
     expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.queryByText("private launch error")).toBeNull();
     expect(screen.getByText("Chapter one")).toBeTruthy();

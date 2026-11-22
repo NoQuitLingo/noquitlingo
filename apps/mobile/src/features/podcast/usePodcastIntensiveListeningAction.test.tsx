@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   downloadEpisode: vi.fn(),
   showNativeAlert: vi.fn(),
   showNativeNotice: vi.fn(),
+  dismissNativeNotice: vi.fn(),
   transcriptionStarted: vi.fn(),
   transcriptionStage: vi.fn(),
   transcriptionCompleted: vi.fn(),
@@ -86,6 +87,7 @@ vi.mock("../../components/ui/nativeDialog", () => ({
 
 vi.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: mocks.showNativeNotice,
+  dismissNativeNotice: mocks.dismissNativeNotice,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -159,6 +161,8 @@ describe("usePodcastIntensiveListeningAction", () => {
     };
     mocks.storeState.activeDownloads = {};
     mocks.getCurrentTranscriptionJob.mockResolvedValue(null);
+    mocks.getTranscriptionJob.mockReset();
+    mocks.showNativeNotice.mockReturnValue(10);
     mocks.getEpisodesBatch.mockResolvedValue([{ episode }]);
     mocks.usesPublisherTranscription.mockResolvedValue(false);
     mocks.startMobileTranscriptionJob.mockResolvedValue({
@@ -189,6 +193,62 @@ describe("usePodcastIntensiveListeningAction", () => {
     const uploadOptions = mocks.startMobileTranscriptionJob.mock.calls[0]?.[1];
     expect(uploadOptions).not.toHaveProperty("fileUri");
     expect(typeof uploadOptions.file.bytes).toBe("function");
+  });
+
+  it.each([
+    ["pending", "podcast:transcription.queuedTitle"],
+    ["processing", "podcast:transcription.processingNotice"],
+  ])(
+    "uses the actual %s status for a job that already exists",
+    async (status, id) => {
+      mocks.getCurrentTranscriptionJob.mockResolvedValue({
+        id: "existing",
+        status,
+      });
+      const hook = renderAction();
+      await openEpisode(hook);
+      expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
+        message: { id },
+        tone: "info",
+      });
+      expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+      hook.unmount();
+    },
+  );
+
+  it("announces start once the queued job begins and still opens the ready transcript", async () => {
+    vi.useFakeTimers();
+    const hook = renderAction();
+    try {
+      mocks.getTranscriptionJob
+        .mockResolvedValueOnce({ id: "job-42", status: "pending" })
+        .mockResolvedValueOnce({ id: "job-42", status: "processing" })
+        .mockResolvedValueOnce({ id: "job-42", status: "completed" });
+      await openEpisode(hook);
+      expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
+        message: { id: "podcast:transcription.queuedTitle" },
+        tone: "success",
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(mocks.dismissNativeNotice).toHaveBeenCalledWith(10);
+      expect(mocks.showNativeNotice).toHaveBeenLastCalledWith({
+        message: { id: "podcast:transcription.startedNotice" },
+        tone: "success",
+      });
+      expect(mocks.push).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(mocks.showNativeNotice).toHaveBeenCalledTimes(2);
+      expect(mocks.push).toHaveBeenCalledOnce();
+    } finally {
+      hook.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it.each([

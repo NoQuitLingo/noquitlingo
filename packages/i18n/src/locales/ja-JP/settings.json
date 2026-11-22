@@ -81,6 +81,7 @@
     "imageError": "PNG、JPEG、WebP、HEIC/HEIF の画像を最大 3 枚選択してください。1 枚あたり 5 MB 以下です。",
     "privacy": "アカウント識別子、アプリと OS の情報、メッセージ、選択した画像は LumoraLingo に送信され、非公開で 30 日間保存されます。送信前に画像内の機密情報を取り除いてください。",
     "permission": "設定で写真へのアクセスを許可",
+    "attachFailedNotice": "スクリーンショットを追加できませんでした",
     "limits": "最大 5,000 文字。画像は任意で最大 3 枚、1 枚あたり 5 MB 以下。"
   },
   "usageAnalytics": {
@@ -294,7 +295,8 @@
     "updateErrorTitle": "単語帳を更新できませんでした",
     "updateErrorMessage": "変更を保存できませんでした。以前の設定に戻しました。",
     "deleteErrorTitle": "単語帳を削除できませんでした",
-    "deleteErrorMessage": "この単語帳を削除できませんでした。引き続き利用できます。"
+    "deleteErrorMessage": "この単語帳を削除できませんでした。引き続き利用できます。",
+    "deleteErrorNotice": "削除できませんでした。後でもう一度お試しください。"
   },
   "dictionaries": {
     "title": "辞書",

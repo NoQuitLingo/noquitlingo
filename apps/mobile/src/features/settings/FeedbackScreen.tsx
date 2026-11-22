@@ -106,9 +106,9 @@ function FeedbackForm({ scope }: { scope: string | null }) {
     } catch {
       if (mounted.current && current()) {
         showNativeNotice({
-          message: describeMessage("settings:feedback.permission"),
+          message: describeMessage("settings:feedback.attachFailedNotice"),
           tone: "warning",
-          dedupeKey: "feedback-photo-permission",
+          dedupeKey: "feedback-photo-attachment",
         });
       }
     } finally {

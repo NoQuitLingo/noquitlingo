@@ -1562,7 +1562,7 @@ function SettingsScreen({
         showWordbookOperationFailure(
           error,
           "settings:wordbooks.deleteErrorTitle",
-          "settings:wordbooks.deleteErrorMessage",
+          "settings:wordbooks.deleteErrorNotice",
           "settings.wordbook.delete",
         );
       }

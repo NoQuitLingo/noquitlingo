@@ -243,6 +243,8 @@
     "notCreatedTitle": "Playlist não criada",
     "notCreatedMessage": "A playlist não foi criada. Tente novamente.",
     "createAndAddFailedMessage": "Não foi possível criar esta playlist. Tente outro nome.",
+    "addAfterCreateFailedNotice": "Não foi possível adicionar o episódio. Tente mais tarde.",
+    "addAfterCreateUnknownNotice": "Veja se o episódio está na playlist.",
     "notDeletedTitle": "Playlist não excluída",
     "notDeletedMessage": "A playlist não foi excluída. Tente novamente.",
     "created": "Playlist criada",
@@ -452,8 +454,7 @@
     "expandMiniPlayer": "Expandir minirreprodutor: {{title}}",
     "closeMiniPlayer": "Fechar miniplayer de podcasts",
     "seek": "Buscar no podcast",
-    "nextUnavailableTitle": "Próximo episódio indisponível",
-    "nextUnavailableMessage": "Escolha um episódio da lista atual ou tente novamente.",
+    "nextUnavailableNotice": "Próximo episódio indisponível",
     "playlist": "Playlist",
     "addToPlaylist": "Adicionar episódio de podcast à playlist",
     "skipBack": "Voltar {{time}}",
@@ -486,6 +487,7 @@
       "missingDetailsMessage": "Faltam detalhes do episódio. Atualize Downloads e tente novamente.",
       "failedTitle": "Falha no download",
       "failedMessage": "Verifique sua conexão e tente novamente.",
+      "failedNotice": "Falha no download. Tente mais tarde.",
       "notRemovedTitle": "Download não removido",
       "notRemovedMessage": "O episódio baixado continua neste dispositivo. Tente novamente."
     },
@@ -588,6 +590,8 @@
   "transcription": {
     "inProgressTitle": "Transcrição em andamento",
     "inProgressMessage": "Aguarde a transcrição terminar.",
+    "startedNotice": "Transcrição iniciada. Aguarde.",
+    "processingNotice": "Transcrevendo. Aguarde.",
     "preparingAccountTitle": "Preparando conta",
     "preparingAccountMessage": "Os downloads de podcasts ainda estão carregando.",
     "downloadInProgressTitle": "Download em andamento",
@@ -596,7 +600,6 @@
     "downloadingMessage": "O arquivo baixado mantém o tempo da transcrição alinhado à reprodução.",
     "retryQueuedTitle": "Nova tentativa na fila",
     "queuedTitle": "Transcrição na fila",
-    "queuedMessage": "Abriremos a Escuta intensiva quando a transcrição estiver pronta.",
     "action": {
       "label": "Transcrição",
       "open": "Abrir Escuta intensiva",

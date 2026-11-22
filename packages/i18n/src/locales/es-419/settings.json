@@ -81,6 +81,7 @@
     "imageError": "Elige hasta 3 imágenes PNG, JPEG, WebP o HEIC/HEIF, de 5 MB como máximo cada una.",
     "privacy": "Tu identificador de cuenta, datos de la app y del sistema, mensaje y capturas seleccionadas se envían a LumoraLingo y se guardan de forma privada durante 30 días. Quita la información sensible de las capturas antes de enviarlas.",
     "permission": "Activa el acceso a fotos en Ajustes",
+    "attachFailedNotice": "No se pudieron agregar las capturas",
     "limits": "Hasta 5,000 caracteres y 3 capturas opcionales de 5 MB cada una."
   },
   "usageAnalytics": {
@@ -300,7 +301,8 @@
     "updateErrorTitle": "No se actualizó la lista de palabras",
     "updateErrorMessage": "No pudimos guardar este cambio. Se restauró la configuración anterior.",
     "deleteErrorTitle": "No se eliminó la lista de palabras",
-    "deleteErrorMessage": "No pudimos eliminar esta lista de palabras. Sigue disponible."
+    "deleteErrorMessage": "No pudimos eliminar esta lista de palabras. Sigue disponible.",
+    "deleteErrorNotice": "No se pudo eliminar. Inténtalo más tarde."
   },
   "dictionaries": {
     "title": "Diccionarios",

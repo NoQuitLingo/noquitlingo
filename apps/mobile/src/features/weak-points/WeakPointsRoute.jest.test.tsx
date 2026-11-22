@@ -129,7 +129,7 @@ it("keeps retained rows through automatic and explicit failures, notifying only 
   fireEvent(view.UNSAFE_getByType(FlatList), "refresh");
   await waitFor(() => expect(mockShowRefreshNotice).toHaveBeenCalledTimes(1));
   expect(mockShowRefreshNotice).toHaveBeenCalledWith(
-    expect.objectContaining({ id: "learning:weakPoints.errors.mobileMessage" }),
+    expect.objectContaining({ id: "learning:weakPoints.errors.refreshNotice" }),
   );
   expect(screen.getByText("fixture-word")).toBeTruthy();
   expect(view.UNSAFE_getByType(FlatList).props.refreshing).toBe(false);
@@ -182,10 +182,16 @@ it("does not report no weak points when the query is paused, and Retry rechecks 
   expect(await screen.findByText("Failed to load weak points.")).toBeTruthy();
   expect(screen.queryByText("No weak points found")).toBeNull();
   expect(apiGet).not.toHaveBeenCalled();
+
+  const retry = screen.getByRole("button", { name: "Retry" });
+  await act(async () => fireEvent.press(retry));
+  expect(screen.getByText("Failed to load weak points.")).toBeTruthy();
+  expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+
   jest
     .mocked(refreshMobileQueryConnectivity)
     .mockImplementation(() => onlineManager.setOnline(true));
   fireEvent.press(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("No weak points found")).toBeTruthy();
-  expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(1);
+  expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(2);
 });

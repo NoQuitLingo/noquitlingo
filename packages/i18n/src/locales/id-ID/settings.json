@@ -81,6 +81,7 @@
     "imageError": "Pilih hingga 3 gambar PNG, JPEG, WebP, atau HEIC/HEIF, masing-masing maksimal 5 MB.",
     "privacy": "Identitas akun, informasi aplikasi dan OS, pesan, serta tangkapan layar pilihan Anda dikirim ke LumoraLingo dan disimpan secara privat selama 30 hari. Hapus informasi sensitif dari tangkapan layar sebelum mengirim.",
     "permission": "Izinkan akses foto di Pengaturan",
+    "attachFailedNotice": "Gagal menambahkan tangkapan layar",
     "limits": "Hingga 5.000 karakter dan 3 tangkapan layar opsional, masing-masing 5 MB."
   },
   "usageAnalytics": {
@@ -290,7 +291,8 @@
     "updateErrorTitle": "Buku kata tidak diperbarui",
     "updateErrorMessage": "Kami tidak dapat menyimpan perubahan ini. Pengaturan sebelumnya dipulihkan.",
     "deleteErrorTitle": "Buku kata tidak dihapus",
-    "deleteErrorMessage": "Kami tidak dapat menghapus buku kata ini. Buku kata tetap tersedia."
+    "deleteErrorMessage": "Kami tidak dapat menghapus buku kata ini. Buku kata tetap tersedia.",
+    "deleteErrorNotice": "Gagal menghapus. Coba lagi nanti."
   },
   "dictionaries": {
     "title": "Kamus",

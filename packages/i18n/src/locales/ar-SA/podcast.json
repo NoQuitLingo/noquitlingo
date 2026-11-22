@@ -255,6 +255,8 @@
     "notCreatedTitle": "لم تُنشأ قائمة التشغيل",
     "notCreatedMessage": "لم تُنشأ قائمة التشغيل. حاول مرة أخرى.",
     "createAndAddFailedMessage": "تعذّر إنشاء قائمة التشغيل هذه. جرّب اسمًا آخر.",
+    "addAfterCreateFailedNotice": "تعذّرت إضافة الحلقة. حاول مجددًا لاحقًا.",
+    "addAfterCreateUnknownNotice": "تحقّق من وجود هذه الحلقة في قائمة التشغيل.",
     "notDeletedTitle": "لم تُحذف قائمة التشغيل",
     "notDeletedMessage": "لم تُحذف قائمة التشغيل. حاول مرة أخرى.",
     "created": "تم إنشاء قائمة التشغيل",
@@ -479,8 +481,7 @@
     "expandMiniPlayer": "توسيع المشغّل المصغّر: {{title}}",
     "closeMiniPlayer": "إغلاق مشغّل البودكاست المصغّر",
     "seek": "الانتقال في البودكاست",
-    "nextUnavailableTitle": "الحلقة التالية غير متاحة",
-    "nextUnavailableMessage": "اختر حلقة من القائمة الحالية أو حاول مرة أخرى.",
+    "nextUnavailableNotice": "الحلقة التالية غير متاحة",
     "playlist": "قائمة التشغيل",
     "addToPlaylist": "إضافة حلقة البودكاست إلى قائمة تشغيل",
     "skipBack": "الرجوع {{time}}",
@@ -513,6 +514,7 @@
       "missingDetailsMessage": "تفاصيل الحلقة مفقودة. حدّث «التنزيلات» وحاول مرة أخرى.",
       "failedTitle": "فشل التنزيل",
       "failedMessage": "تحقق من اتصالك وحاول مرة أخرى.",
+      "failedNotice": "تعذّر التنزيل. حاول مجددًا لاحقًا.",
       "notRemovedTitle": "لم يُزل التنزيل",
       "notRemovedMessage": "لا تزال الحلقة المنزّلة على هذا الجهاز. حاول مرة أخرى."
     },
@@ -618,6 +620,8 @@
   "transcription": {
     "inProgressTitle": "النسخ قيد التنفيذ",
     "inProgressMessage": "انتظر حتى يكتمل النص.",
+    "startedNotice": "بدأ النسخ. يُرجى الانتظار.",
+    "processingNotice": "جارٍ النسخ. يُرجى الانتظار.",
     "preparingAccountTitle": "جارٍ إعداد الحساب",
     "preparingAccountMessage": "لا تزال تنزيلات البودكاست قيد التحميل.",
     "downloadInProgressTitle": "التنزيل قيد التنفيذ",
@@ -626,7 +630,6 @@
     "downloadingMessage": "يحافظ الملف المنزّل على مزامنة توقيت النص مع التشغيل.",
     "retryQueuedTitle": "إعادة المحاولة في قائمة الانتظار",
     "queuedTitle": "النسخ في قائمة الانتظار",
-    "queuedMessage": "سنفتح الاستماع المكثف عندما يصبح النص جاهزًا.",
     "action": {
       "label": "النص",
       "open": "فتح الاستماع المكثف",

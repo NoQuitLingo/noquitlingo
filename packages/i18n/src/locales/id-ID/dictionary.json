@@ -234,6 +234,7 @@
     "tooLong": "Gunakan maksimal {{limit}} karakter. Edit pilihan untuk melanjutkan.",
     "empty": "Masukkan kata atau ungkapan untuk dicari.",
     "localFallback": "AI memerlukan sesi masuk. Menampilkan hasil kamus lokal.",
+    "signInForExplanationNotice": "Masuk untuk penjelasan AI",
     "offlineFallback": "AI memerlukan koneksi. Menampilkan hasil kamus lokal.",
     "explainFailed": "Penjelasan tidak dapat dibuat. Hasil kamus tetap tersedia.",
     "sourceFailed": "Beberapa kamus gagal dimuat. Hasil lainnya tetap tersedia.",

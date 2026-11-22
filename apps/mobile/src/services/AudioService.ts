@@ -4145,8 +4145,7 @@ class AudioService {
 
   private showNextEpisodeUnavailable() {
     showNativeNotice({
-      title: describeMessage("podcast:player.nextUnavailableTitle"),
-      message: describeMessage("podcast:player.nextUnavailableMessage"),
+      message: describeMessage("podcast:player.nextUnavailableNotice"),
       tone: "warning",
       dedupeKey: "podcast-next-episode-unavailable",
     });

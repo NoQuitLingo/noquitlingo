@@ -37,6 +37,7 @@ const uploadMocks = vi.hoisted(() => ({
   notifyBatchCompleted: vi.fn(),
   markBooksForRefresh: vi.fn(),
   haptic: vi.fn(),
+  comicsEnabled: true,
 }));
 
 vi.mock("react-native", async () => {
@@ -63,6 +64,10 @@ vi.mock("../../lib/mobileHaptics", () => ({
 
 vi.mock("../../lib/mobileReadingCatalog", () => ({
   markMobileBooksForRefresh: uploadMocks.markBooksForRefresh,
+}));
+
+vi.mock("../../hooks/useFeatureEnabled", () => ({
+  useFeatureEnabled: () => uploadMocks.comicsEnabled,
 }));
 
 vi.mock("expo-document-picker", () => ({
@@ -359,6 +364,7 @@ describe("MobileContentUploadProvider", () => {
     uploadMocks.cancelSession.mockReset();
     uploadMocks.notifyBatchCompleted.mockReset();
     uploadMocks.markBooksForRefresh.mockReset();
+    uploadMocks.comicsEnabled = true;
     uploadMocks.haptic.mockReset();
     authService.invalidateRuntime();
     setScope("scope-a");
@@ -870,6 +876,60 @@ describe("MobileContentUploadProvider", () => {
     await user.press(screen.getByRole("button", { name: "Add book" }));
     expect(executor).toHaveBeenCalledExactlyOnceWith(asset, expect.any(Object));
     expect(screen.getByText("1:0:0")).toBeTruthy();
+  });
+
+  it("counts only incompatible picks when part of a selection can be uploaded", async () => {
+    uploadMocks.comicsEnabled = false;
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        asset,
+        { ...asset, name: "pages.cbz" },
+        { ...asset, name: "notes.txt" },
+      ],
+    });
+    const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
+    renderProvider(executor);
+
+    await setupUser().press(screen.getByRole("button", { name: "Choose" }));
+
+    expect(executor).toHaveBeenCalledExactlyOnceWith(asset, expect.any(Object));
+    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(getActiveNativeNotice()?.message).toEqual({
+      id: "sources:uploads.destination.unsupportedSkipped",
+      values: { count: 2, formattedCount: "2" },
+    });
+  });
+
+  it("uses book and audiobook guidance when a Comic file is the only pick and Comics is off", async () => {
+    uploadMocks.comicsEnabled = false;
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ ...asset, name: "pages.cbz" }],
+    });
+    const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
+    renderProvider(executor);
+
+    await setupUser().press(screen.getByRole("button", { name: "Choose" }));
+
+    expect(executor).not.toHaveBeenCalled();
+    expect(getActiveNativeNotice()?.message).toEqual({
+      id: "sources:uploads.destination.unsupportedWithoutComicsNotice",
+    });
+  });
+
+  it("does not reselect into a restored Comic upload while Comics is off", async () => {
+    uploadMocks.comicsEnabled = false;
+    uploadMocks.listSessions.mockResolvedValue({ items: [receivingSession()] });
+    const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
+    renderProvider(executor);
+
+    await screen.findByText("reselect:comic:64");
+    await setupUser().press(screen.getByRole("button", { name: "Reselect" }));
+
+    expect(uploadMocks.getDocumentAsync).not.toHaveBeenCalled();
+    expect(executor).not.toHaveBeenCalled();
+    expect(screen.getByText("reselect:comic:64")).toBeTruthy();
   });
 
   it("treats a canceled native picker as a no-op", async () => {

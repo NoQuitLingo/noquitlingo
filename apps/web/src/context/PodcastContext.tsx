@@ -2137,7 +2137,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           operation: "podcast.queue.next",
         });
         addToast(
-          t("podcast:player.nextUnavailableMessage"),
+          t("podcast:player.nextUnavailableNotice"),
           "warning",
           undefined,
           {
@@ -2185,7 +2185,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         operation: "podcast.queue.next",
       });
       addToast(
-        t("podcast:player.nextUnavailableMessage"),
+        t("podcast:player.nextUnavailableNotice"),
         "warning",
         undefined,
         {

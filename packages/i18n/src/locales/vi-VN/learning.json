@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "Xuất Xu hướng Học tập",
-      "readyTitle": "Dữ liệu xuất đã sẵn sàng",
-      "readyMessage": "Xu hướng học tập đã sẵn sàng trong bảng chia sẻ.",
       "unavailableTitle": "Không thể chia sẻ",
       "unavailableMessage": "Tệp CSV đã được lưu tạm trên thiết bị này nhưng không thể chia sẻ.",
       "failedTitle": "Chưa hoàn tất xuất",
@@ -588,7 +586,8 @@
       "moreTitle": "Các điểm yếu khác không khả dụng",
       "moreMessage": "Chúng tôi không thể tải thêm điểm yếu. Hãy thử lại.",
       "moreNotice": "Không tải thêm được điểm yếu",
-      "mobileMessage": "Không tải được điểm yếu."
+      "mobileMessage": "Không tải được điểm yếu.",
+      "refreshNotice": "Không làm mới được điểm yếu"
     },
     "item": {
       "inReviewQueue": "Trong hàng đợi ôn tập",

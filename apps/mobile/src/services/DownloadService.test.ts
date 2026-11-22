@@ -899,38 +899,58 @@ describe("DownloadService", () => {
     );
   });
 
-  it("reports a failed download without opening the development LogBox", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const episode = {
-      id: 42,
-      title: "Failed download feedback",
-      audio_url: "https://example.com/audio.mp3",
-    } as PodcastEpisode;
-
-    try {
-      mocks.downloadAsync.mockRejectedValueOnce(new Error("network failed"));
-
-      const downloadPromise = downloadService.downloadEpisode(episode, true);
-      await waitForDownloadResumable();
-      await downloadPromise;
-
-      expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+  it.each([
+    {
+      reason: "Network request failed",
+      code: "connection_interrupted",
+      notice: {
         title: { id: "podcast:player.download.failedTitle" },
         message: { id: "podcast:player.download.failedMessage" },
-        tone: "warning",
-        dedupeKey: `podcast-download-failed:${episode.id}`,
-      });
-      expect(consoleError).not.toHaveBeenCalled();
-      expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
-        "error",
-        expect.any(Function),
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
-  });
+      },
+    },
+    {
+      reason: "The download could not be written to disk",
+      code: "download_failed",
+      notice: { message: { id: "podcast:player.download.failedNotice" } },
+    },
+  ])(
+    "reports $code without opening the development LogBox",
+    async ({ reason, code, notice }) => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const episode = {
+        id: 42,
+        title: "Failed download feedback",
+        audio_url: "https://example.com/audio.mp3",
+      } as PodcastEpisode;
+
+      try {
+        mocks.downloadAsync.mockRejectedValueOnce(new Error(reason));
+
+        const downloadPromise = downloadService.downloadEpisode(episode, true);
+        await waitForDownloadResumable();
+        await downloadPromise;
+
+        expect(mocks.storeState.activeDownloads["scope-a:42"]).toMatchObject({
+          status: "error",
+          error: code,
+        });
+        expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+          ...notice,
+          tone: "warning",
+          dedupeKey: `podcast-download-failed:${episode.id}`,
+        });
+        expect(consoleError).not.toHaveBeenCalled();
+        expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
+          "error",
+          expect.any(Function),
+        );
+      } finally {
+        consoleError.mockRestore();
+      }
+    },
+  );
 
   it("cleans up the partial file when canceling a failed active download", async () => {
     const consoleError = vi
@@ -942,7 +962,9 @@ describe("DownloadService", () => {
       audio_url: "https://example.com/audio.mp3",
     } as PodcastEpisode;
     try {
-      mocks.downloadAsync.mockRejectedValueOnce(new Error("network failed"));
+      mocks.downloadAsync.mockRejectedValueOnce(
+        new Error("Network request failed"),
+      );
 
       const downloadPromise = downloadService.downloadEpisode(episode);
       await waitForDownloadResumable();

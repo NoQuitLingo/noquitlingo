@@ -5,6 +5,7 @@ import { authService } from "@lumoralingo/api";
 import { useContentUploadSelection } from "./useContentUploadSelection";
 
 type Source = { name: string; grant: object };
+type SelectionProps = { scope: string | null; comicsEnabled?: boolean };
 const source = (name: string): Source => ({ name, grant: {} });
 let epoch: number;
 beforeEach(() => {
@@ -21,12 +22,13 @@ afterEach(() => {
 function setup() {
   const confirmed = vi.fn();
   const view = renderHook(
-    ({ scope }: { scope: string | null }) =>
+    ({ scope, comicsEnabled = true }: SelectionProps) =>
       useContentUploadSelection<Source>({
         scopeKey: scope,
+        comicsEnabled,
         onConfirmed: confirmed,
       }),
-    { initialProps: { scope: "account-a" } as { scope: string | null } },
+    { initialProps: { scope: "account-a" } as SelectionProps },
   );
   return { ...view, confirmed };
 }
@@ -121,6 +123,38 @@ describe("content upload destination ownership", () => {
     expect(confirmed).not.toHaveBeenCalled();
   });
 
+  it("retires a Comic draft and keeps EPUB and ZIP eligible for the remaining libraries", () => {
+    const { result, rerender, confirmed } = setup();
+    const files = [
+      source("book.epub"),
+      source("bundle.zip"),
+      source("comic.cbz"),
+    ];
+    act(() => result.current.actions.request(files));
+    act(() => result.current.actions.choose(0, "comic"));
+    const confirmOldDraft = result.current.actions.confirm;
+
+    rerender({ scope: "account-a", comicsEnabled: false });
+    act(() => confirmOldDraft());
+    expect(result.current.data.choices).toEqual([]);
+    expect(confirmed).not.toHaveBeenCalled();
+
+    act(() => {
+      expect(result.current.actions.request(files, "comic")).toEqual({
+        accepted: 0,
+        rejected: 3,
+      });
+      expect(result.current.actions.request(files)).toEqual({
+        accepted: 2,
+        rejected: 1,
+      });
+    });
+    expect(confirmed).toHaveBeenCalledExactlyOnceWith([
+      { source: files[0], destination: "reading" },
+      { source: files[1], destination: "audiobook" },
+    ]);
+  });
+
   it("retires all captured actions on account A to B to A, including cancel", () => {
     const { result, rerender, confirmed } = setup();
     act(() => result.current.actions.request([source("private.epub")]));
@@ -131,10 +165,7 @@ describe("content upload destination ownership", () => {
     act(() => result.current.actions.request([source("current.epub")]));
     const currentId = result.current.data.choices[0]!.id;
     act(() => {
-      expect(retired.request([source("late.cbz")])).toEqual({
-        accepted: 0,
-        rejected: 1,
-      });
+      expect(retired.request([source("late.cbz")])).toBeNull();
       retired.choose(currentId, "comic");
       retired.confirm();
       retired.cancel();
@@ -152,10 +183,7 @@ describe("content upload destination ownership", () => {
     act(() => {
       result.current.actions.choose(0, "comic");
       result.current.actions.confirm();
-      expect(result.current.actions.request([source("late.cbz")])).toEqual({
-        accepted: 0,
-        rejected: 1,
-      });
+      expect(result.current.actions.request([source("late.cbz")])).toBeNull();
     });
     rerender({ scope: null });
     expect(result.current.data.choices).toEqual([]);
@@ -166,10 +194,7 @@ describe("content upload destination ownership", () => {
     const { result, unmount, confirmed } = setup();
     const retired = result.current.actions;
     unmount();
-    expect(retired.request([source("late.cbz")])).toEqual({
-      accepted: 0,
-      rejected: 1,
-    });
+    expect(retired.request([source("late.cbz")])).toBeNull();
     retired.cancel();
     retired.confirm();
     expect(confirmed).not.toHaveBeenCalled();

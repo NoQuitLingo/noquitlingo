@@ -108,8 +108,10 @@ export default function WeakPointsRoute() {
       return refetch();
     },
     refreshScope,
-    () =>
-      showRefreshNotice(message("learning:weakPoints.errors.mobileMessage")),
+    () => {
+      if (data)
+        showRefreshNotice(message("learning:weakPoints.errors.refreshNotice"));
+    },
   );
   const loadMore = useManualRefresh(
     async () => {

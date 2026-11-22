@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "학습 추세 내보내기",
-      "readyTitle": "내보내기 준비됨",
-      "readyMessage": "공유 시트에 학습 추세를 준비했습니다.",
       "unavailableTitle": "공유를 사용할 수 없음",
       "unavailableMessage": "CSV가 이 기기에 임시로 저장되었지만 공유 기능을 사용할 수 없습니다.",
       "failedTitle": "내보내기를 완료하지 못함",
@@ -475,7 +473,7 @@
     "loadingShort": "대기열 불러오는 중",
     "unavailableTitle": "복습을 사용할 수 없음",
     "unavailableMessage": "복습을 불러오지 못했습니다. 다시 시도하세요.",
-    "unavailableNotice": "복습을 불러오지 못했습니다",
+    "unavailableNotice": "복습 내용을 불러오지 못했습니다",
     "mobileUnavailableTitle": "복습을 사용할 수 없음",
     "mobileUnavailableMessage": "복습 대기열을 불러오지 못했습니다. 다시 시도하세요.",
     "listLoadFailed": "복습 항목을 불러오지 못했습니다.",
@@ -597,7 +595,8 @@
       "moreTitle": "추가 취약점을 사용할 수 없음",
       "moreMessage": "취약점을 더 불러오지 못했습니다. 다시 시도하세요.",
       "moreNotice": "취약점을 더 불러오지 못했습니다",
-      "mobileMessage": "취약점을 불러오지 못했습니다."
+      "mobileMessage": "취약점을 불러오지 못했습니다.",
+      "refreshNotice": "취약점을 새로고침하지 못했습니다"
     },
     "item": {
       "inReviewQueue": "복습 대기열",

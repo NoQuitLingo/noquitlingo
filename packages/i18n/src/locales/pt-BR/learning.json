@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "Exportar tendências de aprendizagem",
-      "readyTitle": "Exportação pronta",
-      "readyMessage": "As tendências de aprendizagem estão prontas na tela de compartilhamento.",
       "unavailableTitle": "Compartilhamento indisponível",
       "unavailableMessage": "O CSV foi salvo temporariamente neste dispositivo, mas o compartilhamento não está disponível.",
       "failedTitle": "Exportação não concluída",
@@ -480,7 +478,7 @@
     "loadingShort": "Carregando filas",
     "unavailableTitle": "Revisões indisponíveis",
     "unavailableMessage": "Não foi possível carregar suas revisões. Tente novamente.",
-    "unavailableNotice": "Falha ao carregar as revisões",
+    "unavailableNotice": "Não foi possível carregar o conteúdo da revisão",
     "mobileUnavailableTitle": "Revisão indisponível",
     "mobileUnavailableMessage": "Não foi possível carregar suas filas de revisão. Tente novamente.",
     "listLoadFailed": "Não foi possível carregar suas revisões.",
@@ -608,7 +606,8 @@
       "moreTitle": "Mais pontos fracos indisponíveis",
       "moreMessage": "Não foi possível carregar mais pontos fracos. Tente novamente.",
       "moreNotice": "Erro ao carregar mais pontos fracos",
-      "mobileMessage": "Falha ao carregar os pontos fracos."
+      "mobileMessage": "Falha ao carregar os pontos fracos.",
+      "refreshNotice": "Não foi possível atualizar os pontos fracos"
     },
     "item": {
       "inReviewQueue": "Na fila de revisão",

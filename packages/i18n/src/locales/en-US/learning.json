@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "Export Learning Trends",
-      "readyTitle": "Export ready",
-      "readyMessage": "Learning trends are ready in the share sheet.",
       "unavailableTitle": "Sharing unavailable",
       "unavailableMessage": "The CSV was saved temporarily on this device, but sharing isn't available.",
       "failedTitle": "Export not completed",
@@ -476,7 +474,7 @@
     "loadingShort": "Loading queues",
     "unavailableTitle": "Reviews unavailable",
     "unavailableMessage": "We couldn't load your reviews. Try again.",
-    "unavailableNotice": "Couldn’t load reviews",
+    "unavailableNotice": "Couldn’t load review content",
     "mobileUnavailableTitle": "Review unavailable",
     "mobileUnavailableMessage": "We couldn't load your review queues. Try again.",
     "listLoadFailed": "We couldn't load your reviews.",
@@ -598,7 +596,8 @@
       "moreTitle": "More weak points unavailable",
       "moreMessage": "We couldn't load more weak points. Try again.",
       "moreNotice": "Couldn’t load more weak points",
-      "mobileMessage": "Failed to load weak points."
+      "mobileMessage": "Failed to load weak points.",
+      "refreshNotice": "Couldn’t refresh weak points"
     },
     "item": {
       "inReviewQueue": "In review queue",

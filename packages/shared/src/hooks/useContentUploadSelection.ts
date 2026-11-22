@@ -17,20 +17,38 @@ export interface SelectedContentUpload<T> {
   destination: ContentUploadKind;
 }
 
+/** A client availability filter, not a server upload permission check. */
+export function getAvailableContentUploadDestinations(
+  name: string,
+  comicsEnabled: boolean,
+): readonly ContentUploadKind[] {
+  const destinations = getContentUploadDestinations(name);
+  return comicsEnabled
+    ? destinations
+    : destinations.filter((destination) => destination !== "comic");
+}
+
 /** Selection policy is shared; platforms own picker grants and dialog rendering.
- * No ambiguous EPUB/ZIP is submitted until its destination is explicitly chosen.
+ * No file with multiple enabled destinations is submitted without a choice.
  */
 export function useContentUploadSelection<T extends { name: string }>({
   scopeKey,
+  comicsEnabled,
   onConfirmed,
 }: {
   scopeKey: string | null;
+  comicsEnabled: boolean;
   onConfirmed: (sources: readonly SelectedContentUpload<T>[]) => void;
 }) {
   type Owner = { scope: string | null; token: object; current: () => boolean };
   type Entry = ContentUploadDestinationChoice & { source: T };
   type Draft = { owner: Owner; entries: Entry[] };
-  const token = useMemo(() => ({ scopeKey }), [scopeKey]);
+  // Retire open drafts if the set of destinations changes; never silently
+  // confirm a file the user may have intended for a newly disabled shelf.
+  const token = useMemo(
+    () => ({ scopeKey, comicsEnabled }),
+    [scopeKey, comicsEnabled],
+  );
   const owner = useRef<Owner>({
     scope: scopeKey,
     token,
@@ -71,11 +89,15 @@ export function useContentUploadSelection<T extends { name: string }>({
         active.scope !== scopeKey ||
         !active.current()
       ) {
-        return { accepted: 0, rejected: sources.length };
+        // No selection took place. Do not report these as unsupported files.
+        return null;
       }
       const entries: Entry[] = [];
       for (const source of sources) {
-        const destinations = getContentUploadDestinations(source.name);
+        const destinations = getAvailableContentUploadDestinations(
+          source.name,
+          comicsEnabled,
+        );
         if (
           !destinations.length ||
           (preferred && !destinations.includes(preferred))
@@ -114,7 +136,7 @@ export function useContentUploadSelection<T extends { name: string }>({
         rejected: sources.length - entries.length,
       };
     },
-    [clear, onConfirmed, scopeKey, token],
+    [clear, comicsEnabled, onConfirmed, scopeKey, token],
   );
 
   const choose = useCallback(

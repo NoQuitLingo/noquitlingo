@@ -239,6 +239,8 @@
     "notCreatedTitle": "Playlist not created",
     "notCreatedMessage": "The playlist wasn't created. Try again.",
     "createAndAddFailedMessage": "We couldn't create this playlist. Try another name.",
+    "addAfterCreateFailedNotice": "Couldn’t add the episode. Try again later.",
+    "addAfterCreateUnknownNotice": "Check the playlist for this episode.",
     "notDeletedTitle": "Playlist not deleted",
     "notDeletedMessage": "The playlist wasn't deleted. Try again.",
     "created": "Playlist created",
@@ -443,8 +445,7 @@
     "expandMiniPlayer": "Expand mini player: {{title}}",
     "closeMiniPlayer": "Close podcast mini player",
     "seek": "Seek podcast",
-    "nextUnavailableTitle": "Next episode unavailable",
-    "nextUnavailableMessage": "Choose an episode from the current list or try again.",
+    "nextUnavailableNotice": "Next episode unavailable",
     "playlist": "Playlist",
     "addToPlaylist": "Add podcast episode to playlist",
     "skipBack": "Back {{time}}",
@@ -477,6 +478,7 @@
       "missingDetailsMessage": "Episode details are missing. Refresh Downloads and try again.",
       "failedTitle": "Download failed",
       "failedMessage": "Check your connection and try again.",
+      "failedNotice": "Download failed. Try again later.",
       "notRemovedTitle": "Download not removed",
       "notRemovedMessage": "The downloaded episode is still on this device. Try again."
     },
@@ -578,6 +580,8 @@
   "transcription": {
     "inProgressTitle": "Transcription in progress",
     "inProgressMessage": "Please wait for the transcript to complete.",
+    "startedNotice": "Transcription started. Please wait.",
+    "processingNotice": "Transcribing. Please wait.",
     "preparingAccountTitle": "Preparing account",
     "preparingAccountMessage": "Podcast downloads are still loading.",
     "downloadInProgressTitle": "Download in progress",
@@ -586,7 +590,6 @@
     "downloadingMessage": "The downloaded file keeps transcript timing aligned with playback.",
     "retryQueuedTitle": "Retry queued",
     "queuedTitle": "Transcription queued",
-    "queuedMessage": "We will open Intensive Listening when the transcript is ready.",
     "action": {
       "label": "Transcript",
       "open": "Open Intensive Listening",

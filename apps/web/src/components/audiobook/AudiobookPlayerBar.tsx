@@ -222,7 +222,7 @@ export default function AudiobookPlayerBar() {
       reportWebActionFailure(error, {
         operation: "audiobook.downloads.remove",
       });
-      addToast(t("content:audiobook.downloadFailed"), "error");
+      addToast(t("content:audiobook.removeDownloadsFailedNotice"), "error");
     } finally {
       setRemovingDownloads(false);
     }

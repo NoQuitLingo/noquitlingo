@@ -81,6 +81,7 @@
     "imageError": "Choose up to 3 PNG, JPEG, WebP, or HEIC/HEIF images, no larger than 5 MB each.",
     "privacy": "Your account reference, app and OS details, message, and selected screenshots are sent to LumoraLingo and kept privately for 30 days. Remove sensitive details from screenshots before sending.",
     "permission": "Allow photo access in Settings",
+    "attachFailedNotice": "Couldn’t add screenshots",
     "limits": "Up to 5,000 characters and 3 optional screenshots, 5 MB each."
   },
   "usageAnalytics": {
@@ -295,7 +296,8 @@
     "updateErrorTitle": "Wordbook not updated",
     "updateErrorMessage": "We couldn't save this change. The previous setting was restored.",
     "deleteErrorTitle": "Wordbook not deleted",
-    "deleteErrorMessage": "We couldn't delete this wordbook. It is still available."
+    "deleteErrorMessage": "We couldn't delete this wordbook. It is still available.",
+    "deleteErrorNotice": "Couldn’t delete. Try again later."
   },
   "dictionaries": {
     "title": "Dictionaries",

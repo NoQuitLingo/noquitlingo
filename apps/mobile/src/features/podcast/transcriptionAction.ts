@@ -7,13 +7,15 @@ import { resolveTranscriptStatus } from "../../components/podcast/transcriptStat
 
 export type PodcastTranscriptActionKind = "open" | "start" | "wait" | "retry";
 
-export interface PodcastTranscriptAction {
-  kind: PodcastTranscriptActionKind;
+export type PodcastTranscriptAction = {
   labelDescriptor: MessageDescriptor;
   descriptionDescriptor: MessageDescriptor;
   disabled: boolean;
   force: boolean;
-}
+} & (
+  | { kind: "wait"; status: "pending" | "processing" }
+  | { kind: Exclude<PodcastTranscriptActionKind, "wait"> }
+);
 
 export interface ResolveCanonicalPodcastTranscriptActionOptions {
   episodeId: number;
@@ -45,6 +47,7 @@ export function getPodcastTranscriptAction(
   if (resolved === "pending" || resolved === "processing") {
     return {
       kind: "wait",
+      status: resolved,
       labelDescriptor: describeMessage("podcast:transcription.action.label"),
       descriptionDescriptor: describeMessage(
         "podcast:transcription.action.wait",

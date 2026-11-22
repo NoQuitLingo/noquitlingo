@@ -82,8 +82,12 @@ function getUploadErrorDescriptor(
   if (
     code === "content_upload.unsupported_format" ||
     code === "content_upload.format_mismatch" ||
+    code === "content_upload.unsupported_audio_format"
+  ) {
+    return describeMessage("sources:uploads.errors.unsupportedFormat");
+  }
+  if (
     code === "content_upload.unsafe_archive" ||
-    code === "content_upload.unsupported_audio_format" ||
     code === "content_upload.empty" ||
     code.startsWith("content_upload.invalid_")
   ) {

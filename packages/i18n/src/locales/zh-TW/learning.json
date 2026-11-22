@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "匯出學習趨勢",
-      "readyTitle": "匯出檔案已就緒",
-      "readyMessage": "學習趨勢已準備好，可在系統分享面板中使用。",
       "unavailableTitle": "目前無法分享",
       "unavailableMessage": "CSV 已臨時儲存在此裝置上，但目前無法調用系統分享。",
       "failedTitle": "未能完成匯出",
@@ -597,7 +595,8 @@
       "moreTitle": "更多薄弱點暫時不可用",
       "moreMessage": "無法載入更多薄弱點，請重試。",
       "moreNotice": "無法載入更多薄弱點",
-      "mobileMessage": "無法載入薄弱點。"
+      "mobileMessage": "無法載入薄弱點。",
+      "refreshNotice": "無法重新整理薄弱點"
     },
     "item": {
       "inReviewQueue": "在複習佇列中",

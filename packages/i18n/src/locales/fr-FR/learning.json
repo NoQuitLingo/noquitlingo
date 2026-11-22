@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "Exporter les tendances d’apprentissage",
-      "readyTitle": "Exportation prête",
-      "readyMessage": "Les tendances d’apprentissage sont prêtes dans la feuille de partage.",
       "unavailableTitle": "Partage indisponible",
       "unavailableMessage": "Le fichier CSV a été enregistré temporairement sur cet appareil, mais le partage est indisponible.",
       "failedTitle": "Exportation non terminée",
@@ -480,7 +478,7 @@
     "loadingShort": "Chargement des files",
     "unavailableTitle": "Révisions indisponibles",
     "unavailableMessage": "Impossible de charger vos révisions. Réessayez.",
-    "unavailableNotice": "Impossible de charger les révisions",
+    "unavailableNotice": "Impossible de charger le contenu de révision",
     "mobileUnavailableTitle": "Révision indisponible",
     "mobileUnavailableMessage": "Impossible de charger vos files de révision. Réessayez.",
     "listLoadFailed": "Impossible de charger vos révisions.",
@@ -608,7 +606,8 @@
       "moreTitle": "Points faibles supplémentaires indisponibles",
       "moreMessage": "Impossible de charger plus de points faibles. Réessayez.",
       "moreNotice": "Autres points faibles indisponibles",
-      "mobileMessage": "Échec du chargement des points faibles."
+      "mobileMessage": "Échec du chargement des points faibles.",
+      "refreshNotice": "Impossible d’actualiser les points faibles"
     },
     "item": {
       "inReviewQueue": "Dans la file de révision",

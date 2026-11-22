@@ -681,8 +681,8 @@ function RuntimeScopedApp() {
     desktopRuntime.desktopRuntimeMode === "local-only"
   ) {
     return (
-      <AuthenticatedWebContentUploadProvider>
-        <GlobalProvider>
+      <GlobalProvider>
+        <AuthenticatedWebContentUploadProvider>
           <PodcastProvider>
             <AudiobookPlaybackProvider>
               <WebAudiobookActivityBridge />
@@ -691,14 +691,14 @@ function RuntimeScopedApp() {
               <AudiobookPlayerBar />
             </AudiobookPlaybackProvider>
           </PodcastProvider>
-        </GlobalProvider>
-      </AuthenticatedWebContentUploadProvider>
+        </AuthenticatedWebContentUploadProvider>
+      </GlobalProvider>
     );
   }
 
   return (
-    <AuthenticatedWebContentUploadProvider>
-      <GlobalProvider>
+    <GlobalProvider>
+      <AuthenticatedWebContentUploadProvider>
         <PodcastProvider>
           <AudiobookPlaybackProvider>
             <WebAudiobookActivityBridge />
@@ -707,8 +707,8 @@ function RuntimeScopedApp() {
             <AudiobookPlayerBar />
           </AudiobookPlaybackProvider>
         </PodcastProvider>
-      </GlobalProvider>
-    </AuthenticatedWebContentUploadProvider>
+      </AuthenticatedWebContentUploadProvider>
+    </GlobalProvider>
   );
 }
 

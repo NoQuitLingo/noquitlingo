@@ -420,6 +420,7 @@
     "removeChapterDownload": "إزالة تنزيل {{title}}",
     "removeDownload": "إزالة التنزيل",
     "removeDownloads": "إزالة التنزيلات",
+    "removeDownloadsFailedNotice": "تعذّر إزالة التنزيلات",
     "removeRetainsLearning": "{{title}}\n\nستُزال ملفات الصوت والنصوص المحفوظة على هذا الجهاز فقط. سيبقى التقدم وبيانات التعلّم.",
     "progressConflictTitle": "اختر موضع التشغيل",
     "progressConflictDescription": "تغيّر موضع التشغيل على هذا الجهاز وفي النسخة المتزامنة. اختر الموضع الذي تريد الاحتفاظ به.",

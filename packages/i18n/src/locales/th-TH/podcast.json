@@ -235,6 +235,8 @@
     "notCreatedTitle": "ไม่ได้สร้างเพลย์ลิสต์",
     "notCreatedMessage": "สร้างเพลย์ลิสต์ไม่ได้ โปรดลองอีกครั้ง",
     "createAndAddFailedMessage": "สร้างเพลย์ลิสต์นี้ไม่ได้ ลองใช้ชื่ออื่น",
+    "addAfterCreateFailedNotice": "เพิ่มตอนไม่สำเร็จ ลองใหม่ภายหลัง",
+    "addAfterCreateUnknownNotice": "ตรวจสอบว่าตอนนี้อยู่ในเพลย์ลิสต์หรือไม่",
     "notDeletedTitle": "ไม่ได้ลบเพลย์ลิสต์",
     "notDeletedMessage": "ลบเพลย์ลิสต์ไม่ได้ โปรดลองอีกครั้ง",
     "created": "สร้างเพลย์ลิสต์แล้ว",
@@ -434,8 +436,7 @@
     "expandMiniPlayer": "ขยายเครื่องเล่นขนาดเล็ก: {{title}}",
     "closeMiniPlayer": "ปิดโปรแกรมเล่นพอดแคสต์ขนาดเล็ก",
     "seek": "เลื่อนตำแหน่งพอดแคสต์",
-    "nextUnavailableTitle": "ตอนถัดไปไม่พร้อมใช้งาน",
-    "nextUnavailableMessage": "เลือกตอนจากรายการปัจจุบันหรือลองอีกครั้ง",
+    "nextUnavailableNotice": "ไม่สามารถเล่นตอนถัดไปได้",
     "playlist": "เพลย์ลิสต์",
     "addToPlaylist": "เพิ่มตอนพอดแคสต์ไปยังเพลย์ลิสต์",
     "skipBack": "ย้อนกลับ {{time}}",
@@ -468,6 +469,7 @@
       "missingDetailsMessage": "ไม่มีรายละเอียดตอน รีเฟรชรายการดาวน์โหลดแล้วลองอีกครั้ง",
       "failedTitle": "ดาวน์โหลดล้มเหลว",
       "failedMessage": "ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+      "failedNotice": "ดาวน์โหลดไม่สำเร็จ ลองใหม่ภายหลัง",
       "notRemovedTitle": "ไม่ได้นำรายการดาวน์โหลดออก",
       "notRemovedMessage": "ตอนที่ดาวน์โหลดยังอยู่บนอุปกรณ์นี้ โปรดลองอีกครั้ง"
     },
@@ -568,6 +570,8 @@
   "transcription": {
     "inProgressTitle": "กำลังถอดเสียง",
     "inProgressMessage": "โปรดรอให้ข้อความถอดเสียงเสร็จสมบูรณ์",
+    "startedNotice": "เริ่มถอดเสียงแล้ว โปรดรอสักครู่",
+    "processingNotice": "กำลังถอดเสียง โปรดรอสักครู่",
     "preparingAccountTitle": "กำลังเตรียมบัญชี",
     "preparingAccountMessage": "รายการดาวน์โหลดพอดแคสต์ยังโหลดอยู่",
     "downloadInProgressTitle": "กำลังดาวน์โหลด",
@@ -576,7 +580,6 @@
     "downloadingMessage": "ไฟล์ที่ดาวน์โหลดช่วยให้จังหวะข้อความถอดเสียงตรงกับการเล่น",
     "retryQueuedTitle": "จัดคิวลองใหม่แล้ว",
     "queuedTitle": "จัดคิวการถอดเสียงแล้ว",
-    "queuedMessage": "เราจะเปิดการฟังแบบเข้มข้นเมื่อข้อความถอดเสียงพร้อม",
     "action": {
       "label": "ข้อความถอดเสียง",
       "open": "เปิดการฟังแบบเข้มข้น",

@@ -120,7 +120,9 @@ export function AudiobookChaptersSheet({
                       operation: "audiobook.downloads.remove",
                     });
                     showNativeNotice({
-                      message: t("content:audiobook.openFailedNotice"),
+                      message: t(
+                        "content:audiobook.removeDownloadsFailedNotice",
+                      ),
                       tone: "warning",
                       dedupeKey: `audiobook-remove-downloads-${book.id}`,
                     });

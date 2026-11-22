@@ -81,6 +81,7 @@
     "imageError": "Wähle bis zu 3 Bilder im Format PNG, JPEG, WebP oder HEIC/HEIF mit jeweils höchstens 5 MB.",
     "privacy": "Deine Kontokennung, App- und Betriebssysteminformationen, Nachricht und ausgewählten Screenshots werden an LumoraLingo gesendet und 30 Tage vertraulich gespeichert. Entferne vor dem Senden sensible Informationen aus den Screenshots.",
     "permission": "Fotos in Einstellungen erlauben",
+    "attachFailedNotice": "Screenshots nicht hinzugefügt",
     "limits": "Bis zu 5.000 Zeichen und 3 optionale Screenshots mit jeweils 5 MB."
   },
   "usageAnalytics": {
@@ -295,7 +296,8 @@
     "updateErrorTitle": "Vokabelheft nicht aktualisiert",
     "updateErrorMessage": "Diese Änderung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.",
     "deleteErrorTitle": "Vokabelheft nicht gelöscht",
-    "deleteErrorMessage": "Dieses Vokabelheft konnte nicht gelöscht werden. Es ist weiterhin verfügbar."
+    "deleteErrorMessage": "Dieses Vokabelheft konnte nicht gelöscht werden. Es ist weiterhin verfügbar.",
+    "deleteErrorNotice": "Löschen fehlgeschlagen. Versuche es später erneut."
   },
   "dictionaries": {
     "title": "Wörterbücher",

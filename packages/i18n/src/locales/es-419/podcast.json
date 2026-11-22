@@ -243,6 +243,8 @@
     "notCreatedTitle": "No se creó la lista",
     "notCreatedMessage": "La lista no se creó. Inténtalo de nuevo.",
     "createAndAddFailedMessage": "No pudimos crear esta lista. Prueba con otro nombre.",
+    "addAfterCreateFailedNotice": "No se pudo agregar el episodio. Inténtalo más tarde.",
+    "addAfterCreateUnknownNotice": "Revisa si el episodio está en la lista.",
     "notDeletedTitle": "No se eliminó la lista",
     "notDeletedMessage": "La lista no se eliminó. Inténtalo de nuevo.",
     "created": "Se creó la lista",
@@ -452,8 +454,7 @@
     "expandMiniPlayer": "Expandir el minirreproductor: {{title}}",
     "closeMiniPlayer": "Cerrar minirreproductor de podcasts",
     "seek": "Desplazarse por el podcast",
-    "nextUnavailableTitle": "Siguiente episodio no disponible",
-    "nextUnavailableMessage": "Elige un episodio de la lista actual o inténtalo de nuevo.",
+    "nextUnavailableNotice": "Próximo episodio no disponible",
     "playlist": "Lista",
     "addToPlaylist": "Agregar episodio de podcast a una lista",
     "skipBack": "Retroceder {{time}}",
@@ -486,6 +487,7 @@
       "missingDetailsMessage": "Faltan los detalles del episodio. Actualiza Descargas e inténtalo de nuevo.",
       "failedTitle": "Falló la descarga",
       "failedMessage": "Revisa tu conexión e inténtalo de nuevo.",
+      "failedNotice": "No se pudo descargar. Inténtalo más tarde.",
       "notRemovedTitle": "No se eliminó la descarga",
       "notRemovedMessage": "El episodio descargado sigue en este dispositivo. Inténtalo de nuevo."
     },
@@ -588,6 +590,8 @@
   "transcription": {
     "inProgressTitle": "Transcripción en curso",
     "inProgressMessage": "Espera a que termine la transcripción.",
+    "startedNotice": "Comenzó la transcripción. Espera un momento.",
+    "processingNotice": "Transcribiendo. Espera un momento.",
     "preparingAccountTitle": "Preparando cuenta",
     "preparingAccountMessage": "Las descargas de podcasts todavía se están cargando.",
     "downloadInProgressTitle": "Descarga en curso",
@@ -596,7 +600,6 @@
     "downloadingMessage": "El archivo descargado mantiene sincronizados los tiempos de la transcripción con la reproducción.",
     "retryQueuedTitle": "Reintento en cola",
     "queuedTitle": "Transcripción en cola",
-    "queuedMessage": "Abriremos Escucha intensiva cuando la transcripción esté lista.",
     "action": {
       "label": "Transcripción",
       "open": "Abrir Escucha intensiva",

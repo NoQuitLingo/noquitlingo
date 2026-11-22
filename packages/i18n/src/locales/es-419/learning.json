@@ -202,8 +202,6 @@
     },
     "export": {
       "dialogTitle": "Exportar tendencias de aprendizaje",
-      "readyTitle": "Exportación lista",
-      "readyMessage": "Las tendencias están listas en el menú para compartir.",
       "unavailableTitle": "Compartir no está disponible",
       "unavailableMessage": "El CSV se guardó temporalmente en este dispositivo, pero no se puede compartir.",
       "failedTitle": "No se completó la exportación",
@@ -480,7 +478,7 @@
     "loadingShort": "Cargando colas",
     "unavailableTitle": "Repasos no disponibles",
     "unavailableMessage": "No pudimos cargar tus repasos. Inténtalo de nuevo.",
-    "unavailableNotice": "No se pudieron cargar los repasos",
+    "unavailableNotice": "No se pudo cargar el contenido de repaso",
     "mobileUnavailableTitle": "Repaso no disponible",
     "mobileUnavailableMessage": "No pudimos cargar tus colas. Inténtalo de nuevo.",
     "listLoadFailed": "No pudimos cargar tus repasos.",
@@ -608,7 +606,8 @@
       "moreTitle": "Más puntos débiles no disponibles",
       "moreMessage": "No pudimos cargar más puntos débiles. Inténtalo de nuevo.",
       "moreNotice": "Error al cargar más puntos débiles",
-      "mobileMessage": "No se pudieron cargar los puntos débiles."
+      "mobileMessage": "No se pudieron cargar los puntos débiles.",
+      "refreshNotice": "No se pudieron actualizar los puntos débiles"
     },
     "item": {
       "inReviewQueue": "En la cola de repaso",

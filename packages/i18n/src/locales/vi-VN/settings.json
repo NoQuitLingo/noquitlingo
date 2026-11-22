@@ -81,6 +81,7 @@
     "imageError": "Chọn tối đa 3 ảnh PNG, JPEG, WebP hoặc HEIC/HEIF, mỗi ảnh không quá 5 MB.",
     "privacy": "Mã tài khoản, thông tin ứng dụng và hệ điều hành, tin nhắn và ảnh bạn chọn sẽ được gửi đến LumoraLingo và lưu riêng tư trong 30 ngày. Hãy xóa thông tin nhạy cảm khỏi ảnh trước khi gửi.",
     "permission": "Cho phép truy cập ảnh trong Cài đặt",
+    "attachFailedNotice": "Không thể thêm ảnh chụp màn hình",
     "limits": "Tối đa 5.000 ký tự và 3 ảnh chụp tùy chọn, mỗi ảnh 5 MB."
   },
   "usageAnalytics": {
@@ -290,7 +291,8 @@
     "updateErrorTitle": "Chưa cập nhật sổ từ",
     "updateErrorMessage": "Chúng tôi không thể lưu thay đổi này. Cài đặt trước đã được khôi phục.",
     "deleteErrorTitle": "Chưa xóa sổ từ",
-    "deleteErrorMessage": "Chúng tôi không thể xóa sổ từ này. Sổ từ vẫn khả dụng."
+    "deleteErrorMessage": "Chúng tôi không thể xóa sổ từ này. Sổ từ vẫn khả dụng.",
+    "deleteErrorNotice": "Không thể xóa. Hãy thử lại sau."
   },
   "dictionaries": {
     "title": "Từ điển",

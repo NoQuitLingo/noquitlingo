@@ -81,6 +81,7 @@
     "imageError": "Choisissez jusqu’à 3 images PNG, JPEG, WebP ou HEIC/HEIF de 5 Mo maximum chacune.",
     "privacy": "Votre identifiant de compte, les informations sur l’application et le système, votre message et les captures sélectionnées sont envoyés à LumoraLingo et conservés de façon privée pendant 30 jours. Retirez les informations sensibles des captures avant l’envoi.",
     "permission": "Activez l’accès photo dans Réglages",
+    "attachFailedNotice": "Impossible d’ajouter les captures d’écran",
     "limits": "Jusqu’à 5 000 caractères et 3 captures facultatives de 5 Mo chacune."
   },
   "usageAnalytics": {
@@ -300,7 +301,8 @@
     "updateErrorTitle": "Carnet de mots non mis à jour",
     "updateErrorMessage": "Impossible d’enregistrer cette modification. Le réglage précédent a été rétabli.",
     "deleteErrorTitle": "Carnet de mots non supprimé",
-    "deleteErrorMessage": "Impossible de supprimer ce carnet de mots. Il est toujours disponible."
+    "deleteErrorMessage": "Impossible de supprimer ce carnet de mots. Il est toujours disponible.",
+    "deleteErrorNotice": "Suppression impossible. Réessayez plus tard."
   },
   "dictionaries": {
     "title": "Dictionnaires",

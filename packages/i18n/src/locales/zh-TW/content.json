@@ -408,6 +408,7 @@
     "removeChapterDownload": "移除 {{title}} 的下載",
     "removeDownload": "移除下載",
     "removeDownloads": "移除下載內容",
+    "removeDownloadsFailedNotice": "無法移除下載內容",
     "removeRetainsLearning": "{{title}}\n\n只會移除此裝置上的音訊和保留的文字稿檔案。進度和學習資料將保留。",
     "progressConflictTitle": "請選擇播放位置",
     "progressConflictDescription": "此裝置和已同步的播放進度都已變更。請選擇要保留的位置。",

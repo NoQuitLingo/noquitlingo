@@ -13,7 +13,10 @@ import { useDownloadStore } from "@lumoralingo/store";
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
 import { mobileRoutes } from "../../navigation/routes";
 import { downloadService } from "../../services/DownloadService";
-import { showNativeNotice } from "../../components/ui/nativeNotice";
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+} from "../../components/ui/nativeNotice";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
@@ -69,6 +72,9 @@ export function usePodcastIntensiveListeningAction({
   const transcriptEpisodeTargetsRef = useRef<Record<number, PodcastEpisode>>(
     {},
   );
+  const queuedNotices = useRef<
+    Record<number, { jobId: string; noticeId: number }>
+  >({});
 
   const clearTranscriptPollTimer = useCallback((episodeId: number) => {
     const timer = transcriptPollTimersRef.current[episodeId];
@@ -132,6 +138,18 @@ export function usePodcastIntensiveListeningAction({
         }
         upsertEpisodeTranscriptStatus?.(episodeId, status);
         onTranscriptStatusPolled?.();
+
+        const queued = queuedNotices.current[episodeId];
+        if (queued && status !== "pending") {
+          delete queuedNotices.current[episodeId];
+          dismissNativeNotice(queued.noticeId);
+          if (status === "processing" && activeJob?.id === queued.jobId) {
+            showNativeNotice({
+              message: describeMessage("podcast:transcription.startedNotice"),
+              tone: "success",
+            });
+          }
+        }
 
         if (status === "pending" || status === "processing") {
           clearTranscriptPollTimer(episodeId);
@@ -258,8 +276,11 @@ export function usePodcastIntensiveListeningAction({
 
       if (action.kind === "wait") {
         showNativeNotice({
-          title: describeMessage("podcast:transcription.inProgressTitle"),
-          message: describeMessage("podcast:transcription.inProgressMessage"),
+          message: describeMessage(
+            action.status === "pending"
+              ? "podcast:transcription.queuedTitle"
+              : "podcast:transcription.processingNotice",
+          ),
           tone: "info",
         });
         void pollTranscriptStatus(actionEpisodeId);
@@ -404,21 +425,27 @@ export function usePodcastIntensiveListeningAction({
         }
 
         if (nextStatus === "pending" || nextStatus === "processing") {
+          const noticeId = showNativeNotice({
+            message: describeMessage(
+              nextStatus === "processing"
+                ? "podcast:transcription.startedNotice"
+                : action.kind === "retry"
+                  ? "podcast:transcription.retryQueuedTitle"
+                  : "podcast:transcription.queuedTitle",
+            ),
+            tone: "success",
+          });
+          if (nextStatus === "pending" && response.job_id) {
+            queuedNotices.current[actionEpisodeId] = {
+              jobId: response.job_id,
+              noticeId,
+            };
+          }
           void pollTranscriptStatus(
             actionEpisodeId,
             response.job_id || undefined,
           );
         }
-
-        showNativeNotice({
-          title: describeMessage(
-            action.kind === "retry"
-              ? "podcast:transcription.retryQueuedTitle"
-              : "podcast:transcription.queuedTitle",
-          ),
-          message: describeMessage("podcast:transcription.queuedMessage"),
-          tone: "success",
-        });
       } catch (error) {
         if (!isStillActive(actionEpisodeId)) {
           return;

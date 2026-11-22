@@ -235,6 +235,8 @@
     "notCreatedTitle": "Daftar putar tidak dibuat",
     "notCreatedMessage": "Daftar putar tidak dibuat. Coba lagi.",
     "createAndAddFailedMessage": "Kami tidak dapat membuat daftar putar ini. Coba nama lain.",
+    "addAfterCreateFailedNotice": "Gagal menambahkan episode. Coba lagi nanti.",
+    "addAfterCreateUnknownNotice": "Periksa apakah episode ini ada di daftar putar.",
     "notDeletedTitle": "Daftar putar tidak dihapus",
     "notDeletedMessage": "Daftar putar tidak dihapus. Coba lagi.",
     "created": "Daftar putar dibuat",
@@ -434,8 +436,7 @@
     "expandMiniPlayer": "Perluas pemutar mini: {{title}}",
     "closeMiniPlayer": "Tutup pemutar mini podcast",
     "seek": "Pindahkan posisi podcast",
-    "nextUnavailableTitle": "Episode berikutnya tidak tersedia",
-    "nextUnavailableMessage": "Pilih episode dari daftar saat ini atau coba lagi.",
+    "nextUnavailableNotice": "Episode berikutnya tidak tersedia",
     "playlist": "Daftar putar",
     "addToPlaylist": "Tambahkan episode podcast ke daftar putar",
     "skipBack": "Mundur {{time}}",
@@ -468,6 +469,7 @@
       "missingDetailsMessage": "Detail episode tidak ada. Segarkan Unduhan lalu coba lagi.",
       "failedTitle": "Unduhan gagal",
       "failedMessage": "Periksa koneksi lalu coba lagi.",
+      "failedNotice": "Unduhan gagal. Coba lagi nanti.",
       "notRemovedTitle": "Unduhan tidak dihapus",
       "notRemovedMessage": "Episode unduhan masih ada di perangkat ini. Coba lagi."
     },
@@ -568,6 +570,8 @@
   "transcription": {
     "inProgressTitle": "Transkripsi sedang berlangsung",
     "inProgressMessage": "Tunggu hingga transkrip selesai.",
+    "startedNotice": "Transkripsi dimulai. Harap tunggu.",
+    "processingNotice": "Sedang mentranskripsi. Harap tunggu.",
     "preparingAccountTitle": "Menyiapkan akun",
     "preparingAccountMessage": "Unduhan podcast masih dimuat.",
     "downloadInProgressTitle": "Unduhan sedang berlangsung",
@@ -576,7 +580,6 @@
     "downloadingMessage": "Berkas unduhan menjaga waktu transkrip tetap selaras dengan pemutaran.",
     "retryQueuedTitle": "Percobaan ulang dalam antrean",
     "queuedTitle": "Transkripsi dalam antrean",
-    "queuedMessage": "Kami akan membuka Mendengarkan Intensif saat transkrip siap.",
     "action": {
       "label": "Transkrip",
       "open": "Buka Mendengarkan Intensif",

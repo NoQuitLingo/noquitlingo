@@ -235,6 +235,8 @@
     "notCreatedTitle": "未能建立播放清單",
     "notCreatedMessage": "播放清單未建立，請重試。",
     "createAndAddFailedMessage": "無法建立這個播放清單，請嘗試其他名稱。",
+    "addAfterCreateFailedNotice": "無法加入這集，請稍後再試。",
+    "addAfterCreateUnknownNotice": "請確認這集是否已加入播放清單。",
     "notDeletedTitle": "未能刪除播放清單",
     "notDeletedMessage": "播放清單未刪除，請重試。",
     "created": "播放清單已建立",
@@ -434,8 +436,7 @@
     "expandMiniPlayer": "展開迷你播放器：{{title}}",
     "closeMiniPlayer": "關閉Podcast迷你播放器",
     "seek": "跳轉Podcast進度",
-    "nextUnavailableTitle": "下一集不可用",
-    "nextUnavailableMessage": "請從目前列表中選擇一集，或重試。",
+    "nextUnavailableNotice": "下一集暫時無法播放",
     "playlist": "播放清單",
     "addToPlaylist": "將Podcast單集新增到播放清單",
     "skipBack": "倒退 {{time}}",
@@ -468,6 +469,7 @@
       "missingDetailsMessage": "缺少單集詳情。請重新整理下載列表後重試。",
       "failedTitle": "下載失敗",
       "failedMessage": "請檢查網路連線後重試。",
+      "failedNotice": "下載失敗，請稍後再試。",
       "notRemovedTitle": "未能移除下載",
       "notRemovedMessage": "已下載的單集仍保留在此裝置上，請重試。"
     },
@@ -568,6 +570,8 @@
   "transcription": {
     "inProgressTitle": "轉錄進行中",
     "inProgressMessage": "請等待轉錄完成。",
+    "startedNotice": "已開始轉錄，請稍候",
+    "processingNotice": "正在轉錄，請稍候",
     "preparingAccountTitle": "正在準備帳號",
     "preparingAccountMessage": "Podcast下載仍在載入。",
     "downloadInProgressTitle": "下載進行中",
@@ -576,7 +580,6 @@
     "downloadingMessage": "使用下載檔案可確保轉錄時間與播放保持對齊。",
     "retryQueuedTitle": "重試已排隊",
     "queuedTitle": "轉錄已排隊",
-    "queuedMessage": "轉錄就緒後會自動開啟精聽。",
     "action": {
       "label": "轉錄",
       "open": "開啟精聽",

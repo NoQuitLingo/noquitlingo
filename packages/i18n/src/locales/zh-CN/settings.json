@@ -81,6 +81,7 @@
     "imageError": "请选择最多 3 张 PNG、JPEG、WebP 或 HEIC/HEIF 图片，每张不超过 5 MB。",
     "privacy": "你的账号标识、应用及系统信息、反馈内容和所选截图将发送至 LumoraLingo，并私密保存 30 天。发送前请移除截图中的敏感信息。",
     "permission": "请在设置中开启照片权限",
+    "attachFailedNotice": "无法添加截图",
     "limits": "最多 5,000 个字符，可选最多 3 张截图，每张不超过 5 MB。"
   },
   "usageAnalytics": {
@@ -290,7 +291,8 @@
     "updateErrorTitle": "未能更新词书",
     "updateErrorMessage": "无法保存此更改，已恢复之前的设置。",
     "deleteErrorTitle": "未能删除词书",
-    "deleteErrorMessage": "无法删除此词书，它仍然可用。"
+    "deleteErrorMessage": "无法删除此词书，它仍然可用。",
+    "deleteErrorNotice": "无法删除，请稍后再试"
   },
   "dictionaries": {
     "title": "词典",
