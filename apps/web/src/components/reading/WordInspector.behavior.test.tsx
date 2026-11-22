@@ -10,6 +10,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
 import { getWordContexts, getWordUsages } from "../../api/client";
+import * as auth from "../../api/auth";
+import * as globalContext from "../../context/GlobalContext";
+import { ReviewSentenceHelpPanel } from "../../views/reviewWorkspace/ReviewSentenceHelpPanel";
 import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
 
@@ -96,6 +99,90 @@ const getRenderedParagraph = (text: string) =>
     (_content, element) =>
       element?.tagName.toLowerCase() === "p" && element.textContent === text,
   );
+
+it("opens contextual sentence help in the lookup dialog and replaces its answer in place", async () => {
+  vi.mocked(getWordContexts).mockClear();
+  vi.mocked(getWordUsages).mockClear();
+  const settings = vi.spyOn(globalContext, "useGlobalState").mockReturnValue({
+    state: { settings: { learningLanguage: "en", explanationLocale: "zh-CN" } },
+  } as ReturnType<typeof globalContext.useGlobalState>);
+  const contextualAnswer = "He had already decided before she was ready.";
+  const deepAnswer = "他在她作好准备之前就已经作出了决定。";
+  const fetchExplanation = vi
+    .spyOn(auth, "authFetch")
+    .mockImplementation(async (_path, init) => {
+      const { stage } = JSON.parse(String(init?.body));
+      const content = stage === 4 ? deepAnswer : contextualAnswer;
+      return new Response(
+        `data: ${JSON.stringify({ type: "chunk", content })}\n\ndata: {"type":"done"}\n\n`,
+      );
+    });
+  try {
+    const user = userEvent.setup();
+    const target = {
+      key: "review:one",
+      text: "Although Alice hesitated, Bob had already made up his mind.",
+      sourceId: "epub:book:0",
+    };
+    const onHelpExposure = vi.fn(async () => true);
+    render(
+      <ReviewSentenceHelpPanel
+        target={target}
+        beforeReveal={async () => true}
+        onHelpExposure={onHelpExposure}
+        reviewTargetKind="sentence"
+        onClose={vi.fn()}
+      />,
+    );
+    const popup = screen.getByRole("dialog", { name: "Sentence help" });
+    expect(screen.getByText(target.text)).toBeVisible();
+    expect(await screen.findByText(contextualAnswer)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Simpler" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Deep dive" }));
+    expect(await screen.findByText(deepAnswer)).toBeVisible();
+    expect(screen.queryByText(contextualAnswer)).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBe(popup);
+    expect(
+      screen.queryByRole("region", { name: "Follow-up conversation" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Ask a follow-up question" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", {
+        name: /history|pronunciation|mark known|add to review/i,
+      }),
+    ).not.toBeInTheDocument();
+    expect(getWordContexts).not.toHaveBeenCalled();
+    expect(getWordUsages).not.toHaveBeenCalled();
+    expect(
+      fetchExplanation.mock.calls.map(([path, init]) => [
+        path,
+        JSON.parse(String(init?.body)),
+      ]),
+    ).toEqual([
+      [
+        "/api/sentence-study/simplify",
+        expect.objectContaining({ sentence: target.text, stage: 1 }),
+      ],
+      [
+        "/api/sentence-study/simplify",
+        expect.objectContaining({
+          sentence: target.text,
+          stage: 4,
+          explanation_locale: "zh-CN",
+        }),
+      ],
+    ]);
+    expect(onHelpExposure.mock.calls).toEqual([
+      ["full_meaning", expect.any(String)],
+      ["full_meaning", expect.any(String)],
+    ]);
+  } finally {
+    fetchExplanation.mockRestore();
+    settings.mockRestore();
+  }
+});
 
 describe("WordInspector activity and focus", () => {
   it("reports activity for interactions inside the inspector", async () => {

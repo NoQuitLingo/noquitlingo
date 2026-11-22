@@ -47,6 +47,7 @@ Generated learning stages use explicit language contracts:
 
 - Reading Sentence Inspector: stages 1-2 use `learningLanguage`; stage 3 uses `explanationLocale`.
 - Reading contextual word or phrase lookup: initial `default` and `simple` use `learningLanguage`; initial `deep` uses `explanationLocale`. Follow-up answers use the current question's language (or an explicitly requested language), with `explanationLocale` only as a fallback when the question's language is unclear.
+- Reading Review whole-sentence lookup: regular and Simple use `learningLanguage`; Deep uses `explanationLocale`.
 - Sentence Study and Sentence Review: stages 1-3 use `learningLanguage`; stage 4 uses `explanationLocale`.
 - Voice Practice support-language fallback uses `explanationLocale`.
 

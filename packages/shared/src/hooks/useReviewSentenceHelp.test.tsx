@@ -23,6 +23,8 @@ const target: ReviewSentenceHelpTarget = {
   sourceId: "epub:book:0",
   revision: "revision-one",
   sentenceIndex: 1,
+  previousSentence: "Alice asked him to wait.",
+  nextSentence: "He left without her.",
 };
 
 const eventUuid = expect.stringMatching(
@@ -40,12 +42,15 @@ it("gates follow-up and records explicit confusion only after durable admission"
         acceptExposure = resolve;
       }),
   );
-  const beforeReveal = vi.fn(
-    () =>
-      new Promise<boolean>((resolve) => {
-        accept = resolve;
-      }),
-  );
+  // This test exercises follow-ups independently of the opening explanation.
+  const beforeReveal = vi.fn(async () => false);
+  const deferReveal = () =>
+    beforeReveal.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          accept = resolve;
+        }),
+    );
   const streamTurn = vi.fn(
     (_request: unknown, _handlers: ContextualLookupStreamHandlers) => vi.fn(),
   );
@@ -64,10 +69,11 @@ it("gates follow-up and records explicit confusion only after durable admission"
     return null;
   }
   let renderer!: ReturnType<typeof create>;
-  act(() => {
+  await act(async () => {
     renderer = create(<Harness />);
   });
   let result!: Promise<boolean>;
+  deferReveal();
   act(() => {
     result = help.conversation.actions.submitAccepted!(
       "How do these clauses relate?",
@@ -80,6 +86,7 @@ it("gates follow-up and records explicit confusion only after durable admission"
     expect(await result).toBe(false);
   });
   expect(help.conversation.data.messages).toHaveLength(0);
+  deferReveal();
   act(() => {
     result = help.conversation.actions.submitAccepted!(
       "How do these clauses relate?",
@@ -94,7 +101,14 @@ it("gates follow-up and records explicit confusion only after durable admission"
     context: {
       target: { kind: "sentence", text: target.text },
       source: { revision: "revision-one" },
-      selection: { sentence_index: 1 },
+      selection: { sentence: target.text, sentence_index: 1 },
+      scene: {
+        kind: "review",
+        snippets: [
+          { text: target.previousSentence },
+          { text: target.nextSentence },
+        ],
+      },
     },
     dictionary_source_ids: [],
   });
@@ -130,8 +144,9 @@ it("gates follow-up and records explicit confusion only after durable admission"
     "still_unclear",
     unclearEvent,
   );
-  expect(streamTurn).toHaveBeenCalledTimes(1); // No automatic provider request.
+  expect(streamTurn).toHaveBeenCalledTimes(1); // Still unclear sends no provider request.
 
+  deferReveal();
   act(() => {
     result = help.conversation.actions.submitAccepted!(
       "What does Alice imply?",
@@ -182,7 +197,7 @@ it("gates follow-up and records explicit confusion only after durable admission"
 
   // Remounting the same attempt retries the action, not a newly invented fact.
   act(() => renderer.unmount());
-  act(() => {
+  await act(async () => {
     renderer = create(<Harness />);
   });
   act(() => {
@@ -196,7 +211,7 @@ it("gates follow-up and records explicit confusion only after durable admission"
     acceptExposure(true);
     expect(await result).toBe(true);
   });
-  act(() => {
+  await act(async () => {
     selected = { ...target, key: "chapter:1:another-attempt" };
     renderer.update(<Harness />);
   });
@@ -212,13 +227,12 @@ it("gates follow-up and records explicit confusion only after durable admission"
   act(() => renderer.unmount());
 });
 
-it("retires an awaited gate and late explanation chunks when selection changes", async () => {
-  let selected = target;
-  let accept!: (ok: boolean) => void;
-  const beforeReveal = vi.fn(
-    () =>
+it("opens on contextual help and gates streamed and cached mode changes before display", async () => {
+  let acceptExposure!: (ok: boolean) => void;
+  const onHelpExposure = vi.fn(
+    (_kind: string, _eventId: string) =>
       new Promise<boolean>((resolve) => {
-        accept = resolve;
+        acceptExposure = resolve;
       }),
   );
   const readResponse = vi.fn<
@@ -236,15 +250,130 @@ it("retires an awaited gate and late explanation chunks when selection changes",
     readResponse,
     save,
   });
-  let handlers!: ContextualLookupStreamHandlers;
-  const cleanup = vi.fn();
-  let onHelpExposure = vi.fn(async (_kind: string, _eventId: string) => true);
+
   const streamTurn = vi.fn(
-    (_request: unknown, next: ContextualLookupStreamHandlers) => {
-      handlers = next;
-      return cleanup;
-    },
+    (_request: unknown, _handlers: ContextualLookupStreamHandlers) => vi.fn(),
   );
+  let help!: ReturnType<typeof useReviewSentenceHelp>;
+  function Harness() {
+    help = useReviewSentenceHelp({
+      target,
+      reviewTargetKind: "sentence",
+      onHelpExposure,
+      learningLanguage: "en",
+      explanationLocale: "zh-CN",
+      explanationClient: { streamTurn },
+      beforeReveal: async () => true,
+    });
+    return null;
+  }
+  let renderer!: ReturnType<typeof create>;
+  await act(async () => {
+    renderer = create(
+      <React.StrictMode>
+        <Harness />
+      </React.StrictMode>,
+    );
+  });
+  expect(streamTurn).toHaveBeenCalledTimes(1);
+  expect(streamTurn.mock.calls[0][0]).toEqual({
+    sentence: target.text,
+    simplify_type: "contextual",
+    workflow: "review",
+    stage: 1,
+    learning_language: "en",
+    explanation_locale: "zh-CN",
+    prev_sentence: target.previousSentence,
+    next_sentence: target.nextSentence,
+  });
+  expect(help.mode).toBe("default");
+  expect(help.explanation).toBe("");
+  expect(onHelpExposure).not.toHaveBeenCalled();
+  act(() => {
+    const opening = streamTurn.mock.calls[0][1];
+    opening.onEvent({ type: "chunk", content: " " });
+    opening.onTransportError({ code: "network_error", retryable: true });
+  });
+  expect(help.explanation).toBe("");
+  expect(onHelpExposure).not.toHaveBeenCalled();
+
+  await act(async () => {
+    expect(await help.requestMode("simple")).toBe(true);
+  });
+  expect(streamTurn.mock.calls[1][0]).toMatchObject({
+    simplify_type: "meaning",
+    stage: 3,
+    learning_language: "en",
+  });
+  act(() => {
+    const simple = streamTurn.mock.calls[1][1];
+    simple.onEvent({ type: "chunk", content: "Alice was unsure. " });
+    simple.onEvent({ type: "chunk", content: "Bob had decided." });
+    simple.onEvent({ type: "done" });
+  });
+  expect(help.explanation).toBe("");
+  expect(save).not.toHaveBeenCalled();
+  expect(onHelpExposure).toHaveBeenCalledExactlyOnceWith(
+    "full_meaning",
+    eventUuid,
+  );
+  await act(async () => acceptExposure(true));
+  expect(help.mode).toBe("simple");
+  expect(help.explanation).toBe("Alice was unsure. Bob had decided.");
+  expect(save).toHaveBeenCalledWith(help.explanation, eventUuid);
+
+  readResponse.mockResolvedValue({
+    text: "尽管爱丽丝犹豫不决，鲍勃却已经作出了决定。",
+    responseId: "saved-deep-answer",
+  });
+  let request!: Promise<boolean>;
+  await act(async () => {
+    request = help.requestMode("deep");
+  });
+  expect(help.mode).toBe("deep");
+  expect(help.explanation).toBe("");
+  expect(vi.mocked(openSavedTextResult)).toHaveBeenLastCalledWith(
+    expect.objectContaining({ stage: 4, explanation_locale: "zh-CN" }),
+  );
+  const deepEvent = onHelpExposure.mock.calls[1][1];
+  expect(onHelpExposure).toHaveBeenLastCalledWith("full_meaning", eventUuid);
+  await act(async () => {
+    acceptExposure(false);
+    expect(await request).toBe(false);
+  });
+  expect(help.explanation).toBe("");
+  await act(async () => {
+    request = help.requestMode("deep");
+  });
+  expect(onHelpExposure).toHaveBeenLastCalledWith("full_meaning", deepEvent);
+  expect(help.explanation).toBe("");
+  await act(async () => {
+    acceptExposure(true);
+    expect(await request).toBe(true);
+  });
+  expect(help.explanation).toBe("尽管爱丽丝犹豫不决，鲍勃却已经作出了决定。");
+  expect(streamTurn).toHaveBeenCalledTimes(2);
+  expect(help.conversation.data.messages).toEqual([]);
+  act(() => renderer.unmount());
+});
+
+it("retires an awaited opening and late explanation chunks when selection changes", async () => {
+  vi.mocked(openSavedTextResult).mockResolvedValue(null);
+  let selected = target;
+  let accept!: (ok: boolean) => void;
+  const beforeReveal = vi
+    .fn(async () => true)
+    .mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          accept = resolve;
+        }),
+    );
+  const stop = vi.fn();
+  const streamTurn = vi.fn(
+    (_request: unknown, _handlers: ContextualLookupStreamHandlers) => stop,
+  );
+  let onHelpExposure = vi.fn(async (_kind: string, _eventId: string) => true);
   let help!: ReturnType<typeof useReviewSentenceHelp>;
   function Harness() {
     help = useReviewSentenceHelp({
@@ -254,7 +383,6 @@ it("retires an awaited gate and late explanation chunks when selection changes",
       learningLanguage: "en",
       explanationLocale: "zh-CN",
       explanationClient: { streamTurn },
-      followUpClient: { streamTurn },
       beforeReveal,
     });
     return null;
@@ -263,11 +391,8 @@ it("retires an awaited gate and late explanation chunks when selection changes",
   act(() => {
     renderer = create(<Harness />);
   });
-  let request!: Promise<boolean>;
-  act(() => {
-    request = help.requestStage(2);
-  });
-  act(() => {
+  expect(streamTurn).not.toHaveBeenCalled();
+  await act(async () => {
     selected = {
       ...target,
       key: "chapter:2",
@@ -276,107 +401,21 @@ it("retires an awaited gate and late explanation chunks when selection changes",
     };
     renderer.update(<Harness />);
   });
-  await act(async () => {
-    accept(true);
-    expect(await request).toBe(false);
-  });
-  expect(streamTurn).not.toHaveBeenCalled();
-  expect(onHelpExposure).not.toHaveBeenCalled();
-  beforeReveal.mockResolvedValue(true);
-  await act(async () => {
-    expect(await help.requestStage(1)).toBe(true);
-  });
-  await act(async () => {
-    handlers.onEvent({ type: "chunk", content: "Current explanation" });
-  });
-  expect(onHelpExposure).toHaveBeenLastCalledWith("full_meaning", eventUuid);
-  const originalEvent = onHelpExposure.mock.calls[0][1];
-  expect(help.results[1]).toBe("Current explanation");
-  expect(save).not.toHaveBeenCalled();
-  act(() => handlers.onEvent({ type: "done" }));
-  expect(save).toHaveBeenCalledWith("Current explanation", eventUuid);
-  readResponse.mockResolvedValue({
-    text: "Current explanation",
-    responseId: save.mock.calls[0][1]!,
-  });
-  act(() => renderer.unmount());
-  act(() => {
-    renderer = create(<Harness />);
-  });
-  onHelpExposure.mockResolvedValueOnce(false);
-  await act(async () => {
-    expect(await help.requestStage(1)).toBe(false);
-  });
-  expect(help.results[1]).toBeUndefined();
-  expect(onHelpExposure).toHaveBeenLastCalledWith(
-    "full_meaning",
-    originalEvent,
-  );
-  await act(async () => {
-    expect(await help.requestStage(1)).toBe(true);
-  });
-  expect(help.results[1]).toBe("Current explanation");
-  expect(onHelpExposure).toHaveBeenLastCalledWith(
-    "full_meaning",
-    originalEvent,
-  );
+  await act(async () => accept(true));
   expect(streamTurn).toHaveBeenCalledTimes(1);
-
-  act(() => {
-    selected = { ...selected, key: "chapter:2:another-attempt" };
-    renderer.update(<Harness />);
+  expect(streamTurn.mock.calls[0][0]).toMatchObject({
+    sentence: selected.text,
   });
-  await act(async () => {
-    expect(await help.requestStage(1)).toBe(true);
-  });
-  expect(onHelpExposure.mock.calls.at(-1)![1]).not.toBe(originalEvent);
-  expect(streamTurn).toHaveBeenCalledTimes(1);
-
-  readResponse.mockResolvedValue(null);
-  await act(async () => {
-    expect(await help.requestStage(1)).toBe(true);
-  });
-  await act(async () => {
-    handlers.onEvent({ type: "chunk", content: "New response, same stage" });
-  });
-  expect(onHelpExposure).toHaveBeenLastCalledWith("full_meaning", eventUuid);
-  expect(onHelpExposure.mock.calls.at(-1)![1]).not.toBe(
-    onHelpExposure.mock.calls.at(-2)![1],
-  );
-  // A cancelled partial response is admitted but never saved as completed text.
-  const cancelled = handlers;
-  act(() => help.cancel());
-  act(() => cancelled.onEvent({ type: "done" }));
-  expect(save).toHaveBeenCalledTimes(1);
-  await act(async () => {
-    expect(await help.requestStage(2)).toBe(true);
-  });
-  await act(async () => {
-    handlers.onEvent({ type: "chunk", content: "Structure hint" });
-  });
-  expect(onHelpExposure).toHaveBeenLastCalledWith("hint", eventUuid);
-  expect(onHelpExposure).toHaveBeenCalledTimes(6);
-  expect(help.results[2]).toBe("Structure hint");
-  // A callback handoff must not let the old response acquire the new owner.
+  const response = streamTurn.mock.calls[0][1];
   const originalOwner = onHelpExposure;
   act(() => {
     onHelpExposure = vi.fn(async (_kind: string, _eventId: string) => true);
     renderer.update(<Harness />);
   });
-  act(() => {
-    handlers.onEvent({ type: "chunk", content: "retired owner text" });
-    handlers.onEvent({ type: "done" });
-  });
-  expect(help.results[2]).toBe("Structure hint");
-  expect(save).toHaveBeenCalledTimes(1);
+  act(() => response.onEvent({ type: "chunk", content: "Stale response." }));
+  expect(originalOwner).not.toHaveBeenCalled();
   expect(onHelpExposure).not.toHaveBeenCalled();
-  expect(originalOwner).toHaveBeenCalledTimes(6);
-  act(() => {
-    selected = target;
-    renderer.update(<Harness />);
-    handlers.onEvent({ type: "chunk", content: "late text" });
-  });
-  expect(cleanup).toHaveBeenCalled();
-  expect(help.results).toEqual({});
+  expect(help.explanation).toBe("");
   act(() => renderer.unmount());
+  expect(stop).toHaveBeenCalledTimes(1);
 });

@@ -47,6 +47,7 @@ from app.services.learning.sentence_study_prompts import (
     SIMPLIFY_PROMPTS,
     REVIEW_ASSISTANCE_PROMPTS,
     REVIEW_ASSISTANCE_PROMPT_VERSION,
+    REVIEW_CONTEXTUAL_ASSISTANCE_PROMPT,
     EXPLAIN_PROMPTS,
     COLLOCATION_PROMPT,
     COLLOCATION_RETRY_PROMPT,
@@ -1418,10 +1419,16 @@ class SentenceStudyService:
             context_parts.append(f'Next sentence: "{next_sentence}"')
         context = "\n".join(context_parts)
 
-        # Review's stages are independent of Reading and Sentence Study.
+        # Keep the contextual opening separate from legacy stage 1 vocabulary
+        # hints: the request type also separates both server and client caches.
         if workflow == "review":
+            template = (
+                REVIEW_CONTEXTUAL_ASSISTANCE_PROMPT
+                if stage == 1 and simplify_type == "contextual"
+                else REVIEW_ASSISTANCE_PROMPTS[stage]
+            )
             prompt = (
-                REVIEW_ASSISTANCE_PROMPTS[stage].format(
+                template.format(
                     learning_language=language_instruction(learning_language),
                     support_language=language_instruction(explanation_locale),
                 )

@@ -11,7 +11,12 @@ import {
   Text,
   TouchableOpacity,
 } from "react-native";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import type {
+  ContextualLookupConversationViewModel,
+  ContextualLookupStreamHandlers,
+} from "@lumoralingo/shared";
+import { MobileReviewSentenceHelpPanel } from "../features/review/ReviewSentenceHelpPanel";
+import { setupUser } from "../test/renderWithProviders";
 import { Puzzle } from "lucide-react-native";
 import {
   act,
@@ -128,6 +133,32 @@ jest.mock("@lumoralingo/api", () => ({
   },
 }));
 
+let mockPhrasePermission = true;
+const mockReviewExplanation = jest.fn<
+  () => void,
+  [Record<string, unknown>, ContextualLookupStreamHandlers]
+>();
+
+jest.mock("expo-router", () => ({
+  ...jest.requireActual("expo-router"),
+  useFocusEffect: jest.fn(),
+}));
+
+jest.mock("../features/ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: mockPhrasePermission,
+    canUse: () => mockPhrasePermission,
+  }),
+}));
+
+jest.mock("../contextualLookup/mobileContextualLookupStreamClient", () => ({
+  createMobileFollowUpStreamClient: () => ({
+    streamTurn: (...args: Parameters<typeof mockReviewExplanation>) =>
+      mockReviewExplanation(...args),
+  }),
+  createMobileContextualLookupStreamClient: () => ({ streamTurn: jest.fn() }),
+}));
+
 const makeConversation = (
   overrides: Partial<ContextualLookupConversationViewModel["data"]> = {},
 ): ContextualLookupConversationViewModel => ({
@@ -165,6 +196,74 @@ const contextualModalProps = {
   onMarkAsKnown: jest.fn(),
   currentSentenceContext: "She remained tenacious during practice.",
 };
+
+it("uses the lookup sheet for contextual sentence help without dictionary controls or reads", async () => {
+  jest.clearAllMocks();
+  const regular = "He already had a decision in mind when Alice held back.";
+  const simple = "Alice was unsure. Bob had already decided.";
+  mockReviewExplanation.mockImplementation(({ stage }, handlers) => {
+    handlers.onEvent({
+      type: "chunk",
+      content: stage === 3 ? simple : regular,
+    });
+    handlers.onEvent({ type: "done" });
+    return jest.fn();
+  });
+  const target = {
+    key: "review:one",
+    text: "Although Alice hesitated, Bob had already made up his mind.",
+    sourceId: "epub:book:0",
+  };
+  const onClose = jest.fn();
+  const onHelpExposure = jest.fn(async () => true);
+  try {
+    const user = setupUser();
+    const props = {
+      target,
+      beforeReveal: async () => true,
+      onHelpExposure,
+      reviewTargetKind: "sentence" as const,
+      onClose,
+    };
+    const { rerender } = render(<MobileReviewSentenceHelpPanel {...props} />);
+    expect(screen.getByText(target.text)).toBeVisible();
+    expect(await screen.findByText(regular)).toBeVisible();
+    expect(screen.getByText("Deep dive")).toBeVisible();
+    await user.press(screen.getByText("Simpler"));
+    expect(await screen.findByText(simple)).toBeVisible();
+    expect(screen.queryByText(regular)).toBeNull();
+    expect(
+      screen.getByPlaceholderText("Ask a follow-up question"),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Still Unclear" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", {
+        name: /pronunciation|mark known|add to review/i,
+      }),
+    ).toBeNull();
+    expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+    expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
+    expect(mockReviewExplanation.mock.calls.map(([body]) => body)).toEqual([
+      expect.objectContaining({ sentence: target.text, stage: 1 }),
+      expect.objectContaining({
+        sentence: target.text,
+        stage: 3,
+        learning_language: "en",
+      }),
+    ]);
+    // Revoking phrase assistance withdraws the composer, not the sentence answer.
+    mockPhrasePermission = false;
+    rerender(<MobileReviewSentenceHelpPanel {...props} />);
+    expect(
+      screen.queryByPlaceholderText("Ask a follow-up question"),
+    ).toBeNull();
+    expect(screen.getByText(simple)).toBeVisible();
+    await user.press(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  } finally {
+    mockPhrasePermission = true;
+  }
+});
 
 describe("DictionaryModal feedback layer", () => {
   it("keeps notices visible inside the native modal layer", async () => {

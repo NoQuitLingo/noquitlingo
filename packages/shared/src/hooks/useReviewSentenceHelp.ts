@@ -1,4 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { authService, type ReadingTargetHelpKind } from "@lumoralingo/api";
 import type { ExplanationLocale } from "../language/explanationLanguage";
 import type {
@@ -25,6 +33,13 @@ export interface ReviewSentenceHelpTarget {
   previousSentence?: string | null;
   nextSentence?: string | null;
 }
+const REVIEW_EXPLANATION_STAGES = { default: 1, simple: 3, deep: 4 } as const;
+export type ReviewSentenceHelpMode = keyof typeof REVIEW_EXPLANATION_STAGES;
+
+function boundedNeighbor(text?: string | null) {
+  return text?.trim() && text.length <= 1200 ? text : undefined;
+}
+
 export interface ReviewHelpExplanationClient {
   streamTurn(
     request: Record<string, unknown>,
@@ -169,12 +184,14 @@ export function useReviewSentenceHelp({
     gate.current = beforeReveal;
     exposure.current = onHelpExposure;
   }, [identity, beforeReveal, onHelpExposure]);
-  const [stage, setStage] = useState(1);
-  const [results, setResults] = useState<Record<number, string>>({});
-  const resultsRef = useRef(results);
+  const [mode, setMode] = useState<ReviewSentenceHelpMode>("default");
+  const [explanation, setExplanation] = useState("");
+  const explanationRef = useRef(explanation);
   useLayoutEffect(() => {
-    resultsRef.current = results;
-  }, [results]);
+    explanationRef.current = explanation;
+  }, [explanation]);
+  const previousSentence = boundedNeighbor(target?.previousSentence);
+  const nextSentence = boundedNeighbor(target?.nextSentence);
   const [loading, setLoading] = useState(false);
   const [gating, setGating] = useState(false);
   const [reportedUnclear, setReportedUnclear] = useState(false);
@@ -195,8 +212,8 @@ export function useReviewSentenceHelp({
     cancelExplanation();
     gateBusy.current = false;
     setGating(false);
-    setStage(1);
-    setResults({});
+    setMode("default");
+    setExplanation("");
     setReportedUnclear(false);
     setUnclearError(false);
     setError(null);
@@ -283,51 +300,45 @@ export function useReviewSentenceHelp({
       }
     }
   }, [identity, reportedUnclear, reviewTargetKind, target]);
-  const requestStage = useCallback(
-    async (requested: number) => {
-      if (
-        !target ||
-        !Number.isInteger(requested) ||
-        requested < 1 ||
-        requested > 4 ||
-        !(await admit())
-      )
-        return false;
-      if (currentIdentity.current !== identity) return false;
-      setUnclearError(false);
+  const requestMode = useCallback(
+    async (requested: ReviewSentenceHelpMode) => {
+      if (!target || gateBusy.current) return false;
       cancelExplanation();
-      const epoch = ++generation.current;
+      const epoch = generation.current;
       const guard = authService.captureLocalAdmissionGuard();
-      const recordExposure = exposure.current;
-      const current = () =>
+      const selectionCurrent = () =>
         epoch === generation.current &&
         currentIdentity.current === identity &&
-        recordExposure === exposure.current &&
         guard();
-      // Vocabulary definitions reveal a lexical answer, but are only a hint
-      // for a whole sentence. Structure stays limited; paraphrases reveal meaning.
-      const kind: ReadingTargetHelpKind =
-        requested >= 3 ||
-        (requested === 1 && reviewTargetKind && reviewTargetKind !== "sentence")
-          ? "full_meaning"
-          : "hint";
-      setStage(requested);
+      setMode(requested);
+      setExplanation("");
+      setUnclearError(false);
+      if (!(await admit())) {
+        if (selectionCurrent())
+          setError(
+            (failure: unknown) => failure ?? new Error("review_help_not_ready"),
+          );
+        return false;
+      }
+      if (!selectionCurrent()) return false;
+      const recordExposure = exposure.current;
+      const current = () =>
+        selectionCurrent() && recordExposure === exposure.current;
+      // All three modes explain the whole sentence. The reader owns whether
+      // this exact context applies to the current attempt or is neutral.
+      const kind = "full_meaning";
+      const stage = REVIEW_EXPLANATION_STAGES[requested];
       setLoading(true);
       const payload = {
         sentence: target.text,
-        simplify_type: "meaning",
+        // A separate cache identity from the legacy stage 1 vocabulary hints.
+        simplify_type: requested === "default" ? "contextual" : "meaning",
         workflow: "review" as const,
-        stage: requested,
+        stage,
         learning_language: learningLanguage,
         explanation_locale: explanationLocale,
-        prev_sentence:
-          target.previousSentence && target.previousSentence.length <= 1200
-            ? target.previousSentence
-            : undefined,
-        next_sentence:
-          target.nextSentence && target.nextSentence.length <= 1200
-            ? target.nextSentence
-            : undefined,
+        prev_sentence: previousSentence,
+        next_sentence: nextSentence,
       };
       const saved = await openSavedTextResult({
         kind: "sentence-simplification",
@@ -341,7 +352,7 @@ export function useReviewSentenceHelp({
         ? restored.responseId
         : newLocalEvidenceId();
       const eventId = disclosureEventId(
-        JSON.stringify([identity, kind, requested, responseId]),
+        JSON.stringify([identity, kind, stage, responseId]),
       );
       if (restored?.text.trim()) {
         try {
@@ -353,7 +364,7 @@ export function useReviewSentenceHelp({
             return false;
           }
           if (!current()) return false;
-          setResults((values) => ({ ...values, [requested]: restored.text }));
+          setExplanation(restored.text);
           setLoading(false);
           return true;
         } catch (failure) {
@@ -366,7 +377,6 @@ export function useReviewSentenceHelp({
       }
       let text = "",
         failed = false;
-      setResults((values) => ({ ...values, [requested]: "" }));
       const fail = (failure: unknown) => {
         if (!current()) return;
         failed = true;
@@ -381,12 +391,15 @@ export function useReviewSentenceHelp({
               if (!current()) return;
               if (event.type === "chunk" && !failed) {
                 text += event.content;
-                setResults((values) => ({ ...values, [requested]: text }));
+                if (text.trim()) setExplanation(text);
               } else if (event.type === "error") fail(event);
               else if (event.type === "done" && !failed) {
+                if (!text.trim()) {
+                  fail(new Error("review_help_empty"));
+                  return;
+                }
                 setLoading(false);
-                if (text)
-                  void saved?.save(text, responseId).catch(() => undefined);
+                void saved?.save(text, responseId).catch(() => undefined);
               }
             },
             onTransportError: fail,
@@ -405,12 +418,14 @@ export function useReviewSentenceHelp({
       cancelExplanation,
       target,
       identity,
-      reviewTargetKind,
       learningLanguage,
       explanationLocale,
       explanationClient,
+      previousSentence,
+      nextSentence,
     ],
   );
+  const stage = REVIEW_EXPLANATION_STAGES[mode];
   const context = useMemo(
     () =>
       target
@@ -429,16 +444,13 @@ export function useReviewSentenceHelp({
             },
             scene: {
               kind: "review" as const,
-              snippets: [target.previousSentence, target.nextSentence]
-                .filter(
-                  (value): value is string =>
-                    Boolean(value) && value!.length <= 1200,
-                )
+              snippets: [previousSentence, nextSentence]
+                .filter((value): value is string => value !== undefined)
                 .map((text) => ({ text })),
             },
           }
         : null,
-    [target, stage],
+    [target, stage, previousSentence, nextSentence],
   );
   const conversationClient = useMemo(
     () =>
@@ -467,9 +479,10 @@ export function useReviewSentenceHelp({
                       learning_language: learningLanguage as "en",
                       explanation_locale: explanationLocale,
                       dictionary_source_ids: [],
-                      initial_explanation: (
-                        resultsRef.current[stage] ?? ""
-                      ).slice(0, 3000),
+                      initial_explanation: explanationRef.current.slice(
+                        0,
+                        3000,
+                      ),
                       ...turn,
                     },
                     guarded,
@@ -483,14 +496,7 @@ export function useReviewSentenceHelp({
             },
           }
         : undefined,
-    [
-      context,
-      identity,
-      stage,
-      followUpClient,
-      learningLanguage,
-      explanationLocale,
-    ],
+    [context, identity, followUpClient, learningLanguage, explanationLocale],
   );
   const conversation = useFollowUpConversation({
     session:
@@ -508,26 +514,44 @@ export function useReviewSentenceHelp({
     [admit, conversation.actions, conversation.data.canSubmit],
   );
   const reveal = useCallback(
-    async (requested: number) => {
+    async (requested: ReviewSentenceHelpMode) => {
+      if (gateBusy.current) return false;
       conversation.actions.cancel();
-      return requestStage(requested);
+      return requestMode(requested);
     },
-    [conversation.actions, requestStage],
+    [conversation.actions, requestMode],
   );
+  const startDefaultExplanation = useEffectEvent(() => {
+    if (target) void reveal("default");
+  });
+  useEffect(() => {
+    startDefaultExplanation();
+  }, [identity]);
   const cancel = useCallback(() => {
     cancelExplanation();
     conversation.actions.cancel();
   }, [cancelExplanation, conversation.actions]);
   return {
-    stage,
-    results,
+    sessionKey: identity,
+    mode,
+    explanation,
     loading,
     gating,
     error,
     reportedUnclear,
     unclearError,
+    showStillUnclear: Boolean(reviewTargetKind),
+    canReportStillUnclear: Boolean(
+      reviewTargetKind &&
+      onHelpExposure &&
+      !reportedUnclear &&
+      !loading &&
+      !gating &&
+      (!followUpClient || conversation.data.canSubmit),
+    ),
+    followUpEnabled: Boolean(followUpClient),
     reportStillUnclear,
-    requestStage: reveal,
+    requestMode: reveal,
     cancel,
     conversation: {
       ...conversation,

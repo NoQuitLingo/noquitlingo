@@ -51,6 +51,12 @@ Write only in {output_language}. Start directly with the explanation, with no gr
 
 
 REVIEW_ASSISTANCE_PROMPT_VERSION = 1
+REVIEW_CONTEXTUAL_ASSISTANCE_PROMPT = (
+    "Explain what the whole selected sentence means in this context, in {learning_language}. "
+    "Give a concise, natural explanation. Clarify references or implications only if the supplied "
+    "context supports them. Focus on the selected sentence, not the adjacent ones. "
+    "Start directly, with no greeting or preamble."
+)
 REVIEW_ASSISTANCE_PROMPTS = {
     1: "Explain at most three difficult words or phrases in the selected sentence. Give short contextual meanings in {learning_language}. Do not translate the whole sentence yet.",
     2: "Show the main subject and predicate and how the clauses connect. Use short explanations in {learning_language}, quoting the original clauses. Do not rewrite the sentence into unrelated examples.",

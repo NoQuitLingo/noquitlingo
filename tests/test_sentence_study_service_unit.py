@@ -833,6 +833,45 @@ async def test_sentence_assistance_stage_language_contracts():
 
 
 @pytest.mark.asyncio
+async def test_review_lookup_uses_canonical_context_and_the_mode_language():
+    service = ss_mod.SentenceStudyService()
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=lambda **_: _AsyncStream([_chunk("ok")])
+        ),
+    )
+    previous = "Maya put on her coat."
+    sentence = "“I’ll be back shortly,” she said."
+    following = "She was only going to the corner shop."
+    modes = [
+        # Prime the legacy hint cache without changing what older clients receive.
+        ("meaning", 1, "difficult words or phrases", "English"),
+        ("contextual", 1, "whole selected sentence", "English"),
+        ("meaning", 3, "Rewrite the whole sentence in simple", "English"),
+        ("meaning", 4, "Explain the whole sentence", "Simplified Chinese (zh-CN)"),
+    ]
+    for simplify_type, stage, _, _ in modes:
+        async for _ in service.stream_simplification(
+            sentence, simplify_type, "review", stage, "en", "zh-CN", previous, following
+        ):
+            pass
+
+    requests = service.llm.create_primary_chat_completion.await_args_list
+    assert len(requests) == len(modes)
+    for request, (_, _, task, language) in zip(requests, modes, strict=True):
+        prompt = request.kwargs["messages"][0]["content"]
+        assert task in prompt
+        assert language in prompt
+        if language == "English":
+            assert "Chinese" not in prompt
+        assert (
+            f'Previous sentence: "{previous}"\nCurrent sentence: "{sentence}"\nNext sentence: "{following}"'
+            in prompt
+        )
+
+
+@pytest.mark.asyncio
 async def test_stream_word_explanation_and_sync(monkeypatch):
     service = ss_mod.SentenceStudyService()
     monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
