@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
+import { LoginScreen } from "../../../app/auth/login";
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -111,8 +112,7 @@ vi.mock("@lumoralingo/store", () => {
 
 vi.mock("../../lib/platform-init", () => ({
   beginMobileLoginAccountAttempt: vi.fn(),
-  getApiBaseUrl: () => "http://127.0.0.1:8000",
-  initializeAuthRuntimeFromStorage: vi.fn(),
+  detectExpoApiBaseUrl: vi.fn(),
   rollbackMobileLoginAccountAttempt: vi.fn(),
 }));
 
@@ -125,9 +125,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as any).React = React;
 
 describe("LoginScreen keyboard handling", () => {
-  it("keeps the form in keyboard-aware scrollable content", async () => {
-    const { LoginScreen } = await import("../../../app/auth/login");
-
+  it("keeps the form in keyboard-aware scrollable content", () => {
     const screen = render(<LoginScreen />);
 
     const keyboardAvoider = screen.UNSAFE_getByType(
@@ -159,9 +157,7 @@ describe("LoginScreen keyboard handling", () => {
     );
   });
 
-  it("keeps advanced settings in a separate keyboard-aware modal", async () => {
-    const { LoginScreen } = await import("../../../app/auth/login");
-
+  it("keeps advanced settings in a separate keyboard-aware modal", () => {
     const screen = render(<LoginScreen />);
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
 

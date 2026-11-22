@@ -19,8 +19,7 @@ import { LoginSurface } from "../../src/features/auth/LoginSurface";
 import {
   activateMobileAccountById,
   beginMobileLoginAccountAttempt,
-  getApiBaseUrl,
-  initializeAuthRuntimeFromStorage,
+  detectExpoApiBaseUrl,
   readMobileAccountRegistry,
   rollbackMobileLoginAccountAttempt,
   syncMobilePreferencesOnce,
@@ -37,6 +36,7 @@ type LoginScreenProps = {
   forcedMode?: "add-account";
 };
 
+const OFFICIAL_SERVICE_ORIGIN = "https://app.lumoralingo.com";
 const MAESTRO_E2E_LOGIN_PARAM = "dev-admin";
 const MAESTRO_E2E_CREDENTIALS = {
   email: "admin@test.com",
@@ -157,32 +157,28 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     setEmail(MAESTRO_E2E_CREDENTIALS.email);
     setPassword(MAESTRO_E2E_CREDENTIALS.password);
-  }, [params.maestroLogin]);
+    // Test credentials must use the dev backend, not the official service.
+    if (!useSettingsStore.getState().backendOverrideEnabled) {
+      setBackendBaseUrl(detectExpoApiBaseUrl());
+      setBackendOverrideEnabled(true);
+    }
+  }, [params.maestroLogin, setBackendBaseUrl, setBackendOverrideEnabled]);
 
-  const resolveTargetBackendOrigin = async () => {
-    if (backendOverrideEnabled) {
-      const validation = validateBackendOriginInput(backendBaseUrl);
-      if ("reason" in validation) {
-        throw new SignInConfigurationError(
-          validation.reason === "empty"
-            ? "auth:login.errors.serverAddressMissing"
-            : "auth:login.errors.serverAddressInvalid",
-        );
-      }
-      return validation.origin;
+  const resolveTargetBackendOrigin = () => {
+    if (!backendOverrideEnabled) {
+      // The active runtime may still belong to a saved self-hosted account.
+      return OFFICIAL_SERVICE_ORIGIN;
     }
 
-    if (!getApiBaseUrl()) {
-      await initializeAuthRuntimeFromStorage();
-    }
-
-    const resolved = getApiBaseUrl().trim();
-    if (!resolved) {
+    const validation = validateBackendOriginInput(backendBaseUrl);
+    if ("reason" in validation) {
       throw new SignInConfigurationError(
-        "auth:login.errors.defaultServiceUnavailable",
+        validation.reason === "empty"
+          ? "auth:login.errors.serverAddressMissing"
+          : "auth:login.errors.serverAddressInvalid",
       );
     }
-    return resolved;
+    return validation.origin;
   };
 
   const handleLogin = async () => {
@@ -209,7 +205,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           });
         });
       } else {
-        const targetBackendOrigin = await resolveTargetBackendOrigin();
+        const targetBackendOrigin = resolveTargetBackendOrigin();
         loginAttempt = await beginMobileLoginAccountAttempt({
           email: email.trim(),
           backendBaseUrl: targetBackendOrigin,

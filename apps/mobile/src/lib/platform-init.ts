@@ -425,7 +425,7 @@ async function syncApiBaseUrlFromRuntime(
   settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
 ): Promise<string> {
   const generation = ++runtime.runtimeBindingGeneration;
-  const fallbackApiBaseUrl = detectApiUrl();
+  const fallbackApiBaseUrl = detectExpoApiBaseUrl();
   const registry = await readMobileAccountRegistry();
   if (runtime.disposed || generation !== runtime.runtimeBindingGeneration)
     return runtime.currentApiBaseUrl;
@@ -479,7 +479,7 @@ async function suspendMobileAuthRuntime() {
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
-  const fallbackApiBaseUrl = detectApiUrl();
+  const fallbackApiBaseUrl = detectExpoApiBaseUrl();
   await migrateLegacySingleAccount(mobileStorageAdapter, {
     defaultBackendOrigin: fallbackApiBaseUrl,
     resolveLegacyBackendOrigin: () =>
@@ -812,7 +812,7 @@ export function setApiBaseUrl(url: string) {
   if (changed) refreshNativeLookupProjection();
 }
 
-function detectApiUrl() {
+export function detectExpoApiBaseUrl() {
   // 1. Use explicit env override when provided
   const configuredUrl =
     process.env.EXPO_PUBLIC_API_BASE_URL ||

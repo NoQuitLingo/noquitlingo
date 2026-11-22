@@ -1,6 +1,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@lumoralingo/api";
+import { useSettingsStore } from "@lumoralingo/store";
 
 import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 
@@ -18,12 +19,9 @@ const loginMocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   searchParams: {} as Record<string, string>,
-  setBackendBaseUrl: vi.fn(),
-  setBackendOverrideEnabled: vi.fn(),
   refreshUser: vi.fn(),
   activateMobileAccountById: vi.fn(),
   beginMobileLoginAccountAttempt: vi.fn(),
-  initializeAuthRuntimeFromStorage: vi.fn(),
   readMobileAccountRegistry: vi.fn(),
   rollbackMobileLoginAccountAttempt: vi.fn(),
   syncMobilePreferencesOnce: vi.fn(),
@@ -81,17 +79,8 @@ vi.mock("expo-status-bar", () => ({
   StatusBar: () => null,
 }));
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  validateBackendOriginInput: (value: string) => {
-    const origin = value.trim();
-    return origin
-      ? { ok: true as const, origin }
-      : { ok: false as const, reason: "empty" as const };
-  },
-}));
-
-vi.mock("@lumoralingo/store", () => {
+vi.mock("@lumoralingo/store", async (importOriginal) => {
+  const stores = await importOriginal<typeof import("@lumoralingo/store")>();
   const authState = {
     login: loginMocks.login,
     reauthenticate: loginMocks.reauthenticate,
@@ -99,28 +88,21 @@ vi.mock("@lumoralingo/store", () => {
     user: { email: "reader@test.com" },
     sessionScope: "backend/account-a",
   };
-  const settingsState = {
-    backendBaseUrl: "",
-    backendOverrideEnabled: false,
-    setBackendBaseUrl: loginMocks.setBackendBaseUrl,
-    setBackendOverrideEnabled: loginMocks.setBackendOverrideEnabled,
-  };
-
   return {
+    ...stores,
     useAuthStore: Object.assign(
       (selector: (state: typeof authState) => unknown) => selector(authState),
       { getState: () => authState },
     ),
-    useSettingsStore: (selector: (state: typeof settingsState) => unknown) =>
-      selector(settingsState),
   };
 });
 
 vi.mock("../../lib/platform-init", () => ({
   activateMobileAccountById: loginMocks.activateMobileAccountById,
   beginMobileLoginAccountAttempt: loginMocks.beginMobileLoginAccountAttempt,
-  getApiBaseUrl: () => "http://127.0.0.1:8000",
-  initializeAuthRuntimeFromStorage: loginMocks.initializeAuthRuntimeFromStorage,
+  detectExpoApiBaseUrl: () => "http://127.0.0.1:8000",
+  // A saved account can keep the runtime on this backend after selection.
+  getApiBaseUrl: () => "https://self-hosted.example.com",
   readMobileAccountRegistry: loginMocks.readMobileAccountRegistry,
   rollbackMobileLoginAccountAttempt:
     loginMocks.rollbackMobileLoginAccountAttempt,
@@ -151,6 +133,12 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const loginAttempt = {
+  accountId: "account-1",
+  createdNewAccount: true,
+  previousActiveAccountId: null,
+};
+
 describe("LoginScreen behavior", () => {
   beforeEach(() => {
     resetNativeNoticesForTests();
@@ -159,12 +147,15 @@ describe("LoginScreen behavior", () => {
     loginMocks.dismissTo.mockReset();
     loginMocks.push.mockReset();
     loginMocks.replace.mockReset();
-    loginMocks.setBackendBaseUrl.mockReset();
-    loginMocks.setBackendOverrideEnabled.mockReset();
+    useSettingsStore.setState({
+      backendBaseUrl: "",
+      backendOverrideEnabled: false,
+    });
     loginMocks.refreshUser.mockReset();
     loginMocks.activateMobileAccountById.mockReset();
-    loginMocks.beginMobileLoginAccountAttempt.mockReset();
-    loginMocks.initializeAuthRuntimeFromStorage.mockReset();
+    loginMocks.beginMobileLoginAccountAttempt
+      .mockReset()
+      .mockResolvedValue(loginAttempt);
     loginMocks.readMobileAccountRegistry.mockReset();
     loginMocks.rollbackMobileLoginAccountAttempt.mockReset();
     loginMocks.syncMobilePreferencesOnce.mockReset();
@@ -184,11 +175,6 @@ describe("LoginScreen behavior", () => {
       accounts: [],
       tokensByAccountId: {},
     });
-    loginMocks.beginMobileLoginAccountAttempt.mockResolvedValue({
-      accountId: "account-1",
-      email: "reader@test.com",
-      backendBaseUrl: "http://127.0.0.1:8000",
-    });
   });
 
   it("renders the compact login shell and copy", () => {
@@ -204,6 +190,39 @@ describe("LoginScreen behavior", () => {
     expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
   });
+
+  it.each([
+    ["LumoraLingo service", true, "https://app.lumoralingo.com"],
+    ["Self-hosted server", false, "https://self-hosted.example.com"],
+  ])(
+    "signs in to the selected %s",
+    async (option, startsSelfHosted, origin) => {
+      useSettingsStore.setState({
+        backendBaseUrl: "https://self-hosted.example.com",
+        backendOverrideEnabled: startsSelfHosted,
+      });
+      renderWithProviders(<LoginScreen forcedMode="add-account" />);
+
+      fireEvent.press(screen.getByLabelText(/Open sign-in options/));
+      fireEvent.press(screen.getByLabelText(option));
+      fireEvent.press(screen.getByText("Save server"));
+      fireEvent.changeText(
+        screen.getByLabelText("Email address"),
+        "reader@test.com",
+      );
+      fireEvent.changeText(
+        screen.getByLabelText("Password"),
+        "fixture-password",
+      );
+      fireEvent.press(screen.getByTestId("login-submit-button"));
+
+      await waitFor(() => expect(loginMocks.replace).toHaveBeenCalled());
+      expect(loginMocks.beginMobileLoginAccountAttempt).toHaveBeenCalledWith({
+        backendBaseUrl: origin,
+        email: "reader@test.com",
+      });
+    },
+  );
 
   it("shows a sign-in service notice and lets the user resubmit the same draft", async () => {
     loginMocks.login.mockRejectedValueOnce(
@@ -294,7 +313,7 @@ describe("LoginScreen behavior", () => {
     });
   });
 
-  it("prefills the dev account for Maestro in dev runtime", async () => {
+  it("prefills the dev account and signs in to the Expo backend for Maestro", async () => {
     (globalThis as { __DEV__?: boolean }).__DEV__ = true;
     loginMocks.searchParams = { maestroLogin: "dev-admin" };
 
@@ -310,6 +329,10 @@ describe("LoginScreen behavior", () => {
         "admin@test.com",
         "111admin@test.com",
       );
+    });
+    expect(loginMocks.beginMobileLoginAccountAttempt).toHaveBeenCalledWith({
+      backendBaseUrl: "http://127.0.0.1:8000",
+      email: "admin@test.com",
     });
   });
 
@@ -328,11 +351,9 @@ describe("LoginScreen behavior", () => {
     await waitFor(() => {
       expect(screen.getByText("Email or password is incorrect.")).toBeTruthy();
     });
-    expect(loginMocks.rollbackMobileLoginAccountAttempt).toHaveBeenCalledWith({
-      accountId: "account-1",
-      email: "reader@test.com",
-      backendBaseUrl: "http://127.0.0.1:8000",
-    });
+    expect(loginMocks.rollbackMobileLoginAccountAttempt).toHaveBeenCalledWith(
+      loginAttempt,
+    );
     expect(loginMocks.replace).not.toHaveBeenCalled();
   });
 
