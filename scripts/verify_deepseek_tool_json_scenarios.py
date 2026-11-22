@@ -12,10 +12,6 @@ if hasattr(sys.stdout, "reconfigure"):
 
 sys.path.append(str(Path(__file__).parent.parent))
 
-from app.api.routers.learning.dictionary import (
-    DICTIONARY_CONTEXT_JSON_TOOL,
-    DictionaryContextRequest,
-)
 from app.models.learning.practice_schemas import (
     PracticeAIFeedback,
     PracticeRecommendation,
@@ -139,13 +135,6 @@ def _memory_candidates_tool_validator(value: dict[str, Any]) -> dict[str, Any]:
     if any(not isinstance(item, dict) for item in items):
         raise ValueError("all memory candidates must be objects")
     return {"items": items}
-
-
-def _dictionary_context_validator(value: Any) -> dict[str, Any]:
-    parsed = _validate_keys(value, {"explanation", "needs_image", "image_prompt"})
-    if not isinstance(parsed["needs_image"], bool):
-        raise ValueError("needs_image must be boolean")
-    return parsed
 
 
 def _library_collection_validator(
@@ -350,28 +339,6 @@ def _build_scenarios() -> list[Scenario]:
         "required_shape": [{"kind": "string", "content": "string", "confidence": 0.5}],
     }
 
-    dictionary_payload = DictionaryContextRequest(
-        word="abundant",
-        sentence="The museum's archive contains abundant records from the nineteenth century.",
-    )
-    dictionary_prompt = f"""
-You are an English tutor. Analyze the following word/phrase in the context of the sentence.
-
-Word: "{dictionary_payload.word}"
-Sentence: "{dictionary_payload.sentence}"
-
-1. Provide a brief explanation of the meaning in this context (in Chinese, max 2 sentences).
-2. Determine if this word/phrase is suitable for visual illustration (concrete nouns, action verbs, physical descriptions).
-3. If suitable, write a specific English image prompt (max 50 words) to visualize it. If NOT suitable, "image_prompt" should be null.
-
-Return strictly valid JSON:
-{{
-    "explanation": "中文解释...",
-    "needs_image": true/false,
-    "image_prompt": "A detailed illustration of..." (or null)
-}}
-"""
-
     folder_keys = (
         "economist/2024/issue-01",
         "economist/2024/issue-02",
@@ -460,15 +427,6 @@ Return strictly valid JSON:
             json_tool=PRACTICE_MEMORY_CANDIDATES_JSON_TOOL,
             validate_json_mode=_memory_candidates_json_validator,
             validate_tool_args=_memory_candidates_tool_validator,
-        ),
-        Scenario(
-            name="dictionary.context_fallback",
-            messages=[{"role": "user", "content": dictionary_prompt}],
-            max_tokens=800,
-            temperature=0.3,
-            json_tool=DICTIONARY_CONTEXT_JSON_TOOL,
-            validate_json_mode=_dictionary_context_validator,
-            validate_tool_args=_dictionary_context_validator,
         ),
         Scenario(
             name="library_collection.generate_specs",

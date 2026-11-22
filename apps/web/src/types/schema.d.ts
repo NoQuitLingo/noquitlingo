@@ -3578,23 +3578,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dictionary/context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Api Dict Context */
-        post: operations["api_dict_context_api_dictionary_context_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/dictionary/explain-selection": {
         parameters: {
             query?: never;
@@ -8385,23 +8368,6 @@ export interface components {
             language?: string | null;
             /** Translations */
             translations?: components["schemas"]["DictionaryTranslation"][];
-        };
-        /** DictionaryContextRequest */
-        DictionaryContextRequest: {
-            /** Word */
-            word: string;
-            /** Sentence */
-            sentence: string;
-            /**
-             * Learning Language
-             * @constant
-             */
-            learning_language: "en";
-            /**
-             * Explanation Locale
-             * @enum {string}
-             */
-            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
         };
         /** DictionaryDefinition */
         DictionaryDefinition: {
@@ -22605,41 +22571,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_dict_context_api_dictionary_context_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DictionaryContextRequest"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             200: {

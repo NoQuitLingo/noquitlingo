@@ -32,7 +32,6 @@ import {
 import {
   apiPost as clientApiPost,
   deleteVocabularyLookup,
-  explainInContext,
   getUnfamiliarItems,
   getVocabularyLookupLogs,
   getWordContexts,
@@ -288,7 +287,9 @@ describe("getUnfamiliarItems request cache", () => {
   it.each(cacheKeySensitivityCases)(
     "keeps separate request cache entries when only $field differs",
     async ({ baseArgs, variantArgs, baseUrl, variantUrl }) => {
-      mockedApiGet.mockImplementation(async (url) => createResponse(String(url)));
+      mockedApiGet.mockImplementation(async (url) =>
+        createResponse(String(url)),
+      );
 
       await expect(getUnfamiliarItems(...baseArgs)).resolves.toEqual(
         createResponse(baseUrl),
@@ -302,10 +303,9 @@ describe("getUnfamiliarItems request cache", () => {
       const secondVariant = getUnfamiliarItems(...variantArgs);
 
       expect(mockedApiGet).toHaveBeenCalledTimes(2);
-      await expect(Promise.all([firstVariant, secondVariant])).resolves.toEqual([
-        createResponse(variantUrl),
-        createResponse(variantUrl),
-      ]);
+      await expect(Promise.all([firstVariant, secondVariant])).resolves.toEqual(
+        [createResponse(variantUrl), createResponse(variantUrl)],
+      );
       expect(mockedApiGet).toHaveBeenNthCalledWith(1, baseUrl);
       expect(mockedApiGet).toHaveBeenNthCalledWith(2, variantUrl);
     },
@@ -466,31 +466,6 @@ describe("getUnfamiliarItems request cache", () => {
     expect(mockedApiGet).toHaveBeenCalledWith(
       "/api/vocabulary/logs?limit=500&offset=0&source_id=epub%3A0123456789abcdef%40u4%3A7&scope=current_book",
     );
-  });
-
-  it("invalidates cached unfamiliar items after context lookups write vocabulary data", async () => {
-    const cachedResponse = createResponse("before-context");
-    const refreshedResponse = createResponse("after-context");
-    mockedApiGet
-      .mockResolvedValueOnce(cachedResponse)
-      .mockResolvedValueOnce(refreshedResponse);
-    mockedApiPost.mockResolvedValueOnce({ explanation: "defined" });
-
-    await expect(
-      getUnfamiliarItems("all", "recent", 10, 0, "context"),
-    ).resolves.toBe(cachedResponse);
-    await expect(explainInContext("focus", "Keep focus.")).resolves.toEqual({
-      explanation: "defined",
-    });
-    await expect(
-      getUnfamiliarItems("all", "recent", 10, 0, "context"),
-    ).resolves.toBe(refreshedResponse);
-
-    expect(mockedApiGet).toHaveBeenCalledTimes(2);
-    expect(mockedApiPost).toHaveBeenCalledWith("/api/dictionary/context", {
-      word: "focus",
-      sentence: "Keep focus.",
-    });
   });
 
   it("invalidates cached unfamiliar items after a successful vocabulary log post", async () => {

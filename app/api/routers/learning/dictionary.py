@@ -7,17 +7,7 @@ import os
 from pathlib import Path
 import mimetypes
 from app.services.dictionary.resource_service import dictionary_resource_service
-from app.services.core.llm import llm_service
-from app.models.core.language_schemas import (
-    ExplanationLocale,
-    LearningLanguage,
-    language_instruction,
-)
-from app.services.core.observability import (
-    ApplicationError,
-    fingerprint_text,
-    log_event,
-)
+from app.services.core.observability import fingerprint_text, log_event
 from lumoralingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
@@ -35,7 +25,6 @@ from lumoralingo_dictionary.schemas.artifact import (
 from typing import Any, Literal
 from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
-from app.services.core.ai_consent import has_bound_consent
 from app.models.learning.standalone_lookup_schemas import (
     StandaloneLookupExplainRequest,
     StandaloneLookupExplainResponse,
@@ -54,13 +43,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-class DictionaryContextRequest(BaseModel):
-    word: str
-    sentence: str
-    learning_language: LearningLanguage
-    explanation_locale: ExplanationLocale
 
 
 LocalImportResourcePolicy = Literal["skip", "sidecar", "mdd-under-limit", "all"]
@@ -145,52 +127,6 @@ class LocalDictionaryImportCapabilitiesResponse(BaseModel):
     max_concurrent_jobs: int
 
 
-DICTIONARY_CONTEXT_JSON_TOOL: dict[str, Any] = {
-    "name": "return_dictionary_context",
-    "description": "Return contextual dictionary explanation and image suitability.",
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "explanation": {"type": "string"},
-            "needs_image": {"type": "boolean"},
-            "image_prompt": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-        },
-        "required": ["explanation", "needs_image", "image_prompt"],
-        "additionalProperties": False,
-    },
-}
-
-ABSTRACT_IMAGE_PHRASE_MARKERS = (
-    "feel judged",
-    "feels judged",
-    "felt judged",
-    "feeling judged",
-    "mental shortcut",
-    "reaching for that big number",
-    "big number",
-)
-ABSTRACT_IMAGE_SINGLE_WORDS = {
-    "abundant",
-    "democracy",
-    "however",
-    "realize",
-    "very",
-}
-
-
-def _should_suppress_dictionary_image(word: str, sentence: str) -> bool:
-    target = " ".join(str(word or "").lower().split())
-    context = " ".join(str(sentence or "").lower().split())
-    if not target:
-        return True
-    if target in ABSTRACT_IMAGE_SINGLE_WORDS:
-        return True
-    return any(
-        marker in target or marker in context
-        for marker in ABSTRACT_IMAGE_PHRASE_MARKERS
-    )
-
-
 @router.get("/dict-assets/{file_path:path}")
 async def get_dict_asset(file_path: str):
     """
@@ -251,90 +187,6 @@ async def get_resource_legacy(path: str):
         raise HTTPException(status_code=404, detail="Resource not found")
 
     return Response(content=content, media_type=media_type)
-
-
-@router.post("/api/dictionary/context", dependencies=[ai_consent_scope("phrase")])
-async def api_dict_context(
-    payload: DictionaryContextRequest,
-    user_id: str = Depends(get_current_user_id),
-):
-    _ = user_id
-    try:
-        if not llm_service.async_client:
-            raise ApplicationError(
-                code="dictionary.context_generation_unavailable",
-                status_code=503,
-                safe_message="Contextual explanation is currently unavailable.",
-                retryable=True,
-            )
-
-        learning_language = language_instruction(payload.learning_language)
-        explanation_language = language_instruction(payload.explanation_locale)
-        visual_task = (
-            "2. Do not propose illustrations. Return needs_image=false and image_prompt=null."
-            if has_bound_consent()
-            else """2. Determine if this word/phrase is suitable for visual illustration (concrete nouns, action verbs, physical descriptions).
-           - Suitable: deforestation, sprint, glossy, stumble, volcano
-           - Unsuitable: democracy, however, realize, very, abstract concepts, grammar words
-        3. If suitable, write a specific English image prompt (max 50 words) to visualize it. If NOT suitable, "image_prompt" should be null."""
-        )
-        prompt = f"""
-        You are a tutor for learners of {learning_language}. Analyze the following word/phrase in the context of the sentence.
-
-        Word: "{payload.word}"
-        Sentence: "{payload.sentence}"
-
-        1. Provide a brief explanation of the meaning in this context in {explanation_language} (max 2 sentences).
-        {visual_task}
-
-        Return strictly valid JSON:
-        {{
-            "explanation": "contextual explanation in the required language",
-            "needs_image": true/false,
-            "image_prompt": "A detailed illustration of..." (or null)
-        }}
-        """
-
-        content = await llm_service.create_primary_json_completion(
-            model=llm_service.model_name,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3,
-            json_tool=DICTIONARY_CONTEXT_JSON_TOOL,
-            empty_content_retries=1,
-        )
-
-        # Parse JSON
-        import json
-
-        try:
-            data = json.loads(content)
-            needs_image = not has_bound_consent() and bool(
-                data.get("needs_image", False)
-            )
-            image_prompt = data.get("image_prompt")
-            if needs_image and _should_suppress_dictionary_image(
-                payload.word, payload.sentence
-            ):
-                needs_image = False
-                image_prompt = None
-            return {
-                "explanation": data.get("explanation", content),
-                "needs_image": needs_image,
-                "image_prompt": image_prompt if needs_image else None,
-            }
-        except json.JSONDecodeError:
-            # Fallback if model returns raw text despite instructions
-            return {"explanation": content, "needs_image": False, "image_prompt": None}
-    except ApplicationError:
-        raise
-    except Exception as exc:
-        logger.exception("AI Error")
-        raise ApplicationError(
-            code="dictionary.context_generation_failed",
-            status_code=503,
-            safe_message="Contextual explanation could not be generated.",
-            retryable=True,
-        ) from exc
 
 
 @router.post(
