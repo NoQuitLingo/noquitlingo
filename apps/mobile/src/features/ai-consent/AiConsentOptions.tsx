@@ -214,12 +214,17 @@ export function AiConsentOptions({
             example.id === "clip"
               ? { paddingLeft: insets.left, paddingRight: insets.right }
               : [pageInsets, footerInset],
+            example.id === "dictation" && style.framedExample,
           ]}
         >
           {example.id === "clip" ? (
             <ConsentPodcastClipDemo>
               <ExampleHeader title={example.title} onBack={closeExample} />
             </ConsentPodcastClipDemo>
+          ) : example.id === "dictation" ? (
+            <ConsentDictationDemo>
+              <ExampleHeader title={example.title} onBack={closeExample} />
+            </ConsentDictationDemo>
           ) : (
             <>
               <ExampleHeader title={example.title} onBack={closeExample} />
@@ -227,8 +232,6 @@ export function AiConsentOptions({
                 <ConsentPhraseDemo
                   sampleExplanationLocale={sampleExplanationLocale}
                 />
-              ) : example.id === "dictation" ? (
-                <ConsentDictationDemo />
               ) : (
                 <ConsentLibraryDemo />
               )}
@@ -507,6 +510,7 @@ const styles = createThemedStyles(({ colors }) => {
       marginBottom: 3,
     },
     examplePage: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+    framedExample: { backgroundColor: colors.surface.subtle },
     exampleHeader: {
       alignSelf: "center",
       width: "100%",

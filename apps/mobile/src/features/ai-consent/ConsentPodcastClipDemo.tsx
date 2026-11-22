@@ -53,6 +53,7 @@ import { PodcastPlayButtonSurface } from "../../features/podcast/PodcastPlayButt
 import { PodcastSeekBar } from "../../features/podcast/PodcastSeekBar";
 import { PodcastSheetFrame } from "../../features/podcast/PodcastSheetFrame";
 import { formatClockTime } from "../../features/podcast/podcastHomeHelpers";
+import { ConsentDemoPhone, consentDemoPhoneBezel } from "./ConsentDemoPhone";
 import { useConsentSampleAutoplay } from "./useConsentSampleAutoplay";
 
 const clipSeconds = 15;
@@ -98,7 +99,6 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
   const reducedMotion = useReducedMotion();
   const playingDemo = shakeDemo !== "ready" && shakeDemo !== "done";
   const clipPressed = clipTouchDown || clipOpening;
-  const frameColor = colors.surface.inverse;
 
   const motion = useModalSheetMotion(
     sheetOpen,
@@ -117,9 +117,16 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
         : t("settings:aiConsent.demo.clipHint");
 
   const phoneMotion = useAnimatedStyle<ViewStyle>(() => ({
-    borderRadius: interpolate(phoneProgress.value, [0, 1], [0, 40]),
-    borderWidth: interpolate(phoneProgress.value, [0, 1], [0, 5]),
-    borderColor: frameColor,
+    borderRadius: interpolate(
+      phoneProgress.value,
+      [0, 1],
+      [0, consentDemoPhoneBezel.radius],
+    ),
+    borderWidth: interpolate(
+      phoneProgress.value,
+      [0, 1],
+      [0, consentDemoPhoneBezel.width],
+    ),
     transform: [
       { scale: interpolate(phoneProgress.value, [0, 1], [1, 0.74]) },
       { rotateZ: `${rotation.value}deg` },
@@ -286,225 +293,198 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
       style={style.scene}
       onLayout={(event) => setSceneHeight(event.nativeEvent.layout.height)}
     >
-      <Animated.View style={[style.phone, phoneMotion]}>
-        <View style={style.screen}>
-          <View
-            style={[style.page, { paddingTop: insets.top }]}
-            pointerEvents={
-              motion.presented || shakeDemo === "returning" ? "none" : "auto"
-            }
-            accessibilityElementsHidden={motion.backdropVisible}
-            importantForAccessibility={
-              motion.backdropVisible ? "no-hide-descendants" : "auto"
-            }
+      <ConsentDemoPhone style={phoneMotion} homeIndicatorStyle={chromeMotion}>
+        <View
+          style={[style.page, { paddingTop: insets.top }]}
+          pointerEvents={
+            motion.presented || shakeDemo === "returning" ? "none" : "auto"
+          }
+          accessibilityElementsHidden={motion.backdropVisible}
+          importantForAccessibility={
+            motion.backdropVisible ? "no-hide-descendants" : "auto"
+          }
+        >
+          {children}
+          <ScrollView
+            style={style.scroll}
+            contentContainerStyle={[
+              style.rail,
+              { paddingBottom: Math.max(insets.bottom, 22) },
+            ]}
+            showsVerticalScrollIndicator={false}
           >
-            {children}
-            <ScrollView
-              style={style.scroll}
-              contentContainerStyle={[
-                style.rail,
-                { paddingBottom: Math.max(insets.bottom, 22) },
-              ]}
-              showsVerticalScrollIndicator={false}
+            <Text accessibilityLiveRegion="polite" style={style.hint}>
+              {status}
+            </Text>
+            <View
+              pointerEvents={playingDemo || clipOpening ? "none" : "auto"}
+              accessibilityElementsHidden={playingDemo}
+              importantForAccessibility={
+                playingDemo ? "no-hide-descendants" : "auto"
+              }
             >
-              <Text accessibilityLiveRegion="polite" style={style.hint}>
-                {status}
-              </Text>
-              <View
-                pointerEvents={playingDemo || clipOpening ? "none" : "auto"}
-                accessibilityElementsHidden={playingDemo}
-                importantForAccessibility={
-                  playingDemo ? "no-hide-descendants" : "auto"
+              <PodcastListenBody
+                stage={
+                  <PodcastArtworkTitleStage
+                    artwork={
+                      <Image
+                        source={artwork}
+                        contentFit="cover"
+                        style={StyleSheet.absoluteFill}
+                      />
+                    }
+                    artworkAspectRatio={artworkAspectRatio}
+                    title={sampleEpisodeName}
+                    subtitle={sampleShowName}
+                  />
                 }
-              >
-                <PodcastListenBody
-                  stage={
-                    <PodcastArtworkTitleStage
-                      artwork={
-                        <Image
-                          source={artwork}
-                          contentFit="cover"
-                          style={StyleSheet.absoluteFill}
-                        />
+                actions={
+                  <AnimatedPressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("player:recentTranscription.action")}
+                    accessibilityState={{ busy: clipOpening }}
+                    disabled={playingDemo || clipOpening}
+                    onPressIn={() => {
+                      cancelAutoplay();
+                      setClipTouchDown(true);
+                    }}
+                    onPressOut={() => setClipTouchDown(false)}
+                    onPress={playClipSample}
+                    style={[
+                      STYLE_PLAYER_SPEED_OPTION,
+                      style.clipAction,
+                      clipPressed && style.clipActionPressed,
+                      clipPressMotion,
+                    ]}
+                    testID="consent-podcast-clip-action"
+                  >
+                    <AudioLines
+                      size={18}
+                      color={
+                        clipPressed
+                          ? colors.action.primaryFg
+                          : colors.text.muted
                       }
-                      artworkAspectRatio={artworkAspectRatio}
-                      title={sampleEpisodeName}
-                      subtitle={sampleShowName}
                     />
-                  }
-                  actions={
-                    <AnimatedPressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t(
-                        "player:recentTranscription.action",
-                      )}
-                      accessibilityState={{ busy: clipOpening }}
-                      disabled={playingDemo || clipOpening}
-                      onPressIn={() => {
-                        cancelAutoplay();
-                        setClipTouchDown(true);
-                      }}
-                      onPressOut={() => setClipTouchDown(false)}
-                      onPress={playClipSample}
+                    <Text
+                      className="font-mono text-[11px] font-bold"
                       style={[
-                        STYLE_PLAYER_SPEED_OPTION,
-                        style.clipAction,
-                        clipPressed && style.clipActionPressed,
-                        clipPressMotion,
+                        style.clipLabel,
+                        clipPressed && style.clipLabelPressed,
                       ]}
-                      testID="consent-podcast-clip-action"
                     >
-                      <AudioLines
-                        size={18}
-                        color={
-                          clipPressed
-                            ? colors.action.primaryFg
-                            : colors.text.muted
-                        }
-                      />
-                      <Text
-                        className="font-mono text-[11px] font-bold"
-                        style={[
-                          style.clipLabel,
-                          clipPressed && style.clipLabelPressed,
-                        ]}
-                      >
-                        {t("player:actions.clip")}
+                      {t("player:actions.clip")}
+                    </Text>
+                  </AnimatedPressable>
+                }
+                progress={
+                  <View style={style.progress}>
+                    <PodcastSeekBar
+                      positionMillis={position * 1000}
+                      durationMillis={duration * 1000}
+                      onSeek={(millis) => seekTo(millis / 1000)}
+                    />
+                    <View style={style.times}>
+                      <Text style={style.time}>
+                        {formatClockTime(position)}
                       </Text>
-                    </AnimatedPressable>
-                  }
-                  progress={
-                    <View style={style.progress}>
-                      <PodcastSeekBar
-                        positionMillis={position * 1000}
-                        durationMillis={duration * 1000}
-                        onSeek={(millis) => seekTo(millis / 1000)}
-                      />
-                      <View style={style.times}>
-                        <Text style={style.time}>
-                          {formatClockTime(position)}
-                        </Text>
-                        <Text style={style.time}>
-                          −{formatClockTime(duration - position)}
-                        </Text>
-                      </View>
+                      <Text style={style.time}>
+                        −{formatClockTime(duration - position)}
+                      </Text>
                     </View>
-                  }
-                  transport={
-                    <>
-                      <PodcastSkipButton
-                        direction="back"
-                        label={t("player:actions.skipBack")}
-                        onPress={() => seekTo(position - 15)}
-                      />
-                      <PodcastPlayButtonSurface
-                        isPlaying={playing}
-                        label={t(
-                          playing
-                            ? "player:actions.pauseAudio"
-                            : "player:actions.playAudio",
-                        )}
-                        onPress={() => {
-                          cancelAutoplay();
-                          if (position === duration)
-                            setPosition(startingPosition);
-                          setPlaying(!playing);
-                        }}
-                      />
-                      <PodcastSkipButton
-                        direction="forward"
-                        label={t("player:actions.skipForward")}
-                        onPress={() => seekTo(position + 15)}
-                      />
-                    </>
-                  }
-                />
+                  </View>
+                }
+                transport={
+                  <>
+                    <PodcastSkipButton
+                      direction="back"
+                      label={t("player:actions.skipBack")}
+                      onPress={() => seekTo(position - 15)}
+                    />
+                    <PodcastPlayButtonSurface
+                      isPlaying={playing}
+                      label={t(
+                        playing
+                          ? "player:actions.pauseAudio"
+                          : "player:actions.playAudio",
+                      )}
+                      onPress={() => {
+                        cancelAutoplay();
+                        if (position === duration)
+                          setPosition(startingPosition);
+                        setPlaying(!playing);
+                      }}
+                    />
+                    <PodcastSkipButton
+                      direction="forward"
+                      label={t("player:actions.skipForward")}
+                      onPress={() => seekTo(position + 15)}
+                    />
+                  </>
+                }
+              />
+            </View>
+          </ScrollView>
+        </View>
+        <PodcastSheetFrame
+          embedded
+          motion={motion}
+          maxHeight="85%"
+          testIDPrefix="consent-podcast-clip"
+        >
+          <View style={style.sheet}>
+            <View style={style.sheetHeader}>
+              <View style={style.sheetHeading}>
+                <Text accessibilityRole="header" style={style.sheetTitle}>
+                  {t("podcast:intensive.clip")}
+                </Text>
+                <Text style={style.time}>
+                  {`${formatClockTime(capturedAt - clipSeconds)} – ${formatClockTime(capturedAt)}`}
+                </Text>
               </View>
-            </ScrollView>
-          </View>
-          <PodcastSheetFrame
-            embedded
-            motion={motion}
-            maxHeight="85%"
-            testIDPrefix="consent-podcast-clip"
-          >
-            <View style={style.sheet}>
-              <View style={style.sheetHeader}>
-                <View style={style.sheetHeading}>
-                  <Text accessibilityRole="header" style={style.sheetTitle}>
-                    {t("podcast:intensive.clip")}
-                  </Text>
-                  <Text style={style.time}>
-                    {`${formatClockTime(capturedAt - clipSeconds)} – ${formatClockTime(capturedAt)}`}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("common:actions.close")}
+                onPress={motion.close}
+                style={style.close}
+              >
+                <X size={20} color={colors.text.primary} />
+              </Pressable>
+            </View>
+            <ScrollView
+              style={style.sheetScroll}
+              contentContainerStyle={style.sheetBody}
+            >
+              {transcribing ? (
+                <View style={style.loading}>
+                  {!reducedMotion && (
+                    <ActivityIndicator color={colors.text.primary} />
+                  )}
+                  <Text style={style.loadingLabel}>
+                    {t("player:recentTranscription.loading")}
                   </Text>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("common:actions.close")}
-                  onPress={motion.close}
-                  style={style.close}
-                >
-                  <X size={20} color={colors.text.primary} />
-                </Pressable>
-              </View>
-              <ScrollView
-                style={style.sheetScroll}
-                contentContainerStyle={style.sheetBody}
-              >
-                {transcribing ? (
-                  <View style={style.loading}>
-                    {!reducedMotion && (
-                      <ActivityIndicator color={colors.text.primary} />
-                    )}
-                    <Text style={style.loadingLabel}>
-                      {t("player:recentTranscription.loading")}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    style={style.transcript}
-                  >
-                    {transcript}
-                  </Text>
-                )}
-              </ScrollView>
-            </View>
-          </PodcastSheetFrame>
-          <Animated.View
-            pointerEvents="none"
-            accessible={false}
-            style={[style.phoneHome, chromeMotion]}
-          />
-        </View>
-      </Animated.View>
+              ) : (
+                <Text accessibilityLiveRegion="polite" style={style.transcript}>
+                  {transcript}
+                </Text>
+              )}
+            </ScrollView>
+          </View>
+        </PodcastSheetFrame>
+      </ConsentDemoPhone>
     </View>
   );
 }
 
 const styles = createThemedStyles(({ colors }) => ({
   scene: { flex: 1, backgroundColor: colors.surface.subtle },
-  phone: {
-    flex: 1,
-    backgroundColor: colors.surface.canvas,
-    overflow: "hidden",
-  },
-  screen: { flex: 1, backgroundColor: colors.surface.canvas },
   page: { flex: 1 },
   scroll: { flex: 1 },
   rail: {
     alignSelf: "center",
     width: "100%",
     maxWidth: 512,
-  },
-  phoneHome: {
-    position: "absolute",
-    alignSelf: "center",
-    bottom: 5,
-    width: 84,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.surface.inverse,
   },
   hint: {
     marginHorizontal: 24,

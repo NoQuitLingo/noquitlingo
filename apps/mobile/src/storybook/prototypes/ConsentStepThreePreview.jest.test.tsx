@@ -26,7 +26,8 @@ jest.mock("expo/virtual/env", () => ({
 }));
 // Exercise the welcome/Settings choices, not the native sample animations.
 jest.mock("../../features/ai-consent/ConsentDictationDemo", () => ({
-  ConsentDictationDemo: () => null,
+  ConsentDictationDemo: ({ children }: { children: React.ReactNode }) =>
+    children,
 }));
 jest.mock("../../features/ai-consent/ConsentPodcastClipDemo", () => ({
   ConsentPodcastClipDemo: ({ children }: { children: React.ReactNode }) =>
