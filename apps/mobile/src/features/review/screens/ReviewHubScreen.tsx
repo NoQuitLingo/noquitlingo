@@ -1422,7 +1422,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               backgroundColor: colors.surface.raised,
             }}
           >
-            {(["context", "compact"] as const).map((density) => {
+            {(["compact", "context"] as const).map((density) => {
               const selected = value.density === density;
               const Icon = density === "context" ? LayoutList : List;
               return (

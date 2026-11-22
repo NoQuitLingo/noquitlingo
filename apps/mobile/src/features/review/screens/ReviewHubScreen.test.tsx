@@ -191,9 +191,11 @@ describe("native Review workspace", () => {
     mocks.params = { tab: "sentence", query: "curious" };
     mount();
     await expandBook();
+    const densityButtons = screen.getAllByLabelText(/^(Compact|Context)$/);
     expect(
-      screen.getByLabelText("Compact").props.accessibilityState.selected,
-    ).toBe(true);
+      densityButtons.map((button) => button.props.accessibilityLabel),
+    ).toEqual(["Compact", "Context"]);
+    expect(densityButtons[0].props.accessibilityState.selected).toBe(true);
     expect(screen.queryByText("A curious fox jumped.")).toBeNull();
     expect(screen.queryByText("All sources")).toBeNull();
     expect(tabs()).toHaveLength(2);
