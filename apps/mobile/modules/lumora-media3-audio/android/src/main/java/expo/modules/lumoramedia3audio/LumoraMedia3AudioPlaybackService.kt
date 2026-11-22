@@ -155,6 +155,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val activeTap = Media3PcmTap(
       sourceGeneration = request.sourceGeneration,
       emitPcm = request.emitPcm,
+      retainRecentReplay = request.mediaKind == "podcast_episode",
       emitChunk = { payload -> callbacks?.emitChunk?.invoke(payload) },
       emitProbeEvent = { type, payload -> callbacks?.emitProbeEvent?.invoke(type, payload) }
     )
@@ -564,6 +565,9 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     startupHardRunnable?.let(mainHandler::removeCallbacks)
     startupHardRunnable = null
   }
+
+  internal fun recentReplayTap(): Media3PcmTap? =
+    tap.takeIf { activeRequest?.mediaKind == "podcast_episode" }
 
   internal fun pausePlayback() {
     tap?.markDiscontinuity("pause")

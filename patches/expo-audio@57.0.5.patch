@@ -53,7 +53,7 @@ index 0000000000000000000000000000000000000000..add4ae46dff0903079c79f36e1500bdb
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c246951f98a0c 100644
+index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d125996885c624 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -6,6 +6,7 @@ import android.content.Context
@@ -113,7 +113,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
            )
            player.onPlaybackStateChange = { isPlaying ->
              if (!isPlaying && shouldReleaseFocus()) {
-@@ -531,7 +536,25 @@ class AudioModule : Module() {
+@@ -531,7 +536,32 @@ class AudioModule : Module() {
          }
        }
 
@@ -129,7 +129,14 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
 +            "pcmBase64" to android.util.Base64.encodeToString(it.pcm, android.util.Base64.NO_WRAP),
 +            "mediaStartSeconds" to it.mediaStart,
 +            "mediaEndSeconds" to it.mediaEnd,
-+            "epoch" to it.epoch.toDouble()
++            "epoch" to it.epoch.toDouble(),
++            "replayAudio" to it.replayPcm?.let { pcm ->
++              mapOf(
++                "pcm16Base64" to android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP),
++                "sampleRate" to it.sampleRate,
++                "channelCount" to 1
++              )
++            }
 +          )
 +        }
 +      }
@@ -139,7 +146,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
          player.seekTo(seekTime)
        }.runOnQueue(Queues.MAIN)
 
-@@ -668,7 +691,8 @@ class AudioModule : Module() {
+@@ -668,7 +698,8 @@ class AudioModule : Module() {
              appContext,
              sources,
              updateInterval,
@@ -149,7 +156,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
            )
            playlist.loopMode = loop
            playlist.setMediaItemCreator { source ->
-@@ -915,9 +939,57 @@ class AudioModule : Module() {
+@@ -915,9 +946,57 @@ class AudioModule : Module() {
    }
 
    @Suppress("DEPRECATION")
@@ -478,10 +485,10 @@ index 0000000000000000000000000000000000000000..0a1401dafb9672803d87a4cdb9fae449
 +}
 diff --git a/android/src/main/java/expo/modules/audio/RecentPcmRing.java b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346446fa387
+index 0000000000000000000000000000000000000000..bd5b29943f0b87451f1c43d9301cf3f676c58efe
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,118 @@
 +package expo.modules.audio;
 +
 +import java.nio.ByteBuffer;
@@ -565,7 +572,13 @@ index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346
 +    synchronized (this) {
 +      if (epoch != capturedEpoch || storage != pcm || written - first > storage.length) return null;
 +    }
-+    return new Snapshot(resample(copy, rate), startTime, endTime, capturedEpoch);
++    byte[] replay = null;
++    if (seconds == 15) {
++      ByteBuffer original = ByteBuffer.allocate(copy.length * 2).order(ByteOrder.LITTLE_ENDIAN);
++      original.asShortBuffer().put(copy);
++      replay = original.array();
++    }
++    return new Snapshot(resample(copy, rate), replay, rate, startTime, endTime, capturedEpoch);
 +  }
 +
 +  /** Area resampling once per frozen window; no fractional packet-time drift. */
@@ -584,11 +597,13 @@ index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346
 +  }
 +
 +  public static final class Snapshot {
-+    public final byte[] pcm;
++    public final byte[] pcm, replayPcm;
++    public final int sampleRate;
 +    public final double mediaStart, mediaEnd;
 +    public final long epoch;
-+    Snapshot(byte[] pcm, double start, double end, long epoch) {
-+      this.pcm = pcm; mediaStart = start; mediaEnd = end; this.epoch = epoch;
++    Snapshot(byte[] pcm, byte[] replayPcm, int sampleRate, double start, double end, long epoch) {
++      this.pcm = pcm; this.replayPcm = replayPcm; this.sampleRate = sampleRate;
++      mediaStart = start; mediaEnd = end; this.epoch = epoch;
 +    }
 +  }
 +}
@@ -636,7 +651,7 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..2724011bd6c23ffcf8b6ed1d98992e44
       * Whether audio recording should continue when the app moves to the background.
       *
 diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
-index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..8a21b3bf27dcf107755bb9106f05b53b830b3f19 100644
+index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..32fb8a42e0f021c3beb5c89c89e5427d1460b274 100644
 --- a/build/AudioModule.types.d.ts
 +++ b/build/AudioModule.types.d.ts
 @@ -7,6 +7,7 @@ import type { AudioStream } from './AudioStream.types';
@@ -647,7 +662,7 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..8a21b3bf27dcf107755bb9106f05b53b
      setIsAudioActiveAsync(active: boolean): Promise<void>;
      setAudioModeAsync(category: Partial<AudioMode>): Promise<void>;
      requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
-@@ -26,7 +27,15 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+@@ -26,7 +27,16 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
       * Initializes a new audio player instance with the given source.
       * @hidden
       */
@@ -659,6 +674,7 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..8a21b3bf27dcf107755bb9106f05b53b
 +    mediaStartSeconds: number;
 +    mediaEndSeconds: number;
 +    epoch: number;
++    replayAudio?: { pcm16Base64: string; sampleRate: number; channelCount: number } | null;
 +  } | null>;
 +
      /**
@@ -1157,10 +1173,10 @@ index 0000000000000000000000000000000000000000..9ddcc474a48d1d56725877a76e8ca349
 +NS_ASSUME_NONNULL_END
 diff --git a/ios/RecentAudioTap.m b/ios/RecentAudioTap.m
 new file mode 100644
-index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0a9b30bc3
+index 0000000000000000000000000000000000000000..03d95e767361d1fdee41b8bf6c2ff88d699c2b60
 --- /dev/null
 +++ b/ios/RecentAudioTap.m
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,248 @@
 +#import "RecentAudioTap.h"
 +#import <MediaToolbox/MediaToolbox.h>
 +#import <os/lock.h>
@@ -1168,19 +1184,22 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +#include <math.h>
 +
 +#define PCM_CAPACITY (96000 * 35)
++#define STEREO_CAPACITY (96000 * 20)
 +#define BLOCK_CAPACITY 4096
 +
 +typedef struct { uint64_t firstFrame; uint32_t frames; double start, duration; } RecentBlock;
 +typedef struct { AudioStreamBasicDescription format; void *owner; uint64_t source; } RecentTapState;
 +static atomic_uint_fast64_t nextEpoch = 1;
++static int16_t recentPCM16(double value) { return (int16_t)lrint(fmax(-1, fmin(1, value)) * 32767); }
 +
 +@interface RecentAudioTap () {
 +  os_unfair_lock _lock;
 +  _Atomic(int16_t) *_pcm;
++  _Atomic(uint32_t) *_stereoPcm;
 +  RecentBlock _blocks[BLOCK_CAPACITY];
 +  uint64_t _frames, _firstBlock, _nextBlock, _epoch, _source;
 +  double _rate, _latestEnd, _target;
-+  BOOL _awaitingTarget;
++  BOOL _awaitingTarget, _stereo;
 +  __weak AVPlayer *_player;
 +  __weak AVPlayerItem *_item;
 +}
@@ -1207,18 +1226,22 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +- (instancetype)initWithPlayer:(AVPlayer *)player {
 +  self = [super init];
 +  if (self) {
-+    _Static_assert(ATOMIC_SHORT_LOCK_FREE == 2, "Audio snapshots require atomic PCM samples");
++    _Static_assert(ATOMIC_SHORT_LOCK_FREE == 2 && ATOMIC_INT_LOCK_FREE == 2, "Audio snapshots require atomic PCM samples");
 +    _lock = OS_UNFAIR_LOCK_INIT;
 +    _pcm = calloc(PCM_CAPACITY, sizeof(*_pcm));
 +    if (!_pcm) return nil;
 +    for (NSUInteger i = 0; i < PCM_CAPACITY; i++) atomic_init(&_pcm[i], 0);
++    // Preserve the exact existing mono recognition path, with an independent
++    // bounded stereo lane read only for local replay.
++    _stereoPcm = calloc(STEREO_CAPACITY, sizeof(*_stereoPcm));
++    if (_stereoPcm) for (NSUInteger i = 0; i < STEREO_CAPACITY; i++) atomic_init(&_stereoPcm[i], 0);
 +    _player = player;
 +    _latestEnd = NAN;
 +    _epoch = atomic_fetch_add(&nextEpoch, 1);
 +  }
 +  return self;
 +}
-+- (void)dealloc { free(_pcm); }
++- (void)dealloc { free(_pcm); free(_stereoPcm); }
 +- (void)resetLocked:(double)target {
 +  _epoch = atomic_fetch_add(&nextEpoch, 1);
 +  _frames = _firstBlock = _nextBlock = 0;
@@ -1289,28 +1312,38 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +    if (start + duration < _target - .05 || start > _target + 1) { os_unfair_lock_unlock(&_lock); return; }
 +    _awaitingTarget = NO;
 +  }
-+  if (_nextBlock > _firstBlock && (fabs(start - _latestEnd) > 2 / f.mSampleRate || fabs(_rate - f.mSampleRate) > .1)) [self resetLocked:NAN];
++  BOOL stereo = _stereoPcm && f.mChannelsPerFrame == 2;
++  if (_nextBlock > _firstBlock && (fabs(start - _latestEnd) > 2 / f.mSampleRate || fabs(_rate - f.mSampleRate) > .1 || _stereo != stereo)) [self resetLocked:NAN];
 +  _rate = f.mSampleRate;
++  _stereo = stereo;
 +  while (_nextBlock > _firstBlock && (_nextBlock - _firstBlock >= BLOCK_CAPACITY || _frames + frames - _blocks[_firstBlock % BLOCK_CAPACITY].firstFrame > PCM_CAPACITY)) _firstBlock++;
 +  RecentBlock block = {_frames, (uint32_t)frames, start, duration};
 +  void (^callback)(NSData *, double, double) = self.sampleBufferCallback;
 +  NSMutableData *sampleData = callback ? [NSMutableData dataWithLength:(NSUInteger)frames * sizeof(int16_t)] : nil;
 +  int16_t *sampleOutput = sampleData.mutableBytes;
 +  for (CMItemCount frame = 0; frame < frames; frame++) {
-+    double sum = 0; uint32_t channels = 0;
++    double sum = 0, left = 0, right = 0; uint32_t channels = 0;
 +    for (uint32_t b = 0; b < buffers->mNumberBuffers; b++) {
 +      AudioBuffer buffer = buffers->mBuffers[b];
 +      if (!buffer.mData) continue;
 +      for (uint32_t channel = 0; channel < buffer.mNumberChannels; channel++) {
 +        size_t index = (size_t)frame * buffer.mNumberChannels + channel;
 +        if ((index + 1) * (float32 ? 4 : 2) > buffer.mDataByteSize) continue;
-+        sum += float32 ? ((float *)buffer.mData)[index] : ((int16_t *)buffer.mData)[index] / 32768.0;
++        double sample = float32 ? ((float *)buffer.mData)[index] : ((int16_t *)buffer.mData)[index] / 32768.0;
++        if (stereo && channels == 0) left = sample;
++        if (stereo && channels == 1) right = sample;
++        sum += sample;
 +        channels++;
 +      }
 +    }
 +    double value = channels ? sum / channels : 0;
-+    int16_t pcm = (int16_t)lrint(fmax(-1, fmin(1, value)) * 32767);
++    int16_t pcm = recentPCM16(value);
 +    atomic_store_explicit(&_pcm[(_frames + frame) % PCM_CAPACITY], pcm, memory_order_relaxed);
++    if (stereo) {
++      uint32_t a = (uint16_t)(channels == 2 ? recentPCM16(left) : pcm);
++      uint32_t b = (uint16_t)(channels == 2 ? recentPCM16(right) : pcm);
++      atomic_store_explicit(&_stereoPcm[(_frames + frame) % STEREO_CAPACITY], a | (b << 16), memory_order_relaxed);
++    }
 +    if (sampleOutput) sampleOutput[frame] = pcm;
 +  }
 +  _frames += frames;
@@ -1325,14 +1358,19 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +  RecentBlock blocks[BLOCK_CAPACITY]; uint32_t blockCount = 0;
 +  uint64_t epoch, firstNeeded = 0;
 +  double rate, latest;
++  BOOL stereo;
 +  os_unfair_lock_lock(&_lock);
-+  epoch = _epoch; rate = _rate; latest = _latestEnd;
++  epoch = _epoch; rate = _rate; latest = _latestEnd; stereo = _stereo;
 +  for (uint64_t i = _firstBlock; i < _nextBlock; i++) blocks[blockCount++] = _blocks[i % BLOCK_CAPACITY];
 +  os_unfair_lock_unlock(&_lock);
 +  double wantedStart = playhead - seconds;
 +  if (!blockCount || wantedStart < blocks[0].start - 2 / fmax(rate, 1) || playhead > latest + 2 / fmax(rate, 1)) return nil;
 +  int16_t *copy = malloc(PCM_CAPACITY * sizeof(int16_t));
 +  if (!copy) return nil;
++  // Allocate and copy the frozen stereo slice outside the realtime lock.
++  NSUInteger stereoLimit = seconds == 15 && stereo ? (NSUInteger)ceil(rate * seconds) + 8 : 0;
++  NSMutableData *stereoData = stereoLimit ? [NSMutableData dataWithLength:stereoLimit * sizeof(uint32_t)] : nil;
++  uint32_t *stereoCopy = stereoData.mutableBytes;
 +  uint32_t count = 0; double first = NAN, last = NAN, cursor = wantedStart;
 +  BOOL valid = YES;
 +  for (uint32_t index = 0; index < blockCount; index++) {
@@ -1344,12 +1382,19 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +    double a = b.start + lo * step, z = b.start + hi * step;
 +    if (a - cursor > 2.5 * step || count + hi - lo > PCM_CAPACITY) { valid = NO; break; }
 +    if (!isfinite(first)) { first = a; firstNeeded = b.firstFrame + lo; }
-+    for (int i = lo; i < hi; i++) copy[count++] = atomic_load_explicit(&_pcm[(b.firstFrame + i) % PCM_CAPACITY], memory_order_relaxed);
++    if (stereoCopy && count + hi - lo > stereoLimit) stereoCopy = NULL;
++    for (int i = lo; i < hi; i++) {
++      uint64_t frame = b.firstFrame + i;
++      copy[count] = atomic_load_explicit(&_pcm[frame % PCM_CAPACITY], memory_order_relaxed);
++      if (stereoCopy) stereoCopy[count] = CFSwapInt32HostToLittle(atomic_load_explicit(&_stereoPcm[frame % STEREO_CAPACITY], memory_order_relaxed));
++      count++;
++    }
 +    cursor = z; last = z;
 +  }
 +  if (!count || playhead - cursor > 2.5 / fmax(rate, 1)) valid = NO;
 +  os_unfair_lock_lock(&_lock);
 +  if (_epoch != epoch || _frames - firstNeeded > PCM_CAPACITY) valid = NO;
++  if (_frames - firstNeeded > STEREO_CAPACITY) stereoCopy = NULL;
 +  os_unfair_lock_unlock(&_lock);
 +  if (!valid) { free(copy); return nil; }
 +  NSUInteger outputCount = (NSUInteger)floor(count * 16000.0 / rate);
@@ -1361,8 +1406,23 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +    for (NSUInteger frame = (NSUInteger)start; frame < ceil(end) && frame < count; frame++) sum += copy[frame] * (fmin(end, frame + 1.0) - fmax(start, frame));
 +    samples[index] = CFSwapInt16HostToLittle((int16_t)lrint(sum / step));
 +  }
++  NSMutableDictionary *result = [@{ @"pcmBase64": [output base64EncodedStringWithOptions:0], @"mediaStartSeconds": @(first), @"mediaEndSeconds": @(last), @"epoch": @(epoch) } mutableCopy];
++  if (seconds == 15 && (!stereo || stereoCopy)) {
++    NSData *replay;
++    if (stereoCopy) {
++      stereoData.length = count * sizeof(uint32_t);
++      replay = stereoData;
++    } else {
++      // Apple PCM hosts are little endian. The mono lane is already PCM16.
++      replay = [NSData dataWithBytes:copy length:count * sizeof(int16_t)];
++    }
++    result[@"replayAudio"] = @{
++      @"pcm16Base64": [replay base64EncodedStringWithOptions:0],
++      @"sampleRate": @(llround(rate)), @"channelCount": @(stereo ? 2 : 1)
++    };
++  }
 +  free(copy);
-+  return @{ @"pcmBase64": [output base64EncodedStringWithOptions:0], @"mediaStartSeconds": @(first), @"mediaEndSeconds": @(last), @"epoch": @(epoch) };
++  return result;
 +}
 +@end
 diff --git a/ios/Tests/ActualPlayingTimeTests.swift b/ios/Tests/ActualPlayingTimeTests.swift
@@ -1458,7 +1518,7 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..50a7fbd08860ab8a85ff5f2a0e272719
     * Whether audio recording should continue when the app moves to the background.
     *
 diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
-index 7e7537173d067fecef767a03dc0f1860c8aca7ac..381a51367f5e1718512a19aafe351ee4c2e5b1f8 100644
+index 7e7537173d067fecef767a03dc0f1860c8aca7ac..3afecb0c40f22e2480cfab96e9ee88a40212fbd3 100644
 --- a/src/AudioModule.types.ts
 +++ b/src/AudioModule.types.ts
 @@ -23,6 +23,7 @@ import type { AudioStream } from './AudioStream.types';
@@ -1469,7 +1529,7 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..381a51367f5e1718512a19aafe351ee4
    setIsAudioActiveAsync(active: boolean): Promise<void>;
    setAudioModeAsync(category: Partial<AudioMode>): Promise<void>;
    requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
-@@ -48,8 +49,17 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+@@ -48,8 +49,18 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
      source: AudioSource,
      updateInterval: number,
      keepAudioSessionActive: boolean,
@@ -1483,6 +1543,7 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..381a51367f5e1718512a19aafe351ee4
 +    mediaStartSeconds: number;
 +    mediaEndSeconds: number;
 +    epoch: number;
++    replayAudio?: { pcm16Base64: string; sampleRate: number; channelCount: number } | null;
 +  } | null>;
 +
 

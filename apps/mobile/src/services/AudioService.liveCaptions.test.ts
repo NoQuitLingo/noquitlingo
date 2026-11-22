@@ -454,7 +454,16 @@ describe("AudioService Live captions", () => {
     (Platform as any).OS = "android";
     vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
     vi.mocked(startMedia3PcmTap).mockResolvedValue({ remove: vi.fn() });
-    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    const replayAudio = {
+      pcm16Base64: "decoded-original",
+      sampleRate: 44100,
+      channelCount: 2,
+    };
+    const snapshotRecentReplayAudio = vi.fn().mockResolvedValue(replayAudio);
+    (audioService as any).media3PlaybackSession = {
+      remove: vi.fn(),
+      snapshotRecentReplayAudio,
+    };
     (audioService as any).media3PlaybackPositionSeconds = 30.5;
     // The backend handle can still hold its startup position.
     (audioService as any).playbackHandle = { getPositionSeconds: () => 0 };
@@ -477,11 +486,22 @@ describe("AudioService Live captions", () => {
     });
     cc?.remove();
     const window = await audioService.snapshotRecentAudio(15);
+    expect(snapshotRecentReplayAudio).toHaveBeenCalledWith({
+      startSeconds: 15.5,
+      endSeconds: 30.5,
+      sourceGeneration: 1,
+      tapGeneration: 1,
+    });
     expect(window).toMatchObject({
       mediaStartSeconds: 15.5,
       mediaEndSeconds: 30.5,
+      replayAudio,
     });
     expect(Buffer.from(window!.pcmBase64, "base64").length).toBe(480000);
+    snapshotRecentReplayAudio.mockRejectedValueOnce(new Error("older module"));
+    const fallback = await audioService.snapshotRecentAudio(15);
+    expect(fallback?.pcmBase64).toBe(window?.pcmBase64);
+    expect(fallback?.replayAudio).toBeUndefined();
     expect(window!.isCurrent()).toBe(true);
     (audioService as any).recentPcm.reset();
     expect(window!.isCurrent()).toBe(false);
@@ -491,15 +511,22 @@ describe("AudioService Live captions", () => {
   });
 
   it("uses a compatible Expo snapshot without replacing the active player", async () => {
+    const replayAudio = {
+      pcm16Base64: "AQAAAA==",
+      sampleRate: 48000,
+      channelCount: 2,
+    };
     player.recentAudioEpoch = 4;
     player.snapshotRecentAudio = vi.fn().mockResolvedValue({
       pcmBase64: "AQABAA==",
       mediaStartSeconds: 10,
       mediaEndSeconds: 25,
       epoch: 4,
+      replayAudio,
     });
     const window = await audioService.snapshotRecentAudio(15);
     expect(player.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    expect(window?.replayAudio).toEqual(replayAudio);
     expect(window!.isCurrent()).toBe(true);
     player.recentAudioEpoch = 5;
     expect(window!.isCurrent()).toBe(false);

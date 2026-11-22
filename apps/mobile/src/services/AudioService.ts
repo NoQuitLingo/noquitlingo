@@ -14,7 +14,7 @@ import {
   isPodcastPlaybackNearCompletion,
   notifyContentProgressChanged,
   PODCAST_SESSION_HEARTBEAT_MS,
-  type PodcastAlignmentWindow,
+  type RecentPodcastAudioWindow,
 } from "@lumoralingo/shared";
 import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
 import {
@@ -376,7 +376,7 @@ class AudioService {
 
   async snapshotRecentAudio(
     seconds: 15 | 30,
-  ): Promise<PodcastAlignmentWindow | null> {
+  ): Promise<RecentPodcastAudioWindow | null> {
     if (!this.isLoaded || this.media3PendingSeek) return null;
     const generation = this.playerGeneration;
     const playbackRate = this.getPreferredPlaybackRate();
@@ -388,8 +388,23 @@ class AudioService {
       const same = () =>
         this.media3PlaybackSession === session &&
         this.playerGeneration === generation;
+      // The recognition window fixes the click-time interval. Native replay
+      // crops its own decoded history at these same boundaries, not a later head.
+      const replayAudio =
+        seconds === 15
+          ? await session
+              .snapshotRecentReplayAudio?.({
+                startSeconds: window.mediaStartSeconds,
+                endSeconds: window.mediaEndSeconds,
+                sourceGeneration: window.sourceGeneration,
+                tapGeneration: window.tapGeneration,
+              })
+              .catch(() => null)
+          : null;
+      if (!same()) return null;
       return {
         ...window,
+        ...(replayAudio ? { replayAudio } : {}),
         captureStage: "pre_speed",
         playbackRate,
         isCurrent: () => same() && window.isCurrent(),
@@ -414,6 +429,7 @@ class AudioService {
       pcmBase64: window.pcmBase64,
       mediaStartSeconds: window.mediaStartSeconds,
       mediaEndSeconds: window.mediaEndSeconds,
+      ...(window.replayAudio ? { replayAudio: window.replayAudio } : {}),
       captureStage: "pre_speed",
       playbackRate,
       isCurrent: () => same() && player.recentAudioEpoch === window.epoch,

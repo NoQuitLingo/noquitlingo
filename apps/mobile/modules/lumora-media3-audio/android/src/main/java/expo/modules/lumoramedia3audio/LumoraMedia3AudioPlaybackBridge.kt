@@ -134,6 +134,9 @@ internal object LumoraMedia3AudioPlaybackBridge {
   }
   fun getStats(): Map<String, Any> = currentService?.snapshotStats() ?: emptyStats()
 
+  fun recentReplayTap(ownerScope: String?, ownerGeneration: Int): Media3PcmTap? =
+    if (cacheOwner.matches(ownerScope, ownerGeneration)) currentService?.recentReplayTap() else null
+
   // No service startup, disk reads or functional-ledger acknowledgment.
   fun getActualPlayingSnapshot(): Map<String, Any>? = actualPlayingTime?.snapshot()
 

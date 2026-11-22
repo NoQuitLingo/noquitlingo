@@ -282,7 +282,7 @@ function RecentClipSheet({
       ? "player:recentTranscription.saved"
       : "player:recentTranscription.saveClip",
   );
-  const replay = useRecentClipReplay(save.prepared);
+  const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
   const [closing, setClosing] = useState(false);
   const motion = useModalSheetMotion(
     !closing,

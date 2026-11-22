@@ -18,6 +18,8 @@ import type {
   LumoraMedia3AudioPlaybackStatusEvent,
   LumoraMedia3AudioProbeEvent,
   LumoraMedia3AudioQueueItem,
+  LumoraMedia3RecentReplayAudio,
+  LumoraMedia3RecentReplayWindow,
   LumoraMedia3AudioStartOptions,
   LumoraMedia3AudioStats,
   LumoraMedia3CurrentMetadata,
@@ -100,6 +102,9 @@ export type Media3AudioSession = {
     lastSeq: number,
   ) => Promise<Media3PlaybackLedgerEvent[]>;
   getStats: () => Media3AudioStats | null;
+  snapshotRecentReplayAudio?: (
+    window: LumoraMedia3RecentReplayWindow,
+  ) => Promise<LumoraMedia3RecentReplayAudio | null>;
   getActualPlayingSnapshot: () => ActualPlayingSnapshot | null;
   pause: () => void;
   remove: () => Promise<void>;
@@ -480,6 +485,15 @@ export async function startMedia3Audio(
       return nativeModule.getPlaybackLedgerEventsSince(Math.max(0, lastSeq));
     },
     getStats: () => (isCurrent() ? (nativeModule.getStats?.() ?? null) : null),
+    snapshotRecentReplayAudio: async (window) => {
+      if (!isCurrent() || !nativeModule.snapshotRecentReplayAudio) return null;
+      const replay = await nativeModule.snapshotRecentReplayAudio({
+        ...window,
+        cacheOwnerScope: ownerScope,
+        cacheOwnerGeneration: ownerGeneration,
+      });
+      return isCurrent() ? replay : null;
+    },
     getActualPlayingSnapshot: () => {
       if (!canReadMeasurement() || measurementEpoch === null) return null;
       try {

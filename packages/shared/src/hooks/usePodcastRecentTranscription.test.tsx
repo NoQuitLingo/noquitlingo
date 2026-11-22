@@ -106,10 +106,16 @@ it("transcribes one frozen 15-second window without requiring an existing transc
 it("retries preparation against the same capture and pauses only when taking the snapshot", async () => {
   const input = options();
   const window = await input.snapshot();
+  const replayAudio = {
+    pcm16Base64: "local-replay-only",
+    sampleRate: 48000,
+    channelCount: 2,
+  };
   const snapshot = vi.fn(async () => ({
     ...window,
     captureStage: "pre_speed" as const,
     playbackRate: 1.5,
+    replayAudio,
   }));
   const pause = vi.fn();
   const post = vi
@@ -139,7 +145,10 @@ it("retries preparation against the same capture and pauses only when taking the
   expect(snapshot).toHaveBeenCalledTimes(1);
   expect(pause).toHaveBeenCalledTimes(1);
   expect(post.mock.calls[0][1]).toEqual(post.mock.calls[1][1]);
-  expect(post.mock.calls[1][1]).toMatchObject({
+  expect(post.mock.calls[1][1]).toEqual({
+    pcm_base64: "actual-playback",
+    media_start_seconds: 100,
+    media_end_seconds: 115,
     prepare_audio: true,
     capture_stage: "pre_speed",
     capture_playback_rate: 1.5,
@@ -150,6 +159,7 @@ it("retries preparation against the same capture and pauses only when taking the
     endSeconds: 115,
     transcript: response.text,
     audio: { pcm_base64: "prepared" },
+    replayAudio,
   });
 });
 

@@ -164,6 +164,23 @@ class LumoraMedia3AudioModule : Module() {
       }
     }
 
+    AsyncFunction("snapshotRecentReplayAudio") { options: ReadableArguments ->
+      // Capture the service reference on its owner thread; copying and
+      // encoding the frozen slice must not run on the player/main thread.
+      val tap = runOnMainForResult {
+        LumoraMedia3AudioPlaybackBridge.recentReplayTap(
+          options.getString("cacheOwnerScope", null),
+          options.getDouble("cacheOwnerGeneration", 0.0).toInt()
+        )
+      }
+      tap?.snapshotRecentReplayAudio(
+        options.getDouble("startSeconds", -1.0),
+        options.getDouble("endSeconds", -1.0),
+        options.getDouble("sourceGeneration", -1.0).toInt(),
+        options.getDouble("tapGeneration", -1.0).toInt()
+      )
+    }
+
     Function("getStats") {
       runOnMainForResult {
         LumoraMedia3AudioPlaybackBridge.getStats()
