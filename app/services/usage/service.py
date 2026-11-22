@@ -7,6 +7,7 @@ second counter service. No transaction retry ever repeats provider submission.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -100,6 +101,12 @@ def window(now: datetime, period: str):
     return start, end
 
 
+def pcm16_reservation_bounds(meters: Iterable[str], seconds: int) -> dict[str, int]:
+    return {
+        name: seconds + (15 if name == "connection_seconds" else 0) for name in meters
+    }
+
+
 @dataclass(frozen=True)
 class Operation:
     id: str
@@ -116,6 +123,7 @@ class Attempt:
     created: bool
     price: PriceSnapshot
     reserved_micro_usd: int
+    product_units: int
 
 
 @dataclass(frozen=True)
@@ -345,6 +353,30 @@ class UsageService:
                 )
             )
 
+    async def _fit_caption_seconds(self, db, operation, limits, seconds, now):
+        # Read both counters under the same ledger lock that will write the hold.
+        # Starts never share a mutable or speculative balance with provider work.
+        blocked = []
+        for period in ("daily", "monthly"):
+            limit = getattr(limits, period)
+            if limit is None:
+                raise usage_error("temporarily_unavailable", feature=operation.feature)
+            bucket = await self._bucket(
+                db,
+                operation.subject_id,
+                f"{operation.feature}:{period}",
+                limits.unit,
+                period,
+                now,
+            )
+            remaining = (limit - bucket.used - bucket.reserved) // 1000
+            if remaining <= 0:
+                blocked.append(bucket)
+            seconds = min(seconds, remaining)
+        if blocked:
+            await self._reject_limits(db, operation, blocked, now)
+        return seconds
+
     async def begin(
         self,
         *,
@@ -503,6 +535,7 @@ class UsageService:
                     False,
                     PriceSnapshot.from_dict(existing.price_snapshot),
                     existing.reserved_micro_usd,
+                    existing.product_units,
                 )
             limits = self._feature(operation.feature)
             await self._eligible(db, operation.subject_id)
@@ -533,6 +566,23 @@ class UsageService:
                 )
                 if pending:
                     raise usage_error("operation_conflict", feature=operation.feature)
+            if operation.feature == "realtime_captions":
+                seconds, remainder = divmod(product_units, 1000)
+                if (
+                    limits.unit != "milliseconds"
+                    or profile.usage_contract != "pcm16_duration_v1"
+                    or not seconds
+                    or remainder
+                    or quantities != pcm16_reservation_bounds(quantities, seconds)
+                ):
+                    raise usage_error(
+                        "temporarily_unavailable", feature=operation.feature
+                    )
+                seconds = await self._fit_caption_seconds(
+                    db, operation, limits, seconds, now
+                )
+                quantities = pcm16_reservation_bounds(quantities, seconds)
+                product_units = seconds * 1000
             try:
                 snapshot = snapshot_price(
                     profile,
@@ -614,7 +664,9 @@ class UsageService:
                         )
                     )
             await self._hold_all(db, operation, attempt, holds, now)
-            return Attempt(attempt.id, attempt.state, True, snapshot, amount)
+            return Attempt(
+                attempt.id, attempt.state, True, snapshot, amount, product_units
+            )
 
     def offered_profiles(self, feature):
         """Pure configuration eligibility for safe discovery; no provider probe."""

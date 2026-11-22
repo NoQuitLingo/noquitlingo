@@ -224,6 +224,99 @@ def test_unapproved_expired_and_unknown_rule_cannot_admit():
         make_snapshot(data)
 
 
+def beta_caption_data():
+    data = profile_data()
+    data.update(
+        feature="realtime_captions",
+        status="beta_estimate",
+        billing_entity="task",
+        usage_contract="pcm16_duration_v1",
+        effective_until="2026-10-31T00:00:00Z",
+        rules_verified=False,
+        max_work_verified=False,
+    )
+    data["binding"].update(
+        provider="fun_asr",
+        endpoint="wss://asr.example.invalid/api-ws/v1/inference",
+        protocol="live_session",
+        region="ap-southeast-1",
+        requested_model="fun-asr-realtime",
+        returned_models=["fun-asr-realtime"],
+    )
+    data["meters"] = [
+        {
+            "name": "audio_seconds",
+            "unit": "seconds",
+            "rate": "0.0001",
+            "per_units": 1,
+            "quantity_kind": "decimal",
+            "quantity_increment": "1",
+            "minimum_quantity": "1",
+        }
+    ]
+    return data
+
+
+def test_beta_caption_price_can_be_allowlisted_but_expires(tmp_path):
+    data = beta_caption_data()
+    bundle = {
+        "provider-prices.json": {"version": "beta-test", "profiles": [data]},
+        "usage-fx.json": {"version": "beta-test"},
+        "usage-free-v1.json": {
+            "version": "beta-test",
+            "budgets": {
+                "user_daily_usd": "1",
+                "user_monthly_usd": "30",
+                "global_daily_usd": "10",
+                "global_monthly_usd": "300",
+            },
+            "features": {
+                "realtime_captions": {
+                    "profile_ids": [data["id"]],
+                    "unit": "milliseconds",
+                    "daily": 1800000,
+                    "monthly": 18000000,
+                    "starts_per_minute": 6,
+                    "max_input_units": 1800000,
+                    "max_output_units": 1,
+                    "max_duration_seconds": 1800,
+                    "max_attempts_per_operation": 1,
+                }
+            },
+        },
+    }
+    for name, value in bundle.items():
+        (tmp_path / name).write_text(json.dumps(value), encoding="utf-8")
+    config = load_configuration(tmp_path)
+    profile = config.profile(data["id"])
+    snapshot = make_snapshot(profile.model_dump(mode="json"), config.fx)
+    assert calculate_cost(snapshot, {"audio_seconds": "3.25"}).micro_usd == 400
+    with pytest.raises(PricingError, match="expired"):
+        snapshot_price(
+            profile,
+            config.fx,
+            now=profile.effective_until,
+            catalog_version=config.catalog.version,
+            bundle_hash=config.content_hash,
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["file_model", "no_expiry", "claims_verified"],
+)
+def test_beta_estimate_is_not_a_general_approval(change):
+    data = beta_caption_data()
+    if change == "file_model":
+        data["binding"]["requested_model"] = "fun-asr"
+    elif change == "no_expiry":
+        data["effective_until"] = None
+    else:
+        data["rules_verified"] = True
+    with pytest.raises(ValidationError, match="beta estimate"):
+        make_snapshot(data)
+
+
 def test_unit_mismatch_ambiguous_binding_and_secret_endpoint_reject():
     data = profile_data()
     duplicate = {**data, "id": "duplicate"}

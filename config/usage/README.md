@@ -11,11 +11,12 @@ python scripts/check_usage_config.py
 python scripts/check_usage_config.py --config-dir config/usage --previous /path/to/previous/usage
 ```
 
-One local command validates fields/references and prints a small fixed synthetic
-usage preview. It imports neither application settings nor provider clients and
-makes no network requests. The preview reuses the runtime cost function. Missing
-FX and unresolved rates are shown as unavailable, not zero. A reference preview
-uses already-normalized quantities and is not proof of vendor billing rules.
+One local command validates fields/references and previews fixed synthetic usage
+without starting the app or calling providers. The current imports can load
+local App settings, so run it from a credential-free checkout/environment for
+isolated checks. The preview reuses the runtime cost function. Missing FX and
+unresolved rates are shown as unavailable, not zero. A reference preview uses
+already-normalized quantities and is not proof of vendor billing rules.
 
 - `provider-prices.json`: each profile binds an account reference, endpoint,
   protocol, region, requested/returned models, plan and allowed options. All
@@ -25,13 +26,24 @@ uses already-normalized quantities and is not proof of vendor billing rules.
 - `usage-free-v1.json`: the four USD ceilings and per-feature model/quantity/rate
   limits. Missing or zero budget never means unlimited use.
 
-A profile can be offered only after its native tariff, quantity rounding/minima,
-usage interpretation and enforceable work bound have been verified. Set the
+An `approved` profile requires verified native tariff, quantity rounding/minima,
+usage interpretation and enforceable work bound. Set the
 applicable interval and approved account binding; unknown rules stay null in
 reference profiles. `local_zero` requires a trusted `local://` deployment whose
 external API cost is explicitly zero. Resource limits still apply. The status
 field and policy allowlist do not bypass backend credentials, feature switches,
 account eligibility, or atomic reservations.
+
+For a limited beta, an operator can explicitly allowlist an expiring
+`beta_estimate` only for Singapore `fun-asr-realtime` captions. The rate and
+quantity rules model cost from all submitted PCM; they are not a verified
+billing ceiling. Leave the verification flags false. Actual audio duration,
+not the rounded cost quantity, counts toward the user’s time quota. All paid
+gates and money holds still apply; unknown outcomes keep their holds. Compare
+the first applicable invoice with estimates before renewing the profile. An
+older backend does not accept this status. Keep it out of any bundle loaded by
+an older App, including on rollback, and use a compatible App to reconcile any
+attempts whose saved price snapshot includes this status.
 
 Cost calculation prices a complete billing entity or cumulative target. It sums
 exact fractions, converts with the captured FX and rounds upward to whole
@@ -114,8 +126,8 @@ The media inventory is deliberately explicit:
 | Hosted Fun-ASR publisher enclosure                                 | `publisher_url_transcription` / `fun_asr_publisher_duration_v1` | Provider-billed seconds for money; original audio milliseconds for quota |
 | Paddle official/local OCR                                          | `ocr_page` / `ocr_page_v1`                                      | Submitted pages; image pixels bound before admission                     |
 
-These contracts require approved profiles and explicit bounds; the table grants
-no vendor-price approval. HTTP synthesis output limits count bytes. Interactive
+These contracts require offerable profiles and explicit bounds; the table
+grants no vendor-price approval. HTTP synthesis output limits count bytes. Interactive
 synthesis output limits count PCM bytes; input limits count total session
 characters. Qwen requires utterance billing and each utterance reserves a child
 attempt, preserving vendor rounding. Caption/ASR input limits count milliseconds.

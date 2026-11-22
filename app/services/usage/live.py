@@ -10,7 +10,7 @@ from decimal import Decimal
 import time
 
 from app.services.usage.runtime import durable_cleanup, get_usage_runtime
-from app.services.usage.service import usage_error
+from app.services.usage.service import pcm16_reservation_bounds, usage_error
 from app.services.core.observability import ApplicationError
 from app.services.voice.shared.errors import VoiceError
 from app.services.usage.errors import usage_error_event
@@ -148,15 +148,15 @@ async def _open_metered_session(
             "connection_seconds",
         }:
             raise _denial("temporarily_unavailable", feature=feature)
-        quantities = {
-            name: duration + (15 if name == "connection_seconds" else 0)
-            for name in names
-        }
+        quantities = pcm16_reservation_bounds(names, duration)
     context = await runtime.context(feature, voice=True)
     product = (
         limits.max_input_units if feature == "interactive_speech" else duration * 1000
     )
     attempt = await runtime.reserve(context, profile, quantities, product_units=product)
+    if feature == "realtime_captions":
+        duration = attempt.product_units // 1000
+        quantities = pcm16_reservation_bounds(names, duration)
     try:
         await runtime.service.start(
             attempt.id, timeout_seconds=min(86400, duration + 30)
@@ -428,7 +428,8 @@ class MeteredLiveSession:
                     }
                     evidence = (
                         "estimated"
-                        if "connection_seconds" in quantities
+                        if self.profile.status == "beta_estimate"
+                        or "connection_seconds" in quantities
                         else "authoritative_duration"
                     )
                 product = (

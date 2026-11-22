@@ -27,7 +27,9 @@ from app.services.usage.runtime import UsageRuntime, owned_usage_scope
 from app.services.voice.realtime_caption.models import (
     CaptionProviderTerminal,
     FunAsrCaptionSettings,
+    ResolvedCaptionProfile,
 )
+from app.services.voice.realtime_caption.module import RealtimeCaptionModule
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 from app.services.voice.speech_synthesis.base import (
     SynthesisRequest,
@@ -42,6 +44,7 @@ from app.services.voice.speech_synthesis.providers.kitten import (
 )
 from tests.helpers.usage import text_profile
 from tests.integration.test_usage_ledger import ledger  # noqa: F401
+from tests.voice.captions.test_module import FakeConnection, FakeProviderSession
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="session")]
 
@@ -58,6 +61,7 @@ def configure(
     *,
     protocol,
     unit="milliseconds",
+    beta_estimate=False,
     **limits,
 ):
     service, sessions, _ = ledger
@@ -97,6 +101,16 @@ def configure(
         }
         for name in meters
     ]
+    if beta_estimate:
+        profile.update(
+            status="beta_estimate",
+            billing_entity="task",
+            effective_until="2026-11-01T00:00:00Z",
+            rules_verified=False,
+            max_work_verified=False,
+        )
+        profile["binding"]["region"] = "ap-southeast-1"
+        profile["meters"][0].update(quantity_increment="1", minimum_quantity="1")
     catalog = PriceCatalog.model_validate_json(
         json.dumps({"version": "test", "profiles": [profile]})
     )
@@ -281,6 +295,103 @@ async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
         )
         assert (bucket.used, bucket.reserved) == (1250, 0)
     assert source.close.await_count == 1
+
+
+@pytest.mark.parametrize(
+    ("daily", "monthly"), [(10000, 100000), (100000, 10000)], ids=["day", "month"]
+)
+async def test_caption_modes_share_remaining_audio_after_a_clean_stop(
+    ledger, monkeypatch, daily, monthly
+):
+    endpoint = "wss://captions.example.invalid/api-ws/v1/inference"
+    model = "fun-asr-realtime"
+    runtime, sessions = configure(
+        ledger,
+        monkeypatch,
+        "realtime_captions",
+        "fun_asr",
+        endpoint,
+        model,
+        "pcm16_duration_v1",
+        ["audio_seconds"],
+        protocol="live_session",
+        daily=daily,
+        monthly=monthly,
+        beta_estimate=True,
+    )
+    route = ResolvedCaptionProfile(
+        id="main",
+        provider_id="fun_asr",
+        secret_ref="test",
+        settings=FunAsrCaptionSettings(
+            "synthetic", model, "pcm", 16000, None, endpoint
+        ),
+        dictation_max_seconds=5,
+        continuous_max_seconds=10,
+    )
+    first, second = FakeProviderSession(), FakeProviderSession()
+    adapter = SimpleNamespace(
+        open=AsyncMock(side_effect=[first, second]), provider_id="fun_asr"
+    )
+    module = RealtimeCaptionModule(
+        adapters={"fun_asr": adapter},
+        profile_resolver=SimpleNamespace(resolve=lambda *_: route),
+    )
+
+    async def caption(key, mode, frames=(), *, provider=None, stop=False):
+        connection = FakeConnection()
+        await connection.send_control(
+            {
+                "type": "session.start",
+                "protocol_version": 1,
+                "mode": mode,
+                "language": "auto",
+            }
+        )
+        for size in frames:
+            await connection.send_audio(b"\0" * size)
+        if stop:
+            await connection.send_control({"type": "input.end"})
+        async with owned_usage_scope("1", key, "input", runtime=runtime):
+            async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+                group.create_task(module.run(connection, user_id="1"))
+                if provider:
+                    await connection.wait_for_json("input.ended")
+                    await provider.emit(CaptionProviderTerminal())
+        return {
+            message["type"]: message
+            for kind, message in connection.output
+            if kind == "json"
+        }
+
+    # 3.25 seconds sent by dictation leaves 6.75 seconds in the tighter window.
+    dictation = await caption(
+        "short-dictation", "dictation", [32000] * 3 + [8000], provider=first, stop=True
+    )
+    assert dictation["session.ready"]["limits"]["max_seconds"] == 5
+    assert dictation["session.completed"]["reason"] == "client_stop"
+
+    continuous = await caption(
+        "remaining-live-cc", "continuous", [32000] * 5 + [24000, 16000], provider=second
+    )
+    assert continuous["session.ready"]["limits"]["max_seconds"] == 6
+    assert continuous["session.completed"]["reason"] == "max_duration"
+    assert sum(map(len, second.incoming_audio)) == 192000
+
+    rejected = await caption("exhausted", "continuous")
+    assert rejected["error"]["code"] == "usage.quota_exhausted"
+    assert adapter.open.await_count == 2
+    async with sessions() as db:
+        cost_and_evidence = await db.execute(
+            sa.select(UsageAttempt.settled_micro_usd, UsageAttempt.evidence).order_by(
+                UsageAttempt.settled_micro_usd
+            )
+        )
+        assert cost_and_evidence.all() == [(4000, "estimated"), (6000, "estimated")]
+        daily_bucket = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == "realtime_captions:daily")
+        )
+        assert (daily_bucket.used, daily_bucket.reserved) == (9250, 0)
 
 
 async def test_interactive_speech_reserves_all_text_and_preserves_limit_error(
