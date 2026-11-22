@@ -44,6 +44,7 @@ import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { createMobileFollowUpStreamClient } from "../../contextualLookup/mobileContextualLookupStreamClient";
 import { audioService } from "../../services/AudioService";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
+import { mobileStorage } from "../../lib/mmkvStorage";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
@@ -63,6 +64,8 @@ import { useRecentClipReplay } from "./useRecentClipReplay";
 import { PodcastSheetFrame } from "./PodcastSheetFrame";
 import { usePodcastClipShake } from "./usePodcastClipShake";
 import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
+
+const SAVE_CLIP_USED_KEY = "podcast-recent-clip-save-used";
 
 function showPlaybackHint(signal?: AbortSignal) {
   void showNativeAlert({
@@ -270,6 +273,10 @@ function RecentClipSheet({
   const { state } = controller;
   const segment = state.segment ?? null;
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
+  // Keep the label stable until the next sheet opens.
+  const [showSaveLabel] = useState(
+    () => mobileStorage.getItem(SAVE_CLIP_USED_KEY) !== "true",
+  );
   const saveLabel = t(
     save.status === "saved"
       ? "player:recentTranscription.saved"
@@ -352,6 +359,7 @@ function RecentClipSheet({
       motion={motion}
       maxHeight="85%"
       testIDPrefix="podcast-recent-clip"
+      showNotices
     >
       <View style={styles.sheetContent}>
         <View style={styles.header}>
@@ -404,7 +412,11 @@ function RecentClipSheet({
               save.status === "saving" ||
               save.status === "saved"
             }
-            onPress={() => void save.save()}
+            onPress={() => {
+              void save.save();
+              if (showSaveLabel)
+                mobileStorage.setItem(SAVE_CLIP_USED_KEY, "true");
+            }}
             style={[
               styles.save,
               (!save.prepared || !replay.ready) && styles.disabled,
@@ -417,7 +429,9 @@ function RecentClipSheet({
             ) : (
               <Scissors size={18} color={colors.text.primary} />
             )}
-            <Text style={styles.label}>{saveLabel}</Text>
+            {showSaveLabel ? (
+              <Text style={styles.label}>{saveLabel}</Text>
+            ) : null}
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -503,7 +517,6 @@ function RecentClipSheet({
             conversation={conversation}
             sessionKey={segment.captureId}
             placeholder={t("player:recentTranscription.askPlaceholder")}
-            enableDictation={false}
           />
         ) : null}
         <DictionaryModal
@@ -579,6 +592,7 @@ const panelStyles = createThemedStyles(({ colors }) => ({
   },
   save: {
     minHeight: 44,
+    minWidth: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

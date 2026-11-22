@@ -14,6 +14,7 @@ import {
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { NativeNoticeHost } from "../../components/ui/NativeNoticeHost";
 import type { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -27,6 +28,7 @@ export function PodcastSheetFrame({
   maxHeight = "100%",
   motion,
   testIDPrefix,
+  showNotices = false,
   embedded = false,
 }: {
   children: ReactNode;
@@ -36,6 +38,7 @@ export function PodcastSheetFrame({
   maxHeight?: DimensionValue;
   motion: ReturnType<typeof useModalSheetMotion>;
   testIDPrefix: string;
+  showNotices?: boolean;
   /** Present inside a bounded player preview instead of the device window. */
   embedded?: boolean;
 }) {
@@ -127,6 +130,7 @@ export function PodcastSheetFrame({
           style={[styles.root, { paddingTop: Math.max(insets.top, 16) }]}
         >
           {content}
+          {showNotices ? <NativeNoticeHost /> : null}
         </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>

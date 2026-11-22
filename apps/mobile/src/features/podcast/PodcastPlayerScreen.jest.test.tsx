@@ -8,8 +8,9 @@ import {
 } from "@tanstack/react-query";
 import {
   act,
-  cleanup,
+  cleanupAsync,
   fireEvent,
+  fireEventAsync,
   screen,
   waitFor,
   within,
@@ -36,6 +37,7 @@ import {
   setupUser,
 } from "../../test/renderWithProviders";
 import { MobileLiveCaptionController } from "./mobileLiveCaptionController";
+import { saveRecentPodcastClip } from "./podcastClipUploadQueue";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -117,6 +119,7 @@ jest.mock("@lumoralingo/api", () => ({
   authService: {
     captureRuntimeGuard: () => () => true,
     getSessionScope: () => mockScopeKey,
+    subscribeAccessToken: () => () => undefined,
   },
   aiConsentApi: { read: jest.fn() },
   podcastApi: {
@@ -127,6 +130,9 @@ jest.mock("@lumoralingo/api", () => ({
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
     `/api/podcast/episode/${id}/artwork?variant=${variant}`,
 }));
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
 jest.mock("expo-sensors", () => ({
   Accelerometer: {
     isAvailableAsync: jest.fn().mockResolvedValue(false),
@@ -185,6 +191,7 @@ jest.mock("@lumoralingo/store", () => ({
     .create((set: (state: object) => void) => ({
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastClipShakeEnabled: true,
+      enabledDictionarySourceIds: [],
       setPodcastLiveCaptionLookaheadSeconds: jest.fn((seconds: number) =>
         set({ podcastLiveCaptionLookaheadSeconds: seconds }),
       ),
@@ -214,7 +221,9 @@ jest.mock("lucide-react-native", () => {
         "BookOpen",
         "AudioLines",
         "Check",
+        "Mic",
         "Scissors",
+        "Send",
         "X",
       ].map((name) => [name, Icon]),
     ),
@@ -251,7 +260,28 @@ jest.mock("../../components/ui/nativeDialog", () => ({
   getActiveNativeDialog: () => null,
 }));
 jest.mock("../../components/ui/nativeNotice", () => ({
+  ...jest.requireActual("../../components/ui/nativeNotice"),
   showNativeNotice: jest.fn(),
+}));
+jest.mock("../contextualLookup/useLookupDictation", () => ({
+  useLookupDictation: () => ({
+    available: true,
+    canStart: true,
+    phase: "idle",
+  }),
+}));
+jest.mock("./podcastClipUploadQueue", () => ({
+  ...jest.requireActual("./podcastClipUploadQueue"),
+  saveRecentPodcastClip: jest.fn(),
+}));
+jest.mock("./useRecentClipReplay", () => ({
+  useRecentClipReplay: (clip: unknown) => ({
+    ready: Boolean(clip),
+    playing: false,
+    failed: false,
+    pause: jest.fn(),
+    toggle: jest.fn(),
+  }),
 }));
 jest.mock("../../lib/queryLifecycle", () => ({
   refreshMobileQueryConnectivity: jest.fn(),
@@ -447,8 +477,8 @@ describe("PodcastPlayerScreen", () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanupAsync();
     fixture.dispose();
     mockCache.dispose();
     jest.useRealTimers();
@@ -540,6 +570,73 @@ describe("PodcastPlayerScreen", () => {
     expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
     expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
+  });
+
+  it("offers Clip dictation and keeps Save Clip compact after the first press", async () => {
+    const { choices } = clipChoice(true);
+    jest.mocked(aiConsentApi.read).mockResolvedValue({
+      choices: [...choices, { ...choices[0]!, feature: "phrase" }],
+    });
+    mockPodcastState.currentEpisode = episode;
+    const pcmBase64 = Buffer.alloc(15 * 16_000 * 2).toString("base64");
+    const openClip = async () => {
+      jest.mocked(podcastApi.recentTranscriptionCapability).mockClear();
+      jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce({
+        pcmBase64,
+        mediaStartSeconds: 10,
+        mediaEndSeconds: 25,
+        isCurrent: () => true,
+        captureStage: "pre_speed",
+        playbackRate: 1,
+      });
+      jest.mocked(podcastApi.transcribeRecent).mockResolvedValueOnce({
+        text: "One more example.",
+        media_start_seconds: 10,
+        media_end_seconds: 25,
+        prepared_audio: {
+          pcm_base64: pcmBase64,
+          duration_seconds: 15,
+          sample_rate_hz: 16_000,
+          channels: 1,
+          encoding: "pcm_s16le",
+        },
+      });
+      const player = renderPlayer();
+      const capture = await screen.findByRole("button", {
+        name: "Capture and transcribe the last 15 seconds",
+      });
+      await waitFor(() =>
+        expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
+      );
+      await fireEventAsync.press(capture);
+      await screen.findByPlaceholderText("Ask about this Clip…");
+      return player;
+    };
+
+    const player = await openClip();
+    expect(
+      screen.getByRole("button", { name: "Start voice input" }),
+    ).toBeEnabled();
+    const firstSave = screen.getByRole("button", { name: "Save Clip" });
+    expect(within(firstSave).getByText("Save Clip")).toBeTruthy();
+    jest
+      .mocked(saveRecentPodcastClip)
+      .mockRejectedValueOnce(new Error("Save failed"));
+    await fireEventAsync.press(firstSave);
+    expect(
+      await screen.findByText("Couldn't save this Clip. Try again."),
+    ).toBeTruthy();
+    await cleanupAsync();
+    player.client.clear();
+
+    await openClip();
+    const compactSave = screen.getByRole("button", { name: "Save Clip" });
+    expect(within(compactSave).queryByText("Save Clip")).toBeNull();
+    jest
+      .mocked(saveRecentPodcastClip)
+      .mockResolvedValueOnce({ status: "saved" });
+    await fireEventAsync.press(compactSave);
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeDisabled();
   });
 
   it("stops listening for shakes when disabled and keeps the Clip button working", async () => {
