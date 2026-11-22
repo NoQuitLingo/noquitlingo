@@ -13,10 +13,11 @@ import httpx
 from pydantic import SecretStr
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.routers.voice_interfaces import realtime_caption
 from app.config import Settings, settings
-from app.core.db import get_async_session_factory
+from app.core.db import Base, get_async_session_factory, get_db
 from app.main import app
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.preferences_orm import UserPreference
@@ -152,7 +153,7 @@ def providers(monkeypatch):
     return primary, fallback, clip_client
 
 
-async def test_account_choices_deny_by_default_and_refresh_after_recipient_change(
+async def test_phrase_stays_enabled_after_model_change_until_turned_off(
     db_only_client, db_session, monkeypatch, providers
 ):
     client = db_only_client
@@ -223,21 +224,19 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
         await client.post(WORD, json=word_request(), headers=second)
     ).status_code == 403
 
+    monkeypatch.setattr(llm_service, "model_name", "fixture-a-updated")
+    updated = (await snapshot(client, first))["phrase"]
+    assert updated["enabled"]
+    assert updated["recipients"] == own["phrase"]["recipients"]
+    assert updated["disclosure_version"] != version
+    allowed = await client.post(WORD, json=word_request(), headers=first)
+    assert "fixture explanation" in allowed.text
+    assert primary.await_args.kwargs["model"] == "fixture-a-updated"
+
     assert (await change(client, first, "phrase", False)).status_code == 200
     # Off blocks the optional action even if a prior result exists in cache.
     assert (await client.post(WORD, json=payload, headers=first)).status_code == 403
-    assert (await change(client, first, "phrase", True, version)).status_code == 200
-
-    monkeypatch.setattr(llm_service, "fallback_base_url", "https://api.openai.com/v1")
-    changed = (await snapshot(client, first))["phrase"]
-    assert not changed["enabled"]
-    assert changed["recipients"] == ["Alibaba Cloud Model Studio", "OpenAI"]
-    assert changed["disclosure_version"] != version
-    assert (await change(client, first, "phrase", True, version)).status_code == 409
-    assert (
-        await client.post(WORD, json=word_request(), headers=first)
-    ).status_code == 403
-    primary.assert_awaited_once()
+    assert primary.await_count == 2
     fallback.assert_not_awaited()
 
 
@@ -338,42 +337,59 @@ async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
         assert (await dictate())[0]["code"] == "provider_disabled"
         upstream_open.assert_awaited_once()
 
-    with monkeypatch.context() as config:
-        config.setattr(settings, "FUN_ASR_REALTIME_MODEL", "fun-asr-realtime-v2")
-        updated = (await snapshot(client, headers))["dictation"]
-        assert not updated["enabled"]
-        assert updated["disclosure_version"] != version
-        assert (
-            await change(client, headers, "dictation", True, version)
-        ).status_code == 409
-        assert (await dictate())[0]["code"] == "ai.consent.required"
-        upstream_open.assert_awaited_once()
-
+    monkeypatch.setattr(settings, "FUN_ASR_REALTIME_MODEL", "fun-asr-realtime-v2")
     endpoint = select_fixture_asr(monkeypatch, "dictation")
     named = (await snapshot(client, headers))["dictation"]
+    assert named["enabled"]
     assert named["recipients"] == choices["dictation"]["recipients"]
-    assert named["disclosure_version"] != version and not named["enabled"]
-    assert (await dictate())[0]["code"] == "ai.consent.required"
-    upstream_open.assert_awaited_once()
-    assert (
-        await change(client, headers, "dictation", True, named["disclosure_version"])
-    ).status_code == 200
+    assert named["disclosure_version"] != version
     assert (await client.get(capability, headers=headers)).json()["enabled"]
     retired = await dictate(revoke_after_ready=True)
     assert retired[0]["type"] == "session.ready"
     assert retired[-1]["code"] == "ai.consent.required"
     assert upstream_open.await_args.args[0].destination == (
         endpoint,
-        "fun-asr-realtime",
+        "fun-asr-realtime-v2",
     )
     audio_sink.assert_awaited_once_with(pcm)
     assert not (await snapshot(client, headers))["dictation"]["enabled"]
 
 
+@pytest.fixture
+async def library_consent_client(tmp_path, monkeypatch):
+    # Library assignment and review make concurrent consent reads. Give each
+    # request its own connection, not overlapping savepoints on one connection.
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'library-consent.db'}"
+    )
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def request_db():
+        async with sessions() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+    monkeypatch.setitem(
+        app.dependency_overrides, get_async_session_factory, lambda: sessions
+    )
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+            sessions() as db,
+        ):
+            yield client, db
+    finally:
+        await engine.dispose()
+
+
 async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(
-    db_only_client, db_session, providers
+    library_consent_client, monkeypatch, providers
 ):
-    client = db_only_client
+    client, db_session = library_consent_client
     primary, fallback, _ = providers
     headers = await account(client)
     user = (await client.get("/api/auth/me", headers=headers)).json()
@@ -401,7 +417,7 @@ async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(
     db_session.add(book)
     await db_session.flush()
     db_session.add(LibraryEntry(user_id=str(user["id"]), source_item_id=book.id))
-    await db_session.flush()
+    await db_session.commit()
 
     async def classify(*, messages, tool_choice, **unused):
         context = messages[1]["content"]
@@ -409,6 +425,9 @@ async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(
         assert "PRIVATE book body" not in context
         name = tool_choice["function"]["name"]
         if name == "return_library_collection_taxonomy":
+            # Change the disclosure version after admission but keep the active
+            # route valid. The assignment and review must not ask again.
+            monkeypatch.setattr(llm_service, "fallback_model_name", "fixture-b-updated")
             result = {"collections": [{"title": "Mystery", "summary": "Mysteries"}]}
         else:
             prompt = json.loads(context)
@@ -441,12 +460,14 @@ async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(
     payload = {"source_id": source.source_id, "instruction": "Group mysteries"}
     response = await client.post(LIBRARY, headers=headers, json=payload)
     assert response.status_code == 200, response.text
-    assert response.json()["collections"][0]["item_ids"] == ["fixture-book"]
-    assert primary.await_count == 2
+    result = response.json()
+    assert result["collections"][0]["item_ids"] == ["fixture-book"]
+    assert result["quality"]["status"] == "verified"
+    calls_before_off = primary.await_count
     assert (await change(client, headers, "library", False)).status_code == 200
     response = await client.post(LIBRARY, headers=headers, json=payload)
     assert response.status_code == 403
-    assert primary.await_count == 2
+    assert primary.await_count == calls_before_off
     fallback.assert_not_awaited()
 
 
@@ -486,7 +507,7 @@ async def test_revocation_between_text_attempts_denies_fallback(
     fallback.assert_not_awaited()
 
 
-async def test_qwen_flash_clip_changes_only_clip_and_sends_one_consented_wav(
+async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
     db_only_client, db_session, monkeypatch, providers
 ):
     client = db_only_client
@@ -547,7 +568,7 @@ async def test_qwen_flash_clip_changes_only_clip_and_sends_one_consented_wav(
     def upstream(request):
         sent.append(request)
         assert request.method == "POST" and str(request.url) == flash_url
-        assert request.headers["Authorization"] == "Bearer fixture-flash-key"
+        assert request.headers["Authorization"] == "Bearer fixture-rotated-clip-key"
         assert request.headers["X-DashScope-SSE"] == "disable"
         body = json.loads(request.content)
         assert body["model"] == "qwen3-asr-flash"
@@ -581,20 +602,20 @@ async def test_qwen_flash_clip_changes_only_clip_and_sends_one_consented_wav(
         lambda _proxy: httpx.AsyncClient(transport=httpx.MockTransport(upstream)),
     )
     monkeypatch.setattr(settings, "PODCAST_CLIP_ASR_ENDPOINT", flash_url)
+    monkeypatch.setattr(
+        settings, "PODCAST_CLIP_ASR_API_KEY", SecretStr("fixture-rotated-clip-key")
+    )
     after = await snapshot(client, headers)
     assert after["dictation"] == before["dictation"]
+    assert after["clip"]["enabled"]
     assert after["clip"]["recipients"] == ["Alibaba Cloud Model Studio"]
-    version = after["clip"]["disclosure_version"]
-    assert version != before["clip"]["disclosure_version"]
+    assert after["clip"]["disclosure_version"] != before["clip"]["disclosure_version"]
     for mode in ("dictation", "continuous"):
         route = realtime_caption.realtime_caption_profile_resolver.resolve(
             "fixture", mode
         )
         assert route.settings.destination == (main_url, "fun-asr-realtime")
 
-    assert (await client.post(path, headers=headers, json=payload)).status_code == 403
-    assert not sent
-    assert (await change(client, headers, "clip", True, version)).status_code == 200
     response = await client.post(path, headers=headers, json=payload)
     assert response.status_code == 200, response.text[:200]
     assert response.json()["text"] == "The entire clip."

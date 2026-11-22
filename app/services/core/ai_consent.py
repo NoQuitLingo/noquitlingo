@@ -1,4 +1,4 @@
-"""Versioned, account-owned permission for the reviewed optional cloud features."""
+"""Account-owned permission for the reviewed optional cloud features."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from app.services.core.observability import ApplicationError
 from app.services.core.preferences_service import preferences_service
 
 _NAMESPACE = "ai_consent"
-# Bump a scope's number if its disclosed data, recipient policy, or purpose changes.
+# Versions protect the initial opt-in; they never expire a saved choice.
 _NOTICE_REVISIONS: dict[AiConsentFeature, int] = {
     "phrase": 1,
     "library": 1,
@@ -107,7 +107,7 @@ def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
         result["clip"] = _disclosure("clip", ("Alibaba Cloud Model Studio",), (clip,))
     # Keep the legacy disclosure byte-for-byte for unselected dictation,
     # including when the Android backend is unavailable. Apple transport is
-    # independent but shares this grant and disclosure digest.
+    # independent but shares this account choice.
     alibaba = (FUN_ASR_REALTIME_WS_URL, settings.FUN_ASR_REALTIME_MODEL.strip())
     if "dictation" in settings.REALTIME_ASR.use_profiles_for:
         alibaba = None
@@ -159,14 +159,11 @@ async def _read_choices(
         return dict(row.preferences_json or {}) if row is not None else {}
 
 
-def _grant(
-    choices: dict[str, Any], feature: AiConsentFeature, version: str
-) -> str | None:
+def _grant(choices: dict[str, Any], feature: AiConsentFeature) -> str | None:
     choice = choices.get(feature)
     if (
         isinstance(choice, dict)
         and choice.get("enabled") is True
-        and choice.get("version") == version
         and isinstance(choice.get("decided_at"), str)
     ):
         return choice["decided_at"]
@@ -180,7 +177,7 @@ def _snapshot(
         choices=[
             AiConsentChoice(
                 feature=feature,
-                enabled=_grant(choices, feature, disclosure.version) is not None,
+                enabled=_grant(choices, feature) is not None,
                 disclosure_version=disclosure.version,
                 recipients=list(disclosure.recipients),
             )
@@ -236,7 +233,6 @@ class ConsentRequest:
     user_id: str
     session_factory: AsyncSessionFactory
     grant: str
-    version: str
 
 
 _request: ContextVar[ConsentRequest | None] = ContextVar(
@@ -249,15 +245,12 @@ async def capture_consent(
     user_id: str,
     session_factory: AsyncSessionFactory,
 ) -> ConsentRequest:
-    disclosure = current_disclosures().get(feature)
-    if disclosure is None:
+    if feature not in current_disclosures():
         raise consent_unavailable()
-    grant = _grant(
-        await _read_choices(session_factory, user_id), feature, disclosure.version
-    )
+    grant = _grant(await _read_choices(session_factory, user_id), feature)
     if grant is None:
         raise consent_required()
-    return ConsentRequest(feature, user_id, session_factory, grant, disclosure.version)
+    return ConsentRequest(feature, user_id, session_factory, grant)
 
 
 @contextmanager
@@ -288,8 +281,6 @@ async def require_live_consent(
         destination is not None and destination not in disclosure.routes
     ):
         raise consent_unavailable()
-    if disclosure.version != request.version:
-        raise consent_required()
     choices = await _read_choices(request.session_factory, request.user_id)
-    if _grant(choices, request.feature, disclosure.version) != request.grant:
+    if _grant(choices, request.feature) != request.grant:
         raise consent_required()

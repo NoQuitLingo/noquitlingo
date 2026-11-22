@@ -35,9 +35,7 @@ def test_standalone_explanation_requires_auth_and_is_bounded_nonpersisting(monke
     monkeypatch.setattr(dictionary, "explain_selection", explain)
     # Auth/validation and the no-store response are this test's contract;
     # real preference and provider admission are covered by test_ai_consent.
-    capture = AsyncMock(
-        return_value=ConsentRequest("phrase", "42", None, "fixture", "fixture")
-    )
+    capture = AsyncMock(return_value=ConsentRequest("phrase", "42", None, "fixture"))
     monkeypatch.setattr(ai_consent, "capture_consent", capture)
     app.dependency_overrides[get_current_user_id] = anonymous
     payload = {"text": "take it for granted", "explanation_locale": "zh-CN"}

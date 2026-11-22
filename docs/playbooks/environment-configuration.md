@@ -519,8 +519,8 @@ Before starting the upgraded backend, remove `podcast_clip` from both
 realtime parser rejects that selector. Leave the Live CC and Dictation profiles,
 keys, selectors and overrides as they are. Restart the local backend, or
 [recreate the App container](#self-host-quoting-and-reload-semantics) on Self-host.
-Any previous Clip grant does not carry over to this destination; review and
-enable Clip again under **Settings → AI permissions**.
+An account enables Clip once in Step 3 or **Settings → AI permissions**.
+Changing backend settings does not reset the saved choice.
 
 Only operator-funded deployments offer this route today. With
 `USAGE_ENFORCEMENT=on`, Clip stays unavailable until the HTTPS provider has a
