@@ -114,7 +114,20 @@ const styles = createThemedStyles(({ colors }) => ({
     flexBasis: "48%",
     flexGrow: 1,
     minHeight: 66,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    overflow: "hidden",
   },
+  kpiArtwork: {
+    position: "absolute",
+    start: -8,
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
+    opacity: 0.1,
+  },
+  kpiFileArtwork: { start: -12 },
   pendingActivity: { minHeight: 156 },
   pendingRanking: { minHeight: 168 },
   hiddenContent: { opacity: 0 },
@@ -140,6 +153,33 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const metrics = [
+    {
+      labelKey: "learning:performance.kpis.totalTime",
+      icon: Clock,
+      kind: "duration",
+      value: minutes === null ? null : minutes * 60,
+    },
+    {
+      labelKey: "learning:performance.kpis.wordsRead",
+      icon: BookOpen,
+      kind: "words",
+      value: words,
+    },
+    {
+      labelKey: "learning:performance.kpis.articles",
+      icon: FileText,
+      kind: "count",
+      value: articles,
+    },
+    {
+      labelKey: "learning:performance.kpis.activeDays",
+      icon: CalendarDays,
+      kind: "count",
+      value: activeDays,
+    },
+  ] as const;
+
   return (
     <View className="mb-6">
       <View
@@ -149,105 +189,38 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
         testID="stats-kpi-strip"
         className="flex-row flex-wrap gap-2"
       >
-        <View
-          testID="stats-kpi-card"
-          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-        >
-          <Clock size={16} color={colors.text.primary} className="opacity-70" />
-          <View className="min-w-0 flex-1">
+        {metrics.map(({ labelKey, icon: Icon, kind, value }) => (
+          <View
+            key={labelKey}
+            testID="stats-kpi-card"
+            className="flex-1 min-w-0 p-3"
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+          >
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                themedStyles.kpiArtwork,
+                Icon === FileText && themedStyles.kpiFileArtwork,
+              ]}
+            >
+              <Icon size={64} strokeWidth={1.25} color={colors.text.primary} />
+            </View>
             <StatsMetricValue
               active={active}
-              kind="duration"
-              value={minutes === null ? null : minutes * 60}
+              kind={kind}
+              value={value}
               entrance={metricEntrance}
             />
             <Text
               numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+              className="text-center text-text-muted text-[10px] font-bold uppercase tracking-wide"
             >
-              {t("learning:performance.kpis.totalTime")}
+              {t(labelKey)}
             </Text>
           </View>
-        </View>
-
-        <View
-          testID="stats-kpi-card"
-          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-        >
-          <BookOpen
-            size={16}
-            color={colors.text.primary}
-            className="opacity-80"
-          />
-          <View className="min-w-0 flex-1">
-            <StatsMetricValue
-              active={active}
-              kind="words"
-              value={words}
-              entrance={metricEntrance}
-            />
-            <Text
-              numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-            >
-              {t("learning:performance.kpis.wordsRead")}
-            </Text>
-          </View>
-        </View>
-
-        <View
-          testID="stats-kpi-card"
-          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-        >
-          <FileText
-            size={16}
-            color={colors.text.primary}
-            className="opacity-80"
-          />
-          <View className="min-w-0 flex-1">
-            <StatsMetricValue
-              active={active}
-              kind="count"
-              value={articles}
-              entrance={metricEntrance}
-            />
-            <Text
-              numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-            >
-              {t("learning:performance.kpis.articles")}
-            </Text>
-          </View>
-        </View>
-
-        <View
-          testID="stats-kpi-card"
-          className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-          style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-        >
-          <CalendarDays
-            size={16}
-            color={colors.text.primary}
-            className="opacity-80"
-          />
-          <View className="min-w-0 flex-1">
-            <StatsMetricValue
-              active={active}
-              kind="count"
-              value={activeDays}
-              entrance={metricEntrance}
-            />
-            <Text
-              numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-            >
-              {t("learning:performance.kpis.activeDays")}
-            </Text>
-          </View>
-        </View>
+        ))}
       </View>
     </View>
   );

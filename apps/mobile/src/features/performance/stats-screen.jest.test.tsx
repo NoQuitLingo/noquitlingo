@@ -1266,7 +1266,7 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("Analytics")).toBeNull();
     expect(screen.queryByText("Performance")).toBeNull();
   });
-  it("keeps KPI cards readable in a wrapped two-column strip", () => {
+  it("keeps each KPI value paired with its label", () => {
     mockUsePerformanceStats.mockReturnValue({
       ...loadedStats,
       stats: {
@@ -1278,20 +1278,21 @@ describe("StatsScreen", () => {
         },
       },
     });
-    const view = render(<StatsScreen />);
-    for (const title of ["Total Time", "Words Read", "Articles", "Active Days"])
-      expect(screen.getByText(title)).toBeTruthy();
-    expect(screen.queryByText("Visual Pages")).toBeNull();
-    const strip = screen.getByTestId("stats-kpi-strip");
-    expect(strip.props.className).toContain("flex-row");
-    expect(strip.props.className).toContain("flex-wrap");
+    render(<StatsScreen />);
     const cards = screen.getAllByTestId("stats-kpi-card");
     expect(cards).toHaveLength(4);
-    cards.forEach((card) => {
-      expect(card.props.className).toContain("flex-row");
-      expect(card.props.className).toContain("items-center");
-      expect(StyleSheet.flatten(card.props.style).flexBasis).toBe("48%");
+    const metrics = [
+      ["Total Time", "42m"],
+      ["Words Read", "1.2K"],
+      ["Articles", "3"],
+      ["Active Days", "18"],
+    ];
+    metrics.forEach(([title, value], index) => {
+      const card = within(cards[index]);
+      expect(card.getByText(title)).toBeVisible();
+      expect(card.getByLabelText(value)).toBeVisible();
     });
+    expect(screen.queryByText("Visual Pages")).toBeNull();
   });
   it("does not apply shadows to the stats selector or cards", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
