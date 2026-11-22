@@ -6,7 +6,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { X } from "lucide-react-native";
 import { useReducedMotion } from "react-native-reanimated";
@@ -50,6 +49,7 @@ import {
   consentSamplePhrase,
   ConsentPhrasePassage,
 } from "./ConsentPhrasePassage";
+import { ConsentDemoPhone, useConsentDemoViewport } from "./ConsentDemoPhone";
 import { useConsentSampleAutoplay } from "./useConsentSampleAutoplay";
 
 const ignore = () => {};
@@ -70,7 +70,7 @@ export function ConsentPhraseDemo({
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const style = useThemedStyles(styles);
-  const { height } = useWindowDimensions();
+  const { viewport, onScreenLayout } = useConsentDemoViewport();
   const reducedMotion = useReducedMotion();
   const selectedLocale = useSettingsStore((state) => state.explanationLocale);
   const locale = normalizeExplanationLocale(
@@ -82,7 +82,11 @@ export function ConsentPhraseDemo({
   const [explanationStore] = useState(createMobileExplanationStore);
   const responseNumber = useRef(0);
   const explanationScroll = useRef<ScrollView>(null);
-  const motion = useModalSheetMotion(lookup, () => setLookup(false), height);
+  const motion = useModalSheetMotion(
+    lookup,
+    () => setLookup(false),
+    viewport.height,
+  );
 
   const startExplanation = (nextStyle: ConsentPhraseExplanationStyle) => {
     const id = `consent-phrase:${++responseNumber.current}`;
@@ -125,14 +129,24 @@ export function ConsentPhraseDemo({
       : null;
 
   return (
-    <>
-      <ScrollView contentContainerStyle={style.rail}>
+    <ConsentDemoPhone
+      onScreenLayout={onScreenLayout}
+      testID="consent-phrase-phone"
+    >
+      <ScrollView
+        accessibilityElementsHidden={motion.backdropVisible}
+        importantForAccessibility={
+          motion.backdropVisible ? "no-hide-descendants" : "auto"
+        }
+        contentContainerStyle={style.rail}
+      >
         <Text style={style.hint}>
           {t("settings:aiConsent.demo.phraseHint")}
         </Text>
         <ConsentPhrasePassage onLookup={explainPhrase} />
       </ScrollView>
       <PodcastSheetFrame
+        embedded
         motion={motion}
         maxHeight="85%"
         testIDPrefix="consent-phrase"
@@ -183,7 +197,7 @@ export function ConsentPhraseDemo({
           </ScrollView>
         </View>
       </PodcastSheetFrame>
-    </>
+    </ConsentDemoPhone>
   );
 }
 
@@ -203,16 +217,18 @@ function ConsentLibrarySheet({
   children,
   visible,
   onDismiss,
-}: NativeBottomSheetProps) {
-  const { height } = useWindowDimensions();
+  height,
+}: Pick<NativeBottomSheetProps, "children" | "visible" | "onDismiss"> & {
+  height: number;
+}) {
   const motion = useModalSheetMotion(visible, onDismiss, height);
   const lastOpenPanel = useRef(children);
-  // Keep the sample dismissible via Back, even when it opens on a proposal.
   // Apply/Close unset the panel state before its slide-out finishes.
   if (visible) lastOpenPanel.current = children;
 
   return (
     <PodcastSheetFrame
+      embedded
       motion={motion}
       maxHeight="85%"
       testIDPrefix="consent-library-organizer"
@@ -225,6 +241,7 @@ function ConsentLibrarySheet({
 export function ConsentLibraryDemo() {
   const { t } = useI18n();
   const style = useThemedStyles(styles);
+  const { viewport, onScreenLayout } = useConsentDemoViewport();
   const [phase, setPhase] = useState<"closed" | "prompt" | "initial-preview">(
     "closed",
   );
@@ -297,89 +314,104 @@ export function ConsentLibraryDemo() {
     )?.items ?? sampleBooks;
 
   return (
-    <ScrollView
-      contentContainerStyle={style.rail}
-      keyboardShouldPersistTaps="handled"
+    <ConsentDemoPhone
+      onScreenLayout={onScreenLayout}
+      testID="consent-library-phone"
     >
-      <Text style={style.hint}>
-        {applied.length
-          ? t("settings:aiConsent.demo.libraryFilterHint")
-          : t("settings:aiConsent.demo.libraryHint")}
-      </Text>
-      <Text accessibilityRole="header" style={style.sceneTitle}>
-        {t("navigation:dashboard.collections.reading.title")}
-      </Text>
-      <LibraryCollectionFilter
-        activeCollectionKey={activeCollectionKey}
-        itemCount={sampleBooks.length}
-        onSelect={setCollection}
-        options={applied.map((collection) => ({
-          key: collection.candidate_key,
-          label: collection.title,
-          count: collection.item_count,
-        }))}
-        action={
-          <LibraryCollectionOrganizerSurface
-            state={state}
-            sourceType="reading"
-            SheetComponent={ConsentLibrarySheet}
-            trigger={{
-              disabled: false,
-              label: t(
-                applied.length
-                  ? "sources:organizer.trigger.reorganize"
-                  : "sources:organizer.trigger.organize",
-              ),
-            }}
-            actions={{
-              open: () => {
-                cancelAutoplay();
-                setPhase("prompt");
-              },
-              close: () => setPhase("closed"),
-              changeInstruction: setInstruction,
-              editInstruction: () => setPhase("prompt"),
-              previewInitial: () => {
-                Keyboard.dismiss();
-                setPhase("initial-preview");
-              },
-              applyInitialPreview: () => {
-                setApplied(collections);
-                setCollection(null);
-                setPhase("closed");
-              },
-              applyPendingPreview: ignore,
-              retryPendingPreview: ignore,
-              openSettings: ignore,
-            }}
-          />
-        }
-      />
-      <View style={style.shelf}>
-        {books.map((book) => (
-          <View key={book.item_id} style={style.book}>
-            <View style={style.bookCover}>
-              <GeneratedCover
-                title={book.title}
-                glyph={book.title[0]}
-                maxFontSizeMultiplier={1}
+      <LibraryCollectionOrganizerSurface
+        state={state}
+        sourceType="reading"
+        trigger={{
+          disabled: false,
+          label: t(
+            applied.length
+              ? "sources:organizer.trigger.reorganize"
+              : "sources:organizer.trigger.organize",
+          ),
+        }}
+        actions={{
+          open: () => {
+            cancelAutoplay();
+            setPhase("prompt");
+          },
+          close: () => setPhase("closed"),
+          changeInstruction: setInstruction,
+          editInstruction: () => setPhase("prompt"),
+          previewInitial: () => {
+            Keyboard.dismiss();
+            setPhase("initial-preview");
+          },
+          applyInitialPreview: () => {
+            setApplied(collections);
+            setCollection(null);
+            setPhase("closed");
+          },
+          applyPendingPreview: ignore,
+          retryPendingPreview: ignore,
+          openSettings: ignore,
+        }}
+        renderPresentation={({ trigger, sheet }) => (
+          <>
+            <ScrollView
+              accessibilityElementsHidden={sheet.visible}
+              importantForAccessibility={
+                sheet.visible ? "no-hide-descendants" : "auto"
+              }
+              contentContainerStyle={style.rail}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={style.hint}>
+                {applied.length
+                  ? t("settings:aiConsent.demo.libraryFilterHint")
+                  : t("settings:aiConsent.demo.libraryHint")}
+              </Text>
+              <Text accessibilityRole="header" style={style.sceneTitle}>
+                {t("navigation:dashboard.collections.reading.title")}
+              </Text>
+              <LibraryCollectionFilter
+                activeCollectionKey={activeCollectionKey}
+                itemCount={sampleBooks.length}
+                onSelect={setCollection}
+                options={applied.map((collection) => ({
+                  key: collection.candidate_key,
+                  label: collection.title,
+                  count: collection.item_count,
+                }))}
+                action={trigger}
               />
-            </View>
-            <Text style={style.bookAuthor}>{book.author}</Text>
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+              <View style={style.shelf}>
+                {books.map((book) => (
+                  <View key={book.item_id} style={style.book}>
+                    <View style={style.bookCover}>
+                      <GeneratedCover
+                        title={book.title}
+                        glyph={book.title[0]}
+                        maxFontSizeMultiplier={1}
+                      />
+                    </View>
+                    <Text style={style.bookAuthor}>{book.author}</Text>
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+            <ConsentLibrarySheet
+              visible={sheet.visible}
+              onDismiss={sheet.onDismiss}
+              height={viewport.height}
+            >
+              {sheet.children}
+            </ConsentLibrarySheet>
+          </>
+        )}
+      />
+    </ConsentDemoPhone>
   );
 }
 
 const styles = createThemedStyles(({ colors }) => ({
   rail: {
-    width: "100%",
-    maxWidth: 512,
-    alignSelf: "center",
     paddingHorizontal: 24,
-    paddingTop: 10,
+    paddingTop: 14,
     paddingBottom: 20,
   },
   hint: {

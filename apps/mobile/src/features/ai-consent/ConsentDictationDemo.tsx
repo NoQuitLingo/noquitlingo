@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import {
   I18nManager,
   ScrollView,
@@ -31,7 +31,7 @@ import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
-import { ConsentDemoPhone } from "./ConsentDemoPhone";
+import { ConsentDemoPhone, useConsentDemoViewport } from "./ConsentDemoPhone";
 import {
   ConsentPhrasePassage,
   consentSamplePhrase,
@@ -49,7 +49,6 @@ type DemoTurn = {
   draft: string;
 };
 
-const PHONE_MAX_WIDTH = 460;
 const COMPOSER_FOCUS_SCALE = 1.11;
 const WIDE_HOLD_MS = 1050;
 const PUSH_IN_MS = 720;
@@ -81,26 +80,12 @@ const voiceSteps: ReadonlyArray<DemoTurn & { at: number }> = [
   { at: PRESS_MS + LISTEN_MS, phase: "complete", draft: sampleQuestion },
 ];
 
-/** Keep the entire sample, including its lookup, inside the preview phone. */
-export function ConsentDictationDemo({ children }: { children?: ReactNode }) {
-  const style = useThemedStyles(styles);
-  return (
-    <View style={style.scene}>
-      <ConsentDemoPhone testID="consent-dictation-phone" style={style.phone}>
-        <View style={style.header}>{children}</View>
-        <DictationScene />
-      </ConsentDemoPhone>
-    </View>
-  );
-}
-
-function DictationScene() {
+export function ConsentDictationDemo() {
   const style = useThemedStyles(styles);
   const reduceMotion = useReducedMotion();
-  const { width, fontScale } = useWindowDimensions();
-  const [stage, setStage] = useState({ width: 0, height: 0 });
-  const textScaleWidth =
-    (stage.width || Math.min(width, PHONE_MAX_WIDTH)) / fontScale;
+  const { fontScale } = useWindowDimensions();
+  const { viewport, onScreenLayout } = useConsentDemoViewport();
+  const textScaleWidth = viewport.width / fontScale;
   // Reserve enough lines inside the narrower preview before any words appear.
   const draftLines = textScaleWidth >= 400 ? 2 : textScaleWidth >= 340 ? 3 : 4;
   const draftHeight = Math.ceil(22 * fontScale) * draftLines + 4;
@@ -109,7 +94,7 @@ function DictationScene() {
   const [laidOut, setLaidOut] = useState(false);
   const showLookup = reduceMotion || lookup;
   const { start: openLookup } = useConsentSampleAutoplay(() => setLookup(true));
-  const motion = useModalSheetMotion(showLookup, ignore, stage.height || 720);
+  const motion = useModalSheetMotion(showLookup, ignore, viewport.height);
   const camera = useSharedValue(0);
   const towardsMic = I18nManager.isRTL ? -5 : 5;
   const zoomStyle = useAnimatedStyle((): ViewStyle => {
@@ -123,9 +108,6 @@ function DictationScene() {
     };
   });
 
-  const onStageLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-    setStage({ width: layout.width, height: layout.height });
-  };
   const onSheetLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
     if (layout.width > 0 && layout.height > 0) setLaidOut(true);
   };
@@ -171,10 +153,9 @@ function DictationScene() {
   const listening = !reduceMotion && turn.phase === "listen";
   const question = reduceMotion ? sampleQuestion : turn.draft;
   return (
-    <View
-      style={style.stage}
-      testID="consent-dictation-demo"
-      onLayout={onStageLayout}
+    <ConsentDemoPhone
+      onScreenLayout={onScreenLayout}
+      testID="consent-dictation-phone"
     >
       <ScrollView
         contentContainerStyle={style.passage}
@@ -249,22 +230,11 @@ function DictationScene() {
           </Animated.View>
         </>
       )}
-    </View>
+    </ConsentDemoPhone>
   );
 }
 
 const styles = createThemedStyles(({ colors }) => ({
-  scene: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    paddingTop: 6,
-    paddingBottom: 8,
-  },
-  phone: { width: "100%", maxWidth: PHONE_MAX_WIDTH, maxHeight: 900 },
-  header: { paddingTop: 8 },
-  stage: { flex: 1, marginTop: 8, overflow: "hidden" },
   passage: {
     alignSelf: "center",
     width: "100%",

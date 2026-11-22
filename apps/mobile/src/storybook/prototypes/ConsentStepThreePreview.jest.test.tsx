@@ -26,12 +26,10 @@ jest.mock("expo/virtual/env", () => ({
 }));
 // Exercise the welcome/Settings choices, not the native sample animations.
 jest.mock("../../features/ai-consent/ConsentDictationDemo", () => ({
-  ConsentDictationDemo: ({ children }: { children: React.ReactNode }) =>
-    children,
+  ConsentDictationDemo: () => null,
 }));
 jest.mock("../../features/ai-consent/ConsentPodcastClipDemo", () => ({
-  ConsentPodcastClipDemo: ({ children }: { children: React.ReactNode }) =>
-    children,
+  ConsentPodcastClipDemo: () => null,
 }));
 jest.mock("../../features/ai-consent/ConsentStepThreeDemos", () => ({
   ConsentLibraryDemo: () => null,
@@ -76,73 +74,79 @@ it.each([
   },
 );
 
-it("previews a feature without opting in and carries only an explicit choice into mock Settings", async () => {
+function renderPreview() {
   jest.replaceProperty(devGlobals, "__DEV__", true);
   jest.replaceProperty(process, "env", {
     ...process.env,
     EXPO_PUBLIC_CONSENT_STEP_THREE_PREVIEW: "1",
   });
-  await render(<ConsentPreviewRoute />);
+  return render(<ConsentPreviewRoute />);
+}
 
-  const clipSwitch = () =>
-    screen.getByRole("switch", { name: /^Podcast Clips/ });
-  const button = (name: string) => screen.getByRole("button", { name });
-  const disclosure = /We send a short piece of the podcast’s audio/;
+const clipSwitch = () => screen.getByRole("switch", { name: /^Podcast Clips/ });
+const clipDisclosure = /We send a short piece of the podcast’s audio/;
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const clipDisclosureButton = (expanded: boolean) =>
+  screen.getByRole("button", { name: /^Podcast Clips.*shared/, expanded });
+
+it("toggles a feature without opening its demo and carries the choice into mock Settings", async () => {
+  await renderPreview();
+
   expect(clipSwitch()).not.toBeChecked();
-  expect(screen.queryByText(disclosure)).toBeNull();
-
   await fireEvent.press(clipSwitch());
-  expect(screen.getByRole("header", { name: "Podcast Clips" })).toBeVisible();
-  expect(screen.queryByText("Try a sample")).toBeNull();
-  await fireEvent.press(button("Back to features"));
 
-  expect(screen.getByText("Viewed")).toBeVisible();
-  expect(screen.getByText(disclosure)).toBeVisible();
-  expect(clipSwitch()).not.toBeChecked();
-  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
-
-  const chevron = (expanded: boolean) =>
-    screen.getByRole("button", { name: /^Podcast Clips.*shared/, expanded });
-  await fireEvent.press(chevron(true));
-  expect(screen.queryByText(disclosure)).toBeNull();
+  expect(screen.queryByRole("header", { name: "Podcast Clips" })).toBeNull();
   expect(
     screen.getByRole("header", { name: "More ways to learn" }),
   ).toBeVisible();
-  await fireEvent.press(chevron(false));
-  expect(screen.getByText(disclosure)).toBeVisible();
-  await fireEvent.press(chevron(true));
-  await fireEvent.press(clipSwitch());
-  expect(screen.getByText(disclosure)).toBeVisible();
-  expect(clipSwitch()).not.toBeChecked();
+  expect(clipSwitch()).toBeChecked();
+  expect(screen.queryByText("Viewed")).toBeNull();
 
-  await fireEvent.press(clipSwitch());
   await fireEvent.press(button("Continue"));
   await fireEvent.press(button("AI permissions"));
   expect(clipSwitch()).toBeChecked();
   expect(
-    screen.getByRole("switch", { name: "Explain a phrase" }),
+    screen.getByRole("switch", { name: /^Explain a phrase/ }),
   ).not.toBeChecked();
 
+  await fireEvent.press(clipDisclosureButton(true));
   await fireEvent.press(clipSwitch());
   expect(clipSwitch()).not.toBeChecked();
   expect(screen.getByRole("header", { name: "AI permissions" })).toBeVisible();
 });
 
+it("previews only from the feature row and never treats a preview as consent", async () => {
+  await renderPreview();
+
+  await fireEvent.press(button(/^Podcast Clips.*Open example/));
+  expect(screen.getByRole("header", { name: "Podcast Clips" })).toBeVisible();
+  await fireEvent.press(button("Back to features"));
+
+  expect(button(/^Podcast Clips.*Viewed.*Open example/)).toBeVisible();
+  expect(clipSwitch()).not.toBeChecked();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+});
+
+it("reopens a hidden sharing disclosure instead of opting in or opening a demo", async () => {
+  await renderPreview();
+
+  expect(screen.getByText(clipDisclosure)).toBeVisible();
+  await fireEvent.press(clipDisclosureButton(true));
+  expect(screen.queryByText(clipDisclosure)).toBeNull();
+  await fireEvent.press(clipSwitch());
+
+  expect(screen.getByText(clipDisclosure)).toBeVisible();
+  expect(clipSwitch()).not.toBeChecked();
+  expect(screen.queryByRole("header", { name: "Podcast Clips" })).toBeNull();
+  await fireEvent.press(clipSwitch());
+  expect(clipSwitch()).toBeChecked();
+});
+
 it("offers Dictation as an independent fourth choice and discloses both speech routes before enabling", async () => {
-  jest.replaceProperty(devGlobals, "__DEV__", true);
-  jest.replaceProperty(process, "env", {
-    ...process.env,
-    EXPO_PUBLIC_CONSENT_STEP_THREE_PREVIEW: "1",
-  });
-  await render(<ConsentPreviewRoute />);
+  await renderPreview();
   const dictation = () => screen.getByRole("switch", { name: /^Dictation/ });
   expect(screen.getAllByRole("switch")).toHaveLength(4);
   expect(dictation()).not.toBeChecked();
-
-  await fireEvent.press(dictation());
-  await fireEvent.press(
-    screen.getByRole("button", { name: "Back to features" }),
-  );
   const disclosure = screen.getByTestId("ai-consent-sharing-dictation");
   expect(disclosure).toHaveTextContent(/Apple may process it online/);
   expect(disclosure).toHaveTextContent(
@@ -153,7 +157,7 @@ it("offers Dictation as an independent fourth choice and discloses both speech r
   await fireEvent.press(dictation());
   expect(dictation()).toBeChecked();
   expect(
-    screen.getByRole("switch", { name: "Explain a phrase" }),
+    screen.getByRole("switch", { name: /^Explain a phrase/ }),
   ).not.toBeChecked();
 });
 
@@ -186,7 +190,7 @@ it("blocks any second switch press during a save without dimming the native indi
   expect(
     nativeSwitch.mock.calls.map(([props]) => props.disabled),
   ).not.toContain(true);
-  const other = screen.getByRole("switch", { name: "Explain a phrase" });
+  const other = screen.getByRole("switch", { name: /^Explain a phrase/ });
   expect(other).toBeDisabled();
   expect(other).toBeChecked();
   await fireEvent.press(other);

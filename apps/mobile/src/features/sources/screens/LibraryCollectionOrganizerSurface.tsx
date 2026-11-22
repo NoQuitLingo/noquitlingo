@@ -1,11 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -107,8 +101,13 @@ export type LibraryCollectionOrganizerSurfaceProps = {
   state: LibraryCollectionOrganizerSurfaceState;
   trigger: LibraryCollectionOrganizerTrigger;
   sourceType?: string;
-  /** A non-native host owns the keyboard and safe-area padding. */
-  SheetComponent?: ComponentType<NativeBottomSheetProps>;
+  /** A bounded preview can place the trigger and sheet in separate containers. */
+  renderPresentation?: (presentation: OrganizerPresentation) => ReactNode;
+};
+
+type OrganizerPresentation = {
+  trigger: ReactNode;
+  sheet: NativeBottomSheetProps;
 };
 
 type PreviewRow = {
@@ -580,14 +579,13 @@ export function LibraryCollectionOrganizerSurface({
   state,
   trigger,
   sourceType = "reading",
-  SheetComponent = LibraryCollectionOrganizerSheet,
+  renderPresentation,
 }: LibraryCollectionOrganizerSurfaceProps) {
   const { formatter, t } = useI18n();
   const instructionExamples = libraryCollectionOrganizerExamples(sourceType, t);
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
-  const useNativeInsets = SheetComponent === LibraryCollectionOrganizerSheet;
   const isReviewingPreview =
     state.phase === "initial-preview" || state.phase === "pending-preview";
   const locksSheetDismissal = isReviewingPreview || state.phase === "applying";
@@ -661,8 +659,8 @@ export function LibraryCollectionOrganizerSurface({
     }
   })();
 
-  return (
-    <>
+  const presentation = {
+    trigger: (
       <StyledPressable
         accessibilityHint={
           trigger.disabled
@@ -683,19 +681,19 @@ export function LibraryCollectionOrganizerSurface({
       >
         <GlossyWandIcon />
       </StyledPressable>
-
-      <SheetComponent
-        backgroundColor={colors.surface.card}
-        backdropTestID="library-collection-organizer-backdrop"
-        dismissible={!locksSheetDismissal}
-        maxDynamicHeightRatio={0.85}
-        onDismiss={actions.close}
-        showDragIndicator={!locksSheetDismissal}
-        testID="library-collection-organizer-sheet"
-        visible={isOpen}
-      >
+    ),
+    sheet: {
+      backgroundColor: colors.surface.card,
+      backdropTestID: "library-collection-organizer-backdrop",
+      dismissible: !locksSheetDismissal,
+      maxDynamicHeightRatio: 0.85,
+      onDismiss: actions.close,
+      showDragIndicator: !locksSheetDismissal,
+      testID: "library-collection-organizer-sheet",
+      visible: isOpen,
+      children: (
         <SafeAreaView
-          edges={useNativeInsets ? ["bottom"] : []}
+          edges={renderPresentation ? [] : ["bottom"]}
           style={themedStyles.sheetPanel}
         >
           <View style={themedStyles.sheetPanel}>
@@ -877,7 +875,15 @@ export function LibraryCollectionOrganizerSurface({
             ) : null}
           </View>
         </SafeAreaView>
-      </SheetComponent>
+      ),
+    },
+  } satisfies OrganizerPresentation;
+
+  if (renderPresentation) return renderPresentation(presentation);
+  return (
+    <>
+      {presentation.trigger}
+      <LibraryCollectionOrganizerSheet {...presentation.sheet} />
     </>
   );
 }

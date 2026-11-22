@@ -1,34 +1,58 @@
-import type { ComponentProps, ReactNode } from "react";
-import { View } from "react-native";
+import {
+  useCallback,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { View, type LayoutChangeEvent } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 
-export const consentDemoPhoneBezel = { width: 5, radius: 40 } as const;
+const PHONE_MAX_WIDTH = 460;
 
 type AnimatedViewStyle = ComponentProps<typeof Animated.View>["style"];
+
+export function useConsentDemoViewport() {
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const onScreenLayout = useCallback(
+    ({
+      nativeEvent: {
+        layout: { width, height },
+      },
+    }: LayoutChangeEvent) => {
+      setViewport((current) =>
+        current.width === width && current.height === height
+          ? current
+          : { width, height },
+      );
+    },
+    [],
+  );
+  return { viewport, onScreenLayout };
+}
 
 export function ConsentDemoPhone({
   children,
   style,
-  homeIndicatorStyle,
+  onScreenLayout,
   testID,
 }: {
   children: ReactNode;
   style?: AnimatedViewStyle;
-  homeIndicatorStyle?: AnimatedViewStyle;
-  testID?: string;
+  onScreenLayout: (event: LayoutChangeEvent) => void;
+  testID: string;
 }) {
   const themed = useThemedStyles(styles);
   return (
     <Animated.View testID={testID} style={[themed.frame, style]}>
-      <View style={themed.screen}>
+      <View onLayout={onScreenLayout} style={themed.screen}>
         {children}
-        <Animated.View
+        <View
           pointerEvents="none"
           accessible={false}
-          style={[themed.homeIndicator, homeIndicatorStyle]}
+          style={themed.homeIndicator}
         />
       </View>
     </Animated.View>
@@ -38,8 +62,12 @@ export function ConsentDemoPhone({
 const styles = createThemedStyles(({ colors }) => ({
   frame: {
     flex: 1,
-    borderWidth: consentDemoPhoneBezel.width,
-    borderRadius: consentDemoPhoneBezel.radius,
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: PHONE_MAX_WIDTH,
+    maxHeight: 900,
+    borderWidth: 2,
+    borderRadius: 40,
     borderColor: colors.surface.inverse,
     backgroundColor: colors.surface.canvas,
     overflow: "hidden",

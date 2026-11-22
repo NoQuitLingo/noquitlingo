@@ -5,8 +5,7 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { Text } from "react-native";
-
+import { AiConsentOptions } from "./AiConsentOptions";
 import { ConsentDictationDemo } from "./ConsentDictationDemo";
 import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
 import { ConsentLibraryDemo, ConsentPhraseDemo } from "./ConsentStepThreeDemos";
@@ -75,8 +74,10 @@ async function advance(ms: number) {
 
 it("automatically opens the phrase explanation and lets the learner replay it", async () => {
   await render(<ConsentPhraseDemo sampleExplanationLocale="en-US" />);
+  const phone = within(screen.getByTestId("consent-phrase-phone"));
   await advance(1000);
-  expect(screen.getByTestId("consent-phrase-sheet")).toBeVisible();
+  expect(phone.getByTestId("consent-phrase-sheet")).toBeVisible();
+  expect(screen.queryByTestId("consent-phrase")).toBeNull();
 
   await fireEvent.press(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByTestId("consent-phrase-sheet")).toBeNull();
@@ -89,7 +90,8 @@ it("automatically opens the phrase explanation and lets the learner replay it", 
 it("automatically shows a collection proposal without applying it", async () => {
   await render(<ConsentLibraryDemo />);
   await advance(1000);
-  expect(screen.getByText("Mystery")).toBeVisible();
+  const phone = within(screen.getByTestId("consent-library-phone"));
+  expect(phone.getByText("Mystery")).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Apply collections" }),
   ).toBeVisible();
@@ -104,14 +106,53 @@ it("automatically shows a collection proposal without applying it", async () => 
   ).toBeVisible();
 });
 
-it("opens a contextual lookup, then dictates a draft in stages without sending", async () => {
+it("returns directly to the Settings list while the in-phone proposal is open", async () => {
+  const onChange = jest.fn();
+  const leaveSettings = jest.fn();
   await render(
-    <ConsentDictationDemo>
-      <Text accessibilityRole="header">Dictation</Text>
-    </ConsentDictationDemo>,
+    <AiConsentOptions
+      navigation={{ back: leaveSettings }}
+      onChange={onChange}
+      options={[
+        {
+          id: "library",
+          title: "Organize your library",
+          summary: "Try sample collections",
+          disclosure: "Sample disclosure",
+          version: "v1",
+          enabled: true,
+        },
+      ]}
+    />,
   );
+
+  await fireEvent.press(
+    screen.getByRole("button", {
+      name: /^Organize your library.*Open example/,
+    }),
+  );
+  await advance(1000);
+
+  const phone = within(screen.getByTestId("consent-library-phone"));
+  expect(phone.getByTestId("consent-library-organizer-sheet")).toBeVisible();
+  expect(screen.queryByTestId("consent-library-organizer")).toBeNull();
+  expect(phone.queryByRole("button", { name: "Back to features" })).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Back to features" }),
+  );
+
+  expect(screen.queryByTestId("consent-library-phone")).toBeNull();
+  expect(screen.getByRole("header", { name: "AI permissions" })).toBeVisible();
+  expect(
+    screen.getByRole("switch", { name: "Organize your library" }),
+  ).toBeChecked();
+  expect(onChange).not.toHaveBeenCalled();
+  expect(leaveSettings).not.toHaveBeenCalled();
+});
+
+it("opens a contextual lookup, then dictates a draft in stages without sending", async () => {
+  await render(<ConsentDictationDemo />);
   const phone = within(screen.getByTestId("consent-dictation-phone"));
-  expect(phone.getByRole("header", { name: "Dictation" })).toBeVisible();
   expect(phone.getByText("The surprise")).toBeVisible();
   expect(phone.queryByTestId("consent-dictation-lookup")).toBeNull();
 
@@ -166,9 +207,10 @@ it("shows the finished Dictation example immediately with reduced motion", async
 });
 
 it("automatically starts the simulated Clip and reveals a local transcript", async () => {
-  await render(<ConsentPodcastClipDemo>{null}</ConsentPodcastClipDemo>);
+  await render(<ConsentPodcastClipDemo />);
+  const phone = within(screen.getByTestId("consent-podcast-clip-phone"));
   await advance(1000);
-  expect(screen.getByTestId("consent-podcast-clip-sheet")).toBeVisible();
+  expect(phone.getByTestId("consent-podcast-clip-sheet")).toBeVisible();
   await advance(1000);
   expect(screen.getByText(/The rain got heavier/)).toBeVisible();
 });

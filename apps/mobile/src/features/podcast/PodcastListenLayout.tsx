@@ -78,6 +78,7 @@ export function PodcastArtworkTitleStage({
   onArtworkLayout,
   artworkVisibilityStyle,
   artworkAspectRatio = 1,
+  artworkViewport,
   title,
   subtitle,
   onTitlePress,
@@ -89,6 +90,8 @@ export function PodcastArtworkTitleStage({
   onArtworkLayout?: (event: LayoutChangeEvent) => void;
   artworkVisibilityStyle?: AnimatedProps<ViewProps>["style"];
   artworkAspectRatio?: number;
+  /** The surrounding viewport when the player is embedded instead of full-screen. */
+  artworkViewport?: { width: number; height: number };
   title: string;
   subtitle: string;
   onTitlePress?: () => void;
@@ -96,8 +99,8 @@ export function PodcastArtworkTitleStage({
 }) {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const s = useThemedStyles(styles);
-  const viewport = useWindowDimensions();
-  const size = getPodcastPlayerArtworkSize(viewport);
+  const window = useWindowDimensions();
+  const size = getPodcastPlayerArtworkSize(artworkViewport ?? window);
   const safeArtworkAspectRatio =
     Number.isFinite(artworkAspectRatio) && artworkAspectRatio > 0
       ? artworkAspectRatio

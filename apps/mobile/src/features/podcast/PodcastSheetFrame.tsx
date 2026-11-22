@@ -98,12 +98,9 @@ export function PodcastSheetFrame({
   );
 
   if (embedded) {
+    // The preview owns the accessibility boundary so its outer Back stays reachable.
     return motion.presented ? (
-      <View
-        accessibilityViewIsModal
-        pointerEvents="box-none"
-        style={styles.embedded}
-      >
+      <View pointerEvents="box-none" style={styles.embedded}>
         {content}
       </View>
     ) : null;

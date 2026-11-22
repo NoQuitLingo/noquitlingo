@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronUp } from "lucide-react-native";
-import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AiConsentFeature } from "@lumoralingo/api";
@@ -41,7 +49,7 @@ type Props = {
   sampleExplanationLocale?: ExplanationLocale | null;
 };
 
-type ReviewedDisclosure = { version: string; expanded: boolean };
+type FeatureVersions = Partial<Record<AiConsentFeature, string>>;
 
 const enterExample = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const ignoreSwitchChange = () => {};
@@ -56,30 +64,35 @@ export function AiConsentOptions({
 }: Props) {
   const { t, formatter } = useI18n();
   const [example, setExample] = useState<ConsentOption | null>(null);
-  const [reviewed, setReviewed] = useState<
-    Partial<Record<AiConsentFeature, ReviewedDisclosure>>
-  >({});
+  const [viewedVersions, setViewedVersions] = useState<FeatureVersions>({});
+  const [collapsedVersions, setCollapsedVersions] = useState<FeatureVersions>(
+    {},
+  );
   const insets = useSafeAreaInsets();
   const style = useThemedStyles(styles);
 
   const revealDisclosure = useCallback(({ id, version }: ConsentOption) => {
-    setReviewed((current) => ({
-      ...current,
-      [id]: { version, expanded: true },
-    }));
+    setCollapsedVersions((current) =>
+      current[id] === version ? { ...current, [id]: undefined } : current,
+    );
   }, []);
 
   const closeExample = useCallback(() => {
-    if (example) revealDisclosure(example);
+    if (example) {
+      setViewedVersions((current) => ({
+        ...current,
+        [example.id]: example.version,
+      }));
+      revealDisclosure(example);
+    }
     setExample(null);
   }, [example, revealDisclosure]);
 
   function toggleDisclosure({ id, version }: ConsentOption) {
-    setReviewed((current) => {
-      const review = current[id];
-      if (review?.version !== version) return current;
-      return { ...current, [id]: { version, expanded: !review.expanded } };
-    });
+    setCollapsedVersions((current) => ({
+      ...current,
+      [id]: current[id] === version ? undefined : version,
+    }));
   }
 
   useEffect(() => {
@@ -150,9 +163,9 @@ export function AiConsentOptions({
               <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
               <View style={style.featureList}>
                 {options.map((option) => {
-                  const review = reviewed[option.id];
-                  const viewed = review?.version === option.version;
-                  const expanded = viewed && review.expanded;
+                  const viewed = viewedVersions[option.id] === option.version;
+                  const expanded =
+                    collapsedVersions[option.id] !== option.version;
                   return (
                     <FeatureRow
                       key={option.id}
@@ -164,10 +177,11 @@ export function AiConsentOptions({
                       onToggleDisclosure={() => toggleDisclosure(option)}
                       onTogglePermission={() => {
                         if (pending) return;
-                        if (option.enabled) onChange(option, false);
-                        else if (!viewed) setExample(option);
-                        else if (!expanded) revealDisclosure(option);
-                        else onChange(option, true);
+                        if (!option.enabled && !expanded) {
+                          revealDisclosure(option);
+                          return;
+                        }
+                        onChange(option, !option.enabled);
                       }}
                     />
                   );
@@ -208,35 +222,26 @@ export function AiConsentOptions({
         <Animated.View
           accessibilityViewIsModal
           entering={enterExample}
-          style={[
-            style.page,
-            style.examplePage,
-            example.id === "clip"
-              ? { paddingLeft: insets.left, paddingRight: insets.right }
-              : [pageInsets, footerInset],
-            example.id === "dictation" && style.framedExample,
-          ]}
+          style={[style.examplePage, pageInsets, footerInset]}
         >
-          {example.id === "clip" ? (
-            <ConsentPodcastClipDemo>
-              <ExampleHeader title={example.title} onBack={closeExample} />
-            </ConsentPodcastClipDemo>
-          ) : example.id === "dictation" ? (
-            <ConsentDictationDemo>
-              <ExampleHeader title={example.title} onBack={closeExample} />
-            </ConsentDictationDemo>
-          ) : (
-            <>
-              <ExampleHeader title={example.title} onBack={closeExample} />
-              {example.id === "phrase" ? (
-                <ConsentPhraseDemo
-                  sampleExplanationLocale={sampleExplanationLocale}
-                />
-              ) : (
-                <ConsentLibraryDemo />
-              )}
-            </>
-          )}
+          <ExampleHeader title={example.title} onBack={closeExample} />
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            enabled={example.id === "library"}
+            style={style.exampleScene}
+          >
+            {example.id === "clip" ? (
+              <ConsentPodcastClipDemo />
+            ) : example.id === "dictation" ? (
+              <ConsentDictationDemo />
+            ) : example.id === "phrase" ? (
+              <ConsentPhraseDemo
+                sampleExplanationLocale={sampleExplanationLocale}
+              />
+            ) : (
+              <ConsentLibraryDemo />
+            )}
+          </KeyboardAvoidingView>
         </Animated.View>
       )}
     </View>
@@ -319,26 +324,24 @@ function FeatureRow({
             )}
           </View>
         </StyledPressable>
-        {viewed && (
-          <StyledPressable
-            accessibilityLabel={t("settings:aiConsent.sharingFor", { title })}
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            onPress={onToggleDisclosure}
-            style={({ pressed }) => [
-              style.disclosureButton,
-              pressed && style.pressed,
-            ]}
-          >
-            {expanded ? (
-              <ChevronUp size={16} color={colors.text.muted} />
-            ) : (
-              <ChevronDown size={16} color={colors.text.muted} />
-            )}
-          </StyledPressable>
-        )}
+        <StyledPressable
+          accessibilityLabel={t("settings:aiConsent.sharingFor", { title })}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={onToggleDisclosure}
+          style={({ pressed }) => [
+            style.disclosureButton,
+            pressed && style.pressed,
+          ]}
+        >
+          {expanded ? (
+            <ChevronUp size={16} color={colors.text.muted} />
+          ) : (
+            <ChevronDown size={16} color={colors.text.muted} />
+          )}
+        </StyledPressable>
         {/* Keep the native indicator mounted and painted from the saved value.
-            The press target handles review and save gating without dimming it. */}
+            The press target handles disclosure and save gating without dimming it. */}
         <StyledPressable
           accessibilityLabel={
             expanded && !enabled
@@ -346,8 +349,8 @@ function FeatureRow({
               : title
           }
           accessibilityHint={
-            !viewed && !enabled
-              ? t("settings:aiConsent.previewFirst")
+            !expanded && !enabled
+              ? t("settings:aiConsent.disclosureFirst")
               : undefined
           }
           accessibilityRole="switch"
@@ -509,8 +512,11 @@ const styles = createThemedStyles(({ colors }) => {
       textAlign: "center",
       marginBottom: 3,
     },
-    examplePage: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
-    framedExample: { backgroundColor: colors.surface.subtle },
+    examplePage: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: colors.surface.subtle,
+    },
+    exampleScene: { flex: 1, paddingHorizontal: 14, paddingTop: 10 },
     exampleHeader: {
       alignSelf: "center",
       width: "100%",
