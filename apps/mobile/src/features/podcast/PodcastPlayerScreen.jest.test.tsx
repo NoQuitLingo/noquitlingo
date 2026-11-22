@@ -683,8 +683,8 @@ describe("PodcastPlayerScreen", () => {
       );
       const listen = jest.mocked(Accelerometer.addListener).mock.calls[0][0];
       const shake = () => {
-        [0, 2, -2, 2].forEach((x, index) =>
-          listen({ x, y: 0, z: 1, timestamp: index * 0.1 }),
+        [0, 3, 3, -3, -3, 0].forEach((x, index) =>
+          listen({ x, y: 0, z: 1, timestamp: index * 0.02 }),
         );
       };
       expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();

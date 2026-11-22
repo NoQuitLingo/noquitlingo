@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppState, Platform, type AppStateStatus } from "react-native";
 import type { PodcastClipShakeStrength } from "@lumoralingo/shared";
 import { createPodcastClipShakeDetector } from "./podcastClipShakeDetector";
 
-const SAMPLE_INTERVAL_MS = 32;
+// Expo's Android throttle uses elapsed > interval. Leave margin below the
+// patched subscription's nominal 20 ms cadence so it doesn't skip samples.
+const SAMPLE_INTERVAL_MS = 16;
 const SHAKE_COOLDOWN_MS = 1800;
 
 export function usePodcastClipShake(
@@ -11,13 +13,14 @@ export function usePodcastClipShake(
   strength: PodcastClipShakeStrength,
   onShake: (isListening: () => boolean) => void,
 ) {
-  const lastShakeAt = useRef(-Infinity);
   const [sensorAvailable, setSensorAvailable] = useState<boolean | null>(null);
   const native = Platform.OS === "android" || Platform.OS === "ios";
 
   useEffect(() => {
     if (!enabled || !native) return;
 
+    // A successful preview at one level must not block testing the next level.
+    let lastShakeAt = -Infinity;
     let generation = 0;
     let subscription: { remove(): void } | undefined;
     const stop = () => {
@@ -46,8 +49,8 @@ export function usePodcastClipShake(
         subscription = Accelerometer.addListener((measurement) => {
           if (!isListening() || !detectShake(measurement)) return;
           const now = performance.now();
-          if (now - lastShakeAt.current < SHAKE_COOLDOWN_MS) return;
-          lastShakeAt.current = now;
+          if (now - lastShakeAt < SHAKE_COOLDOWN_MS) return;
+          lastShakeAt = now;
           onShake(isListening);
         });
         setSensorAvailable(true);

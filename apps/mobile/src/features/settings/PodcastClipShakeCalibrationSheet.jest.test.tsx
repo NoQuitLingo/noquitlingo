@@ -61,15 +61,17 @@ it("uses the edited level for repeatable test shakes and stops previewing when c
     ) : null;
   }
 
-  const simulateShake = async (subscription: number, start = 0) => {
+  const simulateShake = async (
+    subscription: number,
+    pulse: number,
+    start = 0,
+  ) => {
     const listener = jest.mocked(Accelerometer.addListener).mock.calls[
       subscription
     ][0];
-    // Still samples between shakes let the gravity estimate settle.
-    const samples = [...Array<number>(16).fill(0), 1.03, -1.03, 1.03];
     await act(async () => {
-      samples.forEach((x, index) =>
-        listener({ x, y: 0, z: 1, timestamp: start + index * 0.032 }),
+      [0, pulse, pulse, -pulse, -pulse, 0].forEach((x, index) =>
+        listener({ x, y: 0, z: 1, timestamp: start + index * 0.02 }),
       );
     });
   };
@@ -80,7 +82,7 @@ it("uses the edited level for repeatable test shakes and stops previewing when c
     await waitFor(() =>
       expect(Accelerometer.addListener).toHaveBeenCalledTimes(1),
     );
-    await simulateShake(0);
+    await simulateShake(0, 2.15);
     expect(screen.queryByTestId("podcast-shake-detected")).toBeNull();
     expect(playMobileHaptic).not.toHaveBeenCalled();
 
@@ -93,19 +95,33 @@ it("uses the edited level for repeatable test shakes and stops previewing when c
       expect(Accelerometer.addListener).toHaveBeenCalledTimes(2),
     );
     jest.useFakeTimers();
-    await simulateShake(1);
+    await simulateShake(1, 2.15);
     expect(screen.getByTestId("podcast-shake-detected")).toBeTruthy();
     expect(playMobileHaptic).toHaveBeenCalledTimes(1);
 
-    await act(async () => jest.advanceTimersByTime(2000));
+    // A new level should be testable immediately, before the old cooldown ends.
+    await fireEvent(
+      screen.getByTestId("podcast-shake-strength-slider"),
+      "valueChange",
+      3,
+    );
+    await waitFor(() =>
+      expect(Accelerometer.addListener).toHaveBeenCalledTimes(3),
+    );
     expect(screen.queryByTestId("podcast-shake-detected")).toBeNull();
-    await simulateShake(1, 2);
+    await simulateShake(2, 3);
     expect(screen.getByTestId("podcast-shake-detected")).toBeTruthy();
     expect(playMobileHaptic).toHaveBeenCalledTimes(2);
 
+    await act(async () => jest.advanceTimersByTime(2000));
+    expect(screen.queryByTestId("podcast-shake-detected")).toBeNull();
+    await simulateShake(2, 3, 2);
+    expect(screen.getByTestId("podcast-shake-detected")).toBeTruthy();
+    expect(playMobileHaptic).toHaveBeenCalledTimes(3);
+
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByText("Default")).toBeNull();
-    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenCalledTimes(3);
   } finally {
     jest.useRealTimers();
     AppState.currentState = previousAppState;
