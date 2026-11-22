@@ -95,7 +95,7 @@
     "example": "Beispielaudio",
     "numbered": "Audio {{formattedNumber}}",
     "forForm": "Audio für {{form}}",
-    "playbackError": "Das Ausspracheaudio konnte nicht wiedergegeben werden."
+    "playbackError": "Aussprache nicht abspielbar"
   },
   "sections": {
     "crossReferences": "Querverweise",
@@ -234,6 +234,7 @@
   },
   "lookup": {
     "selectionUnavailable": "Diese Auswahl ist nicht mehr verfügbar. Wähle den Text erneut aus oder gib ihn ein.",
+    "selectionUnavailableNotice": "Text erneut auswählen",
     "title": "Nachschlagen",
     "placeholder": "Wort, Ausdruck oder Satz",
     "dictionary": "Wörterbuch",

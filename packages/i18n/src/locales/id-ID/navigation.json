@@ -135,6 +135,7 @@
       "homeReadFailed": "Beranda tidak dapat dimuat.",
       "recentActivityReadFailed": "Aktivitas terbaru tidak dapat dimuat.",
       "homeMessage": "Kami tidak dapat memuat layar beranda Anda. Coba lagi.",
+      "homeNotice": "Beranda gagal dimuat",
       "dashboardTitle": "Dasbor tidak tersedia",
       "dashboardMessage": "Dasbor tidak dapat dimuat. Silakan coba lagi.",
       "sourcesTitle": "Perpustakaan tidak tersedia",

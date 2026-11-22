@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "Couldn't load the feedback form.",
       "reload": "Reload feedback form",
-      "sendFailed": "Feedback couldn't be sent. Your draft is still here."
+      "sendFailed": "Couldn’t send feedback"
     },
     "title": "Send feedback",
     "message": "Your feedback",
@@ -80,7 +80,7 @@
     "unavailable": "Feedback isn't available on this server right now.",
     "imageError": "Choose up to 3 PNG, JPEG, WebP, or HEIC/HEIF images, no larger than 5 MB each.",
     "privacy": "Your account reference, app and OS details, message, and selected screenshots are sent to LumoraLingo and kept privately for 30 days. Remove sensitive details from screenshots before sending.",
-    "permission": "Photo access wasn't available. Check photo permissions in system settings, then try again.",
+    "permission": "Allow photo access in Settings",
     "limits": "Up to 5,000 characters and 3 optional screenshots, 5 MB each."
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "Dictation language",
     "unavailable": "{{language}} (unavailable)",
     "followExplanation": "Follow explanation language",
-    "loadFailed": "Couldn't load dictation languages. Reopen these settings to try again."
+    "loadFailed": "Reopen dictation settings"
   },
   "lookupPronunciation": {
     "sourceTitle": "Lookup pronunciation",
@@ -279,6 +279,9 @@
     "empty": "No wordbooks yet. Import a file to create one.",
     "importedFileName": "Imported Wordbook.txt",
     "importSummary": "Import complete for \"{{name}}\": added {{importedCount}}; duplicates skipped {{duplicateCount}}; invalid rows skipped {{skippedCount}}.",
+    "importedNotice_one": "{{formattedCount}} entry imported",
+    "importedNotice_other": "{{formattedCount}} entries imported",
+    "importWithSkippedNotice": "{{importedCount}} added, {{skippedCount}} skipped",
     "deleteTitle": "Delete \"{{name}}\"?",
     "deleteNamed": "Delete {{name}}",
     "label": "{{name}} wordbook",

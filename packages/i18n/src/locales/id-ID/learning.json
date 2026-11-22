@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "Kata tidak ditambahkan ke ulasan. Coba lagi.",
       "responseNotSavedTitle": "Jawaban tidak disimpan",
       "responseNotSavedMessage": "Jawaban Anda tidak disimpan. Tetap di sini dan coba lagi.",
-      "invalidHelpResponse": "Bantuan kalimat mengembalikan jawaban yang tidak valid. Coba lagi.",
-      "helpUnavailable": "Bantuan kalimat tidak dapat dimuat. Periksa koneksi Anda lalu coba lagi.",
+      "helpUnavailable": "Bantuan kalimat tidak tersedia",
       "refreshFailed": "Informasi belajar tidak dapat diperbarui. Anda dapat terus belajar. Coba lagi."
     }
   },
@@ -473,6 +472,7 @@
     "loadingShort": "Memuat antrean",
     "unavailableTitle": "Ulasan tidak tersedia",
     "unavailableMessage": "Kami tidak dapat memuat ulasan Anda. Coba lagi.",
+    "unavailableNotice": "Ulasan gagal dimuat",
     "mobileUnavailableTitle": "Ulasan tidak tersedia",
     "mobileUnavailableMessage": "Kami tidak dapat memuat antrean ulasan Anda. Coba lagi.",
     "listLoadFailed": "Kami tidak dapat memuat materi ulasan Anda.",
@@ -587,6 +587,7 @@
       "message": "Kami tidak dapat memuat titik lemah Anda. Coba lagi.",
       "moreTitle": "Titik lemah lainnya tidak tersedia",
       "moreMessage": "Kami tidak dapat memuat titik lemah lainnya. Coba lagi.",
+      "moreNotice": "Gagal memuat titik lemah lainnya",
       "mobileMessage": "Gagal memuat titik lemah."
     },
     "item": {

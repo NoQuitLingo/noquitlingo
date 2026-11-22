@@ -143,6 +143,7 @@
       "homeReadFailed": "Impossible de charger l’accueil.",
       "recentActivityReadFailed": "Impossible de charger l’activité récente.",
       "homeMessage": "Impossible de charger votre écran d’accueil. Réessayez.",
+      "homeNotice": "Accueil impossible à charger",
       "dashboardTitle": "Tableau de bord indisponible",
       "dashboardMessage": "Impossible de charger le tableau de bord. Réessayez.",
       "sourcesTitle": "Bibliothèque indisponible",

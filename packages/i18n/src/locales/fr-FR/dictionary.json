@@ -95,7 +95,7 @@
     "example": "audio de l’exemple",
     "numbered": "Audio {{formattedNumber}}",
     "forForm": "audio de {{form}}",
-    "playbackError": "Impossible de lire l’audio de prononciation."
+    "playbackError": "Impossible de lire la prononciation"
   },
   "sections": {
     "crossReferences": "Renvois",
@@ -244,6 +244,7 @@
   },
   "lookup": {
     "selectionUnavailable": "Cette sélection n’est plus disponible. Sélectionnez-la à nouveau ou saisissez du texte.",
+    "selectionUnavailableNotice": "Resélectionnez le texte",
     "title": "Rechercher",
     "placeholder": "Mot, expression ou phrase",
     "dictionary": "Dictionnaire",

@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "تعذّر تحميل نموذج الملاحظات.",
       "reload": "إعادة تحميل نموذج الملاحظات",
-      "sendFailed": "تعذّر إرسال ملاحظاتك. لا تزال المسودة في النموذج."
+      "sendFailed": "تعذّر إرسال الملاحظات"
     },
     "title": "إرسال ملاحظات",
     "message": "ملاحظاتك",
@@ -80,7 +80,7 @@
     "unavailable": "الملاحظات غير متاحة حاليًا على هذا الخادم.",
     "imageError": "اختر حتى 3 صور بصيغة PNG أو JPEG أو WebP أو HEIC/HEIF، بحجم لا يزيد عن 5 ميغابايت لكل صورة.",
     "privacy": "يُرسل معرّف حسابك ومعلومات التطبيق والنظام ورسالتك واللقطات المختارة إلى LumoraLingo وتُحفظ بشكل خاص لمدة 30 يومًا. أزل المعلومات الحساسة من اللقطات قبل الإرسال.",
-    "permission": "تعذر الوصول إلى الصور. تحقق من أذونات الصور في إعدادات النظام وحاول مرة أخرى.",
+    "permission": "اسمح بالوصول إلى الصور في الإعدادات",
     "limits": "حتى 5,000 حرف و3 لقطات اختيارية، بحد أقصى 5 ميغابايت لكل لقطة."
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "لغة الإملاء",
     "unavailable": "{{language}} (غير متاحة)",
     "followExplanation": "اتباع لغة الشرح",
-    "loadFailed": "تعذّر تحميل لغات الإملاء. أعد فتح شاشة الإعدادات هذه للمحاولة مجددًا."
+    "loadFailed": "أعد فتح إعدادات الإملاء"
   },
   "lookupPronunciation": {
     "sourceTitle": "نطق الكلمات التي تبحث عنها",
@@ -295,6 +295,13 @@
     "empty": "لا توجد دفاتر كلمات بعد. استورد ملفًا لإنشاء واحد.",
     "importedFileName": "دفتر كلمات مستورد.txt",
     "importSummary": "اكتمل استيراد «{{name}}»: أُضيف {{importedCount}}؛ وتُم تخطي {{duplicateCount}} من التكرارات؛ وتُم تخطي {{skippedCount}} من الصفوف غير الصالحة.",
+    "importedNotice_zero": "تم استيراد {{formattedCount}} مدخل",
+    "importedNotice_one": "تم استيراد {{formattedCount}} مدخل",
+    "importedNotice_two": "تم استيراد {{formattedCount}} مدخلين",
+    "importedNotice_few": "تم استيراد {{formattedCount}} مداخل",
+    "importedNotice_many": "تم استيراد {{formattedCount}} مدخلًا",
+    "importedNotice_other": "تم استيراد {{formattedCount}} مدخل",
+    "importWithSkippedNotice": "أُضيف {{importedCount}}، وتم تخطّي {{skippedCount}}",
     "deleteTitle": "حذف «{{name}}»؟",
     "deleteNamed": "حذف {{name}}",
     "label": "دفتر الكلمات {{name}}",

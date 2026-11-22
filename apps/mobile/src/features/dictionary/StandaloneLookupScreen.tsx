@@ -237,7 +237,7 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
     if (!entryUnavailable || entryNotice.current === state.epoch) return;
     entryNotice.current = state.epoch;
     showNativeNotice({
-      message: message("dictionary:lookup.selectionUnavailable"),
+      message: message("dictionary:lookup.selectionUnavailableNotice"),
       tone: "warning",
       dedupeKey: `standalone:entry:${state.epoch}`,
     });

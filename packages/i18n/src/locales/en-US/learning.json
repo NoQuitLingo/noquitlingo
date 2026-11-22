@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "The word wasn't added to review. Try again.",
       "responseNotSavedTitle": "Response not saved",
       "responseNotSavedMessage": "Your response wasn't saved. Stay here and try again.",
-      "invalidHelpResponse": "Sentence help returned an invalid response. Try again.",
-      "helpUnavailable": "Sentence help could not be loaded. Check your connection and try again.",
+      "helpUnavailable": "Sentence help unavailable",
       "refreshFailed": "We couldn't update your study details. You can keep studying. Try again."
     }
   },
@@ -477,6 +476,7 @@
     "loadingShort": "Loading queues",
     "unavailableTitle": "Reviews unavailable",
     "unavailableMessage": "We couldn't load your reviews. Try again.",
+    "unavailableNotice": "Couldn’t load reviews",
     "mobileUnavailableTitle": "Review unavailable",
     "mobileUnavailableMessage": "We couldn't load your review queues. Try again.",
     "listLoadFailed": "We couldn't load your reviews.",
@@ -597,6 +597,7 @@
       "message": "We couldn't load your weak points. Try again.",
       "moreTitle": "More weak points unavailable",
       "moreMessage": "We couldn't load more weak points. Try again.",
+      "moreNotice": "Couldn’t load more weak points",
       "mobileMessage": "Failed to load weak points."
     },
     "item": {

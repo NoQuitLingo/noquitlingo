@@ -95,7 +95,7 @@
     "example": "аудио примера",
     "numbered": "Аудио {{formattedNumber}}",
     "forForm": "аудио для {{form}}",
-    "playbackError": "Не удалось воспроизвести аудио произношения."
+    "playbackError": "Произношение не воспроизведено"
   },
   "sections": {
     "crossReferences": "Перекрёстные ссылки",
@@ -254,6 +254,7 @@
   },
   "lookup": {
     "selectionUnavailable": "Выделенный текст больше недоступен. Выделите его снова или введите текст.",
+    "selectionUnavailableNotice": "Выберите текст заново",
     "title": "Найти",
     "placeholder": "Слово, выражение или предложение",
     "dictionary": "Словарь",

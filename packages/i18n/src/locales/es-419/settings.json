@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "No se pudo cargar el formulario de comentarios.",
       "reload": "Volver a cargar el formulario de comentarios",
-      "sendFailed": "No se pudieron enviar tus comentarios. Tu borrador sigue aquí."
+      "sendFailed": "No se pudo enviar tu comentario"
     },
     "title": "Enviar comentarios",
     "message": "Tus comentarios",
@@ -80,7 +80,7 @@
     "unavailable": "Los comentarios no están disponibles en este servidor por ahora.",
     "imageError": "Elige hasta 3 imágenes PNG, JPEG, WebP o HEIC/HEIF, de 5 MB como máximo cada una.",
     "privacy": "Tu identificador de cuenta, datos de la app y del sistema, mensaje y capturas seleccionadas se envían a LumoraLingo y se guardan de forma privada durante 30 días. Quita la información sensible de las capturas antes de enviarlas.",
-    "permission": "No se pudo acceder a las fotos. Revisa los permisos en los ajustes del sistema e inténtalo de nuevo.",
+    "permission": "Activa el acceso a fotos en Ajustes",
     "limits": "Hasta 5,000 caracteres y 3 capturas opcionales de 5 MB cada una."
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "Idioma de dictado",
     "unavailable": "{{language}} (no disponible)",
     "followExplanation": "Usar el idioma de las explicaciones",
-    "loadFailed": "No se pudieron cargar los idiomas de dictado. Vuelve a abrir esta pantalla de configuración para intentarlo de nuevo."
+    "loadFailed": "Reabre los ajustes de dictado"
   },
   "lookupPronunciation": {
     "sourceTitle": "Pronunciación de consultas",
@@ -283,6 +283,10 @@
     "empty": "Aún no hay listas de palabras. Importa un archivo para crear una.",
     "importedFileName": "Lista de palabras importada.txt",
     "importSummary": "Se completó la importación de «{{name}}»: se agregaron {{importedCount}}; se omitieron {{duplicateCount}} duplicados y {{skippedCount}} filas no válidas.",
+    "importedNotice_one": "{{formattedCount}} entrada importada",
+    "importedNotice_many": "{{formattedCount}} entradas importadas",
+    "importedNotice_other": "{{formattedCount}} entradas importadas",
+    "importWithSkippedNotice": "Agregados: {{importedCount}}, omitidos: {{skippedCount}}",
     "deleteTitle": "¿Eliminar «{{name}}»?",
     "deleteNamed": "Eliminar {{name}}",
     "label": "Lista de palabras {{name}}",

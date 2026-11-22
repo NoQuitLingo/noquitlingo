@@ -93,7 +93,7 @@
     "mobile": {
       "loadFailed": "Couldn't load your podcast subscriptions.",
       "reload": "Reload podcast subscriptions",
-      "refreshFailed": "Couldn't refresh your podcast subscriptions."
+      "refreshFailed": "Couldn’t refresh subscriptions"
     }
   },
   "discovery": {
@@ -410,6 +410,7 @@
   "player": {
     "episodeUnavailableTitle": "Episode unavailable",
     "episodeUnavailableMessage": "We couldn't load this episode. Your saved place hasn't changed. Check your connection and try again.",
+    "episodeUnavailableNotice": "Couldn’t load this episode",
     "episode": "Podcast Episode",
     "episodeTitleA11y": "Podcast episode title",
     "activityTitle": "Podcast player",

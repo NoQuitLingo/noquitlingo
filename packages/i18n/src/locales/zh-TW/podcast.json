@@ -89,7 +89,7 @@
     "mobile": {
       "loadFailed": "無法載入 Podcast 訂閱。",
       "reload": "重新載入 Podcast 訂閱",
-      "refreshFailed": "無法重新整理 Podcast 訂閱。"
+      "refreshFailed": "訂閱更新失敗"
     }
   },
   "discovery": {
@@ -401,6 +401,7 @@
   "player": {
     "episodeUnavailableTitle": "無法載入單集",
     "episodeUnavailableMessage": "無法載入此單集。已儲存的播放位置未變更。請檢查網路連線後重試。",
+    "episodeUnavailableNotice": "單集載入失敗",
     "episode": "Podcast單集",
     "episodeTitleA11y": "Podcast單集標題",
     "activityTitle": "Podcast播放器",

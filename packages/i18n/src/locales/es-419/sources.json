@@ -169,6 +169,7 @@
       "message": "Elige dónde agregar cada archivo. No se subirá nada hasta que confirmes.",
       "dropMessage": "Agrega libros, cómics o audiolibros a tu biblioteca.",
       "unsupported": "Elige un archivo de libro, cómic o audiolibro compatible.",
+      "unsupportedNotice": "Elige un libro, cómic o audiolibro",
       "formats": "Cómics: CBZ, CBR, ZIP, RAR o EPUB con páginas de imágenes.",
       "storage": "No pudimos guardar este archivo. Tu biblioteca no cambió. Vuelve a seleccionarlo o inténtalo más tarde."
     },

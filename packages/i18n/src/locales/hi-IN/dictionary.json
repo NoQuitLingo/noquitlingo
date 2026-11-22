@@ -95,7 +95,7 @@
     "example": "उदाहरण ऑडियो",
     "numbered": "ऑडियो {{formattedNumber}}",
     "forForm": "{{form}} का ऑडियो",
-    "playbackError": "उच्चारण का ऑडियो नहीं चल सका।"
+    "playbackError": "उच्चारण नहीं चला सके"
   },
   "sections": {
     "crossReferences": "परस्पर संदर्भ",
@@ -234,6 +234,7 @@
   },
   "lookup": {
     "selectionUnavailable": "यह चयन अब उपलब्ध नहीं है। इसे फिर से चुनें या टेक्स्ट दर्ज करें।",
+    "selectionUnavailableNotice": "टेक्स्ट फिर से चुनें",
     "title": "खोजें",
     "placeholder": "शब्द, वाक्यांश या वाक्य",
     "dictionary": "शब्दकोश",

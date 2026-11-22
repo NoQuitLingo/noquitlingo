@@ -79,7 +79,7 @@ export default function AudiobookNowPlayingScreen() {
   useEffect(() => {
     if (playback.errorCode !== "next_chapter_offline") return;
     showNativeNotice({
-      message: t("content:audiobook.nextChapterOffline"),
+      message: t("content:audiobook.nextChapterOfflineNotice"),
       tone: "warning",
       dedupeKey: "audiobook-next-chapter-offline",
     });
@@ -123,7 +123,7 @@ export default function AudiobookNowPlayingScreen() {
         operation: "audiobook.playback.start",
       });
       showNativeNotice({
-        message: t("content:audiobook.playFailed"),
+        message: t("player:errors.playAudio"),
         tone: "warning",
         dedupeKey: "audiobook-playback-unavailable",
       });
@@ -167,7 +167,7 @@ export default function AudiobookNowPlayingScreen() {
         operation: "audiobook.intensive.open",
       });
       showNativeNotice({
-        message: t("content:audiobook.openFailed"),
+        message: t("content:audiobook.openFailedNotice"),
         tone: "warning",
         dedupeKey: "audiobook-intensive-unavailable",
       });

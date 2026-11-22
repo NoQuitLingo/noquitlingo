@@ -97,7 +97,7 @@
     "mobile": {
       "loadFailed": "Não foi possível carregar suas assinaturas de podcasts.",
       "reload": "Recarregar assinaturas de podcasts",
-      "refreshFailed": "Não foi possível atualizar suas assinaturas de podcasts."
+      "refreshFailed": "Falha ao atualizar as inscrições"
     }
   },
   "discovery": {
@@ -419,6 +419,7 @@
   "player": {
     "episodeUnavailableTitle": "Episódio indisponível",
     "episodeUnavailableMessage": "Não foi possível carregar este episódio. Sua posição salva não mudou. Verifique sua conexão e tente novamente.",
+    "episodeUnavailableNotice": "Falha ao carregar o episódio",
     "episode": "Episódio de podcast",
     "episodeTitleA11y": "Título do episódio de podcast",
     "activityTitle": "Player de podcasts",

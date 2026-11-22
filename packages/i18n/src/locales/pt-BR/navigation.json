@@ -143,6 +143,7 @@
       "homeReadFailed": "Não foi possível carregar o início.",
       "recentActivityReadFailed": "Não foi possível carregar a atividade recente.",
       "homeMessage": "Não foi possível carregar a tela inicial. Tente novamente.",
+      "homeNotice": "Falha ao carregar a tela inicial",
       "dashboardTitle": "Painel indisponível",
       "dashboardMessage": "Não foi possível carregar o painel. Tente novamente.",
       "sourcesTitle": "Biblioteca indisponível",

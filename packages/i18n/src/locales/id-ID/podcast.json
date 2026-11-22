@@ -89,7 +89,7 @@
     "mobile": {
       "loadFailed": "Langganan podcast Anda tidak dapat dimuat.",
       "reload": "Muat ulang langganan podcast",
-      "refreshFailed": "Langganan podcast Anda tidak dapat diperbarui."
+      "refreshFailed": "Langganan gagal dimuat ulang"
     }
   },
   "discovery": {
@@ -401,6 +401,7 @@
   "player": {
     "episodeUnavailableTitle": "Episode tidak tersedia",
     "episodeUnavailableMessage": "Episode ini tidak dapat dimuat. Posisi pemutaran yang tersimpan tidak berubah. Periksa koneksi Anda dan coba lagi.",
+    "episodeUnavailableNotice": "Episode gagal dimuat",
     "episode": "Episode Podcast",
     "episodeTitleA11y": "Judul episode podcast",
     "activityTitle": "Pemutar podcast",

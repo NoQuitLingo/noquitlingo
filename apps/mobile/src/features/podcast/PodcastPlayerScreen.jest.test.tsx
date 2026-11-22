@@ -1410,7 +1410,7 @@ describe("PodcastPlayerScreen", () => {
       ).toBeNull();
       expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
       expect(showNativeNotice).toHaveBeenCalledWith({
-        message: { id: "podcast:player.episodeUnavailableMessage" },
+        message: { id: "podcast:player.episodeUnavailableNotice" },
         tone: "warning",
         placement: "top",
         dedupeKey: "podcast-missing-audio:scope-a:584",

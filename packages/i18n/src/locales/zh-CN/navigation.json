@@ -135,6 +135,7 @@
       "homeReadFailed": "暂时无法加载首页。",
       "recentActivityReadFailed": "暂时无法加载最近的活动。",
       "homeMessage": "无法加载首页，请重试。",
+      "homeNotice": "首页加载失败",
       "dashboardTitle": "主页暂不可用",
       "dashboardMessage": "无法加载主页，请重试。",
       "sourcesTitle": "资料库暂不可用",

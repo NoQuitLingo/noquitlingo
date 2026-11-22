@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "La palabra no se agregó al repaso. Inténtalo de nuevo.",
       "responseNotSavedTitle": "La respuesta no se guardó",
       "responseNotSavedMessage": "Tu respuesta no se guardó. Quédate aquí e inténtalo de nuevo.",
-      "invalidHelpResponse": "La ayuda de la oración devolvió una respuesta no válida. Inténtalo de nuevo.",
-      "helpUnavailable": "No se pudo cargar la ayuda de la oración. Revisa tu conexión e inténtalo de nuevo.",
+      "helpUnavailable": "Ayuda de la oración no disponible",
       "refreshFailed": "No pudimos actualizar tus datos de estudio. Puedes seguir estudiando. Inténtalo de nuevo."
     }
   },
@@ -481,6 +480,7 @@
     "loadingShort": "Cargando colas",
     "unavailableTitle": "Repasos no disponibles",
     "unavailableMessage": "No pudimos cargar tus repasos. Inténtalo de nuevo.",
+    "unavailableNotice": "No se pudieron cargar los repasos",
     "mobileUnavailableTitle": "Repaso no disponible",
     "mobileUnavailableMessage": "No pudimos cargar tus colas. Inténtalo de nuevo.",
     "listLoadFailed": "No pudimos cargar tus repasos.",
@@ -607,6 +607,7 @@
       "message": "No pudimos cargar tus puntos débiles. Inténtalo de nuevo.",
       "moreTitle": "Más puntos débiles no disponibles",
       "moreMessage": "No pudimos cargar más puntos débiles. Inténtalo de nuevo.",
+      "moreNotice": "Error al cargar más puntos débiles",
       "mobileMessage": "No se pudieron cargar los puntos débiles."
     },
     "item": {

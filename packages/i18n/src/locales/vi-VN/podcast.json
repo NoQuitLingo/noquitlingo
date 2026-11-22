@@ -89,7 +89,7 @@
     "mobile": {
       "loadFailed": "Không thể tải danh sách podcast bạn theo dõi.",
       "reload": "Tải lại danh sách podcast đang theo dõi",
-      "refreshFailed": "Không thể cập nhật danh sách podcast bạn theo dõi."
+      "refreshFailed": "Không làm mới được đăng ký"
     }
   },
   "discovery": {
@@ -401,6 +401,7 @@
   "player": {
     "episodeUnavailableTitle": "Tập không khả dụng",
     "episodeUnavailableMessage": "Không thể tải tập này. Vị trí phát đã lưu của bạn không thay đổi. Hãy kiểm tra kết nối rồi thử lại.",
+    "episodeUnavailableNotice": "Không tải được tập",
     "episode": "Tập podcast",
     "episodeTitleA11y": "Tiêu đề tập podcast",
     "activityTitle": "Trình phát podcast",

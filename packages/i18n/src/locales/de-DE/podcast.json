@@ -93,7 +93,7 @@
     "mobile": {
       "loadFailed": "Deine Podcast-Abos konnten nicht geladen werden.",
       "reload": "Podcast-Abos neu laden",
-      "refreshFailed": "Deine Podcast-Abos konnten nicht aktualisiert werden."
+      "refreshFailed": "Abos nicht aktualisiert"
     }
   },
   "discovery": {
@@ -410,6 +410,7 @@
   "player": {
     "episodeUnavailableTitle": "Folge nicht verfügbar",
     "episodeUnavailableMessage": "Diese Folge konnte nicht geladen werden. Deine gespeicherte Wiedergabeposition ist unverändert. Prüfe deine Verbindung und versuche es erneut.",
+    "episodeUnavailableNotice": "Folge konnte nicht geladen werden",
     "episode": "Podcast-Folge",
     "episodeTitleA11y": "Titel der Podcast-Folge",
     "activityTitle": "Podcast-Player",

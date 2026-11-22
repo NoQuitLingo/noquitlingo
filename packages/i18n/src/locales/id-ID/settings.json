@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "Formulir masukan tidak dapat dimuat.",
       "reload": "Muat ulang formulir masukan",
-      "sendFailed": "Masukan tidak dapat dikirim. Draf Anda masih ada."
+      "sendFailed": "Masukan gagal dikirim"
     },
     "title": "Kirim masukan",
     "message": "Masukan Anda",
@@ -80,7 +80,7 @@
     "unavailable": "Masukan belum tersedia di server ini.",
     "imageError": "Pilih hingga 3 gambar PNG, JPEG, WebP, atau HEIC/HEIF, masing-masing maksimal 5 MB.",
     "privacy": "Identitas akun, informasi aplikasi dan OS, pesan, serta tangkapan layar pilihan Anda dikirim ke LumoraLingo dan disimpan secara privat selama 30 hari. Hapus informasi sensitif dari tangkapan layar sebelum mengirim.",
-    "permission": "Foto tidak dapat diakses. Periksa izin foto di pengaturan sistem, lalu coba lagi.",
+    "permission": "Izinkan akses foto di Pengaturan",
     "limits": "Hingga 5.000 karakter dan 3 tangkapan layar opsional, masing-masing 5 MB."
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "Bahasa dikte",
     "unavailable": "{{language}} (tidak tersedia)",
     "followExplanation": "Ikuti bahasa penjelasan",
-    "loadFailed": "Bahasa dikte tidak dapat dimuat. Buka kembali layar pengaturan ini untuk mencoba lagi."
+    "loadFailed": "Buka ulang pengaturan dikte"
   },
   "lookupPronunciation": {
     "sourceTitle": "Pelafalan hasil pencarian",
@@ -275,6 +275,8 @@
     "empty": "Belum ada buku kata. Impor berkas untuk membuatnya.",
     "importedFileName": "Buku Kata yang Diimpor.txt",
     "importSummary": "Impor \"{{name}}\" selesai: {{importedCount}} ditambahkan; {{duplicateCount}} duplikat dan {{skippedCount}} baris tidak valid dilewati.",
+    "importedNotice_other": "{{formattedCount}} entri diimpor",
+    "importWithSkippedNotice": "{{importedCount}} ditambahkan, {{skippedCount}} dilewati",
     "deleteTitle": "Hapus \"{{name}}\"?",
     "deleteNamed": "Hapus {{name}}",
     "label": "Buku kata {{name}}",

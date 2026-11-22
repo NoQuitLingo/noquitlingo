@@ -93,7 +93,7 @@
     "mobile": {
       "loadFailed": "登録したポッドキャストを読み込めませんでした。",
       "reload": "登録したポッドキャストを再読み込み",
-      "refreshFailed": "登録したポッドキャストを更新できませんでした。"
+      "refreshFailed": "購読を更新できません"
     }
   },
   "discovery": {
@@ -410,6 +410,7 @@
   "player": {
     "episodeUnavailableTitle": "エピソードを読み込めません",
     "episodeUnavailableMessage": "このエピソードを読み込めませんでした。保存済みの再生位置は変更されていません。接続を確認して、もう一度お試しください。",
+    "episodeUnavailableNotice": "エピソードを読み込めません",
     "episode": "ポッドキャストエピソード",
     "episodeTitleA11y": "ポッドキャストエピソードのタイトル",
     "activityTitle": "ポッドキャストプレーヤー",

@@ -151,7 +151,7 @@ export function useSentenceStudySimplify(
           });
           showNativeNotice({
             message: describeMessage(
-              "learning:sentenceStudy.errors.invalidHelpResponse",
+              "learning:sentenceStudy.errors.helpUnavailable",
             ),
             tone: "warning",
             dedupeKey: "sentence-study-simplify-failed",

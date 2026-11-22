@@ -161,6 +161,7 @@
       "message": "Pilih tempat untuk menambahkan setiap file. Tidak ada yang diunggah sebelum Anda mengonfirmasi.",
       "dropMessage": "Tambahkan buku, komik, atau buku audio ke perpustakaan Anda.",
       "unsupported": "Pilih file buku, komik, atau buku audio yang didukung.",
+      "unsupportedNotice": "Pilih buku, komik, atau buku audio",
       "formats": "Komik: CBZ, CBR, ZIP, RAR, atau EPUB dengan halaman gambar.",
       "storage": "File ini tidak dapat disimpan. Perpustakaan Anda tidak berubah. Pilih lagi atau coba nanti."
     },

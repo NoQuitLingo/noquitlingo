@@ -118,7 +118,7 @@ export default function WeakPointsRoute() {
       return fetchNextPage();
     },
     refreshScope,
-    () => showRefreshNotice(message("learning:weakPoints.errors.moreMessage")),
+    () => showRefreshNotice(message("learning:weakPoints.errors.moreNotice")),
   );
 
   useEffect(() => {

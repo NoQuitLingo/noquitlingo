@@ -70,7 +70,7 @@ export default function AudiobookBookEntry() {
         if (!isCurrent()) return;
         reportMobileActionFailure(error, { operation: "audiobook.book.open" });
         showNativeNotice({
-          message: t("content:audiobook.playFailed"),
+          message: t("player:errors.playAudio"),
           tone: "warning",
           dedupeKey: `audiobook-book-open-${bookId}`,
         });

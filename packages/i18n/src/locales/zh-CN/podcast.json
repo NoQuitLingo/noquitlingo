@@ -89,7 +89,7 @@
     "mobile": {
       "loadFailed": "无法加载播客订阅。",
       "reload": "重新加载播客订阅",
-      "refreshFailed": "无法刷新播客订阅。"
+      "refreshFailed": "订阅刷新失败"
     }
   },
   "discovery": {
@@ -401,6 +401,7 @@
   "player": {
     "episodeUnavailableTitle": "无法加载单集",
     "episodeUnavailableMessage": "无法加载此单集。已保存的播放位置未更改。请检查网络连接后重试。",
+    "episodeUnavailableNotice": "单集加载失败",
     "episode": "播客单集",
     "episodeTitleA11y": "播客单集标题",
     "activityTitle": "播客播放器",

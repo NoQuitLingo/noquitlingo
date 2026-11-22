@@ -139,6 +139,7 @@
       "homeReadFailed": "Startseite konnte nicht geladen werden.",
       "recentActivityReadFailed": "Letzte Aktivitäten konnten nicht geladen werden.",
       "homeMessage": "Ihre Startseite konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "homeNotice": "Startseite nicht geladen",
       "dashboardTitle": "Dashboard nicht verfügbar",
       "dashboardMessage": "Das Dashboard konnte nicht geladen werden. Versuchen Sie es erneut.",
       "sourcesTitle": "Bibliothek nicht verfügbar",

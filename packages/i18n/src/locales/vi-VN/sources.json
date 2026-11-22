@@ -161,6 +161,7 @@
       "message": "Chọn nơi thêm từng tệp. Chưa có tệp nào được tải lên cho đến khi bạn xác nhận.",
       "dropMessage": "Thêm sách, truyện tranh hoặc sách nói vào thư viện.",
       "unsupported": "Chọn tệp sách, truyện tranh hoặc sách nói được hỗ trợ.",
+      "unsupportedNotice": "Chọn sách, truyện tranh, sách nói",
       "formats": "Truyện tranh: CBZ, CBR, ZIP, RAR hoặc EPUB có các trang hình ảnh.",
       "storage": "Không thể lưu tệp này. Thư viện của bạn không thay đổi. Hãy chọn lại hoặc thử sau."
     },

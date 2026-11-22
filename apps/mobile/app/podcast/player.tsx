@@ -579,7 +579,7 @@ function PodcastPlayerScreen() {
       if (missingAudioNoticeRef.current === noticeKey) return;
       missingAudioNoticeRef.current = noticeKey;
       showNativeNotice({
-        message: describeMessage("podcast:player.episodeUnavailableMessage"),
+        message: describeMessage("podcast:player.episodeUnavailableNotice"),
         tone: "warning",
         placement: "top",
         dedupeKey: noticeKey,

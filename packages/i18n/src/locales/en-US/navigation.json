@@ -139,6 +139,7 @@
       "homeReadFailed": "Couldn’t load Home.",
       "recentActivityReadFailed": "Couldn’t load recent activity.",
       "homeMessage": "We couldn't load your home screen. Try again.",
+      "homeNotice": "Couldn’t load the home screen",
       "dashboardTitle": "Dashboard unavailable",
       "dashboardMessage": "The dashboard could not be loaded. Please retry.",
       "sourcesTitle": "Library unavailable",

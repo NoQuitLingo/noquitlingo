@@ -161,6 +161,7 @@
       "message": "选择每个文件要添加到的资料库。确认之前不会上传。",
       "dropMessage": "将书籍、漫画或有声书添加到资料库。",
       "unsupported": "请选择支持的书籍、漫画或有声书文件。",
+      "unsupportedNotice": "请选择书籍、漫画或有声书文件",
       "formats": "漫画：CBZ、CBR、ZIP、RAR 或图片页面 EPUB。",
       "storage": "无法存储此文件，资料库未更改。请重新选择文件或稍后再试。"
     },

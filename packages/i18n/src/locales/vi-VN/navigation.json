@@ -135,6 +135,7 @@
       "homeReadFailed": "Không tải được trang chủ.",
       "recentActivityReadFailed": "Không tải được hoạt động gần đây.",
       "homeMessage": "Chúng tôi không thể tải màn hình chính của bạn. Hãy thử lại.",
+      "homeNotice": "Không tải được trang chủ",
       "dashboardTitle": "Bảng điều khiển không khả dụng",
       "dashboardMessage": "Không thể tải bảng điều khiển. Vui lòng thử lại.",
       "sourcesTitle": "Thư viện không khả dụng",

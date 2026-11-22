@@ -135,6 +135,7 @@
       "homeReadFailed": "ホームを読み込めませんでした。",
       "recentActivityReadFailed": "最近のアクティビティを読み込めませんでした。",
       "homeMessage": "ホーム画面を読み込めませんでした。もう一度お試しください。",
+      "homeNotice": "ホームを読み込めません",
       "dashboardTitle": "ダッシュボードを利用できません",
       "dashboardMessage": "ダッシュボードを読み込めませんでした。再試行してください。",
       "sourcesTitle": "ライブラリを利用できません",

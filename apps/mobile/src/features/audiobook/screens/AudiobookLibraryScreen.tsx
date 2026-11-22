@@ -345,7 +345,7 @@ function AudiobookTabContent({
           operation: "audiobook.library.play",
         });
         showNativeNotice({
-          message: message("content:audiobook.playFailed"),
+          message: message("player:errors.playAudio"),
           tone: "warning",
           dedupeKey: `audiobook-play-${book.id}`,
         });
@@ -396,7 +396,7 @@ function AudiobookTabContent({
           operation: "audiobook.library.unsubscribe",
         });
         showNativeNotice({
-          message: message("content:audiobook.unsubscribeFailed"),
+          message: message("content:audiobook.unsubscribeFailedNotice"),
           tone: "warning",
           dedupeKey: `audiobook-unsubscribe-failed-${book.feed_id}`,
         });

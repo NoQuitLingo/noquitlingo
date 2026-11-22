@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "単語を復習に追加できませんでした。もう一度お試しください。",
       "responseNotSavedTitle": "回答を保存できませんでした",
       "responseNotSavedMessage": "回答を保存できませんでした。この画面で、もう一度お試しください。",
-      "invalidHelpResponse": "文のヘルプから無効な応答が返されました。もう一度お試しください。",
-      "helpUnavailable": "文のヘルプを読み込めませんでした。接続を確認して、もう一度お試しください。",
+      "helpUnavailable": "文のヘルプを利用できません",
       "refreshFailed": "学習情報を更新できませんでした。引き続き学習できます。もう一度お試しください。"
     }
   },
@@ -476,6 +475,7 @@
     "loadingShort": "キューを読み込み中",
     "unavailableTitle": "復習を利用できません",
     "unavailableMessage": "復習を読み込めませんでした。もう一度お試しください。",
+    "unavailableNotice": "復習を読み込めません",
     "mobileUnavailableTitle": "復習を利用できません",
     "mobileUnavailableMessage": "復習キューを読み込めませんでした。もう一度お試しください。",
     "listLoadFailed": "復習項目を読み込めませんでした。",
@@ -596,6 +596,7 @@
       "message": "弱点を読み込めませんでした。もう一度お試しください。",
       "moreTitle": "追加の弱点を利用できません",
       "moreMessage": "追加の弱点を読み込めませんでした。もう一度お試しください。",
+      "moreNotice": "追加の弱点を読み込めません",
       "mobileMessage": "弱点を読み込めませんでした。"
     },
     "item": {

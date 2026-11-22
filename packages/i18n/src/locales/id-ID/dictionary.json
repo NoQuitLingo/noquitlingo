@@ -95,7 +95,7 @@
     "example": "audio contoh",
     "numbered": "Audio {{formattedNumber}}",
     "forForm": "audio {{form}}",
-    "playbackError": "Audio pelafalan tidak dapat diputar."
+    "playbackError": "Gagal memutar pelafalan"
   },
   "sections": {
     "crossReferences": "Referensi Silang",
@@ -224,6 +224,7 @@
   },
   "lookup": {
     "selectionUnavailable": "Pilihan ini tidak lagi tersedia. Pilih lagi atau masukkan teks.",
+    "selectionUnavailableNotice": "Pilih ulang teks",
     "title": "Cari",
     "placeholder": "Kata, frasa, atau kalimat",
     "dictionary": "Kamus",

@@ -400,7 +400,7 @@ it("settles a failed explicit Home Retry through the existing notice", async () 
   fireEvent.press(retry);
   await waitFor(() =>
     expect(mockShowRefreshNotice).toHaveBeenCalledWith({
-      id: "navigation:dashboard.errors.homeMessage",
+      id: "navigation:dashboard.errors.homeNotice",
     }),
   );
   expect(mockShowRefreshNotice).toHaveBeenCalledTimes(1);

@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "無法載入意見回饋表單。",
       "reload": "重新載入意見回饋表單",
-      "sendFailed": "未能送出意見回饋，草稿已保留。"
+      "sendFailed": "回饋傳送失敗"
     },
     "title": "傳送意見回饋",
     "message": "意見內容",
@@ -80,7 +80,7 @@
     "unavailable": "此伺服器目前無法接收意見回饋。",
     "imageError": "請選擇最多 3 張 PNG、JPEG、WebP 或 HEIC/HEIF 圖片，每張不超過 5 MB。",
     "privacy": "你的帳號識別碼、應用程式與系統資訊、意見內容及所選截圖將傳送至 LumoraLingo，並以私人方式保存 30 天。傳送前請移除截圖中的敏感資訊。",
-    "permission": "無法存取照片。請檢查系統設定中的照片權限後重試。",
+    "permission": "請在設定中開啟照片權限",
     "limits": "最多 5,000 個字元，可選最多 3 張截圖，每張不超過 5 MB。"
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "聽寫語言",
     "unavailable": "{{language}}（無法使用）",
     "followExplanation": "跟隨講解語言",
-    "loadFailed": "無法載入聽寫語言，請重新開啟此設定頁面以重試。"
+    "loadFailed": "請重新開啟聽寫語言設定"
   },
   "lookupPronunciation": {
     "sourceTitle": "查詞發音",
@@ -275,6 +275,8 @@
     "empty": "還沒有詞書，請匯入檔案來建立一本。",
     "importedFileName": "匯入的詞書.txt",
     "importSummary": "“{{name}}”匯入完成：新增 {{importedCount}} 個詞條；跳過 {{duplicateCount}} 個重復項和 {{skippedCount}} 行無效資料。",
+    "importedNotice_other": "已匯入 {{formattedCount}} 個詞條",
+    "importWithSkippedNotice": "新增 {{importedCount}} 筆，略過 {{skippedCount}} 筆",
     "deleteTitle": "刪除《{{name}}》？",
     "deleteNamed": "刪除 {{name}}",
     "label": "詞書“{{name}}”",

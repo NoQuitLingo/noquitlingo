@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "Không thể tải biểu mẫu góp ý.",
       "reload": "Tải lại biểu mẫu góp ý",
-      "sendFailed": "Không thể gửi góp ý. Bản nháp của bạn vẫn còn trong biểu mẫu."
+      "sendFailed": "Không gửi được phản hồi"
     },
     "title": "Gửi góp ý",
     "message": "Nội dung góp ý",
@@ -80,7 +80,7 @@
     "unavailable": "Máy chủ này hiện chưa hỗ trợ góp ý.",
     "imageError": "Chọn tối đa 3 ảnh PNG, JPEG, WebP hoặc HEIC/HEIF, mỗi ảnh không quá 5 MB.",
     "privacy": "Mã tài khoản, thông tin ứng dụng và hệ điều hành, tin nhắn và ảnh bạn chọn sẽ được gửi đến LumoraLingo và lưu riêng tư trong 30 ngày. Hãy xóa thông tin nhạy cảm khỏi ảnh trước khi gửi.",
-    "permission": "Không thể truy cập ảnh. Kiểm tra quyền truy cập ảnh trong cài đặt hệ thống rồi thử lại.",
+    "permission": "Cho phép truy cập ảnh trong Cài đặt",
     "limits": "Tối đa 5.000 ký tự và 3 ảnh chụp tùy chọn, mỗi ảnh 5 MB."
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "Ngôn ngữ nhập bằng giọng nói",
     "unavailable": "{{language}} (không khả dụng)",
     "followExplanation": "Theo ngôn ngữ giải thích",
-    "loadFailed": "Không thể tải các ngôn ngữ nhập bằng giọng nói. Hãy mở lại màn hình cài đặt này để thử lại."
+    "loadFailed": "Mở lại cài đặt nhập bằng giọng nói"
   },
   "lookupPronunciation": {
     "sourceTitle": "Phát âm khi tra cứu",
@@ -275,6 +275,8 @@
     "empty": "Chưa có sổ từ. Hãy nhập một tệp để tạo sổ từ.",
     "importedFileName": "Sổ Từ Đã nhập.txt",
     "importSummary": "Đã nhập xong \"{{name}}\": thêm {{importedCount}}; bỏ qua {{duplicateCount}} mục trùng và {{skippedCount}} dòng không hợp lệ.",
+    "importedNotice_other": "Đã nhập {{formattedCount}} mục",
+    "importWithSkippedNotice": "Thêm {{importedCount}}, bỏ qua {{skippedCount}}",
     "deleteTitle": "Xóa \"{{name}}\"?",
     "deleteNamed": "Xóa {{name}}",
     "label": "Sổ từ {{name}}",

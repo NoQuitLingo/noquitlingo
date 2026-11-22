@@ -165,6 +165,7 @@
       "message": "Choose where to add each file. Nothing uploads until you confirm.",
       "dropMessage": "Add books, comics, or audiobooks to your library.",
       "unsupported": "Choose a supported book, comic, or audiobook file.",
+      "unsupportedNotice": "Pick a book, comic, or audiobook",
       "formats": "Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB.",
       "storage": "We couldn't store this file. Your library is unchanged. Select it again or try later."
     },

@@ -89,7 +89,7 @@
     "mobile": {
       "loadFailed": "โหลดพอดแคสต์ที่ติดตามไม่ได้",
       "reload": "โหลดพอดแคสต์ที่ติดตามใหม่",
-      "refreshFailed": "อัปเดตพอดแคสต์ที่ติดตามไม่ได้"
+      "refreshFailed": "รีเฟรชรายการติดตามไม่สำเร็จ"
     }
   },
   "discovery": {
@@ -401,6 +401,7 @@
   "player": {
     "episodeUnavailableTitle": "ตอนนี้ไม่พร้อมใช้งาน",
     "episodeUnavailableMessage": "โหลดตอนนี้ไม่ได้ ตำแหน่งการเล่นที่บันทึกไว้ยังเหมือนเดิม โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+    "episodeUnavailableNotice": "โหลดตอนนี้ไม่สำเร็จ",
     "episode": "ตอนพอดแคสต์",
     "episodeTitleA11y": "ชื่อตอนพอดแคสต์",
     "activityTitle": "โปรแกรมเล่นพอดแคสต์",

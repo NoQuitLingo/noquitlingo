@@ -1108,7 +1108,7 @@ function SettingsScreen({
         asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
       if (fileSize != null && fileSize > MAX_AVATAR_FILE_BYTES) {
         showNativeNotice({
-          message: describeMessage("auth:account.avatar.tooLarge"),
+          message: describeMessage("auth:account.avatar.tooLargeNotice"),
           tone: "warning",
         });
         return;
@@ -1480,13 +1480,20 @@ function SettingsScreen({
         { fetchImplementation: nativeMultipartFetch },
       );
       if (!isCurrent()) return;
+      const importedCount = formatter.formatNumber(importResult.imported_count);
+      const skippedCount =
+        importResult.duplicate_count + importResult.skipped_count;
       showNativeNotice({
-        message: describeMessage("settings:wordbooks.importSummary", {
-          duplicateCount: importResult.duplicate_count,
-          importedCount: importResult.imported_count,
-          name: importResult.item.name,
-          skippedCount: importResult.skipped_count,
-        }),
+        message:
+          skippedCount > 0
+            ? describeMessage("settings:wordbooks.importWithSkippedNotice", {
+                importedCount,
+                skippedCount: formatter.formatNumber(skippedCount),
+              })
+            : describeMessage("settings:wordbooks.importedNotice", {
+                count: importResult.imported_count,
+                formattedCount: importedCount,
+              }),
         tone: "success",
       });
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);

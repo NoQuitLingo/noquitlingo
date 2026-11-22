@@ -169,6 +169,7 @@
       "message": "Choisissez où ajouter chaque fichier. Rien ne sera envoyé avant votre confirmation.",
       "dropMessage": "Ajoutez des livres, des BD ou des livres audio à votre bibliothèque.",
       "unsupported": "Choisissez un fichier de livre, de BD ou de livre audio pris en charge.",
+      "unsupportedNotice": "Livre, BD ou livre audio uniquement",
       "formats": "BD : CBZ, CBR, ZIP, RAR ou EPUB composé de pages d’images.",
       "storage": "Impossible d’enregistrer ce fichier. Votre bibliothèque reste inchangée. Sélectionnez-le à nouveau ou réessayez plus tard."
     },

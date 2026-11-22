@@ -95,7 +95,7 @@
     "example": "例文音声",
     "numbered": "音声 {{formattedNumber}}",
     "forForm": "{{form}} の音声",
-    "playbackError": "発音音声を再生できませんでした。"
+    "playbackError": "発音を再生できません"
   },
   "sections": {
     "crossReferences": "相互参照",
@@ -224,6 +224,7 @@
   },
   "lookup": {
     "selectionUnavailable": "選択した内容は利用できなくなりました。選択し直すか、テキストを入力してください。",
+    "selectionUnavailableNotice": "テキストを選び直してください",
     "title": "調べる",
     "placeholder": "単語、フレーズ、文",
     "dictionary": "辞書",

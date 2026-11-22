@@ -95,7 +95,7 @@
     "example": "صوت المثال",
     "numbered": "الصوت {{formattedNumber}}",
     "forForm": "صوت {{form}}",
-    "playbackError": "تعذّر تشغيل صوت النطق."
+    "playbackError": "تعذّر تشغيل النطق"
   },
   "sections": {
     "crossReferences": "الإحالات المتبادلة",
@@ -274,6 +274,7 @@
   },
   "lookup": {
     "selectionUnavailable": "لم يعد النص المحدد متاحًا. حدده مجددًا أو أدخل نصًا.",
+    "selectionUnavailableNotice": "حدّد النص من جديد",
     "title": "بحث",
     "placeholder": "كلمة أو عبارة أو جملة",
     "dictionary": "القاموس",

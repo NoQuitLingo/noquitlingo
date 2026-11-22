@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "A palavra não foi adicionada à revisão. Tente novamente.",
       "responseNotSavedTitle": "Resposta não salva",
       "responseNotSavedMessage": "Sua resposta não foi salva. Permaneça aqui e tente novamente.",
-      "invalidHelpResponse": "A ajuda da frase retornou uma resposta inválida. Tente novamente.",
-      "helpUnavailable": "Não foi possível carregar a ajuda da frase. Verifique sua conexão e tente novamente.",
+      "helpUnavailable": "Ajuda da frase indisponível",
       "refreshFailed": "Não foi possível atualizar seus dados de estudo. Você pode continuar estudando. Tente novamente."
     }
   },
@@ -481,6 +480,7 @@
     "loadingShort": "Carregando filas",
     "unavailableTitle": "Revisões indisponíveis",
     "unavailableMessage": "Não foi possível carregar suas revisões. Tente novamente.",
+    "unavailableNotice": "Falha ao carregar as revisões",
     "mobileUnavailableTitle": "Revisão indisponível",
     "mobileUnavailableMessage": "Não foi possível carregar suas filas de revisão. Tente novamente.",
     "listLoadFailed": "Não foi possível carregar suas revisões.",
@@ -607,6 +607,7 @@
       "message": "Não foi possível carregar seus pontos fracos. Tente novamente.",
       "moreTitle": "Mais pontos fracos indisponíveis",
       "moreMessage": "Não foi possível carregar mais pontos fracos. Tente novamente.",
+      "moreNotice": "Erro ao carregar mais pontos fracos",
       "mobileMessage": "Falha ao carregar os pontos fracos."
     },
     "item": {

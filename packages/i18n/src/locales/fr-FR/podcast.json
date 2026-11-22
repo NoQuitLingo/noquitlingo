@@ -97,7 +97,7 @@
     "mobile": {
       "loadFailed": "Impossible de charger vos abonnements aux podcasts.",
       "reload": "Recharger les abonnements aux podcasts",
-      "refreshFailed": "Impossible d’actualiser vos abonnements aux podcasts."
+      "refreshFailed": "Abonnements non actualisés"
     }
   },
   "discovery": {
@@ -419,6 +419,7 @@
   "player": {
     "episodeUnavailableTitle": "Épisode indisponible",
     "episodeUnavailableMessage": "Impossible de charger cet épisode. Votre position enregistrée n’a pas changé. Vérifiez votre connexion et réessayez.",
+    "episodeUnavailableNotice": "Impossible de charger l’épisode",
     "episode": "Épisode de podcast",
     "episodeTitleA11y": "Titre de l’épisode de podcast",
     "activityTitle": "Lecteur de podcast",

@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "Impossible de charger le formulaire de commentaires.",
       "reload": "Recharger le formulaire de commentaires",
-      "sendFailed": "Votre commentaire n’a pas pu être envoyé. Votre brouillon est toujours là."
+      "sendFailed": "Impossible d’envoyer votre avis"
     },
     "title": "Envoyer un commentaire",
     "message": "Votre commentaire",
@@ -80,7 +80,7 @@
     "unavailable": "Les commentaires ne sont pas disponibles sur ce serveur pour le moment.",
     "imageError": "Choisissez jusqu’à 3 images PNG, JPEG, WebP ou HEIC/HEIF de 5 Mo maximum chacune.",
     "privacy": "Votre identifiant de compte, les informations sur l’application et le système, votre message et les captures sélectionnées sont envoyés à LumoraLingo et conservés de façon privée pendant 30 jours. Retirez les informations sensibles des captures avant l’envoi.",
-    "permission": "L’accès aux photos est indisponible. Vérifiez les autorisations dans les réglages du système puis réessayez.",
+    "permission": "Activez l’accès photo dans Réglages",
     "limits": "Jusqu’à 5 000 caractères et 3 captures facultatives de 5 Mo chacune."
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "Langue de dictée",
     "unavailable": "{{language}} (indisponible)",
     "followExplanation": "Suivre la langue des explications",
-    "loadFailed": "Impossible de charger les langues de dictée. Rouvrez cet écran de réglages pour réessayer."
+    "loadFailed": "Rouvrez les réglages de dictée"
   },
   "lookupPronunciation": {
     "sourceTitle": "Prononciation des recherches",
@@ -283,6 +283,10 @@
     "empty": "Aucun carnet de mots pour le moment. Importez un fichier pour en créer un.",
     "importedFileName": "Carnet de mots importé.txt",
     "importSummary": "Importation de « {{name}} » terminée : {{importedCount}} ajoutées ; {{duplicateCount}} doublons ignorés ; {{skippedCount}} lignes non valides ignorées.",
+    "importedNotice_one": "{{formattedCount}} entrée importée",
+    "importedNotice_many": "{{formattedCount}} entrées importées",
+    "importedNotice_other": "{{formattedCount}} entrées importées",
+    "importWithSkippedNotice": "Ajoutés : {{importedCount}}, ignorés : {{skippedCount}}",
     "deleteTitle": "Supprimer « {{name}} » ?",
     "deleteNamed": "Supprimer {{name}}",
     "label": "Carnet de mots {{name}}",

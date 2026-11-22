@@ -95,7 +95,7 @@
     "example": "âm thanh ví dụ",
     "numbered": "Âm thanh {{formattedNumber}}",
     "forForm": "âm thanh {{form}}",
-    "playbackError": "Không thể phát âm thanh phát âm."
+    "playbackError": "Không phát được phần phát âm"
   },
   "sections": {
     "crossReferences": "Tham chiếu Chéo",
@@ -224,6 +224,7 @@
   },
   "lookup": {
     "selectionUnavailable": "Phần đã chọn không còn khả dụng. Chọn lại hoặc nhập văn bản.",
+    "selectionUnavailableNotice": "Hãy chọn lại văn bản",
     "title": "Tra cứu",
     "placeholder": "Từ, cụm từ hoặc câu",
     "dictionary": "Từ điển",

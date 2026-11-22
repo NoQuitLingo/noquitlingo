@@ -95,7 +95,7 @@
     "example": "áudio do exemplo",
     "numbered": "Áudio {{formattedNumber}}",
     "forForm": "áudio de {{form}}",
-    "playbackError": "Não foi possível reproduzir o áudio da pronúncia."
+    "playbackError": "Falha ao reproduzir a pronúncia"
   },
   "sections": {
     "crossReferences": "Referências cruzadas",
@@ -244,6 +244,7 @@
   },
   "lookup": {
     "selectionUnavailable": "Esta seleção não está mais disponível. Selecione novamente ou digite o texto.",
+    "selectionUnavailableNotice": "Selecione o texto novamente",
     "title": "Consultar",
     "placeholder": "Palavra, expressão ou frase",
     "dictionary": "Dicionário",

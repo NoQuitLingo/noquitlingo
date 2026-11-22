@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "Le mot n’a pas été ajouté à la révision. Réessayez.",
       "responseNotSavedTitle": "Réponse non enregistrée",
       "responseNotSavedMessage": "Votre réponse n’a pas été enregistrée. Restez ici et réessayez.",
-      "invalidHelpResponse": "L’aide sur la phrase a renvoyé une réponse non valide. Réessayez.",
-      "helpUnavailable": "Impossible de charger l’aide sur la phrase. Vérifiez votre connexion et réessayez.",
+      "helpUnavailable": "Aide sur la phrase indisponible",
       "refreshFailed": "Impossible de mettre à jour vos informations d’étude. Vous pouvez continuer à étudier. Réessayez."
     }
   },
@@ -481,6 +480,7 @@
     "loadingShort": "Chargement des files",
     "unavailableTitle": "Révisions indisponibles",
     "unavailableMessage": "Impossible de charger vos révisions. Réessayez.",
+    "unavailableNotice": "Impossible de charger les révisions",
     "mobileUnavailableTitle": "Révision indisponible",
     "mobileUnavailableMessage": "Impossible de charger vos files de révision. Réessayez.",
     "listLoadFailed": "Impossible de charger vos révisions.",
@@ -607,6 +607,7 @@
       "message": "Impossible de charger vos points faibles. Réessayez.",
       "moreTitle": "Points faibles supplémentaires indisponibles",
       "moreMessage": "Impossible de charger plus de points faibles. Réessayez.",
+      "moreNotice": "Autres points faibles indisponibles",
       "mobileMessage": "Échec du chargement des points faibles."
     },
     "item": {

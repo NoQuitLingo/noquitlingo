@@ -95,7 +95,7 @@
     "example": "example audio",
     "numbered": "Audio {{formattedNumber}}",
     "forForm": "{{form}} audio",
-    "playbackError": "Pronunciation audio could not be played."
+    "playbackError": "Couldn’t play pronunciation"
   },
   "sections": {
     "crossReferences": "Cross References",
@@ -234,6 +234,7 @@
   },
   "lookup": {
     "selectionUnavailable": "This selection is no longer available. Select it again or enter text.",
+    "selectionUnavailableNotice": "Select the text again",
     "title": "Look up",
     "placeholder": "Word, phrase, or sentence",
     "dictionary": "Dictionary",

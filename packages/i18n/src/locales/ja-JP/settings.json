@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "フィードバックフォームを読み込めませんでした。",
       "reload": "フィードバックフォームを再読み込み",
-      "sendFailed": "フィードバックを送信できませんでした。下書きは残っています。"
+      "sendFailed": "フィードバックを送信できません"
     },
     "title": "フィードバックを送信",
     "message": "フィードバック内容",
@@ -80,7 +80,7 @@
     "unavailable": "このサーバーでは現在フィードバックを受け付けていません。",
     "imageError": "PNG、JPEG、WebP、HEIC/HEIF の画像を最大 3 枚選択してください。1 枚あたり 5 MB 以下です。",
     "privacy": "アカウント識別子、アプリと OS の情報、メッセージ、選択した画像は LumoraLingo に送信され、非公開で 30 日間保存されます。送信前に画像内の機密情報を取り除いてください。",
-    "permission": "写真にアクセスできませんでした。システム設定で写真のアクセス権限を確認してください。",
+    "permission": "設定で写真へのアクセスを許可",
     "limits": "最大 5,000 文字。画像は任意で最大 3 枚、1 枚あたり 5 MB 以下。"
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "音声入力の言語",
     "unavailable": "{{language}}（利用不可）",
     "followExplanation": "解説の言語に合わせる",
-    "loadFailed": "音声入力の言語を読み込めませんでした。この設定画面を開き直して再試行してください。"
+    "loadFailed": "音声入力の言語設定を開き直す"
   },
   "lookupPronunciation": {
     "sourceTitle": "単語検索の発音",
@@ -279,6 +279,8 @@
     "empty": "単語帳はまだありません。ファイルをインポートして作成してください。",
     "importedFileName": "インポートした単語帳.txt",
     "importSummary": "「{{name}}」のインポートが完了しました：{{importedCount}}件追加、重複{{duplicateCount}}件と無効な行{{skippedCount}}件をスキップしました。",
+    "importedNotice_other": "{{formattedCount}} 件をインポートしました",
+    "importWithSkippedNotice": "追加 {{importedCount}} 件、スキップ {{skippedCount}} 件",
     "deleteTitle": "「{{name}}」を削除しますか？",
     "deleteNamed": "{{name}}を削除",
     "label": "単語帳「{{name}}」",

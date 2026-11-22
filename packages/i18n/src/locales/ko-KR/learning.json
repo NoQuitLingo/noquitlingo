@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "단어를 복습에 추가하지 못했습니다. 다시 시도하세요.",
       "responseNotSavedTitle": "응답이 저장되지 않음",
       "responseNotSavedMessage": "응답을 저장하지 못했습니다. 이 화면에서 다시 시도하세요.",
-      "invalidHelpResponse": "문장 도움말에서 잘못된 응답을 반환했습니다. 다시 시도하세요.",
-      "helpUnavailable": "문장 도움말을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+      "helpUnavailable": "문장 도움말을 사용할 수 없습니다",
       "refreshFailed": "학습 정보를 업데이트하지 못했습니다. 계속 학습할 수 있습니다. 다시 시도해 주세요."
     }
   },
@@ -476,6 +475,7 @@
     "loadingShort": "대기열 불러오는 중",
     "unavailableTitle": "복습을 사용할 수 없음",
     "unavailableMessage": "복습을 불러오지 못했습니다. 다시 시도하세요.",
+    "unavailableNotice": "복습을 불러오지 못했습니다",
     "mobileUnavailableTitle": "복습을 사용할 수 없음",
     "mobileUnavailableMessage": "복습 대기열을 불러오지 못했습니다. 다시 시도하세요.",
     "listLoadFailed": "복습 항목을 불러오지 못했습니다.",
@@ -596,6 +596,7 @@
       "message": "취약점을 불러오지 못했습니다. 다시 시도하세요.",
       "moreTitle": "추가 취약점을 사용할 수 없음",
       "moreMessage": "취약점을 더 불러오지 못했습니다. 다시 시도하세요.",
+      "moreNotice": "취약점을 더 불러오지 못했습니다",
       "mobileMessage": "취약점을 불러오지 못했습니다."
     },
     "item": {

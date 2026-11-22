@@ -326,7 +326,7 @@ const NavDashboard = memo(function NavDashboard({
       } catch {
         if (runtimeCurrent() && cache.getAdmission().epoch === admission.epoch)
           showRefreshNotice(
-            describeMessage("navigation:dashboard.errors.homeMessage"),
+            describeMessage("navigation:dashboard.errors.homeNotice"),
           );
       }
     },
@@ -481,7 +481,7 @@ const NavDashboard = memo(function NavDashboard({
           operation: "audiobook.home.resume",
         });
         showNativeNotice({
-          message: t("content:audiobook.playFailed"),
+          message: t("player:errors.playAudio"),
           tone: "warning",
           dedupeKey: `audiobook-home-resume-${bookId}`,
         });

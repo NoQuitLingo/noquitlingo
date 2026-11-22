@@ -66,7 +66,7 @@
     "mobile": {
       "loadFailed": "Das Feedbackformular konnte nicht geladen werden.",
       "reload": "Feedbackformular neu laden",
-      "sendFailed": "Das Feedback konnte nicht gesendet werden. Ihr Entwurf ist noch da."
+      "sendFailed": "Feedback nicht gesendet"
     },
     "title": "Feedback senden",
     "message": "Dein Feedback",
@@ -80,7 +80,7 @@
     "unavailable": "Feedback ist auf diesem Server derzeit nicht verfügbar.",
     "imageError": "Wähle bis zu 3 Bilder im Format PNG, JPEG, WebP oder HEIC/HEIF mit jeweils höchstens 5 MB.",
     "privacy": "Deine Kontokennung, App- und Betriebssysteminformationen, Nachricht und ausgewählten Screenshots werden an LumoraLingo gesendet und 30 Tage vertraulich gespeichert. Entferne vor dem Senden sensible Informationen aus den Screenshots.",
-    "permission": "Kein Zugriff auf Fotos. Prüfe die Fotoberechtigungen in den Systemeinstellungen und versuche es erneut.",
+    "permission": "Fotos in Einstellungen erlauben",
     "limits": "Bis zu 5.000 Zeichen und 3 optionale Screenshots mit jeweils 5 MB."
   },
   "usageAnalytics": {
@@ -192,7 +192,7 @@
     "title": "Diktiersprache",
     "unavailable": "{{language}} (nicht verfügbar)",
     "followExplanation": "Erklärungssprache verwenden",
-    "loadFailed": "Die Diktiersprachen konnten nicht geladen werden. Öffne diese Einstellungen erneut, um es noch einmal zu versuchen."
+    "loadFailed": "Diktateinstellungen erneut öffnen"
   },
   "lookupPronunciation": {
     "sourceTitle": "Aussprache bei der Wortsuche",
@@ -279,6 +279,9 @@
     "empty": "Noch keine Vokabelhefte. Importieren Sie eine Datei, um eines zu erstellen.",
     "importedFileName": "Importiertes Vokabelheft.txt",
     "importSummary": "Import von „{{name}}“ abgeschlossen: {{importedCount}} hinzugefügt; {{duplicateCount}} Duplikate übersprungen; {{skippedCount}} ungültige Zeilen übersprungen.",
+    "importedNotice_one": "{{formattedCount}} Eintrag importiert",
+    "importedNotice_other": "{{formattedCount}} Einträge importiert",
+    "importWithSkippedNotice": "{{importedCount}} hinzugefügt, {{skippedCount}} übersprungen",
     "deleteTitle": "„{{name}}“ löschen?",
     "deleteNamed": "{{name}} löschen",
     "label": "Vokabelheft {{name}}",

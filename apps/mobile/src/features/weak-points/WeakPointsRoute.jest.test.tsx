@@ -157,7 +157,7 @@ it("retains the first page and offers the same load-more action after a failed n
   fireEvent.press(screen.getByText("Load More (1 / 2)"));
   await waitFor(() =>
     expect(mockShowRefreshNotice).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "learning:weakPoints.errors.moreMessage" }),
+      expect.objectContaining({ id: "learning:weakPoints.errors.moreNotice" }),
     ),
   );
   expect(screen.getByText("fixture-word")).toBeTruthy();

@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "未能将这个词加入复习，请重试。",
       "responseNotSavedTitle": "未能保存回答",
       "responseNotSavedMessage": "你的回答尚未保存，请留在此页重试。",
-      "invalidHelpResponse": "句子辅助返回了无效内容，请重试。",
-      "helpUnavailable": "无法加载句子辅助，请检查网络连接后重试。",
+      "helpUnavailable": "句子辅助暂不可用",
       "refreshFailed": "无法更新学习信息。你仍可继续学习，请重试。"
     }
   },
@@ -476,6 +475,7 @@
     "loadingShort": "正在加载队列",
     "unavailableTitle": "复习暂时不可用",
     "unavailableMessage": "无法加载复习内容，请重试。",
+    "unavailableNotice": "复习内容加载失败",
     "mobileUnavailableTitle": "复习暂时不可用",
     "mobileUnavailableMessage": "无法加载复习队列，请重试。",
     "listLoadFailed": "无法加载你的复习内容。",
@@ -596,6 +596,7 @@
       "message": "无法加载你的薄弱点，请重试。",
       "moreTitle": "更多薄弱点暂时不可用",
       "moreMessage": "无法加载更多薄弱点，请重试。",
+      "moreNotice": "无法加载更多薄弱点",
       "mobileMessage": "无法加载薄弱点。"
     },
     "item": {

@@ -93,7 +93,7 @@
     "mobile": {
       "loadFailed": "팟캐스트 구독을 불러오지 못했습니다.",
       "reload": "팟캐스트 구독 다시 불러오기",
-      "refreshFailed": "팟캐스트 구독을 새로 고치지 못했습니다."
+      "refreshFailed": "구독을 새로 고치지 못했습니다"
     }
   },
   "discovery": {
@@ -410,6 +410,7 @@
   "player": {
     "episodeUnavailableTitle": "에피소드를 불러올 수 없음",
     "episodeUnavailableMessage": "이 에피소드를 불러오지 못했습니다. 저장된 재생 위치는 변경되지 않았습니다. 연결을 확인한 후 다시 시도하세요.",
+    "episodeUnavailableNotice": "에피소드를 불러오지 못했습니다",
     "episode": "팟캐스트 에피소드",
     "episodeTitleA11y": "팟캐스트 에피소드 제목",
     "activityTitle": "팟캐스트 플레이어",

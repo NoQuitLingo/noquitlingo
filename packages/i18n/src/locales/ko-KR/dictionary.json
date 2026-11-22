@@ -95,7 +95,7 @@
     "example": "예문 음성",
     "numbered": "오디오 {{formattedNumber}}",
     "forForm": "{{form}} 음성",
-    "playbackError": "발음 음성을 재생하지 못했습니다."
+    "playbackError": "발음을 재생하지 못했습니다"
   },
   "sections": {
     "crossReferences": "상호 참조",
@@ -234,6 +234,7 @@
   },
   "lookup": {
     "selectionUnavailable": "선택한 내용을 더 이상 사용할 수 없습니다. 다시 선택하거나 텍스트를 입력하세요.",
+    "selectionUnavailableNotice": "텍스트를 다시 선택하세요",
     "title": "찾아보기",
     "placeholder": "단어, 구 또는 문장",
     "dictionary": "사전",

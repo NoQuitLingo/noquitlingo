@@ -95,7 +95,7 @@
     "example": "例句音訊",
     "numbered": "音訊 {{formattedNumber}}",
     "forForm": "“{{form}}”的發音",
-    "playbackError": "無法播放發音音訊。"
+    "playbackError": "無法播放發音"
   },
   "sections": {
     "crossReferences": "交叉引用",
@@ -224,6 +224,7 @@
   },
   "lookup": {
     "selectionUnavailable": "所選內容已無法使用。請重新選取或輸入文字。",
+    "selectionUnavailableNotice": "請重新選取文字",
     "title": "查詢",
     "placeholder": "單字、片語或句子",
     "dictionary": "詞典",

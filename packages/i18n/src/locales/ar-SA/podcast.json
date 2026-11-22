@@ -109,7 +109,7 @@
     "mobile": {
       "loadFailed": "تعذّر تحميل اشتراكات البودكاست.",
       "reload": "إعادة تحميل اشتراكات البودكاست",
-      "refreshFailed": "تعذّر تحديث اشتراكات البودكاست."
+      "refreshFailed": "تعذّر تحديث الاشتراكات"
     }
   },
   "discovery": {
@@ -446,6 +446,7 @@
   "player": {
     "episodeUnavailableTitle": "الحلقة غير متاحة",
     "episodeUnavailableMessage": "تعذّر تحميل هذه الحلقة. لم يتغير موضع التشغيل المحفوظ. تحقّق من اتصالك وحاول مرة أخرى.",
+    "episodeUnavailableNotice": "تعذّر تحميل الحلقة",
     "episode": "حلقة بودكاست",
     "episodeTitleA11y": "عنوان حلقة البودكاست",
     "activityTitle": "مشغّل البودكاست",

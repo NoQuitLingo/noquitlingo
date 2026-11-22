@@ -169,6 +169,7 @@
       "message": "Escolha onde adicionar cada arquivo. Nada será enviado até você confirmar.",
       "dropMessage": "Adicione livros, quadrinhos ou audiolivros à sua biblioteca.",
       "unsupported": "Escolha um arquivo de livro, quadrinho ou audiolivro compatível.",
+      "unsupportedNotice": "Escolha livro, HQ ou audiolivro",
       "formats": "Quadrinhos: CBZ, CBR, ZIP, RAR ou EPUB com páginas de imagens.",
       "storage": "Não foi possível salvar este arquivo. Sua biblioteca não foi alterada. Selecione-o novamente ou tente mais tarde."
     },

@@ -143,6 +143,7 @@
       "homeReadFailed": "No se pudo cargar el inicio.",
       "recentActivityReadFailed": "No se pudo cargar la actividad reciente.",
       "homeMessage": "No pudimos cargar la pantalla de inicio. Inténtalo de nuevo.",
+      "homeNotice": "No se pudo cargar el inicio",
       "dashboardTitle": "Panel no disponible",
       "dashboardMessage": "No se pudo cargar el panel. Inténtalo de nuevo.",
       "sourcesTitle": "Biblioteca no disponible",

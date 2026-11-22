@@ -135,6 +135,7 @@
       "homeReadFailed": "โหลดหน้าแรกไม่ได้",
       "recentActivityReadFailed": "โหลดกิจกรรมล่าสุดไม่ได้",
       "homeMessage": "โหลดหน้าหลักของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "homeNotice": "โหลดหน้าแรกไม่สำเร็จ",
       "dashboardTitle": "แดชบอร์ดไม่พร้อมใช้งาน",
       "dashboardMessage": "โหลดแดชบอร์ดไม่ได้ โปรดลองอีกครั้ง",
       "sourcesTitle": "คลังไม่พร้อมใช้งาน",

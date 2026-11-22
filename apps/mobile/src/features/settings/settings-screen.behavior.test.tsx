@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react-native/pure";
 import { Linking, Platform, StyleSheet } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
-import type { UiLocalePreference } from "@lumoralingo/i18n";
+import { createI18nRuntime, type UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
 import {
   ClientReadCache,
@@ -1800,7 +1800,7 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(await screen.findByLabelText("Choose profile picture"));
     await waitFor(() =>
       expect(settingsMocks.showNativeNotice).toHaveBeenCalledWith({
-        message: { id: "auth:account.avatar.tooLarge" },
+        message: { id: "auth:account.avatar.tooLargeNotice" },
         tone: "warning",
       }),
     );
@@ -3384,49 +3384,73 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByText("Couldn't load wordbooks.")).toBeNull();
   });
 
-  it("imports a picked wordbook with its native URI transport and refreshes the list", async () => {
-    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
-      version: 1,
-      activeAccountId: null,
-      migratedLegacy: true,
-      accounts: [],
-      tokensByAccountId: {},
-    });
-    const imported = book(3, "Practice", 3, true);
-    vi.mocked(getDocumentAsync).mockResolvedValueOnce({
-      canceled: false,
-      assets: [
+  it.each([
+    {
+      importedCount: 1,
+      duplicateCount: 0,
+      invalidCount: 0,
+      expectedNotice: "1 entry imported",
+    },
+    {
+      importedCount: 12,
+      duplicateCount: 2,
+      invalidCount: 1,
+      expectedNotice: "12 added, 3 skipped",
+    },
+  ])(
+    "imports a native wordbook file, refreshes the list and reports $expectedNotice",
+    async ({ importedCount, duplicateCount, invalidCount, expectedNotice }) => {
+      settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+        version: 1,
+        activeAccountId: null,
+        migratedLegacy: true,
+        accounts: [],
+        tokensByAccountId: {},
+      });
+      const imported = book(3, "Practice", importedCount, true);
+      vi.mocked(getDocumentAsync).mockResolvedValueOnce({
+        canceled: false,
+        assets: [
+          {
+            uri: "content://documents/42",
+            name: "Practice.csv",
+            mimeType: "text/csv",
+            lastModified: 0,
+          },
+        ],
+      });
+      const importWordbook = vi
+        .spyOn(userSettingsApi, "importWordbook")
+        .mockImplementationOnce(async () => {
+          settingsMocks.getWordbooks.mockResolvedValue({ items: [imported] });
+          return {
+            item: imported,
+            created: true,
+            total_count: importedCount,
+            imported_count: importedCount,
+            duplicate_count: duplicateCount,
+            skipped_count: invalidCount,
+          };
+        });
+      renderWithProviders(<WordbooksSettingsScreen />);
+      await screen.findByText("No wordbooks yet. Import a file to create one.");
+      fireEvent.press(screen.getByText("Import File"));
+      expect(await screen.findByText("Practice")).toBeTruthy();
+      expect(importWordbook).toHaveBeenCalledWith(
         {
           uri: "content://documents/42",
           name: "Practice.csv",
-          mimeType: "text/csv",
-          lastModified: 0,
+          type: "text/csv",
         },
-      ],
-    });
-    const importWordbook = vi
-      .spyOn(userSettingsApi, "importWordbook")
-      .mockImplementationOnce(async () => {
-        settingsMocks.getWordbooks.mockResolvedValue({ items: [imported] });
-        return {
-          item: imported,
-          created: true,
-          total_count: 3,
-          imported_count: 3,
-          duplicate_count: 0,
-          skipped_count: 0,
-        };
-      });
-    renderWithProviders(<WordbooksSettingsScreen />);
-    await screen.findByText("No wordbooks yet. Import a file to create one.");
-    fireEvent.press(screen.getByText("Import File"));
-    expect(await screen.findByText("Practice")).toBeTruthy();
-    expect(importWordbook).toHaveBeenCalledWith(
-      { uri: "content://documents/42", name: "Practice.csv", type: "text/csv" },
-      undefined,
-      { fetchImplementation: nativeMultipartFetch },
-    );
-  });
+        undefined,
+        { fetchImplementation: nativeMultipartFetch },
+      );
+      const notice = settingsMocks.showNativeNotice.mock.lastCall?.[0];
+      expect(notice).toMatchObject({ tone: "success" });
+      const runtime = await createI18nRuntime({ locale: "en-US" });
+      expect(runtime.formatMessage(notice.message)).toBe(expectedNotice);
+    },
+  );
 
   it("toggles a wordbook from the native checkbox without waiting for refresh", async () => {
     const refreshedActiveWords = deferred<{ words: string[] }>();

@@ -190,7 +190,7 @@ export function ConsentPodcastClipDemo({ children }: { children: ReactNode }) {
     }
     if (!fromShake && position < clipSeconds) {
       showNativeNotice({
-        message: message("player:recentTranscription.notReady"),
+        message: message("player:recentTranscription.notReadyNotice"),
       });
       return;
     }

@@ -120,8 +120,7 @@
       "wordNotAddedMessage": "Das Wort wurde nicht zur Wiederholung hinzugefügt. Versuchen Sie es erneut.",
       "responseNotSavedTitle": "Antwort nicht gespeichert",
       "responseNotSavedMessage": "Ihre Antwort wurde nicht gespeichert. Bleiben Sie hier und versuchen Sie es erneut.",
-      "invalidHelpResponse": "Die Satzhilfe hat eine ungültige Antwort zurückgegeben. Versuchen Sie es erneut.",
-      "helpUnavailable": "Die Satzhilfe konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "helpUnavailable": "Satzhilfe nicht verfügbar",
       "refreshFailed": "Deine Lerninformationen konnten nicht aktualisiert werden. Du kannst weiterlernen. Versuche es erneut."
     }
   },
@@ -477,6 +476,7 @@
     "loadingShort": "Warteschlangen werden geladen",
     "unavailableTitle": "Wiederholungen nicht verfügbar",
     "unavailableMessage": "Ihre Wiederholungen konnten nicht geladen werden. Versuchen Sie es erneut.",
+    "unavailableNotice": "Wiederholungen nicht geladen",
     "mobileUnavailableTitle": "Wiederholung nicht verfügbar",
     "mobileUnavailableMessage": "Ihre Wiederholungswarteschlangen konnten nicht geladen werden. Versuchen Sie es erneut.",
     "listLoadFailed": "Deine Wiederholungen konnten nicht geladen werden.",
@@ -597,6 +597,7 @@
       "message": "Ihre Schwachstellen konnten nicht geladen werden. Versuchen Sie es erneut.",
       "moreTitle": "Weitere Schwachstellen nicht verfügbar",
       "moreMessage": "Weitere Schwachstellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "moreNotice": "Mehr Schwachstellen nicht geladen",
       "mobileMessage": "Schwachstellen konnten nicht geladen werden."
     },
     "item": {

@@ -97,7 +97,7 @@
     "mobile": {
       "loadFailed": "No se pudieron cargar tus suscripciones a podcasts.",
       "reload": "Volver a cargar las suscripciones a podcasts",
-      "refreshFailed": "No se pudieron actualizar tus suscripciones a podcasts."
+      "refreshFailed": "Error al actualizar suscripciones"
     }
   },
   "discovery": {
@@ -419,6 +419,7 @@
   "player": {
     "episodeUnavailableTitle": "Episodio no disponible",
     "episodeUnavailableMessage": "No pudimos cargar este episodio. Tu posición guardada no cambió. Revisa tu conexión e inténtalo de nuevo.",
+    "episodeUnavailableNotice": "No se pudo cargar el episodio",
     "episode": "Episodio de podcast",
     "episodeTitleA11y": "Título del episodio de podcast",
     "activityTitle": "Reproductor de podcasts",

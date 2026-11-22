@@ -135,6 +135,7 @@
       "homeReadFailed": "暫時無法載入首頁。",
       "recentActivityReadFailed": "暫時無法載入近期活動。",
       "homeMessage": "無法載入首頁，請重試。",
+      "homeNotice": "首頁載入失敗",
       "dashboardTitle": "主頁暫不可用",
       "dashboardMessage": "無法載入主頁，請重試。",
       "sourcesTitle": "資料庫暫不可用",

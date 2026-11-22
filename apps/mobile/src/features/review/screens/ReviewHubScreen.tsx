@@ -1467,7 +1467,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       if (!isCurrent()) return;
       reportMobileActionFailure(error, { operation: "review.workspace.start" });
       showNativeNotice({
-        message: describeMessage("learning:reviewHub.unavailableMessage"),
+        message: describeMessage("learning:reviewHub.unavailableNotice"),
         tone: "warning",
       });
     } finally {

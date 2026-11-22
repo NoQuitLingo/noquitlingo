@@ -95,7 +95,7 @@
     "example": "เสียงตัวอย่าง",
     "numbered": "เสียง {{formattedNumber}}",
     "forForm": "เสียงของ {{form}}",
-    "playbackError": "ไม่สามารถเล่นเสียงออกคำได้"
+    "playbackError": "เล่นเสียงอ่านไม่ได้"
   },
   "sections": {
     "crossReferences": "การอ้างอิงข้าม",
@@ -224,6 +224,7 @@
   },
   "lookup": {
     "selectionUnavailable": "ข้อความที่เลือกไม่พร้อมใช้งานแล้ว เลือกอีกครั้งหรือป้อนข้อความ",
+    "selectionUnavailableNotice": "โปรดเลือกข้อความอีกครั้ง",
     "title": "ค้นหา",
     "placeholder": "คำ วลี หรือประโยค",
     "dictionary": "พจนานุกรม",

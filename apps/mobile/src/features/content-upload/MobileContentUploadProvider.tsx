@@ -285,7 +285,7 @@ export function MobileContentUploadProvider({
           } else if (selected) {
             showNativeNotice({
               message: describeMessage(
-                "sources:uploads.destination.unsupported",
+                "sources:uploads.destination.unsupportedNotice",
               ),
               tone: "warning",
               placement: "bottom",
@@ -298,7 +298,9 @@ export function MobileContentUploadProvider({
         const added = addAssets(result.assets, selectedDestination);
         if (added.rejected > 0) {
           showNativeNotice({
-            message: describeMessage("sources:uploads.destination.unsupported"),
+            message: describeMessage(
+              "sources:uploads.destination.unsupportedNotice",
+            ),
             tone: "warning",
             placement: "bottom",
             durationMs: 5000,
