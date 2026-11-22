@@ -30,6 +30,7 @@ async def library_database(request, tmp_path):
         assert any(
             part in (url.database or "").lower() for part in ("test", "rehearsal")
         )
+        url = url.set(drivername="postgresql+asyncpg")
         schema = "library_entry_test_" + uuid4().hex
         admin = create_async_engine(url)
         async with admin.begin() as conn:
