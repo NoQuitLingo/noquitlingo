@@ -42,7 +42,11 @@ import {
   showNativeNotice,
   showRefreshNotice,
 } from "./nativeNotice";
-import { colorTokensByTheme, radiusTokens } from "../../styles/tokens";
+import {
+  colorTokensByTheme,
+  radiusTokens,
+  rgbaToken,
+} from "../../styles/tokens";
 import { getMobileTheme } from "../../theme/mobileTheme";
 import { MobileThemeContext } from "../../theme/mobileThemeContext";
 
@@ -284,13 +288,55 @@ describe("NativeNoticeHost", () => {
     },
   );
 
-  it("uses an opaque capsule that does not force short notices to full width", () => {
-    render(<NativeNoticeHost />);
-    act(() => showNativeNotice({ message: "Unavailable", tone: "warning" }));
+  it.each(["light", "dark"] as const)(
+    "uses a neutral success badge inside the compact %s theme capsule",
+    (themeId) => {
+      render(
+        <MobileThemeContext.Provider value={getMobileTheme(themeId)}>
+          <NativeNoticeHost />
+        </MobileThemeContext.Provider>,
+      );
+      act(() =>
+        showNativeNotice({ message: "Added to playlist", tone: "success" }),
+      );
 
-    expect(
-      StyleSheet.flatten(screen.getByTestId("native-notice-root").props.style),
-    ).toMatchObject({ top: 64 });
+      const capsule = screen.getByRole("button", { name: "Added to playlist" });
+      const noticeStyle = StyleSheet.flatten(capsule.props.style);
+      expect(noticeStyle).toMatchObject({
+        backgroundColor: colorTokensByTheme[themeId].surface.inverse,
+        borderRadius: radiusTokens.xxl,
+        borderWidth: 0,
+        minHeight: 48,
+        maxWidth: 390,
+      });
+      expect(noticeStyle.width).toBeUndefined();
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("native-notice-indicator").props.style,
+        ),
+      ).toMatchObject({
+        backgroundColor: rgbaToken(
+          colorTokensByTheme[themeId].surface.canvasRgb,
+          0.16,
+        ),
+        borderRadius: 999,
+      });
+      expect(screen.getAllByRole("button")).toHaveLength(1);
+      fireEvent.press(capsule);
+      expect(screen.queryByText("Added to playlist")).toBeNull();
+    },
+  );
+
+  it("keeps titled notices in the readable card treatment", () => {
+    render(<NativeNoticeHost />);
+    act(() =>
+      showNativeNotice({
+        title: "Download failed",
+        message: "Check your connection and try again.",
+        tone: "warning",
+      }),
+    );
+
     const noticeStyle = StyleSheet.flatten(
       screen.getByTestId("native-notice").props.style,
     );
@@ -299,9 +345,10 @@ describe("NativeNoticeHost", () => {
       borderColor: colorTokensByTheme.light.border.default,
       borderRadius: radiusTokens.xxl,
       borderWidth: 1,
-      maxWidth: 390,
     });
-    expect(noticeStyle.width).toBeUndefined();
-    expect(noticeStyle.shadowOpacity).toBeGreaterThan(0);
+    expect(screen.getByText("Download failed")).toBeTruthy();
+    expect(
+      screen.getByText("Check your connection and try again."),
+    ).toBeTruthy();
   });
 });

@@ -50,14 +50,15 @@ Client code uses `getActionFailureDiagnostics` through its platform reporter. Ba
 | Long-running task                   | Persistent progress/status           | Do not use a sequence of short-lived toasts as the only status   |
 | Fatal application failure           | Recovery screen                      | Calm language; **Reload/Relaunch** plus optional support details |
 
-Shared notices use a compact, opaque capsule with a neutral border, soft shadow,
-status icon, and primary-color text. Short messages size to their content; longer
-messages wrap without truncation. Ordinary notices have no visible action or close
-button; selecting the capsule dismisses it. Recovery notices can use the capsule
-body as an action without a second text button. An indefinite notice keeps a
-separate close control; a timed recovery notice can omit it when a durable recovery
-entry remains available after it disappears. Preserve queueing and screen-reader
-behavior.
+Ordinary notices use an opaque surface with a soft shadow and a status icon. Short
+messages size to their content and longer messages wrap without truncation. Mobile
+tap-to-dismiss notices with only a message use a centered inverse capsule with a
+filled status badge. Dismiss-only Mobile notices with a title and Web toasts use a
+neutral border and primary text. Tap or select the capsule to dismiss it. Recovery
+notices can use the capsule body as an action without a second text button. An
+indefinite notice keeps a separate close control. A timed recovery notice can omit
+it when a durable recovery entry remains available after it disappears. Preserve
+queueing and screen-reader behavior.
 Native Mobile and narrow Web place notices below the top safe area/header;
 desktop Web defaults to the bottom end, above the player. Explicit top/bottom
 placement remains available on desktop Web and native hosts for specialized callers.

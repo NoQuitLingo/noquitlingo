@@ -22,7 +22,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { radiusTokens } from "../../styles/tokens";
+import { radiusTokens, rgbaToken } from "../../styles/tokens";
 import {
   dismissNativeNotice,
   getActiveNativeNotice,
@@ -47,16 +47,32 @@ export function NativeNoticeCard({
   const themedStyles = useThemedStyles(styles);
   const themedIndicatorStyles = useThemedStyles(indicatorStyles);
   const tone = notice.tone ?? "info";
+  const isCompact = Boolean(onPress) && !notice.title && !notice.action;
+  const indicatorColor = themedIndicatorStyles[tone].color;
   const Icon =
     tone === "success" ? Check : tone === "warning" ? AlertTriangle : Info;
   const content = (
     <>
       {notice.showIcon !== false ? (
-        <View style={themedStyles.indicator} testID="native-notice-indicator">
+        <View
+          style={
+            isCompact
+              ? [
+                  themedStyles.compactIndicator,
+                  tone === "success"
+                    ? themedStyles.successBadge
+                    : { backgroundColor: indicatorColor },
+                ]
+              : themedStyles.indicator
+          }
+          testID="native-notice-indicator"
+        >
           <Icon
-            size={18}
-            strokeWidth={1.8}
-            color={themedIndicatorStyles[tone].color}
+            size={isCompact ? 14 : 18}
+            strokeWidth={isCompact ? 2.4 : 1.8}
+            color={
+              isCompact ? themedStyles.inverseMessage.color : indicatorColor
+            }
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
@@ -65,7 +81,7 @@ export function NativeNoticeCard({
       <Text
         style={[
           themedStyles.message,
-          notice.action ? themedStyles.actionMessage : null,
+          isCompact || notice.action ? themedStyles.inverseMessage : null,
         ]}
       >
         {notice.title ? (
@@ -141,7 +157,10 @@ export function NativeNoticeCard({
         onPress ? t("common:a11y.dismissNotification") : undefined
       }
       onPress={onPress}
-      style={themedStyles.notice}
+      style={[
+        themedStyles.notice,
+        isCompact ? themedStyles.compactNotice : null,
+      ]}
       testID="native-notice"
     >
       {content}
@@ -316,6 +335,15 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     paddingHorizontal: 18,
     paddingVertical: 12,
   },
+  compactNotice: {
+    alignItems: "center",
+    alignSelf: "center",
+    backgroundColor: colors.surface.inverse,
+    borderWidth: 0,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
   actionableNotice: {
     alignItems: "center",
     backgroundColor: colors.surface.inverse,
@@ -337,10 +365,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     minHeight: 48,
     paddingVertical: 12,
   },
-  actionMessage: {
-    color: colors.text.inverse,
-    lineHeight: 20,
-  },
   pressed: {
     opacity: 0.7,
   },
@@ -358,6 +382,17 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     paddingTop: 2,
     width: 18,
   },
+  compactIndicator: {
+    alignItems: "center",
+    borderRadius: 999,
+    flexShrink: 0,
+    height: 20,
+    justifyContent: "center",
+    width: 20,
+  },
+  successBadge: {
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.16),
+  },
   title: {
     fontWeight: "500",
   },
@@ -367,6 +402,10 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     fontSize: 14,
     lineHeight: 22,
     minWidth: 0,
+  },
+  inverseMessage: {
+    color: colors.text.inverse,
+    lineHeight: 20,
   },
 }));
 
