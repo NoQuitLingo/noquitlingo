@@ -51,6 +51,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   active,
   rail,
   initials,
+  matchingInitials,
+  searchPending,
   directory,
   selected,
   selectedInitial,
@@ -66,6 +68,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   active: boolean;
   rail: ReturnType<typeof useReviewIndexRail>;
   initials: Record<string, number>;
+  matchingInitials?: Record<string, number>;
+  searchPending: boolean;
   directory: ReviewWorkspaceSource[];
   selected?: string;
   selectedInitial?: string;
@@ -85,7 +89,14 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const { colors } = useMobileTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const valid = alphabet.filter((letter) => (initials[letter] ?? 0) > 0);
+  // A search narrows the inline rail, not the separate source chooser.
+  const railInitials = matchingInitials ?? initials;
+  const inlinePending = !chooser && searchPending;
+  const lettersOnly =
+    !chooser && (searchPending || matchingInitials !== undefined);
+  const valid = alphabet.filter(
+    (letter) => ((chooser ? initials : railInitials)[letter] ?? 0) > 0,
+  );
   const [preview, setPreview] = useState<string | null>(null);
   const feedbackSource = useRef(selected);
   const [hovered, setHoveredState] = useState<number | null>(null);
@@ -129,7 +140,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       category,
       initial: chooser ? (chooserInitial ?? undefined) : (preview ?? undefined),
     },
-    enabled: chooser || (Boolean(preview) && !completeBucket),
+    enabled: chooser || (!lettersOnly && Boolean(preview) && !completeBucket),
     active,
   });
   const visibleItems = completeBucket
@@ -154,6 +165,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const latest = useRef({
     valid,
     initials,
+    lettersOnly,
+    inlinePending,
     items: visibleItems,
     onChoose: chooseSource,
     onChooseInitial,
@@ -162,6 +175,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   latest.current = {
     valid,
     initials,
+    lettersOnly,
+    inlinePending,
     items: visibleItems,
     onChoose: chooseSource,
     onChooseInitial,
@@ -172,7 +187,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   }, [selected, chooser]);
   const candidate = hovered === null ? undefined : visibleItems[hovered];
   useEffect(() => {
-    if (!preview || chooser || !pointer.current.active) return;
+    if (!preview || chooser || lettersOnly || !pointer.current.active) return;
     const id = candidate?.index_initial === preview ? candidate.id : null;
     onHighlight?.(id);
     if (!id || id === feedbackSource.current) return;
@@ -185,7 +200,14 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         hoverRef.current !== null &&
         latest.current.items[hoverRef.current]?.id === id,
     );
-  }, [preview, chooser, candidate?.id, candidate?.index_initial, onHighlight]);
+  }, [
+    preview,
+    chooser,
+    lettersOnly,
+    candidate?.id,
+    candidate?.index_initial,
+    onHighlight,
+  ]);
   const coverUris = useMemo(() => {
     const rowsPerInitial = new Map<string, number>();
     const uris = new Set<string>();
@@ -253,8 +275,14 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       };
     }, [active, coverUris]),
   );
-  const defaultHover = (letter: string | null) =>
-    chooser || (letter && latest.current.initials[letter] === 1) ? 0 : null;
+  const defaultHover = (letter: string | null) => {
+    if (chooser) return 0;
+    return letter &&
+      !latest.current.lettersOnly &&
+      latest.current.initials[letter] === 1
+      ? 0
+      : null;
+  };
   const moveToLetter = (letter: string | null) => {
     offset.current = 0;
     const index = defaultHover(letter);
@@ -289,7 +317,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   useFocusEffect(useCallback(() => () => cancel(), [cancel]));
   useEffect(() => {
     cancel();
-  }, [width, height, category, cancel]);
+  }, [width, height, category, lettersOnly, inlinePending, cancel]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") cancel();
@@ -329,14 +357,23 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     if (!chooser) measureRail(rail.ref.current);
   }, [chooser, measureRail, rail]);
   const letterAt = (pageY: number) => {
+    if (latest.current.inlinePending) return null;
     const index = Math.max(
       0,
       Math.min(
-        26,
-        Math.floor(((pageY - bounds.current.y) / bounds.current.height) * 27),
+        alphabet.length - 1,
+        Math.floor(
+          ((pageY - bounds.current.y) / bounds.current.height) *
+            alphabet.length,
+        ),
       ),
     );
-    return latest.current.valid.reduce<string | null>(
+    const { valid, lettersOnly } = latest.current;
+    if (lettersOnly) {
+      const letter = alphabet[index];
+      return valid.includes(letter) ? letter : null;
+    }
+    return valid.reduce<string | null>(
       (best, letter) =>
         !best ||
         Math.abs(alphabet.indexOf(letter) - index) <
@@ -349,10 +386,13 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !chooser,
+        onStartShouldSetPanResponder: () =>
+          !chooser && !latest.current.inlinePending,
         onMoveShouldSetPanResponder: (_event, gesture) =>
-          !chooser || Math.hypot(gesture.dx, gesture.dy) >= 8,
+          !latest.current.inlinePending &&
+          (!chooser || Math.hypot(gesture.dx, gesture.dy) >= 8),
         onPanResponderGrant(event, gesture) {
+          if (latest.current.inlinePending) return;
           feedbackSource.current = latest.current.selected;
           const { pageX: x, pageY: y } = event.nativeEvent;
           pointer.current = {
@@ -365,10 +405,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           };
           const letter = letterAt(y);
           moveToLetter(letter);
-          onPreview(Boolean(letter));
+          onPreview(Boolean(letter) && !latest.current.lettersOnly);
         },
         onPanResponderMove(event) {
           const p = pointer.current;
+          if (!p.active || latest.current.inlinePending) return;
           p.x = event.nativeEvent.pageX;
           p.y = event.nativeEvent.pageY;
           p.dragged ||= Math.hypot(p.x - p.startX, p.y - p.startY) >= 8;
@@ -381,7 +422,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               const index = defaultHover(letter);
               if (hoverRef.current !== index) setHovered(index);
             }
-          } else {
+          } else if (!latest.current.lettersOnly) {
             hoverAt(p.y);
           }
         },
@@ -400,6 +441,12 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
             x <= 48 &&
             y >= bounds.current.y &&
             y < bounds.current.y + bounds.current.height;
+          if (latest.current.lettersOnly) {
+            const letter = p.active && inRail ? letterAt(y) : null;
+            cancel();
+            if (letter) latest.current.onChooseInitial(letter);
+            return;
+          }
           const letter = previewRef.current;
           const index = inRail ? defaultHover(letter) : indexAt(y);
           const candidate =
@@ -431,7 +478,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     [cancel, onPreview, onCloseChooser, chooser],
   );
   useEffect(() => {
-    if (!preview) return;
+    if (!preview || lettersOnly) return;
     let frame: number;
     let previous = 0;
     const tick = (time: number) => {
@@ -460,7 +507,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [preview]);
+  }, [preview, lettersOnly]);
   const content = (
     <View
       ref={listFrame}
@@ -624,29 +671,33 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
             paddingVertical: 2,
           }}
           accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
+          accessibilityState={{ busy: inlinePending }}
         >
-          {alphabet.map((letter) => (
-            <Text
-              key={letter}
-              style={{
-                fontSize: 10,
-                fontWeight:
-                  (preview ?? selectedInitial) === letter ? "800" : "500",
-                color:
-                  (preview ?? selectedInitial) === letter
-                    ? colors.action.primaryBg
-                    : initials[letter]
-                      ? colors.text.secondary
-                      : colors.text.muted,
-                opacity: initials[letter] ? 1 : 0.3,
-              }}
-            >
-              {letter}
-            </Text>
-          ))}
+          {alphabet.map((letter) => {
+            const enabled = (railInitials[letter] ?? 0) > 0;
+            const highlighted = (preview ?? selectedInitial) === letter;
+            return (
+              <Text
+                key={letter}
+                accessibilityState={{ disabled: !enabled }}
+                style={{
+                  fontSize: 10,
+                  fontWeight: highlighted ? "800" : "500",
+                  color: !enabled
+                    ? colors.text.muted
+                    : highlighted
+                      ? colors.action.primaryBg
+                      : colors.text.secondary,
+                  opacity: enabled ? 1 : 0.3,
+                }}
+              >
+                {letter}
+              </Text>
+            );
+          })}
         </View>
       </View>
-      {preview && !chooser ? (
+      {preview && !chooser && !lettersOnly ? (
         <View
           accessibilityViewIsModal
           pointerEvents="box-none"

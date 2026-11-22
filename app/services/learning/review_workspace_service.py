@@ -533,20 +533,34 @@ def browse_page(
     limit: int = 24,
     probe_task_keys: list[str] | None = None,
 ):
-    # Source membership deliberately ignores content search and selected source.
-    entries = list(
-        projection.entries
-        if view == "sources"
-        else projection.matched(
-            source_id=source_id,
-            unit_id=unit_id,
-            query=query,
+    initials: dict[str, int] = {}
+    if view == "sources":
+        # The source directory is independent of content search and selection.
+        entries = projection.entries
+        initials = dict(
+            Counter(source.index_initial for source in projection.sources.values())
         )
-    )
+    elif view == "books" and query.strip():
+        # The search rail can switch away from the current source or unit.
+        # Count distinct sources across the whole query before narrowing rows.
+        entries = []
+        matching_sources: set[str] = set()
+        for entry in projection.matched(query=query):
+            task = entry.task
+            matching_sources.add(task.source_id)
+            if (not source_id or task.source_id == source_id) and (
+                not unit_id or task.unit_id == unit_id
+            ):
+                entries.append(entry)
+        # Explicit zeros distinguish no matches from legacy missing metadata.
+        initials = dict.fromkeys("ABCDEFGHIJKLMNOPQRSTUVWXYZ#", 0)
+        for key in matching_sources:
+            initials[projection.sources[key].index_initial] += 1
+    else:
+        entries = list(
+            projection.matched(source_id=source_id, unit_id=unit_id, query=query)
+        )
     entry_count, eligible_count = _counts(entries)
-    initials = dict(
-        Counter(source.index_initial for source in projection.sources.values())
-    )
     if view == "sources":
         source_needle = unicodedata.normalize("NFKC", source_query).casefold().strip()
         items = sorted(
@@ -610,18 +624,22 @@ def browse_page(
         ]
         for key, task in sorted(eligible_tasks.items())
     ]
+    version_basis = [
+        view,
+        source_id,
+        unit_id,
+        query,
+        initial,
+        source_query,
+        serialized,
+        contribution_basis,
+    ]
+    if view == "books" and initials:
+        # Letter counts also cover sources outside the current row scope.
+        version_basis.append(initials)
     version = hashlib.sha256(
         json.dumps(
-            [
-                view,
-                source_id,
-                unit_id,
-                query,
-                initial,
-                source_query,
-                serialized,
-                contribution_basis,
-            ],
+            version_basis,
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
@@ -653,7 +671,7 @@ def browse_page(
         eligible_task_count=eligible_count,
         next_cursor=next_cursor,
         version=version,
-        initials=initials if view == "sources" else {},
+        initials=initials,
         contributions=[
             ReviewWorkspaceContribution(
                 key=key, counted=key in eligible_tasks, task=eligible_tasks.get(key)

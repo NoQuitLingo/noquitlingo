@@ -118,7 +118,7 @@ export function reviewWorkspaceFixture(path: string, title = "Book one") {
     next_cursor: null,
     complete: true,
     version: `fixture:${title}`,
-    initials: { B: podcast ? 1 : 2 },
+    initials: url.pathname.endsWith("/sources") ? { B: podcast ? 1 : 2 } : {},
   };
 }
 

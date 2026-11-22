@@ -145,6 +145,10 @@ function lastRoute() {
   };
 }
 
+const emptySearchInitials = Object.fromEntries(
+  [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"].map((letter) => [letter, 0]),
+);
+
 describe("native Review workspace", () => {
   it("keeps a no-results search visible after keyboard dismissal and clears only the query", async () => {
     mocks.params = { initial: "B" };
@@ -160,6 +164,7 @@ describe("native Review workspace", () => {
           total_count: 0,
           entry_count: 0,
           eligible_task_count: 0,
+          initials: emptySearchInitials,
         },
         { headers: response.headers },
       );
@@ -175,6 +180,7 @@ describe("native Review workspace", () => {
     await screen.findByText("No matching items");
 
     expect(searchField().props.value).toBe("no-match");
+    expect(screen.getByText("B").props.accessibilityState.disabled).toBe(true);
     expect(
       screen.getByRole("button", { name: "Review", disabled: true }),
     ).toBeTruthy();
@@ -187,6 +193,204 @@ describe("native Review workspace", () => {
     expect(
       screen.getByRole("button", { name: "Choose a source", selected: true }),
     ).toBeTruthy();
+  });
+
+  it("greys out letters without search matches and ignores swipes to them", async () => {
+    mocks.params = { initial: "B" };
+    const chapter = reviewWorkspaceFixture("/api/review-workspace/units")
+      .items[0] as ReviewWorkspaceUnit;
+    // The first six matches share C. The only S result is on page two.
+    const matches = Array.from({ length: 7 }, (_, index) => {
+      const title = index === 6 ? "Second book" : `Catalog book ${index + 1}`;
+      return {
+        ...reviewBookFixture([
+          {
+            ...chapter,
+            id: `epub:search:${index}`,
+            source_id: `book:${index + 2}`,
+            source_title: title,
+            title: index === 6 ? "Second chapter" : "Catalog chapter",
+          },
+        ]),
+        index_initial: title[0],
+      };
+    });
+    const books = [reviewBookFixture([chapter]), ...matches];
+    mocks.request.mockImplementation(async (path: string) => {
+      const { pathname, searchParams } = new URL(path, "https://hub.test");
+      const page = reviewWorkspaceFixture(path);
+      if (searchParams.get("category") !== "reading")
+        return reviewWorkspaceReply(path);
+      if (pathname.endsWith("/sources"))
+        return Response.json({
+          ...page,
+          items: books,
+          total_count: books.length,
+          initials: { B: 1, C: 6, S: 1 },
+        });
+      if (!pathname.endsWith("/books")) return reviewWorkspaceReply(path);
+      const searching = searchParams.has("query");
+      const results = searching ? matches : books;
+      const start = searchParams.has("cursor") ? 6 : 0;
+      const complete = start + 6 >= results.length;
+      return Response.json({
+        ...page,
+        items: results.slice(start, start + 6),
+        total_count: results.length,
+        complete,
+        next_cursor: complete ? null : "next",
+        initials: searching ? { ...emptySearchInitials, C: 6, S: 1 } : {},
+      });
+    });
+
+    mount();
+    await screen.findByText("Chapter one");
+    fireEvent.press(screen.getByLabelText("Search review items"));
+    fireEvent.changeText(
+      screen.getByPlaceholderText("Search review items"),
+      "curious",
+    );
+    fireEvent(screen.getByText("Reading"), "touchStart");
+    await screen.findByText("No matching items");
+    const chooseSource = (selected: boolean) =>
+      screen.getByRole("button", { name: "Choose a source", selected });
+    fireEvent.press(chooseSource(true));
+    expect(screen.getByLabelText("B").props.accessibilityState.disabled).toBe(
+      false,
+    );
+    fireEvent.press(screen.getByText("All sources"));
+    await screen.findByText("Catalog book 1");
+
+    const unavailable = screen.getByText("B");
+    const available = screen.getByText("S");
+    expect(unavailable.props.accessibilityState.disabled).toBe(true);
+    expect(available.props.accessibilityState.disabled).toBe(false);
+    expect(unavailable.props.style.opacity).toBeLessThan(
+      available.props.style.opacity,
+    );
+    expect(screen.queryByText("Second book")).toBeNull();
+    // The mocked rail is one unit tall; gesture positions are letter centers.
+    const touch = (slot: number, pageX = 12) => ({
+      nativeEvent: { pageX, pageY: (slot + 0.5) / 27 },
+    });
+    fireEvent(unavailable, "responderGrant", touch(1), { dx: 0, dy: 0 });
+    fireEvent(unavailable, "responderRelease", touch(1));
+    fireEvent(available, "responderGrant", touch(18), { dx: 0, dy: 0 });
+    fireEvent(available, "responderMove", touch(1, 24));
+    fireEvent(available, "responderRelease", touch(1, 24));
+    expect(chooseSource(false)).toBeTruthy();
+
+    fireEvent(available, "responderGrant", touch(1), { dx: 0, dy: 0 });
+    fireEvent(available, "responderMove", touch(18, 24));
+    fireEvent(available, "responderRelease", touch(18, 24));
+    await screen.findByText("Second chapter");
+    expect(chooseSource(true)).toBeTruthy();
+
+    fireEvent.press(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByText("B").props.accessibilityState.disabled).toBe(false);
+  });
+
+  it("keeps the previous book and letter colors during search, then shows the confirmed empty result", async () => {
+    mocks.params = { query: "garden" };
+    const chapter = reviewWorkspaceFixture("/api/review-workspace/units")
+      .items[0] as ReviewWorkspaceUnit;
+    const garden = {
+      ...reviewBookFixture([
+        {
+          ...chapter,
+          source_id: "book:3",
+          source_title: "Secret Garden",
+          id: "epub:garden:0",
+        },
+      ]),
+      index_initial: "S",
+    };
+    const pending = Promise.withResolvers<void>();
+    mocks.request.mockImplementation(async (path: string) => {
+      const { pathname, searchParams } = new URL(path, "https://hub.test");
+      const page = reviewWorkspaceFixture(path);
+      if (
+        pathname.endsWith("/sources") &&
+        searchParams.get("category") === "reading"
+      )
+        return Response.json({
+          ...page,
+          items: [page.items[0], garden],
+          initials: { B: 1, S: 1 },
+        });
+      const query = searchParams.get("query");
+      if (!pathname.endsWith("/books") || !query)
+        return reviewWorkspaceReply(path);
+      if (query === "gardens") {
+        await pending.promise;
+        return Response.json({
+          ...page,
+          items: [],
+          total_count: 0,
+          entry_count: 0,
+          eligible_task_count: 0,
+          initials: emptySearchInitials,
+        });
+      }
+      return Response.json({
+        ...page,
+        items: [garden],
+        initials: { ...emptySearchInitials, S: 1 },
+      });
+    });
+
+    mount();
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Secret Garden" }),
+    );
+    await screen.findByText("Chapter one");
+    const letter = (initial: string) => screen.getByText(initial);
+    const opacity = (initial: string) => letter(initial).props.style.opacity;
+    const before = { B: opacity("B"), S: opacity("S") };
+    expect(before.B).toBeLessThan(before.S);
+
+    try {
+      fireEvent.changeText(
+        screen.getByPlaceholderText("Search review items"),
+        "gardens",
+      );
+      // The roster stays painted both during debounce and after the request starts.
+      expect(screen.getByText("Secret Garden")).toBeTruthy();
+      await waitFor(() =>
+        expect(mocks.request).toHaveBeenCalledWith(
+          expect.stringContaining("query=gardens"),
+          expect.anything(),
+        ),
+      );
+      expect({ B: opacity("B"), S: opacity("S") }).toEqual(before);
+      expect(
+        screen.getByRole("button", {
+          name: "Secret Garden",
+          expanded: true,
+          disabled: true,
+        }),
+      ).toBeTruthy();
+      fireEvent.press(screen.getByText("Chapter one"));
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(screen.queryByText("No matching items")).toBeNull();
+
+      const touch = { nativeEvent: { pageX: 12, pageY: 18.5 / 27 } };
+      fireEvent(letter("S"), "responderGrant", touch, { dx: 0, dy: 0 });
+      fireEvent(letter("S"), "responderRelease", touch);
+      expect(
+        screen.getByRole("button", {
+          name: "Choose a source",
+          selected: false,
+        }),
+      ).toBeTruthy();
+    } finally {
+      pending.resolve();
+    }
+    await screen.findByText("No matching items");
+    expect(screen.queryByText("Secret Garden")).toBeNull();
+    expect(screen.queryByText("Chapter one")).toBeNull();
+    expect(letter("S").props.accessibilityState.disabled).toBe(true);
+    expect(opacity("S")).toBe(before.B);
   });
 
   it("opens the directly selected book and lets you return to All sources even with one book", async () => {

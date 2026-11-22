@@ -88,6 +88,7 @@ import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { rgbaToken } from "../../../styles/tokens";
 
 const SOURCE_PAGE_SIZE = 6;
+const EMPTY_UNITS: ReviewWorkspaceUnit[] = [];
 type ReviewCategory = ReviewBrowseLocation["category"];
 type ReviewPageEntry = {
   revision: number;
@@ -107,6 +108,7 @@ const SourceHeader = memo(function SourceHeader({
   entryCount,
   expanded,
   active,
+  disabled,
   onExpand,
 }: {
   unit: ReviewWorkspaceUnit;
@@ -116,6 +118,7 @@ const SourceHeader = memo(function SourceHeader({
   entryCount: number;
   expanded: boolean;
   active: boolean;
+  disabled: boolean;
   onExpand: (id: string) => void;
 }) {
   const { t, formatter } = useI18n();
@@ -136,7 +139,8 @@ const SourceHeader = memo(function SourceHeader({
       accessible
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityState={{ expanded }}
+      accessibilityState={{ expanded, disabled }}
+      disabled={disabled}
       accessibilityValue={{
         text: t("learning:reviewWorkspace.entries", { count: entryCount }),
       }}
@@ -244,6 +248,7 @@ const UnitRow = memo(function UnitRow({
   expanded,
   lastInSource,
   active,
+  disabled,
   onExpand,
   onOpen,
 }: {
@@ -253,6 +258,7 @@ const UnitRow = memo(function UnitRow({
   expanded: boolean;
   lastInSource: boolean;
   active: boolean;
+  disabled: boolean;
   onExpand: (id: string) => void;
   onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
@@ -284,7 +290,11 @@ const UnitRow = memo(function UnitRow({
           <Pressable
             onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
             accessibilityRole="button"
-            accessibilityState={unresolved ? { expanded } : undefined}
+            accessibilityState={{
+              disabled,
+              ...(unresolved ? { expanded } : {}),
+            }}
+            disabled={disabled}
             style={{
               minHeight: 52,
               justifyContent: "center",
@@ -323,7 +333,8 @@ const UnitRow = memo(function UnitRow({
               ? `${t("podcast:review.title")} · ${title}`
               : t("learning:reviewWorkspace.agendaForChapter", { title })
           }
-          accessibilityState={{ expanded }}
+          accessibilityState={{ expanded, disabled }}
+          disabled={disabled}
           accessibilityValue={{
             text: t("learning:reviewWorkspace.entries", {
               count: unit.entry_count,
@@ -358,6 +369,7 @@ const UnitRow = memo(function UnitRow({
       </View>
       {density === "context" && !expanded && unit.preview ? (
         <Pressable
+          disabled={disabled}
           onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
           style={{ paddingHorizontal: 12, paddingBottom: 12 }}
         >
@@ -379,6 +391,7 @@ const UnitRow = memo(function UnitRow({
           scope={scope}
           density={density}
           active={active}
+          disabled={disabled}
           onOpen={onOpen}
         />
       ) : null}
@@ -391,12 +404,14 @@ function UnitEntries({
   scope,
   density,
   active,
+  disabled,
   onOpen,
 }: {
   unit: ReviewWorkspaceUnit;
   scope: ReviewWorkspaceScope;
   density: string;
   active: boolean;
+  disabled: boolean;
   onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
   const { t } = useI18n();
@@ -423,7 +438,10 @@ function UnitEntries({
         return (
           <Row
             key={entry.id}
-            onPress={evidenceOnly ? undefined : () => onOpen(unit, entry)}
+            accessibilityState={evidenceOnly ? undefined : { disabled }}
+            onPress={
+              evidenceOnly || disabled ? undefined : () => onOpen(unit, entry)
+            }
             style={{
               paddingVertical: 12,
               borderBottomWidth: 0.5,
@@ -457,7 +475,11 @@ function UnitEntries({
         );
       })}
       {entries.data.hasMore ? (
-        <Pressable onPress={entries.actions.loadMore} style={{ padding: 12 }}>
+        <Pressable
+          disabled={disabled}
+          onPress={entries.actions.loadMore}
+          style={{ padding: 12 }}
+        >
           <Text style={{ color: colors.text.muted }}>
             {t("learning:reviewWorkspace.loadMore")}
           </Text>
@@ -880,17 +902,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       anchor.current = viewableItems[0]?.item.id;
     },
   ).current;
-  const saveBrowse = useCallback(() => {
-    if (!focused || preview || restored.current !== checkpoint.identity) return;
-    void checkpoint
-      .save({
-        scroll: offset.current,
-        sidebar: 0,
-        expanded: browseState.current.expanded,
-        anchor: anchor.current,
-      })
-      .catch(() => undefined);
-  }, [focused, preview, checkpoint.identity, checkpoint.save]);
   const scope = useMemo(
     () => ({
       category: value.category,
@@ -926,6 +937,29 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     pageSize: SOURCE_PAGE_SIZE,
   });
   const initial = value.source ? undefined : value.initial;
+  const restricted = browse.data.availability === "restricted";
+  const appliedSearch = Boolean(value.query.trim());
+  const hasSearch = Boolean(query.trim());
+  const matchingInitials =
+    appliedSearch && Object.keys(browse.data.initials).length > 0
+      ? browse.data.initials
+      : undefined;
+  const editingQuery = query !== value.query;
+  const searchRailPending =
+    (hasSearch || appliedSearch) &&
+    (editingQuery || browse.data.value === undefined);
+  // A new query has its own read scope. Keep the last painted colors while it
+  // loads, without treating those counts as current rows or allowing a pick.
+  const lastSearchInitials = useRef<typeof matchingInitials>(undefined);
+  const visibleSearchInitials =
+    !hasSearch || restricted
+      ? undefined
+      : searchRailPending
+        ? lastSearchInitials.current
+        : matchingInitials;
+  useLayoutEffect(() => {
+    lastSearchInitials.current = visibleSearchInitials;
+  }, [visibleSearchInitials]);
   const matchingRows = useMemo(
     () =>
       initial
@@ -933,11 +967,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
         : browse.data.items,
     [initial, browse.data.items],
   );
-  const directoryCount =
-    initial && sources.data.version
-      ? (sources.data.initials[initial] ?? 0)
+  const bucketCount =
+    initial && (matchingInitials || sources.data.version)
+      ? ((matchingInitials ?? sources.data.initials)[initial] ?? 0)
       : undefined;
-  const hasMore = browse.data.hasMore && matchingRows.length !== directoryCount;
+  const hasMore = browse.data.hasMore && matchingRows.length !== bucketCount;
   const seekingLetterPage = Boolean(
     initial && hasMore && matchingRows.length < SOURCE_PAGE_SIZE,
   );
@@ -951,6 +985,28 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     paginationError,
     availability,
   } = browse.data;
+  // Keep the last published list (including its nested entry scope) during a
+  // query-only transition. The exact read still owns actions and page coverage.
+  const lastBrowse = useRef<{
+    scope: typeof scope;
+    initial: typeof initial;
+    items: ReviewWorkspaceUnit[];
+    hasMore: boolean;
+  } | null>(null);
+  const previousBrowse = lastBrowse.current;
+  const sameSelection =
+    previousBrowse?.scope.source_id === scope.source_id &&
+    previousBrowse?.initial === initial;
+  const searchRowsPending =
+    !restricted &&
+    (editingQuery ||
+      (previousBrowse !== null &&
+        sameSelection &&
+        previousBrowse.scope.query !== scope.query &&
+        ((browse.data.value === undefined && (isLoading || isRefreshing)) ||
+          (seekingLetterPage && !error && !isDeferred))));
+  const retainedBrowse =
+    searchRowsPending && sameSelection ? previousBrowse : null;
   // Six collapsed sources can fit on the first screen. Start just one
   // continuation after showing the head, without delaying initial paint.
   const prefetchNextPage =
@@ -964,6 +1020,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     if (
       focused &&
       !preview &&
+      !editingQuery &&
       (seekingLetterPage || prefetchNextPage) &&
       !isLoading &&
       !isRefreshing &&
@@ -974,6 +1031,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   }, [
     focused,
     preview,
+    editingQuery,
     seekingLetterPage,
     prefetchNextPage,
     isLoading,
@@ -985,7 +1043,12 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
 
   const onlySource =
     value.source ??
-    (!preview && initial && !hasMore && !error && matchingRows.length === 1
+    (!preview &&
+    !searchRowsPending &&
+    initial &&
+    !hasMore &&
+    !error &&
+    matchingRows.length === 1
       ? matchingRows[0].id
       : undefined);
   useEffect(() => {
@@ -1016,8 +1079,9 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   // Keep the last confirmed appearance through previews and pending counts.
   // This visual snapshot never authorizes a Review action or starts its spinner.
   const reviewAvailable = useRef(true);
-  if (!preview && !reviewCountPending) reviewAvailable.current = eligible;
-  const reviewDisabled = busy || preview || query !== value.query || !eligible;
+  if (!preview && !searchRowsPending && !reviewCountPending)
+    reviewAvailable.current = eligible;
+  const reviewDisabled = busy || preview || searchRowsPending || !eligible;
   if (units.data.value !== undefined) hasPresentedUnits.current = true;
   if (!unitScope.source_id && units.data.value !== undefined) {
     // Seed source selection from admitted groups in the same category and
@@ -1038,30 +1102,81 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     seed.query === unitScope.query
       ? seed.items.filter((item) => item.source_id === unitScope.source_id)
       : units.data.items;
-  // Keep the dimmed background and its scroll position stable during scrubbing.
-  // Release promotes the same highlighted query instead of starting a new one.
-  const visibleUnits = preview ? previewRows.current : nextUnits;
+  // Scrubbing owns its dimmed background independently of text search.
+  const visibleUnits = restricted
+    ? EMPTY_UNITS
+    : preview
+      ? previewRows.current
+      : searchRowsPending
+        ? (retainedBrowse?.items ?? EMPTY_UNITS)
+        : nextUnits;
+  const visibleScope = retainedBrowse?.scope ?? scope;
+  const visibleHasMore = searchRowsPending ? retainedBrowse?.hasMore : hasMore;
+  const footerLoading = !searchRowsPending && isLoadingMore;
+  useLayoutEffect(() => {
+    if (restricted) lastBrowse.current = null;
+    else if (!preview)
+      lastBrowse.current =
+        !searchRowsPending && browse.data.value !== undefined
+          ? { scope, initial, items: unitItems, hasMore }
+          : retainedBrowse;
+  }, [
+    restricted,
+    preview,
+    searchRowsPending,
+    browse.data.value,
+    scope,
+    initial,
+    unitItems,
+    hasMore,
+    retainedBrowse,
+  ]);
   renderedRows.current = visibleUnits;
   const rows = useMemo(
     () => reviewBrowseRows(visibleUnits, expanded),
     [visibleUnits, expanded],
   );
   rowIds.current = rows.map((item) => item.id);
-  const restricted = availability === "restricted";
+  const saveBrowse = useCallback(() => {
+    if (
+      !focused ||
+      preview ||
+      searchRowsPending ||
+      restored.current !== checkpoint.identity
+    )
+      return;
+    void checkpoint
+      .save({
+        scroll: offset.current,
+        sidebar: 0,
+        expanded: browseState.current.expanded,
+        anchor: anchor.current,
+      })
+      .catch(() => undefined);
+  }, [
+    focused,
+    preview,
+    searchRowsPending,
+    checkpoint.identity,
+    checkpoint.save,
+  ]);
   const initialError = Boolean(error && units.data.value === undefined);
   const emptyWithFailure =
     rows.length === 0 &&
-    (initialError || restricted || Boolean(paginationError));
+    (restricted ||
+      (!searchRowsPending && (initialError || Boolean(paginationError))));
   const retryList = () => {
     void units.actions.refresh().catch(() => undefined);
     if (initialError && sources.data.error) {
       void sources.actions.refresh().catch(() => undefined);
     }
   };
+  // A confirmed empty letter does not need the remaining category pages.
   const confirmedEmpty =
     query === value.query &&
     rows.length === 0 &&
-    units.data.coverage === "complete" &&
+    (units.data.coverage === "complete" ||
+      (initial && matchingInitials?.[initial] === 0)) &&
     !isLoading &&
     !isRefreshing &&
     !emptyWithFailure &&
@@ -1078,7 +1193,12 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     [rows, listHeader],
   );
   useEffect(() => {
-    if (!checkpoint.loaded || restored.current === checkpoint.identity) return;
+    if (
+      searchRowsPending ||
+      !checkpoint.loaded ||
+      restored.current === checkpoint.identity
+    )
+      return;
     const saved = checkpoint.value;
     if (!saved || restoreIdentity.current !== checkpoint.identity) {
       restoreIdentity.current = null;
@@ -1119,6 +1239,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     checkpoint.loaded,
     checkpoint.identity,
     checkpoint.value,
+    searchRowsPending,
     units.data.items,
     units.data.hasMore,
     units.data.isLoading,
@@ -1252,6 +1373,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const open = useCallback(
     (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
       if (
+        searchRowsPending ||
         unit.material_status === "unresolved" ||
         entry?.material_status === "unresolved"
       )
@@ -1288,7 +1410,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           ) as never,
         );
     },
-    [router, saveBrowse, dismissSearch],
+    [router, saveBrowse, dismissSearch, searchRowsPending],
   );
   const review = async () => {
     if (reviewDisabled) return;
@@ -1625,16 +1747,18 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                       }
                       expanded={item.expanded}
                       active={focused}
+                      disabled={searchRowsPending}
                       onExpand={onSourceExpand}
                     />
                   ) : (
                     <UnitRow
                       unit={item.unit}
-                      scope={scope}
+                      scope={visibleScope}
                       density={value.density}
                       expanded={expanded.includes(item.id)}
                       lastInSource={item.lastInSource}
                       active={focused}
+                      disabled={searchRowsPending}
                       onExpand={onExpand}
                       onOpen={open}
                     />
@@ -1646,7 +1770,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               maxToRenderPerBatch={6}
               keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => {
-                setPaginationScope(checkpoint.identity);
+                if (!searchRowsPending) setPaginationScope(checkpoint.identity);
                 restoreIdentity.current = null;
                 restored.current = checkpoint.identity;
                 retainedDensityAnchor.current = null;
@@ -1655,6 +1779,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               }}
               onEndReached={
                 !preview &&
+                !searchRowsPending &&
                 units.data.hasMore &&
                 !isLoadingMore &&
                 !error &&
@@ -1723,9 +1848,9 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               }
               ListFooterComponent={
                 preview ||
-                isLoading ||
+                (isLoading && !retainedBrowse) ||
                 emptyWithFailure ||
-                restricted ? null : paginationError ? (
+                restricted ? null : paginationError && !searchRowsPending ? (
                   <ReadFailureRow
                     variant="footer"
                     message={t("learning:reviewHub.moreLoadFailed")}
@@ -1735,13 +1860,15 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                     )}
                     retrying={isRefreshing}
                   />
-                ) : units.data.hasMore ? (
+                ) : visibleHasMore ? (
                   <Pressable
                     accessible
                     accessibilityRole="button"
                     accessibilityLabel={t("learning:reviewWorkspace.loadMore")}
-                    accessibilityState={{ busy: isLoadingMore }}
-                    disabled={isLoadingMore || isRefreshing}
+                    accessibilityState={{ busy: footerLoading }}
+                    disabled={
+                      searchRowsPending || isLoadingMore || isRefreshing
+                    }
                     onPress={() => {
                       setPaginationScope(checkpoint.identity);
                       loadMore();
@@ -1751,12 +1878,12 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                     <Text
                       style={{
                         color: colors.text.secondary,
-                        opacity: isLoadingMore ? 0 : 1,
+                        opacity: footerLoading ? 0 : 1,
                       }}
                     >
                       {t("learning:reviewWorkspace.loadMore")}
                     </Text>
-                    {isLoadingMore ? (
+                    {footerLoading ? (
                       <ActivityIndicator
                         color={colors.text.muted}
                         style={StyleSheet.absoluteFill}
@@ -1774,6 +1901,8 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             active={focused}
             rail={rail}
             initials={sources.data.initials}
+            matchingInitials={visibleSearchInitials}
+            searchPending={searchRailPending || searchRowsPending}
             directory={sources.data.items}
             selected={value.source}
             selectedInitial={initial}
