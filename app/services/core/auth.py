@@ -56,7 +56,12 @@ class AuthenticatedUser:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against its hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    # Disabled/passwordless credentials and erased accounts have no password hash.
+    return (
+        bool(hashed_password)
+        and not hashed_password.startswith("!")
+        and pwd_context.verify(plain_password, hashed_password)
+    )
 
 
 def get_password_hash(password: str) -> str:
@@ -160,6 +165,9 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
             expires_at=expires_at,
             session_id=session_id,
             client_id=client_id,
+            provider_auth_at=payload.get("provider_auth_at")
+            if token_type == "access" and type(payload.get("provider_auth_at")) is int
+            else None,
         )
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError, KeyError) as e:
         # Log for debugging in tests
@@ -393,7 +401,9 @@ async def migrate_default_user_data(db: AsyncSession, new_user_id: int) -> int:
     return tables_updated
 
 
-def create_token_pair(user: User | AuthenticatedUser) -> dict:
+def create_token_pair(
+    user: User | AuthenticatedUser, *, provider_auth_at: int | None = None
+) -> dict:
     """
     Create both access and refresh tokens for a user.
     Returns dict with tokens and metadata.
@@ -405,7 +415,10 @@ def create_token_pair(user: User | AuthenticatedUser) -> dict:
         "token_version": int(getattr(user, "token_version", 0) or 0),
     }
 
-    access_token, access_exp = create_access_token(token_data)
+    access_data = dict(token_data)
+    if provider_auth_at is not None:
+        access_data["provider_auth_at"] = provider_auth_at
+    access_token, access_exp = create_access_token(access_data)
     refresh_token, _ = create_refresh_token(token_data)
 
     # Calculate seconds until expiration

@@ -1,8 +1,17 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View, Text } from "react-native";
 import { Trash2 } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { authService } from "@lumoralingo/api";
+import {
+  AuthRuntimeChangedError,
+  authService,
+  type SocialProvider,
+} from "@lumoralingo/api";
+import { message } from "@lumoralingo/i18n";
+import { useAuthStore } from "@lumoralingo/store";
+import { socialSignInErrorKey } from "@lumoralingo/shared";
+import { signInWithMobileProvider } from "../auth/mobileProviderSignIn";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { MessageKey } from "@lumoralingo/i18n";
@@ -17,9 +26,11 @@ import {
 export function DeleteOnlineAccount({
   email,
   server,
+  provider,
 }: {
   email: string;
   server: string;
+  provider?: SocialProvider | null;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -31,6 +42,8 @@ export function DeleteOnlineAccount({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const providerAttempt = useRef<AbortController | null>(null);
+  useEffect(() => () => providerAttempt.current?.abort(), []);
   const close = () => {
     if (!busy) {
       setConfirmation(null);
@@ -39,23 +52,62 @@ export function DeleteOnlineAccount({
     }
   };
   const submit = async () => {
-    if (!confirmation || busy || !password) return;
+    if (
+      !confirmation ||
+      busy ||
+      providerAttempt.current ||
+      (!provider && !password)
+    )
+      return;
     setBusy(true);
     setError(null);
+    const controller = new AbortController();
+    providerAttempt.current = controller;
+    let verifyingProvider = Boolean(provider);
     try {
+      if (provider) {
+        const user = useAuthStore.getState().user;
+        if (!user || !confirmation.current())
+          throw new AuthRuntimeChangedError();
+        const session = await signInWithMobileProvider(
+          server,
+          provider,
+          controller.signal,
+          user.id,
+        );
+        if (!session || controller.signal.aborted || !confirmation.current())
+          return;
+        await useAuthStore
+          .getState()
+          .loginWithProvider(session, confirmation.scope);
+        verifyingProvider = false;
+      }
       await authService.deleteAccount(
-        password,
+        provider ? null : password,
         confirmation.scope,
-        confirmation.current,
+        () => !controller.signal.aborted && confirmation.current(),
       );
       setPassword("");
       setConfirmation(null);
       if (!(await readMobileAccountRegistry()).activeAccountId)
         router.replace("/auth/login");
     } catch (failure) {
-      setError(accountDeletionErrorKey(failure));
+      if (
+        !controller.signal.aborted &&
+        !(failure instanceof AuthRuntimeChangedError)
+      ) {
+        if (verifyingProvider)
+          showNativeNotice({
+            message: message(socialSignInErrorKey(failure)),
+            tone: "warning",
+            placement: "top",
+            dedupeKey: "auth.social.failed",
+          });
+        else setError(accountDeletionErrorKey(failure));
+      }
     } finally {
-      setBusy(false);
+      providerAttempt.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
   };
   return (
@@ -99,7 +151,7 @@ export function DeleteOnlineAccount({
               )}
               variant="danger"
               loading={busy}
-              disabled={busy || !password}
+              disabled={busy || (!provider && !password)}
               onPress={() => void submit()}
             />
           </>
@@ -115,12 +167,18 @@ export function DeleteOnlineAccount({
           <Text className="text-text-muted text-xs">
             {t("auth:account.delete.retention")}
           </Text>
-          <SettingsTextField
-            label={t("auth:account.password.currentPlaceholder")}
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
+          {provider ? (
+            <Text className="text-text-primary">
+              {t("auth:social.confirmDeletion")}
+            </Text>
+          ) : (
+            <SettingsTextField
+              label={t("auth:account.password.currentPlaceholder")}
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+            />
+          )}
           {error ? (
             <Text accessibilityRole="alert" className="text-status-error-fg">
               {t(error)}

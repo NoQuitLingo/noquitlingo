@@ -625,6 +625,18 @@ class Settings(BaseSettings):
     AUTH_EMAIL_IP_SENDS_PER_HOUR: int = Field(default=30, ge=1, le=10000)
     AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR: int = Field(default=1000, ge=1, le=1000000)
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
+    # Provider sign-in is opt-in. Credentials and the encryption key are server-only.
+    AUTH_SOCIAL_PUBLIC_ORIGIN: str = ""
+    AUTH_SOCIAL_MOBILE_SCHEME: str = "lumoralingo"
+    AUTH_SOCIAL_ALLOW_REGISTRATION: bool = False
+    AUTH_SOCIAL_TOKEN_KEY: SecretStr = SecretStr("")
+    AUTH_SOCIAL_GOOGLE_CLIENT_ID: str = ""
+    AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
+    AUTH_SOCIAL_APPLE_IOS_CLIENT_ID: str = ""
+    AUTH_SOCIAL_APPLE_SERVICES_ID: str = ""
+    AUTH_SOCIAL_APPLE_TEAM_ID: str = ""
+    AUTH_SOCIAL_APPLE_KEY_ID: str = ""
+    AUTH_SOCIAL_APPLE_PRIVATE_KEY_B64: SecretStr = SecretStr("")
     # Public extension client IDs -> exact browser-generated callback URLs.
     # Empty keeps extension authorization unavailable; never auto-register clients.
     AUTH_EXTENSION_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(

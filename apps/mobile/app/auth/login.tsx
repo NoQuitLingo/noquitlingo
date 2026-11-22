@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { ApiError, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import {
+  ApiError,
+  AuthRuntimeChangedError,
+  AuthSessionExpiredError,
+  authService,
+  getSocialProviders,
+  type SocialProvider,
+} from "@lumoralingo/api";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getSignInErrorFeedback,
+  socialSignInErrorKey,
   type AccountRegistry,
   type LoginAccountAttempt,
   validateBackendOriginInput,
@@ -16,6 +24,12 @@ import {
   showNativeNotice,
 } from "../../src/components/ui/nativeNotice";
 import { LoginSurface } from "../../src/features/auth/LoginSurface";
+import { ProviderSignInButtons } from "../../src/features/auth/ProviderSignInButtons";
+import {
+  mobileSocialChannel,
+  signInWithMobileProvider,
+  supportsMobileProvider,
+} from "../../src/features/auth/mobileProviderSignIn";
 import {
   activateMobileAccountById,
   beginMobileLoginAccountAttempt,
@@ -69,10 +83,19 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const { formatMessage, t } = useI18n();
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [pendingProvider, setPendingProvider] = useState<SocialProvider | null>(
+    null,
+  );
+  const providerAbort = useRef<AbortController | null>(null);
+  const [providerDiscovery, setProviderDiscovery] = useState<{
+    origin: string;
+    providers: SocialProvider[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const signInNoticeId = useRef<number | undefined>(undefined);
   useEffect(
     () => () => {
+      providerAbort.current?.abort();
       if (signInNoticeId.current !== undefined)
         dismissNativeNotice(signInNoticeId.current);
     },
@@ -103,6 +126,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [reauthenticationScope] = useState(() =>
     isReauthenticationMode ? useAuthStore.getState().sessionScope : null,
   );
+  const [reauthenticationUser] = useState(() =>
+    isReauthenticationMode ? useAuthStore.getState().user : null,
+  );
 
   const login = useAuthStore((state) => state.login);
   const reauthenticate = useAuthStore((state) => state.reauthenticate);
@@ -118,6 +144,48 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     (state) => state.setBackendBaseUrl,
   );
   const router = useRouter();
+  const navigation = useNavigation();
+  const customOrigin = backendOverrideEnabled
+    ? validateBackendOriginInput(backendBaseUrl)
+    : null;
+  const discoveryOrigin = isReauthenticationMode
+    ? authService.getBaseUrl()
+    : customOrigin
+      ? "origin" in customOrigin
+        ? customOrigin.origin
+        : ""
+      : OFFICIAL_SERVICE_ORIGIN;
+  const requiredProvider = reauthenticationUser?.passwordless_provider;
+
+  useEffect(() => {
+    const channel = mobileSocialChannel();
+    if (!discoveryOrigin || !channel || isReauthenticationMode) return;
+    const controller = new AbortController();
+    void getSocialProviders(discoveryOrigin, channel, controller.signal)
+      .then(async (providers) => {
+        const supported = await Promise.all(
+          providers.map(async (name) =>
+            (await supportsMobileProvider(name).catch(() => false))
+              ? name
+              : null,
+          ),
+        );
+        if (!controller.signal.aborted)
+          setProviderDiscovery({
+            origin: discoveryOrigin,
+            providers: supported.filter((name) => name !== null),
+          });
+      })
+      .catch(() => {
+        /* Older/offline backends still offer password sign-in. */
+      });
+    return () => controller.abort();
+  }, [discoveryOrigin, isReauthenticationMode]);
+  const providers = requiredProvider
+    ? [requiredProvider]
+    : providerDiscovery?.origin === discoveryOrigin && !isReauthenticationMode
+      ? providerDiscovery.providers
+      : [];
 
   const refreshSavedAccounts = async () => {
     const registry = await readMobileAccountRegistry();
@@ -181,8 +249,100 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     return validation.origin;
   };
 
+  const navigateAfterLogin = () => {
+    invalidateAuthenticatedSseHeader();
+    void warmAuthenticatedSseHeader();
+    const redirect = getMobileLoginSuccessRedirect({
+      mode: routeMode,
+      returnTo: params.returnTo,
+    });
+    if (redirect) {
+      if (isReauthenticationMode) router.dismissTo(redirect as never);
+      else router.replace(redirect as never);
+    }
+  };
+
+  const handleProviderLogin = async (provider: SocialProvider) => {
+    if (loading || switchingAccountId || providerAbort.current) return;
+    const controller = new AbortController();
+    providerAbort.current = controller;
+    const current = authService.captureLocalAdmissionGuard();
+    setLoading(true);
+    setPendingProvider(provider);
+    setError(null);
+    setSavedAccountError(null);
+    if (signInNoticeId.current !== undefined)
+      dismissNativeNotice(signInNoticeId.current);
+    let attempt: LoginAccountAttempt | null = null;
+    try {
+      const session = await signInWithMobileProvider(
+        discoveryOrigin,
+        provider,
+        controller.signal,
+        reauthenticationUser?.id,
+      );
+      if (
+        !session ||
+        controller.signal.aborted ||
+        !current() ||
+        !navigation.isFocused()
+      )
+        return;
+      if (isReauthenticationMode && !reauthenticationScope)
+        throw new AuthRuntimeChangedError();
+      if (!isReauthenticationMode) {
+        attempt = await beginMobileLoginAccountAttempt({
+          email: session.email,
+          backendBaseUrl: session.origin,
+        });
+        if (controller.signal.aborted) throw new AuthRuntimeChangedError();
+        setBackendOverrideEnabled(backendOverrideEnabled);
+        setBackendBaseUrl(backendBaseUrl.trim());
+      }
+      await useAuthStore
+        .getState()
+        .loginWithProvider(session, reauthenticationScope ?? undefined);
+      const { user, sessionScope } = useAuthStore.getState();
+      if (!user || !sessionScope || user.id !== String(session.user_id))
+        throw new AuthSessionExpiredError();
+      // The account is already admitted. A preference sync failure is not a login failure.
+      void syncMobilePreferencesOnce().catch((error) =>
+        reportMobileActionFailure(error, {
+          operation: "auth.social.preferences",
+          severity: "warning",
+        }),
+      );
+      if (!controller.signal.aborted) navigateAfterLogin();
+    } catch (failure) {
+      if (attempt)
+        await rollbackMobileLoginAccountAttempt(attempt).catch((error) =>
+          reportMobileActionFailure(error, {
+            operation: "auth.social.rollback",
+            severity: "warning",
+          }),
+        );
+      if (
+        !controller.signal.aborted &&
+        !(failure instanceof AuthRuntimeChangedError)
+      ) {
+        signInNoticeId.current = showNativeNotice({
+          message: message(socialSignInErrorKey(failure)),
+          tone: "warning",
+          placement: "top",
+          dedupeKey: "auth.social.failed",
+        });
+      }
+    } finally {
+      providerAbort.current = null;
+      if (!controller.signal.aborted) {
+        setPendingProvider(null);
+        setLoading(false);
+      }
+    }
+  };
+
   const handleLogin = async () => {
-    if (!email || !password || loading) return;
+    if (!email || !password || loading || providerAbort.current) return;
 
     if (signInNoticeId.current !== undefined) {
       dismissNativeNotice(signInNoticeId.current);
@@ -217,16 +377,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         await login(email, password);
         await syncMobilePreferencesOnce();
       }
-      invalidateAuthenticatedSseHeader();
-      void warmAuthenticatedSseHeader();
-      const successRedirect = getMobileLoginSuccessRedirect({
-        mode: routeMode,
-        returnTo: params.returnTo,
-      });
-      if (successRedirect) {
-        if (isReauthenticationMode) router.dismissTo(successRedirect as never);
-        else router.replace(successRedirect as never);
-      }
+      navigateAfterLogin();
     } catch (caughtError: unknown) {
       if (loginAttempt) {
         try {
@@ -265,7 +416,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   };
 
   const handleUseSavedAccount = async (accountId: string) => {
-    if (loading || switchingAccountId) {
+    if (loading || switchingAccountId || providerAbort.current) {
       return;
     }
 
@@ -299,6 +450,19 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
   return (
     <LoginSurface
+      providerOnly={Boolean(requiredProvider)}
+      providerPending={pendingProvider !== null}
+      providerButtons={
+        providers.length ? (
+          <ProviderSignInButtons
+            providers={providers}
+            disabled={loading || Boolean(switchingAccountId)}
+            pending={pendingProvider}
+            withPassword={!requiredProvider}
+            onPress={(provider) => void handleProviderLogin(provider)}
+          />
+        ) : null
+      }
       state={{
         activeSavedAccountId: savedAccountRegistry?.activeAccountId ?? null,
         advancedOpen: advancedOptionsOpen,

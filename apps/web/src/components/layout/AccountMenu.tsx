@@ -74,6 +74,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       avatar_url?: string | null;
       isLocalProfile?: boolean;
       is_verified?: boolean;
+      passwordless_provider?: "google" | "apple" | null;
     } | null;
     logout: () => Promise<void>;
     setUser: (nextUser: unknown | null) => void;
@@ -646,18 +647,20 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             {t("auth:account.sections.accountActions")}
           </h3>
           <div className="divide-y divide-border-default">
-            <button
-              type="button"
-              onClick={() => setPasswordDialogOpen(true)}
-              className="flex w-full cursor-pointer items-center justify-between py-3 text-start text-text-primary transition-colors hover:text-action-primary-bg"
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <Key className="h-4 w-4 shrink-0 text-text-muted" />
-                <span className="truncate text-sm font-medium">
-                  {t("auth:account.actions.changePassword")}
+            {!user?.passwordless_provider && (
+              <button
+                type="button"
+                onClick={() => setPasswordDialogOpen(true)}
+                className="flex w-full cursor-pointer items-center justify-between py-3 text-start text-text-primary transition-colors hover:text-action-primary-bg"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <Key className="h-4 w-4 shrink-0 text-text-muted" />
+                  <span className="truncate text-sm font-medium">
+                    {t("auth:account.actions.changePassword")}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleAddAccount}

@@ -63,6 +63,24 @@ function readCatalog(raw: string | null): OwnerCatalog {
   return { version: 1, owners };
 }
 
+/** Identity hint for reauthentication, never a credential or an admission. */
+export function readAccountOwnerSubject(
+  scope: string,
+  storage: Pick<Storage, "getItem">,
+): string | null {
+  try {
+    const catalog = readCatalog(storage.getItem(ACCOUNT_OWNERS_STORAGE_KEY));
+    return (
+      catalog.owners.find(
+        (owner) =>
+          createCacheScope(owner.backendBaseUrl, owner.profileId) === scope,
+      )?.subject ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** Called only with /auth/me's verified user, BEFORE any session admission.
  * Reuse existing scopes: no file, bookmark, journal or operation-ID migration.
  * Serialize owner writes, capture identity before waits, and never adopt by email.

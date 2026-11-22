@@ -24,6 +24,7 @@ module.exports = () => {
       : {}),
     ios: {
       ...base.ios,
+      usesAppleSignIn: !acceptance,
       ...(acceptance
         ? {
             bundleIdentifier: `${base.ios.bundleIdentifier}.${acceptanceSuffix}`,
@@ -47,6 +48,8 @@ module.exports = () => {
     },
     plugins: [
       ...base.plugins,
+      ...(acceptance ? [] : ["expo-apple-authentication"]),
+      "expo-web-browser",
       "./plugins/with-linked-dictionaries",
       "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",

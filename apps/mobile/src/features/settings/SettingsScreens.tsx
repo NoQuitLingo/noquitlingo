@@ -1824,19 +1824,22 @@ function SettingsScreen({
         />
       </Section>
       <Section title={t("auth:account.sections.security")}>
-        <Item
-          icon={Key}
-          label={t("auth:account.actions.changePassword")}
-          onPress={() => {
-            setPasswordError(null);
-            setPasswordFormVisible(true);
-          }}
-        />
+        {!user?.passwordless_provider && (
+          <Item
+            icon={Key}
+            label={t("auth:account.actions.changePassword")}
+            onPress={() => {
+              setPasswordError(null);
+              setPasswordFormVisible(true);
+            }}
+          />
+        )}
         {user?.email && activeAccount ? (
           <DeleteOnlineAccount
             key={sessionScope}
             email={user.email}
             server={activeAccount.backendBaseUrl}
+            provider={user.passwordless_provider}
           />
         ) : null}
       </Section>

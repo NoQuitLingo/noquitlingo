@@ -97,6 +97,14 @@ class User(Base):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
 
     @property
+    def passwordless_provider(self):
+        if self.hashed_password == "!social:google":
+            return "google"
+        if self.hashed_password == "!social:apple":
+            return "apple"
+        return None
+
+    @property
     def user_id_str(self) -> str:
         """Return string user_id for compatibility with existing code."""
         return str(self.id)

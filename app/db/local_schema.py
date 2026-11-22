@@ -65,6 +65,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (40, "reading-target-review-v1"),
     (41, "podcast-rss-duration-v1"),
     (42, "podcast-review-evidence-v2"),
+    (43, "provider-sign-in-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1248,6 +1249,10 @@ async def ensure_local_sqlite_schema(
                 )
 
                 await conn.run_sync(upgrade_podcast_review_evidence_v2)
+            elif revision == 43:
+                from app.db.social_login_v1 import upgrade_social_login_v1
+
+                await conn.run_sync(upgrade_social_login_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

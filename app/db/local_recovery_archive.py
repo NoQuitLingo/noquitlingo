@@ -21,11 +21,10 @@ from typing import Callable
 import zipfile
 import unicodedata
 
-from app.db.reading_target_review_v1 import (
-    TARGET_TABLES,
-    sqlite_account_write_fence_statements,
-)
+from app.db.reading_target_review_v1 import TARGET_TABLES
 from app.db.local_schema import LOCAL_SCHEMA_REVISIONS
+from app.db.social_login_v1 import TABLES as SOCIAL_LOGIN_TABLES
+from app.db.social_login_v1 import sqlite_account_write_fence_statements
 from app.db.sqlite_backup import backup_sqlite_database
 
 FORMAT = "lumoralingo.local-recovery"
@@ -558,6 +557,9 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 43:
+                for table in SOCIAL_LOGIN_TABLES:
+                    required.pop(table)
             if revision < 40:
                 for table in TARGET_TABLES:
                     required.pop(table)

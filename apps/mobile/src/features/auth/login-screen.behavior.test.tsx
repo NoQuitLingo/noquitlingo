@@ -57,6 +57,7 @@ vi.mock("react-native", async () => {
 
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => loginMocks.searchParams,
+  useNavigation: () => ({ isFocused: () => true }),
   useRouter: () => ({
     canGoBack: () => false,
     push: loginMocks.push,
@@ -77,6 +78,16 @@ vi.mock("lucide-react-native", () => ({
 
 vi.mock("expo-status-bar", () => ({
   StatusBar: () => null,
+}));
+
+vi.mock("./ProviderSignInButtons", () => ({
+  ProviderSignInButtons: () => null,
+}));
+
+vi.mock("./mobileProviderSignIn", () => ({
+  mobileSocialChannel: () => null,
+  signInWithMobileProvider: vi.fn(),
+  supportsMobileProvider: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/store", async (importOriginal) => {

@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { Check, Eye, EyeOff, Loader2, Settings2, X } from "lucide-react";
 import {
@@ -59,6 +66,8 @@ export type LoginSurfaceActions = {
 export type LoginSurfaceProps = {
   actions: LoginSurfaceActions;
   state: LoginSurfaceState;
+  providerButtons?: ReactNode;
+  providerPending?: boolean;
 };
 
 type ServerOptionProps = {
@@ -433,7 +442,12 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
   );
 }
 
-export function LoginSurface({ actions, state }: LoginSurfaceProps) {
+export function LoginSurface({
+  actions,
+  state,
+  providerButtons,
+  providerPending,
+}: LoginSurfaceProps) {
   const { t } = useI18n();
   const emailInputId = useId();
   const passwordInputId = useId();
@@ -520,6 +534,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
           </p>
         </header>
 
+        {providerButtons}
         <form
           noValidate
           onSubmit={handleSubmit}
@@ -647,7 +662,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             disabled={state.loading}
             className={`flex ${compact ? "min-h-12 py-3" : "min-h-[52px] py-3.5"} w-full items-center justify-center gap-2 rounded-[15px] bg-action-primary-bg px-[18px] text-sm font-bold text-text-inverse hover:bg-action-primary-bg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas disabled:cursor-not-allowed disabled:opacity-60`}
           >
-            {state.loading ? (
+            {state.loading && !providerPending ? (
               <>
                 <Loader2
                   aria-hidden="true"

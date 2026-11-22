@@ -193,6 +193,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     work: (check: () => void) => Promise<unknown>,
     failure: string,
     preserveLocalAccess = false,
+    requiredSubject?: string,
   ) {
     // Retire older verification/restore work, not the displayed local owner.
     cancelSessionWork();
@@ -221,6 +222,8 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         await restoreRetained(generation, admission.scope);
         throw new AuthSessionExpiredError();
       }
+      if (requiredSubject && admission.user?.id !== requiredSubject)
+        throw new AuthSessionExpiredError();
       publishVerified(admission);
     } catch (error) {
       if (current(epoch, scope)) {
@@ -254,6 +257,22 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
     login: (email, password) =>
       authenticate(() => authService.login(email, password), "Login failed"),
+    loginWithProvider: async (session, expectedScope) => {
+      const subject = String(session.user_id);
+      if (
+        expectedScope &&
+        (get().sessionScope !== expectedScope ||
+          authService.getSessionScope() !== expectedScope ||
+          get().user?.id !== subject)
+      )
+        throw new AuthRuntimeChangedError();
+      await authenticate(
+        () => authService.loginWithProvider(session),
+        "Login failed",
+        Boolean(expectedScope),
+        subject,
+      );
+    },
     reauthenticate: async (password, expectedScope) => {
       const { user, sessionScope } = get();
       if (

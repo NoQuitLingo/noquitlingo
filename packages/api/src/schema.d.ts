@@ -316,6 +316,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/social/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Providers */
+        get: operations["list_providers_api_auth_social_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/social/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Login */
+        post: operations["start_login_api_auth_social_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/social/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Login */
+        post: operations["finish_login_api_auth_social_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/extension/authorization-context": {
         parameters: {
             query?: never;
@@ -5560,7 +5611,7 @@ export interface components {
         /** AccountDeletionRequest */
         AccountDeletionRequest: {
             /** Current Password */
-            current_password: string;
+            current_password?: string | null;
             /** Request Id */
             request_id: string;
         };
@@ -13342,6 +13393,66 @@ export interface components {
             /** Next Sentence */
             next_sentence?: string | null;
         };
+        /** SocialLoginFinish */
+        SocialLoginFinish: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Verifier */
+            verifier: string;
+            /** Native Code */
+            native_code?: string | null;
+            /** Callback Receipt */
+            callback_receipt?: string | null;
+            /** Expected User Id */
+            expected_user_id?: number | null;
+        };
+        /** SocialLoginProviders */
+        SocialLoginProviders: {
+            /** Providers */
+            providers: ("google" | "apple")[];
+        };
+        /** SocialLoginSession */
+        SocialLoginSession: {
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            /** Expires In */
+            expires_in: number;
+            /** User Id */
+            user_id: number;
+            /** Email */
+            email: string;
+        };
+        /** SocialLoginStart */
+        SocialLoginStart: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "google" | "apple";
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "web" | "ios" | "android";
+            /** Challenge */
+            challenge: string;
+        };
+        /** SocialLoginStarted */
+        SocialLoginStarted: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Authorization Url */
+            authorization_url?: string | null;
+            /** Nonce */
+            nonce?: string | null;
+        };
         /** SourceCollectionPreviewItem */
         SourceCollectionPreviewItem: {
             /** Id */
@@ -14440,6 +14551,8 @@ export interface components {
              * @default false
              */
             is_verified: boolean;
+            /** Passwordless Provider */
+            passwordless_provider?: ("google" | "apple") | null;
             /** Email Verification Required */
             email_verification_required?: boolean;
             /**
@@ -15413,6 +15526,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasswordChangeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_providers_api_auth_social_providers_get: {
+        parameters: {
+            query: {
+                channel: "web" | "ios" | "android";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialLoginProviders"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_login_api_auth_social_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialLoginStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialLoginStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_login_api_auth_social_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialLoginFinish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialLoginSession"];
                 };
             };
             /** @description Validation Error */

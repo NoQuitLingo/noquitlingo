@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render } from "@testing-library/react-native/pure";
+import { fireEvent, renderAsync } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
 import { LoginScreen } from "../../../app/auth/login";
 
@@ -62,6 +62,7 @@ vi.mock("react-native-safe-area-context", async () => {
 
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
+  useNavigation: () => ({ isFocused: () => true }),
   useRouter: () => ({
     canGoBack: () => false,
     push: vi.fn(),
@@ -81,6 +82,16 @@ vi.mock("lucide-react-native", () => ({
 
 vi.mock("expo-status-bar", () => ({
   StatusBar: () => null,
+}));
+
+vi.mock("./ProviderSignInButtons", () => ({
+  ProviderSignInButtons: () => null,
+}));
+
+vi.mock("./mobileProviderSignIn", () => ({
+  mobileSocialChannel: () => null,
+  signInWithMobileProvider: vi.fn(),
+  supportsMobileProvider: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
@@ -113,6 +124,13 @@ vi.mock("@lumoralingo/store", () => {
 vi.mock("../../lib/platform-init", () => ({
   beginMobileLoginAccountAttempt: vi.fn(),
   detectExpoApiBaseUrl: vi.fn(),
+  readMobileAccountRegistry: vi.fn().mockResolvedValue({
+    version: 1,
+    activeAccountId: null,
+    migratedLegacy: true,
+    accounts: [],
+    tokensByAccountId: {},
+  }),
   rollbackMobileLoginAccountAttempt: vi.fn(),
 }));
 
@@ -125,8 +143,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as any).React = React;
 
 describe("LoginScreen keyboard handling", () => {
-  it("keeps the form in keyboard-aware scrollable content", () => {
-    const screen = render(<LoginScreen />);
+  it("keeps the form in keyboard-aware scrollable content", async () => {
+    const screen = await renderAsync(<LoginScreen />);
 
     const keyboardAvoider = screen.UNSAFE_getByType(
       "KeyboardAvoidingView" as any,
@@ -157,8 +175,8 @@ describe("LoginScreen keyboard handling", () => {
     );
   });
 
-  it("keeps advanced settings in a separate keyboard-aware modal", () => {
-    const screen = render(<LoginScreen />);
+  it("keeps advanced settings in a separate keyboard-aware modal", async () => {
+    const screen = await renderAsync(<LoginScreen />);
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
 
     const scrollViews = screen.UNSAFE_getAllByType("ScrollView" as any);

@@ -219,6 +219,7 @@ describe("isolated linked dictionary acceptance identity", () => {
     expect(config.android.permissions).toEqual(base.android.permissions);
     expect(config.plugins).toEqual([
       ...base.plugins,
+      "expo-web-browser",
       "./plugins/with-linked-dictionaries",
       "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",

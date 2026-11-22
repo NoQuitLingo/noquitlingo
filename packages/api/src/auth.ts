@@ -1,6 +1,7 @@
 import { TokenStorage, localStorageAdapter } from "./storage";
 import { createUsageIdempotencyKey } from "./usageErrors";
 import type { components } from "./schema";
+import type { ProviderSession, SocialProvider } from "./socialLogin";
 export type RegistrationStatus =
   components["schemas"]["RegistrationStatusResponse"];
 export type EmailVerificationStatus =
@@ -57,6 +58,7 @@ export interface UserProfile {
   /** Optional for older backends/cached profiles; display only, never AI authority. */
   is_verified?: boolean;
   email_verification_required?: boolean;
+  passwordless_provider?: SocialProvider | null;
   created_at: string;
 }
 const ACCESS_TOKEN_KEY = "access_token";
@@ -275,6 +277,7 @@ export class AuthService {
   private reauthenticationListeners = new Set<() => void>();
   private accessTokenProjectionRevision = 0;
   private accessTokenWrites = 0;
+  private providerTokenWrite: Promise<void> | null = null;
   private retainedWrites: Promise<void> = Promise.resolve();
   private revokedLocalScopes = new Set<string>();
   private verifiedAccountResolver: VerifiedAccountResolver | null = null;
@@ -308,7 +311,7 @@ export class AuthService {
 
   /** The receipt, unlike login authority, remains usable after server revocation. */
   async deleteAccount(
-    currentPassword: string,
+    currentPassword: string | null,
     expectedScope = this.sessionScope,
     confirmationCurrent = () => true,
   ): Promise<AccountDeletionResult> {
@@ -335,10 +338,12 @@ export class AuthService {
     const user = await this.getCurrentUser();
     const reconciled = this.completedDeletions.get(scope);
     if (reconciled) return reconciled;
-    if (!guard() || !user) throw new AuthRuntimeChangedError();
+    if (!guard() || !user || !confirmationCurrent())
+      throw new AuthRuntimeChangedError();
     scope = this.sessionScope!;
     const token = await this.getAccessToken();
-    if (!guard() || !token) throw new AuthRuntimeChangedError();
+    if (!guard() || !token || !confirmationCurrent())
+      throw new AuthRuntimeChangedError();
     const requestId = pending
       ? JSON.parse(pending).request_id
       : this.createDeletionRequestId();
@@ -346,7 +351,7 @@ export class AuthService {
       deletionKey(scope),
       JSON.stringify({ request_id: requestId }),
     );
-    if (!guard()) throw new AuthRuntimeChangedError();
+    if (!guard() || !confirmationCurrent()) throw new AuthRuntimeChangedError();
     const result = await runWithRequestDeadline(async (signal) => {
       const response = await this.requestFetch(
         this.getFullUrl(`${API_BASE}/account-deletion`),
@@ -893,6 +898,7 @@ export class AuthService {
    * Get stored access token
    */
   async getAccessToken(): Promise<string | null> {
+    if (this.providerTokenWrite) await this.providerTokenWrite;
     return await this.storage.getItem(ACCESS_TOKEN_KEY);
   }
 
@@ -927,6 +933,7 @@ export class AuthService {
   }
 
   async getRefreshToken(): Promise<string | null> {
+    if (this.providerTokenWrite) await this.providerTokenWrite;
     const token = await this.storage.getItem(REFRESH_TOKEN_KEY);
     if (!token) {
       return null;
@@ -1165,6 +1172,32 @@ export class AuthService {
       (signal) => this.loginInternal(email, password, signal),
       15_000,
     );
+  }
+
+  /** Bind a provider exchange only to its explicitly selected backend. */
+  async loginWithProvider(session: ProviderSession) {
+    if (
+      !this.sessionScope ||
+      this.tokenRefreshOwner !== "client" ||
+      this.baseUrl !== session.origin ||
+      tokenSubject(session.access_token) !== String(session.user_id) ||
+      tokenSubject(session.refresh_token) !== String(session.user_id)
+    )
+      throw new AuthRuntimeChangedError();
+    this.invalidateCredentials();
+    // Scope activation can kick off a concurrent /me. Do not expose an access
+    // token before its expiry and refresh token are committed to that scope.
+    const write = this.setAccessToken(
+      session.access_token,
+      session.expires_in,
+      session.refresh_token,
+    );
+    this.providerTokenWrite = write;
+    try {
+      await write;
+    } finally {
+      if (this.providerTokenWrite === write) this.providerTokenWrite = null;
+    }
   }
 
   /** Renew this owner's credentials without retiring retained local work. */

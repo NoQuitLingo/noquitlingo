@@ -159,6 +159,12 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         )
     if spec_name == "pdf-delivery-managed-live-backend.spec.ts":
         env["LUMORALINGO_MANAGED_PDF"] = "1"
+    if spec_name == "provider-sign-in-live-backend.spec.ts":
+        env.update(
+            HTTPS="true",
+            LUMORALINGO_MANAGED_SOCIAL_PROVIDER="1",
+            AUTH_SOCIAL_PUBLIC_ORIGIN=f"https://127.0.0.1:{web_port}",
+        )
     with (tmp_path / "backend.log").open("w", encoding="utf-8") as log:
         server = subprocess.Popen(
             [
@@ -278,3 +284,7 @@ def test_account_deletion_preserves_shared_content_and_other_local_accounts(tmp_
 
 def test_email_verification_updates_the_authenticated_account(tmp_path):
     _run_managed_content_browser(tmp_path, "email-verification-live-backend.spec.ts")
+
+
+def test_google_and_apple_browser_sign_in_and_deletion(tmp_path):
+    _run_managed_content_browser(tmp_path, "provider-sign-in-live-backend.spec.ts")

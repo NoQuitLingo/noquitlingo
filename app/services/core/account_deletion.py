@@ -1,4 +1,4 @@
-"""Password-confirmed, resumable account erasure. Shared content is not owned by
+"""Reauthenticated, resumable account erasure. Shared content is not owned by
 an uploader. Release exact memberships/references before purging personal rows.
 """
 
@@ -15,7 +15,8 @@ import sqlalchemy as sa
 
 from app.config import settings
 from app.core.datetime_utils import utc_now
-from app.db.reading_target_review_v1 import ACCOUNT_TABLES, SCHEDULE_OWNERS
+from app.db.reading_target_review_v1 import SCHEDULE_OWNERS
+from app.db.social_login_v1 import ACCOUNT_TABLES
 from app.db.upsert import with_for_update_if_supported
 from app.models.ai_tools.cache_orm import (
     ContextExplanationCache,
@@ -36,6 +37,8 @@ from app.services.content.core.content_publications import withdraw_content_entr
 from app.services.content.core.library_entries import lock_imported_item
 from app.services.core.account_write_guard import erasure_authority, mark_account_erased
 from app.services.core.auth import verify_password
+from app.services.core.social_login import apple_revocation_envelope
+from app.services.core.social_providers import revoke_apple
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.observability import ApplicationError
 from app.services.core.preview_diagnostics_service import preview_diagnostics_store
@@ -76,7 +79,13 @@ class AccountDeletions:
         self._tasks: dict[str, asyncio.Task] = {}
 
     async def request(
-        self, *, subject: int, token_version: int, password: str, request_id: str
+        self,
+        *,
+        subject: int,
+        token_version: int,
+        password: str | None,
+        request_id: str,
+        provider_auth_at: int | None = None,
     ):
         # A repeated exact command is a receipt lookup, not a fresh destructive action.
         async with self.sessions() as db:
@@ -105,9 +114,17 @@ class AccountDeletions:
                     "rate_limited", 429, "Too many attempts. Try again later."
                 )
             stored_hash = user.hashed_password if user is not None else ""
+            passwordless = user is not None and user.passwordless_provider is not None
         if existing is not None:
             return await self.status(request_id, subject)
-        if (
+        if passwordless and (
+            provider_auth_at is None
+            or not 0 <= utc_now().timestamp() - provider_auth_at <= 300
+        ):
+            raise deletion_error(
+                "unavailable", 403, "Sign in again before deleting your account."
+            )
+        if not passwordless and (
             not password
             or len(password) > 128
             or not await asyncio.to_thread(verify_password, password, stored_hash)
@@ -260,6 +277,25 @@ class AccountDeletions:
             return await self._erase_owned(request_id)
 
     async def _erase_owned(self, request_id: str):
+        # The account was fenced before this worker started. Read revocation
+        # authority in a short session; never hold SQL across Apple network I/O.
+        async with self.sessions() as db:
+            receipt = await db.get(AccountDeletion, request_id)
+            envelope = None
+            if receipt is not None and receipt.state == "pending":
+                user = await db.get(User, receipt.subject)
+                if user is not None and user.passwordless_provider == "apple":
+                    envelope = await apple_revocation_envelope(db, user.id)
+        if envelope:
+            try:
+                async with asyncio.timeout(12):
+                    revoked = await revoke_apple(envelope)
+            except TimeoutError:
+                revoked = False
+            if not revoked:
+                logger.warning(
+                    "Apple token revocation was unavailable; account erasure will continue"
+                )
         async with self.sessions() as db:
             receipt = await db.scalar(
                 with_for_update_if_supported(

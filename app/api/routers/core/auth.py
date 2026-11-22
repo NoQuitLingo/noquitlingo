@@ -464,6 +464,7 @@ async def delete_own_account(
         token_version=proof.token_version,
         password=payload.current_password,
         request_id=payload.request_id,
+        provider_auth_at=proof.provider_auth_at,
     )
     response.delete_cookie("refresh_token")
     response.headers["Cache-Control"] = "private, no-store"

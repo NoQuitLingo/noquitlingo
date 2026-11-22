@@ -1,15 +1,22 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Trash2 } from "lucide-react";
-import { authService } from "@lumoralingo/api";
+import { authService, type SocialProvider } from "@lumoralingo/api";
 import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { socialSignInErrorKey, useCacheAdmission } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { MessageKey } from "@lumoralingo/i18n";
 import { ConfirmDialog } from "../ui";
 import { useAuth } from "../../context/AuthContext";
 import { readAccountRegistry } from "../../auth/accountProfiles";
 import { getWebClientCache } from "../../lib/webClientCache";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
+import {
+  forgetBrowserProviderSignIn,
+  startBrowserProviderSignIn,
+} from "../../views/auth/browserProviderSignIn";
+import { useOptionalToast } from "../ui/Toast";
 
 export function SettingsAccountDeletion() {
   const { t } = useI18n();
@@ -20,6 +27,9 @@ export function SettingsAccountDeletion() {
     (account) => account.id === registry.activeAccountId,
   );
   if (
+    (user?.passwordless_provider &&
+      (isDesktopRuntime() ||
+        activeAccount?.backendBaseUrl !== getRuntimeOrigin())) ||
     user?.isLocalProfile ||
     !user?.email ||
     !activeAccount ||
@@ -35,6 +45,7 @@ export function SettingsAccountDeletion() {
         key={`${admission.scope}:${admission.epoch}`}
         email={user.email}
         server={activeAccount.backendBaseUrl}
+        provider={user.passwordless_provider}
       />
     </section>
   );
@@ -43,13 +54,31 @@ export function SettingsAccountDeletion() {
 export function DeleteOnlineAccount({
   email,
   server,
+  provider,
 }: {
   email: string;
   server: string;
+  provider?: SocialProvider | null;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { setUser } = useAuth();
+  const { user, setUser } = useAuth();
+  const toast = useOptionalToast();
+  const providerAttempt = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted || !providerAttempt.current) return;
+      providerAttempt.current.abort();
+      providerAttempt.current = null;
+      forgetBrowserProviderSignIn();
+      setBusy(false);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      providerAttempt.current?.abort();
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
   const [confirmation, setConfirmation] = useState<{
     scope: string;
     current: () => boolean;
@@ -65,9 +94,46 @@ export function DeleteOnlineAccount({
     }
   };
   const submit = async () => {
-    if (!confirmation || busy || !password) return;
+    if (
+      !confirmation ||
+      busy ||
+      providerAttempt.current ||
+      (!provider && !password)
+    )
+      return;
     setBusy(true);
     setError(null);
+    if (provider) {
+      if (!user?.id) {
+        setBusy(false);
+        return;
+      }
+      const previousAccount = readAccountRegistry().activeAccountId;
+      const controller = new AbortController();
+      providerAttempt.current = controller;
+      try {
+        await startBrowserProviderSignIn(
+          provider,
+          {
+            kind: "delete",
+            subject: String(user.id),
+            previousAccount,
+            scope: confirmation.scope,
+          },
+          () =>
+            confirmation.current() &&
+            readAccountRegistry().activeAccountId === previousAccount,
+          controller.signal,
+        );
+      } catch (failure) {
+        providerAttempt.current = null;
+        if (!controller.signal.aborted) {
+          setBusy(false);
+          toast?.addToast(t(socialSignInErrorKey(failure)), "warning");
+        }
+      }
+      return;
+    }
     try {
       await authService.deleteAccount(
         password,
@@ -114,7 +180,7 @@ export function DeleteOnlineAccount({
           busy ? "auth:account.delete.busy" : "auth:account.delete.action",
         )}
         confirmVariant="danger"
-        confirmDisabled={busy}
+        confirmDisabled={busy || (!provider && !password)}
         message={
           <div className="space-y-3">
             <p className="break-words whitespace-pre-wrap font-semibold">
@@ -124,18 +190,27 @@ export function DeleteOnlineAccount({
             <p className="text-xs text-text-muted">
               {t("auth:account.delete.retention")}
             </p>
-            <label className="block text-sm" htmlFor="delete-account-password">
-              {t("auth:account.password.currentPlaceholder")}
-            </label>
-            <input
-              id="delete-account-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              disabled={busy}
-              onChange={(event) => setPassword(event.target.value)}
-              className="h-10 w-full rounded-lg border border-border-default bg-surface-card px-3 text-text-primary"
-            />
+            {provider ? (
+              <p>{t("auth:social.confirmDeletion")}</p>
+            ) : (
+              <>
+                <label
+                  className="block text-sm"
+                  htmlFor="delete-account-password"
+                >
+                  {t("auth:account.password.currentPlaceholder")}
+                </label>
+                <input
+                  id="delete-account-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  disabled={busy}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="h-10 w-full rounded-lg border border-border-default bg-surface-card px-3 text-text-primary"
+                />
+              </>
+            )}
             {error ? (
               <p role="alert" className="text-sm text-status-error-fg">
                 {t(error)}

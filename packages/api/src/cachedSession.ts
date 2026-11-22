@@ -62,6 +62,9 @@ export function isCacheableSessionUser(user: unknown): user is UserProfile {
       typeof value.is_verified === "boolean") &&
     (value.email_verification_required === undefined ||
       typeof value.email_verification_required === "boolean") &&
+    (value.passwordless_provider == null ||
+      value.passwordless_provider === "apple" ||
+      value.passwordless_provider === "google") &&
     typeof value.created_at === "string"
   );
 }

@@ -48,6 +48,10 @@ See [Log Bridge — optional backend-only Sentry errors](log-bridge.md#optional-
 for the payload allowlist, disabled SDK features, local checks and separately
 approved live verification. Ordinary logs still use the existing local policy.
 
+## Google and Apple sign-in
+
+See [Google and Apple sign-in](provider-sign-in.md) for backend variables, provider-console callback URLs, native build requirements, and the staging checklist. Both providers are off by default.
+
 ## Public Signup Bot Protection
 
 Enable Turnstile on the hosted service with backend-owned configuration:

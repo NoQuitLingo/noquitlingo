@@ -18,6 +18,7 @@ export * from "./utils/sseParser";
 export * from "./utils/collocationHighlight";
 export * from "./utils/backendEndpointResolver";
 export * from "./utils/signInError";
+export * from "./utils/socialSignInFeedback";
 export * from "./utils/serverDisplay";
 export * from "./utils/actionFailureFeedback";
 export * from "./utils/voiceProtocolSafety";
