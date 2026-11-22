@@ -535,6 +535,34 @@ describe("AuthProvider desktop runtime gate", () => {
     expect(lastRemoteAdmission).toBe(originalAdmission);
   });
 
+  it("admits learning data only after a verification-only session is verified", async () => {
+    mocks.runtimeState.isDesktop = false;
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    const profile = {
+      id: 7,
+      email: "reader@example.com",
+      email_verification_required: true,
+    };
+    mocks.getCurrentUser
+      .mockResolvedValueOnce({ ...profile, is_verified: false })
+      .mockResolvedValueOnce({ ...profile, is_verified: true });
+
+    renderAuthProvider();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("true"),
+    );
+    expect(getWebClientCache().getScope()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Revalidate profile" }));
+
+    await waitFor(() =>
+      expect(getWebClientCache().getScope()).toBe(
+        JSON.stringify([mocks.authBaseUrl, mocks.activeAccountId]),
+      ),
+    );
+  });
+
   it("preserves the remote user when profile revalidation fails", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     mocks.runtimeState.isDesktop = false;

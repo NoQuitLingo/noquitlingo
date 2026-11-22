@@ -6,6 +6,7 @@ import {
   parseRegistrationChallengeMessage,
   type RegistrationStatus,
 } from "@lumoralingo/api";
+import { authTextActionClass } from "../../components/layout/authFormStyles";
 
 export function RegistrationChallenge({
   settings,
@@ -21,13 +22,14 @@ export function RegistrationChallenge({
   const { t } = useI18n();
   const id = useId();
   const security = useSecurityRetry(id, attempt);
-  const ready = security.ready && pauseSeconds === 0;
+  const { failure: markFailed, ready: securityReady } = security;
+  const ready = securityReady && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);
   const requestId = `${id}-${attempt}-${retry}`;
   const url = registrationChallengeUrl(settings, requestId);
   useEffect(() => {
-    if (!url && security.ready) security.failure();
-  }, [url, security.ready, security.failure]);
+    if (!url && securityReady) markFailed();
+  }, [url, securityReady, markFailed]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -45,17 +47,17 @@ export function RegistrationChallenge({
       if (!result) return;
       onToken(result.status === "token" ? result.token : null);
       setFailed(result.status !== "token");
-      if (result.status !== "token") security.failure();
+      if (result.status !== "token") markFailed();
     };
     window.addEventListener("message", receive);
     return () => {
       window.removeEventListener("message", receive);
       onToken(null);
     };
-  }, [onToken, requestId, url, security.failure]);
+  }, [onToken, requestId, url, markFailed]);
   return (
-    <section className="space-y-2 text-center">
-      <p className="text-sm text-text-secondary">
+    <div className="space-y-2">
+      <p className="text-base font-semibold text-text-primary">
         {t("auth:register.botCheck.label")}
       </p>
       {url && ready ? (
@@ -64,28 +66,28 @@ export function RegistrationChallenge({
           ref={frame}
           src={url}
           title={t("auth:register.botCheck.label")}
-          className="h-[170px] w-full border-0"
+          className="block h-36 w-[150px] max-w-full border-0"
           sandbox="allow-scripts allow-same-origin"
           referrerPolicy="no-referrer"
           onError={() => {
             onToken(null);
             setFailed(true);
-            security.failure();
+            markFailed();
           }}
         />
       ) : null}
       {failed || !url || security.failed ? (
-        <p role="alert" className="text-sm text-status-error-fg">
+        <p role="alert" className="text-base text-status-error-fg">
           {t("auth:register.botCheck.error")}
         </p>
       ) : null}
       {security.retrySeconds > 0 ? (
-        <p className="text-sm text-text-muted">
+        <p className="text-sm leading-6 text-text-secondary">
           {t("auth:verification.wait", { seconds: security.retrySeconds })}
         </p>
       ) : null}
       {security.loading ? (
-        <p role="status" className="text-sm text-text-muted">
+        <p role="status" className="text-base text-text-secondary">
           {t("common:status.loading")}
         </p>
       ) : null}
@@ -95,7 +97,7 @@ export function RegistrationChallenge({
           disabled={
             security.retrySeconds > 0 || security.loading || pauseSeconds > 0
           }
-          className="text-sm text-action-primary-bg underline disabled:opacity-50"
+          className={`${authTextActionClass} -ms-2`}
           onClick={() => {
             onToken(null);
             setRetry((value) => value + 1);
@@ -105,6 +107,6 @@ export function RegistrationChallenge({
           {t("auth:register.actions.retry")}
         </button>
       ) : null}
-    </section>
+    </div>
   );
 }

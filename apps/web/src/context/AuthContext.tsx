@@ -175,8 +175,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       remoteAdmissionRef.current = remoteAdmission;
       userStateVersionRef.current += 1;
       const scope = getAuthSessionScope();
-      getWebClientCache().setScope(nextUser ? scope : null);
-      if (nextUser) {
+      // The verification gate needs a signed-in user, but admitting the
+      // learning cache here also starts background reads before Home mounts.
+      const canUseLearning =
+        nextUser !== null &&
+        (!nextUser.email_verification_required ||
+          nextUser.is_verified === true);
+      getWebClientCache().setScope(canUseLearning ? scope : null);
+      if (canUseLearning) {
         void restoreAudiobookDownloadOwnerAdmission(scope);
       }
       sessionRef.current = nextUser

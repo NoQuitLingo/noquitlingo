@@ -13,18 +13,22 @@ import {
   EmailVerificationStatus,
 } from "./EmailVerificationCard";
 
+const verificationStatus = {
+  available: true,
+  is_verified: false,
+  retry_after_seconds: 0,
+  verification_retry_after_seconds: 0,
+  attempts_remaining: 3,
+  code_active: true,
+  turnstile_required: false,
+};
+
 beforeEach(() => {
   authService.invalidateRuntime();
   authService.setSessionScope("account-a");
-  vi.spyOn(authService, "getEmailVerificationStatus").mockResolvedValue({
-    available: true,
-    is_verified: false,
-    retry_after_seconds: 0,
-    verification_retry_after_seconds: 0,
-    attempts_remaining: 3,
-    code_active: true,
-    turnstile_required: false,
-  });
+  vi.spyOn(authService, "getEmailVerificationStatus").mockResolvedValue(
+    verificationStatus,
+  );
   vi.spyOn(authService, "sendEmailVerification").mockResolvedValue({
     is_verified: false,
     expires_in: 600,
@@ -56,13 +60,9 @@ async function enterCode() {
 describe("email verification account controls", () => {
   it("opens from the email indicator, retains the draft and resend wait, then disappears on success", async () => {
     vi.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
-      available: true,
-      is_verified: false,
-      retry_after_seconds: 0,
-      verification_retry_after_seconds: 0,
-      attempts_remaining: 3,
+      ...verificationStatus,
       code_active: false,
-      turnstile_required: false,
+      attempts_remaining: 0,
     });
     const refresh = vi.fn().mockResolvedValue(undefined);
     render(<EmailVerificationStatus {...props} onVerified={refresh} />);
@@ -86,13 +86,18 @@ describe("email verification account controls", () => {
   });
 
   it("sends a code, confirms it, and refreshes the profile", async () => {
+    vi.mocked(authService.getEmailVerificationStatus).mockResolvedValueOnce({
+      ...verificationStatus,
+      code_active: false,
+      attempts_remaining: 0,
+    });
     const refresh = vi.fn().mockResolvedValue(undefined);
     render(<EmailVerificationCard {...props} onVerified={refresh} />);
     fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
     expect(
       await screen.findByText("Check your email for a six-digit code."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Send code" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Resend code" })).toBeDisabled();
     await enterCode();
     fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
     expect(await screen.findByText("Email verified")).toBeInTheDocument();
@@ -119,7 +124,7 @@ describe("email verification account controls", () => {
       }),
     );
     render(<EmailVerificationCard {...props} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Resend code" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Email verification is temporarily unavailable.",
     );
@@ -141,7 +146,7 @@ describe("email verification account controls", () => {
       }),
     );
     render(<EmailVerificationCard {...props} />);
-    const send = await screen.findByRole("button", { name: "Send code" });
+    const send = await screen.findByRole("button", { name: "Resend code" });
     vi.useFakeTimers();
     await act(async () => {
       fireEvent.click(send);
@@ -173,10 +178,10 @@ describe("email verification account controls", () => {
       fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
     });
     expect(screen.getByRole("button", { name: "Verify email" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Send code" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Resend code" })).toBeEnabled();
     expect(screen.getByLabelText("Verification code")).toHaveValue("012345");
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+      fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
     });
     fireEvent.change(screen.getByLabelText("Verification code"), {
       target: { value: "654321" },
@@ -228,15 +233,24 @@ describe("email verification account controls", () => {
     expect(screen.queryByText("Email verified")).not.toBeInTheDocument();
   });
 
+  it("accepts an active code even if new codes cannot be sent", async () => {
+    vi.mocked(authService.getEmailVerificationStatus).mockResolvedValueOnce({
+      ...verificationStatus,
+      available: false,
+    });
+    render(<EmailVerificationCard {...props} required />);
+    await enterCode();
+    expect(screen.getByRole("button", { name: "Resend code" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    expect(await screen.findByText("Email verified")).toBeInTheDocument();
+  });
+
   it("hides disabled mail support and does not request mail metadata for verified accounts", async () => {
     vi.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
+      ...verificationStatus,
       available: false,
-      is_verified: false,
-      retry_after_seconds: 0,
-      verification_retry_after_seconds: 0,
-      attempts_remaining: 3,
       code_active: false,
-      turnstile_required: false,
+      attempts_remaining: 0,
     });
     const view = render(<EmailVerificationCard {...props} />);
     await waitFor(() =>

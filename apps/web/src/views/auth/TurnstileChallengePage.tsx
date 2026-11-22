@@ -105,7 +105,7 @@ export default function TurnstileChallengePage() {
   }, []);
   return (
     <main
-      className="flex min-h-[160px] items-center justify-center"
+      className="grid min-h-dvh place-items-center bg-surface-card"
       aria-label={t("auth:register.botCheck.label")}
     >
       <div ref={container} />
