@@ -40,6 +40,11 @@
       "title": "Podcast 片段",
       "summary": "閱讀剛播放的 15 秒內容。",
       "disclosure": "為了製作逐字稿，我們會將單集的一小段音訊傳送給 {{recipients}}，不會使用你的麥克風。"
+    },
+    "dictation": {
+      "title": "語音輸入",
+      "summary": "用說話取代打字，向字典提問。",
+      "disclosure": "我們使用麥克風擷取的音訊將語音轉成文字。在 iPhone 上，Apple 可能會在線上處理音訊。在 Android 上，LumoraLingo 會將音訊傳送給阿里雲。"
     }
   },
   "about": {

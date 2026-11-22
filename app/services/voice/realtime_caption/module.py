@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import Mapping, Protocol
@@ -44,6 +45,8 @@ from .protocol import (
 )
 
 logger = logging.getLogger(__name__)
+
+CaptionAuthorization = Callable[[CaptionMode, ResolvedCaptionProfile], Awaitable[None]]
 
 
 class RealtimeCaptionConnection(Protocol):
@@ -111,6 +114,7 @@ class RealtimeCaptionModule:
         connection: RealtimeCaptionConnection,
         *,
         user_id: str,
+        authorize: CaptionAuthorization | None = None,
     ) -> None:
         session = _CaptionSession(
             connection=connection,
@@ -118,6 +122,7 @@ class RealtimeCaptionModule:
             profile_resolver=self._profile_resolver,
             limits=self._limits,
             user_id=user_id,
+            authorize=authorize,
         )
         await session.run()
 
@@ -131,8 +136,11 @@ class _CaptionSession:
         profile_resolver: CaptionProfileResolver,
         limits: RealtimeCaptionLimits,
         user_id: str,
+        authorize: CaptionAuthorization | None,
     ) -> None:
         self.connection = connection
+        self.authorize = authorize
+        self.check_authority: Callable[[], Awaitable[None]] | None = None
         self.adapters = adapters
         self.profile_resolver = profile_resolver
         self.limits = limits
@@ -164,8 +172,17 @@ class _CaptionSession:
         try:
             start = await self._receive_start()
             self.mode = start.mode
-            self.profile = self.profile_resolver.resolve(self.user_id)
-            self.max_seconds = self.profile.max_seconds_for(self.mode)
+            profile = self.profile_resolver.resolve(self.user_id)
+            self.profile = profile
+            if self.authorize is not None:
+                authorize = self.authorize
+
+                async def check_authority() -> None:
+                    await authorize(start.mode, profile)
+
+                self.check_authority = check_authority
+                await check_authority()
+            self.max_seconds = profile.max_seconds_for(start.mode)
             self.max_audio_bytes = (
                 self.max_seconds
                 * CONVERSATION_INPUT_PCM_FORMAT.sample_rate_hz
@@ -197,6 +214,11 @@ class _CaptionSession:
                         self.profile.settings,
                         metadata,
                         max_seconds=self.max_seconds,
+                        **(
+                            {"before_open": self.check_authority}
+                            if self.check_authority
+                            else {}
+                        ),
                     )
             except TimeoutError as exc:
                 raise ProviderTimeoutError("Caption provider open timed out") from exc
@@ -338,6 +360,8 @@ class _CaptionSession:
         accepted = audio[: remaining - (remaining % 2)]
         if accepted:
             is_first_audio = self.input_audio_bytes == 0
+            if is_first_audio and self.check_authority is not None:
+                await self.check_authority()
             try:
                 async with asyncio.timeout(
                     self.limits.provider_operation_timeout_seconds

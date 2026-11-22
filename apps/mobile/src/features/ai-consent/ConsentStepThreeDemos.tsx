@@ -32,7 +32,6 @@ import { LibraryCollectionFilter } from "../../components/library/LibraryCollect
 import type { NativeBottomSheetProps } from "../../components/ui/NativeBottomSheet.types";
 import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { createMobileExplanationStore } from "../../contextualLookup/mobileExplanationStore";
-import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -47,20 +46,13 @@ import {
   getConsentPhraseExplanation,
   type ConsentPhraseExplanationStyle,
 } from "./consentPhraseExplanations";
+import {
+  consentSamplePhrase,
+  ConsentPhrasePassage,
+} from "./ConsentPhrasePassage";
 import { useConsentSampleAutoplay } from "./useConsentSampleAutoplay";
 
 const ignore = () => {};
-const phrase = "spill the beans";
-// Authored English study material, not UI copy.
-const chapter = {
-  number: "Chapter 1",
-  heading: "The surprise",
-  opening:
-    "Leo hid the birthday cake on the top shelf. His sister had already hung the paper lanterns.",
-  quoteStart: "“Don’t",
-  quoteEnd: "before Maya gets here,” he said.",
-  ending: "Just then, they heard a key turn in the lock.",
-};
 const sampleChunkCount = 12;
 const sampleChunkIntervalMs = { default: 120, simple: 175, deep: 175 };
 
@@ -138,26 +130,7 @@ export function ConsentPhraseDemo({
         <Text style={style.hint}>
           {t("settings:aiConsent.demo.phraseHint")}
         </Text>
-        <View style={style.chapter}>
-          <Text style={style.kicker}>{chapter.number}</Text>
-          <Text accessibilityRole="header" style={style.sceneTitle}>
-            {chapter.heading}
-          </Text>
-          <Text style={style.prose}>{chapter.opening}</Text>
-          <Text style={style.prose}>
-            {chapter.quoteStart}{" "}
-            <Text
-              accessibilityRole="button"
-              accessibilityLabel={phrase}
-              onPress={explainPhrase}
-              style={style.phrase}
-            >
-              {phrase}
-            </Text>{" "}
-            {chapter.quoteEnd}
-          </Text>
-          <Text style={style.prose}>{chapter.ending}</Text>
-        </View>
+        <ConsentPhrasePassage onLookup={explainPhrase} />
       </ScrollView>
       <PodcastSheetFrame
         motion={motion}
@@ -168,7 +141,7 @@ export function ConsentPhraseDemo({
           <View style={style.lookupHeader}>
             <View style={style.lookupTerm}>
               <DictionaryModalHeader
-                selectedWord={phrase}
+                selectedWord={consentSamplePhrase}
                 allowPronunciation={false}
                 isPlaying={false}
                 onPlayAudio={ignore}
@@ -186,7 +159,7 @@ export function ConsentPhraseDemo({
           <ScrollView ref={explanationScroll} style={style.explanation}>
             {response && (
               <DictionaryExplanationSection
-                selectedWord={phrase}
+                selectedWord={consentSamplePhrase}
                 contextExplanation={result}
                 explanationResponseId={response.id}
                 explanationStore={explanationStore}
@@ -415,31 +388,12 @@ const styles = createThemedStyles(({ colors }) => ({
     lineHeight: 22,
     marginBottom: 24,
   },
-  chapter: { gap: 16 },
-  kicker: {
-    color: colors.text.muted,
-    fontSize: 12,
-    letterSpacing: 1,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
   sceneTitle: {
     color: colors.text.primary,
     fontSize: 24,
     lineHeight: 33,
     fontFamily: "Merriweather-Bold",
     marginBottom: 8,
-  },
-  prose: {
-    color: colors.text.primary,
-    fontFamily: "Merriweather",
-    fontSize: 18,
-    lineHeight: 34,
-  },
-  phrase: {
-    backgroundColor: rgbaToken(colors.learning.phraseHighlightBgRgb, 0.18),
-    textDecorationLine: "underline",
-    textDecorationColor: colors.learning.phraseHighlightBorder,
   },
   lookupSheet: { flexShrink: 1 },
   lookupHeader: { flexDirection: "row", alignItems: "center", paddingEnd: 12 },

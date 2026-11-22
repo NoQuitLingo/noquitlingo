@@ -8,12 +8,20 @@ import {
   ExpoSpeechRecognitionModule,
   type SetCategoryOptions,
 } from "expo-speech-recognition";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AppState, Platform } from "react-native";
 
 import { suppressMobileHaptics } from "../../lib/mobileHaptics";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
+import type { AiFeaturePermission } from "../ai-consent/useAiPermissions";
 import { RecordingPermissionGate } from "./recordingPermissionGate";
 import { resolveIosDictationLocale } from "./iosDictationLocale";
 
@@ -31,6 +39,7 @@ interface UseNativeDictationOptions {
   onChange: (value: string) => void;
   /** Accepted final draft only; never emitted for cancelled or failed runs. */
   onComplete?: (value: string) => void;
+  permission: AiFeaturePermission;
   sessionKey: string;
   speechLocale?: string;
   value: string;
@@ -75,6 +84,7 @@ export function useNativeDictation({
   maxChars,
   onChange,
   onComplete,
+  permission: { allowed, canUse, confirm },
   sessionKey,
   speechLocale = "en-US",
   value,
@@ -120,7 +130,7 @@ export function useNativeDictation({
     updatePhase("idle");
   }, [updatePhase]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -129,7 +139,7 @@ export function useNativeDictation({
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     cancel();
     setError(null);
   }, [cancel, sessionKey, speechLocale]);
@@ -149,15 +159,16 @@ export function useNativeDictation({
     return () => subscription.remove();
   }, [cancel, permissionGate, recognizer]);
 
-  useEffect(() => {
-    if (disabled) cancel();
-  }, [cancel, disabled]);
+  useLayoutEffect(() => {
+    if (disabled || !allowed) cancel();
+  }, [allowed, cancel, disabled]);
 
   const start = useCallback(async () => {
     if (
       !recognizer ||
       !permissionGate ||
       !available ||
+      !canUse() ||
       disabled ||
       value.length >= maxChars ||
       (phaseRef.current !== "idle" && phaseRef.current !== "error")
@@ -165,10 +176,11 @@ export function useNativeDictation({
       return;
 
     const epoch = ++generation.current;
-    const current = () =>
+    const isCurrentRun = () =>
       mountedRef.current &&
       generation.current === epoch &&
       currentKey.current === sessionKey;
+    const current = () => isCurrentRun() && canUse();
     setError(null);
     updatePhase("connecting");
 
@@ -193,6 +205,10 @@ export function useNativeDictation({
     };
 
     try {
+      if (!(await confirm()) || !current()) {
+        if (isCurrentRun()) cancel();
+        return;
+      }
       let recognitionLocale = speechLocale;
       if (Platform.OS === "ios") {
         const { locales } = await recognizer.getSupportedLocales({});
@@ -207,7 +223,7 @@ export function useNativeDictation({
         }
         recognitionLocale = supportedLocale;
       }
-      await permissionGate.prepare();
+      await permissionGate.prepare(current);
       if (!current()) return;
       await stopShortAudio();
       if (!current()) return;
@@ -351,6 +367,9 @@ export function useNativeDictation({
     }
   }, [
     available,
+    canUse,
+    cancel,
+    confirm,
     disabled,
     maxChars,
     onChange,
@@ -371,8 +390,9 @@ export function useNativeDictation({
   const isActive =
     phase === "connecting" || phase === "listening" || phase === "finalizing";
   return {
-    available,
-    canStart: available && !disabled && !isActive && value.length < maxChars,
+    available: allowed && available,
+    canStart:
+      allowed && available && !disabled && !isActive && value.length < maxChars,
     error,
     isActive,
     phase,

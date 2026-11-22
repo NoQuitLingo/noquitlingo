@@ -1,5 +1,6 @@
 """Real auth, routes and preference persistence; provider I/O is replaced at the edge."""
 
+import asyncio
 import base64
 import json
 from types import SimpleNamespace as NS
@@ -9,17 +10,22 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from app.api.routers.voice_interfaces import realtime_caption
 from app.config import settings
+from app.core.db import get_async_session_factory
+from app.main import app
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.preferences_orm import UserPreference
 from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.services.content.podcast import alignment_service
+from app.services.core.auth import verify_token
 from app.services.core.llm import llm_service
 from app.services.usage.chat import GuardedChatClient
 from app.services.voice.realtime_caption.models import (
     CaptionProviderTerminal,
     CaptionTranscriptFinal,
 )
+from app.services.voice.realtime_caption.module import RealtimeCaptionModule
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 PATH = "/api/settings/ai-consent"
@@ -152,6 +158,7 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
         "phrase": False,
         "library": False,
         "clip": False,
+        "dictation": False,
     }
     version = choices["phrase"]["disclosure_version"]
     assert choices["phrase"]["recipients"] == ["Alibaba Cloud Model Studio", "DeepSeek"]
@@ -226,6 +233,120 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
     ).status_code == 403
     primary.assert_awaited_once()
     fallback.assert_not_awaited()
+
+
+async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
+    db_only_client, monkeypatch, providers
+):
+    client = db_only_client
+    headers = await account(client)
+    token = verify_token(headers["Authorization"].removeprefix("Bearer "))
+    monkeypatch.setattr(
+        realtime_caption,
+        "require_websocket_auth",
+        AsyncMock(return_value=str(token.user_id)),
+    )
+    monkeypatch.setattr(settings, "REALTIME_CAPTION_PROVIDER", "fun_asr")
+    capability = "/api/voice/captions/dictation/capability"
+    assert (await client.get(capability, headers=headers)).json()["enabled"]
+
+    async def no_results_yet():
+        await asyncio.Event().wait()
+        yield CaptionProviderTerminal()
+
+    audio_sink = AsyncMock()
+    upstream_open = AsyncMock(
+        return_value=NS(send_audio=audio_sink, events=no_results_yet, close=AsyncMock())
+    )
+    monkeypatch.setattr(
+        realtime_caption,
+        "lookup_dictation_caption_module",
+        RealtimeCaptionModule(
+            adapters={"fun_asr": NS(provider_id="fun_asr", open=upstream_open)},
+            profile_resolver=realtime_caption.realtime_caption_profile_resolver,
+        ),
+    )
+    session_factory = app.dependency_overrides[get_async_session_factory]()
+    pcm = b"\x01\x00\x02\x00"
+
+    async def dictate(*, revoke_after_ready=False):
+        frames = iter(
+            [
+                {
+                    "text": json.dumps(
+                        {
+                            "type": "session.start",
+                            "protocol_version": 1,
+                            "mode": "dictation",
+                            "language": "auto",
+                        }
+                    )
+                },
+                {"bytes": pcm},
+                {"text": json.dumps({"type": "session.close"})},
+            ]
+        )
+        events = []
+
+        async def send_json(event):
+            events.append(event)
+            if revoke_after_ready and event["type"] == "session.ready":
+                response = await change(client, headers, "dictation", False)
+                assert response.status_code == 200
+
+        socket = NS(
+            accept=AsyncMock(),
+            send_json=send_json,
+            receive=AsyncMock(side_effect=frames),
+            close=AsyncMock(),
+        )
+        async with asyncio.timeout(3):
+            await realtime_caption.lookup_dictation_websocket(socket, session_factory)
+        return events
+
+    choices = await snapshot(client, headers)
+    assert choices["dictation"]["recipients"] == ["Apple", "Alibaba Cloud"]
+    assert (
+        await change(
+            client, headers, "clip", True, choices["clip"]["disclosure_version"]
+        )
+    ).status_code == 200
+    denied = await dictate()
+    assert denied[0]["code"] == "ai.consent.required"
+    upstream_open.assert_not_awaited()
+
+    version = choices["dictation"]["disclosure_version"]
+    assert (
+        await change(client, headers, "dictation", True, version)
+    ).status_code == 200
+    assert not (await snapshot(client, headers))["phrase"]["enabled"]
+    assert (await dictate())[0]["type"] == "session.ready"
+    audio_sink.assert_awaited_once_with(pcm)
+
+    with monkeypatch.context() as config:
+        config.setattr(settings, "REALTIME_CAPTION_PROVIDER", "voxtral")
+        config.setattr(settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", ["voxtral"])
+        config.setattr(settings, "REALTIME_CAPTION_DEFAULT_WS_URL", "ws://caption.test")
+        config.setattr(settings, "REALTIME_CAPTION_VOXTRAL_MODEL", "fixture")
+        assert not (await client.get(capability, headers=headers)).json()["enabled"]
+        assert (await dictate())[0]["code"] == "provider_disabled"
+        upstream_open.assert_awaited_once()
+
+    with monkeypatch.context() as config:
+        config.setattr(settings, "FUN_ASR_REALTIME_MODEL", "fun-asr-realtime-v2")
+        updated = (await snapshot(client, headers))["dictation"]
+        assert not updated["enabled"]
+        assert updated["disclosure_version"] != version
+        assert (
+            await change(client, headers, "dictation", True, version)
+        ).status_code == 409
+        assert (await dictate())[0]["code"] == "ai.consent.required"
+        upstream_open.assert_awaited_once()
+
+    retired = await dictate(revoke_after_ready=True)
+    assert retired[-1]["code"] == "ai.consent.required"
+    audio_sink.assert_awaited_once_with(pcm)
+    assert not (await snapshot(client, headers))["dictation"]["enabled"]
 
 
 async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(

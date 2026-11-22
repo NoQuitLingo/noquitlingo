@@ -29,7 +29,12 @@ from app.services.core.preferences_service import preferences_service
 
 _NAMESPACE = "ai_consent"
 # Bump a scope's number if its disclosed data, recipient policy, or purpose changes.
-_NOTICE_REVISIONS: dict[AiConsentFeature, int] = {"phrase": 1, "library": 1, "clip": 1}
+_NOTICE_REVISIONS: dict[AiConsentFeature, int] = {
+    "phrase": 1,
+    "library": 1,
+    "clip": 1,
+    "dictation": 1,
+}
 
 
 @dataclass(frozen=True)
@@ -101,6 +106,16 @@ def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
             ("Alibaba Cloud Fun-ASR",),
             ((FUN_ASR_REALTIME_WS_URL, settings.FUN_ASR_REALTIME_MODEL.strip()),),
         )
+    # Apple Speech is independent of the availability of the Android backend.
+    # The shared notice covers only those two routes, not other caption profiles.
+    result["dictation"] = _disclosure(
+        "dictation",
+        ("Apple", "Alibaba Cloud"),
+        (
+            ("apple:speech", "native"),
+            (FUN_ASR_REALTIME_WS_URL, settings.FUN_ASR_REALTIME_MODEL.strip()),
+        ),
+    )
     return result
 
 

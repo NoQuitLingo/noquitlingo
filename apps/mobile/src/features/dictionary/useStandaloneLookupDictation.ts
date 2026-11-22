@@ -14,7 +14,10 @@ const unavailable: ReturnType<typeof useNativeDictation> = {
 // Standalone search has voice input only on iOS. In particular, Android must
 // not initialize the backend caption adapter merely by opening this screen.
 export function useStandaloneLookupDictation(
-  _options: Omit<Parameters<typeof useNativeDictation>[0], "speechLocale">,
+  _options: Omit<
+    Parameters<typeof useNativeDictation>[0],
+    "speechLocale" | "permission"
+  >,
 ): ReturnType<typeof useNativeDictation> {
   return unavailable;
 }

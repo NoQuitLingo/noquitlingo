@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
-AiConsentFeature = Literal["phrase", "library", "clip"]
+AiConsentFeature = Literal["phrase", "library", "clip", "dictation"]
 
 
 class AiConsentChoice(BaseModel):

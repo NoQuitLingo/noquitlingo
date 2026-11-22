@@ -11,7 +11,13 @@ import {
   useAudioStream,
   type AudioStreamBuffer,
 } from "expo-audio";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { AppState, Platform, type AppStateStatus } from "react-native";
 
 import {
@@ -19,16 +25,18 @@ import {
   type PreviewDiagnosticsHandle,
 } from "../diagnostics/previewDiagnostics";
 import {
-  getRealtimeCaptionCapability,
-  RealtimeCaptionClient,
+  createLookupDictationClient,
+  getLookupDictationCapability,
 } from "../../services/voice/RealtimeCaptionClient";
 import { normalizePcm16Mono } from "../../services/voice/pcmAudio";
+import type { AiFeaturePermission } from "../ai-consent/useAiPermissions";
 import { RecordingPermissionGate } from "./recordingPermissionGate";
 
 interface UseRealtimeDictationOptions {
   disabled?: boolean;
   maxChars: number;
   onChange: (value: string) => void;
+  permission: AiFeaturePermission;
   sessionKey: string;
   value: string;
 }
@@ -76,11 +84,12 @@ const waitForAppActive = () => {
   });
 };
 
-/** Backend lookup adapter for Android/Web; iOS explicitly uses Apple recognition. */
+/** Android lookup dictation; iOS uses its own Apple Speech adapter. */
 export function useRealtimeDictation({
   disabled = false,
   maxChars,
   onChange,
+  permission: { allowed, canUse, confirm },
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
@@ -128,7 +137,7 @@ export function useRealtimeDictation({
   const handleAudioBuffer = useCallback(
     (event: AudioStreamBuffer) => {
       const sink = audioSinkRef.current;
-      if (!sink) return;
+      if (!sink || !canUse()) return;
       const normalized = normalizePcm16Mono(
         event.data as ArrayBuffer,
         event.sampleRate,
@@ -148,7 +157,7 @@ export function useRealtimeDictation({
       }
       sink(normalized);
     },
-    [recordDiagnostic],
+    [canUse, recordDiagnostic],
   );
   const { stream: audioStream } = useAudioStream({
     channels: 1,
@@ -162,6 +171,7 @@ export function useRealtimeDictation({
 
   const startCapture = useCallback(
     async (onAudio: (audio: ArrayBuffer) => void) => {
+      if (!canUse()) throw new Error("Dictation permission changed");
       audioSinkRef.current = onAudio;
       recordDiagnostic("capture.start", {
         dimensions: { capture_state: "starting" },
@@ -187,7 +197,7 @@ export function useRealtimeDictation({
         throw error;
       }
     },
-    [recordDiagnostic],
+    [canUse, recordDiagnostic],
   );
   const stopCapture = useCallback(
     async ({ flush }: { flush: boolean }) => {
@@ -216,19 +226,23 @@ export function useRealtimeDictation({
   );
   const capture = useMemo<RealtimeDictationCaptureAdapter>(
     () => ({
-      available: Platform.OS !== "web",
-      prepare: async () => {
-        await permissionGate.prepare();
+      available: Platform.OS === "android" && allowed,
+      prepare: async (isCurrent) => {
+        if (!(await confirm())) throw new Error("Dictation permission changed");
+        if (!isCurrent()) return;
+        await permissionGate.prepare(() => isCurrent() && canUse());
+        if (!isCurrent()) return;
         await waitForAppActive();
+        if (!canUse()) throw new Error("Dictation permission changed");
       },
       start: startCapture,
       stop: stopCapture,
     }),
-    [permissionGate, startCapture, stopCapture],
+    [allowed, canUse, confirm, permissionGate, startCapture, stopCapture],
   );
   const createClient = useCallback(
     (callbacks: RealtimeCaptionClientCallbacks) =>
-      new RealtimeCaptionClient({
+      createLookupDictationClient({
         ...callbacks,
         onCompleted: (event) => {
           outcomeRef.current = "completed";
@@ -292,18 +306,21 @@ export function useRealtimeDictation({
       }),
     [recordDiagnostic],
   );
-  const loadCapability = useCallback(getRealtimeCaptionCapability, []);
   const viewModel = useRealtimeDictationViewModel({
     capture,
     createClient,
-    disabled,
-    loadCapability,
+    disabled: disabled || !allowed,
+    loadCapability: getLookupDictationCapability,
     maxChars,
     onChange,
     sessionKey,
     value,
   });
   const cancel = viewModel.actions.cancel;
+
+  useLayoutEffect(() => {
+    if (disabled) cancel();
+  }, [cancel, disabled]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener(
@@ -350,6 +367,7 @@ export function useRealtimeDictation({
   );
 
   const start = useCallback(async () => {
+    if (!canUse()) return;
     endDiagnostics("restart");
     outcomeRef.current = "idle";
     partialCountRef.current = 0;
@@ -364,7 +382,7 @@ export function useRealtimeDictation({
       dimensions: { trigger: "mic_button" },
     });
     await viewModel.actions.start();
-  }, [endDiagnostics, recordDiagnostic, sessionKey, viewModel.actions]);
+  }, [canUse, endDiagnostics, recordDiagnostic, sessionKey, viewModel.actions]);
 
   const stop = useCallback(async () => {
     outcomeRef.current = "user_stop";
@@ -376,6 +394,7 @@ export function useRealtimeDictation({
 
   return {
     ...viewModel.data,
+    available: allowed && viewModel.data.available,
     start,
     stop,
   };

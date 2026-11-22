@@ -40,6 +40,11 @@
       "title": "播客片段",
       "summary": "查看刚刚播放的 15 秒内容。",
       "disclosure": "为了生成转录文本，我们会将单集的一小段音频发送给 {{recipients}}，不会使用你的麦克风。"
+    },
+    "dictation": {
+      "title": "语音输入",
+      "summary": "用说话代替打字，给词典提问。",
+      "disclosure": "我们使用麦克风采集的音频将语音转为文字。在 iPhone 上，Apple 可能会在线处理音频。在 Android 上，LumoraLingo 会将音频发送给阿里云。"
     }
   },
   "about": {

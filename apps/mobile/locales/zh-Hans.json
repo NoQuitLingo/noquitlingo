@@ -2,7 +2,7 @@
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
     "NSMicrophoneUsageDescription": "允许 LumoraLingo 使用麦克风进行语音输入和练习。",
-    "NSSpeechRecognitionUsageDescription": "允许 LumoraLingo 将你的语音转为文字，用于词典提问。",
+    "NSSpeechRecognitionUsageDescription": "LumoraLingo 使用语音识别在词典中将您的语音转为文字。Apple 可能会在线处理您的音频。",
     "NSPhotoLibraryUsageDescription": "允许 LumoraLingo 选择头像图片。"
   },
   "android": {

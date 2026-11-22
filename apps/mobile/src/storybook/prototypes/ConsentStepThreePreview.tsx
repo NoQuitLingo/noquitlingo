@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ScrollView, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ExplanationLocale } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   AiConsentOptions,
   type ConsentOption,
@@ -48,6 +49,16 @@ export default function ConsentStepThreePreview({
   >({});
   const insets = useSafeAreaInsets();
   const style = useThemedStyles(styles);
+  const { t } = useI18n();
+  const options: Omit<ConsentOption, "version" | "enabled">[] = [
+    ...features,
+    {
+      id: "dictation",
+      title: t("settings:aiConsent.dictation.title"),
+      summary: t("settings:aiConsent.dictation.summary"),
+      disclosure: t("settings:aiConsent.dictation.disclosure"),
+    },
+  ];
   const finish = () => setScreen("finished");
   if (screen === "finished") {
     return (
@@ -70,7 +81,7 @@ export default function ConsentStepThreePreview({
   return (
     <AiConsentOptions
       key={screen}
-      options={features.map((option) => ({
+      options={options.map((option) => ({
         ...option,
         enabled: choices[option.id] === true,
         version: "preview",

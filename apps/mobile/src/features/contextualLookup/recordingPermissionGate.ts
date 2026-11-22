@@ -18,6 +18,11 @@ interface RecordingPermissionGateDependencies {
   waitForActive: () => Promise<void>;
 }
 
+const denied = () =>
+  Object.assign(new Error("Microphone permission is required."), {
+    code: "permission_denied",
+  });
+
 const permissionStatus = (permission: RecordingPermissionResult) =>
   permission.granted ? "granted" : permission.status || "not_granted";
 
@@ -39,7 +44,7 @@ export class RecordingPermissionGate {
     return state !== "active" && !this.systemPromptInFlight;
   }
 
-  async prepare() {
+  async prepare(isCurrent = () => true) {
     const checkedAt = Date.now();
     const existing = await this.dependencies.getPermission();
     this.dependencies.onDiagnostic?.({
@@ -47,7 +52,14 @@ export class RecordingPermissionGate {
       elapsedMs: Date.now() - checkedAt,
       permissionStatus: permissionStatus(existing),
     });
+    if (!isCurrent()) {
+      throw Object.assign(new Error("Dictation was cancelled."), {
+        code: "cancelled",
+      });
+    }
     if (existing.granted) return;
+    // Do not repeatedly show the OS request after an explicit denial.
+    if (existing.status === "denied") throw denied();
 
     this.systemPromptInFlight = true;
     const requestedAt = Date.now();
@@ -62,11 +74,7 @@ export class RecordingPermissionGate {
       if (this.dependencies.getAppState() !== "active") {
         await this.dependencies.waitForActive();
       }
-      if (!permission.granted) {
-        throw Object.assign(new Error("Microphone permission is required."), {
-          code: "permission_denied",
-        });
-      }
+      if (!permission.granted) throw denied();
     } catch (error) {
       this.dependencies.onDiagnostic?.({
         name: "permission.error",

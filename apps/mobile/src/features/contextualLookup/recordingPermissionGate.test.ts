@@ -52,6 +52,25 @@ describe("RecordingPermissionGate", () => {
     expect(gate.shouldCancelForAppState("background")).toBe(true);
   });
 
+  it("does not prompt when the live request is retired during the OS permission check", async () => {
+    const existing = deferred<{ granted: boolean; status: string }>();
+    const requestPermission = vi.fn();
+    const gate = new RecordingPermissionGate({
+      getAppState: () => "active",
+      getPermission: () => existing.promise,
+      requestPermission,
+      waitForActive: vi.fn(),
+    });
+
+    let active = true;
+    const preparing = gate.prepare(() => active);
+    active = false;
+    existing.resolve({ granted: false, status: "undetermined" });
+
+    await expect(preparing).rejects.toMatchObject({ code: "cancelled" });
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
   it("returns a stable permission error after denial", async () => {
     const gate = new RecordingPermissionGate({
       getAppState: () => "active",

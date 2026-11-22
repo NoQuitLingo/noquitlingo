@@ -25,6 +25,10 @@ jest.mock("expo/virtual/env", () => ({
   },
 }));
 // Exercise the welcome/Settings choices, not the native sample animations.
+jest.mock("../../features/ai-consent/ConsentDictationDemo", () => ({
+  ConsentDictationDemo: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 jest.mock("../../features/ai-consent/ConsentPodcastClipDemo", () => ({
   ConsentPodcastClipDemo: ({ children }: { children: React.ReactNode }) =>
     children,
@@ -122,6 +126,35 @@ it("previews a feature without opting in and carries only an explicit choice int
   await fireEvent.press(clipSwitch());
   expect(clipSwitch()).not.toBeChecked();
   expect(screen.getByRole("header", { name: "AI permissions" })).toBeVisible();
+});
+
+it("offers Dictation as an independent fourth choice and discloses both speech routes before enabling", async () => {
+  jest.replaceProperty(devGlobals, "__DEV__", true);
+  jest.replaceProperty(process, "env", {
+    ...process.env,
+    EXPO_PUBLIC_CONSENT_STEP_THREE_PREVIEW: "1",
+  });
+  await render(<ConsentPreviewRoute />);
+  const dictation = () => screen.getByRole("switch", { name: /^Dictation/ });
+  expect(screen.getAllByRole("switch")).toHaveLength(4);
+  expect(dictation()).not.toBeChecked();
+
+  await fireEvent.press(dictation());
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Back to features" }),
+  );
+  const disclosure = screen.getByTestId("ai-consent-sharing-dictation");
+  expect(disclosure).toHaveTextContent(/Apple may process it online/);
+  expect(disclosure).toHaveTextContent(
+    /Android, LumoraLingo sends it to Alibaba Cloud/,
+  );
+  expect(dictation()).not.toBeChecked();
+
+  await fireEvent.press(dictation());
+  expect(dictation()).toBeChecked();
+  expect(
+    screen.getByRole("switch", { name: "Explain a phrase" }),
+  ).not.toBeChecked();
 });
 
 it("blocks any second switch press during a save without dimming the native indicators", async () => {
