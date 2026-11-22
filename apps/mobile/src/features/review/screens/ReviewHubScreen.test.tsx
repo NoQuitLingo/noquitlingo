@@ -146,8 +146,8 @@ function lastRoute() {
 }
 
 describe("native Review workspace", () => {
-  it("waits for the unfiltered list before showing a category empty state", async () => {
-    mocks.params = { query: "no-match" };
+  it("keeps a no-results search visible after keyboard dismissal and clears only the query", async () => {
+    mocks.params = { initial: "B" };
     mocks.request.mockImplementation(async (path: string) => {
       const url = new URL(path, "https://hub.test");
       if (!url.pathname.endsWith("/books") || !url.searchParams.has("query"))
@@ -165,26 +165,62 @@ describe("native Review workspace", () => {
       );
     });
     mount();
+    await screen.findByText("Chapter one");
+    fireEvent.press(screen.getByLabelText("Search review items"));
+    const searchField = () =>
+      screen.getByPlaceholderText("Search review items");
+    fireEvent.changeText(searchField(), "no-match");
+    fireEvent(screen.getByText("Reading"), "touchStart");
+    fireEvent(searchField(), "blur");
     await screen.findByText("No matching items");
 
+    expect(searchField().props.value).toBe("no-match");
     expect(
       screen.getByRole("button", { name: "Review", disabled: true }),
     ).toBeTruthy();
-    expect(screen.getByLabelText("Search review items")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.queryByText("Clear filters")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Clear search" }));
 
+    expect(screen.queryByPlaceholderText("Search review items")).toBeNull();
     expect(screen.queryByTestId("review-empty-state")).toBeNull();
-    await screen.findByRole("button", { name: "Book one" });
+    await screen.findByText("Chapter one");
+    expect(
+      screen.getByRole("button", { name: "Choose a source", selected: true }),
+    ).toBeTruthy();
   });
 
-  it("opens a directly selected book without an extra disclosure", async () => {
+  it("opens the directly selected book and lets you return to All sources even with one book", async () => {
     mocks.params = { source: "book:1" };
+    mocks.request.mockImplementation(async (path: string) => {
+      const response = reviewWorkspaceReply(path);
+      if (!new URL(path, "https://hub.test").pathname.endsWith("/sources"))
+        return response;
+      const page = await response.json();
+      return Response.json(
+        {
+          ...page,
+          items: page.items.slice(0, 1),
+          total_count: 1,
+          initials: { B: 1 },
+        },
+        { headers: response.headers },
+      );
+    });
     mount();
     await screen.findByText("Chapter one");
     expect(
       screen.getByRole("button", { name: "Book one" }).props.accessibilityState
         .expanded,
     ).toBe(true);
+    fireEvent.press(
+      screen.getByRole("button", { name: "Choose a source", selected: true }),
+    );
+    fireEvent.press(screen.getByText("All sources"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Choose a source" }),
+      ).toBeNull(),
+    );
   });
 
   it("maps legacy Sentence links to Reading and opens the complete chapter with its search scope", async () => {
@@ -223,17 +259,11 @@ describe("native Review workspace", () => {
     mocks.params = { query: "curious" };
     mount();
     await expandBook();
-    fireEvent.press(screen.getByLabelText("Search review items"));
-    expect(screen.getByPlaceholderText("Search review items").props.value).toBe(
-      "curious",
-    );
-    expect(screen.queryByLabelText("Compact")).toBeNull();
-    fireEvent(screen.getByText("Reading"), "touchStart");
-    expect(screen.queryByPlaceholderText("Search review items")).toBeNull();
-    expect(screen.getByLabelText("Compact")).toBeTruthy();
+    const searchField = screen.getByPlaceholderText("Search review items");
+    expect(searchField.props.value).toBe("curious");
+    expect(searchField.props.autoFocus).toBe(false);
     fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
     await screen.findByText("Book two");
-    expect(screen.queryByPlaceholderText("Search review items")).toBeNull();
     fireEvent.press(screen.getByLabelText("Close"));
     await waitFor(() => expect(screen.queryByText("Book two")).toBeNull());
     const calls = mocks.request.mock.calls.filter(([path]) =>
