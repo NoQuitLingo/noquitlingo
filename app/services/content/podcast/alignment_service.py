@@ -18,11 +18,9 @@ from app.models.content.podcast_alignment_schemas import (
     PodcastPreparedAudio,
 )
 from app.models.content.podcast_orm import PodcastEpisode
-from app.services.core.observability import ApplicationError
 from app.services.voice.realtime_caption.configured import (
     FUN_ASR_PROVIDER,
     legacy_fun_asr_settings,
-    resolve_named_fun_asr,
 )
 from app.services.voice.realtime_caption.models import (
     CaptionProviderTerminal,
@@ -35,6 +33,11 @@ from app.services.voice.realtime_caption.providers.fun_asr import (
 from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 from .alignment import TimedText, estimate_alignment
+from .qwen_flash_clip import (
+    QwenFlashClipRoute,
+    resolve_qwen_flash_clip,
+    transcribe_qwen_flash_clip,
+)
 from .recent_audio import prepare_recent_audio, resolve_tempo_tool
 
 
@@ -50,46 +53,25 @@ class PodcastAlignmentService:
     def __init__(self, *, config: Settings = settings, adapter=None) -> None:
         self.config = config
         self.adapter = adapter or FunAsrRealtimeCaptionAdapter(include_word_timing=True)
-        self.text_adapter = adapter or FunAsrRealtimeCaptionAdapter(consent_bound=True)
         self._active_users: set[str] = set()
 
-    def _resolve_route(self, *, clip: bool) -> ResolvedFunAsrRoute:
+    def _alignment_route(self) -> ResolvedFunAsrRoute:
         config = self.config
-        if not config.PODCAST_ALIGNMENT_ENABLED:
-            raise VoiceError("provider_disabled")
         if (
-            clip
-            and (route := resolve_named_fun_asr(config, "podcast_clip")) is not None
-        ):
-            from app.services.usage.runtime import get_usage_runtime
-
-            runtime = get_usage_runtime()
-            if runtime.hosted:
-                endpoint, model = route.settings.destination
-                runtime.profile(
-                    "audio_transcription",
-                    provider=FUN_ASR_PROVIDER,
-                    endpoint=endpoint,
-                    protocol="live_session",
-                    model=model,
-                )
-            return route
-        if (
-            FUN_ASR_PROVIDER not in config.REALTIME_CAPTION_ENABLED_PROVIDERS
+            not config.PODCAST_ALIGNMENT_ENABLED
+            or FUN_ASR_PROVIDER not in config.REALTIME_CAPTION_ENABLED_PROVIDERS
             or config.FUN_ASR_REALTIME_FORMAT != "pcm"
         ):
             raise VoiceError("provider_disabled")
         return ResolvedFunAsrRoute(
-            id="podcast-recent-transcription" if clip else "podcast-alignment",
+            id="podcast-alignment",
             secret_ref="dashscope-api-key",
             settings=legacy_fun_asr_settings(config),
         )
 
     def clip_destination(self) -> tuple[str, str] | None:
-        try:
-            return self._resolve_route(clip=True).settings.destination
-        except (VoiceError, ApplicationError):
-            return None
+        route = resolve_qwen_flash_clip(self.config)
+        return route.destination if route else None
 
     def available(self) -> bool:
         return self.clip_destination() is not None
@@ -100,13 +82,18 @@ class PodcastAlignmentService:
     @contextmanager
     def admission(self, user_id: str, *, clip: bool = False):
         """Bind one route and reserve capacity before accepting any PCM."""
-        route = self._resolve_route(clip=clip)
+        if clip:
+            route = resolve_qwen_flash_clip(self.config)
+            if route is None:
+                raise VoiceError("provider_disabled")
+            operation = partial(self.transcribe_recent, route=route)
+        else:
+            operation = partial(self._align, route=self._alignment_route())
         if user_id in self._active_users or len(self._active_users) >= 4:
             raise AlignmentBusy()
         self._active_users.add(user_id)
         try:
-            operation = self.transcribe_recent if clip else self._align
-            yield partial(operation, route=route)
+            yield operation
         finally:
             self._active_users.discard(user_id)
 
@@ -187,7 +174,9 @@ class PodcastAlignmentService:
             return response("transcript_changed", current_revision)
         return response(result.status, revision, result.offset_seconds)
 
-    async def transcribe_recent(self, episode_id, request, session_factory, *, route):
+    async def transcribe_recent(
+        self, episode_id, request, session_factory, *, route: QwenFlashClipRoute
+    ):
         # This read deliberately does not require or publish an episode transcript.
         async with open_async_session(session_factory) as db:
             exists = await db.scalar(
@@ -207,9 +196,7 @@ class PodcastAlignmentService:
                         capture_stage=request.capture_stage,
                         ffmpeg=self.tempo_tool(),
                     )
-                text, _ = await self._recognize_audio(
-                    pcm, len(pcm) / 32_000, route, require_word_timing=False
-                )
+                text = await transcribe_qwen_flash_clip(route, pcm)
         except TimeoutError as exc:
             raise VoiceError("provider_timeout") from exc
         return PodcastRecentTranscriptionResponse(
@@ -227,42 +214,18 @@ class PodcastAlignmentService:
     async def _recognize(
         self, pcm: bytes, duration: float, route: ResolvedFunAsrRoute
     ) -> list[TimedText]:
-        _, words = await self._recognize_audio(
-            pcm, duration, route, require_word_timing=True
-        )
-        return words
-
-    async def _recognize_audio(
-        self,
-        pcm: bytes,
-        duration: float,
-        route: ResolvedFunAsrRoute,
-        *,
-        require_word_timing: bool,
-    ) -> tuple[str, list[TimedText]]:
+        # Internal word-timing alignment is independent of Clip transcription.
         provider_settings = route.settings
         identity = uuid.uuid4().hex
         session = None
         sender = None
         try:
             async with asyncio.timeout(60):
-                from app.services.core.ai_consent import require_live_consent
                 from app.services.usage.live import open_metered_session
 
-                async def check_clip():
-                    await require_live_consent(
-                        ("clip",),
-                        destination=provider_settings.destination,
-                    )
-
-                # Automatic alignment is not offered by the HTTP API; the
-                # word-timing recognizer is retained separately for that work.
-                before_open = None if require_word_timing else check_clip
-                if before_open is not None:
-                    await before_open()
                 session = await open_metered_session(
                     "audio_transcription",
-                    self.adapter if require_word_timing else self.text_adapter,
+                    self.adapter,
                     provider_settings,
                     ProviderSessionMetadata(
                         identity,
@@ -272,13 +235,7 @@ class PodcastAlignmentService:
                         route.secret_ref,
                     ),
                     max_seconds=max(1, int(duration + 0.999)),
-                    before_open=before_open,
                 )
-
-                # Clip open includes the provider's task-ready acknowledgement.
-                # A revocation during it must not send PCM.
-                if before_open is not None:
-                    await before_open()
 
                 async def send():
                     for start in range(0, len(pcm), 3200):
@@ -288,15 +245,13 @@ class PodcastAlignmentService:
 
                 sender = asyncio.create_task(send())
                 words = []
-                texts: list[str] = []
+                text_length = 0
                 previous_end = 0.0
                 async for event in session.events():
                     if isinstance(event, CaptionTranscriptFinal):
-                        texts.append(event.text.strip())
-                        if len(texts) > 2048 or sum(map(len, texts)) > 20_000:
+                        text_length += len(event.text.strip())
+                        if text_length > 20_000:
                             raise ProviderProtocolError("Transcript too long")
-                        if not require_word_timing:
-                            continue
                         if not event.words:
                             raise ProviderProtocolError("Missing timing")
                         for word in event.words:
@@ -317,7 +272,7 @@ class PodcastAlignmentService:
                             raise ProviderProtocolError("Too many timing tokens")
                     elif isinstance(event, CaptionProviderTerminal):
                         await sender
-                        return " ".join(part for part in texts if part), words
+                        return words
                 raise ProviderProtocolError("Recognition did not finish")
         except TimeoutError as exc:
             raise VoiceError("provider_timeout") from exc

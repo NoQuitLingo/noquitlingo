@@ -112,7 +112,7 @@ async def transcribe_recent_audio(
 ):
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        # Share the bounded per-account/provider admission with alignment.
+        # Share the bounded per-account and process admission with alignment.
         with podcast_alignment_service.admission(user_id, clip=True) as operation:
             return await _read_and_align(
                 request,
@@ -128,10 +128,6 @@ async def transcribe_recent_audio(
             429, "Transcription is busy", headers={"Retry-After": "5"}
         ) from exc
     except VoiceError as exc:
-        from app.services.usage.live import UsageVoiceError
-
-        if isinstance(exc, UsageVoiceError):
-            raise exc.error from exc
         raise HTTPException(503, exc.code) from exc
 
 

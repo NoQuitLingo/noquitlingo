@@ -476,18 +476,19 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 assert job.status_code == 200, job.text
                 finished = case.wait_job(job.json()["job_id"])
                 assert finished["status"] == "completed", finished
-                denied_clip = case.clip()
-                assert (
-                    denied_clip.status_code == 403
-                    and denied_clip.json()["error"] == "ai.consent.required"
+                calls_before_clip = case.calls()
+                capability = case.request(
+                    "GET", "/api/podcast/recent-transcription/capability"
                 )
-                assert case.calls().get("alignment", 0) == 0
-                case.opt_in("clip")
-                clip = case.clip()
-                assert clip.status_code == 200, clip.text
-                assert case.calls()["alignment"] == 1
+                assert (
+                    capability.status_code == 200 and not capability.json()["available"]
+                )
+                denied_clip = case.clip()
+                assert denied_clip.status_code == 403, denied_clip.text
+                assert denied_clip.json()["error"] == "ai.consent.unavailable"
+                assert case.calls() == calls_before_clip
                 case.record(
-                    "Podcast file transcription decodes real WAV duration; opted-in Clip uses the local Fun-ASR socket"
+                    "Podcast file transcription decodes real WAV duration; configured Qwen3 Clip fails closed under hosted metering"
                 )
 
                 for kind in ("caption", "conversation", "interactive"):
@@ -632,8 +633,6 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 )
                 assert blocked_job.status_code == 200, blocked_job.text
                 assert case.wait_job(blocked_job.json()["job_id"])["status"] == "failed"
-                blocked_clip = case.clip()
-                assert blocked_clip.status_code == 503, blocked_clip.text
                 assert (
                     case.request(
                         "POST", "/api/generated-images/generate", json=image

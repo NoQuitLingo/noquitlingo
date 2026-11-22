@@ -452,13 +452,14 @@ interruption never migrates an utterance to another profile.
 
 ### Realtime ASR profiles
 
-Add optional `REALTIME_ASR` JSON on one line in the **existing backend dotenv**
-(local `.env` or Self-host `shared/.env`). Set the referenced keys separately
-in the same file, or use process environment variables when launching the
-backend directly. Do not put key values in the JSON.
+For Podcast Live CC (`live_cc`) and backend Dictation (`dictation`), add optional
+`REALTIME_ASR` JSON on one line in the **existing backend dotenv** (local
+`.env` or Self-host `shared/.env`). Set the referenced keys separately in the same
+file, or use process environment variables when launching the backend directly.
+Do not put key values in the JSON.
 
 ```env
-REALTIME_ASR='{"default_profile":"main","profiles":{"main":{"provider":"fun_asr","model":"fun-asr-realtime","endpoint":"wss://example-workspace.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference","api_key_env":"ASR_MAIN_API_KEY"}},"use_profiles_for":["podcast_clip","live_cc","dictation"]}'
+REALTIME_ASR='{"default_profile":"main","profiles":{"main":{"provider":"fun_asr","model":"fun-asr-realtime","endpoint":"wss://example-workspace.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference","api_key_env":"ASR_MAIN_API_KEY"}},"use_profiles_for":["live_cc","dictation"]}'
 ASR_MAIN_API_KEY='<workspace-api-key>'
 ```
 
@@ -478,10 +479,10 @@ ASR_MAIN_API_KEY='<workspace-api-key>'
   feature with an unresolved name, unsupported provider, invalid endpoint or
   missing key is unavailable; neither the default nor the legacy route is a
   fallback. Invalid JSON or an invalid configuration shape is a startup error.
-- Unselected features retain legacy routing and enablement. In particular, named
-  Clip still requires `PODCAST_ALIGNMENT_ENABLED`. Hosted routes still require
-  exact provider, endpoint, model, protocol and account matches in the existing
-  usage policy; adding a profile does not change hosted or paid enablement.
+- Unselected Live CC and Dictation retain their existing routing and enablement.
+  Hosted routes still require exact provider, endpoint, model, protocol and
+  account matches in the existing usage policy; adding a profile does not change
+  hosted or paid enablement.
   `USAGE_PROVIDER_ACCOUNT_REF` is global to the App instance: profiles can route
   to distinct endpoints, but one App cannot attribute them to different hosted
   provider accounts. Only use profiles consistent with that configured account.
@@ -494,6 +495,36 @@ ASR_MAIN_API_KEY='<workspace-api-key>'
 
 See [Realtime Captions](voice-integrations.md#realtime-captions) for capability
 and consent behavior.
+
+### Podcast Clip transcription
+
+Clip uses only `qwen3-asr-flash` over Alibaba Cloud Model Studio's native HTTPS
+API. Set both backend-only values in the local `.env` or Self-host
+`shared/.env`:
+
+```env
+PODCAST_CLIP_ASR_ENDPOINT='https://example-workspace.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
+PODCAST_CLIP_ASR_API_KEY='<matching-workspace-api-key>'
+```
+
+Use one workspace label under `cn-beijing.maas.aliyuncs.com` or
+`ap-southeast-1.maas.aliyuncs.com` and the exact path above. The Clip key must be
+authorized for that workspace; a working realtime WebSocket key does not
+qualify an HTTPS route. Do not expose the key to clients. A missing or invalid
+setting disables Clip; neither Fun-ASR nor an LLM credential is a fallback.
+`PODCAST_ALIGNMENT_ENABLED` controls internal timestamped alignment only.
+
+Before starting the upgraded backend, remove `podcast_clip` from both
+`REALTIME_ASR.use_profiles_for` and `REALTIME_ASR.overrides` if present. The
+realtime parser rejects that selector. Leave the Live CC and Dictation profiles,
+keys, selectors and overrides as they are. Restart the local backend, or
+[recreate the App container](#self-host-quoting-and-reload-semantics) on Self-host.
+Any previous Clip grant does not carry over to this destination; review and
+enable Clip again under **Settings → AI permissions**.
+
+Only operator-funded deployments offer this route today. With
+`USAGE_ENFORCEMENT=on`, Clip stays unavailable until the HTTPS provider has a
+verified hosted metering contract. The realtime tariff does not authorize it.
 
 ### Self-host quoting and reload semantics
 

@@ -109,6 +109,8 @@ def install_loopback_transport(port):
 
 
 def configure(args):
+    from pydantic import SecretStr
+
     from app.config import settings
 
     root = args.root
@@ -156,6 +158,11 @@ def configure(args):
         "REALTIME_CAPTION_VOXTRAL_MODEL": "fake-caption",
         "DASHSCOPE_API_KEY": "synthetic",
         "FUN_ASR_REALTIME_MODEL": "fake-alignment",
+        "PODCAST_CLIP_ASR_ENDPOINT": (
+            "https://usage-fixture.cn-beijing.maas.aliyuncs.com"
+            "/api/v1/services/aigc/multimodal-generation/generation"
+        ),
+        "PODCAST_CLIP_ASR_API_KEY": SecretStr("synthetic"),
         "CONTENT_OCR_PROVIDER": "paddle_official",
         "BAIDU_AISTUDIO_ACCESS_TOKEN": "synthetic",
         "INTERACTIVE_TTS_ENABLED_PROVIDERS": ["deepgram_flux"],

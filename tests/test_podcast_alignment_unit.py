@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -15,16 +16,13 @@ from app.models.content.podcast_alignment_schemas import PodcastAlignmentRequest
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.ai_consent_schemas import AiConsentUpdate
 from app.models.core.preferences_orm import UserPreference
-from app.realtime_asr_config import RealtimeAsrConfig
 from app.services.content.podcast.alignment import TimedText, estimate_alignment
+from app.services.content.podcast import alignment_service
 from app.services.content.podcast.alignment_service import (
     AlignmentBusy,
     PodcastAlignmentService,
 )
 from app.services.core import ai_consent
-from app.services.voice.realtime_caption.providers.fun_asr import (
-    FUN_ASR_REALTIME_WS_URL,
-)
 from app.services.voice.realtime_caption.models import (
     CaptionProviderTerminal,
     CaptionTranscriptFinal,
@@ -33,9 +31,10 @@ from app.services.voice.realtime_caption.models import (
 from app.services.voice.realtime_caption.providers.fun_asr_words import (
     project_final_words,
 )
-from app.services.voice.shared.errors import ProviderProtocolError
+from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
 
 
+FLASH_URL = "https://fixture.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
 TEXT = "Today we explore how careful listening helps people learn unfamiliar words."
 WORDS = TEXT.split()
 REFERENCE = [
@@ -145,8 +144,11 @@ def payload(**overrides):
 
 def config():
     return SimpleNamespace(
-        REALTIME_ASR=RealtimeAsrConfig(),
         PODCAST_ALIGNMENT_ENABLED=True,
+        PODCAST_CLIP_ASR_ENDPOINT=FLASH_URL,
+        PODCAST_CLIP_ASR_API_KEY=SecretStr("test-flash"),
+        USAGE_ENFORCEMENT="self_hosted",
+        PROXY_URL="",
         REALTIME_CAPTION_ENABLED_PROVIDERS=["fun_asr"],
         DASHSCOPE_API_KEY="test",
         FUN_ASR_REALTIME_MODEL="fun-asr-realtime",
@@ -155,6 +157,28 @@ def config():
         REALTIME_CAPTION_USE_PROXY=False,
         TRANSCRIPTION_FFMPEG_PATH="",
     )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"PODCAST_CLIP_ASR_ENDPOINT": ""},
+        {"PODCAST_CLIP_ASR_ENDPOINT": FLASH_URL.replace(".com/", ".com.invalid/")},
+        {"PODCAST_CLIP_ASR_API_KEY": SecretStr("")},
+        {"USAGE_ENFORCEMENT": "on"},
+    ],
+    ids=["missing-endpoint", "untrusted-endpoint", "missing-key", "hosted"],
+)
+def test_unavailable_clip_never_uses_the_configured_alignment_recognizer(overrides):
+    values = config()
+    vars(values).update(overrides)
+    service = PodcastAlignmentService(config=values)
+    assert not service.available()
+    with (
+        pytest.raises(VoiceError, match="not enabled"),
+        service.admission("u", clip=True),
+    ):
+        pytest.fail("Clip should not fall back to the timestamp alignment provider")
 
 
 @pytest.mark.asyncio
@@ -190,7 +214,7 @@ async def test_recognizer_uses_final_native_times_and_always_closes():
             return session
 
     service = PodcastAlignmentService(config=config(), adapter=Adapter())
-    route = service._resolve_route(clip=False)
+    route = service._alignment_route()
     assert await service._recognize(b"\0" * 480_000, 15, route) == recognized()
     assert session.closed and session.finished
     assert len(session.chunks) == 150
@@ -302,7 +326,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
         "current_disclosures",
         lambda: {
             "clip": ai_consent.Disclosure(
-                "reviewed", ("Test",), ((FUN_ASR_REALTIME_WS_URL, "fun-asr-realtime"),)
+                "reviewed", ("Test",), ((FLASH_URL, "qwen3-asr-flash"),)
             )
         },
     )
@@ -333,34 +357,16 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
             ),
         )
 
-    class Session:
-        closed = False
-        received = bytearray()
+    received = []
 
-        async def send_audio(self, chunk):
-            self.received.extend(chunk)
+    async def recognize(route, pcm):
+        assert engine.pool.checkedout() == 0
+        assert route.destination == (FLASH_URL, "qwen3-asr-flash")
+        received.append(pcm)
+        return "I'd listen again. Wouldn't you?"
 
-        async def finish_input(self):
-            pass
-
-        async def events(self):
-            assert engine.pool.checkedout() == 0
-            # Standalone transcription must not require word timing or normalize
-            # away the provider's final punctuation and contractions.
-            yield CaptionTranscriptFinal("I'd listen again.")
-            yield CaptionTranscriptFinal("Wouldn't you?")
-            yield CaptionProviderTerminal()
-
-        async def close(self):
-            self.closed = True
-
-    session = Session()
-
-    class Adapter:
-        async def open(self, settings, metadata):
-            return session
-
-    service = PodcastAlignmentService(config=config(), adapter=Adapter())
+    monkeypatch.setattr(alignment_service, "transcribe_qwen_flash_clip", recognize)
+    service = PodcastAlignmentService(config=config())
     monkeypatch.setattr(routes, "podcast_alignment_service", service)
     app = FastAPI()
     app.include_router(routes.router, prefix="/api/podcast")
@@ -383,8 +389,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
                 "media_start_seconds": 137,
                 "media_end_seconds": 152,
             }
-            assert session.closed and not service._active_users
-            session.received.clear()
+            assert len(received) == 1 and not service._active_users
             prepared = await client.post(
                 path,
                 json={
@@ -397,7 +402,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
             assert prepared.status_code == 200
             audio = prepared.json()["prepared_audio"]
             assert audio["pcm_base64"] == request["pcm_base64"]
-            assert base64.b64decode(audio["pcm_base64"]) == bytes(session.received)
+            assert base64.b64decode(audio["pcm_base64"]) == received[1]
             assert audio["duration_seconds"] == 15
             assert prepared.json()["text"] == response.json()["text"]
             assert (

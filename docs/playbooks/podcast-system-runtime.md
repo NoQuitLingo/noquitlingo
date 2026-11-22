@@ -494,9 +494,10 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 ## Played-audio Transcript Alignment
 
-- `GET /api/podcast/alignment/capability` and authenticated
-  `POST /api/podcast/episode/{id}/align-transcript` are ephemeral, read-only
-  alignment boundaries, separate from full-episode transcription jobs.
+- Automatic alignment is not offered over HTTP: `GET /api/podcast/alignment/capability`
+  reports unavailable and `POST /api/podcast/episode/{id}/align-transcript` is
+  denied. The retained internal alignment path is read-only and separate from
+  Clip and full-episode transcription jobs.
 - Input is a bounded 15/30-media-second window of actual playback PCM16 mono
   16 kHz, its media start/end, and the displayed transcript revision. No publisher
   URL or local file path is accepted. Post-speed PCM timestamps are mapped through
@@ -551,16 +552,19 @@ pnpm --filter @lumoralingo/mobile typecheck
   polling recognition. No episode download or existing subtitles are required;
   the action does not change episode transcripts or subtitle offsets.
 - Authenticated `GET /api/podcast/recent-transcription/capability` and
-  `POST /api/podcast/episode/{id}/transcribe-recent` reuse alignment's Fun-ASR
-  configuration, metered provider sessions, admission limits, bounded PCM upload,
-  deadlines and disconnect cancellation. `PODCAST_ALIGNMENT_ENABLED` controls this
-  shared short-audio recognition capability. `prepare_audio=true` adds capture
-  stage/rate validation and returns the same normal-tempo PCM supplied to ASR.
-  Native pre-speed PCM passes through unchanged; post-speed Web/Desktop PCM uses
-  bounded inverse-tempo FFmpeg processing. Capability fields `prepared_audio` and
-  `tempo_restoration` distinguish the response contract and conversion support.
-  Legacy requests retain their interval/text contract. Empty text means no speech;
-  there is no word-timing requirement or automatic 30-second fallback.
+  `POST /api/podcast/episode/{id}/transcribe-recent` use
+  [dedicated Clip settings](environment-configuration.md#podcast-clip-transcription).
+  The backend checks Clip consent before reading PCM and rechecks it immediately
+  before sending a single WAV to `qwen3-asr-flash` over HTTPS. There is no fallback
+  or episode transcript write. The existing admission limits, upload bounds,
+  deadlines and disconnect cancellation still apply. Clip is unavailable under
+  hosted usage enforcement.
+- `prepare_audio=true` adds capture stage/rate validation and returns the same
+  normal-tempo PCM supplied to ASR. Native pre-speed PCM passes through unchanged;
+  post-speed Web/Desktop PCM uses bounded inverse-tempo FFmpeg processing.
+  Capability fields `prepared_audio` and `tempo_restoration` distinguish the
+  response contract and conversion support. Empty text means no speech; there is
+  no word-timing requirement or automatic 30-second fallback.
 - Capture belongs to the normal playback owner, so opening the full player does
   not start the history from zero. Expo Audio normal playback requests
   `enableRecentAudioWithSampling`; the native `supportsRecentAudioSampling`

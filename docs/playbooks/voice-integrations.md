@@ -420,21 +420,27 @@ models.
 ### Named realtime ASR profiles
 
 Use the [backend dotenv settings](environment-configuration.md#realtime-asr-profiles)
-for explicit Podcast Clip (`podcast_clip`), Podcast Live CC (`live_cc`), and
-backend dictation (`dictation`) routing. An unselected feature keeps its legacy
-settings and consent identity; named profiles do not affect file ASR,
-conversation, synthesis, or native Apple Speech. Podcast Clip still requires
-`PODCAST_ALIGNMENT_ENABLED`; automatic alignment is not offered over HTTP.
+for explicit Podcast Live CC (`live_cc`) and backend Dictation (`dictation`)
+routing. An unselected feature keeps its existing settings and consent
+identity. Named profiles do not affect Clip, file ASR, conversation, synthesis,
+or native Apple Speech.
 
 On opted-in routes, the server uses the same endpoint and model for transport,
-consent (where already required), and exact hosted usage matching. Clip and
-consent-bound mobile dictation wait for Fun-ASR task readiness and recheck the
-grant before submitting PCM. Changing a Clip or backend dictation endpoint or
-model changes its disclosure version and requires a new grant. If the named
-dictation profile cannot resolve, the disclosure is Apple-only. Apple Speech
-shares the Dictation permission, so its grant can need renewal even though its
-native transport does not change. Web dictation and Live CC retain their
-existing consent behavior.
+consent (where already required), and exact hosted usage matching.
+Consent-bound mobile Dictation waits for Fun-ASR task readiness and rechecks
+the grant before submitting PCM. Changing its backend endpoint or model
+requires a new grant. If the named Dictation profile cannot resolve, the
+disclosure is Apple-only. Apple Speech shares the Dictation permission, so its
+grant can need renewal even though its native transport does not change. Web
+Dictation and Live CC retain their existing consent behavior.
+
+### Podcast Clip
+
+[Clip settings](environment-configuration.md#podcast-clip-transcription) are
+separate from realtime ASR. After capture and optional tempo restoration, the
+backend rechecks the Clip grant and submits one in-memory WAV to
+`qwen3-asr-flash` over HTTPS. There is no WebSocket fallback. A new destination
+requires fresh Clip consent and does not change Dictation consent.
 
 ## Provider Notes
 

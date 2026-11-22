@@ -6,7 +6,6 @@ from app.config import Settings
 from app.realtime_asr_config import canonical_fun_asr_endpoint
 from app.services.voice.realtime_caption.configured import (
     ConfiguredRealtimeCaptionProfileResolver,
-    resolve_named_fun_asr,
 )
 from app.services.voice.realtime_caption.models import FunAsrCaptionSettings
 from app.services.voice.shared.errors import VoiceError
@@ -65,7 +64,7 @@ def named_profile(**overrides):
     }
 
 
-def test_selected_modes_use_default_and_override_without_touching_unselected_clip(
+def test_selected_modes_use_default_and_override_without_touching_unselected_modes(
     monkeypatch,
 ):
     monkeypatch.setenv("ASR_MAIN_API_KEY", "main-fixture-key")
@@ -76,7 +75,7 @@ def test_selected_modes_use_default_and_override_without_touching_unselected_cli
             "main": named_profile(),
             "other": named_profile(endpoint=OTHER_URL, api_key_env="ASR_OTHER_API_KEY"),
         },
-        "overrides": {"dictation": "other", "podcast_clip": "other"},
+        "overrides": {"dictation": "other"},
     }
     inactive = config(REALTIME_ASR=values)
     resolver = ConfiguredRealtimeCaptionProfileResolver(inactive)
@@ -94,7 +93,6 @@ def test_selected_modes_use_default_and_override_without_touching_unselected_cli
         "main-fixture-key",
         "other-fixture-key",
     )
-    assert resolve_named_fun_asr(active, "podcast_clip") is None
 
 
 @pytest.mark.parametrize(
@@ -137,6 +135,16 @@ def test_selected_bad_profile_never_falls_back_to_default_or_legacy(
     assert denied.value.code == "provider_disabled"
     assert "not-an-asr-secret" not in str(denied.value)
     assert resolver.resolve("user", "continuous").provider_id == "voxtral"
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"use_profiles_for": ["podcast_clip"]}, {"overrides": {"podcast_clip": "main"}}],
+    ids=["selector", "override"],
+)
+def test_clip_is_not_a_realtime_profile_feature(values):
+    with pytest.raises(ValueError, match="REALTIME_ASR must be a valid"):
+        config(REALTIME_ASR=values)
 
 
 def test_dotenv_secrets_honor_process_precedence_and_preserve_explicit_blank(

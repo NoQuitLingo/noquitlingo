@@ -3,10 +3,14 @@
 import asyncio
 import base64
 import json
+from io import BytesIO
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 import uuid
+import wave
 
+import httpx
+from pydantic import SecretStr
 import pytest
 from sqlalchemy import select
 
@@ -17,14 +21,12 @@ from app.main import app
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.preferences_orm import UserPreference
 from app.models.orm import ContentSource, LibraryEntry, SourceItem
-from app.services.content.podcast import alignment_service
+from app.realtime_asr_config import RealtimeAsrConfig
+from app.services.content.podcast import alignment_service, qwen_flash_clip
 from app.services.core.auth import verify_token
 from app.services.core.llm import llm_service
 from app.services.usage.chat import GuardedChatClient
-from app.services.voice.realtime_caption.models import (
-    CaptionProviderTerminal,
-    CaptionTranscriptFinal,
-)
+from app.services.voice.realtime_caption.models import CaptionProviderTerminal
 from app.services.voice.realtime_caption.module import RealtimeCaptionModule
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -95,33 +97,18 @@ async def change(client, headers, feature, enabled, version=None):
     )
 
 
-class ClipSession:
-    def __init__(self):
-        self.audio = bytearray()
-        self.finished = False
-        self.closed = False
-
-    async def send_audio(self, chunk):
-        self.audio.extend(chunk)
-
-    async def finish_input(self):
-        self.finished = True
-
-    async def events(self):
-        yield CaptionTranscriptFinal("fixture transcript")
-        yield CaptionProviderTerminal()
-
-    async def close(self):
-        self.closed = True
-
-
 @pytest.fixture
 def providers(monkeypatch):
     for key, value in {
         "ALLOW_REGISTRATION": True,
         "ENABLE_IMAGE_GENERATION": True,  # explanation consent still does not authorize this
         "USAGE_ENFORCEMENT": "self_hosted",
-        "PODCAST_ALIGNMENT_ENABLED": True,
+        "PODCAST_CLIP_ASR_ENDPOINT": (
+            "https://consent-fixture.cn-beijing.maas.aliyuncs.com"
+            "/api/v1/services/aigc/multimodal-generation/generation"
+        ),
+        "PODCAST_CLIP_ASR_API_KEY": SecretStr("fixture-flash-key"),
+        "REALTIME_ASR": RealtimeAsrConfig(),
         "REALTIME_CAPTION_ENABLED_PROVIDERS": ["fun_asr"],
         "DASHSCOPE_API_KEY": "fixture-only",
         "FUN_ASR_REALTIME_MODEL": "fun-asr-realtime",
@@ -160,21 +147,16 @@ def providers(monkeypatch):
         "fallback_model_name": "fixture-b",
     }.items():
         monkeypatch.setattr(llm_service, key, value)
-    clip = ClipSession()
-    opened = AsyncMock(return_value=clip)
-    monkeypatch.setattr(
-        alignment_service.podcast_alignment_service,
-        "text_adapter",
-        NS(provider_id="fun_asr", open=opened),
-    )
-    return primary, fallback, opened, clip
+    clip_client = Mock(side_effect=AssertionError("Unexpected Clip submission"))
+    monkeypatch.setattr(qwen_flash_clip, "_client", clip_client)
+    return primary, fallback, clip_client
 
 
 async def test_account_choices_deny_by_default_and_refresh_after_recipient_change(
     db_only_client, db_session, monkeypatch, providers
 ):
     client = db_only_client
-    primary, fallback, open_clip, _ = providers
+    primary, fallback, clip_client = providers
     assert (await client.get(PATH)).status_code == 401
     first, second = await account(client), await account(client)
     choices = await snapshot(client, first)
@@ -186,7 +168,7 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
     }
     version = choices["phrase"]["disclosure_version"]
     assert choices["phrase"]["recipients"] == ["Alibaba Cloud Model Studio", "DeepSeek"]
-    assert choices["clip"]["recipients"] == ["Alibaba Cloud Fun-ASR"]
+    assert choices["clip"]["recipients"] == ["Alibaba Cloud Model Studio"]
     assert (
         await db_session.scalar(
             select(UserPreference).where(UserPreference.namespace == "ai_consent")
@@ -219,7 +201,7 @@ async def test_account_choices_deny_by_default_and_refresh_after_recipient_chang
     ).status_code == 403
     primary.assert_not_awaited()
     fallback.assert_not_awaited()
-    open_clip.assert_not_awaited()
+    clip_client.assert_not_called()
 
     stale = await change(client, first, "phrase", True, "stale")
     assert stale.status_code == 409
@@ -392,7 +374,7 @@ async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(
     db_only_client, db_session, providers
 ):
     client = db_only_client
-    primary, fallback, _, _ = providers
+    primary, fallback, _ = providers
     headers = await account(client)
     user = (await client.get("/api/auth/me", headers=headers)).json()
     source = ContentSource(
@@ -471,7 +453,7 @@ async def test_library_scope_reaches_only_reviewed_metadata_and_stops_after_off(
 async def test_revocation_between_text_attempts_denies_fallback(
     db_only_client, providers
 ):
-    primary, fallback, _, _ = providers
+    primary, fallback, _ = providers
     headers = await account(db_only_client)
     version = (await snapshot(db_only_client, headers))["phrase"]["disclosure_version"]
     assert (
@@ -504,25 +486,54 @@ async def test_revocation_between_text_attempts_denies_fallback(
     fallback.assert_not_awaited()
 
 
-async def test_clip_authorizes_only_the_excerpt_and_rechecks_after_preparation(
+async def test_qwen_flash_clip_changes_only_clip_and_sends_one_consented_wav(
     db_only_client, db_session, monkeypatch, providers
 ):
     client = db_only_client
-    primary, _, open_clip, clip = providers
+    main_url = "wss://fixture.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
+    flash_url = (
+        "https://flash-fixture.cn-beijing.maas.aliyuncs.com"
+        "/api/v1/services/aigc/multimodal-generation/generation"
+    )
+    monkeypatch.setenv("ASR_MAIN_API_KEY", "fixture-realtime-key")
+    config = Settings(
+        _env_file=None,
+        REALTIME_ASR={
+            "default_profile": "main",
+            "use_profiles_for": ["live_cc", "dictation"],
+            "profiles": {
+                "main": {
+                    "provider": "fun_asr",
+                    "model": "fun-asr-realtime",
+                    "endpoint": main_url,
+                    "api_key_env": "ASR_MAIN_API_KEY",
+                },
+            },
+        },
+    )
+    monkeypatch.setattr(settings, "REALTIME_ASR", config.REALTIME_ASR)
+    monkeypatch.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
     headers = await account(client)
-    feed = PodcastFeed(rss_url="https://example.invalid/clip-feed", title="Demo feed")
+    before = await snapshot(client, headers)
+    assert (
+        await change(
+            client, headers, "clip", True, before["clip"]["disclosure_version"]
+        )
+    ).status_code == 200
+
+    feed = PodcastFeed(rss_url="https://example.invalid/flash-feed", title="Flash feed")
     db_session.add(feed)
     await db_session.flush()
     episode = PodcastEpisode(
         feed_id=feed.id,
-        guid="clip-demo",
-        title="Demo episode",
-        audio_url="https://example.invalid/episode.mp3",
+        guid="flash-episode",
+        title="Flash episode",
+        audio_url="https://example.invalid/flash-episode.mp3",
     )
     db_session.add(episode)
     await db_session.flush()
-
-    pcm = bytes(480_000)
+    path = f"/api/podcast/episode/{episode.id}/transcribe-recent"
+    pcm = b"\x01\x00\xfe\xff" * 120_000
     payload = {
         "pcm_base64": base64.b64encode(pcm).decode(),
         "media_start_seconds": 10,
@@ -531,38 +542,71 @@ async def test_clip_authorizes_only_the_excerpt_and_rechecks_after_preparation(
         "capture_stage": "pre_speed",
         "capture_playback_rate": 1,
     }
-    path = f"/api/podcast/episode/{episode.id}"
-    original = await snapshot(client, headers)
-    endpoint = select_fixture_asr(monkeypatch, "podcast_clip")
-    with monkeypatch.context() as disabled:
-        disabled.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
-        clip_capability = "/api/podcast/recent-transcription/capability"
-        assert not (await client.get(clip_capability, headers=headers)).json()[
-            "available"
-        ]
-    monkeypatch.setattr(settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", [])
-    choices = await snapshot(client, headers)
-    assert choices["dictation"] == original["dictation"]
-    version = choices["clip"]["disclosure_version"]
-    assert version != original["clip"]["disclosure_version"]
+    sent = []
+
+    def upstream(request):
+        sent.append(request)
+        assert request.method == "POST" and str(request.url) == flash_url
+        assert request.headers["Authorization"] == "Bearer fixture-flash-key"
+        assert request.headers["X-DashScope-SSE"] == "disable"
+        body = json.loads(request.content)
+        assert body["model"] == "qwen3-asr-flash"
+        assert body["parameters"] == {"asr_options": {"enable_itn": False}}
+        audio = body["input"]["messages"][0]["content"][0]["audio"]
+        assert audio.startswith("data:audio/wav;base64,")
+        with wave.open(BytesIO(base64.b64decode(audio.split(",", 1)[1])), "rb") as wav:
+            assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (
+                16000,
+                1,
+                2,
+            )
+            assert wav.readframes(wav.getnframes()) == pcm
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"content": [{"text": "The entire clip."}]},
+                        }
+                    ]
+                }
+            },
+        )
+
+    monkeypatch.setattr(
+        qwen_flash_clip,
+        "_client",
+        lambda _proxy: httpx.AsyncClient(transport=httpx.MockTransport(upstream)),
+    )
+    monkeypatch.setattr(settings, "PODCAST_CLIP_ASR_ENDPOINT", flash_url)
+    after = await snapshot(client, headers)
+    assert after["dictation"] == before["dictation"]
+    assert after["clip"]["recipients"] == ["Alibaba Cloud Model Studio"]
+    version = after["clip"]["disclosure_version"]
+    assert version != before["clip"]["disclosure_version"]
+    for mode in ("dictation", "continuous"):
+        route = realtime_caption.realtime_caption_profile_resolver.resolve(
+            "fixture", mode
+        )
+        assert route.settings.destination == (main_url, "fun-asr-realtime")
+
+    assert (await client.post(path, headers=headers, json=payload)).status_code == 403
+    assert not sent
     assert (await change(client, headers, "clip", True, version)).status_code == 200
-    response = await client.post(
-        f"{path}/transcribe-recent", headers=headers, json=payload
-    )
+    response = await client.post(path, headers=headers, json=payload)
     assert response.status_code == 200, response.text[:200]
+    assert response.json()["text"] == "The entire clip."
+    assert response.json()["prepared_audio"]["pcm_base64"] == payload["pcm_base64"]
+    assert len(sent) == 1
     assert (
-        response.json()["text"] == "fixture transcript"
-        and clip.audio == pcm
-        and clip.closed
-    )
-    assert open_clip.await_args.args[0].destination == (endpoint, "fun-asr-realtime")
-    assert (
-        await client.post(f"{path}/align-transcript", headers=headers, json={})
+        await client.post(
+            path.replace("transcribe-recent", "align-transcript"),
+            headers=headers,
+            json={},
+        )
     ).status_code == 403
-    assert (
-        await client.post(WORD, headers=headers, json=word_request())
-    ).status_code == 403
-    primary.assert_not_awaited()
 
     async def revoke_during_preparation(pcm, **_kwargs):
         assert (await change(client, headers, "clip", False)).status_code == 200
@@ -571,31 +615,6 @@ async def test_clip_authorizes_only_the_excerpt_and_rechecks_after_preparation(
     monkeypatch.setattr(
         alignment_service, "prepare_recent_audio", revoke_during_preparation
     )
-    denied = await client.post(
-        f"{path}/transcribe-recent", headers=headers, json=payload
-    )
-    assert denied.status_code == 403, denied.text[:200]
-    assert denied.json()["error"] == "ai.consent.required"
-    open_clip.assert_awaited_once()
-
-    assert (await change(client, headers, "clip", True, version)).status_code == 200
-    waiting_clip = ClipSession()
-
-    async def revoke_during_open(*_args):
-        assert (await change(client, headers, "clip", False)).status_code == 200
-        return waiting_clip
-
-    open_clip.side_effect = revoke_during_open
-    denied = await client.post(
-        f"{path}/transcribe-recent",
-        headers=headers,
-        json={**payload, "prepare_audio": False},
-    )
-    assert denied.status_code == 403
-    assert waiting_clip.closed and not waiting_clip.audio
-    assert not waiting_clip.finished
-    denied = await client.post(
-        f"{path}/transcribe-recent", headers=headers, json=payload
-    )
-    assert denied.status_code == 403
-    assert open_clip.await_count == 2
+    denied = await client.post(path, headers=headers, json=payload)
+    assert denied.status_code == 403 and denied.json()["error"] == "ai.consent.required"
+    assert len(sent) == 1

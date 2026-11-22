@@ -104,7 +104,7 @@ def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
             for feature in ("phrase", "library"):
                 result[feature] = _disclosure(feature, recipients, routes)
     if (clip := podcast_alignment_service.clip_destination()) is not None:
-        result["clip"] = _disclosure("clip", ("Alibaba Cloud Fun-ASR",), (clip,))
+        result["clip"] = _disclosure("clip", ("Alibaba Cloud Model Studio",), (clip,))
     # Keep the legacy disclosure byte-for-byte for unselected dictation,
     # including when the Android backend is unavailable. Apple transport is
     # independent but shares this grant and disclosure digest.
