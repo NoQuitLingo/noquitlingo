@@ -31,6 +31,7 @@ import {
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { PodcastPlaybackCacheSummary } from "./PodcastPlaybackCacheSummary";
 
 type IconComponent = ComponentType<{ size?: number; color?: string }>;
 
@@ -261,20 +262,7 @@ export function SettingsPlaybackCacheSurface({
   cacheInfo: SettingsStoryCacheInfo;
 }) {
   const { formatter, t } = useI18n();
-  const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const usagePercent =
-    cacheInfo.available && cacheInfo.maxSizeBytes > 0
-      ? Math.min(100, (cacheInfo.sizeBytes / cacheInfo.maxSizeBytes) * 100)
-      : 0;
-  const summary = cacheInfo.busy
-    ? t("settings:podcast.cache.checking")
-    : cacheInfo.available
-      ? t("settings:podcast.cache.usage", {
-          maximum: formatter.formatFileSize(cacheInfo.maxSizeBytes),
-          used: formatter.formatFileSize(cacheInfo.sizeBytes),
-        })
-      : t("settings:podcast.cache.unavailable");
 
   return (
     <SettingsFrame title={t("settings:story.podcastCache")}>
@@ -292,30 +280,10 @@ export function SettingsPlaybackCacheSurface({
           switchValue
         />
         <View className="p-4 rounded-xl" style={themedStyles.rowShell}>
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1">
-              <View className="flex-row items-center">
-                <Cloud size={20} color={colors.text.muted} />
-                <Text className="text-text-primary ml-3 font-semibold">
-                  {t("settings:podcast.cache.title")}
-                </Text>
-              </View>
-              <Text className="text-text-muted text-xs leading-5 mt-2">
-                {t("settings:podcast.cache.description")}
-              </Text>
-            </View>
-            <Text className="text-text-secondary text-xs font-bold text-right mt-1">
-              {summary}
-            </Text>
-          </View>
-          <View className="mt-4" style={themedStyles.cacheProgressTrack}>
-            <View
-              style={[
-                themedStyles.cacheProgressFill,
-                { width: `${usagePercent}%` },
-              ]}
-            />
-          </View>
+          <PodcastPlaybackCacheSummary
+            busy={cacheInfo.busy}
+            cacheInfo={cacheInfo}
+          />
           <View className="flex-row gap-2 mt-4">
             <CacheButton
               icon={cacheInfo.busy ? undefined : RefreshCw}
@@ -664,17 +632,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     color: colors.action.primaryBg,
     fontSize: 18,
     fontWeight: "800",
-  },
-  cacheProgressFill: {
-    backgroundColor: colors.text.primary,
-    borderRadius: 999,
-    height: "100%",
-  },
-  cacheProgressTrack: {
-    backgroundColor: colors.border.default,
-    borderRadius: 999,
-    height: 8,
-    overflow: "hidden",
   },
   disabledControl: { opacity: 0.5 },
 }));

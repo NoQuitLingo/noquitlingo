@@ -2547,7 +2547,7 @@ describe("SettingsScreen saved accounts", () => {
     }
   });
 
-  it("aligns podcast playback cache with the other podcast rows", async () => {
+  it("shows a compact playback cache summary and keeps its actions", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -2556,12 +2556,19 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
 
-    const rendered = renderWithProviders(<PodcastSettingsScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Playback Cache")).toBeTruthy();
+    settingsMocks.getMedia3PodcastPlaybackCacheInfo.mockResolvedValue({
+      available: true,
+      sizeBytes: 88.5 * 1024 * 1024,
+      maxSizeBytes: 512 * 1024 * 1024,
     });
 
+    const rendered = renderWithProviders(<PodcastSettingsScreen />);
+
+    expect(await screen.findByText("88.5 MB / 512 MB")).toBeTruthy();
+    expect(screen.getByText("Playback Cache")).toBeTruthy();
+    expect(screen.queryByText(/Podcast audio kept temporarily/)).toBeNull();
+    expect(screen.getByLabelText("Refresh")).toBeTruthy();
+    expect(screen.getByLabelText("Clear")).toBeTruthy();
     expect(
       rendered.getByTestId("podcast-playback-cache-row").props.className,
     ).toBe("py-4");

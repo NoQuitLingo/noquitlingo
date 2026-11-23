@@ -44,6 +44,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import { NanoPreparationRow } from "./NanoPreparationRow";
 import { PodcastClipShakeCalibrationSheet } from "./PodcastClipShakeCalibrationSheet";
+import { PodcastPlaybackCacheSummary } from "./PodcastPlaybackCacheSummary";
 import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 import {
   Bell,
@@ -229,17 +230,6 @@ const styles = createThemedStyles(({ colors }) => ({
   avatarPicker: {
     position: "relative",
   },
-  cacheProgressFill: {
-    backgroundColor: colors.text.primary,
-    borderRadius: 999,
-    height: "100%",
-  },
-  cacheProgressTrack: {
-    backgroundColor: colors.border.subtle,
-    borderRadius: 999,
-    height: 8,
-    overflow: "hidden",
-  },
   controlSlot: {
     alignItems: "center",
     flexDirection: "row",
@@ -363,28 +353,6 @@ const buildPodcastSpeedValues = (currentSpeed: number): number[] =>
     : [...podcastSpeedPresets, currentSpeed].sort(
         (left, right) => left - right,
       );
-
-const getPlaybackCacheUsagePercent = (
-  info: Media3PodcastPlaybackCacheInfo | null,
-) => {
-  if (!info?.available || info.maxSizeBytes <= 0) return 0;
-  return Math.min(100, Math.max(0, (info.sizeBytes / info.maxSizeBytes) * 100));
-};
-
-const getPlaybackCacheSummary = (
-  info: Media3PodcastPlaybackCacheInfo | null,
-  formatBytes: (bytes: number) => string,
-  checkingLabel: string,
-  unavailableLabel: string,
-  formatUsage: (used: string, maximum: string) => string,
-) => {
-  if (!info) return checkingLabel;
-  if (!info.available) return unavailableLabel;
-  return formatUsage(
-    formatBytes(info.sizeBytes),
-    formatBytes(info.maxSizeBytes),
-  );
-};
 
 const Section = ({
   title,
@@ -1028,8 +996,6 @@ function SettingsScreen({
     ? accounts.filter((account) => account.id !== activeAccountId)
     : accounts;
   const playbackCacheAvailable = playbackCacheInfo?.available === true;
-  const playbackCacheUsagePercent =
-    getPlaybackCacheUsagePercent(playbackCacheInfo);
   const defaultDictionarySourceIds = useMemo(
     () => getDefaultDictionarySourceIds(dictionarySources),
     [dictionarySources],
@@ -2317,39 +2283,10 @@ function SettingsScreen({
           style={themedStyles.rowShell}
           testID="podcast-playback-cache-row"
         >
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1">
-              <View className="flex-row items-center">
-                <Cloud size={20} color={colors.text.muted} />
-                <Text className="text-text-primary ms-3 font-semibold">
-                  {t("settings:podcast.cache.title")}
-                </Text>
-              </View>
-              <Text className="text-text-muted text-xs leading-5 mt-2">
-                {t("settings:podcast.cache.description")}
-              </Text>
-            </View>
-            <Text className="text-text-secondary text-xs font-bold text-right mt-1">
-              {playbackCacheBusy
-                ? t("settings:podcast.cache.checking")
-                : getPlaybackCacheSummary(
-                    playbackCacheInfo,
-                    formatter.formatFileSize,
-                    t("settings:podcast.cache.checking"),
-                    t("settings:podcast.cache.unavailable"),
-                    (used, maximum) =>
-                      t("settings:podcast.cache.usage", { maximum, used }),
-                  )}
-            </Text>
-          </View>
-          <View className="mt-4" style={themedStyles.cacheProgressTrack}>
-            <View
-              style={[
-                themedStyles.cacheProgressFill,
-                { width: `${playbackCacheUsagePercent}%` },
-              ]}
-            />
-          </View>
+          <PodcastPlaybackCacheSummary
+            busy={playbackCacheBusy}
+            cacheInfo={playbackCacheInfo}
+          />
           <View className="flex-row gap-2 mt-4">
             <View className="flex-1">
               <SettingsActionButton
