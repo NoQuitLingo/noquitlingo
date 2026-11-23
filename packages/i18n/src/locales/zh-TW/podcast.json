@@ -696,7 +696,7 @@
       "downloadPaused": "下載已暫停",
       "offline": "離線可用",
       "completed": "已完成",
-      "progress": "已完成 {{progress}}",
+      "progress": "已播放 {{progress}}",
       "chapterShort": "{{formattedCount}} 章"
     },
     "invalidLinkTitle": "Podcast連結無效",

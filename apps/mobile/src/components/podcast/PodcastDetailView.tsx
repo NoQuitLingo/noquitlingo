@@ -454,13 +454,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     ],
     [formatter, item.duration_seconds, item.published_at],
   );
-  const metadataParts = [...staticMetadataLabels, episodeStateLabel].filter(
-    Boolean,
-  );
-  const metadataLabel = formatter.formatList(metadataParts, {
-    style: "short",
-    type: "unit",
-  });
+  // Keep fields distinct even in locales where unit lists have no separator.
+  const metadataLabel = [...staticMetadataLabels, episodeStateLabel]
+    .filter(Boolean)
+    .join(" · ");
   const rowTestID = `podcast-detail-episode-row-${item.id}`;
   const actions: SwipeActionItem[] = [];
 
@@ -743,12 +740,8 @@ export const PodcastDetailView = ({
 }: Props) => {
   const { colors } = useMobileTheme();
   const { t } = useI18n();
-  const {
-    STYLE_BORDER_DEFAULT,
-    STYLE_BORDER_PRIMARY,
-    STYLE_BORDER_SUBTLE,
-    STYLE_TINT_PRIMARY,
-  } = usePodcastStyles();
+  const { STYLE_BORDER_DEFAULT, STYLE_BORDER_PRIMARY, STYLE_TINT_PRIMARY } =
+    usePodcastStyles();
   const themedStyles = useThemedStyles(styles);
   const { feed, episodes } = data;
   const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
@@ -912,15 +905,6 @@ export const PodcastDetailView = ({
             ) : null}
           </View>
         ) : null}
-      </View>
-
-      <View
-        className="mb-2 flex-row items-center justify-between border-b pb-2"
-        style={STYLE_BORDER_SUBTLE}
-      >
-        <Text className="text-text-primary font-bold uppercase text-xs tracking-wider">
-          {t("podcast:feed.episodesTitle")}
-        </Text>
       </View>
 
       <View

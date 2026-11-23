@@ -696,7 +696,7 @@
       "downloadPaused": "下载已暂停",
       "offline": "离线可用",
       "completed": "已完成",
-      "progress": "已完成 {{progress}}",
+      "progress": "已播放 {{progress}}",
       "chapterShort": "{{formattedCount}} 章"
     },
     "invalidLinkTitle": "播客链接无效",

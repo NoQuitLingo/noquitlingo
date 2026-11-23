@@ -289,7 +289,7 @@ describe("PodcastDetailView download hydration", () => {
     });
 
     expect(screen.queryByText("1 offline")).toBeNull();
-    expect(screen.getByText("Episodes")).toBeVisible();
+    expect(screen.queryByText("Episodes")).toBeNull();
     expect(screen.queryByText("Feed limit")).toBeNull();
     expect(screen.getByText(/Offline/)).toBeTruthy();
     expect(screen.getAllByTestId("downloaded-double-check")).toHaveLength(1);
