@@ -64,14 +64,14 @@ extension LookupViewController {
     if failure == .forbidden { phraseAllowed = false; brief = nil; detail = nil; override = nil }
     if brief == nil {
       mode = "dictionary"
-      feedback.text = copy(failure == .authentication ? "localFallback" : failure == .offline ? "offlineFallback" : "explainFailed")
+      feedback.text = copy(failure == .authentication ? "localFallback" : failure == .offline ? "offlineFallback" : "briefExplainFailed")
       feedback.isHidden = failure == .forbidden
       startRemoteDictionary(submitted, current: current)
       refreshSourceButtons(); updateControls(); showActiveSource(force: true)
     } else {
       // Exactly two stages: keep the brief through detail loading/error; Retry
       // repeats the second action, never a conversation or a third stage.
-      retryStage = stage; feedback.text = copy("explainFailed"); feedback.isHidden = false
+      retryStage = stage; feedback.text = copy("detailExplainFailed"); feedback.isHidden = false
       renderExplanation(); updateControls()
     }
   }

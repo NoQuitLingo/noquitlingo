@@ -9,9 +9,9 @@
       "shakeDone": "흔들어서 클립을 열어도 같은 텍스트가 표시돼요."
     },
     "title": "AI 권한",
-    "welcome": "더 다양한 학습 방법",
+    "welcome": "사용할 AI 기능 선택",
     "step": "{{total}}단계 중 {{current}}단계",
-    "intro": "기능을 탭하면 예시를 볼 수 있습니다. 기능을 켜거나 끄려면 스위치를 사용하세요.",
+    "intro": "기능 이름을 누르면 예시를 볼 수 있어요.",
     "footer": "설정에서 언제든지 이 기능들을 켜거나 끌 수 있어요.",
     "skip": "지금은 건너뛰기",
     "backToFeatures": "기능 목록으로 돌아가기",
@@ -37,9 +37,9 @@
       "disclosure": "책 분류를 제안하기 위해 요청 사항, 책 정보(제목, 저자, 요약 등), 기존 컬렉션을 {{recipients}}에 보냅니다. 책 파일은 보내지 않습니다."
     },
     "clip": {
-      "title": "팟캐스트 클립",
+      "title": "팟캐스트 Clip",
       "summary": "방금 들은 15초를 글로 읽으세요.",
-      "disclosure": "텍스트로 변환하기 위해 에피소드의 짧은 오디오 일부를 {{recipients}}에 보냅니다. 마이크는 사용하지 않습니다."
+      "disclosure": "텍스트로 변환하기 위해 방금 재생한 팟캐스트의 짧은 오디오 일부를 {{recipients}}에 보냅니다. 마이크는 사용하지 않아요."
     },
     "dictation": {
       "title": "음성 입력",
@@ -636,7 +636,7 @@
     "uiTitle": "앱 언어",
     "uiDescription": "메뉴, 조작 및 메시지에 사용할 언어를 선택하세요.",
     "explanationTitle": "설명 언어",
-    "explanationDescription": "자세한 설명에 사용할 언어입니다.",
+    "explanationDescription": "AI의 자세한 설명에 사용하는 언어입니다. 앱의 표시 언어는 바뀌지 않아요.",
     "options": {
       "system": "시스템 설정 따르기",
       "enUS": "English (United States)",

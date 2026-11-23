@@ -9,9 +9,9 @@
       "shakeDone": "摇动手机也能打开同一段转录文本。"
     },
     "title": "AI 权限",
-    "welcome": "探索更多学习方式",
+    "welcome": "选择要开启的 AI 功能",
     "step": "第 {{current}} 步，共 {{total}} 步",
-    "intro": "点按功能可查看示例，使用开关可开启或关闭该功能。",
+    "intro": "点功能名称可查看示例。",
     "footer": "你可以随时在设置中开启或关闭这些功能。",
     "skip": "暂时跳过",
     "backToFeatures": "返回功能列表",
@@ -37,9 +37,9 @@
       "disclosure": "为了提供分组建议，我们会将你的指示、图书信息（如书名、作者和简介）以及现有分组发送给 {{recipients}}，不会发送图书文件。"
     },
     "clip": {
-      "title": "播客片段",
+      "title": "播客 Clip",
       "summary": "查看刚刚播放的 15 秒内容。",
-      "disclosure": "为了生成转录文本，我们会将单集的一小段音频发送给 {{recipients}}，不会使用你的麦克风。"
+      "disclosure": "我们会把刚听过的一小段播客音频发给 {{recipients}}，用来生成文字。此功能不会使用你的麦克风。"
     },
     "dictation": {
       "title": "语音输入",
@@ -620,8 +620,8 @@
     "sectionTitle": "语言",
     "uiTitle": "界面语言",
     "uiDescription": "选择菜单、控件和提示信息所使用的语言。",
-    "explanationTitle": "辅助讲解语言",
-    "explanationDescription": "详细解释使用的语言。",
+    "explanationTitle": "解释语言",
+    "explanationDescription": "用于详细 AI 解释，不改变界面语言。",
     "options": {
       "system": "跟随系统",
       "enUS": "English (United States)",

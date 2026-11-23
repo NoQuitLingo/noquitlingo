@@ -168,7 +168,7 @@ Sentence Study detail requests an overview automatically. The real-learning smok
 
 `authenticated-logout-smoke.yaml` covers the local session exit path. It is safe to repeat because it clears app state first, signs in with the dev test account, and only removes the local active session before asserting the login shell.
 
-`authenticated-stats-smoke.yaml` covers Stats controls that do not write user data. It taps Day/Week/Month and the Stats page's Analytics Events debug link, but intentionally avoids Export Learning Trends because native share sheets are OS-controlled and not useful as a stable product regression assertion.
+`authenticated-stats-smoke.yaml` covers Stats controls that do not write user data. It taps Day/Week/Month and the Stats page's Analytics Events debug link, but intentionally avoids Export study time because native share sheets are OS-controlled and not useful as a stable product regression assertion.
 
 `authenticated-player-smoke.yaml` covers the signed-in unified player routes without requiring media fixtures. Podcast player checks use a synthetic non-numeric content id so the shell can render a deterministic empty transcript and unavailable-audio state without a backend episode lookup. Audiobook player checks use a deliberately missing fixture id and accept the missing-content state. Keep playback controls, session mutations, and seeded audiobook assertions in dedicated fixture-owned flows.
 

@@ -337,7 +337,7 @@ it.each([false, true])(
       expect(mockConsentUpdate).not.toHaveBeenCalled();
       await waitFor(() => expect(summaryRequests).toBe(2));
       expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
-      expect(screen.queryByText("Add something to start learning")).toBeNull();
+      expect(screen.queryByText("Start learning")).toBeNull();
       expect(screen.queryByText("Subscribed show")).toBeNull();
       act(() => release(summary(true)));
       expect(await screen.findByText("Subscribed show")).toBeVisible();

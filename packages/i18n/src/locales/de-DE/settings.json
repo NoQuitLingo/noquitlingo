@@ -9,9 +9,9 @@
       "shakeDone": "Beim Schütteln öffnet sich dasselbe Transkript."
     },
     "title": "KI-Berechtigungen",
-    "welcome": "Weitere Möglichkeiten zum Lernen",
+    "welcome": "Wähle die KI-Funktionen aus, die du aktivieren möchtest",
     "step": "Schritt {{current}} von {{total}}",
-    "intro": "Tippe auf eine Funktion, um ein Beispiel zu sehen. Mit dem Schalter kannst du sie ein- oder ausschalten.",
+    "intro": "Tippe auf den Namen einer Funktion, um ein Beispiel zu sehen.",
     "footer": "Du kannst diese Funktionen jederzeit in den Einstellungen ein- oder ausschalten.",
     "skip": "Vorerst überspringen",
     "backToFeatures": "Zurück zu den Funktionen",
@@ -39,7 +39,7 @@
     "clip": {
       "title": "Podcast-Clips",
       "summary": "Lies die zuletzt gehörten 15 Sekunden einer Episode.",
-      "disclosure": "Wir senden einen kurzen Audioausschnitt der Episode zur Transkription an {{recipients}}. Dein Mikrofon wird nicht verwendet."
+      "disclosure": "Für ein Transkript senden wir einen kurzen Ausschnitt aus dem gerade abgespielten Podcast-Audio an {{recipients}}. Dein Mikrofon verwenden wir dabei nicht."
     },
     "dictation": {
       "title": "Diktieren",
@@ -637,7 +637,7 @@
     "uiTitle": "App-Sprache",
     "uiDescription": "Wählen Sie die Sprache für Menüs, Steuerelemente und Nachrichten.",
     "explanationTitle": "Erklärungssprache",
-    "explanationDescription": "Sprache für ausführliche Erklärungen.",
+    "explanationDescription": "Gilt für ausführliche KI-Erklärungen. Die Sprache der App bleibt gleich.",
     "options": {
       "system": "Systemsprache verwenden",
       "enUS": "English (United States)",

@@ -179,7 +179,7 @@
     "previousSection": "Vorheriger Abschnitt",
     "scrollNext": "Zum nächsten Abschnitt scrollen",
     "keepScrolling": "Scrollen Sie weiter, um fortzufahren",
-    "continueHint": "Scrollen Sie durch diesen Widerstandsbereich, um den nächsten Abschnitt zu öffnen."
+    "continueHint": "Scrolle weiter nach unten, um den nächsten Abschnitt zu öffnen."
   },
   "continuation": {
     "openingA11y": "Nächster Abschnitt wird geöffnet: {{title}}",

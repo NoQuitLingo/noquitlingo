@@ -1583,22 +1583,8 @@ function PodcastPlayerScreen() {
     !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
   const downloadPresentation = getPodcastDownloadActionPresentation({
     isDownloaded: Boolean(download),
-    isDownloading: Boolean(activeDownload),
+    status: activeDownload?.status,
   });
-  const downloadLabel = t(
-    downloadPresentation.state === "downloaded"
-      ? "podcast:player.download.downloaded"
-      : downloadPresentation.state === "saving"
-        ? "podcast:player.download.saving"
-        : "podcast:player.download.add",
-  );
-  const downloadAccessibilityLabel = t(
-    downloadPresentation.state === "downloaded"
-      ? "podcast:player.download.removeA11y"
-      : downloadPresentation.state === "saving"
-        ? "podcast:player.download.savingA11y"
-        : "podcast:player.download.addA11y",
-  );
 
   return (
     // Native SafeAreaView reports different insets while preloaded/offscreen.
@@ -1774,9 +1760,11 @@ function PodcastPlayerScreen() {
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel={downloadAccessibilityLabel}
+                accessibilityLabel={t(
+                  downloadPresentation.accessibilityLabelKey,
+                )}
                 accessibilityState={{
-                  busy: Boolean(activeDownload),
+                  busy: downloadPresentation.busy,
                   selected: downloadPresentation.selected,
                 }}
                 disabled={Boolean(activeDownload) || (!download && !episode)}
@@ -1791,7 +1779,7 @@ function PodcastPlayerScreen() {
                 ]}
               >
                 <View style={themedStyles.actionIconSlot}>
-                  {activeDownload ? (
+                  {downloadPresentation.busy ? (
                     <ActivityIndicator size="small" color={colors.text.muted} />
                   ) : downloadPresentation.selected ? (
                     <CircleCheck size={15} color={colors.text.primary} />
@@ -1804,7 +1792,7 @@ function PodcastPlayerScreen() {
                   style={themedStyles.primaryActionText}
                   numberOfLines={1}
                 >
-                  {downloadLabel}
+                  {t(downloadPresentation.labelKey)}
                 </Text>
               </TouchableOpacity>
 

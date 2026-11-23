@@ -9,9 +9,9 @@
       "shakeDone": "Menggoyangkan perangkat membuka transkrip yang sama."
     },
     "title": "Izin AI",
-    "welcome": "Lebih banyak cara belajar",
+    "welcome": "Pilih fitur AI yang ingin diaktifkan",
     "step": "Langkah {{current}} dari {{total}}",
-    "intro": "Ketuk fitur untuk melihat contoh. Gunakan sakelarnya untuk mengaktifkan atau menonaktifkannya.",
+    "intro": "Ketuk nama fitur untuk melihat contohnya.",
     "footer": "Kamu dapat mengaktifkan atau menonaktifkan fitur ini kapan saja di Pengaturan.",
     "skip": "Lewati untuk sekarang",
     "backToFeatures": "Kembali ke daftar fitur",
@@ -37,9 +37,9 @@
       "disclosure": "Kami mengirim instruksi, detail buku (seperti judul, penulis, dan ringkasan), serta koleksi yang ada ke {{recipients}} untuk menyarankan pengelompokan. Kami tidak mengirim berkas buku."
     },
     "clip": {
-      "title": "Klip podcast",
+      "title": "Clip podcast",
       "summary": "Baca 15 detik terakhir yang kamu dengar.",
-      "disclosure": "Kami mengirim cuplikan pendek audio episode ke {{recipients}} untuk ditranskripsikan. Kami tidak menggunakan mikrofonmu."
+      "disclosure": "Untuk membuat transkrip, kami mengirim cuplikan singkat dari audio podcast yang baru saja Anda putar ke {{recipients}}. Kami tidak menggunakan mikrofon Anda."
     },
     "dictation": {
       "title": "Dikte",
@@ -621,7 +621,7 @@
     "uiTitle": "Bahasa aplikasi",
     "uiDescription": "Pilih bahasa yang digunakan untuk menu, kontrol, dan pesan.",
     "explanationTitle": "Bahasa penjelasan",
-    "explanationDescription": "Bahasa untuk penjelasan terperinci.",
+    "explanationDescription": "Digunakan untuk penjelasan AI yang terperinci. Bahasa aplikasi tetap sama.",
     "options": {
       "system": "Ikuti bahasa sistem",
       "enUS": "English (United States)",

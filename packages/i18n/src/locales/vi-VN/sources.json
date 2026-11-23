@@ -31,7 +31,7 @@
       "reading": "sách",
       "podcast": "podcast",
       "visualReading": "truyện tranh",
-      "audiobook": "âm thanh",
+      "audiobook": "sách nói",
       "other": "mục"
     },
     "itemCount_other": "{{formattedCount}} mục",
@@ -157,8 +157,8 @@
   },
   "uploads": {
     "destination": {
-      "title": "Chọn thư viện",
-      "message": "Chọn nơi thêm từng tệp. Chưa có tệp nào được tải lên cho đến khi bạn xác nhận.",
+      "title": "Chọn danh mục",
+      "message": "Tệp chỉ được tải lên khi bạn chọn “Thêm”.",
       "dropMessage": "Thêm sách, truyện tranh hoặc sách nói vào thư viện.",
       "dropMessageWithoutComics": "Thêm sách hoặc sách nói vào thư viện.",
       "unsupported": "Chọn tệp sách, truyện tranh hoặc sách nói được hỗ trợ.",
@@ -229,8 +229,8 @@
     },
     "mobile": {
       "retryFile": "Tải {{name}} lên lại",
-      "tabUploading": "Thư viện, đang tải lên",
-      "tabAttention": "Thư viện, cần kiểm tra tệp tải lên"
+      "tabUploading": "Thư viện, đang thêm tệp",
+      "tabAttention": "Thư viện, có tệp cần xử lý"
     }
   },
   "organizer": {

@@ -31,8 +31,10 @@ describe("StudyTimeChart", () => {
     );
 
     expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Podcast Normal").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Podcast Playback").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Podcast Intensive Listening").length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText("Podcast")).toBeNull();
     expect(container.querySelector(".bg-data-studyTime-youtube")).toBeTruthy();
     expect(container.querySelector(".overflow-x-auto")).toHaveClass(
@@ -90,7 +92,7 @@ describe("StudyTimeChart", () => {
     );
 
     const tooltipLabel = screen
-      .getAllByText("Podcast Intensive")
+      .getAllByText("Podcast Intensive Listening")
       .find((node) => node.closest('[aria-hidden="true"]'));
     const tooltipValue = screen
       .getAllByText("0s")

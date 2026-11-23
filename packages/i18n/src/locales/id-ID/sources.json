@@ -31,7 +31,7 @@
       "reading": "buku",
       "podcast": "podcast",
       "visualReading": "komik",
-      "audiobook": "audio",
+      "audiobook": "buku audio",
       "other": "item"
     },
     "itemCount_other": "{{formattedCount}} item",
@@ -157,8 +157,8 @@
   },
   "uploads": {
     "destination": {
-      "title": "Pilih perpustakaan",
-      "message": "Pilih tempat untuk menambahkan setiap file. Tidak ada yang diunggah sebelum Anda mengonfirmasi.",
+      "title": "Pilih kategori",
+      "message": "File baru diunggah setelah Anda memilih “Tambahkan”.",
       "dropMessage": "Tambahkan buku, komik, atau buku audio ke perpustakaan Anda.",
       "dropMessageWithoutComics": "Tambahkan buku atau buku audio ke perpustakaan Anda.",
       "unsupported": "Pilih file buku, komik, atau buku audio yang didukung.",
@@ -229,8 +229,8 @@
     },
     "mobile": {
       "retryFile": "Unggah ulang {{name}}",
-      "tabUploading": "Perpustakaan, unggahan berlangsung",
-      "tabAttention": "Perpustakaan, unggahan perlu diperiksa"
+      "tabUploading": "Perpustakaan, sedang menambahkan file",
+      "tabAttention": "Perpustakaan, ada file yang perlu ditangani"
     }
   },
   "organizer": {

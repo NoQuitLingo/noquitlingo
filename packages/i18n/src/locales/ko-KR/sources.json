@@ -31,7 +31,7 @@
       "reading": "책",
       "podcast": "팟캐스트",
       "visualReading": "만화",
-      "audiobook": "오디오",
+      "audiobook": "오디오북",
       "other": "항목"
     },
     "itemCount_one": "항목 {{formattedCount}}개",
@@ -161,8 +161,8 @@
   },
   "uploads": {
     "destination": {
-      "title": "라이브러리 선택",
-      "message": "각 파일을 추가할 위치를 선택하세요. 확인하기 전에는 업로드되지 않습니다.",
+      "title": "카테고리 선택",
+      "message": "‘추가’를 선택하기 전에는 파일이 업로드되지 않아요.",
       "dropMessage": "책, 만화 또는 오디오북을 라이브러리에 추가하세요.",
       "dropMessageWithoutComics": "책 또는 오디오북을 라이브러리에 추가하세요.",
       "unsupported": "지원되는 책, 만화 또는 오디오북 파일을 선택하세요.",
@@ -233,8 +233,8 @@
     },
     "mobile": {
       "retryFile": "{{name}} 다시 업로드",
-      "tabUploading": "라이브러리, 업로드 중",
-      "tabAttention": "라이브러리, 업로드 확인 필요"
+      "tabUploading": "라이브러리, 파일 추가 중",
+      "tabAttention": "라이브러리, 확인이 필요한 파일이 있어요"
     }
   },
   "organizer": {

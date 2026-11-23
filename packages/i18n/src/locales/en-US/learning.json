@@ -67,8 +67,8 @@
       "previousSentence": "Previous sentence",
       "noSentence": "No sentence available",
       "inspected": "Inspected:",
-      "clear": "Clear",
-      "unclear": "Unclear"
+      "clear": "I get it",
+      "unclear": "I don’t get it"
     },
     "completed": {
       "back": "Back",
@@ -189,11 +189,11 @@
       "voicePractice": "Voice Practice",
       "openVoiceLab": "Open Voice Lab",
       "voiceLab": "Voice Lab",
-      "export": "Export Learning Trends"
+      "export": "Export study time"
     },
     "errors": {
       "sectionUnavailable": "Not available right now.",
-      "detailsTitle": "Some trends are unavailable",
+      "detailsTitle": "Couldn’t load detailed stats",
       "detailsMessage": "We couldn't load the detailed study-time trends. Your summary is still available.",
       "unavailableTitle": "Learning insights unavailable",
       "unavailableMessage": "We couldn't load your learning insights. Check your connection and try again.",
@@ -201,11 +201,11 @@
       "savedCoverage": "Last synced {{date}}. Saved history and activity on this device are shown; this period may be incomplete."
     },
     "export": {
-      "dialogTitle": "Export Learning Trends",
+      "dialogTitle": "Export study time",
       "unavailableTitle": "Sharing unavailable",
       "unavailableMessage": "The CSV was saved temporarily on this device, but sharing isn't available.",
-      "failedTitle": "Export not completed",
-      "failedMessage": "Learning trends weren't exported. Try again."
+      "failedTitle": "Couldn’t export study time",
+      "failedMessage": "Try again."
     },
     "kpis": {
       "totalTime": "Total Time",
@@ -214,8 +214,8 @@
       "activeDays": "Active Days"
     },
     "sections": {
-      "trends": "Learning Trends",
-      "activity": "Learning Activity",
+      "trends": "Study Time Trends",
+      "activity": "Study Calendar",
       "podcastRanking": "Podcast Listening Ranking"
     },
     "loading": {
@@ -230,11 +230,11 @@
       "youtube": "YouTube",
       "voice": "Voice",
       "review": "Review",
-      "podcastNormal": "Podcast Normal",
-      "podcastIntensive": "Podcast Intensive"
+      "podcastNormal": "Podcast Playback",
+      "podcastIntensive": "Podcast Intensive Listening"
     },
     "chart": {
-      "noData": ">> NO_DATA_AVAILABLE",
+      "noData": "No time details available",
       "totalLabel": "TOTAL",
       "total": "TOTAL {{duration}}",
       "viewDetails": "View study details for {{period}}",
@@ -242,7 +242,7 @@
       "hideSeries": "Hide {{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "Compared with your active days",
+      "comparedActiveDays": "Colors show how much you studied each day compared with your other study days.",
       "less": "Less",
       "more": "More",
       "intensity": "Learning activity intensity",
@@ -252,7 +252,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> NO_PODCAST_LISTENING_DATA",
+      "noData": "No podcast listening data",
       "topChannels": "Top Channels",
       "total": "{{duration}} total",
       "percentOfTotal": "{{percent}} of total",
@@ -288,8 +288,8 @@
       "sentenceMinutes": "Sentence (min)",
       "voiceMinutes": "Voice (min)",
       "reviewMinutes": "Review (min)",
-      "podcastNormalMinutes": "Podcast Normal (min)",
-      "podcastIntensiveMinutes": "Podcast Intensive (min)"
+      "podcastNormalMinutes": "Podcast Playback (min)",
+      "podcastIntensiveMinutes": "Podcast Intensive Listening (min)"
     },
     "empty": {
       "title": "No learning activity yet",
@@ -424,8 +424,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "Historical evidence",
-    "unresolvedMessage": "This historical evidence is retained, but its original context cannot be located in the canonical source, so it cannot be reviewed.",
+    "unresolvedTitle": "Past learning record",
+    "unresolvedMessage": "You can view the saved record, but you can’t start a review without the original text or audio.",
     "complete": "Complete",
     "reading": "Reading",
     "podcast": "Podcasts",
@@ -457,7 +457,7 @@
     "openSource": "Open source",
     "prepareBatch": "Prepare next batch",
     "scopeConflict": "This review is active in another session. Try again to restore it.",
-    "scopeConflictSaved": "This review changed while answers were saved on this device. Your answers are kept. Return to the list to review other items.",
+    "scopeConflictSaved": "This review can’t continue. Your saved answers are still on this device. Return to the list and choose another item.",
     "selectionUnavailable": "This review item is no longer available. Return to the list and choose another item.",
     "reviewScope": "Review this selection",
     "chapters": "Chapters",

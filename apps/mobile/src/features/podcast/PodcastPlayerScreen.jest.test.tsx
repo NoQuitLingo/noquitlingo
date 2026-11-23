@@ -865,7 +865,7 @@ describe("PodcastPlayerScreen", () => {
     ).toBeNull();
     expect(
       screen.getByRole("button", {
-        name: "Adjust Live CC offset",
+        name: "Adjust Live CC timing",
         selected: true,
         expanded: false,
       }),
@@ -873,7 +873,7 @@ describe("PodcastPlayerScreen", () => {
     await user.press(screen.getByTestId("playback-speed-inline-increase"));
     expect(audioService.setRate).toHaveBeenCalledWith(1.1);
     await user.press(
-      screen.getByRole("button", { name: "Adjust Live CC offset" }),
+      screen.getByRole("button", { name: "Adjust Live CC timing" }),
     );
     expect(screen.queryByTestId("playback-speed-inline-control")).toBeNull();
     expect(
@@ -1020,7 +1020,7 @@ describe("PodcastPlayerScreen", () => {
 
       if (mode === "captions") {
         const folded = screen.getByRole("button", {
-          name: "Adjust Live CC offset",
+          name: "Adjust Live CC timing",
           selected: true,
           expanded: false,
         });
@@ -1102,7 +1102,7 @@ describe("PodcastPlayerScreen", () => {
           useSettingsStore.getState().setPodcastLiveCaptionLookaheadSeconds,
         ).toHaveBeenNthCalledWith(2, 4);
         expect(
-          screen.getByRole("button", { name: "Adjust Live CC offset" }),
+          screen.getByRole("button", { name: "Adjust Live CC timing" }),
         ).toBeSelected();
       }
     },
@@ -1131,7 +1131,7 @@ describe("PodcastPlayerScreen", () => {
       jest.advanceTimersByTime(1);
     });
     expect(
-      screen.getByRole("button", { name: "Adjust Live CC offset" }),
+      screen.getByRole("button", { name: "Adjust Live CC timing" }),
     ).toBeSelected();
   });
 

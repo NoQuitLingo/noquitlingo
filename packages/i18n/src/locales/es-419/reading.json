@@ -184,7 +184,7 @@
     "previousSection": "Sección anterior",
     "scrollNext": "Desplázate a la siguiente sección",
     "keepScrolling": "Sigue desplazándote para continuar",
-    "continueHint": "Desplázate por esta zona de resistencia para abrir la siguiente sección."
+    "continueHint": "Sigue desplazándote hacia abajo para abrir la siguiente sección."
   },
   "continuation": {
     "openingA11y": "Abriendo la siguiente sección: {{title}}",

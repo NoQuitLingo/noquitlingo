@@ -174,7 +174,7 @@
     "previousSection": "前のセクション",
     "scrollNext": "次のセクションまでスクロール",
     "keepScrolling": "スクロールを続けて次へ",
-    "continueHint": "この抵抗ゾーンを越えてスクロールすると次のセクションが開きます。"
+    "continueHint": "そのまま下にスクロールすると、次のセクションが開きます。"
   },
   "continuation": {
     "openingA11y": "次のセクションを開いています: {{title}}",

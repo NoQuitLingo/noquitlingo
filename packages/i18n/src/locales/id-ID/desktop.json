@@ -60,12 +60,12 @@
     "upToDateMessage": "Anda menggunakan versi terbaru yang tersedia.",
     "readyTitle": "Pembaruan siap",
     "readyMessage": "LumoraLingo {{version}} siap diinstal.",
-    "readyDetail": "Mulai ulang sekarang untuk menerapkannya, atau pilih Nanti untuk terus bekerja. Pembaruan juga akan terinstal saat Anda keluar dari aplikasi.",
+    "readyDetail": "Jika Anda memilih “Nanti”, pembaruan akan terinstal otomatis saat Anda menutup aplikasi.",
     "actions": {
       "close": "Tutup",
       "tryAgain": "Coba lagi",
       "ok": "Oke",
-      "restartNow": "Mulai ulang sekarang",
+      "restartNow": "Instal dan mulai ulang",
       "later": "Nanti"
     }
   },

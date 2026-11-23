@@ -67,8 +67,8 @@
       "previousSentence": "Oración anterior",
       "noSentence": "No hay una oración disponible",
       "inspected": "Consultado:",
-      "clear": "Comprendido",
-      "unclear": "Poco claro"
+      "clear": "Entendí",
+      "unclear": "No entendí"
     },
     "completed": {
       "back": "Atrás",
@@ -189,11 +189,11 @@
       "voicePractice": "Práctica oral",
       "openVoiceLab": "Abrir Laboratorio de voz",
       "voiceLab": "Laboratorio de voz",
-      "export": "Exportar tendencias"
+      "export": "Exportar tiempo de estudio"
     },
     "errors": {
       "sectionUnavailable": "No disponible por ahora.",
-      "detailsTitle": "Algunas tendencias no están disponibles",
+      "detailsTitle": "No se pudieron cargar las estadísticas detalladas",
       "detailsMessage": "No pudimos cargar las tendencias detalladas de tiempo de estudio. El resumen sigue disponible.",
       "unavailableTitle": "Estadísticas no disponibles",
       "unavailableMessage": "No pudimos cargar tus estadísticas. Revisa tu conexión e inténtalo de nuevo.",
@@ -201,11 +201,11 @@
       "savedCoverage": "Última sincronización: {{date}}. Se muestran el historial guardado y la actividad en este dispositivo; los datos del período pueden estar incompletos."
     },
     "export": {
-      "dialogTitle": "Exportar tendencias de aprendizaje",
+      "dialogTitle": "Exportar tiempo de estudio",
       "unavailableTitle": "Compartir no está disponible",
       "unavailableMessage": "El CSV se guardó temporalmente en este dispositivo, pero no se puede compartir.",
-      "failedTitle": "No se completó la exportación",
-      "failedMessage": "No se exportaron las tendencias. Inténtalo de nuevo."
+      "failedTitle": "No se pudo exportar el tiempo de estudio",
+      "failedMessage": "Inténtalo de nuevo."
     },
     "kpis": {
       "totalTime": "Tiempo total",
@@ -214,8 +214,8 @@
       "activeDays": "Días activos"
     },
     "sections": {
-      "trends": "Tendencias de aprendizaje",
-      "activity": "Actividad de aprendizaje",
+      "trends": "Evolución del tiempo de estudio",
+      "activity": "Calendario de estudio",
       "podcastRanking": "Clasificación de escucha de podcasts"
     },
     "loading": {
@@ -230,11 +230,11 @@
       "youtube": "YouTube",
       "voice": "Voz",
       "review": "Repaso",
-      "podcastNormal": "Podcast normal",
-      "podcastIntensive": "Podcast intensivo"
+      "podcastNormal": "Reproducción de pódcast",
+      "podcastIntensive": "Escucha intensiva de pódcast"
     },
     "chart": {
-      "noData": ">> NO HAY DATOS",
+      "noData": "No hay detalles del tiempo de estudio",
       "totalLabel": "TOTAL",
       "total": "TOTAL {{duration}}",
       "viewDetails": "Ver detalles de estudio de {{period}}",
@@ -242,7 +242,7 @@
       "hideSeries": "Ocultar {{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "Comparado con tus días activos",
+      "comparedActiveDays": "Los colores muestran cuánto estudiaste cada día en comparación con tus otros días de estudio.",
       "less": "Menos",
       "more": "Más",
       "intensity": "Intensidad de aprendizaje",
@@ -253,7 +253,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> NO HAY DATOS DE ESCUCHA",
+      "noData": "No hay datos de escucha de pódcast",
       "topChannels": "Canales principales",
       "total": "{{duration}} en total",
       "percentOfTotal": "{{percent}} del total",
@@ -290,8 +290,8 @@
       "sentenceMinutes": "Oraciones (min)",
       "voiceMinutes": "Voz (min)",
       "reviewMinutes": "Repaso (min)",
-      "podcastNormalMinutes": "Podcast normal (min)",
-      "podcastIntensiveMinutes": "Podcast intensivo (min)"
+      "podcastNormalMinutes": "Reproducción de pódcast (min)",
+      "podcastIntensiveMinutes": "Escucha intensiva de pódcast (min)"
     },
     "empty": {
       "title": "Aún no hay actividad de aprendizaje",
@@ -427,8 +427,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "Evidencia histórica",
-    "unresolvedMessage": "Esta evidencia histórica se conserva, pero no se puede localizar su contexto original en la fuente canónica, por lo que no se puede repasar.",
+    "unresolvedTitle": "Registro de aprendizaje anterior",
+    "unresolvedMessage": "Puedes consultar el registro guardado, pero necesitas el texto o el audio original para repasarlo.",
     "complete": "Completar",
     "reading": "Lectura",
     "podcast": "Podcasts",
@@ -461,7 +461,7 @@
     "openSource": "Abrir fuente",
     "prepareBatch": "Preparar el siguiente grupo",
     "scopeConflict": "Este repaso está activo en otra sesión. Inténtalo de nuevo para restaurarla.",
-    "scopeConflictSaved": "Este repaso cambió mientras se guardaban respuestas en este dispositivo. Tus respuestas se conservan. Vuelve a la lista para repasar otros elementos.",
+    "scopeConflictSaved": "No puedes continuar este repaso. Tus respuestas guardadas siguen en este dispositivo. Vuelve a la lista y elige otro elemento.",
     "selectionUnavailable": "Este elemento de repaso ya no está disponible. Vuelve a la lista y elige otro.",
     "reviewScope": "Repasar esta selección",
     "chapters": "Capítulos",

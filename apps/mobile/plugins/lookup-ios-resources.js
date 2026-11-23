@@ -105,6 +105,8 @@ module.exports = async function writeLookupResources(projectRoot, directory) {
       localFallback: lookup.localFallback,
       offlineFallback: lookup.offlineFallback,
       explainFailed: lookup.explainFailed,
+      briefExplainFailed: lookup.briefExplainFailed,
+      detailExplainFailed: lookup.detailExplainFailed,
     };
     if (
       Object.values(locales[locale]).some((value) => typeof value !== "string")

@@ -92,9 +92,9 @@
       }
     },
     "home": {
-      "continueTitle": "जहाँ छोड़ा था वहीं से जारी रखें।",
-      "allEmptyTitle": "सीखना शुरू करने के लिए सामग्री जोड़ें",
-      "allEmptyDescription": "किताब, पॉडकास्ट, ऑडियोबुक या कॉमिक चुनें। शुरू करने के बाद आपके सत्र यहाँ दिखाई देंगे।",
+      "continueTitle": "सीखना जारी रखें",
+      "allEmptyTitle": "सीखना शुरू करें",
+      "allEmptyDescription": "अगली बार आप यहीं से पढ़ना या सुनना जारी रख सकेंगे।",
       "firstSessionTitle": "अपना पहला 5 मिनट का सत्र शुरू करें",
       "firstSessionDescription": "कोई आइटम चुनें और LumoraLingo यहाँ आपकी प्रगति याद रखेगा।",
       "oneTapDescription": "एक टैप से सीखने का वर्कस्पेस खुलता है।",

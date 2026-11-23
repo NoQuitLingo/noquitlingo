@@ -1,7 +1,7 @@
 {
   "tabs": {
     "home": "首頁",
-    "library": "資料庫",
+    "library": "書架",
     "review": "複習",
     "stats": "統計",
     "settings": "設定",
@@ -68,13 +68,13 @@
     "empty": {
       "reading": {
         "description": "新增 EPUB 進行閱讀和逐句學習，或新增 PDF 進行固定版式閱讀。",
-        "setup": "開啟資料庫",
+        "setup": "前往書架",
         "browse": "瀏覽全部書籍",
         "hero": "選擇書籍"
       },
       "podcast": {
         "description": "查找Podcast頻道，進行普通收聽或精聽。",
-        "setup": "查找Podcast",
+        "setup": "找 Podcast",
         "browse": "開啟Podcast中心",
         "hero": "開啟Podcast中心"
       },
@@ -92,17 +92,17 @@
       }
     },
     "home": {
-      "continueTitle": "繼續上次的學習。",
-      "allEmptyTitle": "新增內容，開始學習",
-      "allEmptyDescription": "選擇書籍、Podcast、有聲書或漫畫。開始後，你的學習工作階段會顯示在這裡。",
+      "continueTitle": "繼續學習",
+      "allEmptyTitle": "開始學習",
+      "allEmptyDescription": "開始閱讀或收聽後，下次可以在這裡繼續。",
       "firstSessionTitle": "開始第一次 5 分鐘學習",
       "firstSessionDescription": "選擇一個項目，LumoraLingo 會在這裡記住你的進度。",
       "oneTapDescription": "輕點一下即可開啟學習工作區。",
       "quickActions": "快捷操作"
     },
     "actions": {
-      "findPodcasts": "查找Podcast",
-      "openSources": "開啟資料庫",
+      "findPodcasts": "找 Podcast",
+      "openSources": "前往書架",
       "openVisualReading": "開啟漫畫",
       "browse": "瀏覽",
       "startSetup": "開始設定",

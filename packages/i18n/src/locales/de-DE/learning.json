@@ -68,7 +68,7 @@
       "noSentence": "Kein Satz verfügbar",
       "inspected": "Geprüft:",
       "clear": "Verstanden",
-      "unclear": "Unklar"
+      "unclear": "Nicht verstanden"
     },
     "completed": {
       "back": "Zurück",
@@ -189,11 +189,11 @@
       "voicePractice": "Sprechübung",
       "openVoiceLab": "Sprachlabor öffnen",
       "voiceLab": "Sprachlabor",
-      "export": "Lerntrends exportieren"
+      "export": "Lernzeit exportieren"
     },
     "errors": {
       "sectionUnavailable": "Derzeit nicht verfügbar.",
-      "detailsTitle": "Einige Trends sind nicht verfügbar",
+      "detailsTitle": "Detaillierte Statistik konnte nicht geladen werden",
       "detailsMessage": "Die detaillierten Trends zur Lernzeit konnten nicht geladen werden. Ihre Übersicht ist weiterhin verfügbar.",
       "unavailableTitle": "Lernstatistiken nicht verfügbar",
       "unavailableMessage": "Ihre Lernstatistiken konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
@@ -201,11 +201,11 @@
       "savedCoverage": "Zuletzt synchronisiert: {{date}}. Gespeicherter Verlauf und Aktivitäten auf diesem Gerät werden angezeigt; die Daten dieses Zeitraums können unvollständig sein."
     },
     "export": {
-      "dialogTitle": "Lerntrends exportieren",
+      "dialogTitle": "Lernzeit exportieren",
       "unavailableTitle": "Teilen nicht verfügbar",
       "unavailableMessage": "Die CSV-Datei wurde vorübergehend auf diesem Gerät gespeichert, das Teilen ist jedoch nicht verfügbar.",
-      "failedTitle": "Export nicht abgeschlossen",
-      "failedMessage": "Die Lerntrends wurden nicht exportiert. Versuchen Sie es erneut."
+      "failedTitle": "Lernzeit konnte nicht exportiert werden",
+      "failedMessage": "Versuch es erneut."
     },
     "kpis": {
       "totalTime": "Gesamtzeit",
@@ -214,8 +214,8 @@
       "activeDays": "Aktive Tage"
     },
     "sections": {
-      "trends": "Lerntrends",
-      "activity": "Lernaktivität",
+      "trends": "Verlauf der Lernzeit",
+      "activity": "Lernkalender",
       "podcastRanking": "Rangliste der Podcast-Hörzeit"
     },
     "loading": {
@@ -230,11 +230,11 @@
       "youtube": "YouTube",
       "voice": "Sprechen",
       "review": "Wiederholen",
-      "podcastNormal": "Podcast normal",
-      "podcastIntensive": "Podcast intensiv"
+      "podcastNormal": "Podcast-Wiedergabe",
+      "podcastIntensive": "Intensives Podcast-Hören"
     },
     "chart": {
-      "noData": ">> KEINE_DATEN_VERFÜGBAR",
+      "noData": "Keine Details zur Lernzeit",
       "totalLabel": "GESAMT",
       "total": "GESAMT {{duration}}",
       "viewDetails": "Lerndetails für {{period}} anzeigen",
@@ -242,7 +242,7 @@
       "hideSeries": "{{series}} ausblenden"
     },
     "heatmap": {
-      "comparedActiveDays": "Verglichen mit Ihren aktiven Tagen",
+      "comparedActiveDays": "Die Farben vergleichen die Lernzeit jedes Tages mit der deiner anderen Lerntage.",
       "less": "Weniger",
       "more": "Mehr",
       "intensity": "Intensität der Lernaktivität",
@@ -252,7 +252,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> KEINE_PODCAST_HÖRDATEN",
+      "noData": "Keine Daten zum Podcasthören",
       "topChannels": "Top-Kanäle",
       "total": "insgesamt {{duration}}",
       "percentOfTotal": "{{percent}} der Gesamtzeit",
@@ -288,8 +288,8 @@
       "sentenceMinutes": "Sätze (Min.)",
       "voiceMinutes": "Sprechen (Min.)",
       "reviewMinutes": "Wiederholen (Min.)",
-      "podcastNormalMinutes": "Podcast normal (Min.)",
-      "podcastIntensiveMinutes": "Podcast intensiv (Min.)"
+      "podcastNormalMinutes": "Podcast-Wiedergabe (Min.)",
+      "podcastIntensiveMinutes": "Intensives Podcast-Hören (Min.)"
     },
     "empty": {
       "title": "Noch keine Lernaktivität",
@@ -424,8 +424,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "Historischer Lernnachweis",
-    "unresolvedMessage": "Dieser frühere Lernnachweis bleibt erhalten. Sein ursprünglicher Kontext lässt sich jedoch nicht in der kanonischen Quelle zuordnen, sodass er nicht wiederholt werden kann.",
+    "unresolvedTitle": "Früherer Lerneintrag",
+    "unresolvedMessage": "Du kannst den gespeicherten Eintrag ansehen. Zum Wiederholen brauchst du aber den Originaltext oder die Originalaufnahme.",
     "complete": "Abschließen",
     "reading": "Lesen",
     "podcast": "Podcasts",
@@ -457,7 +457,7 @@
     "openSource": "Quelle öffnen",
     "prepareBatch": "Nächste Gruppe vorbereiten",
     "scopeConflict": "Diese Wiederholung läuft in einer anderen Sitzung. Versuche es erneut, um sie wiederherzustellen.",
-    "scopeConflictSaved": "Diese Wiederholung wurde geändert, während Antworten auf diesem Gerät gespeichert wurden. Deine Antworten bleiben erhalten. Kehre zur Liste zurück, um andere Einträge zu wiederholen.",
+    "scopeConflictSaved": "Diese Wiederholung kann nicht fortgesetzt werden. Deine gespeicherten Antworten bleiben auf diesem Gerät. Geh zur Liste zurück und wähle einen anderen Eintrag.",
     "selectionUnavailable": "Dieser Eintrag ist nicht mehr verfügbar. Kehre zur Liste zurück und wähle einen anderen Eintrag.",
     "reviewScope": "Auswahl wiederholen",
     "chapters": "Kapitel",

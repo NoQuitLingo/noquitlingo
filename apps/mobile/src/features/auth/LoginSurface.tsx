@@ -388,9 +388,6 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                   <Text style={themedStyles.sectionTitle}>
                     {t("auth:login.options.serverTitle")}
                   </Text>
-                  <Text style={themedStyles.sectionDescription}>
-                    {t("auth:login.options.serverDescription")}
-                  </Text>
                 </View>
                 <View style={themedStyles.optionGroup}>
                   <ServerOption
@@ -662,15 +659,15 @@ export function LoginSurface({
                       : "auth:login.title.returning",
                 )}
               </Text>
-              <Text style={themedStyles.subtitleText}>
-                {t(
-                  isReauthenticationMode
-                    ? "auth:session.localAccessKept"
-                    : isAddAccountMode
-                      ? "auth:login.subtitle.addAccount"
-                      : "auth:login.subtitle.returning",
-                )}
-              </Text>
+              {hasBackNavigation ? (
+                <Text style={themedStyles.subtitleText}>
+                  {t(
+                    isReauthenticationMode
+                      ? "auth:session.localAccessKept"
+                      : "auth:login.subtitle.addAccount",
+                  )}
+                </Text>
+              ) : null}
             </View>
 
             {providerButtons}

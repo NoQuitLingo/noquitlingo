@@ -1,7 +1,7 @@
 {
   "tabs": {
     "home": "首页",
-    "library": "资料库",
+    "library": "书架",
     "review": "复习",
     "stats": "统计",
     "settings": "设置",
@@ -68,13 +68,13 @@
     "empty": {
       "reading": {
         "description": "添加 EPUB 进行阅读和逐句学习，或添加 PDF 进行固定版式阅读。",
-        "setup": "打开资料库",
+        "setup": "去书架",
         "browse": "浏览全部书籍",
         "hero": "选择书籍"
       },
       "podcast": {
         "description": "查找播客频道，进行普通收听或精听。",
-        "setup": "查找播客",
+        "setup": "找播客",
         "browse": "打开播客中心",
         "hero": "打开播客中心"
       },
@@ -92,17 +92,17 @@
       }
     },
     "home": {
-      "continueTitle": "继续上次的学习。",
-      "allEmptyTitle": "添加内容，开始学习",
-      "allEmptyDescription": "选择书籍、播客、有声书或漫画。开始后，你的学习会话会显示在这里。",
+      "continueTitle": "继续学习",
+      "allEmptyTitle": "开始学习",
+      "allEmptyDescription": "开始阅读或收听后，下次可以在这里继续。",
       "firstSessionTitle": "开始第一次 5 分钟学习",
       "firstSessionDescription": "选择一个内容，LumoraLingo 会在这里记住你的进度。",
       "oneTapDescription": "轻点一下即可打开学习工作区。",
       "quickActions": "快捷操作"
     },
     "actions": {
-      "findPodcasts": "查找播客",
-      "openSources": "打开资料库",
+      "findPodcasts": "找播客",
+      "openSources": "去书架",
       "openVisualReading": "打开漫画",
       "browse": "浏览",
       "startSetup": "开始设置",

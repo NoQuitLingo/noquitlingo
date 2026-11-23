@@ -67,8 +67,8 @@
       "previousSentence": "Kalimat sebelumnya",
       "noSentence": "Tidak ada kalimat tersedia",
       "inspected": "Diperiksa:",
-      "clear": "Jelas",
-      "unclear": "Belum jelas"
+      "clear": "Saya paham",
+      "unclear": "Saya belum paham"
     },
     "completed": {
       "back": "Kembali",
@@ -189,11 +189,11 @@
       "voicePractice": "Latihan Suara",
       "openVoiceLab": "Buka Lab Suara",
       "voiceLab": "Lab Suara",
-      "export": "Ekspor Tren Belajar"
+      "export": "Ekspor durasi belajar"
     },
     "errors": {
       "sectionUnavailable": "Saat ini belum tersedia.",
-      "detailsTitle": "Beberapa tren tidak tersedia",
+      "detailsTitle": "Statistik terperinci tidak dapat dimuat",
       "detailsMessage": "Kami tidak dapat memuat tren waktu belajar terperinci. Ringkasan Anda tetap tersedia.",
       "unavailableTitle": "Wawasan belajar tidak tersedia",
       "unavailableMessage": "Kami tidak dapat memuat wawasan belajar Anda. Periksa koneksi lalu coba lagi.",
@@ -201,11 +201,11 @@
       "savedCoverage": "Terakhir disinkronkan: {{date}}. Riwayat tersimpan dan aktivitas di perangkat ini ditampilkan; data periode ini mungkin belum lengkap."
     },
     "export": {
-      "dialogTitle": "Ekspor Tren Belajar",
+      "dialogTitle": "Ekspor durasi belajar",
       "unavailableTitle": "Berbagi tidak tersedia",
       "unavailableMessage": "CSV disimpan sementara di perangkat ini, tetapi berbagi tidak tersedia.",
-      "failedTitle": "Ekspor tidak selesai",
-      "failedMessage": "Tren belajar tidak diekspor. Coba lagi."
+      "failedTitle": "Tidak dapat mengekspor durasi belajar",
+      "failedMessage": "Coba lagi."
     },
     "kpis": {
       "totalTime": "Total Waktu",
@@ -214,8 +214,8 @@
       "activeDays": "Hari Belajar"
     },
     "sections": {
-      "trends": "Tren Belajar",
-      "activity": "Aktivitas Belajar",
+      "trends": "Tren durasi belajar",
+      "activity": "Kalender belajar",
       "podcastRanking": "Peringkat Mendengarkan Podcast"
     },
     "loading": {
@@ -230,11 +230,11 @@
       "youtube": "YouTube",
       "voice": "Suara",
       "review": "Ulasan",
-      "podcastNormal": "Podcast Biasa",
-      "podcastIntensive": "Podcast Intensif"
+      "podcastNormal": "Pemutaran podcast",
+      "podcastIntensive": "Mendengarkan podcast secara intensif"
     },
     "chart": {
-      "noData": ">> TIDAK ADA DATA",
+      "noData": "Tidak ada rincian durasi belajar",
       "totalLabel": "TOTAL",
       "total": "TOTAL {{duration}}",
       "viewDetails": "Lihat detail belajar untuk {{period}}",
@@ -242,7 +242,7 @@
       "hideSeries": "Sembunyikan {{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "Dibandingkan dengan hari aktif Anda",
+      "comparedActiveDays": "Warna membandingkan durasi belajar pada tiap hari dengan hari belajar Anda yang lain.",
       "less": "Lebih sedikit",
       "more": "Lebih banyak",
       "intensity": "Intensitas aktivitas belajar",
@@ -251,7 +251,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> TIDAK ADA DATA MENDENGARKAN PODCAST",
+      "noData": "Tidak ada data mendengarkan podcast",
       "topChannels": "Saluran Teratas",
       "total": "Total {{duration}}",
       "percentOfTotal": "{{percent}} dari total",
@@ -286,8 +286,8 @@
       "sentenceMinutes": "Kalimat (mnt)",
       "voiceMinutes": "Suara (mnt)",
       "reviewMinutes": "Ulasan (mnt)",
-      "podcastNormalMinutes": "Podcast Biasa (mnt)",
-      "podcastIntensiveMinutes": "Podcast Intensif (mnt)"
+      "podcastNormalMinutes": "Pemutaran podcast (mnt)",
+      "podcastIntensiveMinutes": "Mendengarkan podcast secara intensif (mnt)"
     },
     "empty": {
       "title": "Belum ada aktivitas belajar",
@@ -421,8 +421,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "Bukti pembelajaran terdahulu",
-    "unresolvedMessage": "Bukti pembelajaran ini tetap disimpan, tetapi konteks aslinya tidak dapat ditemukan dalam sumber kanonis sehingga tidak dapat diulas.",
+    "unresolvedTitle": "Catatan belajar sebelumnya",
+    "unresolvedMessage": "Anda bisa melihat catatan yang tersimpan. Untuk mengulasnya, Anda perlu teks atau audio aslinya.",
     "complete": "Selesaikan",
     "reading": "Membaca",
     "podcast": "Podcast",
@@ -453,7 +453,7 @@
     "openSource": "Buka sumber",
     "prepareBatch": "Siapkan kelompok berikutnya",
     "scopeConflict": "Ulasan ini aktif di sesi lain. Coba lagi untuk memulihkannya.",
-    "scopeConflictSaved": "Ulasan ini berubah saat jawaban disimpan di perangkat ini. Jawaban Anda tetap tersimpan. Kembali ke daftar untuk mengulas item lain.",
+    "scopeConflictSaved": "Ulasan ini tidak dapat dilanjutkan. Jawaban yang sudah disimpan tetap ada di perangkat ini. Kembali ke daftar dan pilih item lain.",
     "selectionUnavailable": "Item ulasan ini tidak lagi tersedia. Kembali ke daftar dan pilih item lain.",
     "reviewScope": "Ulas pilihan ini",
     "chapters": "Bab",

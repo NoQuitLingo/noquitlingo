@@ -100,6 +100,6 @@ describe("MobileLibraryUploadTabIcon", () => {
     });
     render(<MobileLibraryUploadTabButton testID="library-tab-button" />);
 
-    expect(screen.getByLabelText("Library, upload in progress")).toBeTruthy();
+    expect(screen.getByLabelText("Library, adding files")).toBeTruthy();
   });
 });

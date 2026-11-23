@@ -184,7 +184,7 @@
     "previousSection": "Seção anterior",
     "scrollNext": "Role para a próxima seção",
     "keepScrolling": "Continue rolando para avançar",
-    "continueHint": "Role por esta zona de resistência para abrir a próxima seção."
+    "continueHint": "Continue rolando para baixo para abrir a próxima seção."
   },
   "continuation": {
     "openingA11y": "Abrindo próxima seção: {{title}}",

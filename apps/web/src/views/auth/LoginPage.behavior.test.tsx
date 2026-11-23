@@ -441,8 +441,8 @@ describe("LoginPage behavior", () => {
       screen.getByRole("heading", { name: "Welcome back" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Continue where you left off."),
-    ).toBeInTheDocument();
+      screen.queryByText("Continue where you left off."),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /forgot/i })).toBeNull();
     expect(screen.queryByText("Connection Settings")).toBeNull();
 

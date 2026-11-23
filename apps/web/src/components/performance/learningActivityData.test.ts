@@ -14,8 +14,8 @@ const csvHeaders = [
   "Sentence (min)",
   "Voice (min)",
   "Review (min)",
-  "Podcast Normal (min)",
-  "Podcast Intensive (min)",
+  "Podcast Playback (min)",
+  "Podcast Intensive Listening (min)",
 ] as const;
 
 describe("selectLearningActivityDailyData", () => {

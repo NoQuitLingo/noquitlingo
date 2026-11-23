@@ -347,9 +347,6 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                 >
                   {t("auth:login.options.serverTitle")}
                 </h3>
-                <p className="text-xs leading-[18px] text-text-secondary">
-                  {t("auth:login.options.serverDescription")}
-                </p>
               </div>
 
               <div
@@ -523,15 +520,17 @@ export function LoginSurface({
                   : "auth:login.title.returning",
             )}
           </h1>
-          <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
-            {t(
-              state.extensionAuthorization
-                ? "auth:extension.signInHint"
-                : isAddAccountMode
-                  ? "auth:login.subtitle.addAccount"
-                  : "auth:login.subtitle.returning",
-            )}
-          </p>
+          {state.extensionAuthorization || state.mode !== "normal" ? (
+            <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
+              {t(
+                state.extensionAuthorization
+                  ? "auth:extension.signInHint"
+                  : isAddAccountMode
+                    ? "auth:login.subtitle.addAccount"
+                    : "auth:login.subtitle.returning",
+              )}
+            </p>
+          ) : null}
         </header>
 
         {providerButtons}

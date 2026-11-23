@@ -9,9 +9,9 @@
       "shakeDone": "Al agitar el teléfono se abre la misma transcripción."
     },
     "title": "Permisos de IA",
-    "welcome": "Más formas de aprender",
+    "welcome": "Elige qué funciones de IA activar",
     "step": "Paso {{current}} de {{total}}",
-    "intro": "Toca una función para ver un ejemplo. Usa su interruptor para activarla o desactivarla.",
+    "intro": "Toca el nombre de una función para ver un ejemplo.",
     "footer": "Puedes activar o desactivar estas funciones en Ajustes cuando quieras.",
     "skip": "Omitir por ahora",
     "backToFeatures": "Volver a las funciones",
@@ -39,7 +39,7 @@
     "clip": {
       "title": "Clips de pódcast",
       "summary": "Lee los últimos 15 segundos de un episodio.",
-      "disclosure": "Enviamos un fragmento breve del audio del episodio a {{recipients}} para transcribirlo. No usamos tu micrófono."
+      "disclosure": "Para generar una transcripción, enviamos a {{recipients}} un fragmento breve del audio del pódcast que acabas de reproducir. No usamos tu micrófono."
     },
     "dictation": {
       "title": "Dictado",
@@ -653,7 +653,7 @@
     "uiTitle": "Idioma de la aplicación",
     "uiDescription": "Elige el idioma de los menús, controles y mensajes.",
     "explanationTitle": "Idioma de las explicaciones",
-    "explanationDescription": "Idioma de las explicaciones detalladas.",
+    "explanationDescription": "Se usa para las explicaciones detalladas con IA. No cambia el idioma de la app.",
     "options": {
       "system": "Usar el idioma del sistema",
       "enUS": "English (United States)",

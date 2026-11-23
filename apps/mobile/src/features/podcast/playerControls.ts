@@ -1,5 +1,8 @@
-import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import type {
+  ActiveDownload,
+  PodcastPlaybackErrorCategory,
+} from "@lumoralingo/store";
+import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 
 export const PODCAST_PLAYBACK_SPEED_OPTIONS = [
   0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
@@ -18,36 +21,45 @@ export type PodcastPlayerStatusLabel =
 
 export type PodcastPlayerAdjustmentMode = "speed" | "caption-offset" | null;
 
-export type PodcastDownloadActionPresentation = {
-  state: "download" | "saving" | "downloaded";
-  selected: boolean;
-};
+const downloadStatusLabels = {
+  pending: "podcast:player.download.queued",
+  downloading: "podcast:player.download.downloading",
+  paused: "podcast:feed.episodeState.downloadPaused",
+  error: "podcast:feed.episodeState.downloadFailed",
+} as const satisfies Record<ActiveDownload["status"], MessageKey>;
 
 export function getPodcastDownloadActionPresentation({
   isDownloaded,
-  isDownloading,
+  status,
 }: {
   isDownloaded: boolean;
-  isDownloading: boolean;
-}): PodcastDownloadActionPresentation {
+  status?: ActiveDownload["status"];
+}) {
   if (isDownloaded) {
     return {
-      state: "downloaded",
+      labelKey: "podcast:player.download.downloaded",
+      accessibilityLabelKey: "podcast:player.download.removeA11y",
       selected: true,
-    };
+      busy: false,
+    } as const;
   }
 
-  if (isDownloading) {
+  if (status) {
+    const labelKey = downloadStatusLabels[status];
     return {
-      state: "saving",
+      labelKey,
+      accessibilityLabelKey: labelKey,
       selected: false,
-    };
+      busy: status === "pending" || status === "downloading",
+    } as const;
   }
 
   return {
-    state: "download",
+    labelKey: "podcast:player.download.add",
+    accessibilityLabelKey: "podcast:player.download.addA11y",
     selected: false,
-  };
+    busy: false,
+  } as const;
 }
 
 export function getPodcastPlayerVisibleProgress({

@@ -74,7 +74,7 @@
       },
       "podcast": {
         "description": "通常または集中リスニング用の Podcast チャンネルを探します。",
-        "setup": "Podcast を探す",
+        "setup": "ポッドキャストを探す",
         "browse": "Podcast ハブを開く",
         "hero": "Podcast ハブを開く"
       },
@@ -92,16 +92,16 @@
       }
     },
     "home": {
-      "continueTitle": "前回の続きから始めましょう。",
-      "allEmptyTitle": "コンテンツを追加して学習を始める",
-      "allEmptyDescription": "本、Podcast、オーディオブック、コミックから選んでください。開始したセッションはここに表示されます。",
+      "continueTitle": "学習を続ける",
+      "allEmptyTitle": "学習を始める",
+      "allEmptyDescription": "次回はここから読書やリスニングを再開できます。",
       "firstSessionTitle": "最初の5分間セッションを始める",
       "firstSessionDescription": "項目を選ぶと、LumoraLingo が進捗をここに記録します。",
       "oneTapDescription": "1回タップすると学習ワークスペースが開きます。",
       "quickActions": "クイックアクション"
     },
     "actions": {
-      "findPodcasts": "Podcast を探す",
+      "findPodcasts": "ポッドキャストを探す",
       "openSources": "ライブラリを開く",
       "openVisualReading": "コミックを開く",
       "browse": "表示",

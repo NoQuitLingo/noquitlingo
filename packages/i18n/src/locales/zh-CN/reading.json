@@ -174,13 +174,13 @@
     "previousSection": "上一节",
     "scrollNext": "滚动前往下一节",
     "keepScrolling": "继续滚动以进入下一节",
-    "continueHint": "继续滚过这段阻尼区域即可打开下一节。"
+    "continueHint": "继续向下滚动，打开下一节。"
   },
   "continuation": {
     "openingA11y": "正在打开下一节：{{title}}",
     "errorA11y": "无法打开下一节：{{title}}。请上滑或双击重试。",
     "continueA11y": "继续到下一节：{{title}}。请在末尾上滑或双击。",
-    "hint": "请在页面末尾再次上滑，或双击以打开下一节。",
+    "hint": "在页尾再上滑一次，或双击打开下一节。",
     "opening": "正在打开下一节…",
     "failed": "无法打开下一节",
     "pull": "上拉继续",

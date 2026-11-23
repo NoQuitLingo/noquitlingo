@@ -251,7 +251,7 @@ function home() {
 }
 
 function expectStationaryHome() {
-  expect(screen.getByText("Pick up where you left off.")).toBeVisible();
+  expect(screen.getByText("Continue learning")).toBeVisible();
   expect(screen.getByTestId("mobile-home-collections")).toBeVisible();
   for (const updater of mockAnimatedStyles) {
     const style = updater();
@@ -293,13 +293,9 @@ it("has no visible lookup button and retains a screen-reader lookup action", asy
   render(home());
   await act(async () => {});
   expect(screen.queryByTestId("mobile-home-lookup")).toBeNull();
-  fireEvent(
-    screen.getByText("Pick up where you left off."),
-    "accessibilityAction",
-    {
-      nativeEvent: { actionName: "lookup" },
-    },
-  );
+  fireEvent(screen.getByText("Continue learning"), "accessibilityAction", {
+    nativeEvent: { actionName: "lookup" },
+  });
   expect(mockPush).toHaveBeenCalledWith("/dictionary");
 });
 

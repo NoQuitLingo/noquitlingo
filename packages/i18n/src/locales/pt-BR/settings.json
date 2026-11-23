@@ -9,9 +9,9 @@
       "shakeDone": "Agitar o aparelho abre a mesma transcrição."
     },
     "title": "Permissões de IA",
-    "welcome": "Mais formas de aprender",
+    "welcome": "Escolha quais recursos de IA ativar",
     "step": "Etapa {{current}} de {{total}}",
-    "intro": "Toque em um recurso para ver um exemplo. Use o controle para ativá-lo ou desativá-lo.",
+    "intro": "Toque no nome de um recurso para ver um exemplo.",
     "footer": "Você pode ativar ou desativar esses recursos a qualquer momento nos Ajustes.",
     "skip": "Pular por enquanto",
     "backToFeatures": "Voltar aos recursos",
@@ -37,9 +37,9 @@
       "disclosure": "Enviamos suas instruções, dados dos livros (como títulos, autores e resumos) e as coleções existentes a {{recipients}} para sugerir grupos. Não enviamos os arquivos dos livros."
     },
     "clip": {
-      "title": "Clipes de podcast",
+      "title": "Clips de podcast",
       "summary": "Leia os últimos 15 segundos de um episódio.",
-      "disclosure": "Enviamos um trecho curto do áudio do episódio a {{recipients}} para transcrição. Não usamos seu microfone."
+      "disclosure": "Para gerar a transcrição, enviamos a {{recipients}} um trecho curto do áudio do podcast que você acabou de ouvir. Não usamos seu microfone."
     },
     "dictation": {
       "title": "Ditado",
@@ -653,7 +653,7 @@
     "uiTitle": "Idioma do aplicativo",
     "uiDescription": "Escolha o idioma usado nos menus, controles e mensagens.",
     "explanationTitle": "Idioma das explicações",
-    "explanationDescription": "Idioma das explicações detalhadas.",
+    "explanationDescription": "Usado nas explicações detalhadas por IA. Não muda o idioma do app.",
     "options": {
       "system": "Seguir o sistema",
       "enUS": "English (United States)",

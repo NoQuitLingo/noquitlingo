@@ -31,7 +31,7 @@
       "reading": "books",
       "podcast": "podcasts",
       "visualReading": "comics",
-      "audiobook": "audio",
+      "audiobook": "audiobooks",
       "other": "items"
     },
     "itemCount_one": "{{formattedCount}} item",
@@ -161,8 +161,8 @@
   },
   "uploads": {
     "destination": {
-      "title": "Choose a library",
-      "message": "Choose where to add each file. Nothing uploads until you confirm.",
+      "title": "Choose a category",
+      "message": "Nothing uploads until you select Add.",
       "dropMessage": "Add books, comics, or audiobooks to your library.",
       "dropMessageWithoutComics": "Add books or audiobooks to your library.",
       "unsupported": "Choose a supported book, comic, or audiobook file.",
@@ -234,8 +234,8 @@
     },
     "mobile": {
       "retryFile": "Retry uploading {{name}}",
-      "tabUploading": "Library, upload in progress",
-      "tabAttention": "Library, uploads need attention"
+      "tabUploading": "Library, adding files",
+      "tabAttention": "Library, files need attention"
     }
   },
   "organizer": {

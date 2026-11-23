@@ -78,7 +78,7 @@ test("statistics survives restart, restores active days before validation and re
     await expect(annualDay).toHaveAttribute("aria-describedby", /.+/);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("tooltip")).toHaveCount(0);
-    await page.getByText("Learning Activity", { exact: true }).hover();
+    await page.getByText("Study Calendar", { exact: true }).hover();
   };
   await installStrictApiMock(
     page,

@@ -9,9 +9,9 @@
       "shakeDone": "端末を振っても同じ文字起こしを開けます。"
     },
     "title": "AI の利用許可",
-    "welcome": "学び方をもっと広げる",
+    "welcome": "使うAI機能を選ぶ",
     "step": "ステップ {{current}} / {{total}}",
-    "intro": "機能をタップするとサンプルを確認できます。オン・オフはスイッチで切り替えられます。",
+    "intro": "機能名をタップすると例を確認できます。",
     "footer": "これらの機能は設定からいつでもオン・オフできます。",
     "skip": "今はスキップ",
     "backToFeatures": "機能一覧に戻る",
@@ -37,9 +37,9 @@
       "disclosure": "本の分類を提案するため、あなたの指示、書籍情報（タイトル、著者、あらすじなど）、既存のコレクションを {{recipients}} に送信します。書籍ファイルは送信しません。"
     },
     "clip": {
-      "title": "ポッドキャストクリップ",
+      "title": "ポッドキャストの Clip",
       "summary": "直前の 15 秒を文字で読めます。",
-      "disclosure": "文字起こしのため、エピソードの短い音声抜粋を {{recipients}} に送信します。マイクは使用しません。"
+      "disclosure": "文字起こしのため、直前に再生したポッドキャストの短い音声を {{recipients}} に送信します。マイクは使いません。"
     },
     "dictation": {
       "title": "音声入力",
@@ -636,7 +636,7 @@
     "uiTitle": "アプリの言語",
     "uiDescription": "メニュー、操作、メッセージに使用する言語を選択します。",
     "explanationTitle": "解説の言語",
-    "explanationDescription": "詳しい解説に使用する言語。",
+    "explanationDescription": "AIの詳しい解説に使う言語です。アプリの表示言語は変わりません。",
     "options": {
       "system": "システム設定に従う",
       "enUS": "English (United States)",

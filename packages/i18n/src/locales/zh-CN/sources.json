@@ -31,7 +31,7 @@
       "reading": "图书",
       "podcast": "播客",
       "visualReading": "漫画",
-      "audiobook": "音频",
+      "audiobook": "有声书",
       "other": "项目"
     },
     "itemCount_other": "{{formattedCount}} 项",
@@ -157,8 +157,8 @@
   },
   "uploads": {
     "destination": {
-      "title": "选择资料库",
-      "message": "选择每个文件要添加到的资料库。确认之前不会上传。",
+      "title": "选择分类",
+      "message": "点「添加」后才会上传。",
       "dropMessage": "将书籍、漫画或有声书添加到资料库。",
       "dropMessageWithoutComics": "将书籍或有声书添加到资料库。",
       "unsupported": "请选择支持的书籍、漫画或有声书文件。",
@@ -229,8 +229,8 @@
     },
     "mobile": {
       "retryFile": "重新上传 {{name}}",
-      "tabUploading": "资料库：正在上传",
-      "tabAttention": "资料库：上传需要处理"
+      "tabUploading": "书架：文件还没添加完",
+      "tabAttention": "书架：有文件需要处理"
     }
   },
   "organizer": {

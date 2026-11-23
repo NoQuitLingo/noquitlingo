@@ -60,12 +60,12 @@
     "upToDateMessage": "你正在使用当前最新版本。",
     "readyTitle": "更新已就绪",
     "readyMessage": "LumoraLingo {{version}} 已准备好安装。",
-    "readyDetail": "立即重启即可应用更新；也可以选择稍后继续使用。退出应用时也会安装此更新。",
+    "readyDetail": "如果选「稍后」，更新会在退出应用时自动安装。",
     "actions": {
       "close": "关闭",
       "tryAgain": "重试",
       "ok": "确定",
-      "restartNow": "立即重启",
+      "restartNow": "安装并重启",
       "later": "稍后"
     }
   },

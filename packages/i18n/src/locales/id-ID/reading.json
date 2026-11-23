@@ -174,7 +174,7 @@
     "previousSection": "Bagian sebelumnya",
     "scrollNext": "Gulir ke bagian berikutnya",
     "keepScrolling": "Terus gulir untuk melanjutkan",
-    "continueHint": "Gulir melewati zona hambatan ini untuk membuka bagian berikutnya."
+    "continueHint": "Terus gulir ke bawah untuk membuka bagian berikutnya."
   },
   "continuation": {
     "openingA11y": "Membuka bagian berikutnya: {{title}}",

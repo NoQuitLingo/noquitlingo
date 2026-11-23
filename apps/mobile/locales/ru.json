@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
-    "NSMicrophoneUsageDescription": "Разрешите LumoraLingo использовать микрофон для голосового ввода и упражнений.",
+    "NSMicrophoneUsageDescription": "Микрофон используется для голосового ввода и разговорной практики.",
     "NSSpeechRecognitionUsageDescription": "LumoraLingo использует распознавание речи, чтобы преобразовывать ваш голос в текст в словаре. Apple может обрабатывать звук онлайн.",
     "NSPhotoLibraryUsageDescription": "Разрешите LumoraLingo выбрать фотографию профиля."
   },

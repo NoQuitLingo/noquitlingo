@@ -74,7 +74,7 @@
       },
       "podcast": {
         "description": "Tìm một kênh podcast để nghe thông thường hoặc chuyên sâu.",
-        "setup": "Tìm Podcast",
+        "setup": "Tìm podcast",
         "browse": "Mở Trung tâm Podcast",
         "hero": "Mở Trung tâm Podcast"
       },
@@ -92,16 +92,16 @@
       }
     },
     "home": {
-      "continueTitle": "Tiếp tục từ chỗ bạn dừng lại.",
-      "allEmptyTitle": "Thêm nội dung để bắt đầu học",
-      "allEmptyDescription": "Chọn sách, podcast, sách nói hoặc truyện tranh. Các buổi học sẽ xuất hiện ở đây sau khi bạn bắt đầu.",
+      "continueTitle": "Học tiếp",
+      "allEmptyTitle": "Bắt đầu học",
+      "allEmptyDescription": "Lần sau, bạn có thể đọc hoặc nghe tiếp tại đây.",
       "firstSessionTitle": "Bắt đầu buổi học 5 phút đầu tiên",
       "firstSessionDescription": "Chọn một mục và LumoraLingo sẽ ghi nhớ tiến độ của bạn tại đây.",
       "oneTapDescription": "Một lần chạm sẽ mở không gian học tập.",
       "quickActions": "Thao tác nhanh"
     },
     "actions": {
-      "findPodcasts": "Tìm Podcast",
+      "findPodcasts": "Tìm podcast",
       "openSources": "Mở Thư viện",
       "openVisualReading": "Mở Truyện tranh",
       "browse": "Duyệt",

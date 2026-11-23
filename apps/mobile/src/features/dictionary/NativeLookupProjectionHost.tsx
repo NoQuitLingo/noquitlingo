@@ -93,7 +93,10 @@ export function NativeLookupProjectionHost() {
         }),
         localFallback: t("dictionary:lookup.localFallback"),
         offlineFallback: t("dictionary:lookup.offlineFallback"),
+        // Older installed extensions share this projection with updated JS.
         explainFailed: t("dictionary:lookup.explainFailed"),
+        briefExplainFailed: t("dictionary:lookup.briefExplainFailed"),
+        detailExplainFailed: t("dictionary:lookup.detailExplainFailed"),
       },
     }),
     [locale, explanationLocale, theme, t, formatter],

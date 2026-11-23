@@ -183,16 +183,19 @@ it("keeps a zero-match filter pending while later catalog pages load, then permi
   mockRefreshing = true;
   mockDownloads = [];
   const view = render(<AudiobookLibraryScreen embeddedInLibraryPager />);
-  fireEvent.changeText(screen.getByLabelText("Search audio"), "later title");
+  fireEvent.changeText(
+    screen.getByLabelText("Search audiobooks"),
+    "later title",
+  );
   expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(2);
-  expect(screen.queryByText("No matching audio")).toBeNull();
-  expect(screen.getByLabelText("Search audio")).toBeTruthy();
+  expect(screen.queryByText("No matching audiobooks")).toBeNull();
+  expect(screen.getByLabelText("Search audiobooks")).toBeTruthy();
 
   mockRefreshing = false;
   mockFailure = new Error("unavailable");
   view.rerender(<AudiobookLibraryScreen embeddedInLibraryPager />);
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-  expect(screen.queryByText("No matching audio")).toBeNull();
+  expect(screen.queryByText("No matching audiobooks")).toBeNull();
 
   mockCoverage = "complete";
   mockFailure = null;
@@ -200,7 +203,7 @@ it("keeps a zero-match filter pending while later catalog pages load, then permi
   expect(screen.queryAllByTestId("mobile-library-skeleton-row")).toHaveLength(
     0,
   );
-  expect(screen.getByText("No matching audio")).toBeTruthy();
+  expect(screen.getByText("No matching audiobooks")).toBeTruthy();
 });
 
 it.each(["server", "downloads"])(

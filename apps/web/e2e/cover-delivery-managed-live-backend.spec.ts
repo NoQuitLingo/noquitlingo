@@ -159,7 +159,7 @@ async function uploadReading(page: Page, filename: string) {
   // Same real Books flow as reading-managed-live-backend: its domain chooser
   // already supplied Reading. An EPUB must not enter the generic Comic chooser.
   await expect(
-    page.getByRole("dialog", { name: "Choose a library", exact: true }),
+    page.getByRole("dialog", { name: "Choose a category", exact: true }),
   ).toHaveCount(0);
   const progress = page.getByTestId("content-upload-progress");
   await expect(progress).toContainText("Files added", { timeout: 90_000 });

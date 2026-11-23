@@ -9,9 +9,9 @@
       "shakeDone": "Lắc thiết bị sẽ mở cùng bản chép lời."
     },
     "title": "Quyền sử dụng AI",
-    "welcome": "Thêm cách để học",
+    "welcome": "Chọn tính năng AI muốn bật",
     "step": "Bước {{current}} trên {{total}}",
-    "intro": "Chạm vào một tính năng để xem ví dụ. Dùng công tắc để bật hoặc tắt tính năng đó.",
+    "intro": "Chạm vào tên tính năng để xem ví dụ.",
     "footer": "Bạn có thể bật hoặc tắt các tính năng này bất cứ lúc nào trong Cài đặt.",
     "skip": "Tạm bỏ qua",
     "backToFeatures": "Quay lại danh sách tính năng",
@@ -37,9 +37,9 @@
       "disclosure": "Chúng tôi gửi yêu cầu, thông tin sách (như tựa sách, tác giả và tóm tắt) và bộ sưu tập hiện tại đến {{recipients}} để gợi ý cách phân nhóm. Chúng tôi không gửi tệp sách."
     },
     "clip": {
-      "title": "Đoạn trích podcast",
+      "title": "Clip podcast",
       "summary": "Đọc nội dung 15 giây vừa nghe.",
-      "disclosure": "Chúng tôi gửi một đoạn âm thanh ngắn của tập podcast đến {{recipients}} để chép lời. Chúng tôi không dùng micrô của bạn."
+      "disclosure": "Để tạo bản chép lời, chúng tôi gửi một đoạn âm thanh ngắn của podcast bạn vừa phát đến {{recipients}}. Chúng tôi không dùng micrô của bạn."
     },
     "dictation": {
       "title": "Nhập bằng giọng nói",
@@ -621,7 +621,7 @@
     "uiTitle": "Ngôn ngữ ứng dụng",
     "uiDescription": "Chọn ngôn ngữ dùng cho trình đơn, nút điều khiển và thông báo.",
     "explanationTitle": "Ngôn ngữ giải thích",
-    "explanationDescription": "Ngôn ngữ cho phần giải thích chi tiết.",
+    "explanationDescription": "Dùng cho lời giải thích chi tiết của AI. Ngôn ngữ giao diện không thay đổi.",
     "options": {
       "system": "Theo ngôn ngữ hệ thống",
       "enUS": "English (United States)",

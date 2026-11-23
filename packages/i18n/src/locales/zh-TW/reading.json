@@ -174,13 +174,13 @@
     "previousSection": "上一節",
     "scrollNext": "滾動前往下一節",
     "keepScrolling": "繼續滾動以進入下一節",
-    "continueHint": "繼續滾過這段阻尼區域即可開啟下一節。"
+    "continueHint": "繼續向下捲動，開啟下一節。"
   },
   "continuation": {
     "openingA11y": "正在開啟下一節：{{title}}",
     "errorA11y": "無法開啟下一節：{{title}}。請上滑或雙擊重試。",
     "continueA11y": "繼續到下一節：{{title}}。請在末尾上滑或雙擊。",
-    "hint": "請在頁面末尾再次上滑，或雙擊以開啟下一節。",
+    "hint": "在頁尾再往上滑一下，或點兩下開啟下一節。",
     "opening": "正在開啟下一節…",
     "failed": "無法開啟下一節",
     "pull": "上拉繼續",

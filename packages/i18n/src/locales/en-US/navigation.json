@@ -92,9 +92,9 @@
       }
     },
     "home": {
-      "continueTitle": "Pick up where you left off.",
-      "allEmptyTitle": "Add something to start learning",
-      "allEmptyDescription": "Choose a book, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+      "continueTitle": "Continue learning",
+      "allEmptyTitle": "Start learning",
+      "allEmptyDescription": "You can resume reading or listening here next time.",
       "firstSessionTitle": "Start your first 5-minute session",
       "firstSessionDescription": "Choose an item and LumoraLingo will remember your progress here.",
       "oneTapDescription": "One tap opens the learning workspace.",

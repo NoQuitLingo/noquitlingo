@@ -1141,7 +1141,7 @@ it("shows Favorites download preparation, scoped progress across tabs, retry and
   fireEvent.press(
     screen.getByRole("button", { name: "Download Saved favorite" }),
   );
-  expect(screen.getByText("Saving")).toBeVisible();
+  expect(screen.getByText("Waiting to download")).toBeVisible();
   const busyButton = screen.getByRole("button", {
     name: "Download progress for Saved favorite",
   });
@@ -1206,7 +1206,7 @@ it("restores the idle Favorites action after download metadata fails", async () 
   fireEvent.press(
     screen.getByRole("button", { name: "Download Saved favorite" }),
   );
-  expect(screen.getByText("Saving")).toBeVisible();
+  expect(screen.getByText("Waiting to download")).toBeVisible();
   await waitFor(() =>
     expect(
       screen.getByRole("button", { name: "Download Saved favorite" }),
@@ -1278,18 +1278,18 @@ it("never paints an empty library before account admission or subscription resto
         <PodcastHomeScreen />
       </QueryClientProvider>,
     );
-  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockScope = "account-a";
   rerender();
-  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockSubscriptionFeeds = [{ id: 7, title: "Restored podcast" }];
   mockSubscriptionsLoaded = true;
   rerender();
   expect(screen.getByText("Restored podcast")).toBeTruthy();
-  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockSubscriptionFeeds = [];
   rerender();
-  expect(screen.getByText("No podcasts yet")).toBeTruthy();
+  expect(screen.getByText("No subscriptions yet")).toBeTruthy();
 });
 
 it.each(["subscriptions", "recent"])(
@@ -1712,7 +1712,7 @@ it("keeps active tasks and finished downloads together without a completion text
       "Completed",
     ),
   ).toBeNull();
-  expect(screen.getAllByText("Saving")).toHaveLength(12);
+  expect(screen.getAllByText("Waiting to download")).toHaveLength(12);
   // Real React Native FlatList enforces its own column invariant: no copied throw.
   expect(() => selectTab("library")).not.toThrow();
   expect(screen.getByText("Library after downloads")).toBeTruthy();

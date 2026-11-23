@@ -179,7 +179,7 @@
     "previousSection": "이전 섹션",
     "scrollNext": "스크롤하여 다음 섹션으로",
     "keepScrolling": "계속 스크롤하여 진행",
-    "continueHint": "이 저항 구간을 지나 스크롤하면 다음 섹션이 열립니다."
+    "continueHint": "다음 섹션을 열려면 계속 아래로 스크롤하세요."
   },
   "continuation": {
     "openingA11y": "다음 섹션 여는 중: {{title}}",

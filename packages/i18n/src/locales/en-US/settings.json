@@ -9,9 +9,9 @@
       "shakeDone": "Shake to Clip opens the same transcript."
     },
     "title": "AI permissions",
-    "welcome": "More ways to learn",
+    "welcome": "Choose which AI features to turn on",
     "step": "Step {{current}} of {{total}}",
-    "intro": "Tap a feature to see a sample. Use its switch to turn it on or off.",
+    "intro": "Tap a feature name to see an example.",
     "footer": "Manage these features anytime in Settings.",
     "skip": "Skip for now",
     "backToFeatures": "Back to features",
@@ -39,7 +39,7 @@
     "clip": {
       "title": "Podcast Clips",
       "summary": "Read the last 15 seconds of an episode.",
-      "disclosure": "We send a short excerpt of the episode audio to {{recipients}} to make a transcript. We don’t use your microphone."
+      "disclosure": "To make a transcript, we send a short excerpt of the podcast audio you just played to {{recipients}}. We don’t use your microphone."
     },
     "dictation": {
       "title": "Dictation",
@@ -637,7 +637,7 @@
     "uiTitle": "App language",
     "uiDescription": "Choose the language used by menus, controls, and messages.",
     "explanationTitle": "Explanation language",
-    "explanationDescription": "Language for detailed explanations.",
+    "explanationDescription": "Used for detailed AI explanations. App language stays the same.",
     "options": {
       "system": "Follow system",
       "enUS": "English (United States)",

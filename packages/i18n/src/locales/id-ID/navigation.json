@@ -92,9 +92,9 @@
       }
     },
     "home": {
-      "continueTitle": "Lanjutkan dari tempat terakhir.",
-      "allEmptyTitle": "Tambahkan konten untuk mulai belajar",
-      "allEmptyDescription": "Pilih buku, podcast, buku audio, atau komik. Sesi Anda akan muncul di sini setelah dimulai.",
+      "continueTitle": "Lanjut belajar",
+      "allEmptyTitle": "Mulai belajar",
+      "allEmptyDescription": "Lain kali, Anda bisa melanjutkan membaca atau mendengarkan dari sini.",
       "firstSessionTitle": "Mulai sesi 5 menit pertama Anda",
       "firstSessionDescription": "Pilih item dan LumoraLingo akan mengingat progres Anda di sini.",
       "oneTapDescription": "Satu ketukan membuka ruang kerja belajar.",

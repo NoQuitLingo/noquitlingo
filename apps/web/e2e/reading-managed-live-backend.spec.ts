@@ -28,7 +28,7 @@ async function upload(page: Page, filename: string) {
   await (await picker).setFiles(path.join(root!, filename));
   // Books has already selected Reading, including for an ambiguous EPUB.
   await expect(
-    page.getByRole("dialog", { name: "Choose a library", exact: true }),
+    page.getByRole("dialog", { name: "Choose a category", exact: true }),
   ).toHaveCount(0);
   const progress = page.getByTestId("content-upload-progress");
   await expect(progress).toContainText("Files added", { timeout: 90_000 });

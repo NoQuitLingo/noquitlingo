@@ -60,12 +60,12 @@
     "upToDateMessage": "Você está usando a versão mais recente disponível.",
     "readyTitle": "Atualização pronta",
     "readyMessage": "O LumoraLingo {{version}} está pronto para ser instalado.",
-    "readyDetail": "Reinicie agora para aplicar a atualização ou escolha Mais tarde para continuar trabalhando. Ela também será instalada quando você sair do aplicativo.",
+    "readyDetail": "Se você escolher “Mais tarde”, a atualização será instalada automaticamente ao sair do app.",
     "actions": {
       "close": "Fechar",
       "tryAgain": "Tentar novamente",
       "ok": "OK",
-      "restartNow": "Reiniciar agora",
+      "restartNow": "Instalar e reiniciar",
       "later": "Mais tarde"
     }
   },

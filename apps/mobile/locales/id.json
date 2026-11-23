@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
-    "NSMicrophoneUsageDescription": "Izinkan LumoraLingo menggunakan mikrofon untuk input suara dan latihan.",
+    "NSMicrophoneUsageDescription": "Kami menggunakan mikrofon untuk input suara dan latihan berbicara.",
     "NSSpeechRecognitionUsageDescription": "LumoraLingo menggunakan pengenalan ucapan untuk mengubah suara Anda menjadi teks di kamus. Apple dapat memproses audio secara daring.",
     "NSPhotoLibraryUsageDescription": "Izinkan LumoraLingo memilih foto profil."
   },

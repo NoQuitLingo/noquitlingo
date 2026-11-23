@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
-    "NSMicrophoneUsageDescription": "Autorisez LumoraLingo à utiliser le microphone pour la saisie vocale et les exercices.",
+    "NSMicrophoneUsageDescription": "Le micro sert à la saisie vocale et aux exercices d’expression orale.",
     "NSSpeechRecognitionUsageDescription": "LumoraLingo utilise la reconnaissance vocale pour convertir votre voix en texte dans le dictionnaire. Apple peut traiter le son en ligne.",
     "NSPhotoLibraryUsageDescription": "Autorisez LumoraLingo à choisir une photo de profil."
   },

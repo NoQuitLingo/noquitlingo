@@ -92,9 +92,9 @@
       }
     },
     "home": {
-      "continueTitle": "이어서 학습하세요.",
-      "allEmptyTitle": "학습을 시작할 콘텐츠 추가",
-      "allEmptyDescription": "책, 팟캐스트, 오디오북 또는 만화를 선택하세요. 세션을 시작하면 여기에 표시됩니다.",
+      "continueTitle": "이어서 학습하기",
+      "allEmptyTitle": "학습 시작하기",
+      "allEmptyDescription": "다음에는 여기서 읽기나 듣기를 이어갈 수 있어요.",
       "firstSessionTitle": "첫 5분 세션 시작",
       "firstSessionDescription": "항목을 선택하면 LumoraLingo가 진행 상황을 여기에 기억합니다.",
       "oneTapDescription": "한 번 탭하면 학습 작업 공간이 열립니다.",

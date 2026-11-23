@@ -9,9 +9,9 @@
       "shakeDone": "Secouer le téléphone ouvre la même transcription."
     },
     "title": "Autorisations IA",
-    "welcome": "D’autres façons d’apprendre",
+    "welcome": "Choisissez les fonctions d’IA à activer",
     "step": "Étape {{current}} sur {{total}}",
-    "intro": "Touchez une fonctionnalité pour voir un exemple. Utilisez son interrupteur pour l’activer ou la désactiver.",
+    "intro": "Touchez le nom d’une fonction pour voir un exemple.",
     "footer": "Vous pouvez activer ou désactiver ces fonctionnalités à tout moment dans les paramètres.",
     "skip": "Passer pour l’instant",
     "backToFeatures": "Revenir aux fonctionnalités",
@@ -37,9 +37,9 @@
       "disclosure": "Nous envoyons vos consignes, les informations sur vos livres (titres, auteurs, résumés, etc.) et vos collections à {{recipients}} pour proposer des groupes. Nous n’envoyons pas les fichiers des livres."
     },
     "clip": {
-      "title": "Extraits de podcasts",
+      "title": "Clips de podcast",
       "summary": "Lisez les 15 dernières secondes écoutées.",
-      "disclosure": "Nous envoyons un court extrait audio de l’épisode à {{recipients}} pour le transcrire. Nous n’utilisons pas votre microphone."
+      "disclosure": "Pour créer une transcription, nous envoyons à {{recipients}} un court extrait audio du podcast que vous venez d’écouter. Nous n’utilisons pas votre microphone."
     },
     "dictation": {
       "title": "Dictée",
@@ -653,7 +653,7 @@
     "uiTitle": "Langue de l’application",
     "uiDescription": "Choisissez la langue utilisée dans les menus, les commandes et les messages.",
     "explanationTitle": "Langue des explications",
-    "explanationDescription": "Langue des explications détaillées.",
+    "explanationDescription": "S’applique aux explications détaillées de l’IA. La langue de l’app ne change pas.",
     "options": {
       "system": "Suivre la langue du système",
       "enUS": "English (United States)",

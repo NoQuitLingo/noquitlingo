@@ -75,6 +75,7 @@ describe("LoginSurface", () => {
     expect(screen.getByText("Sign-in options")).toBeTruthy();
     expect(screen.queryByText("Server")).toBeNull();
     expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.queryByText("Continue where you left off.")).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
@@ -104,6 +105,11 @@ describe("LoginSurface", () => {
     expect(screen.getAllByText("Sign-in options")).toHaveLength(2);
     expect(screen.getByText("Saved session expired.")).toBeTruthy();
     expect(screen.getByText("Server for email sign-in")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Choose where manual email sign-in sends your credentials.",
+      ),
+    ).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Use reader@example.com/));
     expect(actions.useSavedAccount).toHaveBeenCalledWith("reader");

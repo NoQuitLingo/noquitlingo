@@ -391,7 +391,7 @@ describe("NavDashboard behavior", () => {
     });
 
     expect(
-      await screen.findByText("Pick up where you left off."),
+      await screen.findByRole("heading", { name: "Continue learning" }),
     ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /^source$/i }),
@@ -419,7 +419,7 @@ describe("NavDashboard behavior", () => {
     await waitFor(() => {
       expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
     });
-    await screen.findByText("Pick up where you left off.");
+    await screen.findByRole("heading", { name: "Continue learning" });
     await act(async () => {
       publishApiMutation(
         cacheFixture.cache.getScope(),
@@ -725,7 +725,7 @@ describe("NavDashboard behavior", () => {
       "0",
     );
     expect(
-      screen.queryByText("Pick up where you left off."),
+      screen.queryByRole("heading", { name: "Continue learning" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Open Books/i }),
@@ -1074,7 +1074,7 @@ describe("NavDashboard behavior", () => {
       });
     });
     expect(
-      await screen.findByText("Pick up where you left off."),
+      await screen.findByRole("heading", { name: "Continue learning" }),
     ).toBeVisible();
     expect(
       screen.queryByRole("status", { name: /loading home dashboard/i }),

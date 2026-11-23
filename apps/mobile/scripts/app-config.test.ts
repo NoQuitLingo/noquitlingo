@@ -8,6 +8,7 @@ const base = require("../app.json").expo;
 const appConfig = require("../app.config.js");
 const withLinkedDictionaries = require("../plugins/with-linked-dictionaries.js");
 const withExpoAudioPlayback = require("../plugins/with-expo-audio-playback.js");
+const withIosDictation = require("../plugins/with-ios-dictation.js");
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -21,6 +22,28 @@ describe("iOS native lookup dictation", () => {
     expect(plugins).not.toContain("expo-speech-recognition");
     expect(autolinking.ios.exclude).not.toContain("expo-speech-recognition");
     expect(autolinking.android.exclude).toContain("expo-speech-recognition");
+  });
+
+  it("supplies the reviewed English permission copy in the unlocalized Info.plist", async () => {
+    const modified = withIosDictation(appConfig());
+    const result = await modified.mods.ios.infoPlist({
+      ...modified,
+      modResults: {
+        NSMicrophoneUsageDescription: "Previous microphone prompt",
+      },
+      modRequest: {
+        platform: "ios",
+        modName: "infoPlist",
+        introspect: false,
+      },
+    });
+
+    expect(result.modResults).toMatchObject({
+      NSMicrophoneUsageDescription:
+        "We use the microphone for voice input and speaking practice.",
+      NSSpeechRecognitionUsageDescription:
+        "LumoraLingo uses speech recognition to turn your voice into text in the dictionary. Apple may process your audio online.",
+    });
   });
 });
 

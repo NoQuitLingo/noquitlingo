@@ -174,7 +174,7 @@
     "previousSection": "Phần trước",
     "scrollNext": "Cuộn đến phần tiếp theo",
     "keepScrolling": "Tiếp tục cuộn để chuyển tiếp",
-    "continueHint": "Cuộn qua vùng cản này để mở phần tiếp theo."
+    "continueHint": "Tiếp tục cuộn xuống để mở phần tiếp theo."
   },
   "continuation": {
     "openingA11y": "Đang mở phần tiếp theo: {{title}}",

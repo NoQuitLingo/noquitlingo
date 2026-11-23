@@ -1125,6 +1125,7 @@ describe("ComicReaderScreen OCR", () => {
       "lumoralingo:comic-reader-mode:book-one",
       "scroll",
     );
+    expect(screen.getByLabelText("Show or hide reading controls")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Paged"));
     expect(
       screen.getByLabelText("Fit width").props.accessibilityState.selected,

@@ -92,9 +92,9 @@
       }
     },
     "home": {
-      "continueTitle": "تابع من حيث توقفت.",
-      "allEmptyTitle": "أضف محتوى لبدء التعلّم",
-      "allEmptyDescription": "اختر كتابًا أو بودكاست أو كتابًا صوتيًا أو قصة مصوّرة. ستظهر جلساتك هنا بعد البدء.",
+      "continueTitle": "متابعة التعلّم",
+      "allEmptyTitle": "ابدأ التعلّم",
+      "allEmptyDescription": "في المرة القادمة، يمكنك متابعة القراءة أو الاستماع من هنا.",
       "firstSessionTitle": "ابدأ جلستك الأولى لمدة 5 دقائق",
       "firstSessionDescription": "اختر عنصرًا وسيتذكر LumoraLingo تقدمك هنا.",
       "oneTapDescription": "نقرة واحدة تفتح مساحة عمل التعلّم.",

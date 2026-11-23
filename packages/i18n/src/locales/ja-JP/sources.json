@@ -31,7 +31,7 @@
       "reading": "本",
       "podcast": "ポッドキャスト",
       "visualReading": "コミック",
-      "audiobook": "音声",
+      "audiobook": "オーディオブック",
       "other": "項目"
     },
     "itemCount_one": "{{formattedCount}}項目",
@@ -161,8 +161,8 @@
   },
   "uploads": {
     "destination": {
-      "title": "ライブラリを選択",
-      "message": "各ファイルの追加先を選んでください。確認するまでアップロードされません。",
+      "title": "カテゴリを選択",
+      "message": "「追加」を選ぶまで、ファイルはアップロードされません。",
       "dropMessage": "本、漫画、オーディオブックをライブラリに追加します。",
       "dropMessageWithoutComics": "本やオーディオブックをライブラリに追加します。",
       "unsupported": "対応している本、漫画、オーディオブックのファイルを選んでください。",
@@ -233,8 +233,8 @@
     },
     "mobile": {
       "retryFile": "{{name}} を再アップロード",
-      "tabUploading": "ライブラリ、アップロード中",
-      "tabAttention": "ライブラリ、アップロードの確認が必要"
+      "tabUploading": "ライブラリ、ファイルを追加中",
+      "tabAttention": "ライブラリ、対応が必要なファイルがあります"
     }
   },
   "organizer": {

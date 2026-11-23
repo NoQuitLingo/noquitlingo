@@ -121,7 +121,7 @@ function ShelfPicker({ destination }: { destination: ContentUploadKind }) {
 }
 
 function confirmBooksDestination() {
-  const dialog = screen.getByRole("dialog", { name: "Choose a library" });
+  const dialog = screen.getByRole("dialog", { name: "Choose a category" });
   for (const radio of within(dialog).getAllByRole("radio", { name: "Books" })) {
     fireEvent.click(radio);
   }
@@ -406,7 +406,7 @@ describe("Web content upload experience", () => {
     const book = new File(["book"], "ambiguous.epub");
     const comic = new File(["pages"], "ambiguous.zip");
     fireEvent(window, fileDragEvent("drop", [book, comic]));
-    const dialog = screen.getByRole("dialog", { name: "Choose a library" });
+    const dialog = screen.getByRole("dialog", { name: "Choose a category" });
     expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
     expect(executor).not.toHaveBeenCalled();
     await user.click(
@@ -752,7 +752,7 @@ describe("Web content upload experience", () => {
       target: { files: [book] },
     });
     expect(
-      screen.queryByRole("dialog", { name: "Choose a library" }),
+      screen.queryByRole("dialog", { name: "Choose a category" }),
     ).toBeNull();
     expect(executor).toHaveBeenCalledExactlyOnceWith(book, expect.any(Object));
   });

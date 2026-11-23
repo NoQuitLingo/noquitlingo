@@ -67,8 +67,8 @@
       "previousSentence": "الجملة السابقة",
       "noSentence": "لا تتوفر جملة",
       "inspected": "تم فحص:",
-      "clear": "واضح",
-      "unclear": "غير واضح"
+      "clear": "فهمت",
+      "unclear": "لم أفهم"
     },
     "completed": {
       "back": "رجوع",
@@ -189,11 +189,11 @@
       "voicePractice": "تدريب التحدث",
       "openVoiceLab": "فتح مختبر الصوت",
       "voiceLab": "مختبر الصوت",
-      "export": "تصدير اتجاهات التعلّم"
+      "export": "تصدير مدة الدراسة"
     },
     "errors": {
       "sectionUnavailable": "غير متاح حاليًا.",
-      "detailsTitle": "بعض الاتجاهات غير متاحة",
+      "detailsTitle": "تعذّر تحميل الإحصاءات المفصّلة",
       "detailsMessage": "تعذّر تحميل اتجاهات وقت الدراسة المفصلة. لا يزال ملخصك متاحًا.",
       "unavailableTitle": "رؤى التعلّم غير متاحة",
       "unavailableMessage": "تعذّر تحميل رؤى تعلّمك. تحقق من اتصالك وحاول مرة أخرى.",
@@ -201,11 +201,11 @@
       "savedCoverage": "آخر مزامنة: {{date}}. يُعرض السجل المحفوظ والنشاط على هذا الجهاز؛ قد تكون بيانات هذه الفترة غير مكتملة."
     },
     "export": {
-      "dialogTitle": "تصدير اتجاهات التعلّم",
+      "dialogTitle": "تصدير مدة الدراسة",
       "unavailableTitle": "المشاركة غير متاحة",
       "unavailableMessage": "حُفظ ملف CSV مؤقتًا على هذا الجهاز، لكن المشاركة غير متاحة.",
-      "failedTitle": "لم يكتمل التصدير",
-      "failedMessage": "لم تُصدَّر اتجاهات التعلّم. حاول مرة أخرى."
+      "failedTitle": "تعذّر تصدير مدة الدراسة",
+      "failedMessage": "حاوِل مرة أخرى."
     },
     "kpis": {
       "totalTime": "الوقت الإجمالي",
@@ -214,8 +214,8 @@
       "activeDays": "أيام التعلّم"
     },
     "sections": {
-      "trends": "اتجاهات التعلّم",
-      "activity": "نشاط التعلّم",
+      "trends": "تغيّر مدة الدراسة",
+      "activity": "تقويم الدراسة",
       "podcastRanking": "ترتيب الاستماع إلى البودكاست"
     },
     "loading": {
@@ -230,11 +230,11 @@
       "youtube": "YouTube",
       "voice": "الصوت",
       "review": "المراجعة",
-      "podcastNormal": "البودكاست العادي",
-      "podcastIntensive": "البودكاست المكثف"
+      "podcastNormal": "تشغيل البودكاست",
+      "podcastIntensive": "الاستماع المكثف للبودكاست"
     },
     "chart": {
-      "noData": ">> لا توجد بيانات متاحة",
+      "noData": "لا تتوفّر تفاصيل مدة الدراسة",
       "totalLabel": "الإجمالي",
       "total": "الإجمالي {{duration}}",
       "viewDetails": "عرض تفاصيل الدراسة لـ {{period}}",
@@ -242,7 +242,7 @@
       "hideSeries": "إخفاء {{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "مقارنة بأيامك النشطة",
+      "comparedActiveDays": "توضّح الألوان مدة الدراسة في كل يوم مقارنةً بأيام دراستك الأخرى.",
       "less": "أقل",
       "more": "أكثر",
       "intensity": "كثافة نشاط التعلّم",
@@ -256,7 +256,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> لا توجد بيانات استماع إلى البودكاست",
+      "noData": "لا تتوفّر بيانات عن الاستماع إلى البودكاست",
       "topChannels": "أفضل القنوات",
       "total": "الإجمالي {{duration}}",
       "percentOfTotal": "{{percent}} من الإجمالي",
@@ -296,8 +296,8 @@
       "sentenceMinutes": "الجمل (دقيقة)",
       "voiceMinutes": "الصوت (دقيقة)",
       "reviewMinutes": "المراجعة (دقيقة)",
-      "podcastNormalMinutes": "البودكاست العادي (دقيقة)",
-      "podcastIntensiveMinutes": "البودكاست المكثف (دقيقة)"
+      "podcastNormalMinutes": "تشغيل البودكاست (دقيقة)",
+      "podcastIntensiveMinutes": "الاستماع المكثف للبودكاست (دقيقة)"
     },
     "empty": {
       "title": "لا يوجد نشاط تعلّم بعد",
@@ -437,7 +437,7 @@
   },
   "reviewWorkspace": {
     "unresolvedTitle": "سجلّ تعلّم سابق",
-    "unresolvedMessage": "يُحتفظ بهذا السجلّ السابق، لكن لا يمكن تحديد موضع سياقه الأصلي في المصدر المعتمد، لذا لا يمكن مراجعته.",
+    "unresolvedMessage": "يمكنك عرض السجلّ المحفوظ، لكنك تحتاج إلى النص أو الصوت الأصلي لمراجعته.",
     "complete": "إكمال",
     "reading": "القراءة",
     "podcast": "البودكاست",
@@ -473,7 +473,7 @@
     "openSource": "فتح المصدر",
     "prepareBatch": "إعداد المجموعة التالية",
     "scopeConflict": "هذه المراجعة نشطة في جلسة أخرى. حاول مجددًا لاستعادتها.",
-    "scopeConflictSaved": "تغيّرت هذه المراجعة أثناء حفظ الإجابات على هذا الجهاز. إجاباتك محفوظة. عُد إلى القائمة لمراجعة عناصر أخرى.",
+    "scopeConflictSaved": "لا يمكن متابعة هذه المراجعة. إجاباتك المحفوظة ما زالت على هذا الجهاز. ارجع إلى القائمة واختر عنصرًا آخر.",
     "selectionUnavailable": "لم يعد عنصر المراجعة هذا متاحًا. عُد إلى القائمة واختر عنصرًا آخر.",
     "reviewScope": "مراجعة التحديد",
     "chapters": "الفصول",

@@ -67,8 +67,8 @@
       "previousSentence": "上一句",
       "noSentence": "暂无可学习的句子",
       "inspected": "已查询：",
-      "clear": "清楚",
-      "unclear": "不清楚"
+      "clear": "懂了",
+      "unclear": "没懂"
     },
     "completed": {
       "back": "返回",
@@ -177,9 +177,9 @@
     "title": "学习洞察",
     "activityTitle": "学习洞察",
     "granularity": {
-      "day": "按天",
-      "week": "按周",
-      "month": "按月"
+      "day": "天",
+      "week": "周",
+      "month": "月"
     },
     "actions": {
       "refresh": "刷新学习洞察",
@@ -189,11 +189,11 @@
       "voicePractice": "口语练习",
       "openVoiceLab": "打开语音实验室",
       "voiceLab": "语音实验室",
-      "export": "导出学习趋势"
+      "export": "导出学习时长"
     },
     "errors": {
       "sectionUnavailable": "暂时无法显示。",
-      "detailsTitle": "部分趋势暂时不可用",
+      "detailsTitle": "统计明细暂时无法加载",
       "detailsMessage": "无法加载详细学习时长趋势，但学习摘要仍然可用。",
       "unavailableTitle": "暂时无法加载学习洞察",
       "unavailableMessage": "无法加载你的学习洞察，请检查网络连接后重试。",
@@ -201,11 +201,11 @@
       "savedCoverage": "上次同步：{{date}}。当前显示已保存的历史和本机活动，此时间段的数据可能不完整。"
     },
     "export": {
-      "dialogTitle": "导出学习趋势",
+      "dialogTitle": "导出学习时长",
       "unavailableTitle": "当前无法分享",
       "unavailableMessage": "CSV 已临时保存在此设备上，但当前无法调用系统分享。",
       "failedTitle": "未能完成导出",
-      "failedMessage": "学习趋势未能导出，请重试。"
+      "failedMessage": "学习时长未能导出，请重试。"
     },
     "kpis": {
       "totalTime": "学习总时长",
@@ -214,8 +214,8 @@
       "activeDays": "学习天数"
     },
     "sections": {
-      "trends": "学习趋势",
-      "activity": "学习活跃度",
+      "trends": "学习时长趋势",
+      "activity": "学习日历",
       "podcastRanking": "播客收听排行"
     },
     "loading": {
@@ -230,11 +230,11 @@
       "youtube": "YouTube",
       "voice": "口语",
       "review": "复习",
-      "podcastNormal": "播客常规收听",
+      "podcastNormal": "播客播放",
       "podcastIntensive": "播客精听"
     },
     "chart": {
-      "noData": ">> 暂无数据",
+      "noData": "暂无时长明细",
       "totalLabel": "总计",
       "total": "总计 {{duration}}",
       "viewDetails": "查看 {{period}} 的学习详情",
@@ -242,7 +242,7 @@
       "hideSeries": "隐藏{{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "按你的活跃学习日比较",
+      "comparedActiveDays": "颜色表示当天的学习时长，按你有学习记录的日子分档。",
       "less": "较少",
       "more": "较多",
       "intensity": "学习活跃强度",
@@ -252,7 +252,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> 暂无播客收听数据",
+      "noData": "暂无播客收听数据",
       "topChannels": "收听最多的频道",
       "total": "总计 {{duration}}",
       "percentOfTotal": "占总时长 {{percent}}",
@@ -288,7 +288,7 @@
       "sentenceMinutes": "逐句学习（分钟）",
       "voiceMinutes": "口语（分钟）",
       "reviewMinutes": "复习（分钟）",
-      "podcastNormalMinutes": "播客常规收听（分钟）",
+      "podcastNormalMinutes": "播客播放（分钟）",
       "podcastIntensiveMinutes": "播客精听（分钟）"
     },
     "empty": {
@@ -425,7 +425,7 @@
   },
   "reviewWorkspace": {
     "unresolvedTitle": "历史学习记录",
-    "unresolvedMessage": "这条历史学习记录已保留，但无法在正式来源中定位其原始上下文，因此无法复习。",
+    "unresolvedMessage": "这条学习记录已保留，但找不到对应的原文或音频，无法复习。",
     "complete": "完成",
     "reading": "阅读",
     "podcast": "播客",
@@ -456,7 +456,7 @@
     "openSource": "打开来源",
     "prepareBatch": "准备下一批",
     "scopeConflict": "此复习已在另一会话中开始，请重试以恢复该会话。",
-    "scopeConflictSaved": "此复习在本机保存答案期间发生了变化。已保留你的答案，请返回列表复习其他内容。",
+    "scopeConflictSaved": "本次复习无法继续。已保存的答案仍在这台设备上。请返回列表，换一项复习。",
     "selectionUnavailable": "此复习内容已不可用，请返回列表选择其他内容。",
     "reviewScope": "复习当前范围",
     "chapters": "章节",

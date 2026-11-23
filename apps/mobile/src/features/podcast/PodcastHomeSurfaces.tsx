@@ -474,7 +474,7 @@ function PodcastHomeEpisodeRow({
       : downloadStatus === "paused"
         ? t("podcast:feed.episodeState.downloadPaused")
         : downloadStatus === "pending"
-          ? t("podcast:player.download.saving")
+          ? t("podcast:player.download.queued")
           : t("podcast:feed.episodeState.downloading", {
               progress: formatter.formatNumber(progress, {
                 style: "percent",

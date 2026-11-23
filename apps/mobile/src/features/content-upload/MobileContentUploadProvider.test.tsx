@@ -710,7 +710,7 @@ describe("MobileContentUploadProvider", () => {
     renderProvider(vi.fn(() => new Promise<ContentUpload>(() => undefined)));
 
     expect(
-      screen.queryByRole("header", { name: "Choose a library" }),
+      screen.queryByRole("header", { name: "Choose a category" }),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
     expect(insets).not.toHaveBeenCalled();
@@ -743,7 +743,7 @@ describe("MobileContentUploadProvider", () => {
       expect(screen.getByTestId("upload-current").props.children).toBe(
         "uploading:comic:0",
       );
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
     },
   );
 
@@ -774,7 +774,7 @@ describe("MobileContentUploadProvider", () => {
           copyToCacheDirectory: false,
         }),
       );
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
     },
   );
 
@@ -798,7 +798,7 @@ describe("MobileContentUploadProvider", () => {
 
     await user.press(screen.getByRole("button", { name: "Choose" }));
     expect(
-      screen.getByRole("header", { name: "Choose a library" }),
+      screen.getByRole("header", { name: "Choose a category" }),
     ).toBeTruthy();
     expect(
       chooseDestination(secondAsset.name, "Books").props.accessibilityState
@@ -821,7 +821,7 @@ describe("MobileContentUploadProvider", () => {
     await user.press(
       screen.getByRole("button", { name: "Add", disabled: false }),
     );
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     expect(executor).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         asset,
@@ -869,7 +869,7 @@ describe("MobileContentUploadProvider", () => {
     await user.press(screen.getByRole("button", { name: "Choose" }));
     await user.press(chooseDestination(asset.name, "Comics"));
     await user.press(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     expect(executor).not.toHaveBeenCalled();
     expect(getActiveNativeNotice()).toBeNull();
 
@@ -894,7 +894,7 @@ describe("MobileContentUploadProvider", () => {
     await setupUser().press(screen.getByRole("button", { name: "Choose" }));
 
     expect(executor).toHaveBeenCalledExactlyOnceWith(asset, expect.any(Object));
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     expect(getActiveNativeNotice()?.message).toEqual({
       id: "sources:uploads.destination.unsupportedSkipped",
       values: { count: 2, formattedCount: "2" },
@@ -938,7 +938,7 @@ describe("MobileContentUploadProvider", () => {
     await setupUser().press(screen.getByRole("button", { name: "Choose" }));
 
     expect(executor).not.toHaveBeenCalled();
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     expect(getActiveNativeNotice()).toBeNull();
   });
 
@@ -957,7 +957,7 @@ describe("MobileContentUploadProvider", () => {
     expect(getActiveNativeNotice()?.dedupeKey).toBe(
       "content-upload-unsupported-selection",
     );
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
   });
 
   it.each([zipAsset, asset])(
@@ -1004,7 +1004,7 @@ describe("MobileContentUploadProvider", () => {
         }),
         expect.objectContaining({ session }),
       );
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
     },
   );
 
@@ -1101,9 +1101,9 @@ describe("MobileContentUploadProvider", () => {
     await user.press(chooseDestination(asset.name, "Comics"));
 
     act(() => setScope("scope-b"));
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     act(() => setScope("scope-a"));
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     await act(async () => {
       expect(retired.addAssets([zipAsset], "comic")).toEqual({
         accepted: 0,
@@ -1144,7 +1144,7 @@ describe("MobileContentUploadProvider", () => {
       expect(executor).not.toHaveBeenCalled();
       expect(feedback).not.toHaveBeenCalled();
       expect(getActiveNativeNotice()).toBeNull();
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
       await user.press(screen.getByRole("button", { name: "Add Comic EPUB" }));
       expect(executor).toHaveBeenCalledOnce();
     },
@@ -1215,7 +1215,7 @@ describe("MobileContentUploadProvider", () => {
           oldPicker.resolve({ canceled: true, assets: null });
         else oldPicker.reject(new Error("file:///private/picker-error"));
       });
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
       expect(feedback).not.toHaveBeenCalled();
       expect(getActiveNativeNotice()).toBeNull();
       expect(executor).not.toHaveBeenCalled();

@@ -92,9 +92,9 @@
       }
     },
     "home": {
-      "continueTitle": "Reprenez là où vous vous êtes arrêté.",
-      "allEmptyTitle": "Ajoutez du contenu pour commencer à apprendre",
-      "allEmptyDescription": "Choisissez un livre, un podcast, un livre audio ou une bande dessinée. Vos sessions apparaîtront ici après leur démarrage.",
+      "continueTitle": "Reprendre l’apprentissage",
+      "allEmptyTitle": "Commencer à apprendre",
+      "allEmptyDescription": "La prochaine fois, vous pourrez reprendre votre lecture ou votre écoute ici.",
       "firstSessionTitle": "Commencez votre première session de 5 minutes",
       "firstSessionDescription": "Choisissez un élément et LumoraLingo mémorisera votre progression ici.",
       "oneTapDescription": "Un toucher ouvre l’espace d’apprentissage.",

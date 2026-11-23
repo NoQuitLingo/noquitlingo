@@ -31,7 +31,7 @@
       "reading": "Büchern",
       "podcast": "Podcasts",
       "visualReading": "Comics",
-      "audiobook": "Audio",
+      "audiobook": "Hörbücher",
       "other": "Elementen"
     },
     "itemCount_one": "{{formattedCount}} Element",
@@ -161,8 +161,8 @@
   },
   "uploads": {
     "destination": {
-      "title": "Bibliothek auswählen",
-      "message": "Wähle für jede Datei eine Bibliothek. Erst nach deiner Bestätigung wird etwas hochgeladen.",
+      "title": "Kategorie auswählen",
+      "message": "Dateien werden erst hochgeladen, wenn du „Hinzufügen“ wählst.",
       "dropMessage": "Füge deiner Bibliothek Bücher, Comics oder Hörbücher hinzu.",
       "dropMessageWithoutComics": "Füge deiner Bibliothek Bücher oder Hörbücher hinzu.",
       "unsupported": "Wähle eine unterstützte Buch-, Comic- oder Hörbuchdatei.",
@@ -234,8 +234,8 @@
     },
     "mobile": {
       "retryFile": "{{name}} erneut hochladen",
-      "tabUploading": "Bibliothek, Upload läuft",
-      "tabAttention": "Bibliothek, Uploads prüfen"
+      "tabUploading": "Bibliothek, Dateien werden hinzugefügt",
+      "tabAttention": "Bibliothek, einige Dateien erfordern Aufmerksamkeit"
     }
   },
   "organizer": {

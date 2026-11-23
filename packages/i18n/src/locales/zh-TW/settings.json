@@ -9,9 +9,9 @@
       "shakeDone": "搖動手機也能開啟同一段逐字稿。"
     },
     "title": "AI 權限",
-    "welcome": "探索更多學習方式",
+    "welcome": "選擇要啟用的 AI 功能",
     "step": "第 {{current}} 步，共 {{total}} 步",
-    "intro": "點選功能可查看範例，使用開關可啟用或停用該功能。",
+    "intro": "點選功能名稱即可查看範例。",
     "footer": "你可以隨時在設定中開啟或關閉這些功能。",
     "skip": "暫時略過",
     "backToFeatures": "返回功能列表",
@@ -37,9 +37,9 @@
       "disclosure": "為了提供分組建議，我們會將你的指示、書籍資訊（如書名、作者及簡介）和現有分組傳送給 {{recipients}}，不會傳送書籍檔案。"
     },
     "clip": {
-      "title": "Podcast 片段",
+      "title": "Podcast Clip",
       "summary": "閱讀剛播放的 15 秒內容。",
-      "disclosure": "為了製作逐字稿，我們會將單集的一小段音訊傳送給 {{recipients}}，不會使用你的麥克風。"
+      "disclosure": "我們會把剛聽過的一小段 Podcast 音訊傳送給 {{recipients}}，轉成文字。這項功能不會使用你的麥克風。"
     },
     "dictation": {
       "title": "語音輸入",
@@ -602,8 +602,8 @@
             "description": "生成Podcast和有聲書文字。"
           },
           "realtimeCaption": {
-            "label": "實時字幕",
-            "description": "為支援的播放介面提供實時字幕。"
+            "label": "即時字幕",
+            "description": "為支援的播放介面提供即時字幕。"
           }
         }
       },
@@ -620,8 +620,8 @@
     "sectionTitle": "語言",
     "uiTitle": "介面語言",
     "uiDescription": "選擇菜單、控件和提示資訊所使用的語言。",
-    "explanationTitle": "輔助講解語言",
-    "explanationDescription": "詳細解釋使用的語言。",
+    "explanationTitle": "解說語言",
+    "explanationDescription": "用於詳細的 AI 解說，不會變更介面語言。",
     "options": {
       "system": "跟隨系統",
       "enUS": "English (United States)",

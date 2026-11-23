@@ -728,7 +728,7 @@ it("keeps trend axes/details and heatmap month labels/legend outside the animate
   for (const text of [
     "Reading",
     "May 20, 2026",
-    "Compared with your active days",
+    "Colors show how much you studied each day compared with your other study days.",
     "Less",
     "More",
   ])

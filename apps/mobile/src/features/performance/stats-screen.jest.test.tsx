@@ -743,7 +743,7 @@ describe("StatsScreen", () => {
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
-    expect(screen.queryByText("Learning Trends")).toBeNull();
+    expect(screen.queryByText("Study Time Trends")).toBeNull();
     expect(screen.queryByText(/Your summary is still available/)).toBeNull();
     expect(screen.queryByText("private unavailable")).toBeNull();
     expect(mockShowRefreshNotice).not.toHaveBeenCalled();
@@ -783,8 +783,8 @@ describe("StatsScreen", () => {
     for (const title of ["Total Time", "Words Read", "Articles", "Active Days"])
       expect(screen.getByText(title)).toBeVisible();
     for (const title of [
-      "Learning Trends",
-      "Learning Activity",
+      "Study Time Trends",
+      "Study Calendar",
       "Podcast Listening Ranking",
     ])
       expect(screen.getByText(title)).toBeVisible();
@@ -974,7 +974,7 @@ describe("StatsScreen", () => {
         .at(-1)?.[1].y,
     ).toBe(760);
   });
-  it("keeps Learning Activity at the same viewport position when period sections have different heights", () => {
+  it("keeps Study Calendar at the same viewport position when period sections have different heights", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
     const activityTops = { day: 700, week: 820, month: 780 };
@@ -1173,11 +1173,11 @@ describe("StatsScreen", () => {
     await screen.findByText(currentLabel());
     expect(screen.queryByText(periodLabel("2026-10-01"))).toBeNull();
   });
-  it("keeps Learning Trends space reserved while local study details load", () => {
+  it("keeps Study Time Trends space reserved while local study details load", () => {
     const held = holdLocalRead();
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const view = render(<StatsScreen />);
-    expect(screen.getByText("Learning Trends")).toBeTruthy();
+    expect(screen.getByText("Study Time Trends")).toBeTruthy();
     expect(screen.queryByText("Export")).toBeNull();
     expect(screen.queryByText("Exporting")).toBeNull();
     const style =
@@ -1190,7 +1190,7 @@ describe("StatsScreen", () => {
     expect(
       Math.max(Number(style.height ?? 0), Number(style.minHeight ?? 0)),
     ).toBeGreaterThanOrEqual(180);
-    expect(screen.queryByText(">> NO_DATA_AVAILABLE")).toBeNull();
+    expect(screen.queryByText("No time details available")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByText(/loading/i)).toBeNull();
     held.release();
@@ -1329,7 +1329,7 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
     expect(screen.queryByText("Memory Curve")).toBeNull();
   });
-  it("exports committed Learning Trends data as a Web-compatible CSV", async () => {
+  it("exports committed Study Time Trends data as a Web-compatible CSV", async () => {
     await seed({
       daily: [
         {
@@ -1351,7 +1351,7 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
     await screen.findByText(currentLabel());
     expect(apiPost).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Export Learning Trends"));
+    fireEvent.press(screen.getByLabelText("Export study time"));
     await waitFor(() =>
       expect(mockWriteAsStringAsync).toHaveBeenCalledTimes(1),
     );
@@ -1360,12 +1360,12 @@ describe("StatsScreen", () => {
       /^file:\/\/\/cache\/learning-trends-day-\d{4}-\d{2}-\d{2}\.csv$/,
     );
     expect(csv).toBe(
-      "Period,Total (min),Reading (min),Visual Reading (min),YouTube (min),Sentence (min),Voice (min),Review (min),Podcast Normal (min),Podcast Intensive (min)\n2026-10-05,18,5,2,3,3,1,1,1,2",
+      "Period,Total (min),Reading (min),Visual Reading (min),YouTube (min),Sentence (min),Voice (min),Review (min),Podcast Playback (min),Podcast Intensive Listening (min)\n2026-10-05,18,5,2,3,3,1,1,1,2",
     );
     expect(options).toEqual({ encoding: "utf8" });
     expect(mockShareAsync).toHaveBeenCalledWith(file, {
       mimeType: "text/csv",
-      dialogTitle: "Export Learning Trends",
+      dialogTitle: "Export study time",
     });
     expect(mockShowNativeNotice).not.toHaveBeenCalled();
   });

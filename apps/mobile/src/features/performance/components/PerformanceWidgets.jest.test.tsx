@@ -6,6 +6,7 @@ import { I18nProvider } from "@lumoralingo/i18n/react";
 
 import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 import { StatsChartRevealPlot } from "./StatsChartReveal";
+import { PerformanceRefreshNotice } from "./PerformanceRefreshNotice";
 import {
   DailyTrendChart,
   LearningActivityHeatmap,
@@ -41,6 +42,25 @@ jest.mock("lucide-react-native", () => ({
 }));
 
 describe("PerformanceWidgets", () => {
+  it("shows a details failure and retry without promising a summary", () => {
+    const onRetry = jest.fn();
+
+    render(
+      <PerformanceRefreshNotice
+        kind="details"
+        showingSavedData={false}
+        onRetry={onRetry}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn’t load detailed stats",
+    );
+    expect(screen.queryByText(/Your summary is still available/)).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it.each([1, 60])(
     "aligns a %s-day chart only during initial geometry settlement, never over a user's scroll",
     (days) => {
@@ -99,11 +119,15 @@ describe("PerformanceWidgets", () => {
       </>,
     );
 
-    expect(screen.getAllByText(">> NO_DATA_AVAILABLE")).toHaveLength(1);
-    expect(screen.getByText("Compared with your active days")).toBeTruthy();
+    expect(screen.getAllByText("No time details available")).toHaveLength(1);
+    expect(
+      screen.getByText(
+        "Colors show how much you studied each day compared with your other study days.",
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("Less")).toBeTruthy();
     expect(screen.getByText("More")).toBeTruthy();
-    expect(screen.getByText(">> NO_PODCAST_LISTENING_DATA")).toBeTruthy();
+    expect(screen.getByText("No podcast listening data")).toBeTruthy();
     expect(screen.getByText(">> INSUFFICIENT_DATA")).toBeTruthy();
   });
 
@@ -129,8 +153,10 @@ describe("PerformanceWidgets", () => {
     );
 
     expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Podcast Normal").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Podcast Playback").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Podcast Intensive Listening").length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getByTestId("daily-trend-segment-youtube").props.style,
     ).toMatchObject({
@@ -192,8 +218,8 @@ describe("PerformanceWidgets", () => {
       "YouTube",
       "Voice",
       "Review",
-      "Podcast Normal",
-      "Podcast Intensive",
+      "Podcast Playback",
+      "Podcast Intensive Listening",
     ]) {
       expect(screen.getAllByText(label)).toHaveLength(1);
     }
@@ -516,7 +542,11 @@ describe("PerformanceWidgets", () => {
       expect(day.props.accessibilityState).toEqual({ selected: true });
       expect(screen.getByText("Aug 25, 2026")).toBeTruthy();
       expect(screen.getByText("1h 35m")).toBeTruthy();
-      expect(screen.getByText("Compared with your active days")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Colors show how much you studied each day compared with your other study days.",
+        ),
+      ).toBeTruthy();
       expect(screen.getByText("Less")).toBeTruthy();
       expect(screen.getByText("More")).toBeTruthy();
       expect(screen.queryByText("1\u2013108 min")).toBeNull();

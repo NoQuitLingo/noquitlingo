@@ -70,7 +70,9 @@ it.each([
     await render(<ConsentPreviewRoute />);
 
     expect(screen.getByText("/auth/login")).toBeVisible();
-    expect(screen.queryByText("More ways to learn")).toBeNull();
+    expect(
+      screen.queryByText("Choose which AI features to turn on"),
+    ).toBeNull();
   },
 );
 
@@ -97,7 +99,7 @@ it("toggles a feature without opening its demo and carries the choice into mock 
 
   expect(screen.queryByRole("header", { name: "Podcast Clips" })).toBeNull();
   expect(
-    screen.getByRole("header", { name: "More ways to learn" }),
+    screen.getByRole("header", { name: "Choose which AI features to turn on" }),
   ).toBeVisible();
   expect(clipSwitch()).toBeChecked();
   expect(screen.queryByText("Viewed")).toBeNull();
