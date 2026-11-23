@@ -103,7 +103,6 @@ const settingsMocks = vi.hoisted(() => ({
   setEnabledDictionarySourceIds: vi.fn(),
   setContextualLookupMaxTurns: vi.fn(),
   setCollocationDisplayLevel: vi.fn(),
-  setPodcastKeymapMode: vi.fn(),
   dictionarySectionProps: null as null | {
     dictionarySources: DictionarySourceSummary[];
     dictionaryRuntimeState?: DictionaryRuntimeState;
@@ -245,7 +244,6 @@ const storeMockState = vi.hoisted(() => ({
     podcastSpeed: 1,
     podcastClipShakeEnabled: true,
     podcastProxyPlaybackEnabled: false,
-    podcastKeymapMode: "default",
     notificationsEnabled: false,
     reminderTime: "09:00",
     betaFeaturesEnabled: false,
@@ -339,7 +337,6 @@ vi.mock("lucide-react-native", () => ({
   NotebookText: () => null,
   ScrollText: () => null,
   Tag: () => null,
-  Keyboard: () => null,
   Repeat2: () => null,
   Eye: () => null,
   X: () => null,
@@ -982,7 +979,6 @@ vi.mock("@lumoralingo/store", async () => {
       notifySettingsListeners();
     },
     setPodcastProxyPlaybackEnabled: vi.fn(),
-    setPodcastKeymapMode: settingsMocks.setPodcastKeymapMode,
     setNotificationsEnabled: vi.fn(),
     setReminderTime: vi.fn(),
     setBetaFeaturesEnabled: (betaFeaturesEnabled: boolean) => {
@@ -1332,7 +1328,6 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastClipShakeEnabled = true;
-    storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
     storeMockState.settings.lookupPronunciationSource = "client";
     storeMockState.settings.lookupPronunciationServerProvider = "default";
@@ -2194,7 +2189,7 @@ describe("SettingsScreen saved accounts", () => {
     },
   );
 
-  it("uses one Learning heading above its settings", async () => {
+  it("shows one Learning heading and omits the keyboard shortcut setting", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -2209,6 +2204,7 @@ describe("SettingsScreen saved accounts", () => {
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
     expect(screen.queryByText("Learning & Intensive Player")).toBeNull();
+    expect(screen.queryByText("Podcast Shortcut Mode")).toBeNull();
     expect(screen.getByText("Lookup pronunciation")).toBeTruthy();
   });
 
@@ -3306,33 +3302,6 @@ describe("SettingsScreen saved accounts", () => {
     });
 
     expect(expoUiMockState.pickerItemMounts.get("1.25x")).toBe(initialMounts);
-  });
-
-  it("updates podcast shortcut mode from the native segmented control", async () => {
-    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
-      version: 1,
-      activeAccountId: null,
-      migratedLegacy: true,
-      accounts: [],
-      tokensByAccountId: {},
-    });
-
-    renderWithProviders(<LearningSettingsScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Podcast Shortcut Mode")).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByText("Vim"));
-
-    expect(settingsMocks.setPodcastKeymapMode).toHaveBeenCalledWith("vim");
-    const shortcutControl = expoUiMockState.segmentedControlProps.find(
-      (props) => props.values?.includes("Standard"),
-    );
-    expect(shortcutControl?.values).toEqual(["Standard", "Vim"]);
-    expect(shortcutControl?.style).toEqual(
-      expect.objectContaining({ width: "100%" }),
-    );
   });
 
   it.each([

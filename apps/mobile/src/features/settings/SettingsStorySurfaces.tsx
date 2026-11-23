@@ -98,11 +98,6 @@ export function SettingsGeneralSurface() {
           label={t("settings:learning.collocationLevel")}
           value={t("settings:learning.collocation.core")}
         />
-        <SettingsRow
-          icon={Gauge}
-          label={t("settings:learning.podcastShortcutMode")}
-          value={t("settings:learning.shortcut.vim")}
-        />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
           {t("settings:story.learningHelp")}
         </Text>

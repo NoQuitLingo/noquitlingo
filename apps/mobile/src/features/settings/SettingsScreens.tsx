@@ -76,7 +76,6 @@ import {
   Zap,
   Link2,
   MessagesSquare,
-  Keyboard,
   Repeat2,
   Eye,
   Info,
@@ -698,7 +697,6 @@ function SettingsScreen({
     ttsRate,
     podcastSpeed,
     podcastProxyPlaybackEnabled,
-    podcastKeymapMode,
     notificationsEnabled,
     reminderTime,
     autoPronounce,
@@ -725,7 +723,6 @@ function SettingsScreen({
     setTtsRate,
     setPodcastSpeed,
     setPodcastProxyPlaybackEnabled,
-    setPodcastKeymapMode,
     setNotificationsEnabled,
     setReminderTime,
     setAutoPronounce,
@@ -819,12 +816,6 @@ function SettingsScreen({
     { label: t("settings:theme.system"), value: "system" },
     { label: t("settings:theme.light"), value: "light" },
     { label: t("settings:theme.dark"), value: "dark" },
-  ];
-  const podcastKeymapModeOptions: ExpoSettingsPickerOption<
-    "standard" | "vim"
-  >[] = [
-    { label: t("settings:learning.shortcut.standard"), value: "standard" },
-    { label: t("settings:learning.shortcut.vim"), value: "vim" },
   ];
   const collocationDisplayLevelOptions: ExpoSettingsPickerOption<CollocationDisplayLevel>[] =
     [
@@ -1352,8 +1343,6 @@ function SettingsScreen({
     setNotificationsEnabled(value);
   };
 
-  const normalizedPodcastKeymapMode =
-    podcastKeymapMode === "vim" ? "vim" : "standard";
   const handleClearPlaybackCache = async () => {
     const confirmed = await confirmNativeDialog({
       title: describeMessage("settings:podcast.cache.clearTitle"),
@@ -2095,13 +2084,6 @@ function SettingsScreen({
           pickerValue={contextualLookupMaxTurns}
           pickerOptions={contextualLookupTurnOptions}
           onPickerChange={setContextualLookupMaxTurns}
-        />
-        <Item
-          icon={Keyboard}
-          label={t("settings:learning.podcastShortcutMode")}
-          segmentedValue={normalizedPodcastKeymapMode}
-          segmentedOptions={podcastKeymapModeOptions}
-          onSegmentedChange={setPodcastKeymapMode}
         />
         <Item
           icon={Repeat2}
