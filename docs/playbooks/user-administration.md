@@ -40,8 +40,8 @@ uv run python scripts/user_admin.py activate-user --user-id 2
 
 ## Permanent self-service account deletion
 
-Web/Desktop Settings → Account and Mobile Settings → Account expose **Permanently
-delete online account**. This is not logout, saved-profile removal, or Desktop
+Web/Desktop Settings → Account and Mobile Settings → Account expose
+**Delete account**. This is not logout, saved-profile removal, or Desktop
 Local-Only profile deletion. A new command requires a fresh server-verified
 account and its current password. The last active administrator cannot self-delete;
 another administrator must exist first. Password failures use the account's

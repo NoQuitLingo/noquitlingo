@@ -744,7 +744,7 @@ describe("SettingsPage Storybook opener", () => {
     );
     const aboutHeading = screen.getByRole("heading", { name: "About" });
     const deletion = screen.getByRole("button", {
-      name: "Permanently delete online account",
+      name: "Delete account",
     });
     expect(
       aboutHeading.compareDocumentPosition(deletion) &

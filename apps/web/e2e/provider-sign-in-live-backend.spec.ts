@@ -119,7 +119,7 @@ test("Google and Apple complete real app sign-in, cancellation and Apple account
     });
 
     await applePage.goto("/settings");
-    const name = "Permanently delete online account";
+    const name = "Delete account";
     await applePage.getByRole("button", { name, exact: true }).click();
     const dialog = applePage.getByRole("dialog", {
       name: "Permanently delete this account?",

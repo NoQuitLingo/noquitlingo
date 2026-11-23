@@ -2665,7 +2665,7 @@ describe("SettingsScreen saved accounts", () => {
       status: "complete",
     });
     renderWithProviders(<AccountSettingsScreen />);
-    const action = await screen.findByText("Permanently delete online account");
+    const action = await screen.findByText("Delete account");
     fireEvent.press(action);
     expect(screen.getByText("Permanently delete this account?")).toBeTruthy();
     expect(
@@ -2681,9 +2681,7 @@ describe("SettingsScreen saved accounts", () => {
       screen.getByLabelText("Current password"),
       "CurrentPass123",
     );
-    fireEvent.press(
-      screen.getAllByText("Permanently delete online account").at(-1)!,
-    );
+    fireEvent.press(screen.getAllByText("Delete account").at(-1)!);
     await waitFor(() =>
       expect(settingsMocks.deleteAccount).toHaveBeenCalledWith(
         "CurrentPass123",
