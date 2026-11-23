@@ -231,7 +231,8 @@
       "voice": "音声",
       "review": "復習",
       "podcastNormal": "ポッドキャスト再生",
-      "podcastIntensive": "ポッドキャスト集中リスニング"
+      "podcastIntensive": "ポッドキャスト集中リスニング",
+      "podcastIntensiveShort": "ポッドキャスト集中"
     },
     "chart": {
       "noData": "学習時間の詳細データがありません",

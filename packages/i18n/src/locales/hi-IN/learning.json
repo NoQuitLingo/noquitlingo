@@ -231,7 +231,8 @@
       "voice": "वॉइस",
       "review": "समीक्षा",
       "podcastNormal": "पॉडकास्ट प्लेबैक",
-      "podcastIntensive": "पॉडकास्ट का गहन श्रवण"
+      "podcastIntensive": "पॉडकास्ट का गहन श्रवण",
+      "podcastIntensiveShort": "पॉडकास्ट: गहन श्रवण"
     },
     "chart": {
       "noData": "पढ़ाई के समय की विस्तृत जानकारी उपलब्ध नहीं है",

@@ -231,7 +231,8 @@
       "voice": "Giọng nói",
       "review": "Ôn tập",
       "podcastNormal": "Phát podcast",
-      "podcastIntensive": "Luyện nghe podcast chuyên sâu"
+      "podcastIntensive": "Luyện nghe podcast chuyên sâu",
+      "podcastIntensiveShort": "Podcast: chuyên sâu"
     },
     "chart": {
       "noData": "Không có chi tiết về thời gian học",

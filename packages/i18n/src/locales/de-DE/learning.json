@@ -231,7 +231,8 @@
       "voice": "Sprechen",
       "review": "Wiederholen",
       "podcastNormal": "Podcast-Wiedergabe",
-      "podcastIntensive": "Intensives Podcast-Hören"
+      "podcastIntensive": "Intensives Podcast-Hören",
+      "podcastIntensiveShort": "Podcast intensiv"
     },
     "chart": {
       "noData": "Keine Details zur Lernzeit",

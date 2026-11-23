@@ -231,7 +231,8 @@
       "voice": "Voz",
       "review": "Revisão",
       "podcastNormal": "Reprodução de podcasts",
-      "podcastIntensive": "Escuta intensiva de podcasts"
+      "podcastIntensive": "Escuta intensiva de podcasts",
+      "podcastIntensiveShort": "Podcast intensivo"
     },
     "chart": {
       "noData": "Sem detalhes do tempo de estudo",

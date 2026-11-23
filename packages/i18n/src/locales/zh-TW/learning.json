@@ -231,7 +231,8 @@
       "voice": "口語",
       "review": "複習",
       "podcastNormal": "Podcast 播放",
-      "podcastIntensive": "Podcast 精聽"
+      "podcastIntensive": "Podcast 精聽",
+      "podcastIntensiveShort": "Podcast 精聽"
     },
     "chart": {
       "noData": "暫無學習時間明細",

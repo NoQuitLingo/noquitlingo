@@ -403,7 +403,7 @@ export const performanceThemeValuesByTheme = createThemedValues(
       },
       {
         key: "podcastIntensive",
-        labelKey: "learning:performance.series.podcastIntensive",
+        labelKey: "learning:performance.series.podcastIntensiveShort",
         color: chartColors.podcastIntensive,
         getSeconds: getPodcastIntensiveSeconds,
       },
@@ -681,12 +681,22 @@ export const DailyTrendChart = memo(function DailyTrendChart({
             {studyTimeSeries.map((series) => (
               <View
                 key={series.key}
-                className="w-[48%] flex-row items-center justify-between mb-1"
+                className="mb-1 w-[48%] flex-row items-start justify-between gap-1"
               >
-                <Text className="text-[11px]" style={{ color: series.color }}>
+                <Text
+                  className="text-[11px]"
+                  style={{ color: series.color, flexShrink: 1, minWidth: 0 }}
+                >
                   {t(series.labelKey)}
                 </Text>
-                <Text className="text-[11px]" style={{ color: series.color }}>
+                <Text
+                  className="text-[11px]"
+                  style={{
+                    color: series.color,
+                    flexShrink: 0,
+                    maxWidth: "50%",
+                  }}
+                >
                   {formatStudyDuration(formatter, series.getSeconds(activeDay))}
                 </Text>
               </View>

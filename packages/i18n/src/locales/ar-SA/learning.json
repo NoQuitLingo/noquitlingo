@@ -231,7 +231,8 @@
       "voice": "الصوت",
       "review": "المراجعة",
       "podcastNormal": "تشغيل البودكاست",
-      "podcastIntensive": "الاستماع المكثف للبودكاست"
+      "podcastIntensive": "الاستماع المكثف للبودكاست",
+      "podcastIntensiveShort": "بودكاست: استماع مكثف"
     },
     "chart": {
       "noData": "لا تتوفّر تفاصيل مدة الدراسة",

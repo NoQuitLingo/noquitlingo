@@ -154,9 +154,7 @@ describe("PerformanceWidgets", () => {
 
     expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Playback").length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText("Podcast Intensive Listening").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getByText("Podcast Intensive")).toBeTruthy();
     expect(
       screen.getByTestId("daily-trend-segment-youtube").props.style,
     ).toMatchObject({
@@ -219,7 +217,7 @@ describe("PerformanceWidgets", () => {
       "Voice",
       "Review",
       "Podcast Playback",
-      "Podcast Intensive Listening",
+      "Podcast Intensive",
     ]) {
       expect(screen.getAllByText(label)).toHaveLength(1);
     }

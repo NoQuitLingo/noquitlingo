@@ -231,7 +231,8 @@
       "voice": "Voice",
       "review": "Review",
       "podcastNormal": "Podcast Playback",
-      "podcastIntensive": "Podcast Intensive Listening"
+      "podcastIntensive": "Podcast Intensive Listening",
+      "podcastIntensiveShort": "Podcast Intensive"
     },
     "chart": {
       "noData": "No time details available",

@@ -231,7 +231,8 @@
       "voice": "口语",
       "review": "复习",
       "podcastNormal": "播客播放",
-      "podcastIntensive": "播客精听"
+      "podcastIntensive": "播客精听",
+      "podcastIntensiveShort": "播客精听"
     },
     "chart": {
       "noData": "暂无时长明细",

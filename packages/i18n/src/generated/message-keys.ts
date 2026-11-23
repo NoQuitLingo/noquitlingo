@@ -1707,6 +1707,7 @@ export const MESSAGE_KEYS = [
   "learning:performance.sections.podcastRanking",
   "learning:performance.sections.trends",
   "learning:performance.series.podcastIntensive",
+  "learning:performance.series.podcastIntensiveShort",
   "learning:performance.series.podcastNormal",
   "learning:performance.series.reading",
   "learning:performance.series.review",

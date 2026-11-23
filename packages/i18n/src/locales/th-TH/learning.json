@@ -231,7 +231,8 @@
       "voice": "เสียง",
       "review": "ทบทวน",
       "podcastNormal": "ฟังพอดแคสต์",
-      "podcastIntensive": "ฟังพอดแคสต์แบบเข้มข้น"
+      "podcastIntensive": "ฟังพอดแคสต์แบบเข้มข้น",
+      "podcastIntensiveShort": "พอดแคสต์: ฟังเข้มข้น"
     },
     "chart": {
       "noData": "ไม่มีรายละเอียดเวลาเรียน",

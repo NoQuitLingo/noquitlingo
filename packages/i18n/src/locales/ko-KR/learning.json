@@ -231,7 +231,8 @@
       "voice": "음성",
       "review": "복습",
       "podcastNormal": "팟캐스트 재생",
-      "podcastIntensive": "팟캐스트 집중 듣기"
+      "podcastIntensive": "팟캐스트 집중 듣기",
+      "podcastIntensiveShort": "팟캐스트 집중"
     },
     "chart": {
       "noData": "학습 시간 상세 데이터가 없어요",
