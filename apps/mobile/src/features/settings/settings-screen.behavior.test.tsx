@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native/pure";
 import { Linking, Platform, StyleSheet } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
@@ -341,6 +342,16 @@ vi.mock("lucide-react-native", () => ({
   Eye: () => null,
   X: () => null,
 }));
+
+vi.mock("../../components/ui/DirectionalIcons", async (original) => {
+  const { View } = await import("react-native");
+  return {
+    ...(await original<
+      typeof import("../../components/ui/DirectionalIcons")
+    >()),
+    ForwardChevronIcon: () => <View testID="forward-chevron" />,
+  };
+});
 
 vi.mock("@expo/ui", async () => {
   const { Text, View } = await import("react-native");
@@ -2719,16 +2730,22 @@ describe("SettingsScreen saved accounts", () => {
 
     renderWithProviders(<AccountSettingsScreen />);
 
-    await waitFor(() => {
-      expect(screen.getByText("second@test.com")).toBeTruthy();
-    });
+    const savedAccount = await screen.findByLabelText(
+      "Switch to second@test.com",
+    );
 
     expect(screen.queryByLabelText("Switch to reader@test.com")).toBeNull();
     expect(
       screen.queryByLabelText("Remove reader@test.com from this device"),
     ).toBeNull();
-    expect(screen.getByText("second@test.com")).toBeTruthy();
-    expect(screen.getByLabelText("Switch to second@test.com")).toBeTruthy();
+    expect(within(savedAccount).getByText("second@test.com")).toBeTruthy();
+    expect(screen.getByText("Saved Accounts")).toBeTruthy();
+    expect(screen.getByText("Account Actions")).toBeTruthy();
+    expect(screen.queryByText("Account security")).toBeNull();
+    const addAccount = screen.getByRole("button", { name: "Add Account" });
+    expect(screen.getByTestId("forward-chevron")).toBe(
+      within(addAccount).getByTestId("forward-chevron"),
+    );
     expect(
       StyleSheet.flatten(
         screen.getByLabelText("Remove second@test.com from this device").props

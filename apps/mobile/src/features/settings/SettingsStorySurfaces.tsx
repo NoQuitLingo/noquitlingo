@@ -151,6 +151,7 @@ export function SettingsAccountsSurface({
           icon={Key}
           label={t("auth:account.actions.changePassword")}
           value={t("settings:story.secure")}
+          showChevron={false}
         />
         <View className="px-2 pb-2">
           {accounts.map((account) => (
@@ -483,11 +484,13 @@ function SettingsRow({
   label,
   value,
   switchValue,
+  showChevron = true,
 }: {
   icon: IconComponent;
   label: string;
   value?: string;
   switchValue?: boolean;
+  showChevron?: boolean;
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
@@ -515,7 +518,9 @@ function SettingsRow({
           {value ? (
             <Text className="text-text-secondary text-sm me-2">{value}</Text>
           ) : null}
-          <ForwardChevronIcon size={16} color={colors.text.muted} />
+          {showChevron ? (
+            <ForwardChevronIcon size={16} color={colors.text.muted} />
+          ) : null}
         </View>
       )}
     </View>

@@ -376,6 +376,7 @@ const Item = memo(function SettingsItem({
   label,
   value,
   onPress,
+  showChevron = true,
   isSwitch,
   switchValue,
   onSwitch,
@@ -475,7 +476,9 @@ const Item = memo(function SettingsItem({
                 {value}
               </Text>
             )}
-            <ForwardChevronIcon size={16} color={colors.text.muted} />
+            {showChevron ? (
+              <ForwardChevronIcon size={16} color={colors.text.muted} />
+            ) : null}
           </>
         )}
       </View>
@@ -1775,10 +1778,9 @@ function SettingsScreen({
           icon={LogOut}
           label={t("auth:account.actions.logOut")}
           onPress={handleLogout}
+          showChevron={false}
           testID="settings-account-logout"
         />
-      </Section>
-      <Section title={t("auth:account.sections.security")}>
         {!user?.passwordless_provider && (
           <Item
             icon={Key}
@@ -1787,6 +1789,7 @@ function SettingsScreen({
               setPasswordError(null);
               setPasswordFormVisible(true);
             }}
+            showChevron={false}
           />
         )}
         {user?.email && activeAccount ? (
@@ -1842,7 +1845,6 @@ function SettingsScreen({
                       )}
                 </Text>
               </Pressable>
-              <ForwardChevronIcon size={16} color={colors.text.muted} />
               <SettingsActionButton
                 accessibilityLabel={t(
                   "auth:account.actions.removeNamedFromDevice",
