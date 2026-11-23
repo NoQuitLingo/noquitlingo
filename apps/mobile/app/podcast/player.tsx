@@ -455,7 +455,7 @@ function PodcastPlayerScreen() {
                     ? "podcast:tabs.downloads"
                     : normalizedSourceType === "search"
                       ? "podcast:tabs.search"
-                      : "podcast:tabs.library",
+                      : "podcast:tabs.listen",
               ),
         entryPoint: normalizedSourceType,
       };

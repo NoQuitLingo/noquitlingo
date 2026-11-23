@@ -1763,7 +1763,7 @@ it("bounds the initial Continue rail while retaining access to its final episode
   fireEvent.press(screen.getByText("Bounded continue 9"));
   expect(mockRouter.push).toHaveBeenCalledWith({
     pathname: "/podcast/player",
-    params: { episodeId: "9", sourceType: "library", sourceName: "Library" },
+    params: { episodeId: "9", sourceType: "library", sourceName: "Listen" },
   });
 });
 
@@ -1782,6 +1782,7 @@ it("keeps Continue Listening gesture ownership and episode routing", () => {
     },
   ];
   renderHome();
+  expect(screen.getByRole("tab", { name: "Listen" })).toBeSelected();
   const rail = screen
     .UNSAFE_getAllByType(GestureScrollView)
     .find((node) => node.props.testID === "podcast-continue-listening-rail");
@@ -1794,7 +1795,7 @@ it("keeps Continue Listening gesture ownership and episode routing", () => {
   fireEvent.press(screen.getByText("Continue episode"));
   expect(mockRouter.push).toHaveBeenCalledWith({
     pathname: "/podcast/player",
-    params: { episodeId: "42", sourceType: "library", sourceName: "Library" },
+    params: { episodeId: "42", sourceType: "library", sourceName: "Listen" },
   });
   expect(mockRouter.setParams).not.toHaveBeenCalled();
 });

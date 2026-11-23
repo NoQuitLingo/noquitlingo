@@ -3319,6 +3319,7 @@ export const MESSAGE_KEYS = [
   "podcast:tabs.downloads",
   "podcast:tabs.favorites",
   "podcast:tabs.library",
+  "podcast:tabs.listen",
   "podcast:tabs.playlists",
   "podcast:tabs.search",
   "podcast:title",

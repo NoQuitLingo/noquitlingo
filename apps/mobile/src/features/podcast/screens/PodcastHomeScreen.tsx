@@ -243,7 +243,7 @@ const formatTopTabLabel = (
   if (tab === "downloads") return t("podcast:tabs.downloads");
   if (tab === "favorites") return t("podcast:tabs.favorites");
   if (tab === "playlists") return t("podcast:tabs.playlists");
-  return t("podcast:tabs.library");
+  return t("podcast:tabs.listen");
 };
 
 // Playback metadata can repair a download without re-rendering the retained

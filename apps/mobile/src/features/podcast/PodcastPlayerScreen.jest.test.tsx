@@ -1465,7 +1465,7 @@ describe("PodcastPlayerScreen", () => {
       liveEpisode,
       undefined,
       "normal",
-      { mode: "single", sourceName: "Library", entryPoint: "library" },
+      { mode: "single", sourceName: "Listen", entryPoint: "library" },
     );
     expect(
       client.getQueryState(["podcast", "scope-a", "episode", 584])?.fetchStatus,
@@ -1554,7 +1554,7 @@ describe("PodcastPlayerScreen", () => {
           metadataEpisode,
           undefined,
           "normal",
-          { mode: "single", sourceName: "Library", entryPoint: "library" },
+          { mode: "single", sourceName: "Listen", entryPoint: "library" },
         );
       }
     },
