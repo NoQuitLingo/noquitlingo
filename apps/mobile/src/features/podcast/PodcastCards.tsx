@@ -61,13 +61,13 @@ const styles = createThemedStyles(({ shadows, themeId }) => ({
 const getItemImageUrls = (item: PodcastCardItem) =>
   resolvePodcastArtworkImageUrls(item, resolveAssetUrl);
 
-const getEpisodeLabel = (
+const getEpisodeCountLabel = (
   item: PodcastCardItem,
   t: I18nRuntime["t"],
   formatter: LocaleFormatter,
 ) => {
   const count = item.episode_count;
-  if (!count || count <= 0) return t("podcast:labels.new");
+  if (!count || count <= 0) return null;
   return t("podcast:counts.episodeShort", {
     formattedCount: formatter.formatNumber(count),
   });
@@ -152,6 +152,8 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();
   const imageUrls = getItemImageUrls(item);
+  const episodeCountLabel = getEpisodeCountLabel(item, t, formatter);
+  const isExplicit = "explicit" in item && item.explicit === true;
   const itemIsSubscribed =
     "is_subscribed" in item && typeof item.is_subscribed === "boolean"
       ? item.is_subscribed
@@ -195,12 +197,12 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
         <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
           {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
-        <View className="mt-2 flex-row flex-wrap gap-2">
-          <Chip label={getEpisodeLabel(item, t, formatter)} />
-          {"explicit" in item && item.explicit === true ? (
-            <Chip label={t("podcast:labels.explicit")} />
-          ) : null}
-        </View>
+        {episodeCountLabel || isExplicit ? (
+          <View className="mt-2 flex-row flex-wrap gap-2">
+            {episodeCountLabel ? <Chip label={episodeCountLabel} /> : null}
+            {isExplicit ? <Chip label={t("podcast:labels.explicit")} /> : null}
+          </View>
+        ) : null}
       </View>
     </TouchableOpacity>
   );
@@ -331,7 +333,9 @@ const LibraryFeedCardBody = memo(function LibraryFeedCardBody({
           {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
         <Chip
-          label={getEpisodeLabel(item, t, formatter)}
+          label={
+            getEpisodeCountLabel(item, t, formatter) ?? t("podcast:labels.new")
+          }
           className="mt-2 self-start"
         />
       </TouchableOpacity>

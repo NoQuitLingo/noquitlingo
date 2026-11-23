@@ -2030,6 +2030,41 @@ it("classifies and trims a pasted RSS URL using the real classifier before openi
   expect(route.searchParams.get("title")).toBe("Direct RSS Feed");
 });
 
+it("shows real metadata without a NEW fallback on Podcast Search cards", async () => {
+  const explicitShow = {
+    title: "Explicit show",
+    rss_url: "https://example.test/explicit.xml",
+    categories: [],
+    is_subscribed: false,
+    episode_count: 0,
+    explicit: true,
+  };
+  jest.mocked(podcastApi.search).mockResolvedValueOnce([
+    explicitShow,
+    {
+      title: "Counted show",
+      rss_url: "https://example.test/counted.xml",
+      categories: [],
+      is_subscribed: false,
+      episode_count: 23,
+    },
+  ]);
+
+  renderHome();
+  expect(await screen.findByText("Trending show")).toBeVisible();
+  expect(screen.queryByText("NEW")).toBeNull();
+
+  fireEvent.changeText(screen.getByTestId("podcast-search-field"), "show");
+  fireEvent.press(
+    screen.getByLabelText("Search podcasts or enter a podcast feed link"),
+  );
+
+  expect(await screen.findByText("Explicit show")).toBeVisible();
+  expect(screen.getByText("23 EPS")).toBeVisible();
+  expect(screen.getByText("EXPLICIT")).toBeVisible();
+  expect(screen.queryByText("NEW")).toBeNull();
+});
+
 it("loads discovery categories and updates the selected category", async () => {
   jest
     .mocked(podcastApi.getCategories)
