@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
+import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const planMocks = vi.hoisted(() => ({
@@ -24,7 +25,7 @@ vi.mock("lucide-react-native", async () => {
   const { View } = await import("react-native");
   const Icon = (props: Record<string, unknown>) =>
     ReactModule.createElement(View, props);
-  return { Check: Icon, Info: Icon, ListMusic: Icon, Scissors: Icon };
+  return { AudioLines: Icon, Check: Icon, Info: Icon, Scissors: Icon };
 });
 
 import { PodcastClipPlanCard } from "./PodcastClipPlanCard";
@@ -132,16 +133,33 @@ describe("PodcastClipPlanCard", () => {
       ).toBeTruthy();
     });
     expect(screen.getByText("Save 2 Clips")).toBeTruthy();
+    expect(screen.queryByText(/^coverage$/i)).toBeNull();
+    expect(
+      screen.queryByText(/Scheduling starts after the first answer/),
+    ).toBeNull();
     expect(planMocks.createPlan).toHaveBeenCalledWith(42, {
       session_key: "podcast-episode:42",
       coverage: 1,
       observations: [],
     });
 
-    fireEvent(screen.getByLabelText("Clip coverage"), "accessibilityAction", {
+    const slider = screen.getByLabelText("Clip coverage");
+    const weightOf = (label: string) =>
+      StyleSheet.flatten(screen.getByText(label).props.style).fontWeight;
+    expect(weightOf("Balanced")).toBe("700");
+    expect(slider.props.accessibilityValue).toMatchObject({
+      now: 1,
+      text: "Balanced",
+    });
+
+    fireEvent(slider, "accessibilityAction", {
       nativeEvent: { actionName: "increment" },
     });
-    expect(screen.getAllByText("Deep").length).toBeGreaterThan(0);
+    expect(weightOf("Deep")).toBe("700");
+    expect(weightOf("Balanced")).not.toBe("700");
+    expect(
+      screen.getByLabelText("Clip coverage").props.accessibilityValue,
+    ).toMatchObject({ now: 2, text: "Deep" });
     fireEvent.press(screen.getByText("Save 3 Clips"));
 
     await waitFor(() => {

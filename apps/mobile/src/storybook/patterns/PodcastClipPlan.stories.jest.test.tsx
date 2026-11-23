@@ -10,9 +10,9 @@ import {
 } from "./PodcastClipPlan.stories";
 
 jest.mock("lucide-react-native", () => ({
+  AudioLines: () => null,
   Check: () => null,
   Info: () => null,
-  ListMusic: () => null,
   RefreshCw: () => null,
   RotateCcw: () => null,
   Scissors: () => null,
