@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "No se pudo cargar el formulario de comentarios.",
       "reload": "Volver a cargar el formulario de comentarios",
-      "sendFailed": "No se pudo enviar tu comentario"
+      "sendFailed": "No se pudo enviar tu comentario",
+      "limits": "Máx.: {{characters}} caracteres · {{screenshots}} capturas · {{megabytes}} MB cada una"
     },
     "title": "Enviar comentarios",
     "message": "Tus comentarios",

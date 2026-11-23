@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "Das Feedbackformular konnte nicht geladen werden.",
       "reload": "Feedbackformular neu laden",
-      "sendFailed": "Feedback nicht gesendet"
+      "sendFailed": "Feedback nicht gesendet",
+      "limits": "Max. {{characters}} Zeichen · {{screenshots}} Screenshots · je {{megabytes}} MB"
     },
     "title": "Feedback senden",
     "message": "Dein Feedback",

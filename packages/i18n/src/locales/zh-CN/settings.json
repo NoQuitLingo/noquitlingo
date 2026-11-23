@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "无法加载反馈表单。",
       "reload": "重新加载反馈表单",
-      "sendFailed": "反馈发送失败"
+      "sendFailed": "反馈发送失败",
+      "limits": "上限：{{characters}} 字符 · {{screenshots}} 张截图 · 每张 {{megabytes}} MB"
     },
     "title": "发送反馈",
     "message": "反馈内容",

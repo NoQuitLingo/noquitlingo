@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "Formulir masukan tidak dapat dimuat.",
       "reload": "Muat ulang formulir masukan",
-      "sendFailed": "Masukan gagal dikirim"
+      "sendFailed": "Masukan gagal dikirim",
+      "limits": "Maks. {{characters}} karakter · {{screenshots}} tangkapan layar · {{megabytes}} MB per gambar"
     },
     "title": "Kirim masukan",
     "message": "Masukan Anda",

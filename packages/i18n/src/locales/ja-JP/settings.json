@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "フィードバックフォームを読み込めませんでした。",
       "reload": "フィードバックフォームを再読み込み",
-      "sendFailed": "フィードバックを送信できません"
+      "sendFailed": "フィードバックを送信できません",
+      "limits": "上限：{{characters}}文字 · 画像{{screenshots}}枚 · 各{{megabytes}} MB"
     },
     "title": "フィードバックを送信",
     "message": "フィードバック内容",

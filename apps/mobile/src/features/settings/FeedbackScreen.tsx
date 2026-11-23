@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Plus, X } from "lucide-react-native";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -27,6 +28,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
+import { IconButton } from "../../components/ui/IconButton";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { SettingsActionButton } from "./ExpoSettingsControls";
@@ -51,6 +53,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const capability = useFeedbackCapability(scope);
+  const messageLabel = t("settings:feedback.message");
   const [message, setMessage] = useState("");
   const [images, setImages] = useState<{ uri: string; mimeType: string }[]>([]);
   const [pending, setPending] = useState(false);
@@ -223,7 +226,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
             <View>
               <View className="mb-4" style={themedStyles.messageBox}>
                 <TextInput
-                  accessibilityLabel={t("settings:feedback.message")}
+                  accessibilityLabel={messageLabel}
                   testID="feedback-message"
                   value={message}
                   onChangeText={(value) => {
@@ -233,7 +236,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
                   editable={!pending}
                   multiline
                   maxLength={FEEDBACK_LIMITS.message}
-                  placeholder={t("settings:feedback.placeholder")}
+                  placeholder={messageLabel}
                   placeholderTextColor={colors.text.muted}
                   textAlignVertical="top"
                   underlineColorAndroid="transparent"
@@ -243,44 +246,58 @@ function FeedbackForm({ scope }: { scope: string | null }) {
                   className="px-3.5 pb-3 text-xs text-text-muted"
                   style={{ textAlign: direction === "rtl" ? "left" : "right" }}
                 >
-                  {t("settings:feedback.limits")}
+                  {t("settings:feedback.mobile.limits", {
+                    characters: formatter.formatNumber(FEEDBACK_LIMITS.message),
+                    screenshots: formatter.formatNumber(
+                      FEEDBACK_LIMITS.screenshots,
+                    ),
+                    megabytes: formatter.formatNumber(
+                      FEEDBACK_LIMITS.imageBytes / (1024 * 1024),
+                    ),
+                  })}
                 </Text>
               </View>
-              {images.map((image, index) => (
-                <View
-                  key={image.uri + index}
-                  className="flex-row items-center gap-3 mb-3"
-                >
-                  <Image
-                    source={{ uri: image.uri }}
-                    contentFit="contain"
-                    style={{ width: 72, height: 96 }}
-                  />
-                  <SettingsActionButton
-                    label={t("settings:feedback.remove", {
-                      number: formatter.formatNumber(index + 1),
-                    })}
-                    disabled={pending}
-                    variant="ghost"
-                    onPress={() => {
-                      edited();
-                      setImages(
-                        images.filter((_, position) => position !== index),
-                      );
-                    }}
-                  />
+              {images.length > 0 ? (
+                <View className="mb-2 flex-row flex-wrap gap-3">
+                  {images.map((image, index) => (
+                    <View key={image.uri + index}>
+                      <Image
+                        source={{ uri: image.uri }}
+                        contentFit="contain"
+                        style={themedStyles.attachmentPreview}
+                      />
+                      <IconButton
+                        accessibilityLabel={t("settings:feedback.remove", {
+                          number: formatter.formatNumber(index + 1),
+                        })}
+                        icon={<X size={16} color={colors.text.primary} />}
+                        disabled={pending}
+                        style={themedStyles.attachmentRemove}
+                        onPress={() => {
+                          edited();
+                          setImages((previous) =>
+                            previous.filter(
+                              (_, position) => position !== index,
+                            ),
+                          );
+                        }}
+                      />
+                    </View>
+                  ))}
                 </View>
-              ))}
+              ) : null}
               <View className="gap-4">
                 <SettingsActionButton
                   label={t("settings:feedback.attach")}
+                  icon={<Plus size={18} color={colors.text.primary} />}
                   disabled={
                     pending ||
                     picking ||
                     images.length >= FEEDBACK_LIMITS.screenshots
                   }
                   onPress={() => void pick()}
-                  variant="secondary"
+                  variant="ghost"
+                  style={themedStyles.attachmentAction}
                 />
                 {invalidAttachments ? (
                   <Text
@@ -318,5 +335,21 @@ const styles = createThemedStyles(({ colors }) => ({
     padding: 14,
     color: colors.text.primary,
     fontSize: 16,
+  },
+  attachmentPreview: {
+    width: 84,
+    height: 104,
+    borderRadius: 8,
+    backgroundColor: colors.surface.raised,
+  },
+  attachmentRemove: {
+    position: "absolute",
+    top: 4,
+    end: 4,
+    borderRadius: 999,
+  },
+  attachmentAction: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
   },
 }));

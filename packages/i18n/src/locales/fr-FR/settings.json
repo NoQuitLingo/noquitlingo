@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "Impossible de charger le formulaire de commentaires.",
       "reload": "Recharger le formulaire de commentaires",
-      "sendFailed": "Impossible d’envoyer votre avis"
+      "sendFailed": "Impossible d’envoyer votre avis",
+      "limits": "Max. : {{characters}} caractères · {{screenshots}} captures · {{megabytes}} Mo chacune"
     },
     "title": "Envoyer un commentaire",
     "message": "Votre commentaire",

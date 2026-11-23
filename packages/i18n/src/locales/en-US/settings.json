@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "Couldn't load the feedback form.",
       "reload": "Reload feedback form",
-      "sendFailed": "Couldn’t send feedback"
+      "sendFailed": "Couldn’t send feedback",
+      "limits": "Max: {{characters}} chars · {{screenshots}} screenshots · {{megabytes}} MB each"
     },
     "title": "Send feedback",
     "message": "Your feedback",

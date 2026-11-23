@@ -72,13 +72,13 @@ beforeEach(() => {
 it("keeps the composer accessible and shows only the feedback limits as guidance", () => {
   renderWithProviders(<FeedbackScreen />);
 
-  expect(screen.getByLabelText("Your feedback")).toBeTruthy();
+  expect(screen.getByLabelText("Your feedback")).toBe(
+    screen.getByPlaceholderText("Your feedback"),
+  );
   expect(screen.queryByText("Your feedback")).toBeNull();
   expect(screen.queryByText(/Your account reference/)).toBeNull();
   expect(
-    screen.getByText(
-      "Up to 5,000 characters and 3 optional screenshots, 5 MB each.",
-    ),
+    screen.getByText("Max: 5,000 chars · 3 screenshots · 5 MB each"),
   ).toBeTruthy();
 });
 
@@ -141,10 +141,15 @@ it("accepts an allowlisted screenshot extension when the system picker omits MIM
   fireEvent.press(
     await screen.findByRole("button", { name: "Add screenshots" }),
   );
-  expect(
-    await screen.findByRole("button", { name: "Remove screenshot 1" }),
-  ).toBeTruthy();
+  const remove = await screen.findByRole("button", {
+    name: "Remove screenshot 1",
+  });
+  expect(screen.queryByText("Remove screenshot 1")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.press(remove);
+  expect(
+    screen.queryByRole("button", { name: "Remove screenshot 1" }),
+  ).toBeNull();
 });
 it("uploads HEIC and PNG-labeled selections by URI without client conversion", async () => {
   mockPick.mockResolvedValueOnce({

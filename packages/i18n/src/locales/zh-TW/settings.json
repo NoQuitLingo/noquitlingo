@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "無法載入意見回饋表單。",
       "reload": "重新載入意見回饋表單",
-      "sendFailed": "回饋傳送失敗"
+      "sendFailed": "回饋傳送失敗",
+      "limits": "上限：{{characters}} 字元 · {{screenshots}} 張截圖 · 每張 {{megabytes}} MB"
     },
     "title": "傳送意見回饋",
     "message": "意見內容",

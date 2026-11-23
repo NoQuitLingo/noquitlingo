@@ -64,7 +64,8 @@
     "mobile": {
       "loadFailed": "의견 양식을 불러오지 못했습니다.",
       "reload": "의견 양식 다시 불러오기",
-      "sendFailed": "피드백을 보내지 못했습니다"
+      "sendFailed": "피드백을 보내지 못했습니다",
+      "limits": "최대 {{characters}}자 · 스크린샷 {{screenshots}}장 · 각 {{megabytes}} MB"
     },
     "title": "의견 보내기",
     "message": "의견 내용",

@@ -3720,6 +3720,7 @@ export const MESSAGE_KEYS = [
   "settings:feedback.imageError",
   "settings:feedback.limits",
   "settings:feedback.message",
+  "settings:feedback.mobile.limits",
   "settings:feedback.mobile.loadFailed",
   "settings:feedback.mobile.reload",
   "settings:feedback.mobile.sendFailed",
