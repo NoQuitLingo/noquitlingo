@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt b/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
-index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e7618ce6a 100644
+index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..b11f9bcc72905cbdc114d8c5465d8fd70200245f 100644
 --- a/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
 @@ -14,11 +14,17 @@ import androidx.compose.runtime.setValue
@@ -29,7 +29,7 @@ index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e
  
    internal var selectedIndex by mutableIntStateOf(0)
      private set
-@@ -58,9 +66,31 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+@@ -58,9 +66,33 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
      }
    }
  
@@ -50,9 +50,11 @@ index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e
 +    if (selectionOwner === owner && index in 0 until tabsCount) selectedIndex = index
 +  }
 +
-+  /** A retained page changed visibility without moving or scrolling the bar. */
++  /** The displayed page changed or painted new content without moving either bar. */
 +  fun invalidateOwnedBackdrop(owner: AndroidGlassSelectionOwner) {
-+    if (selectionOwner === owner) invalidateBackdrop()
++    if (selectionOwner !== owner) return
++    invalidateBackdrop()
++    GlassRegistry.invalidateTabSceneOverlays(this)
 +  }
 +
    /** Called once all props of an update are set. */
@@ -62,7 +64,7 @@ index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e
    }
  
    /**
-@@ -80,7 +110,10 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+@@ -80,7 +112,10 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
        selectedTabIndex = selectedIndexProvider,
        onTabSelected = { index ->
          // Selections that came from the `selectedIndex` prop are not echoed back to JS.
@@ -74,7 +76,7 @@ index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e
            selectedIndex = index
            onTabSelected(mapOf("index" to index, "eventCount" to selectedIndexProp.nextEventCount()))
          }
-@@ -91,7 +124,7 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+@@ -91,7 +126,7 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
        drawTabs = { origin, frame, tint, scale ->
          // Reading the generation subscribes this draw to changes of the React children.
          if (reactChildrenGeneration >= 0) {
@@ -83,7 +85,7 @@ index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e
          }
        },
        modifier = Modifier.fillMaxSize(),
-@@ -107,7 +140,7 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+@@ -107,7 +142,7 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
     * the bar minimizes each tab follows its narrower slot, its first child (the icon) moves to the
     * bar's centre and its other children (the label) fade out. [scale] magnifies each tab.
     */
@@ -92,7 +94,7 @@ index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e
      val progress = frame.minimizeProgress
      val labelAlpha = 1f - (progress / LABEL_FADE_END).coerceIn(0f, 1f)
      for (i in 0 until reactChildCount) {
-@@ -128,7 +161,28 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+@@ -128,7 +163,28 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
        val matrix = tab.matrix
        if (!matrix.isIdentity) canvas.concat(matrix)
        if (scale != 1f) canvas.scale(scale, scale, width / 2f, lerp(height / 2f, iconCenterY, progress))
@@ -122,7 +124,7 @@ index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e
          drawFadingChildren(canvas, tab, labelAlpha)
        } else {
          val alpha = tab.alpha
-@@ -140,11 +194,11 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
+@@ -140,11 +196,11 @@ class AndroidGlassBottomTabs(context: Context, appContext: AppContext) : GlassHo
    }
  
    /** Draws [tab]'s children one by one: the first as is, the others at [labelAlpha]. */
@@ -183,7 +185,7 @@ index 19f546b62fba47decee51e351251b4e1d15c7df8..f5dbd2d580c4e283d80fd2b5ebff4935
          view.glassState.themed = value != null
          view.glassState.dark = value == "dark"
 diff --git a/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt b/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
-index 6fe6d3d09eb918ddb63457ca79d2554ac7f77254..7b7bf60d4a12d1e2f73d1a1f473750adfbab5d41 100644
+index 6fe6d3d09eb918ddb63457ca79d2554ac7f77254..31e29b23fea543e64b914903d2a46d0c4c0e8eb4 100644
 --- a/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
 @@ -60,6 +60,9 @@ abstract class GlassHostView(context: Context, appContext: AppContext) : ExpoVie
@@ -196,6 +198,15 @@ index 6fe6d3d09eb918ddb63457ca79d2554ac7f77254..7b7bf60d4a12d1e2f73d1a1f473750ad
    /** Bumped whenever the React children may look different; read it while drawing them. */
    internal var reactChildrenGeneration by mutableIntStateOf(0)
      private set
+@@ -106,7 +109,7 @@ abstract class GlassHostView(context: Context, appContext: AppContext) : ExpoVie
+    * Re-samples now if any part of this view is on screen. Sampling costs a capture plus the
+    * glass effects on the GPU, so glass scrolled out of view waits until it is visible again.
+    */
+-  private fun resampleIfVisible() {
++  internal fun resampleIfVisible() {
+     if (isShown && getGlobalVisibleRect(visibleRect)) {
+       resamplePending = false
+       backdrop.invalidate()
 @@ -263,6 +266,11 @@ abstract class GlassHostView(context: Context, appContext: AppContext) : ExpoVie
    // region Touch
  
@@ -222,6 +233,38 @@ index 6fe6d3d09eb918ddb63457ca79d2554ac7f77254..7b7bf60d4a12d1e2f73d1a1f473750ad
    override fun onAttachedToWindow() {
      ensureViewTreeOwners()
      super.onAttachedToWindow()
+diff --git a/android/src/main/java/expo/modules/androidglassview/GlassRegistry.kt b/android/src/main/java/expo/modules/androidglassview/GlassRegistry.kt
+index 192d71a53e3af38964b5876389fa4182e15a7ca6..ecf5fe51e609ce91f438da310b0ef7a2815c07a8 100644
+--- a/android/src/main/java/expo/modules/androidglassview/GlassRegistry.kt
++++ b/android/src/main/java/expo/modules/androidglassview/GlassRegistry.kt
+@@ -1,6 +1,7 @@
+ package expo.modules.androidglassview
+ 
+ import android.view.View
++import androidx.core.view.ancestors
+ 
+ /**
+  * Every glass view currently attached to a window. A backdrop leaves the others out (see
+@@ -23,6 +24,19 @@ internal object GlassRegistry {
+     if (attached.remove(view)) invalidateAll()
+   }
+ 
++  fun invalidateTabSceneOverlays(tabs: AndroidGlassBottomTabs) {
++    val navigator = tabs.parent ?: return
++    val window = tabs.rootView
++    for (view in attached) {
++      // Floating bars outside the navigator sample its scene too. A glass view *inside* a
++      // page must not turn its own redraw into another selected-page invalidation.
++      if (view is AndroidGlassView && view.tabBarSurface && view.rootView === window &&
++        navigator !in view.ancestors) {
++        view.resampleIfVisible()
++      }
++    }
++  }
++
+   private fun invalidateAll() {
+     for (view in attached) {
+       view.invalidateBackdrop()
 diff --git a/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt b/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
 index 8fe1d1618a569860e5ce150b2a6a95a2ba2f3efc..fdb3ff1a2153de0671c62030edcac50d99b10441 100644
 --- a/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
