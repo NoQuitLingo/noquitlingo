@@ -1548,40 +1548,47 @@ function SettingsScreen({
     </View>
   );
 
-  const renderAccountSummary = () => (
-    <TouchableOpacity
-      accessibilityRole="button"
-      className="mb-6"
-      onPress={() => router.push("/settings/account" as never)}
-      style={themedStyles.accountHero}
-      testID="settings-category-account"
-    >
-      {renderAvatar("small")}
-      <View className="flex-1 pe-3">
-        <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
-          {t("settings:account.title")}
-        </Text>
-        <Text
-          className="text-text-primary font-semibold text-base"
-          numberOfLines={1}
-        >
-          {user?.username ||
-            user?.email ||
-            activeAccount?.email ||
-            t("auth:account.noActiveSession")}
-        </Text>
-        <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
-          {activeAccount
-            ? getServerHostLabel(
-                activeAccount.backendBaseUrl,
-                t("auth:account.unknownServer"),
-              )
-            : t("auth:account.noServerSelected")}
-        </Text>
-      </View>
-      <ForwardChevronIcon size={16} color={colors.text.muted} />
-    </TouchableOpacity>
-  );
+  const renderAccountSummary = () => {
+    const identity =
+      user?.username ||
+      user?.email ||
+      activeAccount?.email ||
+      t("auth:account.noActiveSession");
+    const serverLabel = activeAccount
+      ? getServerHostLabel(
+          activeAccount.backendBaseUrl,
+          t("auth:account.unknownServer"),
+        )
+      : t("auth:account.noServerSelected");
+
+    return (
+      <TouchableOpacity
+        accessibilityLabel={formatter.formatList(
+          [t("settings:account.title"), identity, serverLabel],
+          { type: "unit" },
+        )}
+        accessibilityRole="button"
+        className="mb-6"
+        onPress={() => router.push("/settings/account" as never)}
+        style={themedStyles.accountHero}
+        testID="settings-category-account"
+      >
+        {renderAvatar("small")}
+        <View className="flex-1 pe-3">
+          <Text
+            className="text-text-primary font-semibold text-base"
+            numberOfLines={1}
+          >
+            {identity}
+          </Text>
+          <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
+            {serverLabel}
+          </Text>
+        </View>
+        <ForwardChevronIcon size={16} color={colors.text.muted} />
+      </TouchableOpacity>
+    );
+  };
 
   const renderAccountProfileHeader = () => (
     <View className="items-center mb-8">

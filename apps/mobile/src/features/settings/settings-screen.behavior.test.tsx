@@ -1845,11 +1845,11 @@ describe("SettingsScreen saved accounts", () => {
 
     renderWithProviders(<SettingsScreen />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Account")).toBeTruthy();
-    });
-
-    expect(screen.getAllByText("Account")).toHaveLength(1);
+    const accountCard = await screen.findByLabelText(
+      "Account, reader@test.com, No server selected",
+    );
+    expect(within(accountCard).getByText("reader@test.com")).toBeTruthy();
+    expect(screen.queryByText("Account")).toBeNull();
     expect(screen.getByText("App & UI")).toBeTruthy();
     expect(screen.getByText("Learning")).toBeTruthy();
     expect(screen.getByText("Content & Playback")).toBeTruthy();
