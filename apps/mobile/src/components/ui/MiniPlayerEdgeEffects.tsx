@@ -52,7 +52,7 @@ export function MiniPlayerEdgeConnection({
   const image = useMiniPlayerArtworkImage(artwork);
   useEffect(() => {
     // Native artwork stays mounted for measurement and is the decode fallback.
-    // Once ready, this canvas owns both the visible cover and its glass. Native
+    // Once ready, this canvas owns the cover, liquid bridge and bloom. Native
     // transforms can present on a different frame from Skia during a reversal.
     artworkReady.value = Boolean(image);
     return () => {
@@ -118,9 +118,13 @@ export function MiniPlayerEdgeConnection({
       accessible={false}
     >
       <CanvasGroup transform={[{ translateY: MINI_PLAYER_EDGE_PADDING }]}>
-        {/* Follow the exposed plate outside its clip. Hand the lift to the
-            cover only when the remaining plate disappears underneath it. */}
-        <CanvasGroup opacity={glassShadowOpacity}>
+        {/* A drop shadow includes its filled silhouette. Keep only the part
+            outside the plate so loading artwork cannot tint the glass. */}
+        <CanvasGroup
+          opacity={glassShadowOpacity}
+          clip={glassShadowRect}
+          invertClip
+        >
           <RoundedRect rect={glassShadowRect}>
             <Shadow
               dx={0}
@@ -134,21 +138,18 @@ export function MiniPlayerEdgeConnection({
             />
           </RoundedRect>
         </CanvasGroup>
-        {/* Cover and plate meet at the same bounds and travel in one draw
-            through the fixed viewport. */}
+        {/* Keep the bloom attached to the moving cover. Outside its tail the
+            canvas is transparent to the native navigation glass below. */}
         <CanvasGroup clip={glassClip}>
-          {/* Opaque Afterglow and cover-derived Bloom share the accepted
-              geometry. The existing viewport still owns folding and handoff. */}
           <MiniPlayerBloomMaterial
             image={image}
             rect={glassRect}
             cover={imageRect}
             playing={playing}
-            surfaceColor={colors.surface.canvas}
             surfaceRgb={colors.surface.canvasRgb}
           />
         </CanvasGroup>
-        {/* During a return the plate above can paint, but the floating cover
+        {/* During a return the bloom can paint, but the floating cover
             remains the sole image owner until it lands. */}
         <CanvasGroup opacity={coverOpacity}>
           {/* Only the cover+liquid silhouette casts the dock's compact shadow.

@@ -665,13 +665,9 @@ export function useMiniPlayerMotion({
   // WITH opacity, not in a separate static style. Cover motion stays synchronous.
   const orderedChromeFade = Platform.OS === "android";
   const backingStyle = useAnimatedStyle<ViewStyle>(() => ({
-    // An admitted canvas owns the plate even during a return flight, so its
-    // artwork background and shadow do not pop in after navigation. Keep the
-    // native glass for decode fallback and the outgoing full-player handoff.
-    opacity:
-      edgeArtworkReady.value && edgeCanvasVisible.value
-        ? 0
-        : chromeOpacity.value.backing,
+    // The native layer always supplies the backdrop; admitting the artwork
+    // transfers only the cover, bloom and shadow to the canvas.
+    opacity: chromeOpacity.value.backing,
     ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
   }));
   const backingMotionStyle = useAnimatedStyle(() => {

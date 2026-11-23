@@ -48,6 +48,9 @@ jest.mock("@shopify/react-native-skia", () => ({
   ImageFormat: { PNG: 0 },
   makeImageFromView: jest.fn().mockResolvedValue(null),
 }));
+jest.mock("../navigation/FloatingBarMaterial", () => ({
+  FloatingBarMaterial: jest.requireActual("react-native").View,
+}));
 jest.mock("./ui/MiniPlayerBloomBackdrop", () => ({
   MiniPlayerBloomBackdrop: () => null,
 }));
@@ -93,7 +96,6 @@ jest.mock("../lib/persistenceScope", () => ({
 import { audioService } from "../services/AudioService";
 import { mobileStorage } from "../lib/mmkvStorage";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
-import { colorTokensByTheme, rgbaToken } from "../styles/tokens";
 import PlayerBar from "./PlayerBar";
 import { PlayerBarView } from "./PlayerBarView";
 import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
@@ -501,12 +503,15 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(screen.getByTestId("mini-player")).toHaveStyle({ bottom: 48 });
   });
 
-  it("uses a lighter translucent surface for the collapsed bar", () => {
-    const view = render(<PlayerBar />);
+  it("shows the decorative navigation material even before artwork is available", () => {
+    render(<PlayerBar />);
 
-    expect(JSON.stringify(view.toJSON())).toContain(
-      rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
-    );
+    expect(
+      screen.getByTestId("mini-player-background", {
+        includeHiddenElements: true,
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId("mini-player-background")).toBeNull();
   });
 
   it("keeps the collapsed bar loading until playback timing is ready", () => {

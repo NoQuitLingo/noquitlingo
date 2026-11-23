@@ -4,11 +4,12 @@ import {
   AndroidGlassTab,
 } from "expo-android-glass-view";
 import { memo } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { useIsHomeSetupVisible } from "../features/nav/useHomeSetup";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import { AndroidTabIcon } from "./AndroidTabIcon.android";
+import { getAndroidBarGlassProps } from "./androidBarGlass";
 import {
   FLOATING_TAB_BAR_HEIGHT,
   FLOATING_TAB_ICON_SIZE,
@@ -22,12 +23,10 @@ export default function AndroidGlassTabBar({
   insets,
   onOwnedAccessibilitySelect,
 }: BottomTabBarProps & { onOwnedAccessibilitySelect?: (key: string) => void }) {
-  const { colors, colorScheme } = useMobileTheme();
+  const theme = useMobileTheme();
   const setupVisible = useIsHomeSetupVisible();
   if (setupVisible) return null;
 
-  // The detailed light material needs AGSL; preserve prior blur on older Android.
-  const supportsRuntimeShaders = Number(Platform.Version) >= 33;
   // Expo Router translates href:null into display:none for custom JS tab bars.
   const routes = state.routes.filter(
     (route) =>
@@ -62,30 +61,9 @@ export default function AndroidGlassTabBar({
       selectedIndex={selectedIndex}
       onTabSelected={selectTab}
       minimized={false}
-      theme={colorScheme}
-      // Clear transmission with a nonfolding edge field on supported Android.
-      // The held selector retains its own lens, contour and spectral treatment.
+      {...getAndroidBarGlassProps(theme)}
       shadow
-      vibrancy={colorScheme === "light" ? !supportsRuntimeShaders : undefined}
-      blurRadius={
-        colorScheme === "light" ? (supportsRuntimeShaders ? 0 : 6) : undefined
-      }
-      refractionHeight={
-        colorScheme === "light"
-          ? supportsRuntimeShaders
-            ? 12
-            : FLOATING_TAB_BAR_HEIGHT * (24 / 64)
-          : undefined
-      }
-      refractionAmount={
-        colorScheme === "light"
-          ? supportsRuntimeShaders
-            ? 2.5
-            : FLOATING_TAB_BAR_HEIGHT / 2
-          : undefined
-      }
-      accentColor={colors.action.primaryBg}
-      fallbackColor={colors.surface.canvas}
+      accentColor={theme.colors.action.primaryBg}
       style={[
         styles.bar,
         {

@@ -1,5 +1,5 @@
-/** Accepted mini-player material: Bloom 250%, page-matching base, local tail.
- * The two renderers share the color model and shader math, not a UI runtime. */
+/** Both renderers share the cover-local Bloom and its strength. The host
+ * supplies the backdrop: an opaque Web surface or a native mobile plate. */
 export const MINI_PLAYER_BLOOM_STRENGTH = 2.5;
 export const MINI_PLAYER_BLOOM_INITIAL_TIME = 8.3;
 export type BloomRgb = [number, number, number];
@@ -108,7 +108,7 @@ float coverInside(vec2 p) {
  vec2 box=abs(p-vec2(25.))-vec2(13.);
  return 12.-length(max(box,vec2(0.)))-min(max(box.x,box.y),0.);
 }
-vec3 bloom(vec2 point) {
+vec4 bloom(vec2 point) {
  float scale=max(uCover.z/50.,.01);
  vec2 local=vec2((point.x-uCover.x)/scale,50.-(point.y-uCover.y)/scale);
  vec3 weights=vec3(.2126,.7152,.0722);
@@ -140,7 +140,7 @@ vec3 bloom(vec2 point) {
  target=mix(pigmentLight,target,1.-smoothstep(.18,.55,length(trail-backdrop)));
  if(target<pigmentLight) trail*=target/max(pigmentLight,.001);
  else trail=mix(trail,vec3(1.),(target-pigmentLight)/max(1.-pigmentLight,.001));
- return clamp(mix(uSurfaceColor,trail,halo),0.,1.);
+ return vec4(clamp(trail,0.,1.)*halo,halo);
 }
 `;
 
@@ -152,7 +152,10 @@ uniform sampler2D uSoftArtwork;
 vec3 artwork(vec2 uv) { vec4 c=texture2D(uArtwork,uv); return mix(uSurfaceColor,c.rgb,c.a); }
 vec3 softArtwork(vec2 uv) { vec4 c=texture2D(uSoftArtwork,uv); return mix(uSurfaceColor,c.rgb,c.a); }
 ${BLOOM_SHADER_CORE}
-void main() { gl_FragColor=vec4(bloom(vec2(vUv.x,1.-vUv.y)*uSize),1.); }
+void main() {
+ vec4 tail=bloom(vec2(vUv.x,1.-vUv.y)*uSize);
+ gl_FragColor=vec4(tail.rgb+uSurfaceColor*(1.-tail.a),1.);
+}
 `;
 
 export const BLOOM_SKSL = `
@@ -165,5 +168,5 @@ uniform float2 uSoftImageSize;
 float3 artwork(float2 uv) { half4 c=uArtwork.eval(float2(uv.x,1.-uv.y)*uImageSize); return c.rgb+uSurfaceColor*(1.-c.a); }
 float3 softArtwork(float2 uv) { half4 c=uSoftArtwork.eval(float2(uv.x,1.-uv.y)*uSoftImageSize); return c.rgb+uSurfaceColor*(1.-c.a); }
 ${BLOOM_SHADER_CORE}
-half4 main(float2 point) { return half4(bloom(point-uOrigin),1.); }
+half4 main(float2 point) { return half4(bloom(point-uOrigin)); }
 `.replace(/\bvec([234])\b/g, "float$1");

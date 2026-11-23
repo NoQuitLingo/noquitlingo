@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt b/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
-index 89b7c2e..9461313 100644
+index 89b7c2eb7381ac6165fcf99e608bdc476d9c4efe..8a178bf1fc85c025b44327a2fcaf444e7618ce6a 100644
 --- a/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/AndroidGlassBottomTabs.kt
 @@ -14,11 +14,17 @@ import androidx.compose.runtime.setValue
@@ -136,8 +136,54 @@ index 89b7c2e..9461313 100644
        if (alpha <= 0f) continue
        val save = canvas.save()
        canvas.translate((child.left - tab.scrollX).toFloat(), (child.top - tab.scrollY).toFloat())
+diff --git a/android/src/main/java/expo/modules/androidglassview/AndroidGlassView.kt b/android/src/main/java/expo/modules/androidglassview/AndroidGlassView.kt
+index ca928988226d1a7f8ab4001c20f98e3f4cb3c604..8980e589a3c634ec7c098b745ec55448fcdeb971 100644
+--- a/android/src/main/java/expo/modules/androidglassview/AndroidGlassView.kt
++++ b/android/src/main/java/expo/modules/androidglassview/AndroidGlassView.kt
+@@ -2,7 +2,14 @@ package expo.modules.androidglassview
+ 
+ import android.annotation.SuppressLint
+ import android.content.Context
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import expo.modules.androidglassview.components.tabBarBackdrop
+ import expo.modules.kotlin.AppContext
+ 
+ /**
+@@ -13,9 +20,11 @@ import expo.modules.kotlin.AppContext
+ class AndroidGlassView(context: Context, appContext: AppContext) : GlassHostView(context, appContext) {
+ 
+   internal val glassState = GlassState().apply { themed = false }
++  internal var tabBarSurface by mutableStateOf(false)
+ 
+   @Composable
+   override fun GlassContent() {
+-    GlassSurface(glassState, backdrop)
++    if (tabBarSurface) Box(Modifier.fillMaxSize().tabBarBackdrop(backdrop, glassState))
++    else GlassSurface(glassState, backdrop)
+   }
+ }
+diff --git a/android/src/main/java/expo/modules/androidglassview/ExpoAndroidGlassViewModule.kt b/android/src/main/java/expo/modules/androidglassview/ExpoAndroidGlassViewModule.kt
+index 19f546b62fba47decee51e351251b4e1d15c7df8..f5dbd2d580c4e283d80fd2b5ebff4935710e1533 100644
+--- a/android/src/main/java/expo/modules/androidglassview/ExpoAndroidGlassViewModule.kt
++++ b/android/src/main/java/expo/modules/androidglassview/ExpoAndroidGlassViewModule.kt
+@@ -17,6 +17,9 @@ class ExpoAndroidGlassViewModule : Module() {
+ 
+     View(AndroidGlassView::class) {
+       Name("AndroidGlassView")
++      Prop("tabBarSurface") { view: AndroidGlassView, value: Boolean? ->
++        view.tabBarSurface = value == true
++      }
+       Prop("theme") { view: AndroidGlassView, value: String? ->
+         view.glassState.themed = value != null
+         view.glassState.dark = value == "dark"
 diff --git a/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt b/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
-index 6fe6d3d..ff50559 100644
+index 6fe6d3d09eb918ddb63457ca79d2554ac7f77254..7b7bf60d4a12d1e2f73d1a1f473750adfbab5d41 100644
 --- a/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/GlassHostView.kt
 @@ -60,6 +60,9 @@ abstract class GlassHostView(context: Context, appContext: AppContext) : ExpoVie
@@ -177,7 +223,7 @@ index 6fe6d3d..ff50559 100644
      ensureViewTreeOwners()
      super.onAttachedToWindow()
 diff --git a/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt b/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
-index 8fe1d16..b07a176 100644
+index 8fe1d1618a569860e5ce150b2a6a95a2ba2f3efc..fdb3ff1a2153de0671c62030edcac50d99b10441 100644
 --- a/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/GlassSurface.kt
 @@ -23,9 +23,11 @@ import expo.modules.androidglassview.backdrop.drawBackdrop
@@ -317,7 +363,7 @@ index 8fe1d16..b07a176 100644
  internal fun BackdropEffectScope.glassAppearance(
    state: GlassState, material: Float = 1f, press: Float = 0f, strength: Float = 1f
 diff --git a/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt b/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt
-index 9c74c15..e2bf661 100644
+index 9c74c15ad309583423985e0c7d73adc0baa8fe3e..c91591d641e14684b1f30c7413c01ae5432b7109 100644
 --- a/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/ViewBackdrop.kt
 @@ -92,7 +92,9 @@ internal class ViewBackdrop(private val host: GlassHostView) : Backdrop {
@@ -332,7 +378,7 @@ index 9c74c15..e2bf661 100644
        offsetX != recordedOffsetX || offsetY != recordedOffsetY
      if (stale) {
 diff --git a/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt b/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt
-index 2c6214b..05700c5 100644
+index 2c6214b442d649cf4a8c01b6fac53395bfb81b74..05d0ae52d960b29953ec68e27928a6ec28791de7 100644
 --- a/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/components/DampedDragAnimation.kt
 @@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.pointerInput
@@ -382,7 +428,7 @@ index 2c6214b..05700c5 100644
              if (value != targetValue) {
                  val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
 diff --git a/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt b/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt
-index 32dddda..a91f0ef 100644
+index 32dddda2da32355e40e453a53f74a0e7ecad47bc..d165ca9452b277391536607ec07044ec1dddef67 100644
 --- a/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/components/InteractiveHighlight.kt
 @@ -99,7 +99,7 @@ half4 main(float2 coord) {
@@ -395,7 +441,7 @@ index 32dddda..a91f0ef 100644
                  onDragStart = { down ->
                      startPosition = down.position
 diff --git a/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt b/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt
-index 1ed3839..db01371 100644
+index 1ed383926f3568a1dc1a8e0a0eaf873776aca388..423a84ecd22c2b5b7d98be9bf1485b7195ad1472 100644
 --- a/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt
 +++ b/android/src/main/java/expo/modules/androidglassview/components/LiquidBottomTabs.kt
 @@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
@@ -450,7 +496,62 @@ index 1ed3839..db01371 100644
  import expo.modules.androidglassview.backdrop.shadow.InnerShadow
  import expo.modules.androidglassview.backdrop.shadow.Shadow
  import kotlinx.coroutines.flow.collectLatest
-@@ -92,11 +100,41 @@ internal fun LiquidBottomTabs(
+@@ -68,6 +76,54 @@ import kotlin.math.abs
+ import kotlin.math.min
+ import kotlin.math.sign
+ 
++private fun defaultTabBarTint(state: GlassState): Color? =
++    if (state.dark) null else Color(0xFFFAFAFA).copy(alpha = if (isRuntimeShaderSupported()) 0.55f else 0.5f)
++
++/** The bar material only. Selection, gestures and content belong to its host. */
++internal fun Modifier.tabBarBackdrop(
++    backdrop: Backdrop,
++    state: GlassState,
++    tint: () -> Color? = { defaultTabBarTint(state) },
++    press: () -> Float = { 0f },
++    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
++    onDrawFront: (DrawScope.() -> Unit)? = null
++): Modifier {
++    val light = !state.dark
++    val shaderRim = light && state.highlight && isRuntimeShaderSupported()
++    val rim = if (light) Highlight(
++        width = 0.25f.dp,
++        blurRadius = 0f.dp,
++        style = HighlightStyle.Default(
++            color = Color.Black.copy(alpha = 0.32f),
++            blendMode = BlendMode.SrcOver,
++            angle = 15f,
++            falloff = 0.7f
++        )
++    ) else state.rim
++    val shadow = if (light) Shadow(
++        radius = 6f.dp,
++        offset = DpOffset(0f.dp, 1.5f.dp),
++        color = Color.Black.copy(alpha = 0.025f)
++    ) else state.dropShadow
++    return drawBackdrop(
++        backdrop = backdrop,
++        shape = { RoundedCornerShape(state.cornerRadius.dp) },
++        effects = {
++            glassEffects(state, appearanceStrength = if (light) 0f else 1f, press = press(), clearLightTabs = light)
++            if (shaderRim) lightBarRim(tint() ?: Color.Transparent, state.cornerRadius)
++        },
++        highlight = { if (state.highlight && !shaderRim) rim else null },
++        shadow = { if (state.shadow) shadow else null },
++        layerBlock = layerBlock,
++        onDrawSurface = {
++            glassSurface(state, isRenderEffectSupported())
++            // The shader applies the tint before lighting the rim; never paint it twice.
++            if (!shaderRim) tint()?.let { drawRect(it) }
++        },
++        onDrawFront = onDrawFront
++    )
++}
++
+ /**
+  * @param drawTabs draws the tab content. `origin` is the position of the current draw scope in
+  *   the bar, `frame` where the tab slots are right now, `tint` (when set) turns the content into
+@@ -92,11 +148,22 @@ internal fun LiquidBottomTabs(
  ) {
      val isLightTheme = !state.dark
      val effectsSupported = isRenderEffectSupported()
@@ -461,28 +562,9 @@ index 1ed3839..db01371 100644
 +    // Keep clear background letters subordinate to the controls without blurring
 +    // them. One shared tint owns both the visible bar and selected material;
 +    // older Android keeps its existing coverage and generic material path.
-+    val lightTintAlpha = if (isRuntimeShaderSupported()) 0.55f else 0.5f
-+    val barContainerColor = containerColor
-+        ?: if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = lightTintAlpha) else null
++    val barContainerColor = containerColor ?: defaultTabBarTint(state)
 +    val useRimShader = isLightTheme && state.highlight && isRuntimeShaderSupported()
 +    val useHeldLens = isLightTheme && isRuntimeShaderSupported()
-+    // Older Android versions retain a simple contour; supported devices shade
-+    // the transmitted pixels using one continuous edge profile instead.
-+    val rim = if (isLightTheme) Highlight(
-+        width = 0.25f.dp,
-+        blurRadius = 0f.dp,
-+        style = HighlightStyle.Default(
-+            color = Color.Black.copy(alpha = 0.32f),
-+            blendMode = BlendMode.SrcOver,
-+            angle = 15f,
-+            falloff = 0.7f
-+        )
-+    ) else state.rim
-+    val barShadow = if (isLightTheme) Shadow(
-+        radius = 6f.dp,
-+        offset = DpOffset(0f.dp, 1.5f.dp),
-+        color = Color.Black.copy(alpha = 0.025f)
-+    ) else state.dropShadow
      val accent = accentColor
          ?: if (isLightTheme) Color(0xFF0088FF)
          else Color(0xFF0091FF)
@@ -492,7 +574,7 @@ index 1ed3839..db01371 100644
      val currentOnExpand by rememberUpdatedState(onExpand)
  
      BoxWithConstraints(modifier) {
-@@ -132,6 +170,7 @@ internal fun LiquidBottomTabs(
+@@ -132,6 +199,7 @@ internal fun LiquidBottomTabs(
          var currentIndex by remember(selectedTabIndex) {
              mutableIntStateOf(selectedTabIndex())
          }
@@ -500,7 +582,7 @@ index 1ed3839..db01371 100644
          val dampedDragAnimation = remember(animationScope, tabsCount, geometry) {
              DampedDragAnimation(
                  animationScope = animationScope,
-@@ -139,10 +178,15 @@ internal fun LiquidBottomTabs(
+@@ -139,10 +207,15 @@ internal fun LiquidBottomTabs(
                  valueRange = 0f..(tabsCount - 1).toFloat(),
                  visibilityThreshold = 0.001f,
                  initialScale = 1f,
@@ -520,7 +602,7 @@ index 1ed3839..db01371 100644
                      currentIndex = targetIndex
                      animateToValue(targetIndex.toFloat())
                      animationScope.launch {
-@@ -176,7 +220,8 @@ internal fun LiquidBottomTabs(
+@@ -176,7 +249,8 @@ internal fun LiquidBottomTabs(
              snapshotFlow { currentIndex }
                  .drop(1)
                  .collectLatest { index ->
@@ -530,7 +612,7 @@ index 1ed3839..db01371 100644
                      onTabSelected(index)
                  }
          }
-@@ -195,6 +240,31 @@ internal fun LiquidBottomTabs(
+@@ -195,6 +269,31 @@ internal fun LiquidBottomTabs(
              )
          }
  
@@ -562,10 +644,14 @@ index 1ed3839..db01371 100644
          // The bar: glass + the tab content.
          Box(
              Modifier
-@@ -205,18 +275,26 @@ internal fun LiquidBottomTabs(
-                 .drawBackdrop(
+@@ -202,22 +301,12 @@ internal fun LiquidBottomTabs(
+                 .graphicsLayer {
+                     translationX = panelOffset
+                 }
+-                .drawBackdrop(
++                .tabBarBackdrop(
                      backdrop = backdrop,
-                     shape = { RoundedCornerShape(state.cornerRadius.dp) },
+-                    shape = { RoundedCornerShape(state.cornerRadius.dp) },
 -                    effects = { glassEffects(state) },
 -                    highlight = { if (state.highlight) state.rim else null },
 -                    shadow = { if (state.shadow) state.dropShadow else null },
@@ -574,31 +660,19 @@ index 1ed3839..db01371 100644
 -                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
 -                        scaleX = scale
 -                        scaleY = scale
-+                    effects = {
-+                        glassEffects(
-+                            state,
-+                            appearanceStrength = appearanceStrength,
-+                            press = if (useHeldLens) dampedDragAnimation.pressProgress else 0f,
-+                            clearLightTabs = isLightTheme
-+                        )
-+                        if (useRimShader) {
-+                            lightBarRim(barTint() ?: Color.Transparent, state.cornerRadius)
-+                        }
-                     },
-+                    highlight = { if (state.highlight && !useRimShader) rim else null },
-+                    // Cast below the glass, never inside its upper edge.
-+                    shadow = { if (state.shadow) barShadow else null },
-+                    layerBlock = barTransform,
-                     onDrawSurface = {
-                         glassSurface(state, effectsSupported)
+-                    },
+-                    onDrawSurface = {
+-                        glassSurface(state, effectsSupported)
 -                        containerColor?.let { drawRect(it) }
-+                        // The shader applies the identical tint before edge lighting.
-+                        // Never paint the tint twice or overwrite its reflected colors.
-+                        if (!useRimShader) barTint()?.let { drawRect(it) }
-                     },
+-                    },
++                    state = state,
++                    tint = barTint,
++                    press = { if (useHeldLens) dampedDragAnimation.pressProgress else 0f },
++                    layerBlock = barTransform,
                      onDrawFront = {
                          val progress = minimizeAnimation.value
-@@ -228,7 +306,7 @@ internal fun LiquidBottomTabs(
+                         drawTabs(
+@@ -228,7 +317,7 @@ internal fun LiquidBottomTabs(
                          )
                      }
                  )
@@ -607,7 +681,7 @@ index 1ed3839..db01371 100644
                  // A tap selects the tab under the finger, exactly like upstream's tab click. Unlike
                  // upstream (where only the droplet can be dragged), a horizontal drag that starts
                  // anywhere on the bar pulls the droplet under the finger and scrubs between tabs;
-@@ -239,7 +317,7 @@ internal fun LiquidBottomTabs(
+@@ -239,7 +328,7 @@ internal fun LiquidBottomTabs(
                      val valueAt: (Float) -> Float = { x ->
                          val tabWidth = geometry.tabWidth(minimizeAnimation.value)
                          val slot =
@@ -616,7 +690,7 @@ index 1ed3839..db01371 100644
                              else 0f
                          if (isLtr) slot else lastIndex - slot
                      }
-@@ -256,21 +334,30 @@ internal fun LiquidBottomTabs(
+@@ -256,21 +345,30 @@ internal fun LiquidBottomTabs(
                      }
                      inspectDragGestures(
                          onDragStart = { down ->
@@ -649,7 +723,7 @@ index 1ed3839..db01371 100644
                              scrubbing = false
                          }
                      ) { change, _ ->
-@@ -289,12 +376,16 @@ internal fun LiquidBottomTabs(
+@@ -289,12 +387,16 @@ internal fun LiquidBottomTabs(
                  }
          )
  
@@ -670,7 +744,7 @@ index 1ed3839..db01371 100644
                  .clearAndSetSemantics {}
                  .alpha(0f)
                  .layerBackdrop(tabsBackdrop)
-@@ -304,36 +395,132 @@ internal fun LiquidBottomTabs(
+@@ -304,36 +406,132 @@ internal fun LiquidBottomTabs(
                  .drawBackdrop(
                      backdrop = backdrop,
                      shape = { RoundedCornerShape(state.cornerRadius.dp) },
@@ -696,8 +770,8 @@ index 1ed3839..db01371 100644
 +                    },
 +                    // Keep the old rim-free resting source; only the held source
 +                    // carries the bar contour. The droplet still owns its shadow.
-+                    highlight = { if (!isLightTheme && state.highlight) rim else null },
-+                    shadow = { if (!isLightTheme && state.shadow) barShadow else null },
++                    highlight = { if (!isLightTheme && state.highlight) state.rim else null },
++                    shadow = { if (!isLightTheme && state.shadow) state.dropShadow else null },
 +                    layerBlock = if (useHeldLens) barTransform else null,
                      onDrawSurface = {
                          glassSurface(state, effectsSupported)
@@ -771,7 +845,8 @@ index 1ed3839..db01371 100644
 -        )
 +            )
 +        }
-+
+ 
+-        // The droplet: selection indicator, draggable.
 +        val dropletPlacement = Modifier
 +            .placeAt { geometry.dropletBounds(minimizeAnimation.value) }
 +            .graphicsLayer {
@@ -804,8 +879,7 @@ index 1ed3839..db01371 100644
 +                scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
 +            }
 +        }
- 
--        // The droplet: selection indicator, draggable.
++
 +        // The background shoulder refracts surrounding page pixels into the held glass.
 +        // This remains the only draggable layer; the foreground optical layer is passive.
          Box(
@@ -821,7 +895,7 @@ index 1ed3839..db01371 100644
                  .then(interactiveHighlight.gestureModifier)
                  .then(dampedDragAnimation.modifier)
                  .drawBackdrop(
-@@ -342,49 +529,281 @@ internal fun LiquidBottomTabs(
+@@ -342,49 +540,281 @@ internal fun LiquidBottomTabs(
                      effects = {
                          val progress = dampedDragAnimation.pressProgress
                          val sizeScale = geometry.sizeScale(minimizeAnimation.value)
@@ -1120,7 +1194,7 @@ index 1ed3839..db01371 100644
  
  /** Minimized bar, like iOS 26 tab bars on scroll: shorter and narrower. */
  private val MinimizedHeight = 48.dp
-@@ -400,15 +819,17 @@ private val MinimizeAnimationSpec = spring(dampingRatio = 1f, stiffness = 600f,
+@@ -400,15 +830,17 @@ private val MinimizeAnimationSpec = spring(dampingRatio = 1f, stiffness = 600f,
  private class TabsGeometry(density: Density, val width: Float, val height: Float, val tabsCount: Int) {
  
      val padding: Float
@@ -1139,7 +1213,7 @@ index 1ed3839..db01371 100644
          }
      }
  
-@@ -420,9 +841,9 @@ private class TabsGeometry(density: Density, val width: Float, val height: Float
+@@ -420,9 +852,9 @@ private class TabsGeometry(density: Density, val width: Float, val height: Float
      fun barTop(progress: Float): Float = height - barHeight(progress)
  
      fun tabWidth(progress: Float): Float =
@@ -1151,7 +1225,7 @@ index 1ed3839..db01371 100644
  
      /** Refraction sizes shrink with the bar. */
      fun sizeScale(progress: Float): Float = if (height > 0f) barHeight(progress) / height else 1f
-@@ -434,17 +855,18 @@ private class TabsGeometry(density: Density, val width: Float, val height: Float
+@@ -434,17 +866,18 @@ private class TabsGeometry(density: Density, val width: Float, val height: Float
          Rect(inset(progress), barTop(progress) + padding, width - inset(progress), height - padding)
  
      fun dropletBounds(progress: Float): Rect {
@@ -1175,3 +1249,29 @@ index 1ed3839..db01371 100644
              centerY = barTop(progress) + barHeight(progress) / 2f
          )
      }
+diff --git a/build/AndroidGlassView.types.d.ts b/build/AndroidGlassView.types.d.ts
+index 484c94aa54f02f397031e3206dfcd4820f83fa06..fc007d7f1e4ac102b6e20e5220f5fbcd7574b205 100644
+--- a/build/AndroidGlassView.types.d.ts
++++ b/build/AndroidGlassView.types.d.ts
+@@ -3,6 +3,8 @@ export type GlassTheme = 'light' | 'dark';
+ export type AndroidGlassViewProps = ViewProps & {
+     /** Optional glass appearance. Omit to keep the original untinted glass; no automatic light/dark theme. */
+     theme?: GlassTheme;
++    /** AndroidGlassView only: use the bottom tab bar's passive backdrop, without its selector or gestures. */
++    tabBarSurface?: boolean;
+     /**
+      * Corner radius of the glass shape, in dp. Falls back to `style.borderRadius`, then 24.
+      * Use a large value (e.g. 999) for a capsule.
+diff --git a/src/AndroidGlassView.types.ts b/src/AndroidGlassView.types.ts
+index 39288c41fa1e9f4f8160744bf68070bc33af7f49..a4d0e6b6f86a8a1f728de01049f288d66fb72ec9 100644
+--- a/src/AndroidGlassView.types.ts
++++ b/src/AndroidGlassView.types.ts
+@@ -5,6 +5,8 @@ export type GlassTheme = 'light' | 'dark';
+ export type AndroidGlassViewProps = ViewProps & {
+   /** Optional glass appearance. Omit to keep the original untinted glass; no automatic light/dark theme. */
+   theme?: GlassTheme;
++  /** AndroidGlassView only: use the bottom tab bar's passive backdrop, without its selector or gestures. */
++  tabBarSurface?: boolean;
+   /**
+    * Corner radius of the glass shape, in dp. Falls back to `style.borderRadius`, then 24.
+    * Use a large value (e.g. 999) for a capsule.

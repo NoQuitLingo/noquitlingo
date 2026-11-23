@@ -109,8 +109,8 @@ it("does not let a late preference read undo a newer accessibility change", asyn
   expect(screen.queryByTestId("mobile-tab-bar-glass", hidden)).toBeNull();
 });
 
-it("uses the lightweight surface on Android without querying iOS glass", () => {
-  jest.replaceProperty(Platform, "OS", "android");
+it("uses the lightweight web fallback without querying iOS glass", () => {
+  jest.replaceProperty(Platform, "OS", "web");
   render(<FloatingTabBarBackground />);
   expect(screen.getByTestId("mobile-tab-bar-solid", hidden)).toBeOnTheScreen();
   expect(isLiquidGlassAvailable).not.toHaveBeenCalled();

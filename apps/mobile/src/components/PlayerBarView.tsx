@@ -23,6 +23,7 @@ import {
 } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
+import { FloatingBarMaterial } from "../navigation/FloatingBarMaterial";
 import { StateTransition } from "./ui/StateTransition";
 import {
   MiniPlayerEdgeConnection,
@@ -267,13 +268,22 @@ export function PlayerBarView({
               style={[
                 StyleSheet.absoluteFill,
                 styles.backing,
-                floatingGlassSurface,
-                { backgroundColor: colors.surface.canvas },
-                edgeDocking && styles.edgeBacking,
+                edgeDocking
+                  ? styles.edgeBacking
+                  : [
+                      floatingGlassSurface,
+                      { backgroundColor: colors.surface.canvas },
+                    ],
                 backingStyle,
                 backingMotionStyle,
               ]}
             >
+              {edgeDocking ? (
+                <FloatingBarMaterial
+                  cornerRadius={15}
+                  testID="mini-player-background"
+                />
+              ) : null}
               {!atScreenEdge && materialArtwork ? (
                 <MiniPlayerBloomBackdrop
                   key={materialArtwork.identity}
@@ -543,7 +553,7 @@ export function PlayerBarView({
                         {
                           backgroundColor: pressed
                             ? colors.action.ghostBgHover
-                            : colors.surface.canvas,
+                            : "transparent",
                         },
                       ]}
                     >
