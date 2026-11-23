@@ -29,6 +29,7 @@ describe("hosted Turnstile document", () => {
     expect(options).toMatchObject({
       sitekey: "public-key",
       action: "registration",
+      size: "compact",
     });
     act(() => (options.callback as (token: string) => void)("one-time-proof"));
     expect(JSON.parse(postMessage.mock.calls[0][0])).toEqual({

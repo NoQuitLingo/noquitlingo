@@ -4,6 +4,10 @@ import {
   REGISTRATION_CHALLENGE_ACTION,
   REGISTRATION_CHALLENGE_MESSAGE,
 } from "@lumoralingo/api";
+import {
+  TURNSTILE_LAYOUT_MESSAGE,
+  TURNSTILE_NORMAL_WIDTH,
+} from "./turnstileLayout";
 
 type TurnstileApi = {
   render: (container: HTMLElement, options: Record<string, unknown>) => string;
@@ -50,6 +54,8 @@ export default function TurnstileChallengePage() {
     let disposed = false;
     let api: TurnstileApi | undefined;
     let widgetId: string | undefined;
+    let widgetGeneration = 0;
+    let stopWatching: (() => void) | undefined;
     const send = (status: "token" | "expired" | "error", token?: string) => {
       if (disposed) return;
       const data = {
@@ -79,16 +85,50 @@ export default function TurnstileChallengePage() {
         if (disposed || !container.current) return;
         window.clearTimeout(timeout);
         api = loaded;
-        widgetId = api.render(container.current, {
-          sitekey,
-          action: REGISTRATION_CHALLENGE_ACTION,
-          size: "compact",
-          theme: "auto",
-          callback: (token: string) => send("token", token),
-          "expired-callback": () => send("expired"),
-          "timeout-callback": () => send("expired"),
-          "error-callback": () => send("error"),
-        });
+        const target = window as ChallengeWindow;
+        // Native WebViews keep their existing compact layout and proof bridge.
+        const embedded = window.parent !== window && !target.ReactNativeWebView;
+        const fitsNormal = embedded
+          ? window.matchMedia(`(min-width: ${TURNSTILE_NORMAL_WIDTH}px)`)
+          : null;
+        const host = container.current;
+        const renderWidget = () => {
+          const generation = ++widgetGeneration;
+          const previous = widgetId;
+          widgetId = undefined;
+          const size = fitsNormal?.matches ? "normal" : "compact";
+          if (embedded) {
+            window.parent.postMessage(
+              { type: TURNSTILE_LAYOUT_MESSAGE, requestId, size },
+              "*",
+            );
+          }
+          const result = (
+            status: "token" | "expired" | "error",
+            token?: string,
+          ) => {
+            if (generation === widgetGeneration) send(status, token);
+          };
+          try {
+            if (previous !== undefined) loaded.remove(previous);
+            widgetId = loaded.render(host, {
+              sitekey,
+              action: REGISTRATION_CHALLENGE_ACTION,
+              size,
+              theme: "auto",
+              callback: (token: string) => result("token", token),
+              "expired-callback": () => result("expired"),
+              "timeout-callback": () => result("expired"),
+              "error-callback": () => result("error"),
+            });
+          } catch {
+            result("error");
+          }
+        };
+        renderWidget();
+        fitsNormal?.addEventListener("change", renderWidget);
+        stopWatching = () =>
+          fitsNormal?.removeEventListener("change", renderWidget);
       })
       .catch(() => {
         window.clearTimeout(timeout);
@@ -97,6 +137,7 @@ export default function TurnstileChallengePage() {
     return () => {
       disposed = true;
       window.clearTimeout(timeout);
+      stopWatching?.();
       if (api && widgetId !== undefined) {
         api.reset(widgetId);
         api.remove(widgetId);
@@ -105,7 +146,7 @@ export default function TurnstileChallengePage() {
   }, []);
   return (
     <main
-      className="grid min-h-dvh place-items-center bg-surface-card"
+      className={`grid min-h-dvh bg-surface-card ${window.parent === window ? "place-items-center" : "place-items-start"}`}
       aria-label={t("auth:register.botCheck.label")}
     >
       <div ref={container} />

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -81,6 +81,11 @@ describe("ProtectedRoute Local-Only behavior", () => {
     );
     expect(screen.queryByText("Learning content")).not.toBeInTheDocument();
     expect(await screen.findByText("Verify your email")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Log out" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+    expect(mocks.auth.logout).toHaveBeenCalledTimes(1);
     mocks.auth.user.is_verified = true;
     view.rerender(
       <MemoryRouter initialEntries={["/nav"]}>

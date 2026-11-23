@@ -260,9 +260,13 @@ const targetBase =
 export default defineConfig({
   plugins: plugins,
   optimizeDeps: {
-    // Discover the lazy PDF runtime and its worker together. Late discovery
-    // otherwise reloads cold readers while their scoped session is initializing.
-    include: ["pdfjs-dist", "pdfjs-dist/build/pdf.worker.mjs"],
+    // Workers load these outside the app entry scan. Late discovery can reload
+    // cold readers or interrupt the first Home visit after sign-in.
+    include: [
+      "pdfjs-dist",
+      "pdfjs-dist/build/pdf.worker.mjs",
+      "onnxruntime-web/wasm",
+    ],
   },
   server: {
     // Concurrent builds/reports can replace locked files on Windows. These

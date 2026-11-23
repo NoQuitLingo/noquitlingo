@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, authService } from "@lumoralingo/api";
+import { ToastProvider } from "../ui/Toast";
 import {
   EmailVerificationCard,
   EmailVerificationStatus,
@@ -95,9 +96,9 @@ describe("email verification account controls", () => {
     render(<EmailVerificationCard {...props} onVerified={refresh} />);
     fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
     expect(
-      await screen.findByText("Check your email for a six-digit code."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resend code" })).toBeDisabled();
+      await screen.findByText(/^Enter the 6-digit code sent to/),
+    ).toHaveTextContent("learner@example.com");
+    expect(screen.getByRole("button", { name: /Resend code/ })).toBeDisabled();
     await enterCode();
     fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
     expect(await screen.findByText("Email verified")).toBeInTheDocument();
@@ -123,17 +124,23 @@ describe("email verification account controls", () => {
         retryable: false,
       }),
     );
-    render(<EmailVerificationCard {...props} />);
+    render(
+      <ToastProvider>
+        <EmailVerificationCard {...props} />
+      </ToastProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Resend code" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Email verification is temporarily unavailable.",
     );
-    await enterCode();
+    const input = await enterCode();
     fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This code is invalid or expired.",
+    await waitFor(() =>
+      expect(input).toHaveAccessibleDescription(
+        /This code is invalid or expired\./,
+      ),
     );
-    expect(screen.getByLabelText("Verification code")).toHaveValue("012345");
+    expect(input).toHaveValue("012345");
     expect(screen.queryByText(/private/)).not.toBeInTheDocument();
   });
 
@@ -152,7 +159,7 @@ describe("email verification account controls", () => {
       fireEvent.click(send);
     });
     expect(send).toBeDisabled();
-    expect(screen.getByText("Try again in 60s.")).toBeInTheDocument();
+    expect(send).toHaveAccessibleName("Resend code 1 min");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
@@ -177,7 +184,9 @@ describe("email verification account controls", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
     });
-    expect(screen.getByRole("button", { name: "Verify email" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Verify email 1 min" }),
+    ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Resend code" })).toBeEnabled();
     expect(screen.getByLabelText("Verification code")).toHaveValue("012345");
     await act(async () => {
@@ -186,8 +195,12 @@ describe("email verification account controls", () => {
     fireEvent.change(screen.getByLabelText("Verification code"), {
       target: { value: "654321" },
     });
-    expect(screen.getByRole("button", { name: "Verify email" })).toBeDisabled();
-    expect(screen.getByText("Try another code in 60s.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Verify email 1 min" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Resend code 1 min" }),
+    ).toBeDisabled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
@@ -240,9 +253,24 @@ describe("email verification account controls", () => {
     });
     render(<EmailVerificationCard {...props} required />);
     await enterCode();
-    expect(screen.getByRole("button", { name: "Resend code" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Resend code" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
     expect(await screen.findByText("Email verified")).toBeInTheDocument();
+  });
+
+  it("offers a named status check when the page could not load verification", async () => {
+    vi.mocked(authService.getEmailVerificationStatus).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    render(<EmailVerificationCard {...props} required />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Check verification status" }),
+    );
+    expect(
+      await screen.findByLabelText("Verification code"),
+    ).toBeInTheDocument();
   });
 
   it("hides disabled mail support and does not request mail metadata for verified accounts", async () => {

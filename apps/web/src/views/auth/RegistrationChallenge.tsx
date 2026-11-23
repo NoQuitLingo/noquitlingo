@@ -6,7 +6,8 @@ import {
   parseRegistrationChallengeMessage,
   type RegistrationStatus,
 } from "@lumoralingo/api";
-import { authTextActionClass } from "../../components/layout/authFormStyles";
+import { Button } from "../../components/ui";
+import { TURNSTILE_HEIGHT, TURNSTILE_LAYOUT_MESSAGE } from "./turnstileLayout";
 
 export function RegistrationChallenge({
   settings,
@@ -19,7 +20,7 @@ export function RegistrationChallenge({
   onToken: (token: string | null) => void;
   pauseSeconds?: number;
 }) {
-  const { t } = useI18n();
+  const { t, formatter } = useI18n();
   const id = useId();
   const security = useSecurityRetry(id, attempt);
   const { failure: markFailed, ready: securityReady } = security;
@@ -31,6 +32,10 @@ export function RegistrationChallenge({
     if (!url && securityReady) markFailed();
   }, [url, securityReady, markFailed]);
   const frame = useRef<HTMLIFrameElement>(null);
+  const [layout, setLayout] = useState<{
+    url: string;
+    size: keyof typeof TURNSTILE_HEIGHT;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     onToken(null);
@@ -43,7 +48,22 @@ export function RegistrationChallenge({
         event.origin !== origin
       )
         return;
-      const result = parseRegistrationChallengeMessage(event.data, requestId);
+      const data: unknown = event.data;
+      if (
+        data &&
+        typeof data === "object" &&
+        "type" in data &&
+        data.type === TURNSTILE_LAYOUT_MESSAGE &&
+        "requestId" in data &&
+        data.requestId === requestId &&
+        "size" in data &&
+        (data.size === "normal" || data.size === "compact")
+      ) {
+        onToken(null); // A resized widget replaces any old proof.
+        setLayout({ url, size: data.size });
+        return;
+      }
+      const result = parseRegistrationChallengeMessage(data, requestId);
       if (!result) return;
       onToken(result.status === "token" ? result.token : null);
       setFailed(result.status !== "token");
@@ -57,16 +77,17 @@ export function RegistrationChallenge({
   }, [onToken, requestId, url, markFailed]);
   return (
     <div className="space-y-2">
-      <p className="text-base font-semibold text-text-primary">
-        {t("auth:register.botCheck.label")}
-      </p>
       {url && ready ? (
         <iframe
           key={url}
           ref={frame}
           src={url}
           title={t("auth:register.botCheck.label")}
-          className="block h-36 w-[150px] max-w-full border-0"
+          className="block w-full border-0"
+          style={{
+            height:
+              TURNSTILE_HEIGHT[layout?.url === url ? layout.size : "compact"],
+          }}
           sandbox="allow-scripts allow-same-origin"
           referrerPolicy="no-referrer"
           onError={() => {
@@ -81,31 +102,32 @@ export function RegistrationChallenge({
           {t("auth:register.botCheck.error")}
         </p>
       ) : null}
-      {security.retrySeconds > 0 ? (
-        <p className="text-sm leading-6 text-text-secondary">
-          {t("auth:verification.wait", { seconds: security.retrySeconds })}
-        </p>
-      ) : null}
       {security.loading ? (
         <p role="status" className="text-base text-text-secondary">
           {t("common:status.loading")}
         </p>
       ) : null}
       {failed || !url || security.failed ? (
-        <button
+        <Button
           type="button"
+          variant="outline"
           disabled={
             security.retrySeconds > 0 || security.loading || pauseSeconds > 0
           }
-          className={`${authTextActionClass} -ms-2`}
+          className="min-h-11"
           onClick={() => {
             onToken(null);
             setRetry((value) => value + 1);
             security.retry();
           }}
         >
-          {t("auth:register.actions.retry")}
-        </button>
+          {t("auth:register.actions.retry")}{" "}
+          {security.retrySeconds > 0 ? (
+            <span className="tabular-nums">
+              {formatter.formatDuration(security.retrySeconds)}
+            </span>
+          ) : null}
+        </Button>
       ) : null}
     </div>
   );

@@ -1,15 +1,25 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { CircleAlert } from "lucide-react";
 import { authService } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useEmailVerification } from "@lumoralingo/shared";
 import { RegistrationChallenge } from "../../views/auth/RegistrationChallenge";
+import { BackIconButton, Button } from "../ui";
 import { Dialog } from "../ui/Dialog";
+import { useOptionalToast } from "../ui/Toast";
 import { AuthPanel } from "./AuthPageFrame";
 import {
+  authHeadingClass,
   authInputClass,
   authSubmitClass,
-  authTextActionClass,
 } from "./authFormStyles";
 
 interface Props {
@@ -19,6 +29,7 @@ interface Props {
   required?: boolean;
   presentation?: "card" | "status";
   headingAs?: "h1" | "h2";
+  onBackToSignIn?: () => void;
   onVerified: () => Promise<unknown>;
 }
 
@@ -35,9 +46,11 @@ export function EmailVerificationCard({
   required = false,
   presentation = "card",
   headingAs: Heading = "h2",
+  onBackToSignIn,
   onVerified,
 }: Props) {
-  const { t } = useI18n();
+  const { t, formatter } = useI18n();
+  const toast = useOptionalToast();
   const inputId = useId();
   const compact = presentation === "status";
   const [open, setOpen] = useState(false);
@@ -48,6 +61,21 @@ export function EmailVerificationCard({
     required,
     onVerified,
   });
+  const transientFailure =
+    !compact &&
+    !flow.statusFailed &&
+    flow.available &&
+    (flow.feedback === "failed" || flow.feedback === "unavailable")
+      ? flow.feedback
+      : null;
+  const notifyFailure = useEffectEvent(
+    (failure: NonNullable<typeof transientFailure>) => {
+      toast?.addToast(t(`auth:verification.${failure}`), "error");
+    },
+  );
+  useEffect(() => {
+    if (transientFailure) notifyFailure(transientFailure);
+  }, [transientFailure]);
   const latest = useRef({ flow, scope });
   useLayoutEffect(() => {
     latest.current = { flow, scope };
@@ -73,7 +101,7 @@ export function EmailVerificationCard({
     if (compact) return null;
     return (
       <AuthPanel aria-labelledby={headingId} className="space-y-5">
-        <Heading id={headingId} className="text-2xl font-bold leading-tight">
+        <Heading id={headingId} className={authHeadingClass}>
           {t("auth:verification.verified")}
         </Heading>
         {required && !verified ? (
@@ -296,31 +324,69 @@ export function EmailVerificationCard({
     );
   }
   const invalidCode = flow.feedback === "invalid";
-  const codeHelpId = `${inputId}-help`;
-  const sendWaitId = `${inputId}-send-wait`;
+  const noUsableCode =
+    !enteringCode && (invalidCode || flow.feedback === "exhausted");
+  const codeHelpId = inputId + "-help";
+  const codeErrorId = inputId + "-error";
+  const isolatedEmail = "\u2068" + email + "\u2069";
+  const countdown = (seconds: number) =>
+    seconds > 0 ? (
+      <>
+        {" "}
+        <span className="text-sm font-normal tabular-nums">
+          {formatter.formatDuration(seconds)}
+        </span>
+      </>
+    ) : null;
+  const sendLabel =
+    flow.pending === "send"
+      ? "common:status.loading"
+      : enteringCode
+        ? "auth:verification.resend"
+        : "auth:verification.send";
+  const needsStatusCheck =
+    flow.statusFailed ||
+    (flow.challengeSettings !== null && !enteringCode && !flow.available);
   return (
     <AuthPanel aria-labelledby={headingId} className="space-y-5">
       <header className="space-y-2">
-        <Heading id={headingId} className="text-2xl font-bold leading-tight">
-          {t("auth:verification.title")}
-        </Heading>
-        <p className="text-base leading-relaxed text-text-secondary [overflow-wrap:anywhere]">
-          {t("auth:verification.description", {
-            email: `\u2068${email}\u2069`,
-          })}
+        <div className="flex items-center gap-2">
+          {onBackToSignIn ? (
+            <BackIconButton
+              label={t("auth:register.actions.backToSignIn")}
+              title={t("auth:register.actions.backToSignIn")}
+              onClick={onBackToSignIn}
+              className="-ms-2 min-h-11 min-w-11"
+            />
+          ) : null}
+          <Heading id={headingId} className={authHeadingClass}>
+            {t("auth:verification.title")}
+          </Heading>
+        </div>
+        <p
+          id={codeHelpId}
+          className="text-base leading-snug text-text-secondary [overflow-wrap:anywhere]"
+        >
+          {enteringCode
+            ? t("auth:verification.codeSentTo", { email: isolatedEmail })
+            : isolatedEmail}
         </p>
       </header>
-      {flow.statusFailed ? (
+      {needsStatusCheck ? (
         <div className="space-y-3">
           <p role="alert" className="text-base text-status-error-fg">
-            {t("auth:verification.failed")}
+            {t(
+              flow.statusFailed
+                ? "auth:verification.failed"
+                : "auth:verification.unavailable",
+            )}
           </p>
           <button
             type="button"
             onClick={flow.reload}
             className={authSubmitClass}
           >
-            {t("common:actions.retry")}
+            {t("auth:verification.checkStatus")}
           </button>
         </div>
       ) : !flow.challengeSettings ? (
@@ -355,35 +421,20 @@ export function EmailVerificationCard({
                   onChange={(event) => flow.setCode(event.target.value)}
                   disabled={busy}
                   aria-invalid={invalidCode || undefined}
-                  aria-describedby={codeHelpId}
-                  className={`${authInputClass} font-mono tracking-widest`}
+                  aria-describedby={
+                    invalidCode ? codeHelpId + " " + codeErrorId : codeHelpId
+                  }
+                  className={authInputClass + " font-mono tracking-widest"}
                 />
-                <div
-                  id={codeHelpId}
-                  className="space-y-1 text-sm leading-6 text-text-secondary"
-                >
-                  {invalidCode ? (
-                    <p role="alert" className="text-status-error-fg">
-                      {t("auth:verification.invalid")}
-                    </p>
-                  ) : (
-                    <p>{t("auth:verification.sent")}</p>
-                  )}
-                  {flow.attemptsRemaining !== undefined ? (
-                    <p>
-                      {t("auth:verification.attempts", {
-                        remaining: flow.attemptsRemaining,
-                      })}
-                    </p>
-                  ) : null}
-                  {flow.confirmRetrySeconds > 0 ? (
-                    <p>
-                      {t("auth:verification.codeWait", {
-                        seconds: flow.confirmRetrySeconds,
-                      })}
-                    </p>
-                  ) : null}
-                </div>
+                {invalidCode ? (
+                  <p
+                    id={codeErrorId}
+                    role="alert"
+                    className="text-sm text-status-error-fg"
+                  >
+                    {t("auth:verification.invalid")}
+                  </p>
+                ) : null}
               </div>
               <button
                 type="submit"
@@ -393,90 +444,60 @@ export function EmailVerificationCard({
                 {flow.pending === "confirm"
                   ? t("common:status.loading")
                   : t("auth:verification.confirm")}
+                {countdown(flow.confirmRetrySeconds)}
               </button>
             </form>
           ) : null}
-          <div
-            className={
-              enteringCode
-                ? "space-y-2 border-t border-border-default pt-2"
-                : "space-y-2"
-            }
-          >
-            <div
-              className={
-                enteringCode
-                  ? "flex flex-wrap items-center gap-x-3"
-                  : "space-y-2"
-              }
-            >
-              <button
-                type="button"
-                disabled={sendDisabled}
-                aria-describedby={
-                  flow.retrySeconds > 0 ? sendWaitId : undefined
-                }
-                onClick={requestCode}
-                className={
-                  enteringCode
-                    ? `${authTextActionClass} -ms-2`
-                    : authSubmitClass
-                }
-              >
-                {flow.pending === "send"
-                  ? t("common:status.loading")
-                  : t(
-                      enteringCode
-                        ? "auth:verification.resend"
-                        : "auth:verification.send",
-                    )}
-              </button>
-              {flow.retrySeconds > 0 ? (
-                <p
-                  id={sendWaitId}
-                  className="text-sm leading-6 text-text-secondary"
-                >
-                  {t("auth:verification.wait", { seconds: flow.retrySeconds })}
+          {flow.available ? (
+            <>
+              {noUsableCode ? (
+                <p role="alert" className="text-base text-status-error-fg">
+                  {t("auth:verification.exhausted")}
                 </p>
               ) : null}
-            </div>
-            {showingSecurity ? (
-              <>
-                <RegistrationChallenge
-                  key={scope}
-                  settings={flow.challengeSettings}
-                  attempt={attempt}
-                  onToken={onToken}
-                />
+              {enteringCode ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  fullWidth
+                  disabled={sendDisabled}
+                  onClick={requestCode}
+                  className="min-h-11 !h-auto !whitespace-normal text-center"
+                >
+                  {t(sendLabel)}
+                  {countdown(flow.retrySeconds)}
+                </Button>
+              ) : (
                 <button
                   type="button"
-                  onClick={cancelChallenge}
-                  className={authTextActionClass}
+                  disabled={sendDisabled}
+                  onClick={requestCode}
+                  className={authSubmitClass}
                 >
-                  {t("common:actions.cancel")}
+                  {t(sendLabel)}
+                  {countdown(flow.retrySeconds)}
                 </button>
-              </>
-            ) : null}
-            {flow.feedback === "failed" || flow.feedback === "exhausted" ? (
-              <p role="alert" className="text-base text-status-error-fg">
-                {t(`auth:verification.${flow.feedback}`)}
-              </p>
-            ) : null}
-            {flow.feedback === "unavailable" || (!flow.available && !busy) ? (
-              <p role="alert" className="text-base text-text-secondary">
-                {t("auth:verification.unavailable")}
-              </p>
-            ) : null}
-            {!flow.available && !busy ? (
-              <button
+              )}
+            </>
+          ) : null}
+          {showingSecurity ? (
+            <div className="space-y-3">
+              <RegistrationChallenge
+                key={scope}
+                settings={flow.challengeSettings}
+                attempt={attempt}
+                onToken={onToken}
+              />
+              <Button
                 type="button"
-                onClick={flow.reload}
-                className={authTextActionClass}
+                variant="outline"
+                className="min-h-11"
+                onClick={cancelChallenge}
               >
-                {t("common:actions.retry")}
-              </button>
-            ) : null}
-          </div>
+                {t("common:actions.cancel")}
+              </Button>
+            </div>
+          ) : null}
         </>
       )}
     </AuthPanel>

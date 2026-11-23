@@ -1,3 +1,6 @@
+export const authHeadingClass =
+  "min-w-0 break-words font-serif text-2xl font-bold leading-8 tracking-tight text-text-primary sm:text-[28px] sm:leading-[37px]";
+
 export const authInputClass =
   "block min-h-12 w-full min-w-0 rounded-xl border border-border-input bg-surface-card px-3 py-2.5 text-base text-text-primary transition-colors placeholder:text-text-secondary enabled:hover:border-border-hover focus:border-border-focus focus:outline-none focus:ring-2 focus:ring-focus-ring aria-[invalid=true]:!border-status-error-fg disabled:bg-action-secondary-bg";
 

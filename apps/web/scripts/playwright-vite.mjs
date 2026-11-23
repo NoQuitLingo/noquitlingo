@@ -6,10 +6,9 @@ let ready = false;
 const server = await createServer({
   cacheDir: `node_modules/.vite-playwright-${port}`,
   optimizeDeps: {
-    // Scan the app, not prototype or Storybook HTML. The Nano worker's lazy
-    // WASM import is missed by the scan and would reload an active test page.
+    // Scan the app, not prototype or Storybook HTML. Worker dependencies are
+    // pre-bundled for ordinary Vite and for this runner by vite.config.js.
     entries: ["src/main.tsx"],
-    include: ["onnxruntime-web/wasm"],
   },
   server: { host: "127.0.0.1", port, strictPort: true },
   plugins: [

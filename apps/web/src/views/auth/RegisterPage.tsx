@@ -16,6 +16,7 @@ import {
   AuthPanel,
 } from "../../components/layout/AuthPageFrame";
 import {
+  authHeadingClass,
   authInputClass,
   authSubmitClass,
   authTextActionClass,
@@ -328,9 +329,9 @@ export default function RegisterPage() {
       <AuthPanel aria-labelledby="registration-title" className="space-y-6">
         <h1
           id="registration-title"
-          className="break-words text-2xl font-bold leading-tight sm:text-3xl"
+          className={`${authHeadingClass} text-center`}
         >
-          {t("auth:register.heroTitle")}
+          {t("auth:register.title")}
         </h1>
 
         <form onSubmit={handleSubmit} className="space-y-4">

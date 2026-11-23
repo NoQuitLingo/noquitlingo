@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   e2eUser,
   fulfillCommonAuthenticatedRoute,
@@ -8,11 +8,24 @@ import {
   readJsonBody,
 } from "./helpers/apiMock";
 
+async function fulfillPasswordSignInDiscovery(route: Route, url: URL) {
+  if (
+    route.request().method() !== "GET" ||
+    url.pathname !== "/api/auth/social/providers" ||
+    url.search !== "?channel=web"
+  )
+    return false;
+  await fulfillJson(route, { providers: [] });
+  return true;
+}
+
 async function mockLoginFlowApis(page: Page) {
   const loginRequests: Array<Record<string, unknown>> = [];
   const accessToken = `header.${Buffer.from(JSON.stringify({ sub: "42", exp: 4102444800 })).toString("base64url")}.signature`;
 
   await installStrictApiMock(page, "critical login", async (route, url) => {
+    if (await fulfillPasswordSignInDiscovery(route, url)) return true;
+
     if (url.pathname === "/api/auth/registration-status") {
       await fulfillJson(route, { registration_allowed: true });
       return true;
@@ -50,6 +63,8 @@ async function mockLoginFailureApis(page: Page) {
     page,
     "critical login failure",
     async (route, url) => {
+      if (await fulfillPasswordSignInDiscovery(route, url)) return true;
+
       if (url.pathname === "/api/auth/registration-status") {
         await fulfillJson(route, { registration_allowed: true });
         return true;
@@ -280,7 +295,7 @@ test("registration creates an account and enters the authenticated nav shell", a
   await page.goto("/register");
 
   await expect(
-    page.getByRole("heading", { name: /Join LumoraLingo/ }),
+    page.getByRole("heading", { name: "Create account", exact: true }),
   ).toBeVisible();
   await page.getByLabel("Email *").fill("new-reader@example.com");
   await page.getByLabel("Username (optional)").fill("new-reader");

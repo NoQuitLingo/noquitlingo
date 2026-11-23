@@ -6,6 +6,7 @@ import {
   type RegistrationStatus,
 } from "@lumoralingo/api";
 import { RegistrationChallenge } from "./RegistrationChallenge";
+import { TURNSTILE_LAYOUT_MESSAGE } from "./turnstileLayout";
 
 const settings: RegistrationStatus = {
   registration_allowed: true,
@@ -77,6 +78,29 @@ describe("registration frame", () => {
     send(frame, { status: "expired" });
     expect(onToken).toHaveBeenLastCalledWith(null);
   });
+  it("fits only a layout reported by the current frame and retires the prior proof", async () => {
+    const onToken = vi.fn();
+    render(
+      <RegistrationChallenge
+        settings={settings}
+        attempt={0}
+        onToken={onToken}
+      />,
+    );
+    const frame = (await screen.findByTitle(
+      "Security check",
+    )) as HTMLIFrameElement;
+    const normal = { type: TURNSTILE_LAYOUT_MESSAGE, size: "normal" };
+    send(frame);
+    send(frame, { ...normal, requestId: "stale" });
+    send(frame, normal, "https://unrelated.example");
+    send(frame, { ...normal, size: "unexpected" });
+    expect(frame).toHaveStyle({ height: "140px" });
+    expect(onToken).toHaveBeenLastCalledWith("proof");
+    send(frame, normal);
+    expect(frame).toHaveStyle({ height: "65px" });
+    expect(onToken).toHaveBeenLastCalledWith(null);
+  });
   it("discards the proof and creates a new widget document on retry and submission completion", async () => {
     const onToken = vi.fn();
     const view = render(
@@ -94,7 +118,9 @@ describe("registration frame", () => {
     await act(async () => {
       send(original, { status: "error" });
     });
-    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Try again 1 min" }),
+    ).toBeDisabled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });

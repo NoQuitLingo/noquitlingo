@@ -30,8 +30,20 @@ test("signup verifies email and opens Home without a reload or retry", async ({
   const observations: Array<Record<string, unknown>> = [];
   const pageErrors: string[] = [];
   const prematureHomeReads: string[] = [];
+  const documents: Record<string, string[]> = {};
   let acceptedVerification = false;
   function observe(target: Page, visit: string) {
+    documents[visit] = [];
+    target.on("request", (request) => {
+      if (
+        request.isNavigationRequest() &&
+        request.frame() === target.mainFrame()
+      ) {
+        const { pathname } = new URL(request.url());
+        documents[visit].push(pathname);
+        observations.push({ visit, document: pathname, at: Date.now() });
+      }
+    });
     if (visit === "signup") {
       target.on("request", (request) => {
         const { pathname } = new URL(request.url());
@@ -82,12 +94,12 @@ test("signup verifies email and opens Home without a reload or retry", async ({
   };
 
   const nonce = randomUUID();
-  const email = `verify-${nonce}@example.com`;
+  const email = `verify-${nonce.slice(0, 8)}@example.com`;
   const password = `${nonce}!Aa9`;
   try {
     await page.goto("/register");
     await expect(
-      page.getByRole("heading", { name: "Join LumoraLingo" }),
+      page.getByRole("heading", { name: "Create account" }),
     ).toBeVisible();
     const create = page.getByRole("button", { name: "Create account" });
     await expect(create).toBeEnabled();
@@ -109,13 +121,18 @@ test("signup verifies email and opens Home without a reload or retry", async ({
     await expect(
       page.getByRole("heading", { name: "Verify your email" }),
     ).toBeVisible({ timeout: 16_000 });
-    await expect(page.getByText(email, { exact: false })).toBeVisible();
+    const instructions = page.getByText(/^Enter the 6-digit code sent to/);
+    await expect(instructions).toContainText(email);
+    await expect(page.getByText(email, { exact: false })).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Log out", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Back to sign in" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Setup guide" }),
     ).toHaveCount(0);
-    await expect(
-      page.getByText("Check your email for a six-digit code.", { exact: true }),
-    ).toBeVisible();
     await page.screenshot({
       path: path.join(root!, "verification-narrow.png"),
       fullPage: true,
@@ -136,17 +153,14 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       true,
     );
     const input = page.getByLabel("Verification code", { exact: true });
-    const verify = page.getByRole("button", {
-      name: "Verify email",
-      exact: true,
-    });
+    const verify = page.getByRole("button", { name: /^Verify email/ });
     const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, "0");
     await input.fill(wrong);
     await verify.click();
     await expect(page.getByRole("alert")).toContainText(
       "This code is invalid or expired.",
     );
-    await expect(page.getByText("Guesses remaining: 2")).toBeVisible();
+    await expect(page.getByText(/Guesses remaining/)).toHaveCount(0);
     await expect(verify).toBeDisabled();
     await input.fill(code!);
     await expect(verify).toBeEnabled({ timeout: 68_000 });
@@ -170,9 +184,13 @@ test("signup verifies email and opens Home without a reload or retry", async ({
         .getByRole("button", { name: "Sign in", exact: true })
         .click();
       await assertHomeReady(nextVisit, "sign-in");
+      await nextVisit.screenshot({
+        path: path.join(root!, "signed-in-home.png"),
+      });
     } finally {
       await nextVisit.close();
     }
+    expect(documents).toEqual({ signup: ["/register"], "sign-in": ["/login"] });
     expect(pageErrors).toEqual([]);
   } finally {
     await writeFile(
