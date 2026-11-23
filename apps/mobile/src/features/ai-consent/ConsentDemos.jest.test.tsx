@@ -126,6 +126,7 @@ it("returns directly to the Settings list while the in-phone proposal is open", 
     />,
   );
 
+  expect(screen.queryByText("Try sample collections")).toBeNull();
   await fireEvent.press(
     screen.getByRole("button", {
       name: /^Organize your library.*Open example/,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronUp } from "lucide-react-native";
+import { ChevronDown, ChevronUp } from "lucide-react-native";
 import {
   BackHandler,
   KeyboardAvoidingView,
@@ -64,7 +64,6 @@ export function AiConsentOptions({
 }: Props) {
   const { t, formatter } = useI18n();
   const [example, setExample] = useState<ConsentOption | null>(null);
-  const [viewedVersions, setViewedVersions] = useState<FeatureVersions>({});
   const [collapsedVersions, setCollapsedVersions] = useState<FeatureVersions>(
     {},
   );
@@ -78,13 +77,7 @@ export function AiConsentOptions({
   }, []);
 
   const closeExample = useCallback(() => {
-    if (example) {
-      setViewedVersions((current) => ({
-        ...current,
-        [example.id]: example.version,
-      }));
-      revealDisclosure(example);
-    }
+    if (example) revealDisclosure(example);
     setExample(null);
   }, [example, revealDisclosure]);
 
@@ -163,14 +156,12 @@ export function AiConsentOptions({
               <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
               <View style={style.featureList}>
                 {options.map((option) => {
-                  const viewed = viewedVersions[option.id] === option.version;
                   const expanded =
                     collapsedVersions[option.id] !== option.version;
                   return (
                     <FeatureRow
                       key={option.id}
                       option={option}
-                      viewed={viewed}
                       expanded={expanded}
                       pending={pending}
                       onPreview={() => setExample(option)}
@@ -275,7 +266,6 @@ function ExampleHeader({
 
 function FeatureRow({
   option,
-  viewed,
   expanded,
   pending,
   onPreview,
@@ -283,7 +273,6 @@ function FeatureRow({
   onTogglePermission,
 }: {
   option: ConsentOption;
-  viewed: boolean;
   expanded: boolean;
   pending: boolean;
   onPreview: () => void;
@@ -300,29 +289,12 @@ function FeatureRow({
       <View style={style.featureLine}>
         <StyledPressable
           accessibilityRole="button"
-          accessibilityLabel={t(
-            viewed
-              ? "settings:aiConsent.openViewed"
-              : "settings:aiConsent.open",
-            { title },
-          )}
+          accessibilityLabel={t("settings:aiConsent.open", { title })}
           accessibilityHint={summary}
           onPress={onPreview}
           style={({ pressed }) => [style.openPreview, pressed && style.pressed]}
         >
-          <View style={style.featureCopy}>
-            <Text style={style.featureTitle}>{title}</Text>
-            {viewed ? (
-              <View style={style.viewed}>
-                <Check size={13} color={colors.text.secondary} />
-                <Text style={style.viewedText}>
-                  {t("settings:aiConsent.viewed")}
-                </Text>
-              </View>
-            ) : (
-              <Text style={style.summary}>{summary}</Text>
-            )}
-          </View>
+          <Text style={style.featureTitle}>{title}</Text>
         </StyledPressable>
         <StyledPressable
           accessibilityLabel={t("settings:aiConsent.sharingFor", { title })}
@@ -462,20 +434,13 @@ const styles = createThemedStyles(({ colors }) => {
       minHeight: 74,
     },
     pressed: { backgroundColor: colors.action.ghostBgHover },
-    featureCopy: { flex: 1, gap: 3 },
     featureTitle: {
+      flex: 1,
       color: colors.text.primary,
       fontSize: 16,
       fontWeight: "700",
     },
-    summary: { color: colors.text.secondary, fontSize: 13, lineHeight: 17 },
     switchSlot: { minWidth: 53, minHeight: 48, justifyContent: "center" },
-    viewed: { flexDirection: "row", alignItems: "center", gap: 4 },
-    viewedText: {
-      color: colors.text.secondary,
-      fontSize: 13,
-      fontWeight: "500",
-    },
     disclosureButton: {
       width: 48,
       height: 48,

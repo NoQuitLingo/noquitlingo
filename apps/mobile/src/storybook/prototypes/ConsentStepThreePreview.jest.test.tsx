@@ -102,7 +102,6 @@ it("toggles a feature without opening its demo and carries the choice into mock 
     screen.getByRole("header", { name: "Choose which AI features to turn on" }),
   ).toBeVisible();
   expect(clipSwitch()).toBeChecked();
-  expect(screen.queryByText("Viewed")).toBeNull();
 
   await fireEvent.press(button("Continue"));
   await fireEvent.press(button("AI permissions"));
@@ -117,14 +116,18 @@ it("toggles a feature without opening its demo and carries the choice into mock 
   expect(screen.getByRole("header", { name: "AI permissions" })).toBeVisible();
 });
 
-it("previews only from the feature row and never treats a preview as consent", async () => {
+it("returns from a preview without showing a Viewed badge or opting in", async () => {
   await renderPreview();
+  const openClipExample = "Podcast Clips. Open example";
 
-  await fireEvent.press(button(/^Podcast Clips.*Open example/));
+  await fireEvent.press(clipDisclosureButton(true));
+  await fireEvent.press(button(openClipExample));
   expect(screen.getByRole("header", { name: "Podcast Clips" })).toBeVisible();
   await fireEvent.press(button("Back to features"));
 
-  expect(button(/^Podcast Clips.*Viewed.*Open example/)).toBeVisible();
+  expect(button(openClipExample)).toBeVisible();
+  expect(screen.queryByText("Viewed")).toBeNull();
+  expect(screen.getByText(clipDisclosure)).toBeVisible();
   expect(clipSwitch()).not.toBeChecked();
   expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
 });
