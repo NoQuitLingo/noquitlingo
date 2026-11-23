@@ -320,6 +320,7 @@
     "customToggle": "Eigenen Server verwenden",
     "address": "Serveradresse",
     "addressPlaceholder": "https://ihre-domain.de",
+    "addressExample": "Beispiel: https://ihre-domain.de. Fügen Sie am Ende kein /api hinzu.",
     "addressHelp": "Geben Sie den Ursprung des Servers ein, zum Beispiel https://ihre-domain.de. Fügen Sie am Ende nicht /api hinzu.",
     "customEnabled": "Eigener Server aktiviert",
     "default": "Standardserver"

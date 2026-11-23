@@ -334,6 +334,7 @@
     "customToggle": "Использовать свой сервер",
     "address": "Адрес сервера",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "Пример: https://your-domain.com. Не добавляйте /api в конце.",
     "addressHelp": "Введите адрес сервера, например https://your-domain.com. Не добавляйте /api в конце.",
     "customEnabled": "Свой сервер включён",
     "default": "Сервер по умолчанию"

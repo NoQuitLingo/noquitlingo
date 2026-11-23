@@ -320,6 +320,7 @@
     "customToggle": "कस्टम सर्वर का उपयोग करें",
     "address": "सर्वर पता",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "उदाहरण: https://your-domain.com। अंत में /api न जोड़ें।",
     "addressHelp": "सर्वर का मूल पता दर्ज करें, जैसे https://your-domain.com। अंत में /api न जोड़ें।",
     "customEnabled": "कस्टम सर्वर सक्रिय है",
     "default": "डिफ़ॉल्ट सर्वर"

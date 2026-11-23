@@ -32,7 +32,11 @@ import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { SettingsActionButton } from "./ExpoSettingsControls";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 import { mobileRoutes } from "../../navigation/routes";
 
 export default function FeedbackScreen() {
@@ -42,8 +46,9 @@ export default function FeedbackScreen() {
 }
 
 function FeedbackForm({ scope }: { scope: string | null }) {
-  const { t, formatter } = useI18n();
+  const { t, formatter, direction } = useI18n();
   const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const capability = useFeedbackCapability(scope);
   const [message, setMessage] = useState("");
@@ -216,37 +221,31 @@ function FeedbackForm({ scope }: { scope: string | null }) {
             </Text>
           ) : (
             <View>
-              <Text className="text-text-primary mb-2">
-                {t("settings:feedback.message")}
-              </Text>
-              <TextInput
-                accessibilityLabel={t("settings:feedback.message")}
-                testID="feedback-message"
-                value={message}
-                onChangeText={(value) => {
-                  edited();
-                  setMessage(value);
-                }}
-                editable={!pending}
-                multiline
-                maxLength={FEEDBACK_LIMITS.message}
-                placeholder={t("settings:feedback.placeholder")}
-                placeholderTextColor={colors.text.muted}
-                textAlignVertical="top"
-                style={{
-                  minHeight: 160,
-                  padding: 14,
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  borderColor: colors.border.input,
-                  backgroundColor: colors.surface.card,
-                  color: colors.text.primary,
-                  fontSize: 16,
-                }}
-              />
-              <Text className="text-text-muted text-xs mt-2 mb-4">
-                {t("settings:feedback.limits")}
-              </Text>
+              <View className="mb-4" style={themedStyles.messageBox}>
+                <TextInput
+                  accessibilityLabel={t("settings:feedback.message")}
+                  testID="feedback-message"
+                  value={message}
+                  onChangeText={(value) => {
+                    edited();
+                    setMessage(value);
+                  }}
+                  editable={!pending}
+                  multiline
+                  maxLength={FEEDBACK_LIMITS.message}
+                  placeholder={t("settings:feedback.placeholder")}
+                  placeholderTextColor={colors.text.muted}
+                  textAlignVertical="top"
+                  underlineColorAndroid="transparent"
+                  style={themedStyles.messageInput}
+                />
+                <Text
+                  className="px-3.5 pb-3 text-xs text-text-muted"
+                  style={{ textAlign: direction === "rtl" ? "left" : "right" }}
+                >
+                  {t("settings:feedback.limits")}
+                </Text>
+              </View>
               {images.map((image, index) => (
                 <View
                   key={image.uri + index}
@@ -272,34 +271,33 @@ function FeedbackForm({ scope }: { scope: string | null }) {
                   />
                 </View>
               ))}
-              <SettingsActionButton
-                label={t("settings:feedback.attach")}
-                disabled={
-                  pending ||
-                  picking ||
-                  images.length >= FEEDBACK_LIMITS.screenshots
-                }
-                onPress={() => void pick()}
-                variant="secondary"
-              />
-              <Text className="text-text-muted text-xs leading-5 my-5">
-                {t("settings:feedback.privacy")}
-              </Text>
-              {invalidAttachments ? (
-                <Text
-                  accessibilityRole="alert"
-                  className="text-text-secondary mb-4"
-                >
-                  {t("settings:feedback.imageError")}
-                </Text>
-              ) : null}
-              <SettingsActionButton
-                label={t("settings:feedback.send")}
-                loading={pending}
-                disabled={pending || picking || !message.trim()}
-                onPress={() => void send()}
-                variant="primary"
-              />
+              <View className="gap-4">
+                <SettingsActionButton
+                  label={t("settings:feedback.attach")}
+                  disabled={
+                    pending ||
+                    picking ||
+                    images.length >= FEEDBACK_LIMITS.screenshots
+                  }
+                  onPress={() => void pick()}
+                  variant="secondary"
+                />
+                {invalidAttachments ? (
+                  <Text
+                    accessibilityRole="alert"
+                    className="text-text-secondary"
+                  >
+                    {t("settings:feedback.imageError")}
+                  </Text>
+                ) : null}
+                <SettingsActionButton
+                  label={t("settings:feedback.send")}
+                  loading={pending}
+                  disabled={pending || picking || !message.trim()}
+                  onPress={() => void send()}
+                  variant="primary"
+                />
+              </View>
             </View>
           )}
         </ScrollView>
@@ -307,3 +305,18 @@ function FeedbackForm({ scope }: { scope: string | null }) {
     </MobileTabScreen>
   );
 }
+
+const styles = createThemedStyles(({ colors }) => ({
+  messageBox: {
+    borderWidth: 1,
+    borderRadius: 12,
+    borderColor: colors.border.input,
+    backgroundColor: colors.surface.card,
+  },
+  messageInput: {
+    minHeight: 160,
+    padding: 14,
+    color: colors.text.primary,
+    fontSize: 16,
+  },
+}));

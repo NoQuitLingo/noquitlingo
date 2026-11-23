@@ -319,6 +319,7 @@
     "customToggle": "カスタムサーバーを使用",
     "address": "サーバーアドレス",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "例: https://your-domain.com。末尾に /api を追加しないでください。",
     "addressHelp": "https://your-domain.com のようにサーバーのオリジンを入力してください。末尾に /api を追加しないでください。",
     "customEnabled": "カスタムサーバーが有効です",
     "default": "既定のサーバー"

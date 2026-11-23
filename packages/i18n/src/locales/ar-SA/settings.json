@@ -348,6 +348,7 @@
     "customToggle": "استخدام خادم مخصص",
     "address": "عنوان الخادم",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "مثال: https://your-domain.com، لا تضف ‎/api في النهاية.",
     "addressHelp": "أدخل أصل الخادم، مثل https://your-domain.com. لا تضف ‎/api في النهاية.",
     "customEnabled": "الخادم المخصص مفعّل",
     "default": "الخادم الافتراضي"

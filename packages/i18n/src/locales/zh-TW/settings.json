@@ -313,6 +313,7 @@
     "customToggle": "使用自定義伺服器",
     "address": "伺服器位址",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "範例：https://your-domain.com，末尾不要新增 /api。",
     "addressHelp": "請輸入伺服器源地址，例如 https://your-domain.com；末尾不要新增 /api。",
     "customEnabled": "已啟用自定義伺服器",
     "default": "預設伺服器"

@@ -327,6 +327,7 @@
     "customToggle": "Utiliser un serveur personnalisé",
     "address": "Adresse du serveur",
     "addressPlaceholder": "https://votre-domaine.fr",
+    "addressExample": "Exemple : https://votre-domaine.fr. N’ajoutez pas /api à la fin.",
     "addressHelp": "Saisissez l’origine du serveur, par exemple https://votre-domaine.fr. N’ajoutez pas /api à la fin.",
     "customEnabled": "Serveur personnalisé activé",
     "default": "Serveur par défaut"

@@ -313,6 +313,7 @@
     "customToggle": "Dùng Máy chủ Tùy chỉnh",
     "address": "Địa chỉ Máy chủ",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "Ví dụ: https://your-domain.com. Không thêm /api ở cuối.",
     "addressHelp": "Nhập địa chỉ gốc của máy chủ, chẳng hạn https://your-domain.com. Không thêm /api ở cuối.",
     "customEnabled": "Đã bật máy chủ tùy chỉnh",
     "default": "Máy chủ mặc định"

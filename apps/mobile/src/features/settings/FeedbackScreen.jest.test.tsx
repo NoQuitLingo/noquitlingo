@@ -69,6 +69,19 @@ beforeEach(() => {
   resetNativeNoticesForTests();
 });
 
+it("keeps the composer accessible and shows only the feedback limits as guidance", () => {
+  renderWithProviders(<FeedbackScreen />);
+
+  expect(screen.getByLabelText("Your feedback")).toBeTruthy();
+  expect(screen.queryByText("Your feedback")).toBeNull();
+  expect(screen.queryByText(/Your account reference/)).toBeNull();
+  expect(
+    screen.getByText(
+      "Up to 5,000 characters and 3 optional screenshots, 5 MB each.",
+    ),
+  ).toBeTruthy();
+});
+
 it("preserves text after failure, reuses its identity on retry and reports success only after receipt", async () => {
   mockSubmit
     .mockRejectedValueOnce(new Error("failed"))

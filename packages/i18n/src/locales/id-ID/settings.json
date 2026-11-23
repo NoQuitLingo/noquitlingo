@@ -313,6 +313,7 @@
     "customToggle": "Gunakan Server Khusus",
     "address": "Alamat Server",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "Contoh: https://your-domain.com. Jangan tambahkan /api di bagian akhir.",
     "addressHelp": "Masukkan origin server, seperti https://your-domain.com. Jangan tambahkan /api di bagian akhir.",
     "customEnabled": "Server khusus aktif",
     "default": "Server bawaan"

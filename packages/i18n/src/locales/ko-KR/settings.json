@@ -319,6 +319,7 @@
     "customToggle": "사용자 지정 서버 사용",
     "address": "서버 주소",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "예: https://your-domain.com. 끝에 /api를 붙이지 마세요.",
     "addressHelp": "https://your-domain.com과 같은 서버 원본 주소를 입력하세요. 끝에 /api를 붙이지 마세요.",
     "customEnabled": "사용자 지정 서버 사용 중",
     "default": "기본 서버"

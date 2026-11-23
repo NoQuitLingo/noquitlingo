@@ -2263,7 +2263,7 @@ function SettingsScreen({
   const renderBackend = () => (
     <>
       {renderHeader(t("settings:server.title"))}
-      <Section title={t("settings:server.sectionTitle")}>
+      <UntitledSection>
         <Item
           icon={Cloud}
           label={t("settings:server.customToggle")}
@@ -2281,7 +2281,7 @@ function SettingsScreen({
                 value={backendBaseUrl}
               />
               <Text className="text-text-muted text-xs mt-2">
-                {t("settings:server.addressHelp")}
+                {t("settings:server.addressExample")}
               </Text>
             </View>
           </View>
@@ -2289,7 +2289,7 @@ function SettingsScreen({
         <DesignSystemSettingsRow
           onNavigate={(path) => router.push(path as never)}
         />
-      </Section>
+      </UntitledSection>
     </>
   );
 

@@ -1328,6 +1328,7 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.theme = "system";
     storeMockState.settings.uiLocalePreference = "system";
     storeMockState.settings.explanationLocale = "en-US";
+    storeMockState.settings.backendOverrideEnabled = false;
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastClipShakeEnabled = true;
@@ -1885,7 +1886,7 @@ describe("SettingsScreen saved accounts", () => {
     },
   );
 
-  it("copies only app metadata, opens About resources, and leaves unfinished pages static", async () => {
+  it("copies app metadata with an icon, hides Help Center, and keeps other About resources", () => {
     mockFeedbackCapability(false);
     settingsMocks.copyVersion.mockReset();
     renderWithProviders(<AboutSettingsScreen />);
@@ -1893,14 +1894,21 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByText("Version 2.4.6")).toBeTruthy();
     expect(screen.getByText("Build 314")).toBeTruthy();
     expect(screen.queryByText("LumoraLingo", { exact: true })).toBeNull();
-    fireEvent.press(await screen.findByLabelText("Copy version"));
+    expect(screen.queryByText("Copy version")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Copy version" }));
 
     expect(settingsMocks.copyVersion).toHaveBeenCalledExactlyOnceWith(
       "LumoraLingo (iOS)\nVersion 2.4.6\nBuild 314",
     );
-    expect(screen.getByText("Copied")).toBeTruthy();
-    expect(screen.getByText("Coming soon")).toBeTruthy();
-    for (const label of ["Help Center", "Terms of Use", "Privacy Policy"]) {
+    expect(settingsMocks.showNativeNotice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: { id: "settings:about.copied" },
+        tone: "success",
+      }),
+    );
+    expect(screen.queryByText("Help Center")).toBeNull();
+    expect(screen.queryByText("Coming soon")).toBeNull();
+    for (const label of ["Terms of Use", "Privacy Policy"]) {
       expect(screen.getByText(label)).toBeTruthy();
       expect(screen.queryByRole("button", { name: label })).toBeNull();
       expect(screen.queryByRole("link", { name: label })).toBeNull();
@@ -2477,7 +2485,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(storeMockState.settings.contextualLookupMaxTurns).toBe(4);
   });
 
-  it("keeps backend detail and section headings distinct", async () => {
+  it("shows the server address example without a redundant Server heading", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -2486,12 +2494,21 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
 
+    storeMockState.settings.backendOverrideEnabled = true;
     renderWithProviders(<BackendSettingsScreen />);
     await waitFor(() => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
     });
     expect(screen.getAllByText("Server Connection")).toHaveLength(1);
-    expect(screen.getAllByText("Server")).toHaveLength(1);
+    expect(screen.queryByText("Server")).toBeNull();
+    expect(
+      screen.getByRole("switch", { name: "Use a Custom Server" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Example: https://your-domain.com, do not add /api at the end.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows a current podcast speed that is outside the presets", async () => {

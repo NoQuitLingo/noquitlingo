@@ -313,6 +313,7 @@
     "customToggle": "ใช้เซิร์ฟเวอร์ที่กำหนดเอง",
     "address": "ที่อยู่เซิร์ฟเวอร์",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "ตัวอย่าง: https://your-domain.com อย่าเติม /api ต่อท้าย",
     "addressHelp": "ป้อนต้นทางของเซิร์ฟเวอร์ เช่น https://your-domain.com อย่าเติม /api ต่อท้าย",
     "customEnabled": "เปิดใช้เซิร์ฟเวอร์ที่กำหนดเองแล้ว",
     "default": "เซิร์ฟเวอร์เริ่มต้น"

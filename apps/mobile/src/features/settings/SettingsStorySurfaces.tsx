@@ -245,7 +245,7 @@ export function SettingsServerConnectionSurface({
                 placeholderTextColor={colors.text.muted}
               />
               <Text className="text-text-muted text-xs mt-2">
-                {t("settings:server.addressHelp")}
+                {t("settings:server.addressExample")}
               </Text>
             </View>
           </View>

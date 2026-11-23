@@ -1,19 +1,20 @@
-import { useState } from "react";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import {
-  CircleHelp,
+  Copy,
   MessagesSquare,
   NotebookText,
   ScrollText,
   Tag,
 } from "lucide-react-native";
 import { Clipboard, Platform, ScrollView, Text, View } from "react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useFeedbackCapability } from "@lumoralingo/shared";
 import { useAuthStore } from "@lumoralingo/store";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import { mobileRoutes } from "../../navigation/routes";
@@ -30,9 +31,6 @@ export default function AboutSettingsScreen() {
   const themedStyles = useThemedStyles(styles);
   const sessionScope = useAuthStore((state) => state.sessionScope);
   const { data: feedback } = useFeedbackCapability(sessionScope);
-  const [copyStatus, setCopyStatus] = useState<
-    "copyVersion" | "copied" | "copyFailed"
-  >("copyVersion");
   const version = Constants.expoConfig?.version;
   const build = Constants.expoGoConfig
     ? null
@@ -52,10 +50,19 @@ export default function AboutSettingsScreen() {
           .filter(Boolean)
           .join("\n"),
       );
-      setCopyStatus("copied");
     } catch {
-      setCopyStatus("copyFailed");
+      showNativeNotice({
+        message: describeMessage("settings:about.copyFailed"),
+        tone: "warning",
+        dedupeKey: "about-copy-version-failed",
+      });
+      return;
     }
+    showNativeNotice({
+      message: describeMessage("settings:about.copied"),
+      tone: "success",
+      dedupeKey: "about-version-copied",
+    });
   };
 
   return (
@@ -98,20 +105,16 @@ export default function AboutSettingsScreen() {
               ) : null}
             </View>
             <StyledPressable
+              accessible
               accessibilityLabel={t("settings:about.copyVersion")}
               accessibilityRole="button"
-              className="min-h-12 max-w-[50%] justify-center rounded-lg px-3"
+              className="size-12 items-center justify-center rounded-lg"
               onPress={copyVersion}
               style={({ pressed }) =>
                 pressed ? themedStyles.actionPressed : undefined
               }
             >
-              <Text
-                accessibilityLiveRegion="polite"
-                className="text-sm font-medium text-text-primary"
-              >
-                {t(`settings:about.${copyStatus}`)}
-              </Text>
+              <Copy size={20} color={colors.text.muted} accessible={false} />
             </StyledPressable>
           </View>
         ) : null}
@@ -139,17 +142,6 @@ export default function AboutSettingsScreen() {
             </Text>
             <ForwardChevronIcon size={16} color={colors.text.muted} />
           </StyledPressable>
-          <View className="min-h-12 flex-row items-center gap-3 py-3">
-            <CircleHelp size={20} color={colors.text.muted} />
-            <View className="min-w-0 flex-1 flex-row flex-wrap items-baseline justify-between gap-x-3">
-              <Text className="text-base font-medium text-text-secondary">
-                {t("settings:about.helpCenter")}
-              </Text>
-              <Text className="text-xs text-text-muted">
-                {t("settings:about.comingSoon")}
-              </Text>
-            </View>
-          </View>
           {feedback?.enabled ? (
             <StyledPressable
               accessibilityRole="button"

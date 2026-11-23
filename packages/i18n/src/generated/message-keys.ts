@@ -3849,6 +3849,7 @@ export const MESSAGE_KEYS = [
   "settings:screen.title",
   "settings:screen.version",
   "settings:server.address",
+  "settings:server.addressExample",
   "settings:server.addressHelp",
   "settings:server.addressPlaceholder",
   "settings:server.customEnabled",
