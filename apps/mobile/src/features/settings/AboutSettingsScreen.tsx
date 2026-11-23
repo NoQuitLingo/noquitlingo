@@ -118,73 +118,55 @@ export default function AboutSettingsScreen() {
             </StyledPressable>
           </View>
         ) : null}
-        <View className="pt-4" style={themedStyles.sectionDivider}>
-          <Text
-            accessibilityRole="header"
-            className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
-          >
-            {t("settings:about.updatesAndSupport")}
+        <StyledPressable
+          accessibilityRole="button"
+          accessibilityLabel={t("settings:about.whatsNew")}
+          className="min-h-14 flex-row items-center gap-3 py-4"
+          onPress={() => router.push(mobileRoutes.settingsWhatsNew() as never)}
+          style={({ pressed }) =>
+            pressed ? themedStyles.actionPressed : undefined
+          }
+        >
+          <NotebookText size={20} color={colors.text.muted} />
+          <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
+            {t("settings:about.whatsNew")}
           </Text>
+          <ForwardChevronIcon size={16} color={colors.text.muted} />
+        </StyledPressable>
+        {feedback?.enabled ? (
           <StyledPressable
             accessibilityRole="button"
-            accessibilityLabel={t("settings:about.whatsNew")}
+            accessibilityLabel={t("settings:feedback.title")}
             className="min-h-14 flex-row items-center gap-3 py-4"
-            onPress={() =>
-              router.push(mobileRoutes.settingsWhatsNew() as never)
-            }
+            onPress={() => router.push("/settings/feedback" as never)}
             style={({ pressed }) =>
               pressed ? themedStyles.actionPressed : undefined
             }
           >
-            <NotebookText size={20} color={colors.text.muted} />
+            <MessagesSquare size={20} color={colors.text.muted} />
             <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
-              {t("settings:about.whatsNew")}
+              {t("settings:feedback.title")}
             </Text>
             <ForwardChevronIcon size={16} color={colors.text.muted} />
           </StyledPressable>
-          {feedback?.enabled ? (
-            <StyledPressable
-              accessibilityRole="button"
-              accessibilityLabel={t("settings:feedback.title")}
-              className="min-h-14 flex-row items-center gap-3 py-4"
-              onPress={() => router.push("/settings/feedback" as never)}
-              style={({ pressed }) =>
-                pressed ? themedStyles.actionPressed : undefined
-              }
-            >
-              <MessagesSquare size={20} color={colors.text.muted} />
-              <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
-                {t("settings:feedback.title")}
-              </Text>
-              <ForwardChevronIcon size={16} color={colors.text.muted} />
-            </StyledPressable>
-          ) : null}
-        </View>
-        <View className="mt-4 pt-4" style={themedStyles.sectionDivider}>
-          <Text
-            accessibilityRole="header"
-            className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted"
-          >
-            {t("settings:about.legalAndCredits")}
+        ) : null}
+        <StyledPressable
+          accessibilityRole="button"
+          accessibilityLabel={t("settings:about.openSourceLicenses")}
+          className="min-h-14 flex-row items-center gap-3 py-4"
+          onPress={() =>
+            router.push(mobileRoutes.settingsOpenSourceLicenses() as never)
+          }
+          style={({ pressed }) =>
+            pressed ? themedStyles.actionPressed : undefined
+          }
+        >
+          <ScrollText size={20} color={colors.text.muted} />
+          <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
+            {t("settings:about.openSourceLicenses")}
           </Text>
-          <StyledPressable
-            accessibilityRole="button"
-            accessibilityLabel={t("settings:about.openSourceLicenses")}
-            className="min-h-14 flex-row items-center gap-3 py-4"
-            onPress={() =>
-              router.push(mobileRoutes.settingsOpenSourceLicenses() as never)
-            }
-            style={({ pressed }) =>
-              pressed ? themedStyles.actionPressed : undefined
-            }
-          >
-            <ScrollText size={20} color={colors.text.muted} />
-            <Text className="min-w-0 flex-1 text-base font-medium text-text-primary">
-              {t("settings:about.openSourceLicenses")}
-            </Text>
-            <ForwardChevronIcon size={16} color={colors.text.muted} />
-          </StyledPressable>
-        </View>
+          <ForwardChevronIcon size={16} color={colors.text.muted} />
+        </StyledPressable>
         <View className="mt-auto flex-row flex-wrap items-baseline justify-center gap-x-2 pt-10">
           <Text className="text-center text-sm text-text-muted">
             {t("settings:about.termsOfUse")}
@@ -202,6 +184,5 @@ export default function AboutSettingsScreen() {
 }
 
 const styles = createThemedStyles(({ colors }) => ({
-  sectionDivider: { borderTopWidth: 1, borderTopColor: colors.border.subtle },
   actionPressed: { backgroundColor: colors.action.ghostBgHover },
 }));

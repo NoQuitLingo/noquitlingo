@@ -1908,6 +1908,8 @@ describe("SettingsScreen saved accounts", () => {
     );
     expect(screen.queryByText("Help Center")).toBeNull();
     expect(screen.queryByText("Coming soon")).toBeNull();
+    expect(screen.queryByText("Updates & support")).toBeNull();
+    expect(screen.queryByText("Legal & credits")).toBeNull();
     for (const label of ["Terms of Use", "Privacy Policy"]) {
       expect(screen.getByText(label)).toBeTruthy();
       expect(screen.queryByRole("button", { name: label })).toBeNull();
