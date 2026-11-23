@@ -63,6 +63,7 @@ export type PlayerBarViewProps = {
   artwork?: ReactNode;
   progressRing?: ReactNode;
   edgeDocking?: boolean;
+  scrollEdgeRoute?: string;
   edgeArtwork?: MiniPlayerEdgeArtwork;
   artworkRef?: Ref<View>;
   handoff?: PlayerBarHandoff;
@@ -95,6 +96,7 @@ export function PlayerBarView({
   artwork,
   progressRing,
   edgeDocking = false,
+  scrollEdgeRoute = "",
   edgeArtwork,
   artworkRef,
   handoff,
@@ -121,6 +123,10 @@ export function PlayerBarView({
   closeLabel,
 }: PlayerBarViewProps) {
   const { colors, floatingGlassSurface } = useMobileTheme();
+  const accessoryIconColor =
+    edgeDocking && Platform.OS === "ios" && !Platform.isPad
+      ? colors.text.primary
+      : colors.text.muted;
   const viewport = useWindowDimensions(),
     insets = useSafeAreaInsets();
   const atScreenEdge = getMiniPlayerDockPose(
@@ -282,6 +288,9 @@ export function PlayerBarView({
                 <FloatingBarMaterial
                   cornerRadius={15}
                   testID="mini-player-background"
+                  // The dock clips this glass behind the cover. Keep its live
+                  // scroll edge through the pull so its tint doesn't jump on release.
+                  scrollEdgeRoute={hidden ? null : scrollEdgeRoute}
                 />
               ) : null}
               {!atScreenEdge && materialArtwork ? (
@@ -557,7 +566,7 @@ export function PlayerBarView({
                         },
                       ]}
                     >
-                      <ListMusic size={16} color={colors.text.muted} />
+                      <ListMusic size={16} color={accessoryIconColor} />
                     </GesturePressable>
                   ) : null}
 
@@ -579,7 +588,7 @@ export function PlayerBarView({
                       },
                     ]}
                   >
-                    <X size={16} color={colors.text.muted} />
+                    <X size={16} color={accessoryIconColor} />
                   </GesturePressable>
                 </Animated.View>
               </Animated.View>

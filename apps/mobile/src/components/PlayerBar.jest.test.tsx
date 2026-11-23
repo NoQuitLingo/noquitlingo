@@ -503,6 +503,30 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(screen.getByTestId("mini-player")).toHaveStyle({ bottom: 48 });
   });
 
+  it("keeps the scroll route while folded but releases it on the full player", () => {
+    act(() => usePodcastStore.getState().setBuffering(false));
+    const view = render(<PlayerBar />);
+    const route = mockPathname;
+    const materialRoute = () =>
+      screen.getByTestId("mini-player-background", {
+        includeHiddenElements: true,
+      }).props.scrollEdgeRoute;
+    const setFolded = (folded: boolean) =>
+      fireEvent(
+        view.UNSAFE_getByType(PlayerBarView),
+        "collapsedChange",
+        folded,
+      );
+
+    setFolded(true);
+    expect(materialRoute()).toBe(route);
+    setFolded(false);
+    expect(materialRoute()).toBe(route);
+    mockPathname = "/podcast/player";
+    view.rerender(<PlayerBar />);
+    expect(materialRoute()).toBeNull();
+  });
+
   it("shows the decorative navigation material even before artwork is available", () => {
     render(<PlayerBar />);
 

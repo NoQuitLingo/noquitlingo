@@ -9,6 +9,11 @@ import {
 import { getMobileTheme } from "../theme/mobileTheme";
 import { MobileThemeContext } from "../theme/mobileThemeContext";
 import { FloatingTabBarBackground } from "./FloatingTabBarBackground";
+import { FloatingBarMaterial } from "./FloatingBarMaterial";
+
+jest.mock("../../modules/mini-player-edge", () => ({
+  MiniPlayerScrollEdgeView: jest.requireActual("react-native").View,
+}));
 
 jest.mock("expo-glass-effect", () => ({
   GlassView: jest.requireActual("react-native").View,
@@ -76,6 +81,22 @@ it("uses native glass with the app theme and responds to reduced transparency", 
   expect(screen.getByTestId("mobile-tab-bar-glass", hidden)).toBeOnTheScreen();
   view.unmount();
   expect(removeListener).toHaveBeenCalledTimes(1);
+});
+
+it("connects the podcast to the active route but removes its glass for Reduce Transparency", async () => {
+  render(
+    <FloatingBarMaterial
+      cornerRadius={15}
+      testID="player"
+      scrollEdgeRoute="/podcast"
+    />,
+  );
+  const glass = await screen.findByTestId("player-glass", hidden);
+  expect(glass.props.activeRoute).toBe("/podcast");
+  expect(glass.props.pointerEvents).toBe("none");
+  act(() => changeTransparency(true));
+  expect(screen.getByTestId("player-solid", hidden)).toBeOnTheScreen();
+  expect(screen.queryByTestId("player-glass", hidden)).toBeNull();
 });
 
 it.each([

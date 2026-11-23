@@ -452,6 +452,7 @@ export default function PlayerBarContent() {
           />
         }
         edgeDocking
+        scrollEdgeRoute={pathname}
         edgeArtwork={edgeArtwork}
         progressRing={<PodcastMiniPlayerProgressRing />}
         durationSeconds={currentEpisode.duration_seconds}
