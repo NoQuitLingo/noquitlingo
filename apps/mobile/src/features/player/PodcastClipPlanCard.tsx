@@ -308,7 +308,10 @@ function CoverageSlider({
           { name: "decrement", label: t("podcast:clip.fewerClips") },
         ]}
       >
-        <View className="h-1.5 rounded-full bg-surface-raised" />
+        <View
+          className="h-1.5 rounded-full"
+          style={themedStyles.coverageTrack}
+        />
         {width > 0 ? (
           <View
             pointerEvents="none"
@@ -329,6 +332,7 @@ function CoverageSlider({
 }
 
 const styles = createThemedStyles(({ colors }) => ({
+  coverageTrack: { backgroundColor: colors.border.strong },
   disabled: { opacity: 0.45 },
   errorSurface: {
     backgroundColor: rgbaToken(colors.status.errorRgb, 0.05),
