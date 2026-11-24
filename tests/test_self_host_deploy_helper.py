@@ -295,9 +295,11 @@ def test_runtime_install_failure_explains_unchanged_production(
         )
 
 
-@pytest.mark.parametrize("use_s3", [False, True])
-def test_main_auto_selects_next_version(
-    monkeypatch, capsys, deployment_config, tmp_path, use_s3
+@pytest.mark.parametrize(
+    ("use_s3", "runtime_conflict"), [(False, False), (True, False), (True, True)]
+)
+def test_main_checks_runtime_before_build_and_transfer(
+    monkeypatch, capsys, deployment_config, tmp_path, use_s3, runtime_conflict
 ) -> None:
     selected_versions: list[str] = []
     events: list[str] = []
@@ -326,14 +328,19 @@ def test_main_auto_selects_next_version(
             "postgres_major": "17",
         },
     )
-    monkeypatch.setattr(
-        _MODULE,
-        "build_release_descriptor",
-        lambda runner, version, status, **kwargs: (
-            selected_versions.append(version)
-            or SimpleNamespace(version=version, image_archive=archive)
-        ),
-    )
+
+    def check_runtime(runner, source_root, *, target):
+        events.append("check Runtime")
+        if runtime_conflict:
+            raise _MODULE.DeployError("Runtime content conflict")
+
+    def build(runner, version, status, **kwargs):
+        events.append("build")
+        selected_versions.append(version)
+        return SimpleNamespace(version=version, image_archive=archive)
+
+    monkeypatch.setattr(_MODULE, "_check_target_runtime", check_runtime)
+    monkeypatch.setattr(_MODULE, "build_release_descriptor", build)
 
     @contextmanager
     def relay(path, env_file):
@@ -355,12 +362,20 @@ def test_main_auto_selects_next_version(
         lambda runner, *, deployed_version: events.append(f"clean {deployed_version}"),
     )
 
-    assert _MODULE.main(default_config=deployment_config) == 0
+    result = _MODULE.main(default_config=deployment_config)
+    if runtime_conflict:
+        assert result == 1
+        assert not selected_versions
+        assert events == ["check Runtime"]
+        assert "Runtime content conflict" in capsys.readouterr().err
+        return
+    assert result == 0
     assert selected_versions == ["v0.3.1"]
+    assert events[:2] == ["check Runtime", "build"]
     if use_s3:
-        assert events == ["upload", "deploy", "remove from bucket", "clean v0.3.1"]
+        assert events[2:] == ["upload", "deploy", "remove from bucket", "clean v0.3.1"]
     else:
-        assert events == ["deploy", "clean v0.3.1"]
+        assert events[2:] == ["deploy", "clean v0.3.1"]
     assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
 
 
@@ -440,6 +455,10 @@ def test_manifest_retry_validates_and_stages_its_own_source(
         assert commit == descriptor.source_commit
         return nullcontext(source)
 
+    def check_runtime(runner, source_root, *, target):
+        assert source_root == source
+        events.append("check Runtime")
+
     def migration(runner, command, *, cwd, env, **kwargs):
         assert command == [
             "uv",
@@ -467,6 +486,7 @@ def test_manifest_retry_validates_and_stages_its_own_source(
         _MODULE, "_head_commit", lambda runner: pytest.fail("retry consulted HEAD")
     )
     monkeypatch.setattr(_MODULE, "_committed_source", export)
+    monkeypatch.setattr(_MODULE, "_check_target_runtime", check_runtime)
     monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
     monkeypatch.setattr(
         _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
@@ -489,7 +509,7 @@ def test_manifest_retry_validates_and_stages_its_own_source(
         _MODULE.main(["--manifest", str(manifest)], default_config=deployment_config)
         == 0
     )
-    assert events == ["migration", "stage"]
+    assert events == ["check Runtime", "migration", "stage"]
 
 
 def test_local_cleanup_removes_all_release_artifacts_and_caps_cache() -> None:

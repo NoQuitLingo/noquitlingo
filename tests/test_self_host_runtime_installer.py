@@ -296,6 +296,70 @@ def test_runtime_installer_refuses_same_version_content_drift(tmp_path: Path) ->
 
 
 @pytest.mark.skipif(
+    os.name == "nt", reason="The Runtime preflight runs on Linux hosts."
+)
+def test_runtime_preflight_detects_template_conflict_before_install(
+    tmp_path, monkeypatch
+):
+    from scripts import deploy_prod
+
+    snapshot = tmp_path / "committed source"
+    source = snapshot / deploy_prod.RUNTIME_SOURCE
+    source.parent.mkdir(parents=True)
+    deploy_prod._copy_runtime_source(RUNTIME_SOURCE, source)
+    version_file = source / "runtime-version"
+    version_file.write_bytes(b"2.5.7\n")
+    template = source / ".env.example"
+    template.write_bytes(b"EXAMPLE=initial\r\n")
+    root = tmp_path / "target runtime"
+    environment = {
+        **os.environ,
+        "LUMORA_ROOT": str(root),
+        "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+    }
+
+    def local_bash(runner, command, *, privileged, capture_output, **kwargs):
+        assert privileged and capture_output
+        return subprocess.run(
+            ["bash", "-c", command],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+    def install():
+        subprocess.run(
+            ["bash", str(source / "install-runtime.sh"), str(source)],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+    monkeypatch.setattr(deploy_prod, "_ssh", local_bash)
+    target = deploy_prod.DeploymentTarget("fixture", "target.invalid", "/staging")
+
+    def check():
+        deploy_prod._check_target_runtime(None, snapshot, target=target)
+
+    check()
+    assert not root.exists()
+    install()
+    check()  # The installer stored LF; the exported template has CRLF.
+    template.write_bytes(b"EXAMPLE=changed\n")
+    with pytest.raises(deploy_prod.DeployError, match=r"2\.5\.7.*\.env\.example"):
+        check()
+    assert (root / "runtimes/2.5.7/.env.example").read_bytes() == b"EXAMPLE=initial\n"
+    version_file.write_bytes(b"2.5.8\n")
+    check()
+    install()
+    version_file.write_bytes(b"2.5.7\n")
+    check()  # An old manifest can retry when the newer Runtime is already active.
+    assert (root / "active-runtime").resolve().name == "2.5.8"
+
+
+@pytest.mark.skipif(
     os.name == "nt", reason="The runtime installer targets Linux hosts."
 )
 def test_runtime_installer_ignores_line_ending_only_drift(tmp_path: Path) -> None:

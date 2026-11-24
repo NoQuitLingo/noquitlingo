@@ -7,6 +7,7 @@ import argparse
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -52,6 +53,7 @@ S3_ENV_FILE = REPO_ROOT / ".env.apk.s3"
 S3_DOWNLOAD_NAME = "deploy_s3_download.py"
 OUTPUT_ROOT = REPO_ROOT / "dist" / "self-host"
 BUILD_SCRIPT = Path("scripts/build-self-host-release.ps1")
+RUNTIME_SOURCE = Path("deploy/self-host")
 METADATA_SCRIPT = REPO_ROOT / "scripts" / "self_host_metadata.py"
 LOCAL_CLEANUP_SCRIPT = REPO_ROOT / "scripts" / "cleanup_local_self_host_artifacts.py"
 LOCAL_BUILD_CACHE_MAX = "20GB"
@@ -69,6 +71,25 @@ SSH_OPTIONS = [
     "-o",
     "ServerAliveCountMax=3",
 ]
+INSTALLED_RUNTIME_FILES = (
+    "runtime-version",
+    "lumora",
+    "compose.rolling.yml",
+    "compose.gateway-blue.yml",
+    "compose.gateway-green.yml",
+    "scripts/bluegreen.py",
+    "compose.yml",
+    "compose.https.yml",
+    "compose.config.yml",
+    "compose.override.yml.example",
+    ".env.example",
+    "scripts/backup.sh",
+    "scripts/database.py",
+    "scripts/recovery.py",
+    "compose.pgbackrest.yml",
+    "scripts/pgbackrest.sh",
+    "scripts/pgbackrest.py",
+)
 
 
 try:
@@ -937,36 +958,89 @@ def build_release_descriptor(
     return descriptor
 
 
+def _check_target_runtime(
+    runner: CommandRunner, source_root: Path, *, target: DeploymentTarget
+) -> None:
+    """Detect a same-version content conflict without staging or installing anything."""
+    source = source_root / RUNTIME_SOURCE
+    version = (source / "runtime-version").read_text(encoding="utf-8").strip()
+    if (
+        re.fullmatch(
+            r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version
+        )
+        is None
+    ):
+        raise DeployError("Invalid deploy/self-host/runtime-version in Release source.")
+
+    # Match the installer's version selection and CRLF normalization. The
+    # installer still checks again under its lifecycle lock after transfer.
+    read_installed = r"""
+set -euo pipefail
+root=${LUMORA_ROOT:-/opt/lumoralingo}
+version=$1
+shift
+active="$root/active-runtime"
+if [[ -L "$active" && -f "$active/runtime-version" ]]; then
+    current=$(tr -d '[:space:]' < "$active/runtime-version")
+    if [[ "$current" != "$version" ]] &&
+       [[ "$(printf '%s\n' "$version" "$current" | sort -V | head -n 1)" == "$version" ]]; then
+        echo skip
+        exit 0
+    fi
+fi
+installed="$root/runtimes/$version"
+if [[ ! -e "$installed" ]]; then
+    echo skip
+    exit 0
+fi
+[[ -d "$installed" ]]
+for path in "$@"; do
+    if [[ -f "$installed/$path" ]]; then
+        digest=$(sed 's/\r$//' "$installed/$path" | sha256sum)
+        printf '%s\n' "${digest%% *}"
+    else
+        echo missing
+    fi
+done
+""".strip()
+    print(
+        f"  Checking Runtime {version} on the target before building or uploading.",
+        flush=True,
+    )
+    result = _ssh(
+        runner,
+        _remote_command(
+            ["bash", "-c", read_installed, "--", version, *INSTALLED_RUNTIME_FILES]
+        ),
+        target=target,
+        privileged=True,
+        timeout=30,
+        capture_output=True,
+    )
+    installed = result.stdout.splitlines()
+    if installed == ["skip"]:
+        return
+    if len(installed) != len(INSTALLED_RUNTIME_FILES):
+        raise DeployError(
+            "Unable to read the target's installed Runtime file checksums."
+        )
+    for relative, actual in zip(INSTALLED_RUNTIME_FILES, installed, strict=True):
+        canonical = re.sub(
+            rb"\r$", b"", (source / relative).read_bytes(), flags=re.MULTILINE
+        )
+        if actual != hashlib.sha256(canonical).hexdigest():
+            raise DeployError(
+                f"Runtime {version} already exists on the target with different or missing "
+                f"content in {relative}. Bump and commit deploy/self-host/runtime-version "
+                "before building a new Release; an old manifest will not pick up the bump."
+            )
+
+
 def _copy_runtime_source(source: Path, destination: Path) -> None:
     destination.mkdir()
     (destination / "scripts").mkdir()
-    for relative in (
-        "runtime-version",
-        "lumora",
-        "install-runtime.sh",
-        "compose.yml",
-        "compose.https.yml",
-        "compose.config.yml",
-        "compose.rolling.yml",
-        "compose.gateway-blue.yml",
-        "compose.gateway-green.yml",
-        "compose.pgbackrest.yml",
-        "compose.override.yml.example",
-        ".env.example",
-    ):
+    for relative in (*INSTALLED_RUNTIME_FILES, "install-runtime.sh"):
         shutil.copy2(source / relative, destination / relative)
-    for script_name in (
-        "bluegreen.py",
-        "backup.sh",
-        "database.py",
-        "recovery.py",
-        "pgbackrest.sh",
-        "pgbackrest.py",
-    ):
-        shutil.copy2(
-            source / "scripts" / script_name,
-            destination / "scripts" / script_name,
-        )
 
 
 def _download_s3_archive(
@@ -1034,7 +1108,7 @@ def _stage_release(
         raise DeployError("An S3 download requires a local image archive.")
     with tempfile.TemporaryDirectory(prefix="lumora-runtime-") as temp_dir:
         runtime_dir = Path(temp_dir) / "runtime"
-        _copy_runtime_source(source_root / "deploy" / "self-host", runtime_dir)
+        _copy_runtime_source(source_root / RUNTIME_SOURCE, runtime_dir)
         _ssh(
             runner,
             f"rm -rf -- {shlex.quote(remote_stage)} && "
@@ -1434,6 +1508,7 @@ def main(
             f"  Using committed source {commit[:12]}; working-tree changes are excluded."
         )
         with _committed_source(runner, commit) as source_root:
+            _check_target_runtime(runner, source_root, target=target)
             if descriptor is None:
                 version = args.version
                 if version is None:

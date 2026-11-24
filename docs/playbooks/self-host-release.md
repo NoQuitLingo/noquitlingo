@@ -60,10 +60,12 @@ version. Bump `deploy/self-host/runtime-version` whenever installed Runtime
 files or lifecycle behavior change; an existing Runtime version is immutable.
 Runtime text files are compared and installed with canonical LF line endings so
 a Windows CRLF checkout does not create false content drift. Substantive
-content changes under an existing version are still refused, and the installer
-reports the differing file. Runtime versions are stable numeric
-`MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
-over a newer one.
+content changes under an existing version are still refused. The deploy helper
+compares the committed Runtime with the target's installed copy before building
+or uploading and reports the differing file. The installer still checks again
+before activation. Commit the version bump along with the changed Runtime files.
+Runtime versions are stable numeric `MAJOR.MINOR.PATCH` values, and the
+installer never activates an older Runtime over a newer one.
 
 ## Deployment information privacy
 
