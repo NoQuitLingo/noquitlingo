@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import getpass
 import hashlib
 import json
@@ -34,6 +34,12 @@ if __name__ == "__main__" and not __package__:
         S3ArchiveError,
         temporary_s3_archive,
     )
+    from self_host_metadata import (
+        IMAGE_ID_RE,
+        SAFE_REF_RE,
+        MetadataError,
+        validate_bootstrap,
+    )
 else:
     from scripts.deploy_s3_archive import (
         S3_PART_BYTES,
@@ -41,6 +47,12 @@ else:
         S3ArchiveDownload,
         S3ArchiveError,
         temporary_s3_archive,
+    )
+    from scripts.self_host_metadata import (
+        IMAGE_ID_RE,
+        SAFE_REF_RE,
+        MetadataError,
+        validate_bootstrap,
     )
 
 
@@ -660,6 +672,35 @@ def _remote_current_manifest(
     return manifest
 
 
+def _target_postgres_binding(
+    status: dict[str, Any], previous_manifest: dict[str, Any]
+) -> dict[str, Any]:
+    images = previous_manifest.get("images")
+    previous_postgres = images.get("postgres") if isinstance(images, dict) else None
+    if (
+        status.get("postgres_major") != "17"
+        or not isinstance(previous_postgres, dict)
+        or previous_postgres.get("major") != 17
+    ):
+        raise DeployError(
+            "Normal deployment requires PostgreSQL 17 in both the current Release and running database."
+        )
+    # runtime.env, not an older Release descriptor's default, pins the database.
+    image_id = status.get("observed_postgres_image_id")
+    ref = status.get("postgres_image")
+    if (
+        not isinstance(image_id, str)
+        or IMAGE_ID_RE.fullmatch(image_id) is None
+        or image_id != status.get("expected_postgres_image_id")
+        or not isinstance(ref, str)
+        or SAFE_REF_RE.fullmatch(ref) is None
+    ):
+        raise DeployError(
+            "Could not verify the target's running PostgreSQL image against its Runtime pin."
+        )
+    return {"ref": ref, "image_id": image_id, "major": 17}
+
+
 def _powershell_executable() -> str:
     executable = shutil.which("pwsh")
     if executable is None:
@@ -839,67 +880,108 @@ def _remember_verified_release(descriptor: ReleaseDescriptor) -> None:
 
 
 def _reusable_verified_release(
-    runner: CommandRunner, commit: str, status: dict[str, Any]
+    runner: CommandRunner, commit: str, current_version: str
 ) -> ReleaseDescriptor | None:
-    """Reuse a verified full build, not an arbitrary matching local manifest."""
+    """Find the verified App/Gateway bundle, independent of the target's database."""
     try:
         version, digest = (
             (OUTPUT_ROOT / VERIFIED_RELEASE_RECEIPT).read_text(encoding="utf-8").split()
         )
-        if (
-            SEMVER_RE.fullmatch(version) is None
-            or _compare_semver(version, status["current_release"]) <= 0
-        ):
-            return None
+        if SEMVER_RE.fullmatch(version) is None:
+            raise DeployError(
+                "The verification receipt has an invalid Release version."
+            )
+        if _compare_semver(version, current_version) <= 0:
+            raise DeployError(
+                f"{version} is not newer than the target's {current_version}."
+            )
         manifest_path = _expected_release_root(version) / "release-manifest.json"
         data = manifest_path.read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
-            return None
-        manifest = json.loads(data)
-        postgres = manifest["images"]["postgres"]
-        if (
-            manifest["release"]["version"] != version
-            or manifest["release"]["source_commit"] != commit
-            or postgres["image_id"] != status.get("observed_postgres_image_id")
-        ):
-            return None
+            raise DeployError(
+                "The retained manifest no longer matches its verification receipt."
+            )
+        release = json.loads(data)["release"]
+        if release["version"] != version:
+            raise DeployError("The retained manifest has a different Release version.")
+        if release["source_commit"] != commit:
+            raise DeployError(
+                "The retained bundle was built from a different Git commit."
+            )
         descriptor = validate_release_descriptor(runner, manifest_path)
         if (
             descriptor.image_archive is None
             or not descriptor.image_archive.stat().st_size
         ):
-            return None
+            raise DeployError("The retained bundle has no usable local image archive.")
         return descriptor
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        DeployError,
-        subprocess.CalledProcessError,
-    ):
-        # A missing, expired, or invalid local receipt should not prevent a build.
-        return None
+    except FileNotFoundError:
+        reason = "No complete verified local bundle was found."
+    except DeployError as exc:
+        reason = str(exc)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        reason = "The retained bundle failed validation."
+    print(f"  Not reusing a local Release: {reason}")
+    return None
 
 
-def _validate_reused_release(
+def _with_target_postgres(
+    runner: CommandRunner,
+    descriptor: ReleaseDescriptor,
+    manifest: dict[str, Any],
+    postgres: dict[str, Any],
+    root: Path,
+) -> ReleaseDescriptor:
+    """Bind a copy to the target's database without rebuilding or editing the bundle."""
+    try:
+        bootstrap = validate_bootstrap(descriptor.bootstrap_path, manifest)
+    except MetadataError as exc:
+        raise DeployError(
+            "The retained bootstrap no longer matches its manifest."
+        ) from exc
+    manifest["images"]["postgres"] = postgres
+    bootstrap["DEFAULT_POSTGRES_IMAGE"] = postgres["ref"]
+    bootstrap["DEFAULT_POSTGRES_IMAGE_ID"] = postgres["image_id"]
+    path = root / "release-manifest.json"
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (root / "release-bootstrap.env").write_text(
+        "".join(f"{key}={value}\n" for key, value in bootstrap.items()),
+        encoding="utf-8",
+    )
+    return validate_release_descriptor(runner, path, descriptor.image_archive)
+
+
+def _prepare_reused_release(
     runner: CommandRunner,
     descriptor: ReleaseDescriptor,
     status: dict[str, Any],
     target: DeploymentTarget,
-) -> None:
-    """Recheck host-specific compatibility even when local images already exist."""
+    *,
+    target_descriptor_root: Path | None = None,
+) -> ReleaseDescriptor:
+    """Check the target and, only for automatic reuse, prepare a host-specific copy."""
     if _compare_semver(descriptor.version, status["current_release"]) <= 0:
         raise DeployError(
             "The Release must be newer than the selected target's current Release."
         )
     previous = _remote_current_manifest(runner, status, target=target)
+    target_postgres = _target_postgres_binding(status, previous)
     candidate = json.loads(descriptor.manifest_path.read_text(encoding="utf-8"))
     postgres = candidate["images"]["postgres"]
-    previous_postgres = previous["images"]["postgres"]
-    if postgres["major"] != 17 or postgres["image_id"] != previous_postgres["image_id"]:
+    if postgres["major"] != 17:
+        raise DeployError("Release reuse requires PostgreSQL 17 metadata.")
+    if target_descriptor_root is not None and postgres != target_postgres:
+        # Normal full archives produced by the helper contain no PostgreSQL image.
+        descriptor = _with_target_postgres(
+            runner, descriptor, candidate, target_postgres, target_descriptor_root
+        )
+        print(
+            f"  Keeping {target.name}'s existing PostgreSQL image in its Release descriptor."
+        )
+    elif postgres["image_id"] != target_postgres["image_id"]:
         raise DeployError(
-            "Release PostgreSQL identity does not match the selected target; build a new Release."
+            "Release PostgreSQL identity does not match the selected target's running image; "
+            "omit --manifest to allow automatic App/Gateway reuse."
         )
     source_revision = previous["database"]["alembic_revision"]
     target_revision = candidate["database"]["alembic_revision"]
@@ -917,6 +999,7 @@ def _validate_reused_release(
         if descriptor.image_archive is not None:
             command.extend(["--image-archive", str(descriptor.image_archive)])
         runner.run(command, timeout=7200, cwd=REPO_ROOT)
+    return descriptor
 
 
 def build_release_descriptor(
@@ -977,6 +1060,9 @@ def build_release_descriptor(
         force_rebuild = True
 
     previous_manifest = _remote_current_manifest(runner, status, target=target)
+    previous_manifest["images"]["postgres"] = _target_postgres_binding(
+        status, previous_manifest
+    )
     with tempfile.TemporaryDirectory(prefix="lumora-production-release-") as temp_dir:
         previous_manifest_path = Path(temp_dir) / "previous-release-manifest.json"
         previous_manifest_path.write_text(
@@ -1270,6 +1356,13 @@ def deploy_release(
         != initial_status["observed_alembic_revision"]
     ):
         raise DeployError("Production Alembic revision changed during the build.")
+    if any(
+        current_status.get(key) != initial_status.get(key)
+        for key in ("observed_postgres_image_id", "postgres_image")
+    ):
+        raise DeployError(
+            "The target's PostgreSQL image changed while preparing the Release."
+        )
 
     remote_manifest, remote_archive, remote_runtime = _stage_release(
         runner,
@@ -1569,7 +1662,10 @@ def main(
         print(
             f"  Using committed source {commit[:12]}; working-tree changes are excluded."
         )
-        with _committed_source(runner, commit) as source_root:
+        with (
+            _committed_source(runner, commit) as source_root,
+            ExitStack() as local_files,
+        ):
             _check_target_runtime(runner, source_root, target=target)
             if (
                 descriptor is None
@@ -1579,12 +1675,8 @@ def main(
                 and not args.blue_green
             ):
                 descriptor = _reusable_verified_release(
-                    runner, commit, production_status
+                    runner, commit, production_status["current_release"]
                 )
-                if descriptor is not None:
-                    print(
-                        f"  Reusing verified Release {descriptor.version}: {descriptor.manifest_path}"
-                    )
             built_full_release = descriptor is None and not args.blue_green
             if descriptor is None:
                 version = args.version
@@ -1610,7 +1702,23 @@ def main(
                     print(f"Release descriptor ready: {descriptor.root}")
                     return 0
             else:
-                _validate_reused_release(runner, descriptor, production_status, target)
+                target_descriptor_root = None
+                if args.manifest is None:
+                    print(
+                        f"  Reusing verified Release {descriptor.version}: {descriptor.manifest_path}"
+                    )
+                    target_descriptor_root = Path(
+                        local_files.enter_context(
+                            tempfile.TemporaryDirectory(prefix="lumora-target-release-")
+                        )
+                    )
+                descriptor = _prepare_reused_release(
+                    runner,
+                    descriptor,
+                    production_status,
+                    target,
+                    target_descriptor_root=target_descriptor_root,
+                )
             s3_transfer = nullcontext()
             if args.s3:
                 if descriptor.image_archive is None:

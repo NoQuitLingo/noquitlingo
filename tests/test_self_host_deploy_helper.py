@@ -232,7 +232,11 @@ def test_incomplete_release_output_is_rebuilt(
             return SimpleNamespace(stdout="", stderr="")
 
     monkeypatch.setattr(_MODULE, "_expected_release_root", lambda version: release_root)
-    monkeypatch.setattr(_MODULE, "_remote_current_manifest", lambda *args, **kwargs: {})
+    monkeypatch.setattr(
+        _MODULE,
+        "_remote_current_manifest",
+        lambda *args, **kwargs: {"images": {"postgres": {"major": 17}}},
+    )
     monkeypatch.setattr(_MODULE, "_powershell_executable", lambda: "pwsh")
     monkeypatch.setattr(
         _MODULE,
@@ -243,7 +247,13 @@ def test_incomplete_release_output_is_rebuilt(
     _MODULE.build_release_descriptor(
         RecordingRunner(),
         "v0.4.0",
-        {"current_release": "v0.3.0"},
+        {
+            "current_release": "v0.3.0",
+            "postgres_major": "17",
+            "postgres_image": "postgres:17-test",
+            "expected_postgres_image_id": "sha256:" + "3" * 64,
+            "observed_postgres_image_id": "sha256:" + "3" * 64,
+        },
         target=TARGET,
         source_commit="a" * 40,
         source_root=tmp_path / "source",
@@ -360,11 +370,12 @@ def test_main_checks_runtime_before_build_or_reuse(
             else None
         ),
     )
-    monkeypatch.setattr(
-        _MODULE,
-        "_validate_reused_release",
-        lambda *args, **kw: events.append("approve reuse"),
-    )
+
+    def approve_reuse(runner, descriptor, *args, **kwargs):
+        events.append("approve reuse")
+        return descriptor
+
+    monkeypatch.setattr(_MODULE, "_prepare_reused_release", approve_reuse)
     monkeypatch.setattr(
         _MODULE,
         "_remember_verified_release",
@@ -430,7 +441,6 @@ def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch
     [
         None,
         "HEAD changed",
-        "PostgreSQL differs",
         "already installed",
         "missing archive",
         "manifest changed",
@@ -475,22 +485,195 @@ def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
         platform="linux/amd64",
         source_commit=commit,
     )
-    status = {"current_release": "v0.3.0", "observed_postgres_image_id": postgres}
+    current_version = "v0.3.0"
     runner = SimpleNamespace(run=lambda *args, **kw: None)
-    assert _MODULE._reusable_verified_release(runner, commit, status) is None
+    assert _MODULE._reusable_verified_release(runner, commit, current_version) is None
     _MODULE._remember_verified_release(expected)
     if incompatible == "HEAD changed":
         commit = "c" * 40
-    elif incompatible == "PostgreSQL differs":
-        status["observed_postgres_image_id"] = "sha256:" + "d" * 64
     elif incompatible == "already installed":
-        status["current_release"] = version
+        current_version = version
     elif incompatible == "missing archive":
         archive.unlink()
     elif incompatible == "manifest changed":
         manifest.write_bytes(manifest.read_bytes() + b"\n")
-    result = _MODULE._reusable_verified_release(runner, commit, status)
+    result = _MODULE._reusable_verified_release(runner, commit, current_version)
     assert result == (expected if incompatible is None else None)
+
+
+@pytest.mark.parametrize(
+    "mode", ["different image", "same image", "manifest pin", "image drift"]
+)
+def test_verified_archive_reuse_with_selected_targets_postgres(
+    tmp_path, deployment_config, monkeypatch, capsys, mode
+):
+    monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
+    version = "v0.6.86"
+    commit = "a" * 40
+    root = _MODULE._expected_release_root(version)
+    archive = root / "images" / "lumoralingo-images-v0.6.86-linux-amd64.tar.gz"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b"unchanged App and Gateway archive")
+    app = {"ref": "lumoralingo/app:v0.6.86-amd64", "image_id": "sha256:" + "1" * 64}
+    gateway = {
+        "ref": "lumoralingo/gateway:v0.6.86-amd64",
+        "image_id": "sha256:" + "2" * 64,
+    }
+    postgres = {
+        "ref": "local-postgres:17-build",
+        "image_id": "sha256:" + "3" * 64,
+        "major": 17,
+    }
+    target_postgres = (
+        postgres
+        if mode == "same image"
+        else {
+            "ref": "local-postgres:17-target",
+            "image_id": "sha256:" + "4" * 64,
+            "major": 17,
+        }
+    )
+    manifest = {
+        "manifest_version": 2,
+        "runtime_contract": "single-host-v1",
+        "release": {
+            "version": version,
+            "platform": "linux/amd64",
+            "source_commit": commit,
+            "source_dirty": False,
+            "created_at": "2026-01-01T00:00:00Z",
+        },
+        "runtime": {"minimum_lumora_version": "2.5.8"},
+        "images": {"app": app, "gateway": gateway, "postgres": postgres},
+        "database": {"alembic_revision": "candidate"},
+    }
+    manifest_path = root / "release-manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    bootstrap = root / "release-bootstrap.env"
+    bootstrap.write_text(
+        "RUNTIME_CONTRACT=single-host-v1\nMINIMUM_LUMORA_VERSION=2.5.8\n"
+        "RELEASE_VERSION=v0.6.86\nRELEASE_PLATFORM=linux/amd64\n"
+        f"APP_IMAGE_REF={app['ref']}\nAPP_IMAGE_ID={app['image_id']}\n"
+        f"GATEWAY_IMAGE_REF={gateway['ref']}\nGATEWAY_IMAGE_ID={gateway['image_id']}\n"
+        f"DEFAULT_POSTGRES_IMAGE={postgres['ref']}\nDEFAULT_POSTGRES_IMAGE_ID={postgres['image_id']}\n"
+        "POSTGRES_MAJOR=17\nALEMBIC_REVISION=candidate\n",
+        encoding="utf-8",
+    )
+    originals = {p: p.read_bytes() for p in (manifest_path, bootstrap, archive)}
+    events = []
+    temporary_manifests = []
+
+    def run(runner, command, **kwargs):
+        if command[1:3] == [str(_MODULE.METADATA_SCRIPT), "validate-release"]:
+            subprocess.run(command, check=True, capture_output=True, cwd=kwargs["cwd"])
+            return
+        assert command == [
+            sys.executable,
+            str(_MODULE.MIGRATION_GATE_SCRIPT),
+            "--app-image",
+            app["image_id"],
+            "--from-revision",
+            "previous",
+            "--to-revision",
+            "candidate",
+            "--image-archive",
+            str(archive),
+        ]
+        events.append("rehearse")
+
+    monkeypatch.setattr(_MODULE.CommandRunner, "run", run)
+    _MODULE._remember_verified_release(
+        _MODULE.validate_release_descriptor(_MODULE.CommandRunner(), manifest_path)
+    )
+    status = {
+        "current_release": "v0.6.71",
+        "postgres_major": "17",
+        "postgres_image": target_postgres["ref"],
+        "expected_postgres_image_id": target_postgres["image_id"],
+        "observed_postgres_image_id": (
+            "sha256:" + "5" * 64
+            if mode == "image drift"
+            else target_postgres["image_id"]
+        ),
+    }
+    monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
+    monkeypatch.setattr(
+        _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
+    )
+    monkeypatch.setattr(_MODULE, "_remote_status", lambda *args, **kwargs: status)
+    monkeypatch.setattr(_MODULE, "_head_commit", lambda runner: commit)
+    monkeypatch.setattr(
+        _MODULE, "_committed_source", lambda *args: nullcontext(_MODULE.REPO_ROOT)
+    )
+    monkeypatch.setattr(
+        _MODULE, "_check_target_runtime", lambda *args, **kw: events.append("preflight")
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "build_release_descriptor",
+        lambda *args, **kw: pytest.fail("unnecessary rebuild"),
+    )
+    monkeypatch.setattr(
+        _MODULE, "cleanup_local_deploy_artifacts", lambda *args, **kw: None
+    )
+
+    def current_manifest(runner, status, *, target):
+        assert target.name == "staging"
+        # The old descriptor can still list the build host's PostgreSQL image.
+        return {
+            "images": {"postgres": postgres},
+            "database": {"alembic_revision": "previous"},
+        }
+
+    monkeypatch.setattr(_MODULE, "_remote_current_manifest", current_manifest)
+    download = _MODULE.S3ArchiveDownload(
+        "https://storage.example/temporary", "b" * 64, 10
+    )
+
+    @contextmanager
+    def relay(path, env_file):
+        assert path == archive
+        events.append("relay original archive")
+        yield download
+
+    def deploy(runner, descriptor, status, *, target, s3_archive, **kwargs):
+        assert target.name == "staging" and s3_archive == download
+        assert descriptor.image_archive == archive
+        binding = descriptor.manifest_path
+        expected = {
+            **manifest,
+            "images": {**manifest["images"], "postgres": target_postgres},
+        }
+        assert json.loads(binding.read_bytes()) == expected
+        if mode == "different image":
+            assert binding != manifest_path
+            temporary_manifests.append(binding)
+        else:
+            assert binding == manifest_path
+        events.append("stage")
+
+    monkeypatch.setattr(_MODULE, "temporary_s3_archive", relay)
+    monkeypatch.setattr(_MODULE, "deploy_release", deploy)
+    argv = ["--target", "staging", "--s3"]
+    if mode == "manifest pin":
+        argv += ["--manifest", str(manifest_path)]
+    result = _MODULE.main(argv, default_config=deployment_config)
+
+    assert all(p.read_bytes() == contents for p, contents in originals.items())
+    if mode in {"manifest pin", "image drift"}:
+        assert result == 1
+        assert events == ["preflight"]
+        message = (
+            "Release PostgreSQL identity does not match"
+            if mode == "manifest pin"
+            else "Could not verify the target's running PostgreSQL image"
+        )
+        assert message in capsys.readouterr().err
+    else:
+        assert result == 0
+        assert events == ["preflight", "rehearse", "relay original archive", "stage"]
+        assert "Reusing verified Release v0.6.86" in capsys.readouterr().out
+        assert not any(p.exists() for p in temporary_manifests)
 
 
 @pytest.mark.parametrize(
@@ -538,10 +721,11 @@ def test_manifest_retry_validates_and_stages_its_own_source(
     tmp_path, deployment_config, monkeypatch
 ):
     manifest = tmp_path / "release-manifest.json"
+    postgres_id = "sha256:" + "3" * 64
     candidate = {
         "images": {
             "app": {"image_id": "sha256:" + "b" * 64},
-            "postgres": {"major": 17, "image_id": "postgres-id"},
+            "postgres": {"major": 17, "image_id": postgres_id},
         },
         "database": {"alembic_revision": "candidate"},
     }
@@ -600,7 +784,13 @@ def test_manifest_retry_validates_and_stages_its_own_source(
     monkeypatch.setattr(
         _MODULE,
         "_remote_status",
-        lambda *args, **kw: {"current_release": "v0.3.0", "postgres_major": "17"},
+        lambda *args, **kw: {
+            "current_release": "v0.3.0",
+            "postgres_major": "17",
+            "postgres_image": "postgres:17-test",
+            "expected_postgres_image_id": postgres_id,
+            "observed_postgres_image_id": postgres_id,
+        },
     )
     monkeypatch.setattr(
         _MODULE, "_remote_current_manifest", lambda *args, **kw: previous
@@ -644,6 +834,33 @@ def test_local_cleanup_keeps_deployed_release_and_caps_cache() -> None:
             {"timeout": 1800, "cwd": _MODULE.REPO_ROOT},
         )
     ]
+
+
+def test_postgres_change_during_release_preparation_stops_before_staging(monkeypatch):
+    initial_status = {
+        "current_release": "v0.6.71",
+        "observed_alembic_revision": "same",
+        "observed_postgres_image_id": "sha256:" + "3" * 64,
+    }
+    changed_status = {
+        **initial_status,
+        "observed_postgres_image_id": "sha256:" + "4" * 64,
+    }
+    monkeypatch.setattr(_MODULE, "_remote_status", lambda *args, **kw: changed_status)
+    monkeypatch.setattr(
+        _MODULE, "_stage_release", lambda *args, **kw: pytest.fail("PostgreSQL changed")
+    )
+    with pytest.raises(_MODULE.DeployError, match="PostgreSQL image changed"):
+        _MODULE.deploy_release(
+            None,
+            SimpleNamespace(
+                version="v0.6.86", source_commit="a" * 40, platform="linux/amd64"
+            ),
+            initial_status,
+            target=TARGET,
+            origin="https://test.invalid",
+            source_root=_MODULE.REPO_ROOT,
+        )
 
 
 def test_bluegreen_forwards_strategy_and_retains_staging_on_drain_timeout(monkeypatch):

@@ -280,8 +280,10 @@ verify representative archive extraction when changing this tooling.
 
 The builder records the source commit and `release.source_dirty` in the
 manifest. The production helper builds from committed source and records
-`source_dirty=false`. The builder creates App and Gateway, preserves the
-previous PostgreSQL metadata, and writes:
+`source_dirty=false`. The builder creates App and Gateway and keeps the supplied
+PostgreSQL binding. For production builds, the helper takes the binding from the
+selected host's `lumora status` (the Runtime pin must match the running image),
+not from an older Release manifest. The builder writes:
 
 ```text
 dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
@@ -298,18 +300,24 @@ A local Release directory without a manifest is an interrupted build artifact;
 deployment automation may discard and rebuild that incomplete directory. A
 manifest-backed Release is never overwritten automatically.
 
-An ordinary deployment reuses the last verified full bundle if this helper built
-and deployed it, it matches the current Git commit exactly, all bundle files
-are present, its version is newer than the selected host's, and the PostgreSQL
-image identity matches. If not, the helper builds from the current commit and
-skips version numbers with completed local bundles. An explicit version,
-`--bump`, `--build-only`, or `--blue-green` does not auto-reuse a bundle.
+An ordinary deployment reuses the last full App/Gateway archive if this helper
+built and verified it, it matches the current Git commit exactly, all bundle
+files are valid, and its version is newer than the selected host's. If the
+retained descriptor lists a different PostgreSQL 17 image, the helper writes a
+temporary manifest/bootstrap pair with the selected host's verified Runtime pin.
+It uses the same App/Gateway archive without rebuilding or changing PostgreSQL
+or the original bundle. `--s3` changes only how the archive is uploaded.
 
-Use `--manifest` to select an exact trusted bundle explicitly. Keep the matching
-bootstrap and archive beside it. The helper rejects dirty-source manifests,
-uses the manifest's Git commit for Runtime files, and rehearses changed
-migrations in the manifest's exact App image, even if `HEAD` has moved. A legacy
-manifest marked clean is not proof it was built from an export.
+If there is no eligible local archive, the helper prints why and builds from the
+current commit, skipping completed local bundles. An explicit version, `--bump`,
+`--build-only`, or `--blue-green` does not auto-reuse the archive.
+
+Use `--manifest` to select an exact trusted descriptor explicitly. Keep the
+matching bootstrap and archive beside it. An explicit manifest must match the
+target's PostgreSQL image identity; it is not rewritten. The helper rejects
+dirty-source manifests, uses the manifest's Git commit for Runtime files, and
+rehearses changed migrations in its exact App image, even if `HEAD` has moved.
+A legacy manifest marked clean is not proof it was built from an export.
 
 ### Migration rehearsal
 
