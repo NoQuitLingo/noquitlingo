@@ -66,6 +66,7 @@ export function RegistrationChallenge({
           originWhitelist={[
             new URL(url).origin,
             "https://challenges.cloudflare.com",
+            "about:srcdoc",
           ]}
           javaScriptEnabled
           domStorageEnabled
@@ -75,6 +76,12 @@ export function RegistrationChallenge({
             if (isRegistrationChallengeDocument(request.url, url)) return true;
             if (request.isTopFrame === false) {
               if (request.url === "about:blank") return true;
+              if (request.url === "about:srcdoc") {
+                // Turnstile needs this child frame. The iOS event exposes its target.
+                return (
+                  "hasTargetFrame" in request && request.hasTargetFrame === true
+                );
+              }
               try {
                 return (
                   new URL(request.url).origin ===

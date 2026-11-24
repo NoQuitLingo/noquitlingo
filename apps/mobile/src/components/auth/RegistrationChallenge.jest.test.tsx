@@ -84,6 +84,33 @@ it("fits the native frame to the current widget and discards its proof on resize
   expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
 });
 
+it("lets Turnstile load about:srcdoc only in an existing subframe", async () => {
+  render(
+    <RegistrationChallenge
+      settings={settings}
+      attempt={0}
+      onToken={jest.fn()}
+    />,
+  );
+  const { originWhitelist, onShouldStartLoadWithRequest } = (
+    await screen.findByTestId("registration-challenge-webview")
+  ).props;
+  const subframe = {
+    url: "about:srcdoc",
+    isTopFrame: false,
+    hasTargetFrame: true,
+  };
+
+  expect(originWhitelist).toContain(subframe.url);
+  expect(onShouldStartLoadWithRequest(subframe)).toBe(true);
+  expect(onShouldStartLoadWithRequest({ ...subframe, isTopFrame: true })).toBe(
+    false,
+  );
+  expect(
+    onShouldStartLoadWithRequest({ ...subframe, hasTargetFrame: false }),
+  ).toBe(false);
+});
+
 it("accepts only the intended native challenge page and refreshes its instance on retry", async () => {
   const onToken = jest.fn();
   render(
