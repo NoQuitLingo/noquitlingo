@@ -636,6 +636,8 @@
     "showLess": "表示を減らす",
     "showMore": "さらに表示",
     "episodesTitle": "エピソード",
+    "episodeImportPending": "エピソードを読み込んでいます…",
+    "episodeImportFailed": "エピソードを読み込めませんでした",
     "episodePosition": "エピソード（{{visible}}/{{total}}）",
     "feedLimit": "フィードの上限",
     "archiveLimit": "フィードアーカイブの上限",

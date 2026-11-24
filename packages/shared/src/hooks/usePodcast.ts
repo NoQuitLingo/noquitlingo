@@ -8,6 +8,8 @@ import {
 } from "@tanstack/react-query";
 import {
   ApiError,
+  authService,
+  AuthRuntimeChangedError,
   podcastApi,
   PodcastFeed,
   FeedDetailResponse,
@@ -327,12 +329,17 @@ export function usePodcastFavorites(
 
 export function usePodcastPreview(
   rssUrl: string,
-  options: PodcastQueryScopeOptions = {},
+  options: PodcastQueryScopeOptions & { pollEpisodeImport?: boolean } = {},
 ) {
   const q = useQuery({
     queryKey: podcastQueryKeys.preview(rssUrl, options.scopeKey),
     queryFn: () => apiPost("/api/podcast/preview", { rss_url: rssUrl }),
     enabled: !!rssUrl && isQueryEnabled(options),
+    refetchInterval: ({ state }) =>
+      options.pollEpisodeImport !== false &&
+      state.data?.feed.episode_import_status === "pending"
+        ? 3_000
+        : false,
   });
 
   return {
@@ -357,8 +364,21 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   const subscriptionsQueryKey = podcastQueryKeys.subscriptions(scopeKey);
 
   const subscribeMutation = useMutation({
-    mutationFn: (rssUrl: string) => podcastApi.subscribe(rssUrl),
-    onSuccess: (feed) => {
+    networkMode: "always",
+    mutationFn: async ({
+      rssUrl,
+      title,
+      isCurrent,
+    }: {
+      rssUrl: string;
+      title?: string;
+      isCurrent: () => boolean;
+    }) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return podcastApi.subscribe(rssUrl, title);
+    },
+    onSuccess: (feed, { isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.feedSubscribed({
         sourceId: "mobile:podcast-subscriptions",
         resource: {
@@ -384,9 +404,8 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
           );
         },
       );
-      return queryClient.invalidateQueries({
-        queryKey: subscriptionsQueryKey,
-      });
+      // A subscription receipt must not wait for library reads or enrichment.
+      void queryClient.invalidateQueries({ queryKey: subscriptionsQueryKey });
     },
   });
 
@@ -457,6 +476,16 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
     },
   });
 
+  const { mutateAsync: mutateSubscribe } = subscribeMutation;
+  const subscribe = useCallback(
+    (rssUrl: string, title?: string) =>
+      mutateSubscribe({
+        rssUrl,
+        title,
+        isCurrent: authService.captureRuntimeGuard(),
+      }),
+    [mutateSubscribe],
+  );
   const { mutateAsync: mutateUnsubscribe } = unsubscribeMutation;
   const { mutateAsync: mutateAddFavorite } = addFavoriteMutation;
   const { mutateAsync: mutateRemoveFavorite } = removeFavoriteMutation;
@@ -479,7 +508,7 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   );
 
   return {
-    subscribe: subscribeMutation.mutateAsync,
+    subscribe,
     unsubscribe,
     addFavorite,
     removeFavorite,

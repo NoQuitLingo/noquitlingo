@@ -5,12 +5,12 @@ import logging
 import threading
 import time
 import weakref
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, AsyncContextManager, AsyncIterator, Callable, Literal, Protocol
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import load_only
 
@@ -170,7 +170,7 @@ def _delta(current: int | None, previous: int | None) -> int | None:
 
 def _safe_reason(reason: str) -> str:
     normalized = (reason or "").strip().lower()
-    if normalized in {"scheduled", "manual", "silent"}:
+    if normalized in {"scheduled", "manual", "silent", "initial_import"}:
         return normalized
     return "other"
 
@@ -274,6 +274,7 @@ class PodcastFeedRefreshRunner:
         max_age_seconds: int | None = None,
         budget: RefreshBudget | None = None,
         http_client: Any | None = None,
+        import_token: str | None = None,
     ) -> FeedRefreshResult:
         selected_budget = budget or RefreshBudget()
         if http_client is not None:
@@ -283,6 +284,7 @@ class PodcastFeedRefreshRunner:
                 max_age_seconds=max_age_seconds,
                 budget=selected_budget,
                 http_client=http_client,
+                import_token=import_token,
             )
         async with self._fetcher.client() as client:
             return await self._refresh_one_with_client(
@@ -291,6 +293,7 @@ class PodcastFeedRefreshRunner:
                 max_age_seconds=max_age_seconds,
                 budget=selected_budget,
                 http_client=client,
+                import_token=import_token,
             )
 
     async def _refresh_one_with_client(
@@ -301,13 +304,20 @@ class PodcastFeedRefreshRunner:
         max_age_seconds: int | None,
         budget: RefreshBudget,
         http_client: Any,
+        import_token: str | None,
     ) -> FeedRefreshResult:
         started = time.perf_counter()
         before = capture_process_memory_snapshot()
         failure: Exception | None = None
         try:
             async with asyncio.timeout(max(float(budget.max_elapsed_seconds), 0.01)):
-                async with self._ownership.acquire(feed_id) as acquired:
+                # First imports are already owned by a durable database lease.
+                ownership = (
+                    self._ownership.acquire(feed_id)
+                    if import_token is None
+                    else nullcontext(True)
+                )
+                async with ownership as acquired:
                     if not acquired:
                         result = FeedRefreshResult(
                             feed_id=feed_id,
@@ -322,6 +332,7 @@ class PodcastFeedRefreshRunner:
                             max_age_seconds=max_age_seconds,
                             max_body_bytes=max(int(budget.max_body_bytes), 1),
                             http_client=http_client,
+                            import_token=import_token,
                         )
         except TimeoutError as exc:
             failure = exc
@@ -380,8 +391,9 @@ class PodcastFeedRefreshRunner:
         max_age_seconds: int | None,
         max_body_bytes: int,
         http_client: Any,
+        import_token: str | None,
     ) -> FeedRefreshResult:
-        source = await self._load_feed_source(feed_id)
+        source = await self._load_feed_source(feed_id, import_token=import_token)
         if source is None:
             return FeedRefreshResult(
                 feed_id=feed_id,
@@ -426,6 +438,7 @@ class PodcastFeedRefreshRunner:
             source,
             parsed=parsed,
             max_age_seconds=max_age_seconds,
+            import_token=import_token,
         )
         if not reconcile.skipped:
             self._schedule_artwork_prewarm(reconcile)
@@ -584,14 +597,21 @@ class PodcastFeedRefreshRunner:
                 episode["chapters"] = chapters
         return parsed
 
-    async def _load_feed_source(self, feed_id: int) -> _FeedSource | None:
+    async def _load_feed_source(
+        self, feed_id: int, *, import_token: str | None
+    ) -> _FeedSource | None:
         async with self._session_factory() as db:
+            eligibility = (
+                PodcastFeed.episode_import_status == "ready"
+                if import_token is None
+                else PodcastFeed.episode_import_token == import_token
+            )
             result = await db.execute(
                 select(
                     PodcastFeed.id,
                     PodcastFeed.rss_url,
                     PodcastFeed.last_fetched_at,
-                ).where(PodcastFeed.id == feed_id)
+                ).where(PodcastFeed.id == feed_id, eligibility)
             )
             row = result.one_or_none()
             if row is None:
@@ -621,6 +641,7 @@ class PodcastFeedRefreshRunner:
         *,
         parsed: dict[str, Any],
         max_age_seconds: int | None,
+        import_token: str | None,
     ) -> _ReconcileStats:
         episodes = _deduplicate_episodes(parsed.get("episodes") or [])
         query_ms = 0.0
@@ -632,6 +653,34 @@ class PodcastFeedRefreshRunner:
         async with self._session_factory() as db:
             try:
                 query_started = time.perf_counter()
+                if import_token is not None:
+                    # Fence superseded claims on both dialects. Readiness and
+                    # episode reconciliation commit together, even for an empty RSS.
+                    accepted_id = await db.scalar(
+                        update(PodcastFeed)
+                        .where(
+                            PodcastFeed.id == source.feed_id,
+                            PodcastFeed.rss_url == source.rss_url,
+                            PodcastFeed.episode_import_status == "pending",
+                            PodcastFeed.episode_import_token == import_token,
+                        )
+                        .values(
+                            episode_import_status="ready",
+                            episode_import_due_at=None,
+                            episode_import_token=None,
+                        )
+                        .returning(PodcastFeed.id)
+                    )
+                    if accepted_id is None:
+                        return _ReconcileStats(
+                            new_episodes=0,
+                            incoming_unique_guids=len(episodes),
+                            matched_existing_rows=0,
+                            query_ms=_duration_ms(query_started),
+                            reconcile_ms=0.0,
+                            commit_ms=0.0,
+                            skipped=True,
+                        )
                 feed_statement = (
                     select(PodcastFeed)
                     .options(
@@ -773,6 +822,12 @@ class PodcastFeedRefreshRunner:
 
                 reconcile_started = time.perf_counter()
                 feed_data = parsed.get("feed") or {}
+                if import_token is not None:
+                    feed.title = feed_data.get("title") or "Unknown Podcast"
+                    feed.description = feed_data.get("description")
+                    feed.author = feed_data.get("author")
+                    feed.website_url = feed_data.get("website_url")
+                    feed.category = feed_data.get("category")
                 image_url = _clean_artwork_source(feed_data.get("image_url"))
                 if image_url:
                     feed.image_url = image_url
@@ -822,6 +877,7 @@ class PodcastFeedRefreshRunner:
             select(PodcastFeed.id)
             .where(
                 subscription_exists,
+                PodcastFeed.episode_import_status == "ready",
                 or_(
                     PodcastFeed.last_fetched_at.is_(None),
                     PodcastFeed.last_fetched_at < cutoff,

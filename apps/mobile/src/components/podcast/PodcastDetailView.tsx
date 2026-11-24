@@ -68,6 +68,8 @@ interface Props {
   isUpdating?: boolean;
   updateFailed?: boolean;
   onRetryUpdate?: () => void;
+  onRetryEpisodeImport?: () => void;
+  isRetryingEpisodeImport?: boolean;
   isRefreshDisabled?: boolean;
   onRefresh?: () => void;
   onPlayEpisode: (episode: PodcastEpisode) => void;
@@ -714,6 +716,8 @@ export const PodcastDetailView = ({
   isUpdating = false,
   updateFailed = false,
   onRetryUpdate,
+  onRetryEpisodeImport,
+  isRetryingEpisodeImport,
   isRefreshDisabled,
   onRefresh,
   onPlayEpisode,
@@ -781,13 +785,19 @@ export const PodcastDetailView = ({
     });
   }, [episodes, normalizedQuery, onQueryChange]);
 
-  const emptyMessage = normalizedQuery
-    ? t("podcast:feed.empty.search")
-    : progressFilter === "unfinished"
-      ? t("podcast:feed.empty.unfinished")
-      : progressFilter === "finished"
-        ? t("podcast:feed.empty.finished")
-        : t("podcast:feed.empty.all");
+  const importStatus = data.feed.episode_import_status;
+  const emptyMessage =
+    importStatus === "pending"
+      ? t("podcast:feed.episodeImportPending")
+      : importStatus === "failed"
+        ? t("podcast:feed.episodeImportFailed")
+        : normalizedQuery
+          ? t("podcast:feed.empty.search")
+          : progressFilter === "unfinished"
+            ? t("podcast:feed.empty.unfinished")
+            : progressFilter === "finished"
+              ? t("podcast:feed.empty.finished")
+              : t("podcast:feed.empty.all");
 
   const renderHeader = () => (
     <View className="p-3 pb-2">
@@ -1099,10 +1109,26 @@ export const PodcastDetailView = ({
       drawDistance={50}
       estimatedItemSize={88}
       ListEmptyComponent={
-        <View className="px-6 py-8">
-          <Text className="text-center text-text-muted text-sm">
+        <View className="items-center px-6 py-8">
+          <Text
+            accessibilityLiveRegion={importStatus ? "polite" : undefined}
+            className="text-center text-text-muted text-sm"
+          >
             {emptyMessage}
           </Text>
+          {importStatus === "failed" && onRetryEpisodeImport ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ busy: isRetryingEpisodeImport }}
+              disabled={isRetryingEpisodeImport}
+              onPress={onRetryEpisodeImport}
+              className="min-h-12 justify-center px-4"
+            >
+              <Text className="text-action-primary-bg text-sm font-semibold">
+                {t("common:actions.retry")}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       }
       ListFooterComponent={

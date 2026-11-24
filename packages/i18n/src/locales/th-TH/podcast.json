@@ -625,6 +625,8 @@
     "showLess": "แสดงน้อยลง",
     "showMore": "แสดงเพิ่มเติม",
     "episodesTitle": "ตอน",
+    "episodeImportPending": "กำลังโหลดตอนต่าง ๆ…",
+    "episodeImportFailed": "โหลดตอนไม่สำเร็จ",
     "episodePosition": "ตอน ({{visible}}/{{total}})",
     "feedLimit": "ขีดจำกัดฟีด",
     "archiveLimit": "ขีดจำกัดคลังฟีด",

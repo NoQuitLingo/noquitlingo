@@ -276,7 +276,12 @@ describe("usePodcastMutations", () => {
       rss_url: "https://example.com/feed.xml",
     };
 
-    expect(subscribeOptions.onSuccess(subscribedFeed)).toBe(invalidation);
+    expect(
+      subscribeOptions.onSuccess(subscribedFeed, { isCurrent: () => true }),
+    ).toBeUndefined();
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({
+      queryKey: ["podcast", "mobile-account-a", "subscriptions"],
+    });
     expect(setQueryDataMock).toHaveBeenNthCalledWith(
       1,
       ["podcast", "mobile-account-a", "subscriptions"],

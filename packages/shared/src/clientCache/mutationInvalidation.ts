@@ -101,6 +101,11 @@ function changeForMutation({ method, path }: Mutation): Change | null {
     )
   )
     return refresh(podcast);
+  if (
+    method === "POST" &&
+    /^\/api\/podcast\/feed\/\d+\/episode-import\/retry$/.test(path)
+  )
+    return refresh(["podcast-catalog"]);
   if (method === "DELETE" && /^\/api\/podcast\/feed\/\d+$/.test(path))
     return invalidate(podcast, "refresh");
   if (

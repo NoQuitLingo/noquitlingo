@@ -120,6 +120,7 @@ export interface PodcastFeed {
   website_url?: string;
   episode_count?: number;
   category?: string;
+  episode_import_status?: components["schemas"]["FeedResponse"]["episode_import_status"];
 }
 
 export interface PodcastEpisode {
@@ -767,10 +768,19 @@ export const podcastApi = {
     }) as Promise<FeedDetailResponse>;
   },
 
-  async subscribe(rssUrl: string) {
+  async subscribe(rssUrl: string, title?: string) {
     return apiPost("/api/podcast/subscribe", {
       rss_url: rssUrl,
-    }) as Promise<PodcastFeed>;
+      ...(title ? { title: title.slice(0, 300) } : {}),
+    } satisfies components["schemas"]["SubscribeRequest"]) as Promise<PodcastFeed>;
+  },
+
+  async retryEpisodeImport(feedId: number, options?: RequestInit) {
+    return apiPost(
+      `/api/podcast/feed/${feedId}/episode-import/retry`,
+      undefined,
+      options,
+    ) as Promise<PodcastFeed>;
   },
 
   async unsubscribe(feedId: number) {

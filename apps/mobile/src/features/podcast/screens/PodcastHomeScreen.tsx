@@ -112,6 +112,7 @@ import {
 } from "../PodcastSubscriptionImportControls";
 import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import { usePodcastSubscriptionFileImport } from "../usePodcastSubscriptionFileImport";
+import { usePodcastSubscribeRequests } from "../usePodcastSubscribeRequests";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   CloudOff,
@@ -440,8 +441,13 @@ function PodcastHomeContent() {
   const favoritesUnavailable =
     favoritesError ||
     (favoriteItems.length === 0 && (favoritesPaused || favoritesRetrying));
-  const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
+  const { unsubscribe, addFavorite, removeFavorite } =
     usePodcastMutations(podcastQueryOptions);
+  const {
+    requests: subscriptionRequests,
+    submit: submitSubscription,
+    forget: forgetSubscriptionReceipt,
+  } = usePodcastSubscribeRequests(podcastQueryOptions);
 
   useEffect(() => {
     if (!subscriptionsFailure) return;
@@ -671,10 +677,6 @@ function PodcastHomeContent() {
     enabled: Boolean(downloadScopeKey),
     staleTime: Infinity,
   });
-  const [subscribingRssUrl, setSubscribingRssUrl] = useState<string | null>(
-    null,
-  );
-
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -790,6 +792,9 @@ function PodcastHomeContent() {
   );
   const subscribedFeedByRssUrl = useMemo(() => {
     const feedsByRssUrl = new Map<string, PodcastFeed>();
+    for (const [url, receipt] of subscriptionRequests) {
+      if (receipt) feedsByRssUrl.set(url, receipt);
+    }
     for (const feed of subscriptions) {
       const rssUrl = feed.rss_url?.trim();
       if (rssUrl) {
@@ -797,7 +802,7 @@ function PodcastHomeContent() {
       }
     }
     return feedsByRssUrl;
-  }, [subscriptions]);
+  }, [subscriptionRequests, subscriptions]);
   const hasAuthoritativeSubscriptionState =
     subscriptionsLoaded && !subscriptionsError;
   const isDiscoveryItemSubscribed = useCallback(
@@ -1002,28 +1007,23 @@ function PodcastHomeContent() {
         });
         return;
       }
-      if (subscribingRssUrl || isSubscribing) {
-        return;
-      }
-
       const current = authService.captureRuntimeGuard();
-      setSubscribingRssUrl(rssUrl);
       try {
-        await subscribe(rssUrl);
-        playMobileHaptic("selection", current);
+        if (await submitSubscription(rssUrl, item.title))
+          playMobileHaptic("selection", current);
       } catch (error) {
+        if (!current()) return;
         reportMobileActionFailure(error, {
           operation: "podcast.subscription.subscribe",
         });
-        void showNativeAlert({
+        showNativeNotice({
           title: describeMessage("podcast:subscription.notAddedTitle"),
           message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
+          tone: "warning",
         });
-      } finally {
-        setSubscribingRssUrl(null);
       }
     },
-    [isSubscribing, subscribe, subscribingRssUrl, t],
+    [submitSubscription, t],
   );
 
   const renderDiscoveryItem = useCallback(
@@ -1036,10 +1036,8 @@ function PodcastHomeContent() {
           onPress={openFeed}
           onSubscribePress={handleDiscoverySubscribe}
           isSubscribed={isDiscoveryItemSubscribed(item)}
-          isSubscriptionPending={
-            Boolean(rssUrl) && subscribingRssUrl === rssUrl
-          }
-          isSubscriptionDisabled={Boolean(subscribingRssUrl) || isSubscribing}
+          isSubscriptionPending={subscriptionRequests.get(rssUrl) === null}
+          isSubscriptionDisabled={!podcastQueryOptions.enabled}
         />
       );
     },
@@ -1047,9 +1045,9 @@ function PodcastHomeContent() {
       cardWidth,
       handleDiscoverySubscribe,
       isDiscoveryItemSubscribed,
-      isSubscribing,
       openFeed,
-      subscribingRssUrl,
+      podcastQueryOptions.enabled,
+      subscriptionRequests,
     ],
   );
 
@@ -1068,6 +1066,7 @@ function PodcastHomeContent() {
       const current = authService.captureRuntimeGuard();
       try {
         await unsubscribe(feed.id, feed.title);
+        if (current()) forgetSubscriptionReceipt(feed.id);
         playMobileHaptic("selection", current);
       } catch (error) {
         reportMobileActionFailure(error, {
@@ -1079,7 +1078,7 @@ function PodcastHomeContent() {
         });
       }
     },
-    [t, unsubscribe],
+    [forgetSubscriptionReceipt, t, unsubscribe],
   );
 
   const handlePlay = useCallback(

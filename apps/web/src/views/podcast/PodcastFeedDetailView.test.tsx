@@ -435,7 +435,7 @@ describe("PodcastFeedDetailView", () => {
   it("offers a neutral subscribe icon in the channel card rather than the page header", async () => {
     const unsubscribedFeed = { ...feedDetailResponse, is_subscribed: false };
     mocks.getFeedDetail.mockResolvedValue(unsubscribedFeed);
-    vi.spyOn(domainPodcastApi, "getFeed").mockResolvedValue(unsubscribedFeed);
+    const getFeed = vi.spyOn(domainPodcastApi, "getFeed");
     const pending = createDeferred<unknown>();
     mocks.subscribeToPodcast.mockReturnValue(pending.promise);
     renderDetail();
@@ -482,11 +482,18 @@ describe("PodcastFeedDetailView", () => {
     fireEvent.click(button);
     expect(mocks.subscribeToPodcast).toHaveBeenCalledOnce();
 
-    mocks.getFeedDetail.mockResolvedValue(feedDetailResponse);
-    await act(async () => pending.resolve({}));
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull(),
-    );
+    const reload = createDeferred<typeof feedDetailResponse>();
+    mocks.getFeedDetail.mockReturnValue(reload.promise);
+    await act(async () => pending.resolve(feedDetailResponse.feed));
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Subscribed to 6 Minute English",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(getFeed).not.toHaveBeenCalled();
+    await act(async () => reload.resolve(feedDetailResponse));
     expect(mocks.addToast).toHaveBeenCalledWith(
       "Subscribed successfully",
       "success",
@@ -514,6 +521,39 @@ describe("PodcastFeedDetailView", () => {
           .hasAttribute("disabled"),
       ).toBe(false),
     );
+  });
+
+  it("offers a retry for failed episode loading without asking the user to subscribe again", async () => {
+    const failed = {
+      ...feedDetailResponse,
+      feed: {
+        ...feedDetailResponse.feed,
+        episode_import_status: "failed" as const,
+      },
+      episodes: [],
+      total_episodes: 0,
+    };
+    const pendingFeed = {
+      ...failed.feed,
+      episode_import_status: "pending" as const,
+    };
+    mocks.getFeedDetail.mockResolvedValue(failed);
+    const retry = vi
+      .spyOn(domainPodcastApi, "retryEpisodeImport")
+      .mockImplementation(async () => {
+        mocks.getFeedDetail.mockResolvedValue({ ...failed, feed: pendingFeed });
+        return pendingFeed;
+      });
+    renderDetail();
+
+    expect(await screen.findByText("Couldn’t load episodes")).toBeTruthy();
+    expect(
+      screen.queryByText("No episodes available in this feed."),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Loading episodes…")).toBeTruthy();
+    expect(retry).toHaveBeenCalledWith(2, { signal: expect.any(AbortSignal) });
+    expect(mocks.subscribeToPodcast).not.toHaveBeenCalled();
   });
 
   it("shows neither subscribe nor refresh actions for a subscribed feed", async () => {

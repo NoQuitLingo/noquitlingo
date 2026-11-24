@@ -557,6 +557,10 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 44:
+                from app.db.podcast_episode_import_v1 import EPISODE_IMPORT_COLUMNS
+
+                required["podcast_feeds"].difference_update(EPISODE_IMPORT_COLUMNS)
             if revision < 43:
                 for table in SOCIAL_LOGIN_TABLES:
                     required.pop(table)

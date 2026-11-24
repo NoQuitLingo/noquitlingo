@@ -13,6 +13,7 @@ import {
   type FeedDetailResponse,
   type PodcastCategory,
   type PodcastDiscoveryEntry,
+  type PodcastFeed,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
@@ -301,10 +302,13 @@ export async function previewPodcast(
 export async function subscribeToPodcast(
   rssUrl: string,
   target?: { id?: number | string; title?: string },
-) {
+): Promise<PodcastFeed> {
+  const isCurrent = authService.captureRuntimeGuard();
   const result = (await apiPost(`${BASE_URL}/subscribe`, {
     rss_url: rssUrl,
-  })) as { id?: number | string; title?: string };
+    ...(target?.title ? { title: target.title.slice(0, 300) } : {}),
+  })) as PodcastFeed;
+  if (!isCurrent()) throw new AuthRuntimeChangedError();
   podcastActivity.feedSubscribed({
     sourceId: "web:podcast-subscriptions",
     resource: {

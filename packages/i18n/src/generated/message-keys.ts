@@ -2830,6 +2830,8 @@ export const MESSAGE_KEYS = [
   "podcast:feed.empty.finished",
   "podcast:feed.empty.search",
   "podcast:feed.empty.unfinished",
+  "podcast:feed.episodeImportFailed",
+  "podcast:feed.episodeImportPending",
   "podcast:feed.episodePosition",
   "podcast:feed.episodeState.chapterShort",
   "podcast:feed.episodeState.completed",

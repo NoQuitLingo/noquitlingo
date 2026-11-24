@@ -625,6 +625,8 @@
     "showLess": "Tampilkan lebih sedikit",
     "showMore": "Tampilkan lebih banyak",
     "episodesTitle": "Episode",
+    "episodeImportPending": "Memuat episode…",
+    "episodeImportFailed": "Episode tidak dapat dimuat",
     "episodePosition": "Episode ({{visible}}/{{total}})",
     "feedLimit": "Batas feed",
     "archiveLimit": "Batas Arsip Feed",

@@ -647,6 +647,8 @@
     "showLess": "Afficher moins",
     "showMore": "Afficher plus",
     "episodesTitle": "Épisodes",
+    "episodeImportPending": "Chargement des épisodes…",
+    "episodeImportFailed": "Impossible de charger les épisodes",
     "episodePosition": "Épisodes ({{visible}}/{{total}})",
     "feedLimit": "Limite du flux",
     "archiveLimit": "Limite des archives du flux",

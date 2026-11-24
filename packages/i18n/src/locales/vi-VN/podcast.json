@@ -625,6 +625,8 @@
     "showLess": "Hiện ít hơn",
     "showMore": "Hiện thêm",
     "episodesTitle": "Các tập",
+    "episodeImportPending": "Đang tải các tập…",
+    "episodeImportFailed": "Không thể tải các tập",
     "episodePosition": "Các tập ({{visible}}/{{total}})",
     "feedLimit": "Giới hạn nguồn cấp",
     "archiveLimit": "Giới hạn kho lưu trữ nguồn cấp",

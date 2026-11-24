@@ -37,12 +37,14 @@ let request: ReturnType<
 >;
 let model: ReturnType<typeof usePodcastFeedReadModel>;
 let filter: "all" | "finished";
+let pollEpisodeImport: boolean;
 function View() {
   model = usePodcastFeedReadModel({
     ...options,
     cache,
     request,
     progressFilter: filter,
+    pollEpisodeImport,
     queryClient: runtime.client,
   });
   return <>{model.data.episodes.map((episode) => episode.title).join(",")}</>;
@@ -62,6 +64,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   filter = "all";
+  pollEpisodeImport = true;
   cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope(createCacheScope("https://backend.test", "account-a"));
   local = await createHookLocalDataFixture(cache);
@@ -113,6 +116,49 @@ describe("podcast feed read model", () => {
     } finally {
       release();
     }
+  });
+
+  it("refreshes pending first imports until committed episodes are available", async () => {
+    const ready = body();
+    request.mockResolvedValueOnce(
+      Response.json({
+        ...ready,
+        feed: { ...ready.feed, episode_import_status: "pending" },
+        episodes: [],
+        total_episodes: 0,
+      }),
+    );
+    request.mockImplementation(async () =>
+      Response.json({
+        ...ready,
+        feed: { ...ready.feed, episode_import_status: "ready" },
+      }),
+    );
+
+    pollEpisodeImport = false;
+    await mount();
+    expect(model.data.feed?.episode_import_status).toBe("pending");
+    expect(model.data.isSubscribed).toBe(true);
+    expect(model.data.episodes).toEqual([]);
+    const initialReads = request.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(request).toHaveBeenCalledTimes(initialReads);
+
+    pollEpisodeImport = true;
+    await act(async () => renderer?.update(<View />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    await flush();
+    expect(model.data.feed?.episode_import_status).toBe("ready");
+    expect(model.data.episodes.map(({ id }) => id)).toEqual([2, 1]);
+    const reads = request.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(request).toHaveBeenCalledTimes(reads);
   });
 
   it("keeps episodes visible during an expanded local read without another transport request", async () => {

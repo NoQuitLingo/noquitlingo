@@ -658,6 +658,8 @@
     "showLess": "Показать меньше",
     "showMore": "Показать больше",
     "episodesTitle": "Выпуски",
+    "episodeImportPending": "Загрузка выпусков…",
+    "episodeImportFailed": "Не удалось загрузить выпуски",
     "episodePosition": "Выпуски ({{visible}}/{{total}})",
     "feedLimit": "Ограничение ленты",
     "archiveLimit": "Ограничение архива ленты",

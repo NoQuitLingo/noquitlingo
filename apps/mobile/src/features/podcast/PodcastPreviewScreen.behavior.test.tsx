@@ -55,6 +55,7 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("expo-router", async () => {
   const ReactModule = await import("react");
   return {
+    useIsFocused: () => true,
     useFocusEffect: (callback: () => void | (() => void)) => {
       const callbackRef = ReactModule.useRef(callback);
       callbackRef.current = callback;

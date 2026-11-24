@@ -84,6 +84,7 @@ vi.mock("@lumoralingo/store", () => ({
   selectIsPlaying: (state: { isPlaying: false }) => state.isPlaying,
 }));
 vi.mock("expo-router", () => ({
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({ id: "7" }),
   useRouter: () => ({
     push: fixture.push,

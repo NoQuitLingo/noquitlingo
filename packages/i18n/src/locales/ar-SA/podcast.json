@@ -680,6 +680,8 @@
     "showLess": "إظهار أقل",
     "showMore": "إظهار المزيد",
     "episodesTitle": "الحلقات",
+    "episodeImportPending": "جارٍ تحميل الحلقات…",
+    "episodeImportFailed": "تعذّر تحميل الحلقات",
     "episodePosition": "الحلقات ({{visible}}/{{total}})",
     "feedLimit": "حد الخلاصة",
     "archiveLimit": "حد أرشيف الخلاصة",

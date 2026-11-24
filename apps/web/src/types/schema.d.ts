@@ -2380,6 +2380,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/feed/{feed_id}/episode-import/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Feed Episode Import */
+        post: operations["retry_feed_episode_import_api_podcast_feed__feed_id__episode_import_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/feed/{feed_id}/refresh": {
         parameters: {
             query?: never;
@@ -9214,6 +9231,12 @@ export interface components {
             /** Category */
             category?: string | null;
             artwork?: components["schemas"]["PodcastArtworkResource"] | null;
+            /**
+             * Episode Import Status
+             * @default ready
+             * @enum {string}
+             */
+            episode_import_status: "ready" | "pending" | "failed";
         };
         /** FeedbackCapability */
         FeedbackCapability: {
@@ -14201,6 +14224,8 @@ export interface components {
         SubscribeRequest: {
             /** Rss Url */
             rss_url: string;
+            /** Title */
+            title?: string | null;
         };
         /** TargetComplete */
         TargetComplete: {
@@ -20065,6 +20090,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_feed_episode_import_api_podcast_feed__feed_id__episode_import_retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                feed_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedResponse"];
                 };
             };
             /** @description Validation Error */

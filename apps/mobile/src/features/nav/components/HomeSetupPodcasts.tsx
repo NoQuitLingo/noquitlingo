@@ -20,7 +20,7 @@ import { Search, X } from "lucide-react-native";
 import { authService, type PodcastDiscoveryEntry } from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { usePodcastMutations, usePodcastSearch } from "@lumoralingo/shared";
+import { usePodcastSearch } from "@lumoralingo/shared";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
@@ -39,6 +39,7 @@ import {
   PodcastSubscriptionImportFeedback,
 } from "../../podcast/PodcastSubscriptionImportControls";
 import { usePodcastSubscriptionFileImport } from "../../podcast/usePodcastSubscriptionFileImport";
+import { usePodcastSubscribeRequests } from "../../podcast/usePodcastSubscribeRequests";
 import {
   useMobilePodcastCategories,
   useMobileTrendingPodcasts,
@@ -160,10 +161,6 @@ export function HomeSetupPodcasts({
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const list = useRef<FlatList<PodcastDiscoveryEntry>>(null);
-  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
-  const inFlight = useRef(false);
-  const mounted = useRef(false);
-  const [confirmedUrls, setConfirmedUrls] = useState<string[]>([]);
   const [hasImported, setHasImported] = useState(false);
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const options = { scopeKey, enabled: active && !!scopeKey };
@@ -183,12 +180,12 @@ export function HomeSetupPodcasts({
   });
   const subscriptions = useMobilePodcastSubscriptions(options);
   const importer = usePodcastSubscriptionFileImport({
-    enabled: options.enabled && pendingUrl === null,
+    enabled: options.enabled,
     refreshLibrary: subscriptions.refetch,
     presentation: "onboarding",
     onImported: () => setHasImported(true),
   });
-  const { subscribe } = usePodcastMutations(options);
+  const { requests, submit } = usePodcastSubscribeRequests(options);
   const discovery = query ? search : trending;
   const entries = query ? search.results : trending.trending;
   const items = useMemo(() => {
@@ -201,23 +198,12 @@ export function HomeSetupPodcasts({
     });
   }, [entries]);
   const subscribed = useMemo(
-    () =>
-      new Set([
-        ...subscriptions.feeds.map((feed) => feed.rss_url?.trim()),
-        ...confirmedUrls,
-      ]),
-    [confirmedUrls, subscriptions.feeds],
+    () => new Set(subscriptions.feeds.map((feed) => feed.rss_url?.trim())),
+    [subscriptions.feeds],
   );
   const subscriptionStateKnown =
     subscriptions.hasLoaded && !subscriptions.hasError;
   const { failure } = discovery;
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (active && failure) {
@@ -251,17 +237,11 @@ export function HomeSetupPodcasts({
   };
 
   const subscribeTo = useCallback(
-    async (rssUrl: string) => {
-      if (!active || inFlight.current) return;
-      const runtimeCurrent = authService.captureRuntimeGuard();
-      const isCurrent = () => mounted.current && runtimeCurrent();
-      inFlight.current = true;
-      setPendingUrl(rssUrl);
+    async (rssUrl: string, title: string) => {
+      const isCurrent = authService.captureRuntimeGuard();
       try {
-        await subscribe(rssUrl);
-        if (!isCurrent()) return;
-        setConfirmedUrls((urls) => [...urls, rssUrl]);
-        playMobileHaptic("selection", isCurrent);
+        if (await submit(rssUrl, title))
+          playMobileHaptic("selection", isCurrent);
       } catch (error) {
         if (!isCurrent()) return;
         reportMobileActionFailure(error, {
@@ -273,18 +253,17 @@ export function HomeSetupPodcasts({
           message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
           tone: "warning",
         });
-      } finally {
-        inFlight.current = false;
-        if (isCurrent()) setPendingUrl(null);
       }
     },
-    [active, subscribe, t],
+    [submit, t],
   );
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<PodcastDiscoveryEntry>) => {
       const rssUrl = item.rss_url.trim();
+      const request = requests.get(rssUrl);
       const completed =
+        Boolean(request) ||
         subscribed.has(rssUrl) ||
         (!subscriptionStateKnown && item.is_subscribed);
       return (
@@ -307,23 +286,30 @@ export function HomeSetupPodcasts({
           <PodcastDiscoverySubscribeAction
             title={item.title}
             subscribed={!!completed}
-            pending={pendingUrl === rssUrl}
-            disabled={pendingUrl !== null}
-            onPress={() => void subscribeTo(rssUrl)}
+            pending={request === null}
+            disabled={!options.enabled}
+            onPress={() => void subscribeTo(rssUrl, item.title)}
           />
         </View>
       );
     },
-    [pendingUrl, style, subscribeTo, subscribed, subscriptionStateKnown],
+    [
+      options.enabled,
+      requests,
+      style,
+      subscribeTo,
+      subscribed,
+      subscriptionStateKnown,
+    ],
   );
   const unavailable = discovery.hasError || discovery.isPaused;
   const mayFinish =
     canFinish ||
     hasImported ||
-    confirmedUrls.length > 0 ||
+    Array.from(requests.values()).some((receipt) => receipt !== null) ||
     subscriptions.feeds.length > 0;
   const importPending = importer.pending || importer.result !== null;
-  const finishDisabled = pendingUrl !== null || importPending;
+  const finishDisabled = importPending;
 
   return (
     <View style={style.list}>
@@ -362,7 +348,7 @@ export function HomeSetupPodcasts({
         </View>
         <PodcastSubscriptionImportButton
           busy={importer.pending}
-          disabled={!options.enabled || pendingUrl !== null || importPending}
+          disabled={!options.enabled || importPending}
           onPress={importer.start}
         />
       </View>

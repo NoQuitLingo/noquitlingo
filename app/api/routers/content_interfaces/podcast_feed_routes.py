@@ -47,6 +47,7 @@ from app.services.content.podcast.discovery.provider import (
 )
 from app.services.content.podcast.discovery.service import podcast_discovery_service
 from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_episode_import import retry_episode_import
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
     PODCAST_ARTWORK_VARIANT_SIZES,
@@ -63,7 +64,7 @@ from app.services.desktop_local_mutation_service import (
 
 from .podcast_common import (
     build_feed_detail_response,
-    build_feed_artwork,
+    build_feed_response,
     proxy_image,
     sign_discovery_artwork_thumb_url,
     verify_discovery_artwork_thumb_token,
@@ -115,10 +116,6 @@ async def _podcast_artwork_response(
             else {"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL, "ETag": etag}
         ),
     )
-
-
-def _feed_payload(feed: FeedResponse) -> dict:
-    return feed.model_dump(mode="json")
 
 
 def _discovery_entry_response(
@@ -456,33 +453,29 @@ async def subscribe_to_podcast(
     db: AsyncSession = Depends(get_db),
 ) -> FeedResponse:
     try:
-        feed, is_new = await podcast_service.subscribe(db, user_id, req.rss_url)
-        episode_count = await podcast_service.get_feed_episode_count(db, feed.id)
-        response = FeedResponse(
-            id=feed.id,
-            title=feed.title,
-            description=feed.description,
-            author=feed.author,
-            image_url=feed.image_url,
-            rss_url=feed.rss_url,
-            episode_count=episode_count,
-            category=feed.category,
-            artwork=build_feed_artwork(feed),
+        feed, is_new = await podcast_service.accept_subscription(
+            db, user_id, req.rss_url, title=req.title
         )
-        if is_new:
-            await record_desktop_local_mutation_if_enabled(
-                db,
-                user_id=user_id,
-                mutation_class="versioned_user_authored_record",
-                domain="podcast",
-                entity_type="feed_subscription",
-                entity_id=str(feed.id),
-                operation="subscribe",
-                payload=_feed_payload(response),
-            )
-        return response
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    response = build_feed_response(feed, feed.episode_count)
+    if is_new:
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="versioned_user_authored_record",
+            domain="podcast",
+            entity_type="feed_subscription",
+            entity_id=str(feed.id),
+            operation="subscribe",
+            payload=response.model_dump(mode="json", exclude={"episode_import_status"}),
+            commit=False,
+        )
+    # ACK only after membership and import intent are durable. A publisher is
+    # never part of this request or its transaction.
+    await db.commit()
+    return response
 
 
 @router.delete("/feed/{feed_id}")
@@ -547,6 +540,20 @@ async def get_feed_detail(
     if not data:
         raise HTTPException(status_code=404, detail="Feed not found")
     return build_feed_detail_response(data)
+
+
+@router.post("/feed/{feed_id}/episode-import/retry")
+async def retry_feed_episode_import(
+    feed_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> FeedResponse:
+    feed = await retry_episode_import(db, user_id=user_id, feed_id=feed_id)
+    if feed is None:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+    response = build_feed_response(feed, feed.episode_count)
+    await db.commit()
+    return response
 
 
 @router.post("/feed/{feed_id}/refresh")

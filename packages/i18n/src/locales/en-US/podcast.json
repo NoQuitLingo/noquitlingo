@@ -636,6 +636,8 @@
     "showLess": "Show less",
     "showMore": "Show more",
     "episodesTitle": "Episodes",
+    "episodeImportPending": "Loading episodes…",
+    "episodeImportFailed": "Couldn’t load episodes",
     "episodePosition": "Episodes ({{visible}}/{{total}})",
     "feedLimit": "Feed limit",
     "archiveLimit": "Feed Archive Limit",

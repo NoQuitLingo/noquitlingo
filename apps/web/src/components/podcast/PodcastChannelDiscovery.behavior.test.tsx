@@ -298,6 +298,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
     await waitFor(() =>
       expect(api.subscribeToPodcast).toHaveBeenCalledWith(
         "https://example.test/library-style.xml",
+        { title: "Library Style Podcast" },
       ),
     );
     expect(onPreview).not.toHaveBeenCalled();

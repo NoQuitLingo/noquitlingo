@@ -47,16 +47,8 @@ PODCAST_CATEGORIES = [
 
 
 def build_feed_response(feed: Any, episode_count: int) -> FeedResponse:
-    return FeedResponse(
-        id=feed.id,
-        title=feed.title,
-        description=feed.description,
-        author=feed.author,
-        image_url=feed.image_url,
-        rss_url=feed.rss_url,
-        episode_count=episode_count,
-        category=feed.category,
-        artwork=build_feed_artwork(feed),
+    return FeedResponse.model_validate(feed).model_copy(
+        update={"episode_count": episode_count, "artwork": build_feed_artwork(feed)}
     )
 
 

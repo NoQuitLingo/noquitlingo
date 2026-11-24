@@ -1,7 +1,12 @@
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
+import {
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+  Stack,
+} from "expo-router";
 import {
   assertReadRefreshSucceeded,
   usePodcastFeedReadModel,
@@ -170,6 +175,7 @@ export default function PodcastDetailScreen() {
     };
   }, [debouncedQuery, progressFilter]);
 
+  const isFocused = useIsFocused();
   const feedModel = usePodcastFeedReadModel({
     cache,
     request: authFetch,
@@ -178,6 +184,7 @@ export default function PodcastDetailScreen() {
     query: debouncedQuery,
     pageSize: PAGE_SIZE,
     progressFilter,
+    pollEpisodeImport: isFocused,
     enabled: Boolean(cacheScope && podcastScopeKey),
     scopeKey: podcastScopeKey,
   });
@@ -322,54 +329,67 @@ export default function PodcastDetailScreen() {
     [],
   );
 
-  const handleRefreshFeed = useCallback(async () => {
-    if (!Number.isFinite(feedId) || feedId <= 0) return;
-    if (refreshInFlightRef.current) return;
+  const episodeImportStatus = feedModel.data.feed?.episode_import_status;
+  const handleRefreshFeed = useCallback(
+    async (retryImport = false) => {
+      if (!Number.isFinite(feedId) || feedId <= 0) return;
+      if (refreshInFlightRef.current) return;
 
-    refreshInFlightRef.current = true;
-    setRefreshBusy(true);
-    const epoch = scopeEpoch.current;
-    const stillActive = () =>
-      isMountedRef.current &&
-      activeFeedIdRef.current === feedId &&
-      epoch === scopeEpoch.current;
-    let refreshFailureShown = false;
-    try {
-      await runWithRequestDeadline(
-        (signal) => podcastApi.refreshFeed(feedId, { signal }),
-        15_000,
-      );
-    } catch (error) {
-      if (!stillActive()) return;
-      refreshFailureShown = true;
-      reportMobileActionFailure(error, {
-        operation: "podcast.feed.refresh",
-        severity: "warning",
-      });
-      showRefreshNotice(describeMessage("common:refreshFailures.podcast"));
-    } finally {
-      if (!stillActive()) return;
+      refreshInFlightRef.current = true;
+      setRefreshBusy(true);
+      const epoch = scopeEpoch.current;
+      const stillActive = () =>
+        isMountedRef.current &&
+        activeFeedIdRef.current === feedId &&
+        epoch === scopeEpoch.current;
+      let refreshFailureShown = false;
       try {
-        assertReadRefreshSucceeded(await refetch());
+        if (
+          retryImport ||
+          (episodeImportStatus !== "pending" &&
+            episodeImportStatus !== "failed")
+        ) {
+          await runWithRequestDeadline(
+            (signal) =>
+              retryImport
+                ? podcastApi.retryEpisodeImport(feedId, { signal })
+                : podcastApi.refreshFeed(feedId, { signal }),
+            15_000,
+          );
+        }
       } catch (error) {
+        if (!stillActive()) return;
+        refreshFailureShown = true;
         reportMobileActionFailure(error, {
-          operation: "podcast.feed.reload_after_refresh",
+          operation: "podcast.feed.refresh",
           severity: "warning",
         });
-        if (!refreshFailureShown) {
-          if (stillActive())
-            showRefreshNotice(
-              describeMessage("common:refreshFailures.podcast"),
-            );
-        }
+        showRefreshNotice(describeMessage("common:refreshFailures.podcast"));
       } finally {
-        if (stillActive()) {
-          refreshInFlightRef.current = false;
-          setRefreshBusy(false);
+        if (!stillActive()) return;
+        try {
+          assertReadRefreshSucceeded(await refetch());
+        } catch (error) {
+          reportMobileActionFailure(error, {
+            operation: "podcast.feed.reload_after_refresh",
+            severity: "warning",
+          });
+          if (!refreshFailureShown) {
+            if (stillActive())
+              showRefreshNotice(
+                describeMessage("common:refreshFailures.podcast"),
+              );
+          }
+        } finally {
+          if (stillActive()) {
+            refreshInFlightRef.current = false;
+            setRefreshBusy(false);
+          }
         }
       }
-    }
-  }, [feedId, refetch]);
+    },
+    [episodeImportStatus, feedId, refetch],
+  );
 
   const loadMore = useCallback(async () => {
     if (!hasNextPage || isFetchingNextPage) return;
@@ -750,12 +770,19 @@ export default function PodcastDetailScreen() {
       <PodcastDetailView
         data={data}
         channelAction={
-          feedModel.data.isSubscribed === false ? (
+          typeof feedModel.data.isSubscribed === "boolean" ? (
             <PodcastSubscribeButton
               feed={data.feed}
               isSubscribed={feedModel.data.isSubscribed}
+              onSubscribed={() => void refetch().catch(() => undefined)}
             />
           ) : null
+        }
+        isRetryingEpisodeImport={refreshBusy}
+        onRetryEpisodeImport={
+          feedModel.data.isSubscribed
+            ? () => void handleRefreshFeed(true)
+            : undefined
         }
         isRefreshing={refreshBusy}
         isUpdating={canRetainFilterView}

@@ -2,6 +2,7 @@ import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   useFocusEffect,
+  useIsFocused,
   useLocalSearchParams,
   useRouter,
   Stack,
@@ -9,6 +10,8 @@ import {
 import { usePodcastPreview } from "@lumoralingo/shared";
 import {
   authService,
+  podcastApi,
+  runWithRequestDeadline,
   type PodcastEpisode,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
@@ -33,6 +36,8 @@ import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobil
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showRefreshNotice } from "../../src/components/ui/nativeNotice";
+import { useManualRefresh } from "../../src/hooks/useManualRefresh";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -61,15 +66,34 @@ export default function PodcastPreviewScreen() {
     [podcastScopeKey],
   );
 
+  const isFocused = useIsFocused();
   const { data, isLoading, hasError, failure, refetch } = usePodcastPreview(
     rss_url as string,
-    podcastQueryOptions,
+    { ...podcastQueryOptions, pollEpisodeImport: isFocused },
   );
   const previewIdentity =
     podcastScopeKey && rss_url
       ? JSON.stringify([podcastScopeKey, rss_url])
       : null;
   const lastFocusedPreviewRef = useRef<string | null>(null);
+  const episodeImportRetry = useManualRefresh(
+    async () => {
+      if (!data?.is_subscribed) return;
+      const isCurrent = authService.captureRuntimeGuard();
+      await runWithRequestDeadline(
+        (signal) => podcastApi.retryEpisodeImport(data.feed.id, { signal }),
+        15_000,
+      );
+      if (isCurrent()) return refetch();
+    },
+    previewIdentity,
+    (error) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.feed.episode_import.retry",
+      });
+      showRefreshNotice(describeMessage("podcast:feed.episodeImportFailed"));
+    },
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -308,12 +332,17 @@ export default function PodcastPreviewScreen() {
       <PodcastDetailView
         data={filteredData}
         channelAction={
-          data.is_subscribed === false ? (
-            <PodcastSubscribeButton
-              feed={data.feed}
-              isSubscribed={data.is_subscribed}
-            />
-          ) : null
+          <PodcastSubscribeButton
+            feed={data.feed}
+            isSubscribed={data.is_subscribed}
+            onSubscribed={() => void refetch()}
+          />
+        }
+        isRetryingEpisodeImport={episodeImportRetry.refreshing}
+        onRetryEpisodeImport={
+          data.is_subscribed
+            ? () => void episodeImportRetry.refresh()
+            : undefined
         }
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}

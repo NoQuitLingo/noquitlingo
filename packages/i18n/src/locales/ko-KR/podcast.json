@@ -636,6 +636,8 @@
     "showLess": "적게 보기",
     "showMore": "더 보기",
     "episodesTitle": "에피소드",
+    "episodeImportPending": "에피소드를 불러오는 중…",
+    "episodeImportFailed": "에피소드를 불러오지 못했습니다",
     "episodePosition": "에피소드({{visible}}/{{total}})",
     "feedLimit": "피드 한도",
     "archiveLimit": "피드 보관 한도",

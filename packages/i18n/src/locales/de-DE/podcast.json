@@ -636,6 +636,8 @@
     "showLess": "Weniger anzeigen",
     "showMore": "Mehr anzeigen",
     "episodesTitle": "Folgen",
+    "episodeImportPending": "Folgen werden geladen …",
+    "episodeImportFailed": "Folgen konnten nicht geladen werden",
     "episodePosition": "Folgen ({{visible}}/{{total}})",
     "feedLimit": "Feed-Limit",
     "archiveLimit": "Limit des Feed-Archivs",

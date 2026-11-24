@@ -636,6 +636,8 @@
     "showLess": "कम दिखाएँ",
     "showMore": "और दिखाएँ",
     "episodesTitle": "एपिसोड",
+    "episodeImportPending": "एपिसोड लोड हो रहे हैं…",
+    "episodeImportFailed": "एपिसोड लोड नहीं हो सके",
     "episodePosition": "एपिसोड ({{visible}}/{{total}})",
     "feedLimit": "फ़ीड सीमा",
     "archiveLimit": "फ़ीड संग्रह सीमा",

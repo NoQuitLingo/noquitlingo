@@ -625,6 +625,8 @@
     "showLess": "收起",
     "showMore": "展開",
     "episodesTitle": "單集",
+    "episodeImportPending": "正在載入單集…",
+    "episodeImportFailed": "無法載入單集",
     "episodePosition": "單集（{{visible}}/{{total}}）",
     "feedLimit": "頻道上限",
     "archiveLimit": "頻道存檔限制",

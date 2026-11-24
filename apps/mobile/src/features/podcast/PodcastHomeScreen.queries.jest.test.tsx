@@ -26,6 +26,7 @@ import {
   apiGet,
   apiPost,
   type PodcastEpisode,
+  type PodcastFeed,
 } from "@lumoralingo/api";
 import { usePodcastStore } from "@lumoralingo/store";
 import { getDocumentAsync } from "expo-document-picker";
@@ -348,7 +349,10 @@ beforeEach(async () => {
       throw new Error(`Unexpected command: ${path}`);
     });
   client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: Infinity },
+    },
   });
   jest
     .mocked(podcastApi.getTrending)
@@ -357,6 +361,7 @@ beforeEach(async () => {
       { title: "Trending show", rss_url: "https://example.test/feed" },
     ] as never);
   jest.mocked(podcastApi.getCategories).mockResolvedValue([]);
+  jest.mocked(podcastApi.subscribe).mockReset();
   jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
     {
       episode: { id: 42, title: "Saved episode" },
@@ -2153,7 +2158,10 @@ it("filters onboarding charts and searches by category and subscribes to a filte
   expect(
     await screen.findByLabelText("Subscribed to Physics podcast"),
   ).toBeVisible();
-  expect(podcastApi.subscribe).toHaveBeenCalledWith(filteredShow.rss_url);
+  expect(podcastApi.subscribe).toHaveBeenCalledWith(
+    filteredShow.rss_url,
+    filteredShow.title,
+  );
 
   fireEvent.press(screen.getByRole("button", { name: "Clear" }));
   expect(
@@ -2161,6 +2169,78 @@ it("filters onboarding charts and searches by category and subscribes to a filte
   ).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "All" }));
   expect(await screen.findByText("General chart")).toBeVisible();
+});
+
+it("keeps other shows and setup completion available while subscription saves are pending", async () => {
+  const shows = [
+    { title: "Two-minute science", rss_url: "https://example.test/science" },
+    { title: "World stories", rss_url: "https://example.test/stories" },
+  ];
+  jest.mocked(podcastApi.getTrending).mockResolvedValue(
+    shows.map((show) => ({
+      ...show,
+      categories: [],
+      is_subscribed: false,
+    })),
+  );
+  let accept!: (feed: PodcastFeed) => void;
+  let reject!: (error: Error) => void;
+  jest
+    .mocked(podcastApi.subscribe)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        accept = resolve;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+  const onFinish = jest.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={onFinish}
+      />
+    </QueryClientProvider>,
+  );
+
+  const pressEvent = { stopPropagation: jest.fn() };
+  fireEvent.press(
+    await screen.findByLabelText("Subscribe to Two-minute science"),
+    pressEvent,
+  );
+  expect(
+    screen.queryByLabelText("Subscribed to Two-minute science"),
+  ).toBeNull();
+  const second = screen.getByLabelText("Subscribe to World stories");
+  expect(second).toBeEnabled();
+  fireEvent.press(second, pressEvent);
+  fireEvent.press(screen.getByRole("button", { name: "Not now" }));
+  expect(onFinish).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(podcastApi.subscribe).toHaveBeenCalledTimes(2));
+
+  await act(async () =>
+    accept({
+      ...shows[0],
+      id: 17,
+      episode_import_status: "pending",
+    }),
+  );
+  expect(
+    await screen.findByLabelText("Subscribed to Two-minute science"),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+  await act(async () => reject(new Error("subscription save failed")));
+  expect(screen.queryByLabelText("Subscribed to World stories")).toBeNull();
+  expect(
+    await screen.findByLabelText("Subscribe to World stories"),
+  ).toBeEnabled();
 });
 
 const subscriptionFile = {

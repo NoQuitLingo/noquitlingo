@@ -164,6 +164,13 @@ Configuration details and URL-fetch boundaries live in [Environment Configuratio
 - The backend extracts Podcasting 2.0 `podcast:chapters` references, fetches chapter JSON through the same system-hostname/redirect-validated feed boundary, and persists normalized entries in `PodcastEpisode.chapters`. Documents are bounded to an internal 2 MiB limit, structurally validated, cached in memory (including short negative caching), and fetched only for missing data or a changed source URL. Chapter UI/UX remains deferred.
 - Publisher transcript bodies are still not fetched. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
 
+## First Episode Import
+
+- `POST /api/podcast/subscribe` acknowledges durable membership and queues any new feed in the same transaction. It does not fetch the publisher. Mobile onboarding and discovery and Web/Desktop discovery handle each save independently; the confirmation check follows the server acknowledgment, and onboarding completion does not wait for either save or import.
+- `FeedResponse.episode_import_status` distinguishes `pending`, `failed`, and `ready`. A valid feed with zero episodes is `ready`. A failed import retains the subscription; the show offers Retry via `POST /api/podcast/feed/{feed_id}/episode-import/retry` for subscribers. An already-pending import is not restarted by Retry.
+- The database owns first-import intent and the expiring claim per shared feed, not per subscriber. Only the claim owner can commit the initial episodes and mark the feed ready. The backend processes these intents even if the app closes or periodic refresh is disabled. Desktop Local-Only has no worker once its sidecar stops: pending work resumes on restart, after the lease expires if shutdown was abrupt.
+- Pending show detail revalidates through the existing scoped read owner while visible. The client never downloads RSS. Preview and OPML may still fetch a previously unknown feed synchronously, but reuse an existing pending or failed feed. Manual and scheduled refresh do not compete with its first import.
+
 ## Subscribed Feed Auto-Refresh
 
 Phase 1 of the memory-bounded refresh design is active:
