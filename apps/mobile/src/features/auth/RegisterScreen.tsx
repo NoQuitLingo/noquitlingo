@@ -154,10 +154,7 @@ export function RegisterScreen({
       return;
     }
     if (!settings.registration_allowed) return;
-    if (settings.turnstile_required && !turnstileToken) {
-      setError(t("auth:register.botCheck.required"));
-      return;
-    }
+    if (settings.turnstile_required && !turnstileToken) return;
     const accountEmail = email.trim();
     const accountUsername = username.trim();
     if (!accountEmail || !password || !confirmPassword) {
@@ -435,7 +432,7 @@ export function RegisterScreen({
                 />
               ) : null}
 
-              {retry.retrySeconds > 0 ? (
+              {!settings.turnstile_required && retry.retrySeconds > 0 ? (
                 <Text className="mt-3 text-text-muted">
                   {t("auth:verification.wait", { seconds: retry.retrySeconds })}
                 </Text>

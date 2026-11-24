@@ -161,18 +161,6 @@ describe("LoginScreen keyboard handling", () => {
 
     const scrollView = screen.UNSAFE_getByType("ScrollView" as any);
     expect(scrollView.props.contentInsetAdjustmentBehavior).toBe("never");
-    expect(scrollView.props.contentInset).toEqual({
-      bottom: 0,
-      left: 0,
-      right: 0,
-      top: 0,
-    });
-    expect(scrollView.props.scrollIndicatorInsets).toEqual({
-      bottom: 0,
-      left: 0,
-      right: 0,
-      top: 0,
-    });
     expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
     expect(scrollView.props.contentContainerStyle).toEqual(
       expect.arrayContaining([

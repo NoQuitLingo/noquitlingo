@@ -550,14 +550,14 @@ export function LoginSurface({
         paddingRight: safeAreaInsets.right + 24,
         paddingTop: 16,
       }
-    : Platform.OS === "android"
-      ? {
-          paddingBottom: Math.max(32, safeAreaInsets.bottom + 16),
-          paddingLeft: Math.max(24, safeAreaInsets.left + 24),
-          paddingRight: Math.max(24, safeAreaInsets.right + 24),
-          paddingTop: Math.max(32, safeAreaInsets.top + 16),
-        }
-      : null;
+    : {
+        // Keep the safe areas inside the flex layout. On iOS, a top scroll
+        // inset offsets the content after centering and pushes the form down.
+        paddingBottom: Math.max(32, safeAreaInsets.bottom + 16),
+        paddingLeft: safeAreaInsets.left + 24,
+        paddingRight: safeAreaInsets.right + 24,
+        paddingTop: Math.max(32, safeAreaInsets.top + 16),
+      };
 
   const handleSubmit = () => {
     if (state.loading) return;
@@ -626,30 +626,10 @@ export function LoginSurface({
             themedStyles.scrollContent,
             safeAreaContentStyle,
           ]}
-          contentInset={
-            Platform.OS === "ios" && !hasBackNavigation
-              ? {
-                  bottom: safeAreaInsets.bottom,
-                  left: safeAreaInsets.left,
-                  right: safeAreaInsets.right,
-                  top: safeAreaInsets.top,
-                }
-              : undefined
-          }
           contentInsetAdjustmentBehavior="never"
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          scrollIndicatorInsets={
-            Platform.OS === "ios" && !hasBackNavigation
-              ? {
-                  bottom: safeAreaInsets.bottom,
-                  left: safeAreaInsets.left,
-                  right: safeAreaInsets.right,
-                  top: safeAreaInsets.top,
-                }
-              : undefined
-          }
           style={themedStyles.scrollView}
         >
           <View style={themedStyles.contentWrap}>
@@ -908,9 +888,6 @@ const styles = createThemedStyles(({ colors }) => ({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingBottom: 32,
-    paddingHorizontal: 24,
-    paddingTop: 32,
   },
   contentWrap: {
     alignSelf: "center",

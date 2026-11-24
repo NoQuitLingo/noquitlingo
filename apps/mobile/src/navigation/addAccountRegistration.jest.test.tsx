@@ -232,6 +232,51 @@ it("shows no form when the server has closed sign-up", async () => {
   expect(screen.getByText("Back to sign in")).toBeVisible();
 });
 
+it("shows one countdown for overlapping signup and security waits", async () => {
+  jest.useFakeTimers();
+  try {
+    useAuthStore.setState({ user: null });
+    jest.mocked(authService.checkRegistrationStatus).mockResolvedValue({
+      ...openStatus,
+      turnstile_required: true,
+      turnstile_site_key: "public-key",
+      challenge_page_url: "https://learning.example.com/auth/bot-check",
+      retry_after_seconds: 90,
+    });
+    jest
+      .spyOn(authService, "getSecurityRetry")
+      .mockResolvedValue({ retry_after_seconds: 60 });
+
+    await openRegistration(false);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getAllByText(/Try again in \d+s\./)).toHaveLength(1);
+    expect(screen.getByText("Try again in 90s.")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Retry security check" }),
+    ).toBeNull();
+
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
+    expect(screen.getByText("Try again in 30s.")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry security check" }),
+    ).toBeNull();
+
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    expect(screen.queryByText(/Try again in \d+s\./)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Retry security check" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeDisabled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it("rechecks a failed status while active before showing the form", async () => {
   jest.useFakeTimers();
   try {

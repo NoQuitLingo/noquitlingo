@@ -496,6 +496,7 @@ export const MESSAGE_KEYS = [
   "auth:register.botCheck.error",
   "auth:register.botCheck.label",
   "auth:register.botCheck.required",
+  "auth:register.botCheck.retry",
   "auth:register.checkingAvailability",
   "auth:register.confirmPasswordLabel",
   "auth:register.confirmPasswordPlaceholder",

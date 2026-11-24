@@ -28,7 +28,7 @@ jest.mock("lucide-react-native", () => ({
 
 const initialSafeAreaMetrics = {
   frame: { height: 844, width: 390, x: 0, y: 0 },
-  insets: { bottom: 24, left: 0, right: 0, top: 24 },
+  insets: { bottom: 34, left: 0, right: 0, top: 59 },
 };
 
 function renderLoginSurface(element: React.ReactElement) {
@@ -183,18 +183,21 @@ describe("LoginSurface", () => {
     ).toEqual(expect.objectContaining({ justifyContent: "center" }));
   });
 
-  it("centers the ordinary sign-in form within the available height", () => {
+  it("centers the ordinary sign-in form inside asymmetric safe areas", () => {
     const actions = createActions();
 
     const rendered = renderLoginSurface(
       <LoginSurface actions={actions} state={baseState} />,
     );
 
-    expect(
-      StyleSheet.flatten(
-        rendered.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
-      ),
-    ).toEqual(expect.objectContaining({ justifyContent: "center" }));
+    const { contentInset, contentContainerStyle } =
+      rendered.UNSAFE_getByType(ScrollView).props;
+    expect(contentInset).toBeUndefined();
+    expect(StyleSheet.flatten(contentContainerStyle)).toMatchObject({
+      justifyContent: "center",
+      paddingTop: 75,
+      paddingBottom: 50,
+    });
   });
 
   it("explains missing credentials when the user submits an empty form", () => {

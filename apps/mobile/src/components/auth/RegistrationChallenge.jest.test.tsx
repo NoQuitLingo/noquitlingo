@@ -152,11 +152,19 @@ it("accepts only the intended native challenge page and refreshes its instance o
   jest.useFakeTimers();
   await fireEvent(view, "error");
   expect(height()).toBe(0);
-  expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /^The security check failed\.$/,
+  );
+  expect(screen.getByText("Try again in 60s.")).toBeVisible();
+  expect(screen.queryByRole("button")).toBeNull();
   await act(async () => {
     jest.advanceTimersByTime(60_000);
   });
-  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(screen.queryByText("Try again in 60s.")).toBeNull();
+  expect(screen.queryByText("Try again")).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Retry security check" }),
+  );
   expect(onToken).toHaveBeenLastCalledWith(null);
   const next = await screen.findByTestId("registration-challenge-webview");
   expect(next.props.source.uri).not.toBe(url);

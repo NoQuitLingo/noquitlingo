@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSecurityRetry } from "@lumoralingo/shared";
@@ -13,6 +13,7 @@ import {
   type RegistrationStatus,
   type TurnstileSize,
 } from "@lumoralingo/api";
+import { RetryIconButton } from "../ui/RetryIconButton";
 
 export function RegistrationChallenge({
   settings,
@@ -46,6 +47,9 @@ export function RegistrationChallenge({
   const showSlot = Boolean(
     url && pauseSeconds === 0 && (security.loading || ready),
   );
+  const retrySeconds = Math.max(pauseSeconds, security.retrySeconds);
+  const showFailure = failed || !url || security.failed;
+  const canRetry = showFailure && retrySeconds === 0 && !security.loading;
   // Reserve from the actual form width, before starting the network load.
   const size =
     layout?.url === url && layout.measuredSize === measuredSize
@@ -75,9 +79,11 @@ export function RegistrationChallenge({
   );
   return (
     <View className="mt-4">
-      <Text className="text-text-secondary text-center mb-2">
-        {t("auth:register.botCheck.label")}
-      </Text>
+      {showSlot ? (
+        <Text className="text-text-secondary text-center mb-2">
+          {t("auth:register.botCheck.label")}
+        </Text>
+      ) : null}
       <View
         testID="registration-challenge-slot"
         style={{ height: showSlot ? TURNSTILE_HEIGHT[size] : 0 }}
@@ -171,45 +177,46 @@ export function RegistrationChallenge({
           renderLoading()
         ) : null}
       </View>
-      {failed || !url || security.failed ? (
-        <Text
-          accessibilityRole="alert"
-          className="text-action-destructive-bg text-center"
-        >
-          {t("auth:register.botCheck.error")}
-        </Text>
-      ) : null}
-      {security.retrySeconds > 0 ? (
-        <Text className="text-text-muted text-center">
-          {t("auth:verification.wait", { seconds: security.retrySeconds })}
-        </Text>
-      ) : null}
-      {failed || !url || security.failed ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{
-            disabled:
-              security.retrySeconds > 0 || security.loading || pauseSeconds > 0,
-          }}
-          disabled={
-            security.retrySeconds > 0 || security.loading || pauseSeconds > 0
-          }
-          onPress={() => {
-            onToken(null);
-            setRetry((value) => value + 1);
-            security.retry();
-          }}
-          className="items-center py-2"
-        >
-          <Text className="text-action-primary-bg">
-            {t("auth:register.actions.retry")}
-          </Text>
-        </Pressable>
+      {showFailure || retrySeconds > 0 ? (
+        <View style={styles.recovery}>
+          <View style={styles.recoveryCopy}>
+            {showFailure ? (
+              <Text
+                accessibilityRole="alert"
+                className="text-status-error-fg text-center"
+              >
+                {t("auth:register.botCheck.error")}
+              </Text>
+            ) : null}
+            {retrySeconds > 0 ? (
+              <Text className="text-text-muted text-center tabular-nums">
+                {t("auth:verification.wait", { seconds: retrySeconds })}
+              </Text>
+            ) : null}
+          </View>
+          {canRetry ? (
+            <RetryIconButton
+              accessibilityLabel={t("auth:register.botCheck.retry")}
+              onPress={() => {
+                onToken(null);
+                setRetry((value) => value + 1);
+                security.retry();
+              }}
+            />
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
 }
 const styles = StyleSheet.create({
+  recovery: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "center",
+    minHeight: 44,
+  },
+  recoveryCopy: { flexShrink: 1 },
   loading: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
