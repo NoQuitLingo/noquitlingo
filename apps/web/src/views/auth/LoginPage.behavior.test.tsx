@@ -222,7 +222,9 @@ describe("LoginPage behavior", () => {
         backendBaseUrl: new URL(globalThis.location.href).origin,
       });
       await userEvent.click(
-        screen.getByRole("button", { name: /create account/i }),
+        screen.getByRole("button", {
+          name: "Need a new account? Create account",
+        }),
       );
       expect(authMocks.navigate).toHaveBeenCalledWith(
         `/register?mode=add-account&extension=${handle}`,
@@ -452,6 +454,20 @@ describe("LoginPage behavior", () => {
     expect(passwordInput).toHaveAttribute("type", "text");
     await user.click(screen.getByRole("button", { name: "Hide password" }));
     expect(passwordInput).toHaveAttribute("type", "password");
+  });
+
+  it("opens registration from a standalone Create account action", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Create account" }),
+    );
+    expect(authMocks.navigate).toHaveBeenCalledWith("/register");
   });
 
   it("explains missing credentials without submitting", async () => {

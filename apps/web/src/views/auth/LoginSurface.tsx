@@ -682,11 +682,9 @@ export function LoginSurface({
               onClick={actions.openRegistration}
               className={`${compact ? "min-h-11" : "min-h-12"} rounded-lg px-3 text-[13px] text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg`}
             >
-              {t(
-                isAddAccountMode
-                  ? "auth:login.newAccount.addAccount"
-                  : "auth:login.newAccount.normal",
-              )}{" "}
+              {isAddAccountMode ? (
+                <>{t("auth:login.newAccount.addAccount")} </>
+              ) : null}
               <span className="font-bold text-text-primary">
                 {t("auth:login.actions.createAccount")}
               </span>

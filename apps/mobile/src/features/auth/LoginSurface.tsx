@@ -846,11 +846,9 @@ export function LoginSurface({
                     style={themedStyles.registerLink}
                   >
                     <Text style={themedStyles.registerText}>
-                      {t(
-                        isAddAccountMode
-                          ? "auth:login.newAccount.addAccount"
-                          : "auth:login.newAccount.normal",
-                      )}{" "}
+                      {isAddAccountMode ? (
+                        <>{t("auth:login.newAccount.addAccount")} </>
+                      ) : null}
                       <Text style={themedStyles.registerAction}>
                         {t("auth:login.actions.createAccount")}
                       </Text>

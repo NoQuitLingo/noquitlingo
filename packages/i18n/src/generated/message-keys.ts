@@ -451,7 +451,6 @@ export const MESSAGE_KEYS = [
   "auth:login.errors.serverAddressMissing",
   "auth:login.errors.serviceUnavailable",
   "auth:login.newAccount.addAccount",
-  "auth:login.newAccount.normal",
   "auth:login.options.accountsDescription",
   "auth:login.options.accountsTitle",
   "auth:login.options.close",

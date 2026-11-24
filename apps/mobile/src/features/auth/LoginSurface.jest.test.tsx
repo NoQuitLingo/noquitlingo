@@ -1,5 +1,12 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+} from "@testing-library/react-native";
 import { Modal, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -81,6 +88,22 @@ describe("LoginSurface", () => {
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
   });
 
+  it("offers a standalone Create account action on Simplified Chinese sign-in", async () => {
+    const actions = createActions();
+    const runtime = await createI18nRuntime({ locale: "zh-CN" });
+
+    renderLoginSurface(
+      <I18nProvider runtime={runtime}>
+        <LoginSurface actions={actions} state={baseState} />
+      </I18nProvider>,
+    );
+
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: "创建账号" }));
+    expect(actions.openRegistration).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps account and backend actions inside the advanced modal", () => {
     const actions = createActions();
 
@@ -145,6 +168,11 @@ describe("LoginSurface", () => {
     fireEvent.press(screen.getByLabelText("Back to account manager"));
     expect(actions.openAccountManager).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Back to account manager")).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Need a new account? Create account",
+      }),
+    ).toBeVisible();
     expect(
       StyleSheet.flatten(
         rendered.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
