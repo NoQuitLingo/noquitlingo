@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import {
   REGISTRATION_CHALLENGE_MESSAGE,
   TURNSTILE_LAYOUT_MESSAGE,
@@ -92,33 +92,38 @@ it("reserves the fitting height before the widget loads and keeps its bridge sco
   expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
 });
 
-it("lets Turnstile load about:srcdoc only in an existing subframe", async () => {
-  render(
-    <RegistrationChallenge
-      settings={settings}
-      attempt={0}
-      onToken={jest.fn()}
-    />,
-  );
-  await measure(342);
-  const { originWhitelist, onShouldStartLoadWithRequest } = (
-    await screen.findByTestId("registration-challenge-webview")
-  ).props;
-  const subframe = {
-    url: "about:srcdoc",
-    isTopFrame: false,
-    hasTargetFrame: true,
-  };
-
-  expect(originWhitelist).toContain(subframe.url);
-  expect(onShouldStartLoadWithRequest(subframe)).toBe(true);
-  expect(onShouldStartLoadWithRequest({ ...subframe, isTopFrame: true })).toBe(
-    false,
-  );
-  expect(
-    onShouldStartLoadWithRequest({ ...subframe, hasTargetFrame: false }),
-  ).toBe(false);
-});
+it.each(["ios", "android"] as const)(
+  "allows only existing about:srcdoc subframes on %s",
+  async (platform) => {
+    jest.replaceProperty(Platform, "OS", platform);
+    render(
+      <RegistrationChallenge
+        settings={settings}
+        attempt={0}
+        onToken={jest.fn()}
+      />,
+    );
+    await measure(342);
+    const { originWhitelist, onOpenWindow, onShouldStartLoadWithRequest } = (
+      await screen.findByTestId("registration-challenge-webview")
+    ).props;
+    // The real iOS Fabric event has no hasTargetFrame property.
+    const child = { url: "about:srcdoc", isTopFrame: false };
+    expect(originWhitelist).toContain(child.url);
+    if (platform === "ios") expect(onOpenWindow).toEqual(expect.any(Function));
+    else expect(onOpenWindow).toBeUndefined();
+    expect(onShouldStartLoadWithRequest(child)).toBe(platform === "ios");
+    expect(onShouldStartLoadWithRequest({ ...child, isTopFrame: true })).toBe(
+      false,
+    );
+    expect(
+      onShouldStartLoadWithRequest({ ...child, hasTargetFrame: false }),
+    ).toBe(false);
+    expect(
+      onShouldStartLoadWithRequest({ ...child, hasTargetFrame: true }),
+    ).toBe(true);
+  },
+);
 
 it("accepts only the intended native challenge page and refreshes its instance on retry", async () => {
   const onToken = jest.fn();

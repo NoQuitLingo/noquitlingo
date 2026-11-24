@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSecurityRetry } from "@lumoralingo/shared";
@@ -15,6 +15,9 @@ import {
 } from "@lumoralingo/api";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { RetryIconButton } from "../ui/RetryIconButton";
+
+// Registering onOpenWindow makes WKWebView cancel targetless navigation natively.
+const ignoreNewWindow = () => undefined;
 
 export function RegistrationChallenge({
   settings,
@@ -120,17 +123,18 @@ export function RegistrationChallenge({
             domStorageEnabled
             mixedContentMode="never"
             setSupportMultipleWindows={false}
+            onOpenWindow={Platform.OS === "ios" ? ignoreNewWindow : undefined}
             onShouldStartLoadWithRequest={(request) => {
               if (isRegistrationChallengeDocument(request.url, frameUrl))
                 return true;
               if (request.isTopFrame === false) {
                 if (request.url === "about:blank") return true;
                 if (request.url === "about:srcdoc") {
-                  // Turnstile needs this child frame. The iOS event exposes its target.
-                  return (
-                    "hasTargetFrame" in request &&
-                    request.hasTargetFrame === true
-                  );
+                  // iOS Fabric omits hasTargetFrame. With onOpenWindow set,
+                  // only an existing frame reaches this navigation callback.
+                  return "hasTargetFrame" in request
+                    ? request.hasTargetFrame === true
+                    : Platform.OS === "ios";
                 }
                 try {
                   return (
