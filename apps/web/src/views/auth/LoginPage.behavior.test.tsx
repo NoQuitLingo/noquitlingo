@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { authService } from "@lumoralingo/api";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
@@ -313,6 +314,59 @@ describe("LoginPage behavior", () => {
     } finally {
       fetchMock.mockRestore();
       sessionStorage.clear();
+    }
+  });
+
+  it("shows only the longer countdown when signup and security waits overlap", async () => {
+    vi.useFakeTimers();
+    authMocks.checkRegistrationStatus.mockResolvedValue({
+      registration_allowed: true,
+      turnstile_required: true,
+      turnstile_site_key: "public-key",
+      challenge_page_url: "https://app.example/auth/bot-check",
+      retry_after_seconds: 90,
+    });
+    const security = vi
+      .spyOn(authService, "getSecurityRetry")
+      .mockResolvedValue({
+        retry_after_seconds: 60,
+      });
+
+    try {
+      await act(async () => {
+        render(
+          <MemoryRouter initialEntries={["/register"]}>
+            <ToastProvider>
+              <RegisterPage />
+            </ToastProvider>
+          </MemoryRouter>,
+        );
+      });
+      expect(screen.getAllByRole("timer")).toHaveLength(1);
+      expect(screen.getByText("1m 30s")).toBeVisible();
+      expect(screen.queryByText(/^Try again/)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Create account" }),
+      ).toBeDisabled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(screen.getByText("30s")).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Retry security check" }),
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Retry security check" }),
+      ).toBeEnabled();
+    } finally {
+      security.mockRestore();
+      vi.useRealTimers();
     }
   });
 

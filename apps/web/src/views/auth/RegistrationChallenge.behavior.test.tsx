@@ -101,6 +101,21 @@ describe("registration frame", () => {
     expect(frame).toHaveStyle({ height: "65px" });
     expect(onToken).toHaveBeenLastCalledWith(null);
   });
+  it("shows the signup wait without a security error when only signup is paused", async () => {
+    await act(async () => {
+      render(
+        <RegistrationChallenge
+          settings={settings}
+          attempt={0}
+          pauseSeconds={23}
+          onToken={vi.fn()}
+        />,
+      );
+    });
+    expect(screen.getByText("Try again in 23s.")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
   it("discards the proof and creates a new widget document on retry and submission completion", async () => {
     const onToken = vi.fn();
     const view = render(
@@ -118,14 +133,28 @@ describe("registration frame", () => {
     await act(async () => {
       send(original, { status: "error" });
     });
-    expect(
-      screen.getByRole("button", { name: "Try again 1 min" }),
-    ).toBeDisabled();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(37_000);
     });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^The security check failed\.$/,
+    );
+    expect(
+      screen.getByRole("timer", { name: "Try again in 23s." }),
+    ).toHaveTextContent(/^23s$/);
+    expect(screen.queryByText(/^Try again/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await vi.advanceTimersByTimeAsync(23_000);
+    });
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    const retryButton = screen.getByRole("button", {
+      name: "Retry security check",
+    });
+    expect(retryButton).toBeEnabled();
+    expect(retryButton).toHaveTextContent(/^$/);
+    await act(async () => {
+      fireEvent.click(retryButton);
     });
     const retry = screen.getByTitle("Security check") as HTMLIFrameElement;
     expect(retry.src).not.toBe(original.src);

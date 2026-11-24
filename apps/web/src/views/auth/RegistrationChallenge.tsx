@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSecurityRetry } from "@lumoralingo/shared";
 import {
@@ -38,6 +39,13 @@ export function RegistrationChallenge({
     size: TurnstileSize;
   } | null>(null);
   const [failed, setFailed] = useState(false);
+  const retrySeconds = Math.max(pauseSeconds, security.retrySeconds);
+  const showFailure = failed || !url || security.failed;
+  const canRetry = showFailure && retrySeconds === 0 && !security.loading;
+  const retryLabel =
+    retrySeconds > 0
+      ? t("auth:verification.wait", { seconds: retrySeconds })
+      : undefined;
   useEffect(() => {
     onToken(null);
     setFailed(false);
@@ -88,37 +96,49 @@ export function RegistrationChallenge({
           }}
         />
       ) : null}
-      {failed || !url || security.failed ? (
-        <p role="alert" className="text-base text-status-error-fg">
-          {t("auth:register.botCheck.error")}
-        </p>
-      ) : null}
       {security.loading ? (
         <p role="status" className="text-base text-text-secondary">
           {t("common:status.loading")}
         </p>
       ) : null}
-      {failed || !url || security.failed ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={
-            security.retrySeconds > 0 || security.loading || pauseSeconds > 0
-          }
-          className="min-h-11"
-          onClick={() => {
-            onToken(null);
-            setRetry((value) => value + 1);
-            security.retry();
-          }}
-        >
-          {t("auth:register.actions.retry")}{" "}
-          {security.retrySeconds > 0 ? (
-            <span className="tabular-nums">
-              {formatter.formatDuration(security.retrySeconds)}
-            </span>
-          ) : null}
-        </Button>
+      {showFailure ? (
+        <div className="flex min-h-11 items-center gap-1">
+          <p role="alert" className="min-w-0 text-base text-status-error-fg">
+            {t("auth:register.botCheck.error")}
+          </p>
+          <div className="flex min-w-16 shrink-0 justify-center">
+            {retryLabel ? (
+              <span
+                role="timer"
+                aria-label={retryLabel}
+                className="whitespace-nowrap rounded-full bg-surface-subtle px-2 py-0.5 text-xs font-medium tabular-nums text-text-secondary"
+              >
+                <span aria-hidden="true">
+                  {formatter.formatDuration(retrySeconds, {
+                    unitDisplay: "narrow",
+                  })}
+                </span>
+              </span>
+            ) : canRetry ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="min-h-11 min-w-11"
+                aria-label={t("auth:register.botCheck.retry")}
+                onClick={() => {
+                  onToken(null);
+                  setRetry((value) => value + 1);
+                  security.retry();
+                }}
+              >
+                <RefreshCw aria-hidden="true" className="h-5 w-5" />
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : retryLabel ? (
+        <p className="text-sm leading-6 text-text-secondary">{retryLabel}</p>
       ) : null}
     </div>
   );

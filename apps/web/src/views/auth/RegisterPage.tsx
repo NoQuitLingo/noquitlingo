@@ -404,7 +404,7 @@ export default function RegisterPage() {
             />
           ) : null}
 
-          {retry.retrySeconds > 0 ? (
+          {!settings?.turnstile_required && retry.retrySeconds > 0 ? (
             <p className="text-sm leading-6 text-text-secondary">
               {t("auth:verification.wait", { seconds: retry.retrySeconds })}
             </p>
