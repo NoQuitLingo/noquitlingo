@@ -251,8 +251,8 @@ shared reports.
 `scripts/deploy_prod.py` (including `--build-only`) pins the local `HEAD` commit
 and exports a temporary snapshot. The builder, Docker contexts, Alembic checks,
 and staged Runtime files all come from that snapshot. Commit the updated builder
-before first use. Staged, unstaged, and untracked changes are left untouched.
-Operator configuration and credentials remain outside the snapshot.
+and migration tools before first use. Staged, unstaged, and untracked changes are
+left untouched. Operator configuration and credentials remain outside the snapshot.
 
 For manual packaging, the standalone builder can still build the workspace:
 
@@ -298,13 +298,34 @@ A local Release directory without a manifest is an interrupted build artifact;
 deployment automation may discard and rebuild that incomplete directory. A
 manifest-backed Release is never overwritten automatically.
 
-Automatic version selection skips completed local bundles. To retry a vetted
-bundle, pass its `release-manifest.json` with `--manifest`. Keep the matching
-bootstrap and archive beside it. The helper rejects dirty-source manifests and
-uses the manifest's commit (which must be available locally) for the Runtime
-and any migration checks, even if `HEAD` has moved. The bundle must also match
-the selected host's PostgreSQL image identity. A legacy manifest marked clean
-is not proof it was built from an export; select only trusted bundles explicitly.
+An ordinary deployment reuses the last verified full bundle if this helper built
+and deployed it, it matches the current Git commit exactly, all bundle files
+are present, its version is newer than the selected host's, and the PostgreSQL
+image identity matches. If not, the helper builds from the current commit and
+skips version numbers with completed local bundles. An explicit version,
+`--bump`, `--build-only`, or `--blue-green` does not auto-reuse a bundle.
+
+Use `--manifest` to select an exact trusted bundle explicitly. Keep the matching
+bootstrap and archive beside it. The helper rejects dirty-source manifests,
+uses the manifest's Git commit for Runtime files, and rehearses changed
+migrations in the manifest's exact App image, even if `HEAD` has moved. A legacy
+manifest marked clean is not proof it was built from an export.
+
+### Migration rehearsal
+
+The builder reads the Alembic head from the built App image. If the head differs
+from the target's revision, it runs the migration round trip in that same image
+against disposable local PostgreSQL before saving or uploading the bundle.
+Reuse repeats the check for the selected target when its revision differs;
+if the exact image isn't local, the gate loads it from the retained archive.
+
+The gate proves migration mechanics, not continuity of real user data. Before
+the first production deployment of any revision in the observed-to-target
+interval, follow the [Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate).
+Restore a recent verified production backup into a disposable database, upgrade
+to the exact candidate revision, compare affected user-visible state before and
+after, and exercise affected cross-client flows. Intentional data loss requires
+owner approval and a tested recovery path before `lumora update`.
 
 ### Local Docker readiness
 
@@ -319,45 +340,40 @@ does not install software, change Docker contexts, or bypass migration checks.
 Run only the readiness check, without building images or deploying:
 
 ```bash
-uv run python scripts/self_host_docker.py
+uv run --no-project python scripts/self_host_docker.py
 ```
 
 If startup times out, open Docker Desktop and resolve any WSL/startup prompts
 before retrying. `--timeout-seconds` adjusts the standalone check's wait budget.
-Migration `--check-only` validates the revision graph without starting Docker.
+The migration gate's `--check-only` needs Docker and the exact local
+`--app-image` but checks only its revision graph, without starting PostgreSQL.
 
 ### Local artifact cleanup
 
-After a successful internal production deployment, local transport artifacts
-are no longer needed: the production host owns its `current` and `previous`
-Release descriptors and images for rollback. Cleanup therefore removes all
-exactly matched local production Release directories and all versioned
-`lumoralingo/app` and `lumoralingo/gateway` amd64 tags, including the just-
-deployed version. It runs only after remote status, public health, and Web-root
-verification pass. It also bounds the active BuildKit builder cache at 20 GB. A
-cleanup failure is reported separately because production may already have
-switched successfully.
+After a verified deployment or completed drain, cleanup keeps the just-deployed
+local bundle and its versioned App/Gateway amd64 tags, if present. It removes other
+matched Release artifacts and bounds the active BuildKit cache at 20 GB. Keep
+the manifest, bootstrap, and archive together under `dist/self-host`. Select the
+second host with `--target`; the helper checks it before reusing the bundle. It
+does not deploy to a second host automatically.
+
+The host keeps its own `current` and `previous` Releases for rollback. A local
+cleanup failure is reported separately from deployment success.
 
 Preview the scoped policy manually (the default is read-only):
 
 ```powershell
-uv run python scripts/cleanup_local_self_host_artifacts.py
+uv run python scripts/cleanup_local_self_host_artifacts.py --keep-version v0.2.0
 ```
 
-Add `--apply` after reviewing the plan. The script considers only exact-name
-direct children under `dist/self-host`; malformed manifests, links, and
-unrelated directories are retained with a warning. It removes only matching
-App/Gateway image tags and never invokes global Docker prune or removes
-containers, volumes, PostgreSQL images, or unrelated images. BuildKit cache is
-shared across local builds, so its 20 GB cap applies to the active builder, not
-only Lumora layers. An explicit, repeatable `--keep-version` remains available
-for exceptional manual runs; routine deployment supplies none.
-
-If Alembic head changes from the previous manifest, the builder still runs the
-PostgreSQL migration round-trip gate. That gate proves migration mechanics, not
-continuity of real user data. Before the first production deployment of any
-revision in the observed-to-target interval, follow the
-[Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate): restore a recent verified production backup into a disposable PostgreSQL database, upgrade it to the exact candidate revision, compare user-visible before/after invariants, and run any cross-client state journey affected by the interval. Intentional data loss requires explicit owner approval and a tested recovery path before `lumora update`.
+Substitute the Release you want to keep. Add `--apply` after reviewing the plan.
+Without `--keep-version`, a manual apply removes all matching local Releases.
+The script considers only exact-name direct children under `dist/self-host`;
+malformed manifests, links, and unrelated directories are retained with a
+warning. It removes only matching App/Gateway image tags and never invokes
+global Docker prune or removes containers, volumes, PostgreSQL images, or
+unrelated images. BuildKit cache is shared across local builds, so its 20 GB
+cap applies to the active builder, not only Lumora layers.
 
 ## Transfer
 
@@ -687,6 +703,7 @@ uv run pytest \
 uv run ruff check \
   scripts/self_host_docker.py \
   scripts/self_host_migration_gate.py \
+  scripts/self_host_migration_rehearsal.py \
   scripts/self_host_metadata.py \
   scripts/cleanup_local_self_host_artifacts.py \
   tests/test_self_host_docker.py \

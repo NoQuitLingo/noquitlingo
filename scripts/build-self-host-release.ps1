@@ -69,18 +69,8 @@ if ($minimumLumoraVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9]
     throw "deploy/self-host/runtime-version is invalid."
 }
 
-$headOutput = @(uv run alembic heads)
-if ($LASTEXITCODE -ne 0) { throw "Unable to resolve Alembic head." }
-$headMatches = @($headOutput | ForEach-Object {
-    if ($_ -match '^([0-9A-Za-z_]+)\s+\(head\)') { $Matches[1] }
-})
-if ($headMatches.Count -ne 1) {
-    throw "Single-host Releases require exactly one Alembic head."
-}
-$alembicRevision = $headMatches[0]
-
 $dockerReadiness = Join-Path $repoRoot "scripts/self_host_docker.py"
-uv run python $dockerReadiness
+uv run --no-project python $dockerReadiness
 if ($LASTEXITCODE -ne 0) { throw "Local Docker readiness check failed; no images were built." }
 
 $postgresSourceImages = @{
@@ -110,11 +100,6 @@ if ($PreviousManifest) {
         throw "Normal Releases require a PostgreSQL 17 previous manifest; PostgreSQL major upgrades are not supported."
     }
     $previousRevision = [string]$previous.database.alembic_revision
-    if ($previousRevision -ne $alembicRevision) {
-        $gate = Join-Path $repoRoot "scripts/self_host_migration_gate.py"
-        uv run python $gate --from-revision $previousRevision --to-revision $alembicRevision
-        if ($LASTEXITCODE -ne 0) { throw "Single-host migration round-trip gate failed." }
-    }
     $postgresRef = [string]$previous.images.postgres.ref
     $postgresImageId = [string]$previous.images.postgres.image_id
     $postgresMajor = $previousPostgresMajor
@@ -176,6 +161,23 @@ docker buildx build `
     $repoRoot
 if ($LASTEXITCODE -ne 0) { throw "App image build failed." }
 
+$appImageId = (docker image inspect --format '{{.Id}}' $appTag).Trim()
+if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
+$headOutput = @(docker run --rm --pull=never --network none --entrypoint alembic $appImageId heads)
+if ($LASTEXITCODE -ne 0) { throw "Unable to resolve Alembic head in the App image." }
+$headMatches = @($headOutput | ForEach-Object {
+    if ($_ -match '^([0-9A-Za-z_]+)\s+\(head\)') { $Matches[1] }
+})
+if ($headMatches.Count -ne 1) {
+    throw "Single-host Releases require exactly one Alembic head."
+}
+$alembicRevision = $headMatches[0]
+if ($PreviousManifest -and $previousRevision -ne $alembicRevision) {
+    $gate = Join-Path $repoRoot "scripts/self_host_migration_gate.py"
+    uv run --no-project python $gate --app-image $appImageId --from-revision $previousRevision --to-revision $alembicRevision
+    if ($LASTEXITCODE -ne 0) { throw "Single-host migration round-trip gate failed." }
+}
+
 if ($ReuseGateway) {
     # The exact image already lives on the selected host. Preserve its reference
     # and identity; backend-only archives contain only the new App image.
@@ -200,8 +202,6 @@ if ($ReuseGateway) {
     if ($LASTEXITCODE -ne 0) { throw "Gateway image build failed." }
 }
 
-$appImageId = (docker image inspect --format '{{.Id}}' $appTag).Trim()
-if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
 if (-not $ReuseGateway) {
     $gatewayImageId = (docker image inspect --format '{{.Id}}' $gatewayTag).Trim()
     if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Gateway image identity." }

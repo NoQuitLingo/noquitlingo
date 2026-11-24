@@ -296,10 +296,16 @@ def test_runtime_install_failure_explains_unchanged_production(
 
 
 @pytest.mark.parametrize(
-    ("use_s3", "runtime_conflict"), [(False, False), (True, False), (True, True)]
+    ("use_s3", "runtime_conflict", "reuse"),
+    [
+        (False, False, False),
+        (True, False, False),
+        (True, True, False),
+        (False, False, True),
+    ],
 )
-def test_main_checks_runtime_before_build_and_transfer(
-    monkeypatch, capsys, deployment_config, tmp_path, use_s3, runtime_conflict
+def test_main_checks_runtime_before_build_or_reuse(
+    monkeypatch, capsys, deployment_config, tmp_path, use_s3, runtime_conflict, reuse
 ) -> None:
     selected_versions: list[str] = []
     events: list[str] = []
@@ -341,6 +347,29 @@ def test_main_checks_runtime_before_build_and_transfer(
 
     monkeypatch.setattr(_MODULE, "_check_target_runtime", check_runtime)
     monkeypatch.setattr(_MODULE, "build_release_descriptor", build)
+    monkeypatch.setattr(
+        _MODULE,
+        "_reusable_verified_release",
+        lambda *args: (
+            SimpleNamespace(
+                version="v0.3.1",
+                manifest_path=Path("release-manifest.json"),
+                image_archive=archive,
+            )
+            if reuse
+            else None
+        ),
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_validate_reused_release",
+        lambda *args, **kw: events.append("approve reuse"),
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_remember_verified_release",
+        lambda descriptor: events.append("remember"),
+    )
 
     @contextmanager
     def relay(path, env_file):
@@ -370,12 +399,14 @@ def test_main_checks_runtime_before_build_and_transfer(
         assert "Runtime content conflict" in capsys.readouterr().err
         return
     assert result == 0
+    if reuse:
+        assert not selected_versions
+        assert events == ["check Runtime", "approve reuse", "deploy", "clean v0.3.1"]
+        assert "Reusing verified Release v0.3.1" in capsys.readouterr().out
+        return
     assert selected_versions == ["v0.3.1"]
-    assert events[:2] == ["check Runtime", "build"]
-    if use_s3:
-        assert events[2:] == ["upload", "deploy", "remove from bucket", "clean v0.3.1"]
-    else:
-        assert events[2:] == ["deploy", "clean v0.3.1"]
+    transfer = ["upload", "deploy", "remove from bucket"] if use_s3 else ["deploy"]
+    assert events == ["check Runtime", "build", *transfer, "remember", "clean v0.3.1"]
     assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
 
 
@@ -392,6 +423,74 @@ def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch
 
     assert _MODULE._select_auto_release_version("v0.3.0", bump="patch") == "v0.3.2"
     assert manifest.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize(
+    "incompatible",
+    [
+        None,
+        "HEAD changed",
+        "PostgreSQL differs",
+        "already installed",
+        "missing archive",
+        "manifest changed",
+    ],
+)
+def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
+    tmp_path, monkeypatch, incompatible
+):
+    monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
+    version = "v0.3.1"
+    root = _MODULE._expected_release_root(version)
+    archive = root / "images" / "lumoralingo-images-v0.3.1-linux-amd64.tar.gz"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b"fake archive")
+    manifest = root / "release-manifest.json"
+    bootstrap = root / "release-bootstrap.env"
+    bootstrap.touch()
+    commit = "a" * 40
+    postgres = "sha256:" + "b" * 64
+    manifest.write_text(
+        json.dumps(
+            {
+                "manifest_version": 2,
+                "runtime_contract": "single-host-v1",
+                "release": {
+                    "version": version,
+                    "platform": "linux/amd64",
+                    "source_commit": commit,
+                    "source_dirty": False,
+                },
+                "images": {"postgres": {"image_id": postgres}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    expected = _MODULE.ReleaseDescriptor(
+        root=root,
+        manifest_path=manifest,
+        bootstrap_path=bootstrap,
+        image_archive=archive,
+        version=version,
+        platform="linux/amd64",
+        source_commit=commit,
+    )
+    status = {"current_release": "v0.3.0", "observed_postgres_image_id": postgres}
+    runner = SimpleNamespace(run=lambda *args, **kw: None)
+    assert _MODULE._reusable_verified_release(runner, commit, status) is None
+    _MODULE._remember_verified_release(expected)
+    if incompatible == "HEAD changed":
+        commit = "c" * 40
+    elif incompatible == "PostgreSQL differs":
+        status["observed_postgres_image_id"] = "sha256:" + "d" * 64
+    elif incompatible == "already installed":
+        status["current_release"] = version
+    elif incompatible == "missing archive":
+        archive.unlink()
+    elif incompatible == "manifest changed":
+        manifest.write_bytes(manifest.read_bytes() + b"\n")
+    result = _MODULE._reusable_verified_release(runner, commit, status)
+    assert result == (expected if incompatible is None else None)
 
 
 @pytest.mark.parametrize(
@@ -440,13 +539,19 @@ def test_manifest_retry_validates_and_stages_its_own_source(
 ):
     manifest = tmp_path / "release-manifest.json"
     candidate = {
-        "images": {"postgres": {"major": 17, "image_id": "postgres-id"}},
+        "images": {
+            "app": {"image_id": "sha256:" + "b" * 64},
+            "postgres": {"major": 17, "image_id": "postgres-id"},
+        },
         "database": {"alembic_revision": "candidate"},
     }
     previous = {**candidate, "database": {"alembic_revision": "previous"}}
     manifest.write_text(json.dumps(candidate), encoding="utf-8")
     descriptor = SimpleNamespace(
-        manifest_path=manifest, source_commit="b" * 40, version="v0.3.1"
+        manifest_path=manifest,
+        source_commit="b" * 40,
+        version="v0.3.1",
+        image_archive=tmp_path / "images.tar.gz",
     )
     source = tmp_path / "export"
     events = []
@@ -459,19 +564,20 @@ def test_manifest_retry_validates_and_stages_its_own_source(
         assert source_root == source
         events.append("check Runtime")
 
-    def migration(runner, command, *, cwd, env, **kwargs):
+    def migration(runner, command, *, cwd, **kwargs):
         assert command == [
-            "uv",
-            "run",
-            "python",
-            str(source / "scripts/self_host_migration_gate.py"),
+            sys.executable,
+            str(_MODULE.MIGRATION_GATE_SCRIPT),
+            "--app-image",
+            "sha256:" + "b" * 64,
             "--from-revision",
             "previous",
             "--to-revision",
             "candidate",
+            "--image-archive",
+            str(descriptor.image_archive),
         ]
-        assert cwd == source
-        assert env["UV_PROJECT"] == str(source)
+        assert cwd == _MODULE.REPO_ROOT
         events.append("migration")
 
     def deploy(runner, release, status, *, source_root, **kwargs):
@@ -512,7 +618,7 @@ def test_manifest_retry_validates_and_stages_its_own_source(
     assert events == ["check Runtime", "migration", "stage"]
 
 
-def test_local_cleanup_removes_all_release_artifacts_and_caps_cache() -> None:
+def test_local_cleanup_keeps_deployed_release_and_caps_cache() -> None:
     commands: list[tuple[list[str], dict[str, object]]] = []
 
     class RecordingRunner:
@@ -530,6 +636,8 @@ def test_local_cleanup_removes_all_release_artifacts_and_caps_cache() -> None:
                 sys.executable,
                 str(_MODULE.LOCAL_CLEANUP_SCRIPT),
                 "--apply",
+                "--keep-version",
+                "v0.6.13",
                 "--build-cache-max",
                 "20GB",
             ],

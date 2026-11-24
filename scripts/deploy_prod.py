@@ -52,9 +52,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 S3_ENV_FILE = REPO_ROOT / ".env.apk.s3"
 S3_DOWNLOAD_NAME = "deploy_s3_download.py"
 OUTPUT_ROOT = REPO_ROOT / "dist" / "self-host"
+VERIFIED_RELEASE_RECEIPT = "last-verified-release"
 BUILD_SCRIPT = Path("scripts/build-self-host-release.ps1")
 RUNTIME_SOURCE = Path("deploy/self-host")
 METADATA_SCRIPT = REPO_ROOT / "scripts" / "self_host_metadata.py"
+MIGRATION_GATE_SCRIPT = REPO_ROOT / "scripts" / "self_host_migration_gate.py"
 LOCAL_CLEANUP_SCRIPT = REPO_ROOT / "scripts" / "cleanup_local_self_host_artifacts.py"
 LOCAL_BUILD_CACHE_MAX = "20GB"
 SEMVER_RE = re.compile(
@@ -715,8 +717,8 @@ def _committed_source(runner: CommandRunner, commit: str) -> Iterator[Path]:
 
 
 def _committed_source_env(root: Path) -> dict[str, str]:
-    # Keep uv's environment outside the Docker context and away from editable
-    # packages installed from the live checkout. Nested Alembic commands inherit it.
+    # Older committed builders use uv project commands. Keep their environment
+    # outside the Docker context and away from editable live-checkout packages.
     env = os.environ.copy()
     for name in (
         "ALEMBIC_CONFIG",
@@ -744,8 +746,7 @@ def _expected_release_root(version: str) -> Path:
 
 def _select_auto_release_version(current_version: str, *, bump: str) -> str:
     version = next_release_version(current_version, bump=bump)
-    # Retrying a completed bundle is an explicit choice. Older bundles may have
-    # been built from a working tree rather than a committed snapshot.
+    # Never overwrite a completed bundle, even if it wasn't eligible for reuse.
     while (_expected_release_root(version) / "release-manifest.json").exists():
         print(
             f"  Local Release {version} is already backed by a descriptor; "
@@ -821,13 +822,71 @@ def validate_release_descriptor(
     )
 
 
+def _remember_verified_release(descriptor: ReleaseDescriptor) -> None:
+    """Remember only full bundles built and verified by this helper."""
+    if descriptor.image_archive is None:
+        return
+    try:
+        digest = hashlib.sha256(descriptor.manifest_path.read_bytes()).hexdigest()
+        (OUTPUT_ROOT / VERIFIED_RELEASE_RECEIPT).write_text(
+            f"{descriptor.version}\n{digest}\n", encoding="utf-8"
+        )
+    except OSError as exc:
+        print(
+            f"WARNING: Could not remember the verified local Release: {exc}",
+            file=sys.stderr,
+        )
+
+
+def _reusable_verified_release(
+    runner: CommandRunner, commit: str, status: dict[str, Any]
+) -> ReleaseDescriptor | None:
+    """Reuse a verified full build, not an arbitrary matching local manifest."""
+    try:
+        version, digest = (
+            (OUTPUT_ROOT / VERIFIED_RELEASE_RECEIPT).read_text(encoding="utf-8").split()
+        )
+        if (
+            SEMVER_RE.fullmatch(version) is None
+            or _compare_semver(version, status["current_release"]) <= 0
+        ):
+            return None
+        manifest_path = _expected_release_root(version) / "release-manifest.json"
+        data = manifest_path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            return None
+        manifest = json.loads(data)
+        postgres = manifest["images"]["postgres"]
+        if (
+            manifest["release"]["version"] != version
+            or manifest["release"]["source_commit"] != commit
+            or postgres["image_id"] != status.get("observed_postgres_image_id")
+        ):
+            return None
+        descriptor = validate_release_descriptor(runner, manifest_path)
+        if (
+            descriptor.image_archive is None
+            or not descriptor.image_archive.stat().st_size
+        ):
+            return None
+        return descriptor
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        DeployError,
+        subprocess.CalledProcessError,
+    ):
+        # A missing, expired, or invalid local receipt should not prevent a build.
+        return None
+
+
 def _validate_reused_release(
     runner: CommandRunner,
     descriptor: ReleaseDescriptor,
     status: dict[str, Any],
     target: DeploymentTarget,
-    *,
-    source_root: Path,
 ) -> None:
     """Recheck host-specific compatibility even when local images already exist."""
     if _compare_semver(descriptor.version, status["current_release"]) <= 0:
@@ -845,21 +904,19 @@ def _validate_reused_release(
     source_revision = previous["database"]["alembic_revision"]
     target_revision = candidate["database"]["alembic_revision"]
     if source_revision != target_revision:
-        runner.run(
-            [
-                "uv",
-                "run",
-                "python",
-                str(source_root / "scripts" / "self_host_migration_gate.py"),
-                "--from-revision",
-                source_revision,
-                "--to-revision",
-                target_revision,
-            ],
-            timeout=7200,
-            cwd=source_root,
-            env=_committed_source_env(source_root),
-        )
+        command = [
+            sys.executable,
+            str(MIGRATION_GATE_SCRIPT),
+            "--app-image",
+            candidate["images"]["app"]["image_id"],
+            "--from-revision",
+            source_revision,
+            "--to-revision",
+            target_revision,
+        ]
+        if descriptor.image_archive is not None:
+            command.extend(["--image-archive", str(descriptor.image_archive)])
+        runner.run(command, timeout=7200, cwd=REPO_ROOT)
 
 
 def build_release_descriptor(
@@ -1283,14 +1340,18 @@ def cleanup_local_deploy_artifacts(
     *,
     deployed_version: str,
 ) -> None:
-    """Best-effort cleanup after production has been verified successfully."""
-    print(f"Cleaning all local deployment artifacts after verified {deployed_version}.")
+    """Keep the deployed local Release while cleaning other artifacts after verification."""
+    print(
+        f"Keeping local Release {deployed_version}; cleaning other deployment artifacts."
+    )
     try:
         runner.run(
             [
                 sys.executable,
                 str(LOCAL_CLEANUP_SCRIPT),
                 "--apply",
+                "--keep-version",
+                deployed_version,
                 "--build-cache-max",
                 LOCAL_BUILD_CACHE_MAX,
             ],
@@ -1300,15 +1361,16 @@ def cleanup_local_deploy_artifacts(
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
         print(
             "WARNING: Deployment succeeded, but local artifact cleanup failed; "
-            f"production is already on {deployed_version}. Retry the cleanup "
-            f"script separately. Details: {exc}",
+            f"the target is already on {deployed_version}. Preview cleanup with "
+            "uv run python scripts/cleanup_local_self_host_artifacts.py "
+            f"--keep-version {deployed_version}. Details: {exc}",
             file=sys.stderr,
         )
 
 
 def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Build from the committed Git source and deploy a single-host Release."
+        description="Build or reuse a committed-source Release and deploy it to one host."
     )
     parser.add_argument(
         "--config",
@@ -1335,14 +1397,14 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
         "version",
         nargs="?",
         help=(
-            "New production SemVer to build and deploy; omit it to auto-select "
-            "the next Release version"
+            "New production SemVer to build and deploy; omit it to reuse a verified "
+            "bundle if compatible or select the next Release version"
         ),
     )
     parser.add_argument(
         "--bump",
         choices=("patch", "minor", "major"),
-        help="Version increment used when the positional version is omitted (default: patch)",
+        help="Build a new Release with this increment instead of automatic reuse (default build: patch)",
     )
     parser.add_argument(
         "--manifest",
@@ -1509,6 +1571,21 @@ def main(
         )
         with _committed_source(runner, commit) as source_root:
             _check_target_runtime(runner, source_root, target=target)
+            if (
+                descriptor is None
+                and args.version is None
+                and args.bump is None
+                and not args.build_only
+                and not args.blue_green
+            ):
+                descriptor = _reusable_verified_release(
+                    runner, commit, production_status
+                )
+                if descriptor is not None:
+                    print(
+                        f"  Reusing verified Release {descriptor.version}: {descriptor.manifest_path}"
+                    )
+            built_full_release = descriptor is None and not args.blue_green
             if descriptor is None:
                 version = args.version
                 if version is None:
@@ -1533,13 +1610,7 @@ def main(
                     print(f"Release descriptor ready: {descriptor.root}")
                     return 0
             else:
-                _validate_reused_release(
-                    runner,
-                    descriptor,
-                    production_status,
-                    target,
-                    source_root=source_root,
-                )
+                _validate_reused_release(runner, descriptor, production_status, target)
             s3_transfer = nullcontext()
             if args.s3:
                 if descriptor.image_archive is None:
@@ -1564,6 +1635,8 @@ def main(
                     min_available_mb=args.min_available_mb,
                     s3_archive=s3_archive,
                 )
+        if built_full_release:
+            _remember_verified_release(descriptor)
         cleanup_local_deploy_artifacts(
             runner,
             deployed_version=descriptor.version,
