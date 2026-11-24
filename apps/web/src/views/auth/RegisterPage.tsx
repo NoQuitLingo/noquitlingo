@@ -324,6 +324,13 @@ export default function RegisterPage() {
     );
   }
 
+  const placeholders: Record<FieldName, string> = {
+    email: t("auth:login.email.placeholder"),
+    username: "reader_123",
+    password: t("auth:register.passwordPlaceholder"),
+    confirmPassword: t("auth:register.confirmPasswordPlaceholder"),
+  };
+
   return (
     <AuthPageFrame>
       <AuthPanel aria-labelledby="registration-title" className="space-y-6">
@@ -337,12 +344,15 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {fields.map(({ name, labelKey, type, autoComplete }) => {
             const invalid = fieldError?.field === name;
+            const isPassword = name === "password";
             const hintId = `${name}-hint`;
-            const hint = invalid
-              ? t(fieldError.messageKey)
-              : name === "password"
-                ? `${t("auth:register.errors.passwordTooShort")} ${t("auth:register.errors.passwordComposition")}`
-                : null;
+            const errorId = `${name}-error`;
+            const descriptionIds = [
+              invalid ? errorId : "",
+              isPassword ? hintId : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
             return (
               <div key={name} className="space-y-1.5">
                 <label htmlFor={name} className="block text-base font-semibold">
@@ -359,21 +369,25 @@ export default function RegisterPage() {
                   onChange={(event) => handleChange(name, event.target.value)}
                   required={name !== "username"}
                   aria-invalid={invalid || undefined}
-                  aria-describedby={hint ? hintId : undefined}
+                  aria-describedby={descriptionIds || undefined}
                   className={authInputClass}
-                  placeholder={
-                    name === "email"
-                      ? t("auth:login.email.placeholder")
-                      : undefined
-                  }
+                  placeholder={placeholders[name]}
                 />
-                {hint ? (
+                {isPassword ? (
                   <p
                     id={hintId}
-                    role={invalid ? "alert" : undefined}
-                    className={`text-sm leading-6 ${invalid ? "text-status-error-fg" : "text-text-secondary"}`}
+                    className="text-sm leading-6 text-text-secondary"
                   >
-                    {hint}
+                    {t("auth:register.passwordHint")}
+                  </p>
+                ) : null}
+                {invalid ? (
+                  <p
+                    id={errorId}
+                    role="alert"
+                    className="text-sm leading-6 text-status-error-fg"
+                  >
+                    {t(fieldError.messageKey)}
                   </p>
                 ) : null}
               </div>

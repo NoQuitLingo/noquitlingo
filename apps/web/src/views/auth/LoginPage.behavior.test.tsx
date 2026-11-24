@@ -312,6 +312,32 @@ describe("LoginPage behavior", () => {
     }
   });
 
+  it("keeps the password requirements available after a field error", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/register"]}>
+        <ToastProvider>
+          <RegisterPage />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    const passwordInput = await screen.findByLabelText("Password *");
+    expect(passwordInput).toHaveAttribute("placeholder", "Create a password");
+    const hint = "8–128 characters. Include a letter (A–Z or a–z) and a digit.";
+    expect(screen.getByText(hint)).toBeVisible();
+    expect(passwordInput).toHaveAccessibleDescription(hint);
+
+    await user.type(screen.getByLabelText("Email *"), "new@test.com");
+    await user.type(passwordInput, "password");
+    await user.type(screen.getByLabelText("Confirm password *"), "password");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    const error = "Password must contain at least one letter and one number.";
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    expect(screen.getByText(hint)).toBeVisible();
+    expect(passwordInput).toHaveAccessibleDescription(`${error} ${hint}`);
+  });
+
   it("reuses the backend selected during Desktop first-run setup", async () => {
     const user = userEvent.setup();
     localStorage.setItem(

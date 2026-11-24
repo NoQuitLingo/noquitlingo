@@ -50,6 +50,8 @@ export function RegisterScreen({
   addAccount?: boolean;
 }) {
   const { t } = useI18n();
+  const passwordLabel = t("auth:register.passwordLabel");
+  const passwordHint = t("auth:register.passwordHint");
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
@@ -298,21 +300,19 @@ export function RegisterScreen({
             paddingVertical: 24,
           }}
         >
-          <View className="mb-10">
-            <Text className="text-3xl font-serif text-text-primary mb-2">
+          <View className={registrationOpen ? "mb-6" : "mb-10"}>
+            <Text className="text-3xl font-serif text-text-primary">
               {t("auth:register.title")}
             </Text>
-            {!statusFailed ? (
+            {!registrationOpen && !statusFailed ? (
               <Text
                 accessibilityLiveRegion="polite"
-                className="text-text-secondary"
+                className="mt-2 text-text-secondary"
               >
                 {t(
-                  registrationOpen
-                    ? "auth:register.mobileSubtitle"
-                    : settings
-                      ? "auth:register.errors.closed"
-                      : "auth:register.checkingAvailability",
+                  settings
+                    ? "auth:register.errors.closed"
+                    : "auth:register.checkingAvailability",
                 )}
               </Text>
             ) : null}
@@ -374,11 +374,13 @@ export function RegisterScreen({
 
               <View className="mt-4">
                 <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-                  {t("auth:register.passwordLabel")}
+                  {passwordLabel}
                 </Text>
                 <TextInput
                   className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
                   style={nativeWindFallbacks.borderDefault}
+                  accessibilityLabel={passwordLabel}
+                  accessibilityHint={passwordHint}
                   placeholder={t("auth:register.passwordPlaceholder")}
                   placeholderTextColor={colors.text.muted}
                   ref={passwordField}
@@ -389,6 +391,9 @@ export function RegisterScreen({
                   value={password}
                   onChangeText={setPassword}
                 />
+                <Text className="mt-2 text-sm text-text-secondary">
+                  {passwordHint}
+                </Text>
               </View>
 
               <View className="mt-4">

@@ -152,10 +152,7 @@ async function submitRegistration(
     screen.getByPlaceholderText("name@example.com"),
     newEmail,
   );
-  await fireEvent.changeText(
-    screen.getByPlaceholderText("Minimum 8 characters"),
-    password,
-  );
+  await fireEvent.changeText(screen.getByLabelText("Password *"), password);
   await fireEvent.changeText(
     screen.getByPlaceholderText("Re-enter password"),
     password,
@@ -209,6 +206,18 @@ it("binds a newly registered account before signing in from the public form", as
   });
   expect(mockLogin).toHaveBeenCalledWith(newEmail, password);
   expect(mobileStorage.getItem(setupKey)).toBe("book");
+});
+
+it("shows a password placeholder and keeps the requirements visible while typing", async () => {
+  useAuthStore.setState({ user: null });
+  await openRegistration(false);
+  expect(screen.getByPlaceholderText("Create a password")).toBeVisible();
+  const hint = screen.getByText(
+    "8–128 characters. Include a letter (A–Z or a–z) and a digit.",
+  );
+  expect(hint).toBeVisible();
+  await fireEvent.changeText(screen.getByLabelText("Password *"), password);
+  expect(hint).toBeVisible();
 });
 
 it("shows no form when the server has closed sign-up", async () => {

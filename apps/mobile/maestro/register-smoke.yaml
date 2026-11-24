@@ -21,10 +21,10 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://auth/register"
 - extendedWaitUntil:
-    visible: "Create Account|Join the practice|EMAIL|USERNAME|PASSWORD|CONFIRM PASSWORD"
+    visible: "EMAIL \\*"
     timeout: 30000
 - assertVisible:
-    text: "Create Account"
+    text: "Create account"
 - assertVisible:
     text: "EMAIL \\*"
 - assertVisible:
