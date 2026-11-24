@@ -13,6 +13,7 @@ import {
   type RegistrationStatus,
   type TurnstileSize,
 } from "@lumoralingo/api";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { RetryIconButton } from "../ui/RetryIconButton";
 
 export function RegistrationChallenge({
@@ -28,7 +29,8 @@ export function RegistrationChallenge({
   onToken: (token: string | null) => void;
   pauseSeconds?: number;
 }) {
-  const { t } = useI18n();
+  const { t, formatter } = useI18n();
+  const { colors } = useMobileTheme();
   const id = useId();
   const security = useSecurityRetry(id, attempt, origin);
   const ready = security.ready && pauseSeconds === 0;
@@ -50,6 +52,10 @@ export function RegistrationChallenge({
   const retrySeconds = Math.max(pauseSeconds, security.retrySeconds);
   const showFailure = failed || !url || security.failed;
   const canRetry = showFailure && retrySeconds === 0 && !security.loading;
+  const retryLabel =
+    retrySeconds > 0
+      ? t("auth:verification.wait", { seconds: retrySeconds })
+      : undefined;
   // Reserve from the actual form width, before starting the network load.
   const size =
     layout?.url === url && layout.measuredSize === measuredSize
@@ -177,33 +183,51 @@ export function RegistrationChallenge({
           renderLoading()
         ) : null}
       </View>
-      {showFailure || retrySeconds > 0 ? (
+      {showFailure || retryLabel ? (
         <View style={styles.recovery}>
-          <View style={styles.recoveryCopy}>
-            {showFailure ? (
+          {showFailure ? (
+            <>
               <Text
                 accessibilityRole="alert"
                 className="text-status-error-fg text-center"
+                style={styles.recoveryCopy}
               >
                 {t("auth:register.botCheck.error")}
               </Text>
-            ) : null}
-            {retrySeconds > 0 ? (
-              <Text className="text-text-muted text-center tabular-nums">
-                {t("auth:verification.wait", { seconds: retrySeconds })}
-              </Text>
-            ) : null}
-          </View>
-          {canRetry ? (
-            <RetryIconButton
-              accessibilityLabel={t("auth:register.botCheck.retry")}
-              onPress={() => {
-                onToken(null);
-                setRetry((value) => value + 1);
-                security.retry();
-              }}
-            />
-          ) : null}
+              <View style={styles.recoveryAction}>
+                {retryLabel ? (
+                  <View
+                    style={[
+                      styles.countdownBadge,
+                      { backgroundColor: colors.surface.subtle },
+                    ]}
+                  >
+                    <Text
+                      accessibilityLabel={retryLabel}
+                      className="text-xs font-medium text-text-secondary tabular-nums"
+                    >
+                      {formatter.formatDuration(retrySeconds, {
+                        unitDisplay: "narrow",
+                      })}
+                    </Text>
+                  </View>
+                ) : canRetry ? (
+                  <RetryIconButton
+                    accessibilityLabel={t("auth:register.botCheck.retry")}
+                    onPress={() => {
+                      onToken(null);
+                      setRetry((value) => value + 1);
+                      security.retry();
+                    }}
+                  />
+                ) : null}
+              </View>
+            </>
+          ) : (
+            <Text className="text-text-muted text-center tabular-nums">
+              {retryLabel}
+            </Text>
+          )}
         </View>
       ) : null}
     </View>
@@ -213,10 +237,17 @@ const styles = StyleSheet.create({
   recovery: {
     alignItems: "center",
     flexDirection: "row",
+    gap: 4,
     justifyContent: "center",
     minHeight: 44,
   },
   recoveryCopy: { flexShrink: 1 },
+  recoveryAction: { alignItems: "center", minWidth: 56 },
+  countdownBadge: {
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
   loading: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",

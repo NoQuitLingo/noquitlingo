@@ -155,13 +155,16 @@ it("accepts only the intended native challenge page and refreshes its instance o
   expect(screen.getByRole("alert")).toHaveTextContent(
     /^The security check failed\.$/,
   );
-  expect(screen.getByText("Try again in 60s.")).toBeVisible();
+  await act(async () => {
+    jest.advanceTimersByTime(37_000);
+  });
+  expect(screen.getByLabelText("Try again in 23s.")).toHaveTextContent("23s");
+  expect(screen.queryByText(/^Try again/)).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
   await act(async () => {
-    jest.advanceTimersByTime(60_000);
+    jest.advanceTimersByTime(23_000);
   });
-  expect(screen.queryByText("Try again in 60s.")).toBeNull();
-  expect(screen.queryByText("Try again")).toBeNull();
+  expect(screen.queryByText("23s")).toBeNull();
   await fireEvent.press(
     screen.getByRole("button", { name: "Retry security check" }),
   );
