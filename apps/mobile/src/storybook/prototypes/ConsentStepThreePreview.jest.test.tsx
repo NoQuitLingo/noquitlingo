@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import ConsentPreviewRoute from "../../../app/auth/consent-preview";
 import {
@@ -166,7 +167,7 @@ it("offers Dictation as an independent fourth choice and discloses both speech r
   ).not.toBeChecked();
 });
 
-it("blocks any second switch press during a save without dimming the native indicators", async () => {
+it("keeps step-three actions and switch indicators steady while saving a choice", async () => {
   const features = [
     { id: "phrase", title: "Explain a phrase" },
     { id: "library", title: "Organize your library" },
@@ -179,19 +180,31 @@ it("blocks any second switch press during a save without dimming the native indi
     disclosure: "Disclosure",
   }));
   const onChange = jest.fn();
+  const finish = jest.fn();
   const nativeSwitch = jest.mocked(ExpoSettingsSwitch);
   const list = (pending: boolean) => (
     <AiConsentOptions
-      navigation={{ back: jest.fn() }}
+      navigation={{ finish, madeChoice: true }}
       options={options}
       onChange={onChange}
       pending={pending}
     />
   );
   const { rerender } = await render(list(false));
+  const footerLabels = ["Continue", "Skip for now"];
+  const footerStyles = () =>
+    footerLabels.map((label) => StyleSheet.flatten(button(label).props.style));
+  const restingStyles = footerStyles();
 
   nativeSwitch.mockClear();
   await rerender(list(true));
+  expect(footerStyles()).toEqual(restingStyles);
+  for (const label of footerLabels) {
+    const action = button(label);
+    expect(action).toBeDisabled();
+    await fireEvent.press(action);
+  }
+  expect(finish).not.toHaveBeenCalled();
   expect(
     nativeSwitch.mock.calls.map(([props]) => props.disabled),
   ).not.toContain(true);
@@ -200,4 +213,8 @@ it("blocks any second switch press during a save without dimming the native indi
   expect(other).toBeChecked();
   await fireEvent.press(other);
   expect(onChange).not.toHaveBeenCalled();
+
+  await rerender(list(false));
+  await fireEvent.press(button("Continue"));
+  expect(finish).toHaveBeenCalledTimes(1);
 });

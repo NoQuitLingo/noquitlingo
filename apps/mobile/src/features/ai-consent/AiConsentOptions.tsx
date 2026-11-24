@@ -193,14 +193,14 @@ export function AiConsentOptions({
                 <SettingsActionButton
                   label={t("common:actions.continue")}
                   variant="primary"
-                  disabled={pending}
+                  busy={pending}
                   onPress={finish}
                 />
               )}
               <SettingsActionButton
                 label={t("settings:aiConsent.skip")}
                 variant={madeChoice ? "ghost" : "secondary"}
-                disabled={pending}
+                busy={pending}
                 onPress={finish}
               />
             </View>

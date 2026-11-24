@@ -104,6 +104,8 @@ type SettingsActionButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
 type SettingsActionButtonProps = {
   accessibilityLabel?: string;
+  /** Block presses without changing the button's appearance. */
+  busy?: boolean;
   disabled?: boolean;
   icon?: React.ReactNode;
   label?: string;
@@ -731,6 +733,7 @@ export function ExpoSettingsCheckbox({
 
 export function SettingsActionButton({
   accessibilityLabel,
+  busy,
   disabled,
   icon,
   label,
@@ -745,16 +748,17 @@ export function SettingsActionButton({
   const labelStyle = getActionButtonLabelStyle(themedStyles, variant);
   const spinnerColor =
     variant === "danger" ? colors.status.error : colors.text.primary;
+  const isDisabled = Boolean(disabled || loading || busy);
 
   return (
     <StyledPressable
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"
       accessibilityState={{
-        disabled: Boolean(disabled || loading),
-        busy: Boolean(loading),
+        disabled: isDisabled,
+        busy: Boolean(loading || busy),
       }}
-      disabled={disabled || loading}
+      disabled={isDisabled}
       hitSlop={size === "sm" ? 4 : undefined}
       onPress={onPress}
       style={({ pressed }) => [
@@ -762,11 +766,7 @@ export function SettingsActionButton({
         size === "sm"
           ? themedStyles.actionButtonSm
           : themedStyles.actionButtonMd,
-        getActionButtonStyle(
-          themedStyles,
-          variant,
-          pressed && !disabled && !loading,
-        ),
+        getActionButtonStyle(themedStyles, variant, pressed && !isDisabled),
         disabled || loading ? themedStyles.actionButtonDisabled : null,
         style,
       ]}
