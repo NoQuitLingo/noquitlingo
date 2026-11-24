@@ -5,8 +5,9 @@ import {
   AuthRuntimeChangedError,
   AuthSessionExpiredError,
   authService,
-  getSocialProviders,
+  getSocialSignInOptions,
   type SocialProvider,
+  type SocialSignInOptions,
 } from "@lumoralingo/api";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -15,7 +16,6 @@ import {
   socialSignInErrorKey,
   type AccountRegistry,
   type LoginAccountAttempt,
-  validateBackendOriginInput,
 } from "@lumoralingo/shared";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 
@@ -30,6 +30,7 @@ import {
   signInWithMobileProvider,
   supportsMobileProvider,
 } from "../../src/features/auth/mobileProviderSignIn";
+import { resolveSignInServer } from "../../src/features/auth/signInServer";
 import {
   activateMobileAccountById,
   beginMobileLoginAccountAttempt,
@@ -50,7 +51,6 @@ type LoginScreenProps = {
   forcedMode?: "add-account";
 };
 
-const OFFICIAL_SERVICE_ORIGIN = "https://app.lumoralingo.com";
 const MAESTRO_E2E_LOGIN_PARAM = "dev-admin";
 const MAESTRO_E2E_CREDENTIALS = {
   email: "admin@test.com",
@@ -87,10 +87,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     null,
   );
   const providerAbort = useRef<AbortController | null>(null);
-  const [providerDiscovery, setProviderDiscovery] = useState<{
-    origin: string;
-    providers: SocialProvider[];
-  } | null>(null);
+  const [providerDiscovery, setProviderDiscovery] = useState<
+    (SocialSignInOptions & { origin: string }) | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const signInNoticeId = useRef<number | undefined>(undefined);
   useEffect(
@@ -145,47 +144,82 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   );
   const router = useRouter();
   const navigation = useNavigation();
-  const customOrigin = backendOverrideEnabled
-    ? validateBackendOriginInput(backendBaseUrl)
-    : null;
+  const selectedServer = resolveSignInServer(
+    backendOverrideEnabled,
+    backendBaseUrl,
+  );
   const discoveryOrigin = isReauthenticationMode
     ? authService.getBaseUrl()
-    : customOrigin
-      ? "origin" in customOrigin
-        ? customOrigin.origin
-        : ""
-      : OFFICIAL_SERVICE_ORIGIN;
+    : selectedServer.ok
+      ? selectedServer.origin
+      : "";
   const requiredProvider = reauthenticationUser?.passwordless_provider;
 
   useEffect(() => {
-    const channel = mobileSocialChannel();
-    if (!discoveryOrigin || !channel || isReauthenticationMode) return;
+    setProviderDiscovery(null);
+    if (!discoveryOrigin || isReauthenticationMode) return;
     const controller = new AbortController();
-    void getSocialProviders(discoveryOrigin, channel, controller.signal)
-      .then(async (providers) => {
-        const supported = await Promise.all(
-          providers.map(async (name) =>
-            (await supportsMobileProvider(name).catch(() => false))
-              ? name
-              : null,
-          ),
-        );
-        if (!controller.signal.aborted)
-          setProviderDiscovery({
-            origin: discoveryOrigin,
-            providers: supported.filter((name) => name !== null),
-          });
-      })
-      .catch(() => {
-        /* Older/offline backends still offer password sign-in. */
+    const { signal } = controller;
+    const channel = mobileSocialChannel();
+
+    async function discover() {
+      const options = channel
+        ? await getSocialSignInOptions(discoveryOrigin, channel, signal).catch(
+            () => null,
+          )
+        : null;
+      if (signal.aborted) return;
+
+      const supported = await Promise.all(
+        (options?.providers ?? []).map(async (name) =>
+          (await supportsMobileProvider(name).catch(() => false)) ? name : null,
+        ),
+      );
+      if (signal.aborted) return;
+      setProviderDiscovery({
+        origin: discoveryOrigin,
+        providers: supported.filter((name) => name !== null),
+        providerRegistrationAllowed:
+          options?.providerRegistrationAllowed ?? null,
+        emailRegistrationAllowed: options?.emailRegistrationAllowed ?? null,
       });
+
+      // Older servers may not advertise policies in provider discovery.
+      if (options?.emailRegistrationAllowed == null) {
+        try {
+          const status = await authService.checkRegistrationStatus({
+            origin: discoveryOrigin,
+            signal,
+          });
+          if (!signal.aborted)
+            setProviderDiscovery((current) =>
+              current?.origin === discoveryOrigin
+                ? {
+                    ...current,
+                    emailRegistrationAllowed: status.registration_allowed,
+                  }
+                : current,
+            );
+        } catch {
+          // Password sign-in remains available; no sign-up policy was confirmed.
+        }
+      }
+    }
+
+    void discover();
     return () => controller.abort();
   }, [discoveryOrigin, isReauthenticationMode]);
+  const signInOptions =
+    providerDiscovery?.origin === discoveryOrigin && !isReauthenticationMode
+      ? providerDiscovery
+      : null;
   const providers = requiredProvider
     ? [requiredProvider]
-    : providerDiscovery?.origin === discoveryOrigin && !isReauthenticationMode
-      ? providerDiscovery.providers
-      : [];
+    : (signInOptions?.providers ?? []);
+  const providerSignInOnly =
+    signInOptions?.providerRegistrationAllowed === false;
+  const registrationClosed =
+    signInOptions?.emailRegistrationAllowed === false && providerSignInOnly;
 
   const refreshSavedAccounts = async () => {
     const registry = await readMobileAccountRegistry();
@@ -233,20 +267,14 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   }, [params.maestroLogin, setBackendBaseUrl, setBackendOverrideEnabled]);
 
   const resolveTargetBackendOrigin = () => {
-    if (!backendOverrideEnabled) {
-      // The active runtime may still belong to a saved self-hosted account.
-      return OFFICIAL_SERVICE_ORIGIN;
-    }
-
-    const validation = validateBackendOriginInput(backendBaseUrl);
-    if ("reason" in validation) {
+    if ("reason" in selectedServer) {
       throw new SignInConfigurationError(
-        validation.reason === "empty"
+        selectedServer.reason === "empty"
           ? "auth:login.errors.serverAddressMissing"
           : "auth:login.errors.serverAddressInvalid",
       );
     }
-    return validation.origin;
+    return selectedServer.origin;
   };
 
   const navigateAfterLogin = () => {
@@ -325,8 +353,14 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         !controller.signal.aborted &&
         !(failure instanceof AuthRuntimeChangedError)
       ) {
+        const key = socialSignInErrorKey(failure);
         signInNoticeId.current = showNativeNotice({
-          message: message(socialSignInErrorKey(failure)),
+          message: message(
+            key === "auth:social.registrationClosed" &&
+              signInOptions?.emailRegistrationAllowed === false
+              ? "auth:register.errors.closed"
+              : key,
+          ),
           tone: "warning",
           placement: "top",
           dedupeKey: "auth.social.failed",
@@ -452,6 +486,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     <LoginSurface
       providerOnly={Boolean(requiredProvider)}
       providerPending={pendingProvider !== null}
+      registrationClosed={registrationClosed}
+      showCreateAccount={signInOptions?.emailRegistrationAllowed === true}
       providerButtons={
         providers.length ? (
           <ProviderSignInButtons
@@ -459,6 +495,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
             disabled={loading || Boolean(switchingAccountId)}
             pending={pendingProvider}
             withPassword={!requiredProvider}
+            signInOnly={providerSignInOnly || isReauthenticationMode}
             onPress={(provider) => void handleProviderLogin(provider)}
           />
         ) : null

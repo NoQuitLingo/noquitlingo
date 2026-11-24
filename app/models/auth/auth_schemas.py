@@ -166,6 +166,8 @@ SocialChannel = Literal["web", "ios", "android"]
 
 class SocialLoginProviders(BaseModel):
     providers: list[SocialProvider]
+    email_registration_allowed: bool
+    provider_registration_allowed: bool
 
 
 class SocialLoginStart(BaseModel):

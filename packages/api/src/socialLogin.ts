@@ -66,21 +66,47 @@ async function request<T>(
   );
 }
 
-/** Public negotiation is independent of the active account's auth transport. */
+export type SocialSignInOptions = {
+  providers: SocialProvider[];
+  emailRegistrationAllowed: boolean | null;
+  providerRegistrationAllowed: boolean | null;
+};
+
+/** Discovery follows the chosen sign-in origin, not the active account. */
+export async function getSocialSignInOptions(
+  origin: string,
+  channel: SocialChannel,
+  signal?: AbortSignal,
+): Promise<SocialSignInOptions> {
+  const result = socialOrigin(origin)
+    ? await request<Partial<Schemas["SocialLoginProviders"]>>(
+        origin,
+        `providers?channel=${channel}`,
+        signal,
+      )
+    : null;
+  // Older self-hosted servers may only send the provider list.
+  return {
+    providers: Array.isArray(result?.providers)
+      ? result.providers.filter(isSocialProvider)
+      : [],
+    emailRegistrationAllowed:
+      typeof result?.email_registration_allowed === "boolean"
+        ? result.email_registration_allowed
+        : null,
+    providerRegistrationAllowed:
+      typeof result?.provider_registration_allowed === "boolean"
+        ? result.provider_registration_allowed
+        : null,
+  };
+}
+
 export async function getSocialProviders(
   origin: string,
   channel: SocialChannel,
   signal?: AbortSignal,
 ) {
-  if (!socialOrigin(origin)) return [];
-  const result = await request<Schemas["SocialLoginProviders"]>(
-    origin,
-    `providers?channel=${channel}`,
-    signal,
-  );
-  return Array.isArray(result?.providers)
-    ? result.providers.filter(isSocialProvider)
-    : [];
+  return (await getSocialSignInOptions(origin, channel, signal)).providers;
 }
 
 export async function startSocialLogin(

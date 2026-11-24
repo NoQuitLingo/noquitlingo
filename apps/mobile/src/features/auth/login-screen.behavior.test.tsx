@@ -1,9 +1,14 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 
-import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react-native/pure";
 
 import {
   getActiveNativeNotice,
@@ -19,6 +24,8 @@ const loginMocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   searchParams: {} as Record<string, string>,
+  socialChannel: null as "ios" | null,
+  fetch: vi.fn(),
   refreshUser: vi.fn(),
   activateMobileAccountById: vi.fn(),
   beginMobileLoginAccountAttempt: vi.fn(),
@@ -85,9 +92,9 @@ vi.mock("./ProviderSignInButtons", () => ({
 }));
 
 vi.mock("./mobileProviderSignIn", () => ({
-  mobileSocialChannel: () => null,
+  mobileSocialChannel: () => loginMocks.socialChannel,
   signInWithMobileProvider: vi.fn(),
-  supportsMobileProvider: vi.fn(),
+  supportsMobileProvider: async () => true,
 }));
 
 vi.mock("@lumoralingo/store", async (importOriginal) => {
@@ -171,6 +178,9 @@ describe("LoginScreen behavior", () => {
     loginMocks.rollbackMobileLoginAccountAttempt.mockReset();
     loginMocks.syncMobilePreferencesOnce.mockReset();
     loginMocks.searchParams = {};
+    loginMocks.socialChannel = null;
+    loginMocks.fetch.mockReset().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", loginMocks.fetch);
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
 
     loginMocks.login.mockResolvedValue(undefined);
@@ -186,6 +196,48 @@ describe("LoginScreen behavior", () => {
       accounts: [],
       tokensByAccountId: {},
     });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses the chosen server's confirmed sign-up policy and supports older servers", async () => {
+    loginMocks.socialChannel = "ios";
+    const response = deferred<Response>();
+    loginMocks.fetch
+      .mockReturnValueOnce(response.promise)
+      .mockResolvedValueOnce(Response.json({ providers: ["apple"] }))
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }));
+
+    renderWithProviders(<LoginScreen />);
+    expect(screen.queryByText("Create account")).toBeNull();
+    response.resolve(
+      Response.json({
+        providers: ["apple"],
+        email_registration_allowed: false,
+        provider_registration_allowed: false,
+      }),
+    );
+    expect(
+      await screen.findByText("Existing LumoraLingo accounts only."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Create account")).toBeNull();
+    expect(screen.getByTestId("login-submit-button")).toBeTruthy();
+
+    await act(() => {
+      useSettingsStore.setState({
+        backendBaseUrl: "https://self-hosted.example.com",
+        backendOverrideEnabled: true,
+      });
+    });
+    expect(await screen.findByText("Create account")).toBeTruthy();
+    expect(
+      screen.queryByText("Existing LumoraLingo accounts only."),
+    ).toBeNull();
+    expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://app.lumoralingo.com/api/auth/social/providers?channel=ios",
+      "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
+      "https://self-hosted.example.com/api/auth/registration-status",
+    ]);
   });
 
   it("renders the compact login shell and copy", () => {

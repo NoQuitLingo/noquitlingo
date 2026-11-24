@@ -23,6 +23,7 @@ from app.services.core.auth import create_token_pair
 from app.services.core.auth_retry import AuthRetry
 from app.services.core.email_verification import EmailVerification
 from app.services.core.observability import ApplicationError
+from app.services.core.registration_challenge import registration_status
 from app.services.core.operations_health import bind_login_identity
 
 router = APIRouter(prefix="/api/auth/social", tags=["auth"])
@@ -32,12 +33,14 @@ _HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referre
 @router.get("/providers", response_model=SocialLoginProviders)
 async def list_providers(channel: SocialChannel, response: Response):
     response.headers.update(_HEADERS)
+    providers: list[SocialProvider] = [
+        name for name in ("google", "apple") if upstream.provider_config(name, channel)
+    ]
     return SocialLoginProviders(
-        providers=[
-            name
-            for name in ("google", "apple")
-            if upstream.provider_config(name, channel)
-        ]
+        providers=providers,
+        email_registration_allowed=registration_status().registration_allowed,
+        provider_registration_allowed=bool(providers)
+        and social_login.provider_registration_allowed(),
     )
 
 

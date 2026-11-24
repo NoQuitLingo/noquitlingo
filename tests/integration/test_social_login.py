@@ -267,13 +267,34 @@ async def test_apple_native_and_browser_share_subject_but_not_audience(
 
 
 @pytest.mark.asyncio
+async def test_discovery_advertises_email_and_provider_signup_separately(
+    db_only_client, provider_edge, monkeypatch
+):
+    monkeypatch.setattr(settings, "AUTH_TURNSTILE_REQUIRED", True)
+    monkeypatch.setattr(settings, "TURNSTILE_SITE_KEY", "")
+    path = "/api/auth/social/providers?channel=ios"
+    assert (await db_only_client.get(path)).json() == {
+        "providers": ["google", "apple"],
+        "email_registration_allowed": False,
+        "provider_registration_allowed": True,
+    }
+
+    monkeypatch.setattr(settings, "ALLOW_REGISTRATION", False)
+    assert (await db_only_client.get(path)).json() == {
+        "providers": ["google", "apple"],
+        "email_registration_allowed": False,
+        "provider_registration_allowed": False,
+    }
+
+
+@pytest.mark.asyncio
 async def test_cancel_and_unconfigured_providers_do_not_exchange_or_sign_in(
     db_only_client, provider_edge, monkeypatch
 ):
     client = db_only_client
-    assert (await client.get("/api/auth/social/providers?channel=web")).json() == {
-        "providers": ["google", "apple"]
-    }
+    assert (await client.get("/api/auth/social/providers?channel=web")).json()[
+        "providers"
+    ] == ["google", "apple"]
     started, proof = await start(client, "apple")
     receipt = await return_from_browser(client, "apple", started, cancelled=True)
     assert (await finish(client, proof, callback_receipt=receipt)).json()[
@@ -281,9 +302,9 @@ async def test_cancel_and_unconfigured_providers_do_not_exchange_or_sign_in(
     ] == "auth.social.cancelled"
     assert provider_edge.exchanged == []
     monkeypatch.setattr(settings, "AUTH_SOCIAL_PUBLIC_ORIGIN", "")
-    assert (await client.get("/api/auth/social/providers?channel=ios")).json() == {
-        "providers": []
-    }
+    discovery = (await client.get("/api/auth/social/providers?channel=ios")).json()
+    assert discovery["providers"] == []
+    assert discovery["provider_registration_allowed"] is False
     not_configured = await client.post(
         "/api/auth/social/start",
         json={"provider": "apple", "channel": "ios", "challenge": "0" * 64},

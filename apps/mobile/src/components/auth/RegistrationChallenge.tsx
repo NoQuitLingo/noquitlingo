@@ -14,17 +14,19 @@ import {
 export function RegistrationChallenge({
   settings,
   attempt,
+  origin,
   onToken,
   pauseSeconds = 0,
 }: {
   settings: RegistrationStatus;
   attempt: number;
+  origin?: string;
   onToken: (token: string | null) => void;
   pauseSeconds?: number;
 }) {
   const { t } = useI18n();
   const id = useId();
-  const security = useSecurityRetry(id, attempt);
+  const security = useSecurityRetry(id, attempt, origin);
   const ready = security.ready && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);

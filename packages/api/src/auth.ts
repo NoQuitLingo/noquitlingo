@@ -845,53 +845,82 @@ export class AuthService {
     return `${this.baseUrl}${path}`;
   }
 
-  /**
-   * Check if registration is allowed on this server
-   */
-  async checkRegistrationStatus(): Promise<RegistrationStatus> {
+  private publicSignupFetch(
+    path: "registration-status" | "register" | "security-retry",
+    options: RequestInit,
+    origin?: string,
+  ): Promise<Response> {
+    const pathname = `${API_BASE}/${path}`;
+    if (origin === undefined)
+      return this.requestFetch(this.getFullUrl(pathname), options);
+    const url = new URL(origin);
+    if (url.origin !== origin || !["https:", "http:"].includes(url.protocol))
+      throw new Error("Invalid registration server.");
+    // The selected sign-in server can differ from the active saved account.
+    return fetch(`${origin}${pathname}`, {
+      ...options,
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+    });
+  }
+
+  async checkRegistrationStatus({
+    origin,
+    signal: parentSignal,
+  }: {
+    origin?: string;
+    signal?: AbortSignal;
+  } = {}): Promise<RegistrationStatus> {
     const generation = this.runtimeGeneration;
-    return runWithRequestDeadline(async (signal) => {
-      const response = await this.requestFetch(
-        this.getFullUrl(`${API_BASE}/registration-status`),
-        { signal },
-      );
-      if (!response.ok) {
-        throw await apiErrorFromResponse(
-          response,
-          "Registration status unavailable.",
+    return runWithRequestDeadline(
+      async (signal) => {
+        const response = await this.publicSignupFetch(
+          "registration-status",
+          { signal },
+          origin,
         );
-      }
-      const data: unknown = await response.json();
-      this.assertRuntime(generation);
-      throwIfRequestAborted(signal);
-      if (
-        !isRecord(data) ||
-        typeof data.registration_allowed !== "boolean" ||
-        (data.turnstile_required !== undefined &&
-          typeof data.turnstile_required !== "boolean")
-      ) {
-        throw new Error("Invalid registration status response.");
-      }
-      return {
-        registration_allowed: data.registration_allowed,
-        message: typeof data.message === "string" ? data.message : "",
-        turnstile_required: data.turnstile_required === true,
-        email_verification_required: data.email_verification_required === true,
-        retry_after_seconds:
-          typeof data.retry_after_seconds === "number" &&
-          Number.isFinite(data.retry_after_seconds)
-            ? Math.max(0, data.retry_after_seconds)
-            : 0,
-        turnstile_site_key:
-          typeof data.turnstile_site_key === "string"
-            ? data.turnstile_site_key
-            : null,
-        challenge_page_url:
-          typeof data.challenge_page_url === "string"
-            ? data.challenge_page_url
-            : null,
-      };
-    }, 15_000);
+        if (!response.ok) {
+          throw await apiErrorFromResponse(
+            response,
+            "Registration status unavailable.",
+          );
+        }
+        const data: unknown = await response.json();
+        if (origin === undefined) this.assertRuntime(generation);
+        throwIfRequestAborted(signal);
+        if (
+          !isRecord(data) ||
+          typeof data.registration_allowed !== "boolean" ||
+          (data.turnstile_required !== undefined &&
+            typeof data.turnstile_required !== "boolean")
+        ) {
+          throw new Error("Invalid registration status response.");
+        }
+        return {
+          registration_allowed: data.registration_allowed,
+          message: typeof data.message === "string" ? data.message : "",
+          turnstile_required: data.turnstile_required === true,
+          email_verification_required:
+            data.email_verification_required === true,
+          retry_after_seconds:
+            typeof data.retry_after_seconds === "number" &&
+            Number.isFinite(data.retry_after_seconds)
+              ? Math.max(0, data.retry_after_seconds)
+              : 0,
+          turnstile_site_key:
+            typeof data.turnstile_site_key === "string"
+              ? data.turnstile_site_key
+              : null,
+          challenge_page_url:
+            typeof data.challenge_page_url === "string"
+              ? data.challenge_page_url
+              : null,
+        };
+      },
+      15_000,
+      parentSignal,
+    );
   }
 
   /**
@@ -1025,6 +1054,7 @@ export class AuthService {
     password: string,
     username: string | null = null,
     turnstileToken: string | null = null,
+    origin?: string,
   ) {
     return runWithRequestDeadline(
       (signal) =>
@@ -1034,6 +1064,7 @@ export class AuthService {
           username,
           turnstileToken,
           signal,
+          origin,
         ),
       30_000,
     );
@@ -1045,10 +1076,11 @@ export class AuthService {
     username: string | null,
     turnstileToken: string | null,
     signal: AbortSignal,
+    origin?: string,
   ) {
     const generation = this.runtimeGeneration;
-    const response = await this.requestFetch(
-      this.getFullUrl(`${API_BASE}/register`),
+    const response = await this.publicSignupFetch(
+      "register",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1060,6 +1092,7 @@ export class AuthService {
         }),
         signal,
       },
+      origin,
     );
 
     if (!response.ok) {
@@ -1100,22 +1133,26 @@ export class AuthService {
     );
   }
 
-  getSecurityRetry(signal?: AbortSignal) {
-    return this.securityRetry(false, signal);
+  getSecurityRetry(signal?: AbortSignal, origin?: string) {
+    return this.securityRetry(false, signal, origin);
   }
 
-  reportSecurityFailure(signal?: AbortSignal) {
-    return this.securityRetry(true, signal);
+  reportSecurityFailure(signal?: AbortSignal, origin?: string) {
+    return this.securityRetry(true, signal, origin);
   }
 
-  private securityRetry(failed: boolean, signal?: AbortSignal) {
+  private securityRetry(
+    failed: boolean,
+    signal?: AbortSignal,
+    origin?: string,
+  ) {
     const generation = this.runtimeGeneration;
     // This is public bootstrap, not an authenticated learning request. In
     // particular, native signup must work before a bearer exists.
     return runWithRequestDeadline(
       async (ownedSignal) => {
-        const response = await this.requestFetch(
-          this.getFullUrl(`${API_BASE}/security-retry`),
+        const response = await this.publicSignupFetch(
+          "security-retry",
           {
             method: failed ? "POST" : "GET",
             credentials: "omit",
@@ -1127,6 +1164,7 @@ export class AuthService {
                 }
               : {}),
           },
+          origin,
         );
         if (!response.ok)
           throw await apiErrorFromResponse(

@@ -47,6 +47,44 @@ describe("registration transport", () => {
       reason: "widget_failure",
     });
   });
+  it("checks requirements, reports bot-check failures and registers on the chosen server", async () => {
+    const target = "https://selected.example";
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(settings))
+      .mockResolvedValueOnce(Response.json({ retry_after_seconds: 60 }))
+      .mockResolvedValueOnce(Response.json({ id: 1 }, { status: 201 }));
+    vi.stubGlobal("fetch", fetcher);
+    const service = new AuthService(storage);
+    service.setBaseUrl("https://saved-account.example");
+    service.setRequestHeadersProvider(() => ({
+      Authorization: "Bearer fixture",
+    }));
+
+    await expect(
+      service.checkRegistrationStatus({ origin: target }),
+    ).resolves.toEqual(settings);
+    await service.reportSecurityFailure(undefined, target);
+    await service.register(
+      "reader@example.com",
+      "password123",
+      null,
+      "one-time-proof",
+      target,
+    );
+
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      `${target}/api/auth/registration-status`,
+      `${target}/api/auth/security-retry`,
+      `${target}/api/auth/register`,
+    ]);
+    for (const [, init] of fetcher.mock.calls) {
+      expect(init.credentials).toBe("omit");
+      expect(new Headers(init.headers).has("Authorization")).toBe(false);
+    }
+    expect(service.getBaseUrl()).toBe("https://saved-account.example");
+  });
+
   it("forwards the one-time proof to the existing endpoint", async () => {
     const fetch = vi
       .fn()

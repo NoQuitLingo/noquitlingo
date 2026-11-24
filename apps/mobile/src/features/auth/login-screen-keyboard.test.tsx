@@ -94,6 +94,14 @@ vi.mock("./mobileProviderSignIn", () => ({
   supportsMobileProvider: vi.fn(),
 }));
 
+vi.mock("@lumoralingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+  vi.spyOn(actual.authService, "checkRegistrationStatus").mockRejectedValue(
+    new Error("offline"),
+  );
+  return actual;
+});
+
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
   validateBackendOriginInput: (value: string) => ({

@@ -30,12 +30,14 @@ export function ProviderSignInButtons({
   disabled,
   pending,
   withPassword,
+  signInOnly,
   onPress,
 }: {
   providers: SocialProvider[];
   disabled: boolean;
   pending: SocialProvider | null;
   withPassword: boolean;
+  signInOnly: boolean;
   onPress: (provider: SocialProvider) => void;
 }) {
   const { t } = useI18n();
@@ -94,7 +96,11 @@ export function ProviderSignInButtons({
                   ? AppleAuthenticationButtonStyle.WHITE
                   : AppleAuthenticationButtonStyle.BLACK
               }
-              buttonType={AppleAuthenticationButtonType.CONTINUE}
+              buttonType={
+                signInOnly
+                  ? AppleAuthenticationButtonType.SIGN_IN
+                  : AppleAuthenticationButtonType.CONTINUE
+              }
               cornerRadius={8}
               style={styles.nativeApple}
               testID="login-apple"
@@ -121,7 +127,7 @@ export function ProviderSignInButtons({
               accessible={false}
             />
             <Text style={[styles.appleText, { color: appleColors.text }]}>
-              {t("auth:social.apple")}
+              {t(signInOnly ? "auth:social.appleSignIn" : "auth:social.apple")}
             </Text>
           </StyledPressable>
         ))}

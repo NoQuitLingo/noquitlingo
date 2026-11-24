@@ -10,7 +10,7 @@ import { Link, router, Stack, useSegments } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { authService } from "@lumoralingo/api";
 import { focusManager } from "@tanstack/react-query";
-import { useAuthStore } from "@lumoralingo/store";
+import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { mobileStorage } from "../lib/mmkvStorage";
 
 import AuthLayout from "../../app/auth/_layout";
@@ -28,12 +28,15 @@ jest.mock("../lib/platform-init", () => ({
     activeAccountId: null,
     accounts: [],
   }),
-  getApiBaseUrl: () => "https://learning.example.com",
+  getApiBaseUrl: () => "https://saved-account.example",
   beginMobileLoginAccountAttempt: (...args: unknown[]) =>
     mockBeginAccount(...args),
   rollbackMobileLoginAccountAttempt: (...args: unknown[]) =>
     mockRollbackAccount(...args),
   syncMobilePreferencesOnce: async () => undefined,
+}));
+jest.mock("../features/auth/mobileProviderSignIn", () => ({
+  mobileSocialChannel: () => null,
 }));
 jest.mock("react-native-webview", () => ({ WebView: "WebView" }));
 jest.mock("lucide-react-native", () => ({
@@ -62,6 +65,16 @@ const newEmail = "new@example.com";
 const password = "fixture-pass-123";
 const verifiedScope = '["https://learning.example.com","canonical-account"]';
 const setupKey = `lumoralingo:home-setup:v1:${verifiedScope}`;
+const server = "https://learning.example.com";
+const openStatus = {
+  registration_allowed: true,
+  email_verification_required: false,
+  turnstile_required: false,
+  turnstile_site_key: null,
+  challenge_page_url: null,
+  retry_after_seconds: 0,
+  message: "",
+};
 const attempt = {
   accountId: "second-account",
   createdNewAccount: true,
@@ -93,7 +106,7 @@ function GuardedLayout() {
   );
 }
 
-async function openRegistration(addAccount = true) {
+async function openRegistration(addAccount = true, waitForForm = true) {
   renderRouter(
     {
       _layout: GuardedLayout,
@@ -110,14 +123,25 @@ async function openRegistration(addAccount = true) {
       "auth/register": RegisterScreen,
       "auth/verify-email": () => <Text>Verify your email</Text>,
     },
-    { initialUrl: addAccount ? "/settings/account" : "/auth/register" },
+    {
+      initialUrl: !addAccount
+        ? "/auth/register"
+        : waitForForm
+          ? "/settings/account"
+          : "/auth/add-account/register",
+    },
   );
   const user = userEvent.setup();
-  if (addAccount) {
+  if (addAccount && waitForForm) {
     await user.press(screen.getByText("Add account"));
-    await user.press(screen.getByRole("button", { name: /create account/i }));
+    await user.press(
+      await screen.findByRole("button", { name: /create account/i }),
+    );
   }
-  expect(await screen.findByPlaceholderText("Re-enter password")).toBeVisible();
+  if (waitForForm)
+    expect(
+      await screen.findByPlaceholderText("Re-enter password"),
+    ).toBeVisible();
   return user;
 }
 
@@ -141,24 +165,23 @@ async function submitRegistration(
 
 beforeEach(() => {
   useAuthStore.setState({ user: existingUser, login: mockLogin });
+  useSettingsStore.setState({
+    backendOverrideEnabled: true,
+    backendBaseUrl: server,
+  });
   mockLogin.mockReset();
   mockBeginAccount.mockReset().mockResolvedValue(attempt);
   mockRollbackAccount.mockReset().mockResolvedValue(undefined);
-  jest.spyOn(authService, "checkRegistrationStatus").mockResolvedValue({
-    registration_allowed: true,
-    email_verification_required: false,
-    turnstile_required: false,
-    turnstile_site_key: null,
-    challenge_page_url: null,
-    retry_after_seconds: 0,
-    message: "",
-  });
+  jest
+    .spyOn(authService, "checkRegistrationStatus")
+    .mockResolvedValue(openStatus);
   jest.spyOn(authService, "register").mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   mobileStorage.removeItem(setupKey);
   useAuthStore.setState(useAuthStore.getInitialState());
+  useSettingsStore.setState(useSettingsStore.getInitialState());
   jest.restoreAllMocks();
 });
 
@@ -188,20 +211,28 @@ it("binds a newly registered account before signing in from the public form", as
   expect(mobileStorage.getItem(setupKey)).toBe("book");
 });
 
-it("rechecks status while active without submitting or clearing the draft", async () => {
+it("shows no form when the server has closed sign-up", async () => {
+  useAuthStore.setState({ user: null });
+  jest.mocked(authService.checkRegistrationStatus).mockResolvedValue({
+    ...openStatus,
+    registration_allowed: false,
+  });
+  await openRegistration(false, false);
+  expect(await screen.findByText("Sign-up is closed.")).toBeVisible();
+  expect(screen.queryByPlaceholderText("name@example.com")).toBeNull();
+  expect(screen.getByText("Back to sign in")).toBeVisible();
+});
+
+it("rechecks a failed status while active before showing the form", async () => {
   jest.useFakeTimers();
   try {
     const check = jest.mocked(authService.checkRegistrationStatus);
     check.mockRejectedValueOnce(new Error("private status error"));
-    await openRegistration();
-    const email = screen.getByPlaceholderText("name@example.com");
-    await fireEvent.changeText(email, newEmail);
+    await openRegistration(true, false);
     const notice = within(await screen.findByTestId("native-notice"));
-    expect(notice.getByText("Can't check sign-up status.")).toBeVisible();
+    expect(notice.getByText("Can’t sign up right now.")).toBeVisible();
     expect(notice.queryByRole("button")).toBeNull();
-    const createAccount = () =>
-      screen.getByRole("button", { name: "Create account" });
-    expect(createAccount()).toBeDisabled();
+    expect(screen.queryByPlaceholderText("name@example.com")).toBeNull();
 
     focusManager.setFocused(false);
     await act(() => jest.advanceTimersByTimeAsync(4_000));
@@ -209,11 +240,10 @@ it("rechecks status while active without submitting or clearing the draft", asyn
 
     focusManager.setFocused(true);
     await act(() => jest.advanceTimersByTimeAsync(4_000));
-    expect(createAccount()).toBeEnabled();
+    expect(screen.getByPlaceholderText("name@example.com")).toBeVisible();
     expect(screen.queryByTestId("native-notice")).toBeNull();
     expect(check).toHaveBeenCalledTimes(2);
     expect(authService.register).not.toHaveBeenCalled();
-    expect(email).toHaveDisplayValue(newEmail);
   } finally {
     focusManager.setFocused(undefined);
     jest.useRealTimers();
@@ -243,6 +273,7 @@ it("keeps an invalid username local and submits the corrected draft", async () =
     password,
     "qa_reader",
     null,
+    server,
   );
 });
 

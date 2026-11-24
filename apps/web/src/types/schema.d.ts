@@ -13410,6 +13410,10 @@ export interface components {
         SocialLoginProviders: {
             /** Providers */
             providers: ("google" | "apple")[];
+            /** Email Registration Allowed */
+            email_registration_allowed: boolean;
+            /** Provider Registration Allowed */
+            provider_registration_allowed: boolean;
         };
         /** SocialLoginSession */
         SocialLoginSession: {

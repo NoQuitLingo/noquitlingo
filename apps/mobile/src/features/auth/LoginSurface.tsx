@@ -79,6 +79,8 @@ export type LoginSurfaceProps = {
   providerButtons?: ReactNode;
   providerOnly?: boolean;
   providerPending?: boolean;
+  registrationClosed?: boolean;
+  showCreateAccount?: boolean;
 };
 
 type ServerOptionProps = {
@@ -513,6 +515,8 @@ export function LoginSurface({
   providerButtons,
   providerOnly,
   providerPending,
+  registrationClosed,
+  showCreateAccount = true,
 }: LoginSurfaceProps) {
   const { t } = useI18n();
   const { surfaces, colors, colorScheme } = useMobileTheme();
@@ -670,7 +674,21 @@ export function LoginSurface({
               ) : null}
             </View>
 
-            {providerButtons}
+            {registrationClosed ? (
+              <View style={themedStyles.existingAccountProviders}>
+                <Text
+                  style={[
+                    themedStyles.subtitleText,
+                    themedStyles.existingAccountsNote,
+                  ]}
+                >
+                  {t("auth:social.existingAccountsOnly")}
+                </Text>
+                {providerButtons}
+              </View>
+            ) : (
+              providerButtons
+            )}
             {!providerOnly && (
               <View style={themedStyles.formStack}>
                 <View style={themedStyles.formFields}>
@@ -820,23 +838,25 @@ export function LoginSurface({
 
             {!isReauthenticationMode ? (
               <View style={themedStyles.secondaryActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  android_ripple={{ color: colors.border.default }}
-                  onPress={actions.openRegistration}
-                  style={themedStyles.registerLink}
-                >
-                  <Text style={themedStyles.registerText}>
-                    {t(
-                      isAddAccountMode
-                        ? "auth:login.newAccount.addAccount"
-                        : "auth:login.newAccount.normal",
-                    )}{" "}
-                    <Text style={themedStyles.registerAction}>
-                      {t("auth:login.actions.createAccount")}
+                {showCreateAccount ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    android_ripple={{ color: colors.border.default }}
+                    onPress={actions.openRegistration}
+                    style={themedStyles.registerLink}
+                  >
+                    <Text style={themedStyles.registerText}>
+                      {t(
+                        isAddAccountMode
+                          ? "auth:login.newAccount.addAccount"
+                          : "auth:login.newAccount.normal",
+                      )}{" "}
+                      <Text style={themedStyles.registerAction}>
+                        {t("auth:login.actions.createAccount")}
+                      </Text>
                     </Text>
-                  </Text>
-                </Pressable>
+                  </Pressable>
+                ) : null}
 
                 <Pressable
                   accessibilityHint={t("auth:login.options.description")}
@@ -932,6 +952,12 @@ const styles = createThemedStyles(({ colors }) => ({
     lineHeight: 20,
     maxWidth: 320,
     textAlign: "center",
+  },
+  existingAccountProviders: {
+    gap: 10,
+  },
+  existingAccountsNote: {
+    alignSelf: "center",
   },
   formStack: {
     gap: 20,

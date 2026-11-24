@@ -147,7 +147,7 @@ def _normalized_email(email: str | None) -> str | None:
         return None
 
 
-def _can_signup() -> bool:
+def provider_registration_allowed() -> bool:
     # Provider-backed signup is an explicit alternative anti-abuse policy. It
     # neither changes nor bypasses Turnstile for the password registration route.
     return settings.ALLOW_REGISTRATION and settings.AUTH_SOCIAL_ALLOW_REGISTRATION
@@ -186,7 +186,7 @@ async def _admit_account(db, config, claims, expected_user_id):
         )
     needs_verification = False
     if owner is None:
-        if not _can_signup():
+        if not provider_registration_allowed():
             raise upstream.social_error(
                 "registration_closed", 403, "Provider registration is closed."
             )
