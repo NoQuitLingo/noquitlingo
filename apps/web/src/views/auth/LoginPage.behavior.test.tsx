@@ -202,6 +202,10 @@ describe("LoginPage behavior", () => {
           <LoginPage />
         </MemoryRouter>,
       );
+      expect(screen.getByRole("heading", { name: "Welcome" })).toBeVisible();
+      expect(
+        screen.getByText("Sign in to connect your LumoraLingo extension."),
+      ).toBeVisible();
       await userEvent.type(
         screen.getByLabelText(/email address/i),
         "reader@test.com",
@@ -792,11 +796,11 @@ describe("LoginPage behavior", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Welcome" }),
-    ).toBeInTheDocument();
+      screen.getByRole("heading", { name: "Sign in to another account" }),
+    ).toBeVisible();
     expect(
-      screen.getByText("Sign in with another account on this device."),
-    ).toBeInTheDocument();
+      screen.queryByText("Sign in with another account on this device."),
+    ).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: "Back to account manager" }),

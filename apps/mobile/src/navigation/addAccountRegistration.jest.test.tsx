@@ -186,7 +186,7 @@ it("opens signup from Add Account and returns to Add Account when choosing Sign 
   const user = await openRegistration();
   await user.press(screen.getByText("Sign in"));
   expect(
-    await screen.findByText("Sign in with another account on this device."),
+    await screen.findByRole("header", { name: "Sign in to another account" }),
   ).toBeVisible();
 });
 
@@ -323,7 +323,7 @@ it.each(["signup", "sign-in"])(
     else mockLogin.mockRejectedValueOnce(rejection);
     await submitRegistration(await openRegistration());
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /^We couldn't finish signup\./,
+      /^We couldn’t complete registration\.$/,
     );
     expect(screen.getByDisplayValue(newEmail)).toBeVisible();
     if (step === "signup") expect(mockBeginAccount).not.toHaveBeenCalled();

@@ -667,13 +667,9 @@ export function LoginSurface({
                       : "auth:login.title.signIn",
                 )}
               </Text>
-              {hasBackNavigation ? (
+              {isReauthenticationMode ? (
                 <Text style={themedStyles.subtitleText}>
-                  {t(
-                    isReauthenticationMode
-                      ? "auth:session.localAccessKept"
-                      : "auth:login.subtitle.addAccount",
-                  )}
+                  {t("auth:session.localAccessKept")}
                 </Text>
               ) : null}
             </View>

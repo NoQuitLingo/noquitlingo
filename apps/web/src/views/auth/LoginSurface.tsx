@@ -513,21 +513,21 @@ export function LoginSurface({
             className={`font-serif font-bold tracking-[-0.5px] text-text-primary ${compact ? "text-2xl leading-8" : "text-[28px] leading-[37px]"}`}
           >
             {t(
-              state.mode === "reauthenticate"
-                ? "auth:session.signInAgain"
-                : isAddAccountMode
-                  ? "auth:login.title.addAccount"
-                  : "auth:login.title.signIn",
+              state.extensionAuthorization && isAddAccountMode
+                ? "auth:extension.signInTitle"
+                : state.mode === "reauthenticate"
+                  ? "auth:session.signInAgain"
+                  : isAddAccountMode
+                    ? "auth:login.title.addAccount"
+                    : "auth:login.title.signIn",
             )}
           </h1>
-          {state.extensionAuthorization || state.mode !== "normal" ? (
+          {state.extensionAuthorization || state.mode === "reauthenticate" ? (
             <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
               {t(
                 state.extensionAuthorization
                   ? "auth:extension.signInHint"
-                  : isAddAccountMode
-                    ? "auth:login.subtitle.addAccount"
-                    : "auth:login.subtitle.returning",
+                  : "auth:login.subtitle.returning",
               )}
             </p>
           ) : null}
