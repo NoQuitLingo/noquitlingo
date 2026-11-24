@@ -4,6 +4,7 @@ import {
   startSocialLogin,
   type SocialProvider,
 } from "@lumoralingo/api";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 
 const KEY = "lumora-provider-sign-in-v1";
 const CALLBACK_PREFIX = "#provider-return=";
@@ -51,7 +52,7 @@ export async function startBrowserProviderSignIn(
   );
   if (!current() || signal?.aborted) throw new AuthRuntimeChangedError();
   const started = await startSocialLogin(
-    window.location.origin,
+    getRuntimeOrigin(),
     { channel: "web", challenge, provider },
     signal,
   );
