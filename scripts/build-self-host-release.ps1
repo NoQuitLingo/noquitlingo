@@ -12,6 +12,9 @@ param(
 
     [switch]$InitialBaseline,
 
+    # The production helper supplies this when running the builder from a Git export.
+    [string]$SourceCommit,
+
     # Keep the exact previous Gateway/Web image for a backend-only Release.
     [switch]$ReuseGateway,
 
@@ -33,7 +36,28 @@ if ($ReuseGateway -and -not $PreviousManifest) {
     throw "-ReuseGateway requires -PreviousManifest."
 }
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+$sourceDirty = $false
+if ($SourceCommit) {
+    if ($SourceCommit -cnotmatch '^[0-9a-f]{40}$') {
+        throw "SourceCommit must be an exact Git commit."
+    }
+    if (Test-Path -LiteralPath (Join-Path $repoRoot ".git")) {
+        throw "SourceCommit is only valid when running from a committed source export."
+    }
+    Set-Location -LiteralPath $repoRoot
+} else {
+    $SourceCommit = (git -C $repoRoot rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $SourceCommit -notmatch '^[0-9a-f]{40}$') {
+        throw "Unable to resolve an exact Git source commit."
+    }
+    $dirty = @(git -C $repoRoot status --porcelain --untracked-files=normal)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git worktree." }
+    $sourceDirty = $dirty.Count -gt 0
+    if ($sourceDirty) {
+        Write-Warning "Building from a dirty worktree; the manifest will record source_dirty=true."
+    }
+}
 $resolvedOutputRoot = if ([IO.Path]::IsPathRooted($OutputRoot)) {
     [IO.Path]::GetFullPath($OutputRoot)
 } else {
@@ -43,17 +67,6 @@ $runtimeVersionPath = Join-Path $repoRoot "deploy/self-host/runtime-version"
 $minimumLumoraVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
 if ($minimumLumoraVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
     throw "deploy/self-host/runtime-version is invalid."
-}
-
-$sourceCommit = (git -C $repoRoot rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') {
-    throw "Unable to resolve an exact Git source commit."
-}
-$dirty = @(git -C $repoRoot status --porcelain --untracked-files=normal)
-if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git worktree." }
-$sourceDirty = $dirty.Count -gt 0
-if ($sourceDirty) {
-    Write-Warning "Building from a dirty worktree; the manifest will record source_dirty=true."
 }
 
 $headOutput = @(uv run alembic heads)
@@ -156,7 +169,7 @@ docker buildx build `
     --target app `
     --tag $appTag `
     --label "org.opencontainers.image.version=$Version" `
-    --label "org.opencontainers.image.revision=$sourceCommit" `
+    --label "org.opencontainers.image.revision=$SourceCommit" `
     --build-arg "INSTALL_CONTENT_OCR_LOCAL_CPU=false" `
     @proxyBuildArgs `
     --load `
@@ -180,7 +193,7 @@ if ($ReuseGateway) {
         --target gateway `
         --tag $gatewayTag `
         --label "org.opencontainers.image.version=$Version" `
-        --label "org.opencontainers.image.revision=$sourceCommit" `
+        --label "org.opencontainers.image.revision=$SourceCommit" `
         @proxyBuildArgs `
         --load `
         $repoRoot
@@ -224,7 +237,7 @@ $manifest = [ordered]@{
     runtime_contract = "single-host-v1"
     release = [ordered]@{
         version = $Version
-        source_commit = $sourceCommit
+        source_commit = $SourceCommit
         source_dirty = $sourceDirty
         created_at = $createdAt
         platform = $Platform

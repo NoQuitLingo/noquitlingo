@@ -246,7 +246,13 @@ shared reports.
 
 ## Build
 
-Build from the current workspace:
+`scripts/deploy_prod.py` (including `--build-only`) pins the local `HEAD` commit
+and exports a temporary snapshot. The builder, Docker contexts, Alembic checks,
+and staged Runtime files all come from that snapshot. Commit the updated builder
+before first use. Staged, unstaged, and untracked changes are left untouched.
+Operator configuration and credentials remain outside the snapshot.
+
+For manual packaging, the standalone builder can still build the workspace:
 
 ```powershell
 ./scripts/build-self-host-release.ps1 `
@@ -270,8 +276,9 @@ Comic CBR/RAR support. Prefer official `7zz`: Debian `p7zip-full` alone can repo
 Rar/Rar5 support while failing newer RAR5 compression methods. Preserve final-image capability probes for both `Rar` and `Rar5`, and
 verify representative archive extraction when changing this tooling.
 
-The builder does not require a clean worktree. It records the exact `HEAD` and
-`release.source_dirty` in the manifest. It builds App and Gateway, preserves the
+The builder records the source commit and `release.source_dirty` in the
+manifest. The production helper builds from committed source and records
+`source_dirty=false`. The builder creates App and Gateway, preserves the
 previous PostgreSQL metadata, and writes:
 
 ```text
@@ -289,10 +296,13 @@ A local Release directory without a manifest is an interrupted build artifact;
 deployment automation may discard and rebuild that incomplete directory. A
 manifest-backed Release is never overwritten automatically.
 
-An existing dirty-worktree version is never auto-reused because `HEAD` alone
-cannot identify uncommitted content. Retain and retry the exact generated
-manifest, bootstrap, and image archive. If the workspace changed, choose a new
-Release version rather than rebuilding the old version number.
+Automatic version selection skips completed local bundles. To retry a vetted
+bundle, pass its `release-manifest.json` with `--manifest`. Keep the matching
+bootstrap and archive beside it. The helper rejects dirty-source manifests and
+uses the manifest's commit (which must be available locally) for the Runtime
+and any migration checks, even if `HEAD` has moved. The bundle must also match
+the selected host's PostgreSQL image identity. A legacy manifest marked clean
+is not proof it was built from an export; select only trusted bundles explicitly.
 
 ### Local Docker readiness
 

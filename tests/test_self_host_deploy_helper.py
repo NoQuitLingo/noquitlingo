@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
@@ -200,6 +200,8 @@ def test_invalid_release_version_explains_expected_shape() -> None:
             "v0.3.0.1",
             {"current_release": "v0.3.0"},
             target=TARGET,
+            source_commit="a" * 40,
+            source_root=_MODULE.REPO_ROOT,
         )
 
 
@@ -210,6 +212,8 @@ def test_lower_prerelease_error_explains_semver_ordering() -> None:
             "v0.3.0-dev.1",
             {"current_release": "v0.3.0"},
             target=TARGET,
+            source_commit="a" * 40,
+            source_root=_MODULE.REPO_ROOT,
         )
 
 
@@ -228,7 +232,6 @@ def test_incomplete_release_output_is_rebuilt(
             return SimpleNamespace(stdout="", stderr="")
 
     monkeypatch.setattr(_MODULE, "_expected_release_root", lambda version: release_root)
-    monkeypatch.setattr(_MODULE, "_local_source", lambda runner: ("a" * 40, False))
     monkeypatch.setattr(_MODULE, "_remote_current_manifest", lambda *args, **kwargs: {})
     monkeypatch.setattr(_MODULE, "_powershell_executable", lambda: "pwsh")
     monkeypatch.setattr(
@@ -242,6 +245,8 @@ def test_incomplete_release_output_is_rebuilt(
         "v0.4.0",
         {"current_release": "v0.3.0"},
         target=TARGET,
+        source_commit="a" * 40,
+        source_root=tmp_path / "source",
     )
 
     assert "-Force" in commands[-1]
@@ -286,12 +291,13 @@ def test_runtime_install_failure_explains_unchanged_production(
             status,
             target=TARGET,
             origin="https://test.invalid",
+            source_root=_MODULE.REPO_ROOT,
         )
 
 
 @pytest.mark.parametrize("use_s3", [False, True])
 def test_main_auto_selects_next_version(
-    monkeypatch, capsys, deployment_config, use_s3
+    monkeypatch, capsys, deployment_config, tmp_path, use_s3
 ) -> None:
     selected_versions: list[str] = []
     events: list[str] = []
@@ -305,12 +311,12 @@ def test_main_auto_selects_next_version(
     monkeypatch.setattr(
         _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
     )
+    monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path / "output")
+    monkeypatch.setattr(_MODULE, "_head_commit", lambda runner: "a" * 40)
     monkeypatch.setattr(
         _MODULE,
-        "_select_auto_release_version",
-        lambda runner, current, **kw: _MODULE.next_release_version(
-            current, bump=kw["bump"]
-        ),
+        "_committed_source",
+        lambda runner, commit: nullcontext(_MODULE.REPO_ROOT),
     )
     monkeypatch.setattr(
         _MODULE,
@@ -356,6 +362,134 @@ def test_main_auto_selects_next_version(
     else:
         assert events == ["deploy", "clean v0.3.1"]
     assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
+
+
+def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch):
+    monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
+    manifest = (
+        tmp_path / "lumoralingo-self-host-v0.3.1-linux-amd64" / "release-manifest.json"
+    )
+    manifest.parent.mkdir()
+    original = (
+        '{"release": {"source_commit": "' + "a" * 40 + '", "source_dirty": false}}'
+    )
+    manifest.write_text(original, encoding="utf-8")
+
+    assert _MODULE._select_auto_release_version("v0.3.0", bump="patch") == "v0.3.2"
+    assert manifest.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize(
+    ("dirty", "commit", "message"),
+    [
+        (True, "a" * 40, "dirty-source bundle"),
+        (False, "a" * 12, "exact Git source commit"),
+    ],
+)
+def test_manifest_retry_rejects_dirty_or_inexact_source(
+    tmp_path, deployment_config, monkeypatch, capsys, dirty, commit, message
+):
+    manifest = tmp_path / "release-manifest.json"
+    (tmp_path / "release-bootstrap.env").touch()
+    manifest.write_text(
+        json.dumps(
+            {
+                "manifest_version": 2,
+                "runtime_contract": "single-host-v1",
+                "release": {
+                    "version": "v0.3.1",
+                    "platform": "linux/amd64",
+                    "source_commit": commit,
+                    "source_dirty": dirty,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_MODULE.CommandRunner, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        _MODULE,
+        "_prepare_target",
+        lambda *args, **kwargs: pytest.fail("invalid manifest reached host"),
+    )
+
+    assert (
+        _MODULE.main(["--manifest", str(manifest)], default_config=deployment_config)
+        == 1
+    )
+    assert message in capsys.readouterr().err
+
+
+def test_manifest_retry_validates_and_stages_its_own_source(
+    tmp_path, deployment_config, monkeypatch
+):
+    manifest = tmp_path / "release-manifest.json"
+    candidate = {
+        "images": {"postgres": {"major": 17, "image_id": "postgres-id"}},
+        "database": {"alembic_revision": "candidate"},
+    }
+    previous = {**candidate, "database": {"alembic_revision": "previous"}}
+    manifest.write_text(json.dumps(candidate), encoding="utf-8")
+    descriptor = SimpleNamespace(
+        manifest_path=manifest, source_commit="b" * 40, version="v0.3.1"
+    )
+    source = tmp_path / "export"
+    events = []
+
+    def export(runner, commit):
+        assert commit == descriptor.source_commit
+        return nullcontext(source)
+
+    def migration(runner, command, *, cwd, env, **kwargs):
+        assert command == [
+            "uv",
+            "run",
+            "python",
+            str(source / "scripts/self_host_migration_gate.py"),
+            "--from-revision",
+            "previous",
+            "--to-revision",
+            "candidate",
+        ]
+        assert cwd == source
+        assert env["UV_PROJECT"] == str(source)
+        events.append("migration")
+
+    def deploy(runner, release, status, *, source_root, **kwargs):
+        assert release == descriptor
+        assert source_root == source
+        events.append("stage")
+
+    monkeypatch.setattr(
+        _MODULE, "validate_release_descriptor", lambda *args: descriptor
+    )
+    monkeypatch.setattr(
+        _MODULE, "_head_commit", lambda runner: pytest.fail("retry consulted HEAD")
+    )
+    monkeypatch.setattr(_MODULE, "_committed_source", export)
+    monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
+    monkeypatch.setattr(
+        _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_remote_status",
+        lambda *args, **kw: {"current_release": "v0.3.0", "postgres_major": "17"},
+    )
+    monkeypatch.setattr(
+        _MODULE, "_remote_current_manifest", lambda *args, **kw: previous
+    )
+    monkeypatch.setattr(_MODULE.CommandRunner, "run", migration)
+    monkeypatch.setattr(_MODULE, "deploy_release", deploy)
+    monkeypatch.setattr(
+        _MODULE, "cleanup_local_deploy_artifacts", lambda *args, **kw: None
+    )
+
+    assert (
+        _MODULE.main(["--manifest", str(manifest)], default_config=deployment_config)
+        == 0
+    )
+    assert events == ["migration", "stage"]
 
 
 def test_local_cleanup_removes_all_release_artifacts_and_caps_cache() -> None:
@@ -419,6 +553,7 @@ def test_bluegreen_forwards_strategy_and_retains_staging_on_drain_timeout(monkey
             status,
             target=TARGET,
             origin="https://test.invalid",
+            source_root=_MODULE.REPO_ROOT,
             blue_green=True,
             drain_timeout=10,
             min_available_mb=512,
@@ -482,7 +617,11 @@ def test_staging_transfers_archive_by_the_selected_route(tmp_path, use_s3):
     )
 
     _, remote_archive, _ = _MODULE._stage_release(
-        runner, descriptor, target=TARGET, s3_archive=download
+        runner,
+        descriptor,
+        target=TARGET,
+        source_root=_MODULE.REPO_ROOT,
+        s3_archive=download,
     )
 
     assert remote_archive == f"{TARGET.remote_dir}/v0.3.1/images.tar.gz"
@@ -494,7 +633,9 @@ def test_staging_transfers_archive_by_the_selected_route(tmp_path, use_s3):
         fetch_command, options = calls[2]
         assert fetch_command[0] == "ssh"
         assert all(url not in argument for argument in fetch_command)
-        assert str(_MODULE.S3_DOWNLOAD_SCRIPT) in scp_command
+        assert (
+            str(_MODULE.REPO_ROOT / "scripts" / _MODULE.S3_DOWNLOAD_NAME) in scp_command
+        )
         assert "python3" in fetch_command[-1]
         assert "deploy_s3_download.py" in fetch_command[-1]
         assert json.loads(options["input_bytes"]) == {
@@ -511,15 +652,14 @@ def test_staging_transfers_archive_by_the_selected_route(tmp_path, use_s3):
 
 def test_runtime_staging_contains_bluegreen_assets(tmp_path):
     destination = tmp_path / "runtime"
-    _MODULE._copy_runtime_source(destination)
+    source = _MODULE.REPO_ROOT / "deploy" / "self-host"
+    _MODULE._copy_runtime_source(source, destination)
     for name in (
         "compose.rolling.yml",
         "compose.gateway-blue.yml",
         "compose.gateway-green.yml",
     ):
-        assert (destination / name).read_bytes() == (
-            _MODULE.RUNTIME_SOURCE / name
-        ).read_bytes()
+        assert (destination / name).read_bytes() == (source / name).read_bytes()
     assert (destination / "scripts/bluegreen.py").is_file()
 
 
