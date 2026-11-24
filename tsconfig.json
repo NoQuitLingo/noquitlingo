@@ -2,6 +2,9 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
     "target": "ESNext",
+    "lib": ["DOM", "ESNext"],
+    "allowJs": true,
+    "moduleDetection": "force",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
@@ -13,10 +16,5 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "exclude": [
-    "node_modules",
-    "**/dist/**",
-    "**/build/**"
-  ],
-  "extends": "expo/tsconfig.base"
+  "exclude": ["node_modules", "**/dist/**", "**/build/**"]
 }

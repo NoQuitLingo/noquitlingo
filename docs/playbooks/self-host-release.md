@@ -263,15 +263,17 @@ For manual packaging, the standalone builder can still build the workspace:
   -PreviousManifest previous-release-manifest.json
 ```
 
-The Web image's dependency-install layer must copy every workspace manifest
-required by its included apps/packages **before** `pnpm install --frozen-lockfile`.
-When adding a shared package, update that manifest layer as well as the later
-source copy; copying source afterward cannot repair a missing workspace during
-installation. Copy the root `tsconfig.json` too when workspace TypeScript configs
-extend it; a local Vite build cannot detect a file absent only inside Docker.
-`tests/test_dockerfile_runtime_layout.py` guards these boundaries. Keep root and
-nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out of Docker build
-contexts; operator S3/Cloudflare credentials are runtime inputs, never image inputs.
+App and Gateway share one Web builder. Its prune stage uses the pinned Turbo
+version to generate a Web-only lockfile, workspace manifests, and patches.
+Copy those inputs **before** `pnpm install --frozen-lockfile` so an unrelated
+workspace change does not reinstall Web dependencies. When adding a Web workspace
+dependency, include its directory in the Web source copy after installation.
+Keep the shared `tsconfig.json` platform-neutral and available to the workspace
+TypeScript configs that extend it. Mobile's Expo base config belongs under
+`apps/mobile/`. `tests/test_dockerfile_runtime_layout.py` guards the Docker layout.
+Keep root and nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out
+of Docker build contexts; operator S3/Cloudflare credentials are runtime inputs,
+never image inputs.
 
 The production image installs Debian `p7zip-full` alongside official `7zz` for
 Comic CBR/RAR support. Prefer official `7zz`: Debian `p7zip-full` alone can report
