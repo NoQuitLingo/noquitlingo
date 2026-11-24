@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSecurityRetry } from "@lumoralingo/shared";
@@ -6,10 +6,15 @@ import {
   registrationChallengeUrl,
   parseRegistrationChallengeMessage,
   TURNSTILE_HEIGHT,
+  TURNSTILE_NORMAL_WIDTH,
   type RegistrationStatus,
   type TurnstileSize,
 } from "@lumoralingo/api";
 import { Button } from "../../components/ui";
+
+function sizeForWidth(width: number): TurnstileSize {
+  return width >= TURNSTILE_NORMAL_WIDTH ? "normal" : "compact";
+}
 
 export function RegistrationChallenge({
   settings,
@@ -33,13 +38,33 @@ export function RegistrationChallenge({
   useEffect(() => {
     if (!url && securityReady) markFailed();
   }, [url, securityReady, markFailed]);
+  const container = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  const [measuredSize, setMeasuredSize] = useState<TurnstileSize>("compact");
   const [layout, setLayout] = useState<{
     url: string;
+    measuredSize: TurnstileSize;
     size: TurnstileSize;
   } | null>(null);
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    const measure = () => setMeasuredSize(sizeForWidth(element.clientWidth));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const [failed, setFailed] = useState(false);
   const retrySeconds = Math.max(pauseSeconds, security.retrySeconds);
+  // Use the same slot for the loading status and the embedded widget.
+  const height =
+    TURNSTILE_HEIGHT[
+      layout?.url === url && layout.measuredSize === measuredSize
+        ? layout.size
+        : measuredSize
+    ];
   const showFailure = failed || !url || security.failed;
   const canRetry = showFailure && retrySeconds === 0 && !security.loading;
   const retryLabel =
@@ -61,7 +86,11 @@ export function RegistrationChallenge({
       if (!result) return;
       if (result.status === "layout") {
         onToken(null); // A resized widget replaces any old proof.
-        setLayout({ url, size: result.size });
+        setLayout({
+          url,
+          measuredSize: sizeForWidth(container.current?.clientWidth ?? 0),
+          size: result.size,
+        });
         return;
       }
       onToken(result.status === "token" ? result.token : null);
@@ -75,18 +104,17 @@ export function RegistrationChallenge({
     };
   }, [onToken, requestId, url, markFailed]);
   return (
-    <div className="space-y-2">
+    <div ref={container} className="space-y-2">
       {url && ready ? (
+        // Keep the frame non-scrolling even if the hosted document has older CSS.
         <iframe
           key={url}
           ref={frame}
           src={url}
           title={t("auth:register.botCheck.label")}
           className="block w-full border-0"
-          style={{
-            height:
-              TURNSTILE_HEIGHT[layout?.url === url ? layout.size : "compact"],
-          }}
+          style={{ height }}
+          scrolling="no"
           sandbox="allow-scripts allow-same-origin"
           referrerPolicy="no-referrer"
           onError={() => {
@@ -95,9 +123,12 @@ export function RegistrationChallenge({
             markFailed();
           }}
         />
-      ) : null}
-      {security.loading ? (
-        <p role="status" className="text-base text-text-secondary">
+      ) : security.loading ? (
+        <p
+          role="status"
+          className="flex items-center text-base text-text-secondary"
+          style={url && retrySeconds === 0 ? { height } : undefined}
+        >
           {t("common:status.loading")}
         </p>
       ) : null}

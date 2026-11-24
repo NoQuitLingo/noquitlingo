@@ -57,6 +57,35 @@ afterEach(() => {
 });
 
 describe("registration frame", () => {
+  it.each([
+    { width: 300, size: "normal", height: "65px" },
+    { width: 299, size: "compact", height: "140px" },
+  ])(
+    "keeps the $size slot height from loading through widget render",
+    async ({ width, size, height }) => {
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
+        width,
+      );
+      const status = Promise.withResolvers<{ retry_after_seconds: number }>();
+      vi.mocked(authService.getSecurityRetry).mockReturnValue(status.promise);
+      render(
+        <RegistrationChallenge
+          settings={settings}
+          attempt={0}
+          onToken={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole("status")).toHaveStyle({ height });
+      expect(screen.queryByTitle("Security check")).not.toBeInTheDocument();
+
+      await act(async () => status.resolve({ retry_after_seconds: 0 }));
+      const frame = screen.getByTitle("Security check") as HTMLIFrameElement;
+      expect(frame).toHaveStyle({ height });
+      send(frame, { type: TURNSTILE_LAYOUT_MESSAGE, size });
+      expect(frame).toHaveStyle({ height });
+    },
+  );
+
   it("rejects foreign senders and stale messages, then accepts the current proof", async () => {
     const onToken = vi.fn();
     render(

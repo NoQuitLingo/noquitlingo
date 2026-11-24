@@ -147,7 +147,7 @@ export default function TurnstileChallengePage() {
       data-bot-check-embed={embedded ? "" : undefined}
       aria-label={t("auth:register.botCheck.label")}
     >
-      <div ref={container} />
+      <div ref={container} className="turnstile-widget-host" />
     </main>
   );
 }
