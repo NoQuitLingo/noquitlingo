@@ -16,7 +16,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { BookOpen, Pause, Play, Plus } from "lucide-react-native";
+import { Pause, Play } from "lucide-react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -24,6 +24,7 @@ import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { GeneratedCover } from "../../../components/GeneratedCover";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { LibraryCoverMenu } from "../../../components/library/LibraryCoverMenu";
+import { MobileLibraryEmptyState } from "../../../components/library/MobileLibraryEmptyState";
 import { MobileLibraryGridSkeleton } from "../../../components/library/MobileLibraryGridSkeleton";
 import { CoverArtworkSkeleton } from "../../../components/library/CoverArtworkSkeleton";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
@@ -516,33 +517,21 @@ export function AudiobookLibraryFilteredEmptyState({
   onShowAll?: () => void;
 }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
-  const styles = useThemedStyles(audiobookLibraryStyles);
   const noun = t("sources:library.searchNouns.audiobook");
   return (
-    <View style={styles.emptyState}>
-      <BookOpen color={colors.text.muted} size={42} />
-      <Text accessibilityRole="header" style={styles.emptyTitle}>
-        {t("sources:library.search.noneTitle", { noun })}
-      </Text>
-      <Text style={styles.emptyMessage}>
-        {t("sources:library.search.noneMessage")}
-      </Text>
-      {onShowAll ? (
-        <StyledPressable
-          accessibilityRole="button"
-          onPress={onShowAll}
-          style={({ pressed }) => [
-            styles.showAllButton,
-            pressed ? styles.refreshButtonPressed : null,
-          ]}
-        >
-          <Text style={styles.showAllButtonText}>
-            {t("sources:library.actions.showAll")}
-          </Text>
-        </StyledPressable>
-      ) : null}
-    </View>
+    <MobileLibraryEmptyState
+      title={t("sources:library.search.noneTitle", { noun })}
+      message={t("sources:library.search.noneMessage")}
+      action={
+        onShowAll
+          ? {
+              label: t("sources:library.actions.showAll"),
+              onPress: onShowAll,
+              variant: "secondary",
+            }
+          : undefined
+      }
+    />
   );
 }
 
@@ -552,33 +541,20 @@ export function AudiobookLibraryEmptyState({
   onAddAudiobook?: () => void;
 }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
-  const styles = useThemedStyles(audiobookLibraryStyles);
   return (
-    <View style={styles.emptyState}>
-      <BookOpen color={colors.text.muted} size={42} />
-      <Text accessibilityRole="header" style={styles.emptyTitle}>
-        {t("content:audiobook.empty")}
-      </Text>
-      <Text style={styles.emptyMessage}>
-        {t("sources:uploads.selection.audiobookFormats")}
-      </Text>
-      {onAddAudiobook ? (
-        <StyledPressable
-          accessibilityRole="button"
-          onPress={onAddAudiobook}
-          style={({ pressed }) => [
-            styles.emptyAddButton,
-            pressed ? styles.addButtonPressed : null,
-          ]}
-        >
-          <Plus color={colors.action.primaryFg} size={17} />
-          <Text style={styles.addButtonText}>
-            {t("content:audiobook.addAudiobook")}
-          </Text>
-        </StyledPressable>
-      ) : null}
-    </View>
+    <MobileLibraryEmptyState
+      title={t("content:audiobook.empty")}
+      message={t("sources:uploads.selection.audiobookFormats")}
+      action={
+        onAddAudiobook
+          ? {
+              label: t("content:audiobook.addAudiobook"),
+              onPress: onAddAudiobook,
+              variant: "add",
+            }
+          : undefined
+      }
+    />
   );
 }
 
@@ -588,11 +564,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     borderWidth: 1,
   },
   addButtonPressed: { backgroundColor: colors.action.primaryBgPressed },
-  addButtonText: {
-    color: colors.action.primaryFg,
-    fontSize: 12,
-    fontWeight: "700",
-  },
   author: {
     color: colors.text.secondary,
     fontSize: 12,
@@ -618,40 +589,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
   },
   coverPressed: { opacity: 0.84 },
   coverShell: { position: "relative" },
-  emptyAddButton: {
-    alignItems: "center",
-    backgroundColor: colors.action.primaryBg,
-    borderRadius: 999,
-    flexDirection: "row",
-    gap: 7,
-    marginTop: 20,
-    minHeight: 44,
-    paddingHorizontal: 18,
-  },
-  emptyMessage: {
-    color: colors.text.muted,
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 8,
-    maxWidth: 290,
-    textAlign: "center",
-  },
-  emptyState: {
-    alignItems: "center",
-    borderColor: colors.border.default,
-    borderRadius: 18,
-    borderStyle: "dashed",
-    borderWidth: 1,
-    marginTop: 22,
-    paddingHorizontal: 24,
-    paddingVertical: 42,
-  },
-  emptyTitle: {
-    color: colors.text.primary,
-    fontSize: 18,
-    fontWeight: "700",
-    marginTop: 14,
-  },
   errorMessage: {
     color: colors.text.secondary,
     fontSize: 14,
@@ -714,7 +651,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     right: 9,
     width: 38,
   },
-  refreshButtonPressed: { backgroundColor: colors.surface.cardHover },
   retryButton: {
     backgroundColor: colors.action.primaryBg,
     borderRadius: 999,
@@ -726,21 +662,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
   retryButtonText: {
     color: colors.action.primaryFg,
     fontSize: 14,
-    fontWeight: "700",
-  },
-  showAllButton: {
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    justifyContent: "center",
-    marginTop: 18,
-    minHeight: 44,
-    paddingHorizontal: 18,
-  },
-  showAllButtonText: {
-    color: colors.text.primary,
-    fontSize: 13,
     fontWeight: "700",
   },
   trackBadge: {

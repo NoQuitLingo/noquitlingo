@@ -8,6 +8,26 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
+import { MobileLibraryEmptyState } from "../../../components/library/MobileLibraryEmptyState";
+
+export function BooksLibraryEmptyState({
+  onAddBook,
+}: {
+  onAddBook: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <MobileLibraryEmptyState
+      title={t("sources:library.empty.sourcesTitle")}
+      message={t("sources:uploads.drop.supportedA11y")}
+      action={{
+        label: t("navigation:dashboard.setup.addBook"),
+        onPress: onAddBook,
+        variant: "add",
+      }}
+    />
+  );
+}
 
 export function LoadingSourcesCard() {
   const themedStyles = useThemedStyles(styles);
@@ -83,21 +103,6 @@ export function SourcesMessageBanner({
           </Text>
         </Pressable>
       ) : null}
-    </View>
-  );
-}
-
-export function EmptySourcesPrompt() {
-  const themedStyles = useThemedStyles(styles);
-  const { t } = useI18n();
-  return (
-    <View style={themedStyles.emptyCard} className="px-5 py-6">
-      <Text className="text-lg font-semibold text-text-primary">
-        {t("sources:library.empty.sourcesTitle")}
-      </Text>
-      <Text className="mt-2 text-sm leading-6 text-text-muted">
-        {t("sources:library.empty.sourcesMessage")}
-      </Text>
     </View>
   );
 }

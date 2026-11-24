@@ -861,7 +861,7 @@ describe("BooksLibraryScreen", () => {
       expect(screen.getByLabelText("Try again")).toBeTruthy(),
     );
     expect(screen.queryByText("No books yet")).toBeNull();
-    expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a book" })).toBeNull();
     expect(screen.queryByText(/private-host/)).toBeNull();
     expect(screen.queryByText("Book One")).toBeNull();
 
@@ -890,7 +890,33 @@ describe("BooksLibraryScreen", () => {
     expect(screen.getByText("Add")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Add files"));
 
-    expect(sourcesScreenMocks.chooseContentUploadFiles).toHaveBeenCalledOnce();
+    expect(sourcesScreenMocks.chooseContentUploadFiles).toHaveBeenCalledWith(
+      "reading",
+    );
+  });
+
+  it("offers supported formats and opens the book picker on an empty shelf", async () => {
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      sources: [{ ...localLibrary.sources[0]!, items: [], item_count: 0 }],
+    });
+    await renderSourcesScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("header", { name: "No books yet" })).toBeTruthy(),
+    );
+    expect(
+      screen.getByText("Supported files: EPUB, PDF, MOBI, AZW, and AZW3"),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Add a book" }));
+    expect(sourcesScreenMocks.chooseContentUploadFiles).toHaveBeenCalledWith(
+      "reading",
+    );
+
+    fireEvent.changeText(screen.getByLabelText("Search books"), "missing");
+    await waitFor(() =>
+      expect(screen.getByText(/^No matching books/)).toBeTruthy(),
+    );
+    expect(screen.queryByRole("button", { name: "Add a book" })).toBeNull();
   });
 
   it.each([false, true])(
@@ -2728,7 +2754,7 @@ describe("BooksLibraryScreen", () => {
       expect(screen.queryByText("Book One")).toBeNull();
       expect(screen.getByLabelText("Try again")).toBeTruthy();
       expect(screen.queryByText("No books yet")).toBeNull();
-      expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Add a book" })).toBeNull();
       await act(async () => {
         await new Promise((done) => setTimeout(done, 500));
       });
@@ -2899,7 +2925,7 @@ describe("BooksLibraryScreen", () => {
         expect(screen.queryByText("Book One")).toBeNull();
         expect(screen.getByLabelText("Try again")).toBeTruthy();
         expect(screen.queryByText("No books yet")).toBeNull();
-        expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Add a book" })).toBeNull();
       }
       expect(getActiveNativeNotice()?.message).toEqual(
         message("common:refreshFailures.library"),
@@ -2960,7 +2986,7 @@ describe("BooksLibraryScreen", () => {
         expect(screen.queryByText("Book One")).toBeNull();
         expect(screen.getByLabelText("Try again")).toBeTruthy();
         expect(screen.queryByText("No books yet")).toBeNull();
-        expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Add a book" })).toBeNull();
       }
       expect(getActiveNativeNotice()).toBeNull();
 
