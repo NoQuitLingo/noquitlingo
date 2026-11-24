@@ -45,7 +45,8 @@ appId: com.lumoralingo.practice
 - tapOn:
     id: "settings-account-add"
 - extendedWaitUntil:
-    visible: "Welcome|Welcome back"
+    visible:
+      id: "login-add-account-heading"
     timeout: 30000
 - back
 - openLink: "lumoralingo://settings/account"

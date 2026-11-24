@@ -81,14 +81,14 @@ describe("LoginSurface", () => {
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
     expect(screen.getByText("Sign-in options")).toBeTruthy();
     expect(screen.queryByText("Server")).toBeNull();
-    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Sign in" })).toBeVisible();
     expect(screen.queryByText("Continue where you left off.")).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a standalone Create account action on Simplified Chinese sign-in", async () => {
+  it("shows a neutral heading and standalone Create account action in Simplified Chinese", async () => {
     const actions = createActions();
     const runtime = await createI18nRuntime({ locale: "zh-CN" });
 
@@ -98,6 +98,9 @@ describe("LoginSurface", () => {
       </I18nProvider>,
     );
 
+    expect(
+      screen.getByRole("header", { name: "登录 LumoraLingo" }),
+    ).toBeVisible();
     await userEvent
       .setup()
       .press(screen.getByRole("button", { name: "创建账号" }));

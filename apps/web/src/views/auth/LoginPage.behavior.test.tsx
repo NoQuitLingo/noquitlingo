@@ -440,7 +440,7 @@ describe("LoginPage behavior", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Welcome back" }),
+      screen.getByRole("heading", { name: "Sign in" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Continue where you left off."),

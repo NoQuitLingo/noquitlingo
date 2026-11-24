@@ -2,11 +2,13 @@ appId: com.lumoralingo.practice
 ---
 - openLink: "lumoralingo://auth/add-account"
 - extendedWaitUntil:
-    visible: "^Welcome$"
+    visible:
+      id: "login-add-account-heading"
     timeout: 30000
 - openLink: "${PROTECTED_LINK}"
 - extendedWaitUntil:
-    visible: "^Welcome back$"
+    visible:
+      id: "login-normal-heading"
     timeout: 30000
 - assertNotVisible:
     text: "Render Error"

@@ -654,13 +654,17 @@ export function LoginSurface({
         >
           <View style={themedStyles.contentWrap}>
             <View style={themedStyles.header}>
-              <Text style={themedStyles.titleText}>
+              <Text
+                accessibilityRole="header"
+                style={themedStyles.titleText}
+                testID={`login-${state.mode}-heading`}
+              >
                 {t(
                   isReauthenticationMode
                     ? "auth:session.signInAgain"
                     : isAddAccountMode
                       ? "auth:login.title.addAccount"
-                      : "auth:login.title.returning",
+                      : "auth:login.title.signIn",
                 )}
               </Text>
               {hasBackNavigation ? (

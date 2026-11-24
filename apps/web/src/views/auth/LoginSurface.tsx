@@ -517,7 +517,7 @@ export function LoginSurface({
                 ? "auth:session.signInAgain"
                 : isAddAccountMode
                   ? "auth:login.title.addAccount"
-                  : "auth:login.title.returning",
+                  : "auth:login.title.signIn",
             )}
           </h1>
           {state.extensionAuthorization || state.mode !== "normal" ? (

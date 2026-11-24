@@ -244,7 +244,7 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     expect(screen.queryByText("LumoraLingo")).toBeNull();
-    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByText("Email")).toBeTruthy();
     expect(screen.getByPlaceholderText("name@example.com")).toBeTruthy();
     expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();

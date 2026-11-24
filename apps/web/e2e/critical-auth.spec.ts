@@ -164,7 +164,7 @@ test(
     await page.goto("/reading");
 
     await expect(
-      page.getByRole("heading", { name: "Welcome back" }),
+      page.getByRole("heading", { name: "Sign in", exact: true }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
 
@@ -218,7 +218,7 @@ test("development log bridge sends bounded diagnostics over the real browser tra
   });
   await page.goto("/login");
   await expect(
-    page.getByRole("heading", { name: "Welcome back" }),
+    page.getByRole("heading", { name: "Sign in", exact: true }),
   ).toBeVisible();
   const sent = page.waitForRequest(
     (request) =>

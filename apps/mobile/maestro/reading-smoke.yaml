@@ -8,4 +8,4 @@ appId: com.lumoralingo.practice
 - openLink: "lumoralingo://reading"
 - runFlow: flows/accept-ios-open-link.yaml
 - assertVisible:
-    text: "Reading|No reading chapters available|Welcome back|Sign in"
+    text: "Reading|No reading chapters available|Sign in"
