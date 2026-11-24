@@ -111,6 +111,7 @@ interface ActivityCell {
   level: LearningActivityLevel;
 }
 
+const DAILY_TREND_PLOT_HEIGHT = 160;
 const DAILY_TREND_SIDE_PADDING_PX = 8;
 const DAILY_TREND_END_PADDING_PX = 2;
 const HEATMAP_END_PADDING_PX = 20;
@@ -458,9 +459,11 @@ export const SectionCard = ({
 
 export const DailyTrendChart = memo(function DailyTrendChart({
   dailyData,
+  emptyMessage,
   rangeKey,
 }: {
   dailyData: DailyStudyEntry[];
+  emptyMessage?: string;
   /** Reset range-specific interaction without recreating the native chart. */
   rangeKey?: string;
 }) {
@@ -511,11 +514,36 @@ export const DailyTrendChart = memo(function DailyTrendChart({
         ? sortedData.length - 1
         : selectedBarIndex;
 
+  const axes = {
+    borderLeftWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.border.default,
+  };
+  const originLabel = (
+    <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
+      {formatStudyDuration(formatter, 0)}
+    </Text>
+  );
+
   if (sortedData.length === 0) {
     return (
-      <Text className="text-text-muted font-mono text-sm italic">
-        {t("learning:performance.chart.noData")}
-      </Text>
+      <View className="relative pl-8">
+        {originLabel}
+        <View
+          {...nativeOnly}
+          testID="daily-trend-plot"
+          style={{
+            ...axes,
+            minHeight: DAILY_TREND_PLOT_HEIGHT,
+            justifyContent: "center",
+            padding: 12,
+          }}
+        >
+          <Text className="text-center text-sm text-text-secondary">
+            {emptyMessage ?? t("learning:performance.chart.noData")}
+          </Text>
+        </View>
+      </View>
     );
   }
 
@@ -542,11 +570,12 @@ export const DailyTrendChart = memo(function DailyTrendChart({
         <Text className="mb-1 text-[10px] font-mono text-text-muted">
           {formatStudyDuration(formatter, maxTotal)}
         </Text>
-        <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
-          {formatStudyDuration(formatter, 0)}
-        </Text>
+        {originLabel}
 
-        <StatsChartRevealPlot testID="daily-trend-plot" reservedHeight={164}>
+        <StatsChartRevealPlot
+          testID="daily-trend-plot"
+          reservedHeight={DAILY_TREND_PLOT_HEIGHT + 4}
+        >
           <ScrollView
             ref={scrollRef}
             horizontal
@@ -577,11 +606,9 @@ export const DailyTrendChart = memo(function DailyTrendChart({
               {...nativeOnly}
               testID="daily-trend-plot"
               style={{
+                ...axes,
                 position: "relative",
-                height: 160,
-                borderLeftWidth: 1,
-                borderBottomWidth: 1,
-                borderColor: colors.border.default,
+                height: DAILY_TREND_PLOT_HEIGHT,
                 flexDirection: "row",
                 alignItems: "flex-end",
                 minWidth: minimumContentWidth,

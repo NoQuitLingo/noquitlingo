@@ -690,7 +690,7 @@ describe("StatsScreen", () => {
     }
   });
 
-  it("keeps the report, zero metrics and activity calendar for a new account", async () => {
+  it("keeps the empty trend plot in every period for a new account", async () => {
     realSummary();
     const empty = statisticsSnapshot({ minutes: 0, daily: [] });
     empty.windows.forEach(({ totals }) => {
@@ -700,20 +700,32 @@ describe("StatsScreen", () => {
     await prepareStatistics(fixture);
     render(<StatsScreen />);
 
-    const report = within(screen.getByTestId("stats-report-day"));
-    expect(
-      await report.findByText("No activity in this period."),
-    ).toBeVisible();
-    expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
-    expect(report.getByTestId("stats-learning-activity-reveal")).toBeVisible();
-    expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
-    expect(report.queryByText("Go home")).toBeNull();
+    for (const [period, label] of [
+      ["day", "Day"],
+      ["week", "Week"],
+      ["month", "Month"],
+    ]) {
+      if (period !== "day") fireEvent.press(screen.getByText(label));
+      const report = within(screen.getByTestId(`stats-report-${period}`));
+      const plot = within(await report.findByTestId("daily-trend-plot"));
+      expect(plot.getByText("No activity in this period.")).toBeVisible();
+      expect(plot.queryByLabelText(/^View study details for /)).toBeNull();
+      expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
+      expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
+      expect(
+        report.getByTestId("stats-learning-activity-reveal"),
+      ).toBeVisible();
+      expect(report.queryByText("Go home")).toBeNull();
+    }
   });
 
   it("keeps the report when this period is empty but the account has recent history", async () => {
     realSummary();
     const snapshot = statisticsSnapshot({
-      daily: [{ date: "2026-09-01", reading: 120 }],
+      daily: [
+        { date: "2026-09-01", reading: 120 },
+        { date: statisticsDate(), reading: 0 },
+      ],
     });
     const day = snapshot.windows.find(({ days }) => days === 30)!;
     day.start_inclusive = day.feed_start_inclusive = "2026-09-06";
@@ -727,9 +739,9 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
 
     const report = within(screen.getByTestId("stats-report-day"));
-    expect(
-      await report.findByText("No activity in this period."),
-    ).toBeVisible();
+    const plot = within(await report.findByTestId("daily-trend-plot"));
+    expect(plot.getByText("No activity in this period.")).toBeVisible();
+    expect(plot.queryByLabelText(/^View study details for /)).toBeNull();
     expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
     expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
   });

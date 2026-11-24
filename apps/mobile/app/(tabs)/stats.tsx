@@ -730,11 +730,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
                 }
               >
                 <View>
-                  {emptyPeriod ? (
-                    <Text className="py-4 text-sm text-text-secondary">
-                      {t("learning:performance.empty.period")}
-                    </Text>
-                  ) : mountedDetail ? (
+                  {mountedDetail ? (
                     <View
                       testID="stats-learning-trends-content"
                       onLayout={handleTrendContentLayout}
@@ -759,7 +755,16 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
                         <DailyTrendChart
                           key={detailIdentity}
                           rangeKey={mountedGranularity}
-                          dailyData={mountedDetail.daily}
+                          dailyData={
+                            emptyPeriod
+                              ? EMPTY_STUDY_DETAIL.daily
+                              : mountedDetail.daily
+                          }
+                          emptyMessage={
+                            emptyPeriod
+                              ? t("learning:performance.empty.period")
+                              : undefined
+                          }
                         />
                       </StatsChartReveal>
                     </View>
