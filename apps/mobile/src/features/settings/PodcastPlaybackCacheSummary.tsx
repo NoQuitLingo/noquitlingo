@@ -1,7 +1,7 @@
 import { Text, View } from "react-native";
 import { Cloud } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { Media3PodcastPlaybackCacheInfo } from "../podcast/media3Audio";
+import type { PodcastPlaybackCacheInfo } from "../podcast/podcastPlaybackCache";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -9,7 +9,7 @@ import {
 } from "../../theme/mobileThemeContext";
 
 type CacheUsage = Pick<
-  Media3PodcastPlaybackCacheInfo,
+  PodcastPlaybackCacheInfo,
   "available" | "sizeBytes" | "maxSizeBytes"
 >;
 

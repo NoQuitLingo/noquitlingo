@@ -433,6 +433,11 @@ async def send_upstream_request_with_retry(
                 )
                 response = pinned.response
                 if response.status_code not in _AUDIO_REDIRECT_CODES:
+                    # A validator belongs to the logical resource, not the IP used
+                    # by the pinned transport. Never expose this URL in a header.
+                    response.extensions["podcast_logical_media_url"] = (
+                        pinned.logical_url
+                    )
                     break
 
                 location = get_header(response.headers, "Location")

@@ -483,6 +483,29 @@ describe("AudioService startup and commands", () => {
     expect(usePodcastStore.getState().isPlaying).toBe(false);
   });
 
+  it("keeps position and signals buffering while iOS recovers from a cache failure", async () => {
+    const store = usePodcastStore.getState();
+    store.setProgress(22_000, 60_000);
+    store.setIsPlaying(true);
+
+    await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 0,
+      duration: 0,
+      didJustFinish: false,
+      isLoaded: false,
+      isBuffering: true,
+      playing: false,
+      podcastCacheRecovering: true,
+    });
+
+    expect(usePodcastStore.getState()).toMatchObject({
+      position: 22_000,
+      isBuffering: true,
+      isPlaying: false,
+      playbackError: null,
+    });
+  });
+
   it("returns from pause before the native pause call settles", async () => {
     vi.useFakeTimers();
     try {

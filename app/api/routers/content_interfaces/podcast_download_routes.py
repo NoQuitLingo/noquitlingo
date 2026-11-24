@@ -41,11 +41,13 @@ from app.services.content.podcast.podcast_audio_policy import (
     assert_secure_podcast_audio_url,
 )
 from app.services.content.podcast.podcast_slice_proxy import (
+    PODCAST_DEVICE_CACHE_TAG_HEADER,
     PODCAST_SLICE_CACHE_CONTROL,
     PodcastSliceRangeError,
     PodcastSliceUpstreamError,
     open_podcast_slice,
     parse_podcast_slice_range,
+    podcast_device_cache_tag,
     resolve_podcast_media_identity,
 )
 from app.services.content.podcast.podcast_upstream import (
@@ -180,6 +182,8 @@ async def stream_episode_media_internal(
         "Content-Range": slice_stream.validated.content_range,
         "Cache-Control": PODCAST_SLICE_CACHE_CONTROL,
     }
+    if device_tag := podcast_device_cache_tag(slice_stream.upstream_response):
+        response_headers[PODCAST_DEVICE_CACHE_TAG_HEADER] = device_tag
 
     return StreamingResponse(
         slice_stream.iter_bytes(),
@@ -499,6 +503,8 @@ async def _passthrough_response(
                 response_headers["Content-Range"] = upstream_content_range
             if upstream_content_length:
                 response_headers["Content-Length"] = upstream_content_length
+            if device_tag := podcast_device_cache_tag(first_upstream):
+                response_headers[PODCAST_DEVICE_CACHE_TAG_HEADER] = device_tag
         else:
             response_status = 200
             if upstream_content_range:

@@ -30,6 +30,7 @@ from app.services.content.podcast.podcast_upstream import (
 
 PODCAST_SLICE_BYTES = 1024 * 1024
 PODCAST_SLICE_CACHE_CONTROL = "public, max-age=604800, immutable"
+PODCAST_DEVICE_CACHE_TAG_HEADER = "X-Lumora-Podcast-Device-Cache-Tag"
 _STREAM_CHUNK_BYTES = 65536
 
 logger = logging.getLogger(__name__)
@@ -157,6 +158,30 @@ class PodcastSliceStream:
                 remaining,
             )
             await self.close()
+
+
+def podcast_device_cache_tag(response: httpx.Response) -> str | None:
+    """Opt an authorized app into private byte reuse, not HTTP response caching.
+
+    Callers still send the public no-store header. Do not turn the internal
+    gateway's URL/length revision into a byte validator: a publisher can replace
+    a file in place without changing its URL or size.
+    """
+    if response.status_code != 206:
+        return None
+    etag = (get_header(response.headers, "ETag") or "").strip()
+    logical_url = response.extensions.get("podcast_logical_media_url")
+    if not logical_url or not re.fullmatch(r'"[\x21\x23-\x7e]+"', etag):
+        return None
+    directives = (get_header(response.headers, "Cache-Control") or "").lower()
+    if any(
+        part.split("=", 1)[0].strip() == "no-store" for part in directives.split(",")
+    ):
+        return None
+    vary = (get_header(response.headers, "Vary") or "").lower()
+    if any(part.strip() not in {"", "accept-encoding"} for part in vary.split(",")):
+        return None
+    return hashlib.sha256(f"{logical_url}\0{etag}".encode()).hexdigest()
 
 
 def canonical_media_identity_url(audio_url: str) -> str:

@@ -354,7 +354,7 @@ flowchart LR
 - Final JSON encoding and optional GZip compression run in a worker thread. The response sets `Content-Encoding: gzip` when negotiated and `identity` otherwise so the global GZip middleware cannot repeat compression on the event loop; always include `Vary: Accept-Encoding`.
 - Diagnose slow loads with `Podcast player bundle built:`, `Podcast player response encoded:`, `Event loop lag:`, and `Runtime census:` logs as described in `docs/playbooks/runtime-cache-diagnostics.md`.
 
-## Proxy Playback Reliability (Android and Production)
+## Podcast Playback Cache
 
 - The public media contract remains `GET|HEAD /api/podcast/episode/{episode_id}/download`. Production Nginx owns the shared L2 cache; direct calls to FastAPI are a development/rollback passthrough, do not maintain a second disk cache, and return `Cache-Control: private, no-store` so downstream caches cannot bypass authentication.
 - Nginx authenticates every public request through `/_internal/podcast/episode/{episode_id}/authorize`, including cache hits. Auth headers, cookies, and public query parameters must be cleared before the internal media data-plane request.
@@ -376,6 +376,13 @@ flowchart LR
 - Decoder/non-recoverable source errors remain explicit and do not expose a Retry action. User pause, buffering/recovery, and terminal failure are separate states.
 - The retired FastAPI `.bin` read-ahead/warming cache (`PodcastFileStore`) must not be reintroduced; explicit offline downloads remain an independent user-owned subsystem.
 
+### iPhone
+
+- The patched Expo Audio player supplies HTTPS progressive Podcast audio to its existing AVPlayer through a resource loader. Local downloads and known playlist formats bypass it. It stores complete 256 KiB publisher blocks or 1 MiB gateway-aligned blocks in `Library/Caches/LumoraPodcastPlayback-v1`. A single 512 MiB disk LRU caps retained media for the installation. iOS may purge the files; they are not downloads or an offline playback guarantee.
+- A publisher must return a validated identity-encoded `206` with a strong ETag and permit storage. For server playback, the existing scoped media-token URL must return `X-Lumora-Podcast-Device-Cache-Tag` on its authorized `206`. FastAPI hashes the final logical publisher URL and strong ETag for this opt-in; the existing gateway URL/length revision is not a strong byte validator. Nginx preserves public `private, no-store` and reauthorizes even on a gateway hit. A client session checks the representation and authorization before reading disk (a one-byte range when a local hit is possible).
+- Cache identity includes backend deployment and account, episode, source kind and URL, then the validated representation. Proxy tokens never appear in disk names or index data. Binding a new owner stops stale transports and fences final writes, including an A→B→A switch. Clear removes disposable playback bytes only and prevents existing loaders from repopulating them; a fresh player may cache again. Refresh reads usage without starting playback. Older iPhone binaries may show Unavailable until rebuilt.
+- AVPlayer may ask for all remaining bytes. The loader holds that request open while enough audio is buffered, rather than fabricating EOF or downloading the episode up front. New seek and metadata requests can start without waiting for buffer drain. Unsupported/denied or inconsistent ranges fall back once to the original uncached URL in the same player; resume position and pause/play intent stay with that player. Disk read or write failures do not prevent network playback.
+
 Focused verification:
 
 ```powershell
@@ -383,6 +390,19 @@ uv run pytest tests/test_podcast_download_routes_unit.py tests/test_podcast_ngin
 uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
 pnpm --filter @lumoralingo/mobile typecheck
 ```
+
+On a Mac after installing the patched dependencies, run the standalone range, disk, and AVFoundation checks from the repo root:
+
+```sh
+cache_test=$(mktemp -d)
+xcrun swiftc -swift-version 5 \
+  node_modules/expo-audio/ios/PodcastPlaybackCache.swift \
+  node_modules/expo-audio/ios/PodcastCacheResourceLoader.swift \
+  apps/mobile/scripts/test-ios-podcast-playback-cache.swift \
+  -o "$cache_test/playback-cache" && "$cache_test/playback-cache"
+```
+
+For iPhone release qualification, use a fresh dev build and disposable test account. Compare time to first sound with an uncached baseline on a long MP3/M4A. Confirm the first range plays and data use stops growing while the player is paused and buffered. Rewind and seek, background with the screen locked, then relaunch and verify a warm hit by network bytes, not Settings size alone. Repeat for direct and HTTPS server Playback Mode through the gateway, including token rotation/denial and a publisher or older server without a validator. Use Settings → Podcast → Playback Cache to Refresh and Clear while playback is active; confirm the explicit Downloads library is unchanged. Verify recovery with constrained storage and an account switch while a range is in flight. The host AVFoundation checks and an unsigned iOS build do not substitute for that device pass.
 
 ## Optional local elapsed-playback measurement
 

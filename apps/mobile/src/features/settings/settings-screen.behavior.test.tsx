@@ -92,7 +92,8 @@ const settingsMocks = vi.hoisted(() => ({
   getWordbooks: vi.fn(),
   getActiveWordbookEntries: vi.fn(),
   listSources: vi.fn(),
-  getMedia3PodcastPlaybackCacheInfo: vi.fn(),
+  getPodcastPlaybackCacheInfo: vi.fn(),
+  clearPodcastPlaybackCache: vi.fn(),
   setTheme: vi.fn(),
   setUiLocalePreference: vi.fn(),
   setExplanationLocale: vi.fn(),
@@ -1097,10 +1098,9 @@ vi.mock("../../../src/lib/platform-init", () => ({
   removeMobileAccountById: settingsMocks.removeMobileAccountById,
 }));
 
-vi.mock("../../../src/features/podcast/media3Audio", () => ({
-  clearMedia3PodcastPlaybackCache: vi.fn(),
-  getMedia3PodcastPlaybackCacheInfo:
-    settingsMocks.getMedia3PodcastPlaybackCacheInfo,
+vi.mock("../../../src/features/podcast/podcastPlaybackCache", () => ({
+  clearPodcastPlaybackCache: settingsMocks.clearPodcastPlaybackCache,
+  getPodcastPlaybackCacheInfo: settingsMocks.getPodcastPlaybackCacheInfo,
 }));
 
 vi.mock("../../../src/services/NotificationService", () => ({
@@ -1354,7 +1354,7 @@ describe("SettingsScreen saved accounts", () => {
       snapshot: { words: [], phrases: [], total: 0 },
     });
     settingsMocks.listSources.mockResolvedValue({ items: [] });
-    settingsMocks.getMedia3PodcastPlaybackCacheInfo.mockResolvedValue({
+    settingsMocks.getPodcastPlaybackCacheInfo.mockResolvedValue({
       available: false,
       maxSizeBytes: 0,
       sizeBytes: 0,
@@ -2565,7 +2565,7 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
 
-    settingsMocks.getMedia3PodcastPlaybackCacheInfo.mockResolvedValue({
+    settingsMocks.getPodcastPlaybackCacheInfo.mockResolvedValue({
       available: true,
       sizeBytes: 88.5 * 1024 * 1024,
       maxSizeBytes: 512 * 1024 * 1024,
@@ -2581,6 +2581,37 @@ describe("SettingsScreen saved accounts", () => {
     expect(
       rendered.getByTestId("podcast-playback-cache-row").props.className,
     ).toBe("py-4");
+  });
+
+  it("refreshes the Podcast cache size and clears it only after confirmation", async () => {
+    const info = { available: true, maxSizeBytes: 512 * 1024 * 1024 };
+    settingsMocks.getPodcastPlaybackCacheInfo.mockResolvedValue({
+      ...info,
+      sizeBytes: 2 * 1024 * 1024,
+    });
+    renderWithProviders(<PodcastSettingsScreen />);
+    await screen.findByText("2 MB / 512 MB");
+
+    settingsMocks.getPodcastPlaybackCacheInfo.mockResolvedValue({
+      ...info,
+      sizeBytes: 4 * 1024 * 1024,
+    });
+    fireEvent.press(screen.getByLabelText("Refresh"));
+    await screen.findByText("4 MB / 512 MB");
+
+    settingsMocks.confirmNativeDialog.mockResolvedValueOnce(false);
+    fireEvent.press(screen.getByLabelText("Clear"));
+    await screen.findByText("4 MB / 512 MB");
+    expect(settingsMocks.clearPodcastPlaybackCache).not.toHaveBeenCalled();
+
+    settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
+    settingsMocks.clearPodcastPlaybackCache.mockResolvedValueOnce({
+      ...info,
+      cleared: true,
+      sizeBytes: 0,
+    });
+    fireEvent.press(screen.getByLabelText("Clear"));
+    expect(await screen.findByText("0 B / 512 MB")).toBeTruthy();
   });
 
   it("does not show the empty saved accounts state while accounts are loading", async () => {

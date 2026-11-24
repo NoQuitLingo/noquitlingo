@@ -172,6 +172,25 @@ async def test_media_identity_resolver_owns_normalization_and_revision(monkeypat
     )
 
 
+def test_device_cache_tag_binds_the_publisher_resource_and_strong_version():
+    def tag(url="https://publisher.example/episode.mp3", *, etag='"v1"', **headers):
+        response = httpx.Response(
+            206,
+            headers={"ETag": etag, **headers},
+            extensions={"podcast_logical_media_url": url},
+        )
+        return podcast_slice_proxy.podcast_device_cache_tag(response)
+
+    original = tag()
+    assert original is not None
+    assert original == tag(Vary="Accept-Encoding")
+    assert original != tag("https://other.example/episode.mp3")
+    assert original != tag(etag='"v2"')
+    assert tag(etag='W/"v1"') is None
+    assert tag(**{"Cache-Control": "max-age=60, No-Store"}) is None
+    assert tag(Vary="Cookie") is None
+
+
 def test_slice_validation_rejects_short_non_eof_response():
     requested = podcast_slice_proxy.parse_podcast_slice_range("bytes=1048576-2097151")
 
@@ -448,6 +467,7 @@ async def test_internal_media_streams_one_validated_slice(monkeypatch):
                 "Content-Length": "4",
                 "Content-Range": "bytes 1048576-1048579/2097152",
                 "Content-Type": "audio/mpeg",
+                "ETag": '"version-1"',
             },
             chunks=[b"data"],
         )
@@ -471,6 +491,7 @@ async def test_internal_media_streams_one_validated_slice(monkeypatch):
     assert response.status_code == 206
     assert response.headers["Content-Range"] == "bytes 1048576-1048579/2097152"
     assert response.headers["Cache-Control"] == "public, max-age=604800, immutable"
+    assert len(response.headers["X-Lumora-Podcast-Device-Cache-Tag"]) == 64
     assert "X-Accel-Buffering" not in response.headers
     assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=1048576-1048579"
     assert [chunk async for chunk in response.body_iterator] == [b"data"]
@@ -549,6 +570,7 @@ class _FakeStreamResponse:
     def __init__(self, status_code=200, headers=None, chunks=None):
         self.status_code = status_code
         self.headers = headers or {}
+        self.extensions = {}
         self._chunks = chunks or [b"a", b"b"]
         self.closed = False
 
@@ -1020,6 +1042,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
             "Content-Length": "2",
             "Content-Range": "bytes 0-1/2",
             "Content-Type": "audio/mpeg",
+            "ETag": '"version-1"',
         },
         chunks=[b"x", b"y"],
     )
@@ -1027,6 +1050,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
     assert resp.status_code == 206
     assert resp.headers["Content-Range"] == "bytes 0-1/2"
     assert resp.headers["Cache-Control"] == "private, no-store"
+    assert len(resp.headers["X-Lumora-Podcast-Device-Cache-Tag"]) == 64
     assert resp.media_type == "audio/mpeg"
 
     # Ensure iterator closes upstream response/client.

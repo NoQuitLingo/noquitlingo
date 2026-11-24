@@ -1149,10 +1149,13 @@ class AudioService {
 
     try {
       const startedExpo = await this.startExpoAudioPodcastPlayback({
+        cacheOwnerScope,
         episode: playbackEpisode,
         localAudioUri,
         playbackGeneration,
         playbackRate,
+        remoteSourceKind:
+          playbackUriKind === "local" ? undefined : playbackUriKind,
         resolvedStartPosition,
         uri,
       });
@@ -1260,17 +1263,21 @@ class AudioService {
   }
 
   private async startExpoAudioPodcastPlayback({
+    cacheOwnerScope,
     episode,
     localAudioUri,
     playbackGeneration,
     playbackRate,
+    remoteSourceKind,
     resolvedStartPosition,
     uri,
   }: {
+    cacheOwnerScope: string | null;
     episode: PodcastEpisode;
     localAudioUri: string | null;
     playbackGeneration: number;
     playbackRate: number;
+    remoteSourceKind?: "direct" | "proxy";
     resolvedStartPosition: number;
     uri: string;
   }): Promise<boolean> {
@@ -1281,7 +1288,9 @@ class AudioService {
 
     try {
       const handle = await backend.start({
+        cacheOwnerScope,
         episode,
+        remoteSourceKind,
         onAudioPlayerCreated: (createdPlayer) => {
           player = createdPlayer;
           this.player = createdPlayer;
@@ -2475,6 +2484,14 @@ class AudioService {
     }
 
     const store = usePodcastStore.getState();
+
+    if (
+      (status as { podcastCacheRecovering?: boolean }).podcastCacheRecovering
+    ) {
+      store.setIsPlaying(false);
+      store.setBuffering(this.playbackIntent ?? status.isBuffering);
+      return;
+    }
 
     if (!status.isLoaded) {
       const wasPlaying = store.isPlaying;
@@ -4442,10 +4459,10 @@ class AudioService {
   private updateResumeProbe(status: AudioStatus, player: AudioPlayer) {
     const probe = this.resumeProbe;
     if (!probe || probe.player !== player) return;
-    if (!status.isLoaded) return;
     if (status.isBuffering) {
       probe.sawBuffering = true;
     }
+    if (!status.isLoaded) return;
     const currentTime = status.currentTime;
     if (
       Number.isFinite(currentTime) &&

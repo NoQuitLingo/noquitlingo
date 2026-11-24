@@ -119,10 +119,10 @@ import {
   removeMobileAccountById,
 } from "../../lib/platform-init";
 import {
-  clearMedia3PodcastPlaybackCache,
-  getMedia3PodcastPlaybackCacheInfo,
-  type Media3PodcastPlaybackCacheInfo,
-} from "../podcast/media3Audio";
+  clearPodcastPlaybackCache,
+  getPodcastPlaybackCacheInfo,
+  type PodcastPlaybackCacheInfo,
+} from "../podcast/podcastPlaybackCache";
 import { mobileRoutes } from "../../navigation/routes";
 import { holdNativeLookupProjection } from "../dictionary/nativeLookupProjection";
 import {
@@ -924,10 +924,10 @@ function SettingsScreen({
     null,
   );
   const [playbackCacheInfo, setPlaybackCacheInfo] =
-    useState<Media3PodcastPlaybackCacheInfo | null>(null);
+    useState<PodcastPlaybackCacheInfo | null>(null);
   const [playbackCacheBusy, setPlaybackCacheBusy] = useState(false);
-  const [playbackCacheMessage, setPlaybackCacheMessage] =
-    useState<MessageDescriptor | null>(null);
+  const playbackCacheAction = useRef(false);
+  const playbackCacheReadId = useRef(0);
   const dictionarySourceQuery = useLocalSnapshotQuery({
     feature: "saved-results",
     cache: getMobileClientCache(),
@@ -1139,38 +1139,55 @@ function SettingsScreen({
   });
 
   const refreshPlaybackCacheInfo = async (showBusy = true) => {
+    if (playbackCacheAction.current) return;
+    const readId = ++playbackCacheReadId.current;
     if (showBusy) {
+      playbackCacheAction.current = true;
       setPlaybackCacheBusy(true);
     }
-    setPlaybackCacheMessage(null);
     try {
-      const info = await getMedia3PodcastPlaybackCacheInfo();
+      const info = await getPodcastPlaybackCacheInfo();
+      if (readId !== playbackCacheReadId.current) return;
       setPlaybackCacheInfo(info);
-      if (!info.available && info.error) {
+      if (info.error) {
         reportMobileActionFailure(info.error, {
           operation: "settings.podcast_cache.read",
           severity: "warning",
         });
-        setPlaybackCacheMessage(
-          describeMessage("settings:podcast.cache.controlsUnavailable"),
-        );
+      }
+      if (showBusy && !info.available) {
+        showNativeNotice({
+          message: describeMessage(
+            "settings:podcast.cache.controlsUnavailable",
+          ),
+          tone: "warning",
+        });
       }
     } catch (error) {
+      if (readId !== playbackCacheReadId.current) return;
       const feedback = resolveFailure(
         error,
         "settings:podcast.cache.unavailableTitle",
         "settings:podcast.cache.unavailableMessage",
         "settings.podcast_cache.read",
       );
-      setPlaybackCacheInfo({
-        available: false,
-        error: feedback.message,
-        maxSizeBytes: 0,
-        sizeBytes: 0,
-      });
-      setPlaybackCacheMessage(feedback.messageDescriptor);
+      setPlaybackCacheInfo(
+        (current) =>
+          current ?? {
+            available: false,
+            maxSizeBytes: 0,
+            sizeBytes: 0,
+          },
+      );
+      if (showBusy) {
+        showNativeNotice({
+          message: feedback.messageDescriptor,
+          tone: "warning",
+        });
+      }
     } finally {
       if (showBusy) {
+        playbackCacheAction.current = false;
         setPlaybackCacheBusy(false);
       }
     }
@@ -1191,17 +1208,18 @@ function SettingsScreen({
     void refreshWordbooks();
     void syncActiveWordbookWords();
 
-    const playbackCacheTask = InteractionManager.runAfterInteractions(() => {
-      if (!cancelled) {
-        void refreshPlaybackCacheInfo(false);
-      }
-    });
-
     return () => {
       cancelled = true;
-      playbackCacheTask.cancel();
     };
   }, []);
+
+  useEffect(() => {
+    if (screen !== "podcast") return;
+    const task = InteractionManager.runAfterInteractions(() => {
+      void refreshPlaybackCacheInfo(false);
+    });
+    return () => task.cancel();
+  }, [screen]);
 
   useEffect(() => cancelPendingScrollUnlock, [cancelPendingScrollUnlock]);
 
@@ -1347,43 +1365,44 @@ function SettingsScreen({
   };
 
   const handleClearPlaybackCache = async () => {
-    const confirmed = await confirmNativeDialog({
-      title: describeMessage("settings:podcast.cache.clearTitle"),
-      message: describeMessage("settings:podcast.cache.clearMessage"),
-      confirmLabel: describeMessage("common:actions.clear"),
-      role: "destructive",
-    });
-    if (!confirmed) return;
-
+    if (playbackCacheAction.current) return;
+    playbackCacheAction.current = true;
     setPlaybackCacheBusy(true);
-    setPlaybackCacheMessage(null);
     try {
-      const info = await clearMedia3PodcastPlaybackCache();
+      const confirmed = await confirmNativeDialog({
+        title: describeMessage("settings:podcast.cache.clearTitle"),
+        message: describeMessage("settings:podcast.cache.clearMessage"),
+        confirmLabel: describeMessage("common:actions.clear"),
+        role: "destructive",
+      });
+      if (!confirmed) return;
+
+      ++playbackCacheReadId.current;
+      const info = await clearPodcastPlaybackCache();
       setPlaybackCacheInfo(info);
-      if (info.cleared) {
-        setPlaybackCacheMessage(
-          describeMessage("settings:podcast.cache.cleared"),
-        );
-      } else {
-        if (info.error) {
-          reportMobileActionFailure(info.error, {
-            operation: "settings.podcast_cache.clear",
-          });
-        }
-        setPlaybackCacheMessage(
-          describeMessage("settings:podcast.cache.clearErrorMessage"),
-        );
+      if (info.error) {
+        reportMobileActionFailure(info.error, {
+          operation: "settings.podcast_cache.clear",
+        });
       }
+      showNativeNotice({
+        message: describeMessage(
+          info.cleared
+            ? "settings:podcast.cache.cleared"
+            : "settings:podcast.cache.clearErrorMessage",
+        ),
+        tone: info.cleared ? "success" : "warning",
+      });
     } catch (error) {
-      setPlaybackCacheMessage(
-        resolveFailure(
-          error,
-          "settings:podcast.cache.clearErrorTitle",
-          "settings:podcast.cache.clearErrorMessage",
-          "settings.podcast_cache.clear",
-        ).messageDescriptor,
+      const { messageDescriptor } = resolveFailure(
+        error,
+        "settings:podcast.cache.clearErrorTitle",
+        "settings:podcast.cache.clearErrorMessage",
+        "settings.podcast_cache.clear",
       );
+      showNativeNotice({ message: messageDescriptor, tone: "warning" });
     } finally {
+      playbackCacheAction.current = false;
       setPlaybackCacheBusy(false);
     }
   };
@@ -2308,11 +2327,6 @@ function SettingsScreen({
               />
             </View>
           </View>
-          {playbackCacheMessage ? (
-            <Text className="text-text-muted text-xs leading-5 mt-3">
-              {formatMessage(playbackCacheMessage)}
-            </Text>
-          ) : null}
         </View>
       </UntitledSection>
     </>
