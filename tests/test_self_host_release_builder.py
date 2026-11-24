@@ -582,6 +582,11 @@ def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeyp
         ),
     )
     target = deploy_prod.DeploymentTarget("test", "test.invalid", "/stage")
+    running_postgres = {
+        "ref": "local-postgres:17-pinned",
+        "image_id": "sha256:" + "7" * 64,
+        "major": 17,
+    }
     runner = deploy_prod.CommandRunner()
     assert deploy_prod._head_commit(runner) == commit
     with deploy_prod._committed_source(runner, commit) as source:
@@ -591,7 +596,13 @@ def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeyp
         descriptor = deploy_prod.build_release_descriptor(
             runner,
             "v0.2.0",
-            {"current_release": "v0.1.0"},
+            {
+                "current_release": "v0.1.0",
+                "postgres_major": "17",
+                "postgres_image": running_postgres["ref"],
+                "expected_postgres_image_id": running_postgres["image_id"],
+                "observed_postgres_image_id": running_postgres["image_id"],
+            },
             target=target,
             source_commit=commit,
             source_root=source,
@@ -600,6 +611,7 @@ def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeyp
         manifest = json.loads(descriptor.manifest_path.read_text(encoding="utf-8"))
         assert manifest["release"]["source_commit"] == commit
         assert manifest["release"]["source_dirty"] is False
+        assert manifest["images"]["postgres"] == running_postgres
 
         calls = [
             json.loads(line)
