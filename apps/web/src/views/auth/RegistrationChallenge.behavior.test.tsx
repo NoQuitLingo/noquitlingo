@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   REGISTRATION_CHALLENGE_MESSAGE,
   authService,
+  TURNSTILE_LAYOUT_MESSAGE,
   type RegistrationStatus,
 } from "@lumoralingo/api";
 import { RegistrationChallenge } from "./RegistrationChallenge";
-import { TURNSTILE_LAYOUT_MESSAGE } from "./turnstileLayout";
 
 const settings: RegistrationStatus = {
   registration_allowed: true,

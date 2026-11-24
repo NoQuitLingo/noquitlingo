@@ -1,7 +1,9 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import {
   REGISTRATION_CHALLENGE_MESSAGE,
+  TURNSTILE_LAYOUT_MESSAGE,
   authService,
   type RegistrationStatus,
 } from "@lumoralingo/api";
@@ -36,6 +38,50 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+it("fits the native frame to the current widget and discards its proof on resize", async () => {
+  const onToken = jest.fn();
+  render(
+    <RegistrationChallenge settings={settings} attempt={0} onToken={onToken} />,
+  );
+  const view = await screen.findByTestId("registration-challenge-webview");
+  const url = view.props.source.uri as string;
+  const requestId = new URLSearchParams(new URL(url).hash.slice(1)).get(
+    "request_id",
+  );
+  const height = () =>
+    StyleSheet.flatten(
+      screen.getByTestId("registration-challenge-webview").props.containerStyle,
+    ).height;
+  const send = (payload: object, source = url) =>
+    fireEvent(view, "message", {
+      nativeEvent: {
+        url: source,
+        data: JSON.stringify({ requestId, ...payload }),
+      },
+    });
+  const normal = { type: TURNSTILE_LAYOUT_MESSAGE, size: "normal" };
+
+  // Legacy challenge pages don't report a layout.
+  expect(height()).toBe(140);
+  await send({
+    type: REGISTRATION_CHALLENGE_MESSAGE,
+    status: "token",
+    token: "proof",
+  });
+  await send({ ...normal, requestId: "old-attempt" });
+  await send(normal, "https://unrelated.example/auth/bot-check");
+  expect(height()).toBe(140);
+  expect(onToken).toHaveBeenLastCalledWith("proof");
+
+  // Android can report only the sender's origin.
+  await send(normal, "https://app.example");
+  expect(height()).toBe(65);
+  expect(onToken).toHaveBeenLastCalledWith(null);
+  await send({ ...normal, size: "compact" });
+  expect(height()).toBe(140);
+  expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
 });
 
 it("accepts only the intended native challenge page and refreshes its instance on retry", async () => {

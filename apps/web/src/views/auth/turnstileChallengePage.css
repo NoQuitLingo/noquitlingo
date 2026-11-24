@@ -1,0 +1,4 @@
+/* Let the form's surface show around the embedded widget. */
+body:has([data-bot-check-embed]) {
+  background: transparent;
+}

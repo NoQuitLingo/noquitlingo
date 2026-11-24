@@ -3,11 +3,10 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   REGISTRATION_CHALLENGE_ACTION,
   REGISTRATION_CHALLENGE_MESSAGE,
-} from "@lumoralingo/api";
-import {
   TURNSTILE_LAYOUT_MESSAGE,
   TURNSTILE_NORMAL_WIDTH,
-} from "./turnstileLayout";
+} from "@lumoralingo/api";
+import "./turnstileChallengePage.css";
 
 type TurnstileApi = {
   render: (container: HTMLElement, options: Record<string, unknown>) => string;
@@ -47,6 +46,10 @@ function loadTurnstile(): Promise<TurnstileApi> {
 export default function TurnstileChallengePage() {
   const container = useRef<HTMLDivElement>(null);
   const { t } = useI18n();
+  const inFrame = window.parent !== window;
+  const embedded =
+    inFrame || Boolean((window as ChallengeWindow).ReactNativeWebView);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
     const sitekey = params.get("sitekey");
@@ -56,19 +59,20 @@ export default function TurnstileChallengePage() {
     let widgetId: string | undefined;
     let widgetGeneration = 0;
     let stopWatching: (() => void) | undefined;
-    const send = (status: "token" | "expired" | "error", token?: string) => {
+    const post = (payload: Record<string, unknown>) => {
       if (disposed) return;
-      const data = {
-        type: REGISTRATION_CHALLENGE_MESSAGE,
-        requestId,
-        status,
-        ...(token ? { token } : {}),
-      };
+      const data = { ...payload, requestId };
       const target = window as ChallengeWindow;
       if (target.ReactNativeWebView)
         target.ReactNativeWebView.postMessage(JSON.stringify(data));
       else if (window.parent !== window) window.parent.postMessage(data, "*");
     };
+    const send = (status: "token" | "expired" | "error", token?: string) =>
+      post({
+        type: REGISTRATION_CHALLENGE_MESSAGE,
+        status,
+        ...(token ? { token } : {}),
+      });
     const timeout = window.setTimeout(() => send("error"), 20_000);
     if (
       !sitekey ||
@@ -85,24 +89,17 @@ export default function TurnstileChallengePage() {
         if (disposed || !container.current) return;
         window.clearTimeout(timeout);
         api = loaded;
-        const target = window as ChallengeWindow;
-        // Native WebViews keep their existing compact layout and proof bridge.
-        const embedded = window.parent !== window && !target.ReactNativeWebView;
-        const fitsNormal = embedded
-          ? window.matchMedia(`(min-width: ${TURNSTILE_NORMAL_WIDTH}px)`)
-          : null;
+        // The document sees the actual iframe or WebView width, not the device width.
+        const fitsNormal = window.matchMedia(
+          `(min-width: ${TURNSTILE_NORMAL_WIDTH}px)`,
+        );
         const host = container.current;
         const renderWidget = () => {
           const generation = ++widgetGeneration;
           const previous = widgetId;
           widgetId = undefined;
-          const size = fitsNormal?.matches ? "normal" : "compact";
-          if (embedded) {
-            window.parent.postMessage(
-              { type: TURNSTILE_LAYOUT_MESSAGE, requestId, size },
-              "*",
-            );
-          }
+          const size = fitsNormal.matches ? "normal" : "compact";
+          post({ type: TURNSTILE_LAYOUT_MESSAGE, size });
           const result = (
             status: "token" | "expired" | "error",
             token?: string,
@@ -126,9 +123,9 @@ export default function TurnstileChallengePage() {
           }
         };
         renderWidget();
-        fitsNormal?.addEventListener("change", renderWidget);
+        fitsNormal.addEventListener("change", renderWidget);
         stopWatching = () =>
-          fitsNormal?.removeEventListener("change", renderWidget);
+          fitsNormal.removeEventListener("change", renderWidget);
       })
       .catch(() => {
         window.clearTimeout(timeout);
@@ -146,7 +143,8 @@ export default function TurnstileChallengePage() {
   }, []);
   return (
     <main
-      className={`grid min-h-dvh bg-surface-card ${window.parent === window ? "place-items-center" : "place-items-start"}`}
+      className={`grid min-h-dvh ${inFrame ? "place-items-start" : "place-items-center"} ${embedded ? "" : "bg-surface-card"}`}
+      data-bot-check-embed={embedded ? "" : undefined}
       aria-label={t("auth:register.botCheck.label")}
     >
       <div ref={container} />

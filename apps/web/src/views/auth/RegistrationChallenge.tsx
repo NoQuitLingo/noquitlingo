@@ -4,10 +4,11 @@ import { useSecurityRetry } from "@lumoralingo/shared";
 import {
   registrationChallengeUrl,
   parseRegistrationChallengeMessage,
+  TURNSTILE_HEIGHT,
   type RegistrationStatus,
+  type TurnstileSize,
 } from "@lumoralingo/api";
 import { Button } from "../../components/ui";
-import { TURNSTILE_HEIGHT, TURNSTILE_LAYOUT_MESSAGE } from "./turnstileLayout";
 
 export function RegistrationChallenge({
   settings,
@@ -34,7 +35,7 @@ export function RegistrationChallenge({
   const frame = useRef<HTMLIFrameElement>(null);
   const [layout, setLayout] = useState<{
     url: string;
-    size: keyof typeof TURNSTILE_HEIGHT;
+    size: TurnstileSize;
   } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -48,23 +49,13 @@ export function RegistrationChallenge({
         event.origin !== origin
       )
         return;
-      const data: unknown = event.data;
-      if (
-        data &&
-        typeof data === "object" &&
-        "type" in data &&
-        data.type === TURNSTILE_LAYOUT_MESSAGE &&
-        "requestId" in data &&
-        data.requestId === requestId &&
-        "size" in data &&
-        (data.size === "normal" || data.size === "compact")
-      ) {
+      const result = parseRegistrationChallengeMessage(event.data, requestId);
+      if (!result) return;
+      if (result.status === "layout") {
         onToken(null); // A resized widget replaces any old proof.
-        setLayout({ url, size: data.size });
+        setLayout({ url, size: result.size });
         return;
       }
-      const result = parseRegistrationChallengeMessage(data, requestId);
-      if (!result) return;
       onToken(result.status === "token" ? result.token : null);
       setFailed(result.status !== "token");
       if (result.status !== "token") markFailed();

@@ -8,7 +8,9 @@ import {
   isRegistrationChallengeMessageSource,
   parseRegistrationChallengeMessage,
   registrationChallengeUrl,
+  TURNSTILE_HEIGHT,
   type RegistrationStatus,
+  type TurnstileSize,
 } from "@lumoralingo/api";
 
 export function RegistrationChallenge({
@@ -30,9 +32,14 @@ export function RegistrationChallenge({
   const ready = security.ready && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [layout, setLayout] = useState<{
+    url: string;
+    size: TurnstileSize;
+  } | null>(null);
   const activeDocument = useRef<string | null>(null);
   const requestId = `${id}-${attempt}-${retry}`;
   const url = registrationChallengeUrl(settings, requestId);
+  const size = layout?.url === url ? layout.size : "compact";
   useEffect(() => {
     if (!url && security.ready) security.failure();
   }, [url, security.ready, security.failure]);
@@ -47,70 +54,71 @@ export function RegistrationChallenge({
   }, [onToken, url, ready]);
   return (
     <View className="mt-4">
-      <Text className="text-text-secondary text-center">
+      <Text className="text-text-secondary text-center mb-2">
         {t("auth:register.botCheck.label")}
       </Text>
       {url && ready ? (
-        <View style={styles.frame}>
-          <WebView
-            key={url}
-            source={{ uri: url }}
-            originWhitelist={[
-              new URL(url).origin,
-              "https://challenges.cloudflare.com",
-            ]}
-            javaScriptEnabled
-            domStorageEnabled
-            mixedContentMode="never"
-            setSupportMultipleWindows={false}
-            onShouldStartLoadWithRequest={(request) => {
-              if (isRegistrationChallengeDocument(request.url, url))
-                return true;
-              if (request.isTopFrame === false) {
-                if (request.url === "about:blank") return true;
-                try {
-                  return (
-                    new URL(request.url).origin ===
-                    "https://challenges.cloudflare.com"
-                  );
-                } catch {
-                  return false;
-                }
+        <WebView
+          key={url}
+          source={{ uri: url }}
+          containerStyle={[styles.frame, { height: TURNSTILE_HEIGHT[size] }]}
+          style={styles.webView}
+          originWhitelist={[
+            new URL(url).origin,
+            "https://challenges.cloudflare.com",
+          ]}
+          javaScriptEnabled
+          domStorageEnabled
+          mixedContentMode="never"
+          setSupportMultipleWindows={false}
+          onShouldStartLoadWithRequest={(request) => {
+            if (isRegistrationChallengeDocument(request.url, url)) return true;
+            if (request.isTopFrame === false) {
+              if (request.url === "about:blank") return true;
+              try {
+                return (
+                  new URL(request.url).origin ===
+                  "https://challenges.cloudflare.com"
+                );
+              } catch {
+                return false;
               }
-              return false;
-            }}
-            onMessage={(event) => {
-              if (
-                activeDocument.current !== url ||
-                !isRegistrationChallengeMessageSource(
-                  event.nativeEvent.url,
-                  url,
-                )
-              )
-                return;
-              const result = parseRegistrationChallengeMessage(
-                event.nativeEvent.data,
-                requestId,
-              );
-              if (!result) return;
-              onToken(result.status === "token" ? result.token : null);
-              setFailed(result.status !== "token");
-              if (result.status !== "token") security.failure();
-            }}
-            onError={() => {
-              if (activeDocument.current !== url) return;
-              onToken(null);
-              setFailed(true);
-              security.failure();
-            }}
-            onHttpError={() => {
-              if (activeDocument.current !== url) return;
-              onToken(null);
-              setFailed(true);
-              security.failure();
-            }}
-          />
-        </View>
+            }
+            return false;
+          }}
+          onMessage={(event) => {
+            if (
+              activeDocument.current !== url ||
+              !isRegistrationChallengeMessageSource(event.nativeEvent.url, url)
+            )
+              return;
+            const result = parseRegistrationChallengeMessage(
+              event.nativeEvent.data,
+              requestId,
+            );
+            if (!result) return;
+            if (result.status === "layout") {
+              onToken(null); // The new layout replaces the widget and its proof.
+              setLayout({ url, size: result.size });
+              return;
+            }
+            onToken(result.status === "token" ? result.token : null);
+            setFailed(result.status !== "token");
+            if (result.status !== "token") security.failure();
+          }}
+          onError={() => {
+            if (activeDocument.current !== url) return;
+            onToken(null);
+            setFailed(true);
+            security.failure();
+          }}
+          onHttpError={() => {
+            if (activeDocument.current !== url) return;
+            onToken(null);
+            setFailed(true);
+            security.failure();
+          }}
+        />
       ) : null}
       {failed || !url || security.failed ? (
         <Text
@@ -158,4 +166,7 @@ export function RegistrationChallenge({
     </View>
   );
 }
-const styles = StyleSheet.create({ frame: { height: 170 } });
+const styles = StyleSheet.create({
+  frame: { flex: 0 },
+  webView: { backgroundColor: "transparent" },
+});
