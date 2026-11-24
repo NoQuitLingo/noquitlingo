@@ -5,6 +5,7 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
@@ -26,6 +27,7 @@ const mockRequest = jest.fn();
 const mockConsentRead = jest.fn();
 const mockConsentUpdate = jest.fn();
 const mockShowRefreshNotice = jest.fn();
+const mockPush = jest.fn();
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: jest.fn(),
   showRefreshNotice: (...args: unknown[]) => mockShowRefreshNotice(...args),
@@ -41,6 +43,8 @@ jest.mock("@lumoralingo/api", () => ({
 jest.mock("lucide-react-native", () => ({
   ArrowLeft: () => null,
   ArrowRight: () => null,
+  ChevronLeft: () => null,
+  ChevronRight: () => null,
   Download: () => null,
   RefreshCw: () => null,
   ListMusic: () => null,
@@ -56,7 +60,7 @@ jest.mock("react-native-gesture-handler", () =>
 jest.mock("expo-router", () => ({
   useIsFocused: () => true,
   usePathname: () => "/nav",
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockPush }),
   useFocusEffect: () => undefined,
 }));
 jest.mock("./useRefreshDashboardOnFocus", () => ({
@@ -127,6 +131,7 @@ beforeEach(async () => {
   mockConsentRead.mockReset().mockResolvedValue({ choices: [] });
   mockConsentUpdate.mockReset();
   mockShowRefreshNotice.mockReset();
+  mockPush.mockReset();
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope(createCacheScope("https://home.test", "new-login"));
   fixture = await createMobileLocalFixture(mockCache);
@@ -341,6 +346,11 @@ it.each([false, true])(
       expect(screen.queryByText("Subscribed show")).toBeNull();
       act(() => release(summary(true)));
       expect(await screen.findByText("Subscribed show")).toBeVisible();
+      const podcasts = within(
+        screen.getByTestId("mobile-home-collection-strip-podcast"),
+      );
+      expect(podcasts.getByRole("button", { name: "Settings" })).toBeVisible();
+      expect(podcasts.queryByText("1 item")).toBeNull();
       expect(mockShowRefreshNotice).not.toHaveBeenCalled();
     } finally {
       release(summary(true));
@@ -384,6 +394,130 @@ it("waits for source coverage before offering actions to an account with no Cont
   } finally {
     release(emptySummary());
   }
+});
+
+it.each([false, true])(
+  "places one Settings action above both shelves (has history: %s)",
+  async (hasHistory) => {
+    const summary = {
+      schema_version: "1",
+      collections: {
+        reading: {
+          count: 1,
+          previews: [
+            {
+              id: "book",
+              item_id: "book",
+              source_type: "epub",
+              title: "Shelf book",
+            },
+          ],
+        },
+        podcast: {
+          count: 2,
+          previews: [
+            {
+              id: "show",
+              item_id: "show",
+              source_type: "podcast",
+              title: "Shelf podcast",
+            },
+          ],
+        },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    };
+    mockRequest.mockImplementation(async (path: string) =>
+      Response.json(
+        path.includes("/source-summary?")
+          ? summary
+          : {
+              items: hasHistory
+                ? [
+                    {
+                      id: "book",
+                      content_id: "book",
+                      source_type: "epub",
+                      mode: "reading",
+                      title: "Continue book",
+                      path: "/reading?source_id=epub:book:0",
+                    },
+                  ]
+                : [],
+            },
+      ),
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <NavScreen />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("Shelf podcast");
+    const gear = await screen.findByRole("button", { name: "Settings" });
+    const books = within(
+      screen.getByTestId("mobile-home-collection-strip-reading"),
+    );
+    const podcasts = within(
+      screen.getByTestId("mobile-home-collection-strip-podcast"),
+    );
+    expect(screen.queryByRole("header", { name: "Home" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Settings" })).toHaveLength(1);
+    expect(podcasts.getByText("2 items")).toBeVisible();
+    expect(podcasts.queryByRole("button", { name: "Settings" })).toBeNull();
+
+    if (hasHistory) {
+      expect(
+        screen.getByRole("header", { name: "Continue learning" }),
+      ).toBeVisible();
+      expect(books.getByText("1 item")).toBeVisible();
+      expect(books.queryByRole("button", { name: "Settings" })).toBeNull();
+    } else {
+      expect(books.queryByText("1 item")).toBeNull();
+      expect(books.getByRole("button", { name: "Settings" })).toBeVisible();
+    }
+
+    fireEvent.press(gear);
+    fireEvent.press(books.getByTestId("mobile-home-collection-header-reading"));
+    expect(mockPush.mock.calls).toEqual([
+      ["/settings/home"],
+      ["/(tabs)/library"],
+    ]);
+  },
+);
+
+it("shows Start learning and Settings together when completed setup leaves Home empty", async () => {
+  mockCache.setScope(
+    createCacheScope("https://home.test", "empty-after-setup"),
+  );
+  mockRequest.mockImplementation(async (path: string) =>
+    Response.json(
+      path.includes("/source-summary?")
+        ? {
+            schema_version: "1",
+            collections: {
+              reading: { count: 0, previews: [] },
+              podcast: { count: 0, previews: [] },
+              audiobook: { count: 0, previews: [] },
+              "visual-reading": { count: 0, previews: [] },
+            },
+          }
+        : { items: [] },
+    ),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <NavScreen />
+    </QueryClientProvider>,
+  );
+
+  await fireEvent.press(await screen.findByRole("button", { name: "Done" }));
+  expect(
+    await screen.findByRole("header", { name: "Start learning" }),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
+  expect(screen.queryByRole("header", { name: "Home" })).toBeNull();
 });
 
 it("settles a failed explicit Home Retry through the existing notice", async () => {

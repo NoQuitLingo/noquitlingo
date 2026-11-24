@@ -3,6 +3,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -11,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  type AccessibilityActionEvent,
   ActivityIndicator,
   Platform,
   ScrollView,
@@ -40,7 +42,10 @@ import { Download, RefreshCw, Settings } from "lucide-react-native";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { SavedTabQueriesWarmup } from "../SavedTabQueriesWarmup";
 import { NoHistoryTaskHero } from "../../../components/nav/NavCards";
-import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
+import {
+  ForwardArrowIcon,
+  ForwardChevronIcon,
+} from "../../../components/ui/DirectionalIcons";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
@@ -177,11 +182,13 @@ function HomeReadRecovery({
   label,
   testID,
   onRetry,
+  trailingAction,
 }: {
   message: string;
   label: string;
   testID: string;
   onRetry: () => void;
+  trailingAction?: ReactNode;
 }) {
   const styles = useThemedStyles(navScreenStyles);
   const { colors } = useMobileTheme();
@@ -196,6 +203,7 @@ function HomeReadRecovery({
         <RefreshCw size={16} color={colors.text.primary} />
         <Text style={styles.recoveryLabel}>{label}</Text>
       </TouchableOpacity>
+      {trailingAction}
     </View>
   );
 }
@@ -352,26 +360,28 @@ const NavDashboard = memo(function NavDashboard({
   );
   const collections = useMemo(
     () =>
-      enabledCollectionIds.map((id) => ({
-        id,
-        count: collectionCounts[id] || 0,
-        title:
-          id === "visual-reading" && featureReleaseStatus.comics === "beta"
-            ? t("settings:betaFeatures.label", {
-                title: t(
-                  "navigation:dashboard.collections.visualReading.title",
+      enabledCollectionIds
+        .filter((id) => collectionCounts[id] > 0)
+        .map((id) => ({
+          id,
+          count: collectionCounts[id],
+          title:
+            id === "visual-reading" && featureReleaseStatus.comics === "beta"
+              ? t("settings:betaFeatures.label", {
+                  title: t(
+                    "navigation:dashboard.collections.visualReading.title",
+                  ),
+                })
+              : t(
+                  id === "reading"
+                    ? "navigation:dashboard.collections.reading.title"
+                    : id === "audiobook"
+                      ? "navigation:dashboard.collections.audiobook.title"
+                      : id === "podcast"
+                        ? "navigation:dashboard.collections.podcast.title"
+                        : "navigation:dashboard.collections.visualReading.title",
                 ),
-              })
-            : t(
-                id === "reading"
-                  ? "navigation:dashboard.collections.reading.title"
-                  : id === "audiobook"
-                    ? "navigation:dashboard.collections.audiobook.title"
-                    : id === "podcast"
-                      ? "navigation:dashboard.collections.podcast.title"
-                      : "navigation:dashboard.collections.visualReading.title",
-              ),
-      })),
+        })),
     [collectionCounts, t, enabledCollectionIds],
   );
 
@@ -660,6 +670,48 @@ const NavDashboard = memo(function NavDashboard({
     </TouchableOpacity>
   );
 
+  const hasContinue = continueItems.length > 0;
+  const showStartLearning =
+    hasSourceData &&
+    continueQuery.coverage === "complete" &&
+    !hasContinue &&
+    collections.length === 0 &&
+    !refreshingSetupSources;
+  const showOfflineRecovery =
+    !sourceSummary && !isOnline && !error && !homeSourcesError;
+  const settingsButton =
+    Platform.OS !== "web" ? (
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={t("navigation:tabs.settings")}
+        className="h-11 w-11 shrink-0 items-center justify-center -me-2"
+        testID="mobile-home-settings"
+        onPress={() => router.push(mobileRoutes.tabSettings() as never)}
+      >
+        <Settings size={22} color={colors.text.primary} />
+      </TouchableOpacity>
+    ) : null;
+  const lookupShortcut = {
+    accessibilityActions: [
+      { name: "lookup", label: t("dictionary:lookup.open") },
+    ],
+    onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) => {
+      if (nativeEvent.actionName === "lookup") lookup.open();
+    },
+  };
+  const firstHeading = (title: string) => (
+    <View className="mb-2 min-h-11 flex-row items-center gap-2">
+      <Text
+        accessibilityRole="header"
+        {...lookupShortcut}
+        className="flex-1 text-text-primary text-xl font-bold tracking-tight"
+      >
+        {title}
+      </Text>
+      {settingsButton}
+    </View>
+  );
+
   const dashboardStatus = loading ? (
     <NavHomeLoadingSkeleton contentWidth={contentWidth} />
   ) : error ? (
@@ -669,42 +721,11 @@ const NavDashboard = memo(function NavDashboard({
         label={t("common:actions.retry")}
         testID="mobile-home-read-recovery"
         onRetry={() => void retryHomeRead(refetchContinue, refreshSummary)}
+        trailingAction={settingsButton}
       />
       {!isOnline ? downloadsRecoveryAction : null}
     </>
   ) : null;
-
-  const header = (
-    <View className="mb-2 mt-3 flex-row items-center gap-1">
-      <Text
-        className="flex-1 text-text-primary text-2xl leading-8 font-bold tracking-tight"
-        accessibilityRole="header"
-        accessibilityActions={[
-          { name: "lookup", label: t("dictionary:lookup.open") },
-        ]}
-        onAccessibilityAction={({ nativeEvent }) => {
-          if (nativeEvent.actionName === "lookup") lookup.open();
-        }}
-      >
-        {t(
-          continueItems.length > 0
-            ? "navigation:dashboard.home.continueTitle"
-            : "navigation:tabs.home",
-        )}
-      </Text>
-      {Platform.OS !== "web" ? (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={t("navigation:tabs.settings")}
-          className="shrink-0 p-3 -me-3"
-          testID="mobile-home-settings"
-          onPress={() => router.push(mobileRoutes.tabSettings() as never)}
-        >
-          <Settings size={22} color={colors.text.primary} />
-        </TouchableOpacity>
-      ) : null}
-    </View>
-  );
 
   if (setupStep === "ai-consent") {
     return <AiConsentScreen consent={aiConsent} finish={finishSetup} />;
@@ -737,23 +758,25 @@ const NavDashboard = memo(function NavDashboard({
             onScroll={lookup.onScroll}
             scrollEventThrottle={16}
             testID="mobile-home-scroll"
-            className="relative flex-1 px-5 pt-7"
+            className="relative flex-1 px-5 pt-2"
             style={surfaces.pageBackground}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
           >
-            {header}
             {dashboardStatus}
 
-            {!sourceSummary && !isOnline && !error && !homeSourcesError ? (
+            {showOfflineRecovery ? (
               <View
                 className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
                 style={nativeWindFallbacks.borderDefault}
                 testID="mobile-home-offline-recovery"
               >
-                <Text className="text-text-muted text-sm">
-                  {t("errors:connection.message")}
-                </Text>
+                <View className="flex-row items-center gap-2">
+                  <Text className="flex-1 text-text-muted text-sm">
+                    {t("errors:connection.message")}
+                  </Text>
+                  {!hasContinue ? settingsButton : null}
+                </View>
                 {downloadsRecoveryAction}
               </View>
             ) : null}
@@ -769,6 +792,13 @@ const NavDashboard = memo(function NavDashboard({
                       label={t("common:actions.retry")}
                       testID="mobile-home-continue-error"
                       onRetry={() => void retryHomeRead(refetchContinue)}
+                      trailingAction={
+                        collections.length === 0 &&
+                        !homeSourcesError &&
+                        !showOfflineRecovery
+                          ? settingsButton
+                          : null
+                      }
                     />
                   ) : continueLoading ? (
                     <View
@@ -783,95 +813,105 @@ const NavDashboard = memo(function NavDashboard({
                         color={colors.text.primary}
                       />
                     </View>
-                  ) : continueItems.length === 0 ? (
-                    isNoHistoryAndAllSourcesEmpty && !refreshingSetupSources ? (
-                      <NoHistoryTaskHero
-                        title={t("navigation:dashboard.home.allEmptyTitle")}
-                        description={t(
-                          "navigation:dashboard.home.allEmptyDescription",
+                  ) : !hasContinue ? (
+                    showStartLearning ? (
+                      <>
+                        {firstHeading(
+                          t("navigation:dashboard.home.allEmptyTitle"),
                         )}
-                        actions={[
-                          {
-                            id: "podcast-search",
-                            label: t(
-                              "navigation:dashboard.actions.findPodcasts",
-                            ),
-                            onPress: () => openSetupDestination("podcast"),
-                            variant: "primary",
-                          },
-                          {
-                            id: "library",
-                            label: t(
-                              "navigation:dashboard.actions.openSources",
-                            ),
-                            onPress: () => openSetupDestination("reading"),
-                          },
-                        ]}
-                      />
+                        <NoHistoryTaskHero
+                          title={null}
+                          description={t(
+                            "navigation:dashboard.home.allEmptyDescription",
+                          )}
+                          actions={[
+                            {
+                              id: "podcast-search",
+                              label: t(
+                                "navigation:dashboard.actions.findPodcasts",
+                              ),
+                              onPress: () => openSetupDestination("podcast"),
+                              variant: "primary",
+                            },
+                            {
+                              id: "library",
+                              label: t(
+                                "navigation:dashboard.actions.openSources",
+                              ),
+                              onPress: () => openSetupDestination("reading"),
+                            },
+                          ]}
+                        />
+                      </>
                     ) : null
                   ) : (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.continueRailContent}
-                    >
-                      {continueItems.slice(0, 5).map((item, index) => {
-                        const record = continueQuery.value?.items.find(
-                          (candidate) => candidate.id === item.id,
-                        );
-                        const path =
-                          record?.mode === "audiobook_casual"
-                            ? mobileRoutes.audiobookNowPlaying(
-                                record.content_id,
-                              )
-                            : mapBackendRouteToMobile(item.path);
-                        return (
-                          <View
-                            key={item.id}
-                            style={[
-                              styles.continueCardSlot,
-                              continueCardLayoutStyles.slots.get(item.id),
-                            ]}
-                          >
-                            <TouchableOpacity
-                              activeOpacity={0.72}
-                              disabled={
-                                resolvingAudiobookId === record?.content_id
-                              }
-                              onPress={() => {
-                                if (record?.mode === "audiobook_casual")
-                                  void resumeAudiobook(record.content_id);
-                                else openPath(item.path, "continue_card");
-                                deferNavSideEffect(() => {
-                                  trackEvent({
-                                    event_name: "nav_continue_open",
-                                    module: "nav",
-                                    action: "open_continue_item",
-                                    source_type: item.type,
-                                    content_id: item.id,
-                                    attributes: {
-                                      mode_badge: item.modeBadge,
-                                      path,
-                                    },
-                                  });
-                                });
-                              }}
+                    <>
+                      {firstHeading(
+                        t("navigation:dashboard.home.continueTitle"),
+                      )}
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.continueRailContent}
+                      >
+                        {continueItems.slice(0, 5).map((item, index) => {
+                          const record = continueQuery.value?.items.find(
+                            (candidate) => candidate.id === item.id,
+                          );
+                          const path =
+                            record?.mode === "audiobook_casual"
+                              ? mobileRoutes.audiobookNowPlaying(
+                                  record.content_id,
+                                )
+                              : mapBackendRouteToMobile(item.path);
+                          return (
+                            <View
+                              key={item.id}
+                              style={[
+                                styles.continueCardSlot,
+                                continueCardLayoutStyles.slots.get(item.id),
+                              ]}
                             >
-                              <View style={continueCardLayoutStyles.content}>
-                                <StackedContinueCardMobile
-                                  item={item}
-                                  isActive={isNavScreenFocused}
-                                  recyclingKey={item.id}
-                                  resolveCoverUri={(uri) => uri}
-                                  toneIndex={index + 1}
-                                />
-                                <ContinueCardCopyMobile item={item} />
-                              </View>
-                            </TouchableOpacity>
-                          </View>
-                        );
-                      })}
-                    </ScrollView>
+                              <TouchableOpacity
+                                activeOpacity={0.72}
+                                disabled={
+                                  resolvingAudiobookId === record?.content_id
+                                }
+                                onPress={() => {
+                                  if (record?.mode === "audiobook_casual")
+                                    void resumeAudiobook(record.content_id);
+                                  else openPath(item.path, "continue_card");
+                                  deferNavSideEffect(() => {
+                                    trackEvent({
+                                      event_name: "nav_continue_open",
+                                      module: "nav",
+                                      action: "open_continue_item",
+                                      source_type: item.type,
+                                      content_id: item.id,
+                                      attributes: {
+                                        mode_badge: item.modeBadge,
+                                        path,
+                                      },
+                                    });
+                                  });
+                                }}
+                              >
+                                <View style={continueCardLayoutStyles.content}>
+                                  <StackedContinueCardMobile
+                                    item={item}
+                                    isActive={isNavScreenFocused}
+                                    recyclingKey={item.id}
+                                    resolveCoverUri={(uri) => uri}
+                                    toneIndex={index + 1}
+                                  />
+                                  <ContinueCardCopyMobile item={item} />
+                                </View>
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        })}
+                      </ScrollView>
+                    </>
                   )}
                 </View>
 
@@ -885,77 +925,105 @@ const NavDashboard = memo(function NavDashboard({
                         label={t("navigation:dashboard.actions.retrySources")}
                         testID="mobile-home-sources-error"
                         onRetry={() => void retryHomeRead(refreshSummary)}
+                        trailingAction={!hasContinue ? settingsButton : null}
                       />
                       {!isOnline ? downloadsRecoveryAction : null}
                     </>
                   ) : (
-                    <View className="mt-4" testID="mobile-home-collections">
-                      {collections
-                        .filter((collection) => collection.count > 0)
-                        .map((collection) => {
-                          const sourceList = homePreviewSources[collection.id];
-                          return (
-                            <View
-                              key={collection.id}
-                              className="border-t border-border-default py-5"
-                              style={nativeWindFallbacks.borderDefault}
-                              testID={`mobile-home-collection-strip-${collection.id}`}
-                            >
+                    <View
+                      className={hasContinue ? "mt-4" : undefined}
+                      testID="mobile-home-collections"
+                    >
+                      {collections.map((collection, index) => {
+                        const sourceList = homePreviewSources[collection.id];
+                        const isFirstRow = !hasContinue && index === 0;
+                        const sectionSettings =
+                          isFirstRow && !continueLoading
+                            ? settingsButton
+                            : null;
+                        return (
+                          <View
+                            key={collection.id}
+                            className={
+                              isFirstRow
+                                ? "pb-4"
+                                : "border-t border-border-default pb-4 pt-2"
+                            }
+                            style={
+                              isFirstRow
+                                ? undefined
+                                : nativeWindFallbacks.borderDefault
+                            }
+                            testID={`mobile-home-collection-strip-${collection.id}`}
+                          >
+                            <View className="mb-2 flex-row items-center gap-2">
                               <TouchableOpacity
                                 activeOpacity={0.76}
+                                accessibilityRole="button"
                                 accessibilityLabel={t(
                                   "navigation:dashboard.a11y.openCollection",
                                   { title: collection.title },
                                 )}
+                                {...(isFirstRow ? lookupShortcut : undefined)}
+                                className="min-h-11 flex-1 flex-row items-center justify-between gap-3"
                                 testID={`mobile-home-collection-header-${collection.id}`}
                                 onPress={() => openCollection(collection.id)}
                               >
-                                <View className="flex-row items-start justify-between gap-3">
-                                  <View className="flex-1">
-                                    <Text
-                                      className="text-text-primary text-base font-bold"
-                                      numberOfLines={1}
-                                    >
-                                      {collection.title}
-                                    </Text>
-                                  </View>
-                                  <View className="mt-0.5 flex-row items-center gap-2">
-                                    <View
-                                      className="flex-row items-center rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
-                                      style={nativeWindFallbacks.borderDefault}
-                                    >
-                                      <Text className="text-text-muted text-[10px] font-bold uppercase me-1">
-                                        {t("navigation:dashboard.sourceCount", {
-                                          count: collection.count,
-                                          formattedCount:
-                                            formatter.formatNumber(
-                                              collection.count,
-                                            ),
-                                        })}
-                                      </Text>
-                                      <ForwardArrowIcon
-                                        size={12}
-                                        color={colors.text.muted}
-                                      />
-                                    </View>
-                                  </View>
+                                <View className="min-w-0 flex-1 flex-row items-center gap-1">
+                                  <Text
+                                    className={
+                                      sectionSettings
+                                        ? "shrink text-text-primary text-xl font-bold"
+                                        : "shrink text-text-primary text-base font-bold"
+                                    }
+                                    numberOfLines={1}
+                                  >
+                                    {collection.title}
+                                  </Text>
+                                  {sectionSettings ? (
+                                    <ForwardChevronIcon
+                                      size={16}
+                                      color={colors.text.muted}
+                                    />
+                                  ) : null}
                                 </View>
+                                {!sectionSettings ? (
+                                  <View
+                                    className="flex-row items-center rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
+                                    style={nativeWindFallbacks.borderDefault}
+                                  >
+                                    <Text className="text-text-muted text-[10px] font-bold uppercase me-1">
+                                      {t("navigation:dashboard.sourceCount", {
+                                        count: collection.count,
+                                        formattedCount: formatter.formatNumber(
+                                          collection.count,
+                                        ),
+                                      })}
+                                    </Text>
+                                    <ForwardArrowIcon
+                                      size={12}
+                                      color={colors.text.muted}
+                                    />
+                                  </View>
+                                ) : null}
                               </TouchableOpacity>
-
-                              {sourceList.length > 0 ? (
-                                <HomeCollectionRail
-                                  collectionId={collection.id}
-                                  imageAuthToken={null}
-                                  onEnterCollection={openCollection}
-                                  onOpenSource={openSource}
-                                  resolveRenderCoverUri={resolveRenderCoverUri}
-                                  sourceCardWidth={sourceCardWidth}
-                                  sources={sourceList}
-                                />
-                              ) : null}
+                              {sectionSettings}
                             </View>
-                          );
-                        })}
+
+                            {sourceList.length > 0 ? (
+                              <HomeCollectionRail
+                                collectionId={collection.id}
+                                imageAuthToken={null}
+                                onEnterCollection={openCollection}
+                                onOpenSource={openSource}
+                                resolveRenderCoverUri={resolveRenderCoverUri}
+                                sourceCardWidth={sourceCardWidth}
+                                sources={sourceList}
+                              />
+                            ) : null}
+                          </View>
+                        );
+                      })}
                     </View>
                   )}
                 </View>

@@ -174,6 +174,8 @@ function mockNavigationReadModel() {
 jest.mock("lucide-react-native", () => ({
   ArrowRight: () => null,
   BookOpen: () => null,
+  ChevronLeft: () => null,
+  ChevronRight: () => null,
   Download: () => null,
   RefreshCw: () => null,
   FileText: () => null,

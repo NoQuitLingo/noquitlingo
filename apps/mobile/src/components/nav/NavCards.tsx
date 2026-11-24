@@ -314,13 +314,15 @@ export function NoHistoryTaskHero({
 }: {
   actions: NoHistoryTaskHeroAction[];
   description?: string;
-  title?: string;
+  title?: string | null;
 }) {
   const { t } = useI18n();
   const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
   const [primaryAction, ...secondaryActions] = actions;
   const resolvedTitle =
-    title ?? t("navigation:dashboard.home.firstSessionTitle");
+    title === undefined
+      ? t("navigation:dashboard.home.firstSessionTitle")
+      : title;
   const resolvedDescription =
     description ?? t("navigation:dashboard.home.oneTapDescription");
 
@@ -329,10 +331,12 @@ export function NoHistoryTaskHero({
       className="rounded-[32px] border px-5 py-5"
       style={surfaces.glassCard}
     >
-      <Text className="text-text-primary text-2xl font-bold tracking-tight">
-        {resolvedTitle}
-      </Text>
-      <Text className="text-text-secondary text-sm mt-2 leading-5">
+      {resolvedTitle ? (
+        <Text className="mb-2 text-text-primary text-2xl font-bold tracking-tight">
+          {resolvedTitle}
+        </Text>
+      ) : null}
+      <Text className="text-text-secondary text-sm leading-5">
         {resolvedDescription}
       </Text>
 
