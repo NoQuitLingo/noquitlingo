@@ -40,20 +40,25 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it("fits the native frame to the current widget and discards its proof on resize", async () => {
+const slot = () => screen.getByTestId("registration-challenge-slot");
+const height = () => StyleSheet.flatten(slot().props.style).height;
+const measure = (width: number) =>
+  fireEvent(slot(), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width, height: height() } },
+  });
+
+it("reserves the fitting height before the widget loads and keeps its bridge scoped", async () => {
   const onToken = jest.fn();
   render(
     <RegistrationChallenge settings={settings} attempt={0} onToken={onToken} />,
   );
+  expect(screen.queryByTestId("registration-challenge-webview")).toBeNull();
+  await measure(300);
   const view = await screen.findByTestId("registration-challenge-webview");
   const url = view.props.source.uri as string;
   const requestId = new URLSearchParams(new URL(url).hash.slice(1)).get(
     "request_id",
   );
-  const height = () =>
-    StyleSheet.flatten(
-      screen.getByTestId("registration-challenge-webview").props.containerStyle,
-    ).height;
   const send = (payload: object, source = url) =>
     fireEvent(view, "message", {
       nativeEvent: {
@@ -62,24 +67,27 @@ it("fits the native frame to the current widget and discards its proof on resize
       },
     });
   const normal = { type: TURNSTILE_LAYOUT_MESSAGE, size: "normal" };
+  const compact = { type: TURNSTILE_LAYOUT_MESSAGE, size: "compact" };
 
-  // Legacy challenge pages don't report a layout.
-  expect(height()).toBe(140);
+  expect(height()).toBe(65);
   await send({
     type: REGISTRATION_CHALLENGE_MESSAGE,
     status: "token",
     token: "proof",
   });
-  await send({ ...normal, requestId: "old-attempt" });
-  await send(normal, "https://unrelated.example/auth/bot-check");
-  expect(height()).toBe(140);
+  await send({ ...compact, requestId: "old-attempt" });
+  await send(compact, "https://unrelated.example/auth/bot-check");
+  expect(height()).toBe(65);
   expect(onToken).toHaveBeenLastCalledWith("proof");
 
   // Android can report only the sender's origin.
   await send(normal, "https://app.example");
   expect(height()).toBe(65);
   expect(onToken).toHaveBeenLastCalledWith(null);
-  await send({ ...normal, size: "compact" });
+
+  await measure(299);
+  expect(height()).toBe(140);
+  await send(compact);
   expect(height()).toBe(140);
   expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
 });
@@ -92,6 +100,7 @@ it("lets Turnstile load about:srcdoc only in an existing subframe", async () => 
       onToken={jest.fn()}
     />,
   );
+  await measure(342);
   const { originWhitelist, onShouldStartLoadWithRequest } = (
     await screen.findByTestId("registration-challenge-webview")
   ).props;
@@ -116,6 +125,7 @@ it("accepts only the intended native challenge page and refreshes its instance o
   render(
     <RegistrationChallenge settings={settings} attempt={0} onToken={onToken} />,
   );
+  await measure(342);
   const view = await screen.findByTestId("registration-challenge-webview");
   const url = view.props.source.uri as string;
   const staleReceive = view.props.onMessage;
@@ -141,6 +151,7 @@ it("accepts only the intended native challenge page and refreshes its instance o
   expect(onToken).toHaveBeenLastCalledWith("proof");
   jest.useFakeTimers();
   await fireEvent(view, "error");
+  expect(height()).toBe(0);
   expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
   await act(async () => {
     jest.advanceTimersByTime(60_000);
