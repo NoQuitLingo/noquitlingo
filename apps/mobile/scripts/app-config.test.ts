@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
+const { getConfig } = require("@expo/config");
 const base = require("../app.json").expo;
 const appConfig = require("../app.config.js");
 const withLinkedDictionaries = require("../plugins/with-linked-dictionaries.js");
@@ -11,6 +12,44 @@ const withExpoAudioPlayback = require("../plugins/with-expo-audio-playback.js");
 const withIosDictation = require("../plugins/with-ios-dictation.js");
 
 afterEach(() => vi.unstubAllEnvs());
+
+describe("iOS lookup extension signing", () => {
+  it.each([
+    ["production", undefined, undefined, "com.lumoralingo.practice.lookup"],
+    [
+      "linked development",
+      "1",
+      undefined,
+      "com.lumoralingo.practice.linkeddev.lookup",
+    ],
+    [
+      "linked offline",
+      "1",
+      "offline",
+      "com.lumoralingo.practice.linkedoffline.lookup",
+    ],
+  ])(
+    "declares the extension in resolved Expo config for %s",
+    (_, acceptance, variant, bundleIdentifier) => {
+      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", acceptance);
+      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", variant);
+      const { exp } = getConfig(fileURLToPath(new URL("../", import.meta.url)));
+
+      expect(exp.extra.eas.projectId).toBe(base.extra.eas.projectId);
+      expect(exp.extra.eas.build.experimental.ios.appExtensions).toContainEqual(
+        {
+          targetName: "LumoraLookup",
+          bundleIdentifier,
+          entitlements: {
+            "com.apple.security.application-groups": [
+              `group.${bundleIdentifier}`,
+            ],
+          },
+        },
+      );
+    },
+  );
+});
 
 describe("iOS native lookup dictation", () => {
   it("enables Apple recognition while leaving Android recognition unlinked", () => {
