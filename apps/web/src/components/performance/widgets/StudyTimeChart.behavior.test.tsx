@@ -9,6 +9,29 @@ type DailyStudyItem = ComponentProps<
 >["dailyData"][number];
 
 describe("StudyTimeChart", () => {
+  it("shows eight series labels, swatches, and zero-minute values when empty", () => {
+    const { container } = render(<StudyTimeChart dailyData={[]} />);
+
+    expect(screen.getByText("No time details available")).toBeVisible();
+    for (const label of [
+      "Reading",
+      "Sentence",
+      "Visual",
+      "YouTube",
+      "Voice",
+      "Review",
+      "Podcast Playback",
+      "Podcast Intensive Listening",
+    ]) {
+      expect(screen.getByText(label)).toBeVisible();
+    }
+    expect(screen.getAllByText("0m")).toHaveLength(8);
+    expect(
+      container.querySelectorAll('[class*="bg-data-studyTime-"]'),
+    ).toHaveLength(8);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("renders YouTube and podcast study time as separate series", () => {
     const { container } = render(
       <StudyTimeChart
@@ -95,7 +118,7 @@ describe("StudyTimeChart", () => {
       .getAllByText("Podcast Intensive Listening")
       .find((node) => node.closest('[aria-hidden="true"]'));
     const tooltipValue = screen
-      .getAllByText("0s")
+      .getAllByText("0m")
       .find((node) => node.closest('[aria-hidden="true"]'));
 
     expect(tooltipLabel?.closest("div")).toHaveClass("gap-3");

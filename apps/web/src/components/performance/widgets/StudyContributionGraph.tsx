@@ -269,23 +269,20 @@ const StudyContributionGraph = ({
           </div>
         </StatsChartReveal>
       </div>
-      <div className="flex flex-col items-end gap-2 text-[11px] font-mono text-text-muted sm:flex-row sm:items-center sm:justify-end">
-        <span>{t("learning:performance.heatmap.comparedActiveDays")}</span>
-        <div
-          className="flex items-center justify-end gap-1.5"
-          aria-label={t("learning:performance.heatmap.intensity")}
-        >
-          <span>{t("learning:performance.heatmap.less")}</span>
-          {ACTIVITY_THEME.light.map((color, level) => (
-            <span
-              key={`legend-${level}`}
-              aria-hidden="true"
-              className="h-3 w-3 rounded-sm border border-border-subtle"
-              style={{ backgroundColor: color }}
-            />
-          ))}
-          <span>{t("learning:performance.heatmap.more")}</span>
-        </div>
+      <div
+        className="flex items-center justify-end gap-1.5 text-[11px] font-mono text-text-muted"
+        aria-label={t("learning:performance.heatmap.intensity")}
+      >
+        <span>{t("learning:performance.heatmap.less")}</span>
+        {ACTIVITY_THEME.light.map((color, level) => (
+          <span
+            key={`legend-${level}`}
+            aria-hidden="true"
+            className="h-3 w-3 rounded-sm border border-border-subtle"
+            style={{ backgroundColor: color }}
+          />
+        ))}
+        <span>{t("learning:performance.heatmap.more")}</span>
       </div>
     </div>
   );

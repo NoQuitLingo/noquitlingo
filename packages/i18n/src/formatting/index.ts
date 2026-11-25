@@ -9,6 +9,8 @@ export type PlainDateInput =
 export interface DurationFormatOptions {
   maxUnits?: 1 | 2 | 3;
   unitDisplay?: "long" | "short" | "narrow";
+  /** Truncates smaller units and uses the selected unit for zero. */
+  smallestUnit?: "minute" | "second";
 }
 
 export interface FileSizeFormatOptions {
@@ -302,32 +304,36 @@ function formatUnit(
   unitDisplay: "long" | "short" | "narrow",
 ): string {
   const number = getNumberFormatter(locale, { maximumFractionDigits: 0 });
-  try {
-    const formatter = getNumberFormatter(locale, {
-      style: "unit",
-      unit,
-      unitDisplay,
-      maximumFractionDigits: 0,
-    });
-    const parts = formatter.formatToParts(value);
-    const numericParts = (items: Intl.NumberFormatPart[]) =>
-      items
-        .filter((part) =>
-          ["integer", "group", "decimal", "fraction"].includes(part.type),
-        )
-        .map((part) => part.value)
-        .join("");
-    const actual = numericParts(parts);
-    // Some native formatters convert 1 hour to 3,600 seconds. A duration must
-    // preserve the requested number/unit, not accept a different measurement.
-    // CLDR legitimately omits numerals in some Arabic one/two long forms.
-    if (
-      parts.some((part) => part.type === "unit") &&
-      (!actual || actual === numericParts(number.formatToParts(value)))
-    )
-      return formatter.format(value);
-  } catch {
-    // A partial native unit constructor/parts API uses the same bundled fallback.
+  // A native formatter may convert zero minutes to zero seconds without
+  // changing the number. Use the bundled unit pattern for that case.
+  if (value !== 0 || unit === "second") {
+    try {
+      const formatter = getNumberFormatter(locale, {
+        style: "unit",
+        unit,
+        unitDisplay,
+        maximumFractionDigits: 0,
+      });
+      const parts = formatter.formatToParts(value);
+      const numericParts = (items: Intl.NumberFormatPart[]) =>
+        items
+          .filter((part) =>
+            ["integer", "group", "decimal", "fraction"].includes(part.type),
+          )
+          .map((part) => part.value)
+          .join("");
+      const actual = numericParts(parts);
+      // Some native formatters convert 1 hour to 3,600 seconds. A duration must
+      // preserve the requested number/unit, not accept a different measurement.
+      // CLDR legitimately omits numerals in some Arabic one/two long forms.
+      if (
+        parts.some((part) => part.type === "unit") &&
+        (!actual || actual === numericParts(number.formatToParts(value)))
+      )
+        return formatter.format(value);
+    } catch {
+      // A partial native unit constructor/parts API uses the same bundled fallback.
+    }
   }
   const patternLocale =
     locale === "en-XA" ? "en-US" : locale === "ar-XB" ? "ar" : locale;
@@ -372,17 +378,22 @@ export function createLocaleFormatter(locale: RuntimeLocale): LocaleFormatter {
     },
     formatDuration(seconds, options = {}) {
       if (!Number.isFinite(seconds) || seconds < 0) return "";
-      const rounded = Math.round(seconds);
+      const minutePrecision = options.smallestUnit === "minute";
+      const wholeSeconds = minutePrecision
+        ? Math.floor(seconds)
+        : Math.round(seconds);
       const parts = [
-        [Math.floor(rounded / 3600), "hour"],
-        [Math.floor((rounded % 3600) / 60), "minute"],
-        [rounded % 60, "second"],
+        [Math.floor(wholeSeconds / 3600), "hour"],
+        [Math.floor((wholeSeconds % 3600) / 60), "minute"],
+        [wholeSeconds % 60, "second"],
       ] as const;
-      const firstNonZero = parts.findIndex(([value]) => value > 0);
-      const start = firstNonZero === -1 ? parts.length - 1 : firstNonZero;
+      const visibleParts = minutePrecision ? parts.slice(0, 2) : parts;
+      const firstNonZero = visibleParts.findIndex(([value]) => value > 0);
+      const start =
+        firstNonZero === -1 ? visibleParts.length - 1 : firstNonZero;
       const maxUnits = options.maxUnits ?? 2;
       const unitDisplay = options.unitDisplay ?? "short";
-      const formatted = parts
+      const formatted = visibleParts
         .slice(start)
         .filter(([value], index) => value > 0 || index === 0)
         .slice(0, maxUnits)

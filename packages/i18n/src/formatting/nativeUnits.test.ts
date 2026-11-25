@@ -140,6 +140,12 @@ describe("native duration unit integrity", () => {
         expect(native.createLocaleFormatter("en-US").formatDuration(3720)).toBe(
           "1 hr, 2 min",
         );
+        expect(
+          native.createLocaleFormatter("en-US").formatDuration(0, {
+            smallestUnit: "minute",
+            unitDisplay: "narrow",
+          }),
+        ).toBe("0m");
         expect(native.createLocaleFormatter("en-US").formatNumber(3600)).toBe(
           "3,600",
         );
