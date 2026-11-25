@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   BackHandler,
+  Platform,
   type LayoutChangeEvent,
 } from "react-native";
 import {
@@ -106,6 +107,7 @@ import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylist
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { refreshMobileQueryConnectivity } from "../../src/lib/queryLifecycle";
+import { getIosPodcastResumeEpisode } from "@lumoralingo/shared/local-data";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
@@ -468,6 +470,7 @@ function PodcastPlayerScreen() {
     id,
     { enabled: !isInvalidEpisodeId && observeEpisode, observeOnly: true },
   );
+  const isResumeRoute = resume === "1" || resume === "true";
   // Online playback authority is separate from the retained display metadata.
   const {
     data: episode,
@@ -477,7 +480,10 @@ function PodcastPlayerScreen() {
     refetch: refetchEpisode,
   } = useQuery({
     queryKey: ["podcast", scopeKey, "episode", id],
-    queryFn: () => podcastApi.getEpisode(id),
+    queryFn: () =>
+      Platform.OS === "ios" && isResumeRoute && currentEpisode?.id !== id
+        ? getIosPodcastResumeEpisode(id)
+        : podcastApi.getEpisode(id),
     enabled: !isInvalidEpisodeId && observeEpisode,
   });
 
@@ -508,7 +514,6 @@ function PodcastPlayerScreen() {
     id,
     scopeKey,
   );
-  const isResumeRoute = resume === "1" || resume === "true";
   const isInitializingRoute =
     routeSyncRef.current.routeEpisodeId !== id ||
     !routeSyncRef.current.hasInitializedRoute;
@@ -667,7 +672,14 @@ function PodcastPlayerScreen() {
         return;
       }
 
+      const resumeCurrent =
+        isResumeRoute && !routeSyncRef.current.hasInitializedRoute;
       routeSyncRef.current.hasInitializedRoute = true;
+      if (resumeCurrent) {
+        const state = usePodcastStore.getState();
+        if (!state.isPlaying && !state.isBuffering && !state.playbackError)
+          void audioService.resume();
+      }
 
       if (
         (episodeForPlayback || download) &&
@@ -685,6 +697,7 @@ function PodcastPlayerScreen() {
       id,
       collapseTarget,
       returnTo,
+      isResumeRoute,
       routePlaybackContext,
       router,
     ]),

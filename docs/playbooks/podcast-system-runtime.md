@@ -197,6 +197,7 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 
 - Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.
 - `position_seconds` is the only saved playback position. It controls resume and visible progress bars and may move backward when the learner rewinds, restarts, or replays a completed episode.
+- iOS normal playback journals the native cursor separately from v3 listening time. Replays use the observation timestamp, including paused seeks; they must not overwrite a newer action from another device. Home Resume reuses a matching paused player. A cold Home Resume still requires fresh metadata (or a scoped download); only a pending timestamped cursor can supersede a server observation, never a legacy scalar or the furthest position.
 - `is_finished` is independent and sticky after completion; a completed episode can later show a low `position_seconds` replay progress bar while still displaying completed status.
 - Completion must be explicit from native playback completion or an active-playing fallback once no more than five seconds remain; ordinary pause/error position sync must not infer `is_finished` solely from being within that threshold.
 - Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration so stale RSS/enclosure durations do not make progress look complete too early.

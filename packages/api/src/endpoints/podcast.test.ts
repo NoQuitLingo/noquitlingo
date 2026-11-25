@@ -365,6 +365,26 @@ describe("podcastApi", () => {
         device_type: "ios",
         playback_rate: 1,
       },
+      undefined,
+    );
+  });
+
+  it("sends the original observation time and cancellation signal on position replay", async () => {
+    const signal = new AbortController().signal;
+    const rewind = {
+      timestamp: 1710000000123,
+      position_seconds: 8.5,
+      duration: 120,
+      device_id: "device-a",
+      device_type: "ios",
+      playback_rate: 1.5,
+      is_finished: false,
+    };
+    await podcastApi.syncObservedPosition(42, rewind, { signal });
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/position/sync",
+      rewind,
+      { signal },
     );
   });
 

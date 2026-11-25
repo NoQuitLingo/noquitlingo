@@ -1697,7 +1697,7 @@ describe("PodcastPlayerScreen", () => {
     expect(screen.getByRole("progressbar", { name: "Loading" })).toBeTruthy();
     expect(audioService.playEpisode).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Go Back" })).toBeTruthy();
-    expect(podcastApi.getEpisode).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(podcastApi.getEpisode).toHaveBeenCalledTimes(1));
     await act(async () => resolveEpisode(episode));
     await screen.findByText("Resume episode");
     expect(audioService.playEpisode).toHaveBeenCalledWith(
@@ -1921,7 +1921,20 @@ describe("PodcastPlayerScreen", () => {
     expect(audioService.playEpisode).not.toHaveBeenCalled();
   });
 
+  it("resumes the matching paused player once on Home entry without restarting on revalidation", async () => {
+    mockPodcastState.currentEpisode = episode;
+    mockPodcastState.isPlaying = false;
+    const { client } = renderPlayer();
+    await screen.findByText("Resume episode");
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    expect(audioService.resume).toHaveBeenCalledTimes(1);
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+  });
+
   it("leaves an initialized player when playback was dismissed on another screen", async () => {
+    mockParams = { episodeId: "42" };
     mockPodcastState.currentEpisode = episode;
     mockPodcastState.isPlaying = false;
     const view = renderPlayer();

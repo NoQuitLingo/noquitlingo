@@ -25,6 +25,7 @@ import {
   type PositionSyncResponse,
 } from "@lumoralingo/api";
 import {
+  captureIosPodcastPositionWriter,
   getLocalDataRuntime,
   saveNativePodcastActivity,
 } from "@lumoralingo/shared/local-data";
@@ -211,6 +212,9 @@ class AudioService {
   private sessionSeq = 0;
   private nativeActivityTracking = false;
   private lastApiSyncTimestamp = 0; // For throttling API calls
+  private iosPositionWriter?: ReturnType<
+    typeof captureIosPodcastPositionWriter
+  >;
   private lastLocalSaveTimestamp = 0; // For throttling local storage writes
   private deviceId: string | null = null;
   private playbackIntent: boolean | null = null;
@@ -1302,6 +1306,12 @@ class AudioService {
         onAudioPlayerCreated: (createdPlayer) => {
           player = createdPlayer;
           this.player = createdPlayer;
+          this.iosPositionWriter =
+            Platform.OS === "ios"
+              ? captureIosPodcastPositionWriter(episode.id, () =>
+                  this.getDeviceId(),
+                )
+              : undefined;
           this.isLoaded = true;
           this.currentLocalAudioUri = localAudioUri;
           this.currentPlaybackAudioUri = uri;
@@ -1979,7 +1989,9 @@ class AudioService {
         if (!player.playing) {
           this.playbackIntent = null;
         }
-        this.scheduleSessionSync(this.getPlayerPositionSeconds(player));
+        const position = this.getPlayerPositionSeconds(player);
+        this.checkpointIosPosition(position, "pause");
+        this.scheduleSessionSync(position);
       });
     }
   }
@@ -2274,8 +2286,10 @@ class AudioService {
       const durationMillis =
         this.getPlayerDurationSeconds(this.player) * 1000 || millis;
       const safeMillis = Math.max(0, Math.min(millis, durationMillis));
-      await this.player.seekTo(safeMillis / 1000);
-      // Sync after seek? Maybe not strictly necessary, update interval will catch it
+      const player = this.player;
+      await player.seekTo(safeMillis / 1000);
+      if (player === this.player)
+        this.checkpointIosPosition(safeMillis / 1000, "seek");
     }
   }
 
@@ -2580,6 +2594,9 @@ class AudioService {
       if (effectiveIsPlaying) {
         const now = Date.now();
 
+        if (status.playing && !status.isBuffering)
+          this.checkpointIosPosition(status.currentTime, "playing");
+
         // Periodic Sync (matches web's v2 podcast heartbeat cadence)
         if (
           this.sessionId &&
@@ -2599,6 +2616,7 @@ class AudioService {
         }
       } else {
         if (wasPlaying && !effectiveIsPlaying) {
+          this.checkpointIosPosition(status.currentTime, "pause");
           this.saveLocalPodcastPosition(
             store.currentEpisode,
             status.currentTime,
@@ -2631,6 +2649,7 @@ class AudioService {
           store.setIsPlaying(false);
           this.clearResumeProbe();
           this.clearLockScreenControls();
+          this.checkpointIosPosition(finishedPositionSec, "finish");
           this.markCurrentEpisodeFinished(finishedPositionSec);
           if (this.sessionId) {
             await this.endSession(finishedPositionSec, true);
@@ -4677,12 +4696,32 @@ class AudioService {
     }
     if (player === this.player) {
       this.player = null;
+      this.iosPositionWriter = undefined;
       this.playbackHandle = null;
       this.isLoaded = false;
       this.currentLocalAudioUri = null;
       this.currentPlaybackAudioUri = null;
       this.currentPlaybackScopeId = null;
     }
+  }
+
+  private checkpointIosPosition(
+    seconds: number,
+    reason: "playing" | "pause" | "seek" | "finish",
+  ) {
+    if (!this.iosPositionWriter) return;
+    const store = usePodcastStore.getState();
+    void this.iosPositionWriter(
+      seconds,
+      store.duration / 1000,
+      store.playbackRate,
+      reason,
+    )?.catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.position.checkpoint",
+        severity: "warning",
+      });
+    });
   }
 
   private saveLocalPodcastPosition(

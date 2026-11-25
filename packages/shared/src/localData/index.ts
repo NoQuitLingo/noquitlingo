@@ -28,6 +28,7 @@ export * from "./features/images";
 export * from "./features/navigation";
 export * from "./features/activity";
 export * from "./features/podcastActivity";
+export * from "./features/iosPodcastPosition";
 export * from "./features/reviewActivity";
 export * from "./features/statistics";
 export * from "./snapshot";
