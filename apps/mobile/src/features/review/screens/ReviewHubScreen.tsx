@@ -1171,6 +1171,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       void sources.actions.refresh().catch(() => undefined);
     }
   };
+  // Keep a confirmed empty result visible during background refresh.
   // A confirmed empty letter does not need the remaining category pages.
   const confirmedEmpty =
     query === value.query &&
@@ -1178,7 +1179,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     (units.data.coverage === "complete" ||
       (initial && matchingInitials?.[initial] === 0)) &&
     !isLoading &&
-    !isRefreshing &&
     !emptyWithFailure &&
     !hasMore;
   const hasFilters = Boolean(query.trim() || value.source || value.initial);
