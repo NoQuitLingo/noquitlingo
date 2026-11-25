@@ -327,7 +327,7 @@
     "shakeCalibration": {
       "title": "摇动强度",
       "hint": "摇一摇手机，测试触发播客 Clip 的手势。",
-      "unavailable": "请在实体手机上测试触发播客 Clip 的摇动手势。",
+      "unavailable": "暂时无法通过摇动手机打开 Clip，请使用 Clip 按钮。",
       "detected": "已检测到摇动。",
       "gentle": "轻摇",
       "default": "默认",

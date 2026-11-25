@@ -341,7 +341,7 @@
     "shakeCalibration": {
       "title": "Intensité du geste",
       "hint": "Secouez votre téléphone pour tester le geste Clip dans les podcasts.",
-      "unavailable": "Testez le geste Clip des podcasts sur un vrai téléphone.",
+      "unavailable": "La détection des secousses est indisponible. Utilisez le bouton Clip.",
       "detected": "Secousse détectée.",
       "gentle": "Douce",
       "default": "Par défaut",

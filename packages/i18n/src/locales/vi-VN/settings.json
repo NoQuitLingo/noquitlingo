@@ -327,7 +327,7 @@
     "shakeCalibration": {
       "title": "Lực lắc",
       "hint": "Lắc điện thoại để thử thao tác mở Clip trong podcast.",
-      "unavailable": "Dùng điện thoại thật để thử thao tác lắc mở Clip trong podcast.",
+      "unavailable": "Hiện không thể lắc điện thoại để mở Clip. Hãy dùng nút Clip.",
       "detected": "Đã phát hiện thao tác lắc.",
       "gentle": "Nhẹ",
       "default": "Mặc định",

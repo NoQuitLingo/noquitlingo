@@ -333,7 +333,7 @@
     "shakeCalibration": {
       "title": "振る強さ",
       "hint": "端末を振って、ポッドキャストの Clip を開く動作を試してください。",
-      "unavailable": "ポッドキャストの Clip を開く動作は実機でお試しください。",
+      "unavailable": "今は端末を振っても Clip を開けません。代わりに「Clip」ボタンを使ってください。",
       "detected": "振る動作を検出しました。",
       "gentle": "弱め",
       "default": "標準",

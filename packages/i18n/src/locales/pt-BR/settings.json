@@ -341,7 +341,7 @@
     "shakeCalibration": {
       "title": "Força do movimento",
       "hint": "Agite o celular para testar o gesto de Clip nos podcasts.",
-      "unavailable": "Teste o gesto de Clip dos podcasts em um celular de verdade.",
+      "unavailable": "Não é possível abrir um Clip agitando o celular agora. Use o botão Clip.",
       "detected": "Movimento detectado.",
       "gentle": "Suave",
       "default": "Padrão",

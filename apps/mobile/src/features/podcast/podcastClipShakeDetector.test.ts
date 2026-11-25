@@ -27,6 +27,25 @@ describe("Podcast Clip shake detection", () => {
     },
   );
 
+  it("recognizes a deliberate reversal when listening starts mid-motion", () => {
+    const detect = createPodcastClipShakeDetector(3);
+    // The phone is already moving sideways when the foreground listener starts.
+    const motion = (xs: number[], start: number) =>
+      xs.map((x, i) => detect({ x, y: 0, z: 1, timestamp: start + i * 0.02 }));
+    expect(motion([2.9, 3, -2.9, -3], 0)).toEqual([false, false, false, true]);
+    // Never pair the end of one listening interval with the next.
+    expect(motion([3, 3], 1)).not.toContain(true);
+    expect(motion([-3, -3], 2)).not.toContain(true);
+  });
+
+  it("does not mistake weak motion or returning to rest for a cold-start shake", () => {
+    const detect = createPodcastClipShakeDetector(3);
+    const recognition = [2, 2, -2, -2, 0, 3, 3, 0, 0].map((x, i) =>
+      detect({ x, y: 0, z: 1, timestamp: i * 0.02 }),
+    );
+    expect(recognition).not.toContain(true);
+  });
+
   it("accepts one firm shake with a sharp start and softer braking", () => {
     const recognition = replay(5, [0, 0.7, 4.9, 0.8, 0, -2.8, -2.9, 0]);
     expect(recognition.filter(Boolean)).toHaveLength(1);

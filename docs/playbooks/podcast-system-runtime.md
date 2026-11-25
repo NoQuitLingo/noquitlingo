@@ -609,7 +609,9 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - The Mobile full player listens for a shake only while focused, foregrounded,
   and actively playing its episode. One deliberate shake, with acceleration
   followed by a quick opposing brake, requests the same 15-second capture as
-  the Clip button and gives one haptic cue. A brief bump or tilt is not enough.
+  the Clip button and gives one haptic cue. If listening starts mid-motion,
+  a strong opposing pair can qualify before the first resting reading. A bump,
+  a tilt, or two phases separated by a sensor gap do not qualify.
   An incomplete audio window shows a three-second notice and leaves playback
   running. **Settings → Podcast → Shake Strength** saves an account preference
   from 1 (Gentle) to 5 (Firm), with 3 as the default. Both platforms use peak
@@ -622,7 +624,8 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   Android builds compile `expo-sensors` from source to apply the repository's
   patch for 50 Hz accelerometer sampling. Check the sensor list and rate with
   `adb -s <serial> shell dumpsys sensorservice`. When Android reports no default
-  accelerometer, users can still open Clip with the button. In development builds,
+  accelerometer, the eligible player shows one notice per mounted Clip control
+  directing the listener to the Clip button; playback continues. In development builds,
   Expo's launcher settings expose the separate **Shake device** menu gesture.
 - Web/Desktop recent capture and Live CC's media-element fallback share one Web
   Audio source per element. Retiring a captured element closes its graph; changing

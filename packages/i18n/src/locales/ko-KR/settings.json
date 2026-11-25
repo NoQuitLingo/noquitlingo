@@ -333,7 +333,7 @@
     "shakeCalibration": {
       "title": "흔들기 강도",
       "hint": "휴대전화를 흔들어 팟캐스트 Clip 제스처를 테스트하세요.",
-      "unavailable": "팟캐스트 Clip 제스처는 실제 휴대전화에서 테스트하세요.",
+      "unavailable": "지금은 흔들어서 Clip을 열 수 없어요. 대신 Clip 버튼을 사용하세요.",
       "detected": "흔들기를 감지했습니다.",
       "gentle": "가볍게",
       "default": "기본",

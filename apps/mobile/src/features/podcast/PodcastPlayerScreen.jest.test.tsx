@@ -191,6 +191,7 @@ jest.mock("@lumoralingo/store", () => ({
     .create((set: (state: object) => void) => ({
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastClipShakeEnabled: true,
+      podcastClipShakeStrength: 3,
       enabledDictionarySourceIds: [],
       setPodcastLiveCaptionLookaheadSeconds: jest.fn((seconds: number) =>
         set({ podcastLiveCaptionLookaheadSeconds: seconds }),
@@ -665,6 +666,40 @@ describe("PodcastPlayerScreen", () => {
       expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
     } finally {
       AppState.currentState = previousAppState;
+    }
+  });
+
+  it("explains unavailable motion once and still allows a manual Clip", async () => {
+    mockPodcastState.currentEpisode = episode;
+    const previous = AppState.currentState;
+    AppState.currentState = "active";
+    try {
+      renderPlayer();
+      const notice = { id: "settings:podcast.shakeCalibration.unavailable" };
+      await waitFor(() =>
+        expect(showNativeNotice).toHaveBeenCalledWith(
+          expect.objectContaining({ message: notice }),
+        ),
+      );
+      act(() => useSettingsStore.setState({ podcastClipShakeEnabled: false }));
+      act(() => useSettingsStore.setState({ podcastClipShakeEnabled: true }));
+      await waitFor(() =>
+        expect(Accelerometer.isAvailableAsync).toHaveBeenCalledTimes(2),
+      );
+      expect(
+        jest
+          .mocked(showNativeNotice)
+          .mock.calls.filter(
+            ([n]) =>
+              typeof n.message !== "string" && n.message.id === notice.id,
+          ),
+      ).toHaveLength(1);
+      await fireEventAsync.press(
+        screen.getByTestId("podcast-recent-clip-action"),
+      );
+      expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    } finally {
+      AppState.currentState = previous;
     }
   });
 

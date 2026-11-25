@@ -25,6 +25,30 @@ function dot(a: Vector, b: Vector) {
   return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+function hasShakeStrength(
+  a: MotionPhase,
+  b: MotionPhase,
+  threshold: number,
+  gravityKnown: boolean,
+) {
+  let stronger = Math.max(a.peakG, b.peakG);
+  let weaker = Math.min(a.peakG, b.peakG);
+  if (!gravityKnown) {
+    // On foreground return the first sample may already be part of the push.
+    // Don't guess a gravity direction: subtract its largest plausible magnitude.
+    // The separation of the two peaks cancels a common gravity vector, so at
+    // least one motion peak must also be at least half that distance.
+    const span = Math.hypot(
+      a.peak.x - b.peak.x,
+      a.peak.y - b.peak.y,
+      a.peak.z - b.peak.z,
+    );
+    stronger = Math.max(stronger - (1 + GRAVITY_BAND_G), span / 2);
+    weaker -= 1 + GRAVITY_BAND_G;
+  }
+  return stronger >= threshold && weaker >= threshold * BRAKING_FRACTION;
+}
+
 export function createPodcastClipShakeDetector(
   strength: PodcastClipShakeStrength,
 ) {
@@ -46,15 +70,22 @@ export function createPodcastClipShakeDetector(
     // A tilt can move the gravity vector without changing its length (~1 g).
     const outsideGravityBand =
       Math.abs(Math.hypot(x, y, z) - 1) > GRAVITY_BAND_G;
-    if (!gravity || elapsed > MAX_SAMPLE_GAP_MS) {
-      gravity = outsideGravityBand ? undefined : { x, y, z };
+    if (elapsed > MAX_SAMPLE_GAP_MS) {
+      gravity = undefined;
+      phase = previous = undefined;
+    }
+    if (!gravity && !outsideGravityBand) {
+      gravity = { x, y, z };
+      // Never pair a raw phase with one measured relative to gravity.
       phase = previous = undefined;
       return false;
     }
 
-    const motion = { x: x - gravity.x, y: y - gravity.y, z: z - gravity.z };
+    const motion = gravity
+      ? { x: x - gravity.x, y: y - gravity.y, z: z - gravity.z }
+      : { x, y, z };
     // Don't let a strong pulse bias the gravity estimate and invent a rebound.
-    if (!outsideGravityBand) {
+    if (gravity && !outsideGravityBand) {
       const weight = elapsed / (GRAVITY_FILTER_MS + elapsed);
       gravity.x += motion.x * weight;
       gravity.y += motion.y * weight;
@@ -94,8 +125,7 @@ export function createPodcastClipShakeDetector(
     if (
       !previous ||
       at - previous.startedAt > SHAKE_WINDOW_MS ||
-      Math.max(phase.peakG, previous.peakG) < threshold ||
-      Math.min(phase.peakG, previous.peakG) < threshold * BRAKING_FRACTION ||
+      !hasShakeStrength(phase, previous, threshold, gravity !== undefined) ||
       !(phase.outsideGravityBand || previous.outsideGravityBand) ||
       dot(phase.peak, previous.peak) >
         -DIRECTION_COSINE * phase.peakG * previous.peakG

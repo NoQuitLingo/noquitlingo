@@ -334,7 +334,7 @@
     "shakeCalibration": {
       "title": "Schüttelstärke",
       "hint": "Schüttle dein Handy, um die Geste für Podcast-Clips zu testen.",
-      "unavailable": "Teste die Geste für Podcast-Clips auf einem echten Handy.",
+      "unavailable": "Schütteln ist gerade nicht verfügbar. Verwende stattdessen die Taste „Clip“.",
       "detected": "Schütteln erkannt.",
       "gentle": "Sanft",
       "default": "Standard",

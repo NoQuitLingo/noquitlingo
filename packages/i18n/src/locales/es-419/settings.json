@@ -341,7 +341,7 @@
     "shakeCalibration": {
       "title": "Fuerza de sacudida",
       "hint": "Agita tu teléfono para probar el gesto de Clip en podcasts.",
-      "unavailable": "Prueba el gesto de Clip en podcasts en un teléfono real.",
+      "unavailable": "No se puede crear un Clip al agitar el teléfono. Usa el botón Clip.",
       "detected": "Sacudida detectada.",
       "gentle": "Suave",
       "default": "Predeterminada",

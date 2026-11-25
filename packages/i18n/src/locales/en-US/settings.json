@@ -334,7 +334,7 @@
     "shakeCalibration": {
       "title": "Shake Strength",
       "hint": "Shake your phone to test the Podcast Clip gesture.",
-      "unavailable": "Test the Podcast Clip gesture on a physical phone.",
+      "unavailable": "Shake to Clip is unavailable. Use the Clip button instead.",
       "detected": "Shake detected.",
       "gentle": "Gentle",
       "default": "Default",

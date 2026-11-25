@@ -186,7 +186,21 @@ function PermittedPodcastRecentClip({
         }),
     });
   });
-  usePodcastClipShake(canListen, clipShakeStrength, onShake);
+  const reportedMissingSensor = useRef(false);
+  const onShakeUnavailable = useEventCallback(() => {
+    if (reportedMissingSensor.current || !canShake()) return;
+    reportedMissingSensor.current = true;
+    showNativeNotice({
+      message: describeMessage("settings:podcast.shakeCalibration.unavailable"),
+      dedupeKey: "podcast-clip-shake-unavailable",
+    });
+  });
+  usePodcastClipShake(
+    canListen,
+    clipShakeStrength,
+    onShake,
+    onShakeUnavailable,
+  );
   useEffect(() => {
     if (state.status === "idle" || state.status === "notReady") {
       pausedPlayback.current = null;

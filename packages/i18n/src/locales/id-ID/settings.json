@@ -327,7 +327,7 @@
     "shakeCalibration": {
       "title": "Kekuatan guncangan",
       "hint": "Goyangkan ponsel untuk mencoba gestur Clip di podcast.",
-      "unavailable": "Coba gestur Clip di podcast pada ponsel sungguhan.",
+      "unavailable": "Goyangan tidak dapat dideteksi saat ini. Gunakan tombol Clip.",
       "detected": "Guncangan terdeteksi.",
       "gentle": "Pelan",
       "default": "Bawaan",

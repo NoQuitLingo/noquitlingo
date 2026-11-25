@@ -327,7 +327,7 @@
     "shakeCalibration": {
       "title": "搖動強度",
       "hint": "搖一搖手機，測試觸發 Podcast Clip 的手勢。",
-      "unavailable": "請用實體手機測試觸發 Podcast Clip 的搖動手勢。",
+      "unavailable": "目前無法搖動手機開啟 Clip，請改用 Clip 按鈕。",
       "detected": "已偵測到搖動。",
       "gentle": "輕搖",
       "default": "預設",

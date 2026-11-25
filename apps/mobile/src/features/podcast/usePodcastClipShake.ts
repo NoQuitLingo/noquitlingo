@@ -12,6 +12,7 @@ export function usePodcastClipShake(
   enabled: boolean,
   strength: PodcastClipShakeStrength,
   onShake: (isListening: () => boolean) => void,
+  onUnavailable?: () => void,
 ) {
   const [sensorAvailable, setSensorAvailable] = useState<boolean | null>(null);
   const native = Platform.OS === "android" || Platform.OS === "ios";
@@ -35,15 +36,17 @@ export function usePodcastClipShake(
       const isListening = () =>
         generation === current && AppState.currentState === "active";
 
+      const unavailable = () => {
+        if (!isListening()) return;
+        setSensorAvailable(false);
+        onUnavailable?.();
+      };
       const start = async () => {
         const { Accelerometer } = await import("expo-sensors");
         if (!isListening()) return;
         const available = await Accelerometer.isAvailableAsync();
         if (!isListening()) return;
-        if (!available) {
-          setSensorAvailable(false);
-          return;
-        }
+        if (!available) return unavailable();
         const detectShake = createPodcastClipShakeDetector(strength);
         Accelerometer.setUpdateInterval(SAMPLE_INTERVAL_MS);
         subscription = Accelerometer.addListener((measurement) => {
@@ -56,9 +59,7 @@ export function usePodcastClipShake(
         setSensorAvailable(true);
       };
       // Some development clients do not bundle a sensor module.
-      void start().catch(() => {
-        if (isListening()) setSensorAvailable(false);
-      });
+      void start().catch(unavailable);
     };
 
     const appState = AppState.addEventListener("change", update);
@@ -67,7 +68,7 @@ export function usePodcastClipShake(
       appState.remove();
       stop();
     };
-  }, [enabled, native, onShake, strength]);
+  }, [enabled, native, onShake, onUnavailable, strength]);
 
   return native ? sensorAvailable : false;
 }
