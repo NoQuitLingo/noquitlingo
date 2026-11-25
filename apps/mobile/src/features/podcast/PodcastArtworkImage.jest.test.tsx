@@ -216,11 +216,9 @@ describe("Podcast cover reveals", () => {
     );
     fireEvent.press(screen.getByText("Learning English"));
     fireEvent.press(
-      screen.getByTestId("podcast-library-cover-action-trigger-7"),
+      screen.getByLabelText("Podcast options for Learning English"),
     );
-    fireEvent.press(
-      screen.getByTestId("podcast-library-cover-action-unsubscribe-7"),
-    );
+    fireEvent.press(screen.getByLabelText("Unsubscribe from Learning English"));
     expect(nextOpen).toHaveBeenCalledTimes(1);
     expect(nextRemove).toHaveBeenCalledTimes(1);
     expect(firstOpen).not.toHaveBeenCalled();

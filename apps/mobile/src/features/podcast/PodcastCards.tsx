@@ -10,8 +10,9 @@ import {
 import { type PodcastDiscoveryEntry, type PodcastFeed } from "@lumoralingo/api";
 import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
 
+import { LibraryCoverMenu } from "../../components/library/LibraryCoverMenu";
 import { Chip } from "../../components/ui";
 import { useEventCallback } from "../../hooks/useEventCallback";
 import { resolveAssetUrl } from "../../utils/navHelpers";
@@ -34,18 +35,6 @@ export const CARD_IMAGE_PLACEHOLDER = "";
 const styles = createThemedStyles(({ shadows, themeId }) => ({
   shadowSoft: {
     ...shadows.soft,
-  },
-  libraryCoverActionButton: {
-    ...coverOverlayActionStylesByTheme[themeId].actionButton,
-  },
-  libraryCoverActionMenu: {
-    ...coverOverlayActionStylesByTheme[themeId].actionMenu,
-    alignItems: "center",
-    borderRadius: 999,
-    borderWidth: 0,
-    gap: 4,
-    paddingVertical: 0,
-    width: 34,
   },
   discoveryCoverActionButton: {
     ...coverOverlayActionStylesByTheme[themeId].actionButton,
@@ -236,7 +225,6 @@ const LibraryFeedCardBody = memo(function LibraryFeedCardBody({
   onUnsubscribePress,
   width,
 }: LibraryFeedCardProps) {
-  const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
@@ -261,60 +249,24 @@ const LibraryFeedCardBody = memo(function LibraryFeedCardBody({
             revealOnDisplay
           />
         </TouchableOpacity>
-        {onUnsubscribePress && isOptionsOpen ? (
-          <View
-            className="absolute right-2 top-2"
-            style={themedStyles.libraryCoverActionMenu}
-            testID={`podcast-library-cover-action-menu-${item.id}`}
-          >
-            <TouchableOpacity
-              accessibilityLabel={t("podcast:actions.closePodcastOptions", {
-                title: item.title,
-              })}
-              activeOpacity={0.85}
-              onPress={() => setIsOptionsOpen(false)}
-              style={themedStyles.libraryCoverActionButton}
-              testID={`podcast-library-cover-action-close-${item.id}`}
-            >
-              <MoreHorizontal
-                size={coverOverlayActionIconSize}
-                color={colors.text.inverse}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityLabel={t("podcast:actions.unsubscribeFrom", {
-                title: item.title,
-              })}
-              activeOpacity={0.85}
-              onPress={() => {
-                setIsOptionsOpen(false);
-                onUnsubscribePress();
-              }}
-              style={themedStyles.libraryCoverActionButton}
-              testID={`podcast-library-cover-action-unsubscribe-${item.id}`}
-            >
-              <Trash2
-                size={coverOverlayActionIconSize}
-                color={colors.text.inverse}
-              />
-            </TouchableOpacity>
-          </View>
-        ) : onUnsubscribePress ? (
-          <TouchableOpacity
-            accessibilityLabel={t("podcast:actions.openPodcastOptions", {
+        {onUnsubscribePress ? (
+          <LibraryCoverMenu
+            expanded={isOptionsOpen}
+            optionsLabel={t(
+              isOptionsOpen
+                ? "podcast:actions.closePodcastOptions"
+                : "podcast:actions.openPodcastOptions",
+              { title: item.title },
+            )}
+            removeLabel={t("podcast:actions.unsubscribeFrom", {
               title: item.title,
             })}
-            activeOpacity={0.85}
-            className="absolute right-2 top-2"
-            onPress={() => setIsOptionsOpen(true)}
-            style={themedStyles.libraryCoverActionButton}
-            testID={`podcast-library-cover-action-trigger-${item.id}`}
-          >
-            <MoreHorizontal
-              size={coverOverlayActionIconSize}
-              color={colors.text.inverse}
-            />
-          </TouchableOpacity>
+            onToggle={() => setIsOptionsOpen((open) => !open)}
+            onRemove={() => {
+              setIsOptionsOpen(false);
+              onUnsubscribePress();
+            }}
+          />
         ) : null}
       </View>
 
