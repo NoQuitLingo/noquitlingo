@@ -4,7 +4,16 @@ import json
 import logging
 from typing import Annotated, List, Literal, NoReturn, Optional
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -446,9 +455,17 @@ async def get_trending_podcasts(
     ]
 
 
+def _wake_pending_episode_import(request: Request, response: FeedResponse) -> None:
+    if response.episode_import_status == "pending":
+        importer = getattr(request.app.state, "podcast_episode_importer", None)
+        if importer is not None:
+            importer.wake()
+
+
 @router.post("/subscribe")
 async def subscribe_to_podcast(
     req: SubscribeRequest,
+    request: Request,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> FeedResponse:
@@ -472,9 +489,10 @@ async def subscribe_to_podcast(
             payload=response.model_dump(mode="json", exclude={"episode_import_status"}),
             commit=False,
         )
-    # ACK only after membership and import intent are durable. A publisher is
-    # never part of this request or its transaction.
+    # ACK only after membership and import intent are durable. The importer
+    # owns the RSS request and never receives this DB session.
     await db.commit()
+    _wake_pending_episode_import(request, response)
     return response
 
 
@@ -545,6 +563,7 @@ async def get_feed_detail(
 @router.post("/feed/{feed_id}/episode-import/retry")
 async def retry_feed_episode_import(
     feed_id: int,
+    request: Request,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> FeedResponse:
@@ -553,6 +572,7 @@ async def retry_feed_episode_import(
         raise HTTPException(status_code=404, detail="Subscription not found")
     response = build_feed_response(feed, feed.episode_count)
     await db.commit()
+    _wake_pending_episode_import(request, response)
     return response
 
 

@@ -114,6 +114,36 @@ async def producer_sleep(seconds):
     raise ProducerPaused
 
 
+async def producer_wait(signal: asyncio.Event, *, timeout: float | None) -> None:
+    """Wait for a signal or deadline, or exit at a deployment pause."""
+    runtime = current()
+    if runtime is not None and runtime.background_paused:
+        raise ProducerPaused
+    if signal.is_set() or timeout == 0:
+        return
+    if runtime is None:
+        try:
+            await asyncio.wait_for(signal.wait(), timeout=timeout)
+        except TimeoutError:
+            pass
+        return
+
+    waiters = (
+        asyncio.create_task(signal.wait()),
+        asyncio.create_task(runtime._pause.wait()),
+    )
+    try:
+        await asyncio.wait(
+            waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+        )
+    finally:
+        for waiter in waiters:
+            waiter.cancel()
+        await asyncio.gather(*waiters, return_exceptions=True)
+    if runtime.background_paused:
+        raise ProducerPaused
+
+
 def try_capacity(namespace: str, limit: int):
     """Reserve one host-wide slot; caller must close the returned handle."""
     for index in range(limit):
