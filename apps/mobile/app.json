@@ -34,7 +34,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
-        "UIBackgroundModes": ["audio", "fetch"]
+        "UIBackgroundModes": ["audio", "fetch"],
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.lumoralingo.practice"
     },
