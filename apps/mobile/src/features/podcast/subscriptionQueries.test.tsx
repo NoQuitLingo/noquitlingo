@@ -72,9 +72,12 @@ async function flush() {
   });
 }
 
-async function mountSubscriptions() {
+async function mountSubscriptions(synchronize?: boolean) {
   function View() {
-    subscriptions = useMobilePodcastSubscriptions({ scopeKey: "ui-scope" });
+    subscriptions = useMobilePodcastSubscriptions({
+      scopeKey: "ui-scope",
+      synchronize,
+    });
     return <>{subscriptions.feeds[0]?.title ?? "empty"}</>;
   }
   await act(async () => {
@@ -216,6 +219,25 @@ describe("mobile podcast domain cache consumers", () => {
     resolve(Response.json(feed("fresh")));
     await flush();
     expect(subscriptions.feeds[0].title).toBe("fresh");
+  });
+
+  it("observes saved subscriptions without syncing until explicitly refreshed", async () => {
+    await prepareSubscriptions();
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    mocks.request
+      .mockClear()
+      .mockImplementation(async () => Response.json(feed("fresh")));
+
+    await mountSubscriptions(false);
+    expect(subscriptions.feeds[0]?.title).toBe("saved");
+    expect(mocks.request).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await subscriptions.refetch();
+    });
+    await flush();
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(subscriptions.feeds[0]?.title).toBe("fresh");
   });
 
   it("withdraws subscriptions on permission denial without a refresh loop", async () => {

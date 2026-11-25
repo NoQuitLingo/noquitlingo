@@ -2084,30 +2084,57 @@ it("loads discovery categories and updates the selected category", async () => {
   expect(await screen.findByText("Trending in Education")).toBeTruthy();
 });
 
-it("filters onboarding charts and searches by category and subscribes to a filtered show", async () => {
+it("shows bundled onboarding charts offline before account scope and only admits visible artwork", async () => {
+  mockScope = null;
+  onlineManager.setOnline(false);
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByText("All Ears English Podcast")).toBeVisible();
+  expect(
+    screen.getByLabelText("Subscribe to All Ears English Podcast"),
+  ).toBeDisabled();
+  expect(mockArtworkRender.mock.calls.some(([props]) => props.uris)).toBe(
+    false,
+  );
+
+  const list = screen.UNSAFE_getByType(FlatList);
+  await act(async () => {
+    list.props.onViewableItemsChanged({
+      viewableItems: [{ item: list.props.data[0] }],
+    });
+  });
+  const withSource = mockArtworkRender.mock.calls.filter(
+    ([props]) => props.uris,
+  );
+  expect(withSource.map(([props]) => props)).toEqual([
+    expect.objectContaining({
+      uris: [expect.stringMatching(/^https:\/\/is1-ssl\.mzstatic\.com\//)],
+      cacheOnly: true,
+    }),
+  ]);
+
+  fireEvent.press(screen.getByRole("button", { name: "Science" }));
+  expect(screen.getByText("Hidden Brain")).toBeVisible();
+  expect(screen.queryByText("All Ears English Podcast")).toBeNull();
+});
+
+it("browses onboarding charts locally and submits live search with the selected category", async () => {
   const filteredShow = {
     title: "Physics podcast",
     rss_url: "https://example.test/physics.xml",
     categories: [{ slug: "science", name: "Science" }],
     is_subscribed: false,
   };
-  jest
-    .mocked(podcastApi.getCategories)
-    .mockResolvedValue([{ id: "science", slug: "science", name: "Science" }]);
-  jest
-    .mocked(podcastApi.getTrending)
-    .mockImplementation(async (_limit, slug) =>
-      slug === "science"
-        ? [filteredShow]
-        : [
-            {
-              title: "General chart",
-              rss_url: "https://example.test/chart.xml",
-              categories: [],
-              is_subscribed: false,
-            },
-          ],
-    );
   jest.mocked(podcastApi.search).mockResolvedValueOnce([filteredShow]);
   jest.mocked(podcastApi.subscribe).mockResolvedValueOnce({
     id: 15,
@@ -2126,22 +2153,17 @@ it("filters onboarding charts and searches by category and subscribes to a filte
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByText("General chart")).toBeVisible();
-  const science = await screen.findByRole("button", { name: "Science" });
-  fireEvent.press(science);
+  expect(screen.getByText("All Ears English Podcast")).toBeVisible();
+  const searchField = () => screen.getByLabelText("Search podcasts");
+  fireEvent.changeText(searchField(), "physics");
+  fireEvent.press(screen.getByRole("button", { name: "Science" }));
   expect(
     screen.getByRole("button", { name: "Science", selected: true }),
   ).toBeVisible();
-  expect(await screen.findByText("Physics podcast")).toBeVisible();
-  expect(screen.queryByText("General chart")).toBeNull();
-  expect(podcastApi.getTrending).toHaveBeenCalledWith(
-    expect.any(Number),
-    "science",
-  );
+  expect(screen.getByText("Hidden Brain")).toBeVisible();
+  expect(podcastApi.search).not.toHaveBeenCalled();
 
-  const search = screen.getByLabelText("Search podcasts");
-  fireEvent.changeText(search, "physics");
-  fireEvent(search, "submitEditing");
+  fireEvent(searchField(), "submitEditing");
   await waitFor(() =>
     expect(podcastApi.search).toHaveBeenCalledWith(
       "physics",
@@ -2163,26 +2185,18 @@ it("filters onboarding charts and searches by category and subscribes to a filte
     filteredShow.title,
   );
 
-  fireEvent.press(screen.getByRole("button", { name: "Clear" }));
-  expect(
-    await screen.findByLabelText("Subscribed to Physics podcast"),
-  ).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "All" }));
-  expect(await screen.findByText("General chart")).toBeVisible();
+  expect(screen.getByText("All Ears English Podcast")).toBeVisible();
+  expect(podcastApi.search).toHaveBeenCalledTimes(1);
+  expect(podcastApi.getCategories).not.toHaveBeenCalled();
+  expect(podcastApi.getTrending).not.toHaveBeenCalled();
 });
 
 it("keeps other shows and setup completion available while subscription saves are pending", async () => {
-  const shows = [
-    { title: "Two-minute science", rss_url: "https://example.test/science" },
-    { title: "World stories", rss_url: "https://example.test/stories" },
-  ];
-  jest.mocked(podcastApi.getTrending).mockResolvedValue(
-    shows.map((show) => ({
-      ...show,
-      categories: [],
-      is_subscribed: false,
-    })),
-  );
+  const featured = {
+    title: "All Ears English Podcast",
+    rss_url: "https://feeds.megaphone.fm/allearsenglish",
+  };
   let accept!: (feed: PodcastFeed) => void;
   let reject!: (error: Error) => void;
   jest
@@ -2212,13 +2226,13 @@ it("keeps other shows and setup completion available while subscription saves ar
 
   const pressEvent = { stopPropagation: jest.fn() };
   fireEvent.press(
-    await screen.findByLabelText("Subscribe to Two-minute science"),
+    screen.getByLabelText("Subscribe to All Ears English Podcast"),
     pressEvent,
   );
   expect(
-    screen.queryByLabelText("Subscribed to Two-minute science"),
+    screen.queryByLabelText("Subscribed to All Ears English Podcast"),
   ).toBeNull();
-  const second = screen.getByLabelText("Subscribe to World stories");
+  const second = screen.getByLabelText("Subscribe to Short Wave");
   expect(second).toBeEnabled();
   fireEvent.press(second, pressEvent);
   fireEvent.press(screen.getByRole("button", { name: "Not now" }));
@@ -2227,20 +2241,18 @@ it("keeps other shows and setup completion available while subscription saves ar
 
   await act(async () =>
     accept({
-      ...shows[0],
+      ...featured,
       id: 17,
       episode_import_status: "pending",
     }),
   );
   expect(
-    await screen.findByLabelText("Subscribed to Two-minute science"),
+    await screen.findByLabelText("Subscribed to All Ears English Podcast"),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
   await act(async () => reject(new Error("subscription save failed")));
-  expect(screen.queryByLabelText("Subscribed to World stories")).toBeNull();
-  expect(
-    await screen.findByLabelText("Subscribe to World stories"),
-  ).toBeEnabled();
+  expect(screen.queryByLabelText("Subscribed to Short Wave")).toBeNull();
+  expect(await screen.findByLabelText("Subscribe to Short Wave")).toBeEnabled();
 });
 
 const subscriptionFile = {
@@ -2273,7 +2285,6 @@ it("lets the user finish onboarding after a successful OPML import without closi
       />
     </QueryClientProvider>,
   );
-  await screen.findByText("Trending show");
 
   const importButton = () =>
     screen.getByRole("button", { name: "Import podcast subscriptions" });
@@ -2476,7 +2487,6 @@ it("shows the native failure alert for an unreadable OPML file and allows anothe
 
   const importButton = () =>
     screen.getByRole("button", { name: "Import podcast subscriptions" });
-  await screen.findByText("Trending show");
   await act(async () => fireEvent.press(importButton()));
   expect(getActiveNativeDialog()).toMatchObject({
     kind: "alert",

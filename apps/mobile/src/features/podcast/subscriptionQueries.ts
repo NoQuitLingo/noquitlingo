@@ -12,7 +12,11 @@ import { getMobileClientCache } from "../../lib/mobileClientCache";
 const admissionDenials = new WeakMap<object, CacheReadError>();
 
 export function useMobilePodcastSubscriptions(
-  options: { scopeKey?: string | null; enabled?: boolean } = {},
+  options: {
+    scopeKey?: string | null;
+    enabled?: boolean;
+    synchronize?: boolean;
+  } = {},
 ) {
   const cache = getMobileClientCache();
   const [, changed] = useState(0);
@@ -47,6 +51,7 @@ export function useMobilePodcastSubscriptions(
     cache,
     request,
     enabled: options.enabled !== false,
+    synchronize: options.synchronize,
   });
   const admission = cache.getAdmission();
   const denied = admission ? (admissionDenials.get(admission) ?? null) : null;

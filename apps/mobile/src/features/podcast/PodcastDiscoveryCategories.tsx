@@ -43,7 +43,7 @@ export function PodcastDiscoveryCategories({
   onSelect,
   style,
 }: {
-  categories: readonly PodcastCategory[];
+  categories: readonly Pick<PodcastCategory, "slug" | "name">[];
   selectedSlug: string | null;
   onSelect: (slug: string | null) => void;
   style?: StyleProp<ViewStyle>;

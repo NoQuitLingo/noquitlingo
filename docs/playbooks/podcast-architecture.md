@@ -77,6 +77,32 @@ To ensure instant response times and avoid hitting API rate limits:
 6.  **Completeness**: Reject Apple cache and snapshot entries containing unresolved RSS URLs. Record the upstream request limit separately from the final actionable result count because Apple can omit RSS URLs for a small number of chart entries. Persist only provider-global data with `is_subscribed=false`; user subscription state remains database-derived per request.
 7.  **Provider Isolation**: Podcast Index data never enters the Apple snapshot. Its cache is bounded and process-local. It honors usable upstream cache directives and falls back to the Apple-equivalent 12-hour TTL when the response provides none.
 
+## Mobile Onboarding Catalog
+
+Step 2 ships a checked-in US show list: the featured picks in **All** and up to
+50 shows per category. Entering the step and changing categories do not fetch
+categories, charts, or subscriptions. Saved subscription state is read locally;
+submitted Search, Subscribe, and OPML import keep their existing API behavior.
+Changing categories shows the new chart and keeps the typed text for another
+explicit Search. Cover links load only after a row becomes visible. Uncached covers have a
+placeholder offline. Do not add third-party cover files to the app bundle.
+
+Refresh the catalog explicitly from a development backend. With a development
+access token in `PODCAST_ONBOARDING_ACCESS_TOKEN`, run from the repo root:
+
+```bash
+node apps/mobile/scripts/refresh-onboarding-podcasts.mjs --output tmp/onboarding-podcasts-next.json
+```
+
+Use `--api-base` to select a different backend (default `http://127.0.0.1:8000`).
+Use HTTPS for non-loopback development backends. The command preserves the
+featured feeds and writes a new draft (it won't overwrite an existing file).
+It keeps public show metadata and Apple CDN artwork links only, not account
+state or backend artwork URLs. Review the charts and featured feeds before
+replacing `apps/mobile/src/features/nav/data/onboardingPodcasts.json`, then run
+`pnpm exec prettier --write apps/mobile/src/features/nav/data/onboardingPodcasts.json`.
+Never fetch or regenerate the catalog during a build.
+
 ## Development Tips
 
 - **Proxy Support**: All upstream calls respect the `PROXY_URL` env var.
