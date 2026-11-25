@@ -182,6 +182,7 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     fontWeight: "600",
     color: colors.action.secondaryFg,
   },
+  hiddenChoiceLabel: { opacity: 0 },
   choice: {
     flex: 1,
     minHeight: 52,
@@ -221,12 +222,6 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     color: colors.text.primary,
   },
   decision: { gap: 8 },
-  question: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "400",
-    color: colors.text.secondary,
-  },
   answerPair: { flexDirection: "row", gap: 10 },
   stack: { flexDirection: "column" },
 }));

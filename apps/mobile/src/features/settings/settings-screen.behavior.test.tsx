@@ -3381,6 +3381,10 @@ describe("SettingsScreen saved accounts", () => {
         screen.getByRole("progressbar", { name: "Loading…" }),
       ).toBeTruthy();
       expect(
+        screen.getByLabelText("Refresh wordbooks").props.accessibilityState
+          .busy,
+      ).toBe(false);
+      expect(
         screen.queryByText("No wordbooks yet. Import a file to create one."),
       ).toBeNull();
 
@@ -3417,8 +3421,22 @@ describe("SettingsScreen saved accounts", () => {
     ).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
 
+    const refresh = deferred<{ items: WordbookSummary[] }>();
+    settingsMocks.getWordbooks.mockReturnValueOnce(refresh.promise);
     fireEvent.press(screen.getByLabelText("Refresh wordbooks"));
+    await waitFor(() =>
+      expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2),
+    );
+    expect(
+      screen.getByLabelText("Refresh wordbooks").props.accessibilityState.busy,
+    ).toBe(true);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText("Working…")).toBeNull();
 
+    await act(async () => {
+      refresh.resolve({ items: [] });
+      await refresh.promise;
+    });
     expect(
       await screen.findByText("No wordbooks yet. Import a file to create one."),
     ).toBeTruthy();
@@ -3492,6 +3510,77 @@ describe("SettingsScreen saved accounts", () => {
       expect(runtime.formatMessage(notice.message)).toBe(expectedNotice);
     },
   );
+
+  it("reports a successful Wordbook import after its refresh settles, even if the refresh fails", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
+    vi.mocked(getDocumentAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: "file:///cache/DocumentPicker/copy.txt",
+          name: "Harbor Words.txt",
+          mimeType: "text/plain",
+          lastModified: 0,
+        },
+      ],
+    });
+    const refresh = deferred<{ items: WordbookSummary[] }>();
+    vi.spyOn(userSettingsApi, "importWordbook").mockImplementationOnce(
+      async () => {
+        settingsMocks.getWordbooks.mockReturnValueOnce(refresh.promise);
+        return {
+          item: book(3, "Harbor Words", 3, true),
+          created: true,
+          total_count: 3,
+          imported_count: 3,
+          duplicate_count: 0,
+          skipped_count: 0,
+        };
+      },
+    );
+    renderWithProviders(<WordbooksSettingsScreen />);
+    await screen.findByText("No wordbooks yet. Import a file to create one.");
+    const loadCount = settingsMocks.getWordbooks.mock.calls.length;
+
+    fireEvent.press(screen.getByText("Import File"));
+    await waitFor(() =>
+      expect(settingsMocks.getWordbooks.mock.calls.length).toBeGreaterThan(
+        loadCount,
+      ),
+    );
+    expect(
+      screen.getByLabelText("Working…").props.accessibilityState.busy,
+    ).toBe(true);
+    expect(
+      screen.getByLabelText("Refresh wordbooks").props.accessibilityState.busy,
+    ).toBe(false);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(settingsMocks.showNativeNotice).not.toHaveBeenCalled();
+
+    await act(async () => {
+      refresh.reject(new TypeError("offline"));
+      await refresh.promise.catch(() => undefined);
+    });
+    await screen.findByText("Import File");
+    expect(
+      screen.getByLabelText("Refresh wordbooks").props.accessibilityState.busy,
+    ).toBe(false);
+    expect(settingsMocks.showNativeNotice).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.showNativeNotice).toHaveBeenCalledWith({
+      message: {
+        id: "settings:wordbooks.importedNotice",
+        values: { count: 3, formattedCount: "3" },
+      },
+      tone: "success",
+    });
+  });
 
   it("toggles a wordbook from the native checkbox without waiting for refresh", async () => {
     const refreshedActiveWords = deferred<{ words: string[] }>();

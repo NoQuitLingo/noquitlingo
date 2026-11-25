@@ -3590,7 +3590,9 @@ export default function UnifiedPlayerRoute() {
         className="border-t border-border-default bg-surface-card px-4 pt-2 pb-3"
         style={nativeWindFallbacks.borderTopDefault}
       >
-        {mobileLayout.footerStatusKind !== "playbackOnly" ? (
+        {mobileLayout.footerStatusKind !== "playbackOnly" &&
+        (normalizedSourceType !== "audiobook" ||
+          adjustedSegments.length > 0) ? (
           <View className="mb-2">
             <Text className="text-text-muted text-[10px] uppercase font-bold">
               {t("player:status.nowPlaying")}

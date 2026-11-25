@@ -205,6 +205,7 @@ jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value: string) => value,
 }));
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
+  isPodcastTranscriptTracked: () => false,
   usePodcastIntensiveListeningAction: () => ({
     openIntensiveListening: mockOpenIntensive,
   }),
@@ -1271,6 +1272,70 @@ it("refreshes downloaded transcript readiness even when artwork has not changed"
   );
   rerenderHome(view);
   expect(intensive().props.accessibilityHint).toBe("Open Intensive Listening");
+});
+
+it("keeps a downloaded transcript busy through stale metadata and makes it actionable when ready", async () => {
+  mockParams.tab = "downloads";
+  const key = "account-a:42";
+  const episode = {
+    id: 42,
+    title: "Retained audio",
+    transcript_status: "pending",
+  };
+  mockDownloads.downloads = {
+    [key]: {
+      episode,
+      scopeId: "account-a",
+      downloadedAt: 1,
+      localPath: "file:///saved.mp3",
+      size: 1024,
+    },
+  };
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
+    {
+      episode: { ...episode, transcript_status: "none" },
+      feed: { id: 7, title: "Feed" },
+    },
+  ] as never);
+  const view = renderHome();
+  const intensive = () =>
+    screen.getByRole("button", {
+      name: "Open Retained audio in Intensive Listening",
+    });
+  await waitFor(() =>
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledWith([42]),
+  );
+  expect(mockDownloads.updateDownloadEpisode).not.toHaveBeenCalled();
+  expect(screen.getByText("Transcription queued")).toBeVisible();
+  expect(
+    screen.getByTestId("downloaded-episode-row-42-transcript-spinner"),
+  ).toBeVisible();
+  expect(intensive()).toBeDisabled();
+
+  function publish(transcript_status: string) {
+    mockDownloads.downloads = {
+      [key]: {
+        ...mockDownloads.downloads[key],
+        episode: { ...episode, transcript_status },
+      },
+    };
+    rerenderHome(view);
+  }
+
+  publish("processing");
+  expect(screen.queryByText("Transcription queued")).toBeNull();
+  expect(screen.getByText("Transcribing")).toBeVisible();
+  fireEvent.press(intensive());
+  expect(mockOpenIntensive).not.toHaveBeenCalled();
+
+  publish("completed");
+  expect(screen.queryByText("Transcribing")).toBeNull();
+  expect(
+    screen.queryByTestId("downloaded-episode-row-42-transcript-spinner"),
+  ).toBeNull();
+  expect(intensive()).toBeEnabled();
+  fireEvent.press(intensive());
+  expect(mockOpenIntensive).toHaveBeenCalledTimes(1);
 });
 
 it("never paints an empty library before account admission or subscription restoration", async () => {

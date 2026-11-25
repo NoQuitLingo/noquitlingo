@@ -113,7 +113,11 @@ import {
 import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import { usePodcastSubscriptionFileImport } from "../usePodcastSubscriptionFileImport";
 import { usePodcastSubscribeRequests } from "../usePodcastSubscribeRequests";
-import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
+import {
+  isPodcastTranscriptTracked,
+  usePodcastIntensiveListeningAction,
+} from "../usePodcastIntensiveListeningAction";
+import { getPodcastTranscriptAction } from "../transcriptionAction";
 import {
   CloudOff,
   Download,
@@ -707,6 +711,7 @@ function PodcastHomeContent() {
     transcriptStatusByEpisodeId: transcriptStatus,
     upsertEpisodeTranscriptStatus,
     isStillActive: isPodcastHomeActive,
+    watchDownloadedTranscripts: activeTab === "downloads",
   });
 
   const downloads = useMemo(
@@ -849,6 +854,7 @@ function PodcastHomeContent() {
     }
 
     const isCurrent = authService.captureRuntimeGuard();
+    const downloadsAtRequest = useDownloadStore.getState().downloads;
     try {
       const items = await podcastApi.getEpisodesBatch(episodeIds);
       if (
@@ -903,11 +909,26 @@ function PodcastHomeContent() {
         ) {
           update.image_url = nextMetadata.image_url;
         }
+        const initialStatus = getScopedPodcastDownload(
+          downloadsAtRequest,
+          item.episode.id,
+          downloadScopeKey,
+        )?.episode.transcript_status;
+        const currentStatus = current.episode.transcript_status;
+        const nextStatus = item.episode.transcript_status;
+        // An episode batch can begin before a job is accepted or finish after
+        // a poll. While a job is tracked, only its status may replace busy.
         if (
-          typeof item.episode.transcript_status === "string" &&
-          item.episode.transcript_status !== current.episode.transcript_status
+          typeof nextStatus === "string" &&
+          nextStatus !== currentStatus &&
+          initialStatus === currentStatus &&
+          !(
+            getPodcastTranscriptAction(currentStatus).kind === "wait" &&
+            (nextStatus === "none" ||
+              isPodcastTranscriptTracked(downloadScopeKey, item.episode.id))
+          )
         ) {
-          update.transcript_status = item.episode.transcript_status;
+          update.transcript_status = nextStatus;
         }
         if (Object.keys(update).length > 0) {
           store.updateDownloadEpisode(
@@ -1973,10 +1994,7 @@ function PodcastHomeContent() {
                     { maxUnits: 2, unitDisplay: "short" },
                   )}`}
                   artworkUris={coverImageUrls}
-                  transcriptStatus={
-                    transcriptStatus[item.episode.id] ??
-                    item.episode.transcript_status
-                  }
+                  transcriptStatus={item.episode.transcript_status}
                   isFavorite={isFavorite}
                   favoriteBusy={Boolean(removingFavorite[item.episode.id])}
                   testID={`downloaded-episode-row-${item.episode.id}`}
@@ -2020,7 +2038,6 @@ function PodcastHomeContent() {
         sortedDownloads,
         t,
         themedStyles,
-        transcriptStatus,
       ],
     ),
     favorites: useMemo(

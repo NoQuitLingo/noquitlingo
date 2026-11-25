@@ -461,6 +461,10 @@ function PodcastHomeEpisodeRow({
   const themedStyles = useThemedStyles(styles);
   const { t, formatter, formatMessage } = useI18n();
   const transcriptAction = getPodcastTranscriptAction(transcriptStatus);
+  const transcriptWait =
+    downloadAction === "delete" && transcriptAction.kind === "wait"
+      ? transcriptAction.status
+      : null;
   const downloadBusy =
     downloadStatus === "pending" || downloadStatus === "downloading";
   const downloadRetry =
@@ -596,6 +600,21 @@ function PodcastHomeEpisodeRow({
           </View>
         ) : null}
 
+        {transcriptWait ? (
+          <View style={themedStyles.downloadStatus}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={themedStyles.downloadStatusText}
+            >
+              {t(
+                transcriptWait === "pending"
+                  ? "podcast:transcription.queuedTitle"
+                  : "podcast:feed.transcript.transcribing",
+              )}
+            </Text>
+          </View>
+        ) : null}
+
         <View
           style={themedStyles.episodeActions}
           testID={testID ? `${testID}-actions` : undefined}
@@ -657,18 +676,32 @@ function PodcastHomeEpisodeRow({
               transcriptAction.descriptionDescriptor,
             )}
             accessibilityRole="button"
+            accessibilityState={{
+              busy: Boolean(transcriptWait),
+              disabled: Boolean(transcriptWait),
+            }}
+            disabled={Boolean(transcriptWait)}
             hitSlop={7}
             onPress={onOpenIntensive}
             style={themedStyles.episodeActionButton}
           >
-            <BookOpen
-              size={16}
-              color={
-                transcriptAction.kind === "open"
-                  ? colors.action.primaryBg
-                  : colors.text.muted
-              }
-            />
+            {transcriptWait ? (
+              <ActivityIndicator
+                accessible={false}
+                color={colors.text.muted}
+                size="small"
+                testID={testID ? `${testID}-transcript-spinner` : undefined}
+              />
+            ) : (
+              <BookOpen
+                size={16}
+                color={
+                  transcriptAction.kind === "open"
+                    ? colors.action.primaryBg
+                    : colors.text.muted
+                }
+              />
+            )}
           </Pressable>
           <Pressable
             accessibilityLabel={t(

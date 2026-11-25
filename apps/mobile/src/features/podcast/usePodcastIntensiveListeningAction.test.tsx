@@ -1,6 +1,6 @@
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react-native/pure";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -20,14 +20,32 @@ const mocks = vi.hoisted(() => ({
   transcriptionFailed: vi.fn(),
   fileUris: [] as string[],
   fileExists: true,
+  runtime: 0,
   storeState: {
-    downloads: {} as Record<string, unknown>,
+    downloads: {} as Record<
+      string,
+      {
+        episode: { id: number; transcript_status: string };
+        localPath: string;
+        scopeId: string;
+      }
+    >,
     activeDownloads: {} as Record<string, unknown>,
+    updateDownloadEpisode:
+      vi.fn<
+        (
+          id: number,
+          update: { transcript_status: string },
+          scope: string,
+        ) => void
+      >(),
   },
 }));
 
 vi.mock("expo-router", () => ({
   useRouter: () => ({ push: mocks.push }),
+  useFocusEffect: (effect: React.EffectCallback) =>
+    React.useEffect(effect, [effect]),
 }));
 
 vi.mock("expo-file-system", () => ({
@@ -51,6 +69,12 @@ vi.mock("expo-file-system", () => ({
 
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+  authService: {
+    captureRuntimeGuard: () => {
+      const runtime = mocks.runtime;
+      return () => runtime === mocks.runtime;
+    },
+  },
   podcastApi: {
     getCurrentTranscriptionJob: mocks.getCurrentTranscriptionJob,
     getTranscriptionJob: mocks.getTranscriptionJob,
@@ -160,6 +184,15 @@ describe("usePodcastIntensiveListeningAction", () => {
       },
     };
     mocks.storeState.activeDownloads = {};
+    mocks.storeState.updateDownloadEpisode.mockImplementation(
+      (id, update, scope) => {
+        for (const record of Object.values(mocks.storeState.downloads)) {
+          if (record.episode.id === id && record.scopeId === scope) {
+            record.episode = { ...record.episode, ...update };
+          }
+        }
+      },
+    );
     mocks.getCurrentTranscriptionJob.mockResolvedValue(null);
     mocks.getTranscriptionJob.mockReset();
     mocks.showNativeNotice.mockReturnValue(10);
@@ -171,6 +204,10 @@ describe("usePodcastIntensiveListeningAction", () => {
       job_id: "job-42",
     });
     mocks.showNativeAlert.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    mocks.runtime += 1;
   });
 
   it("uploads an Expo file-backed FormData part instead of a React Native URI object", async () => {
@@ -215,6 +252,99 @@ describe("usePodcastIntensiveListeningAction", () => {
       hook.unmount();
     },
   );
+
+  it("publishes a late admission and live job progress across surfaces without repeating start or navigating", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.storeState.downloads.other = {
+        episode,
+        localPath: "file:///other/42.mp3",
+        scopeId: "scope-2",
+      };
+      let accepted!: (job: { job_id: string; status: string }) => void;
+      mocks.startMobileTranscriptionJob.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            accepted = resolve;
+          }),
+      );
+
+      const player = renderAction();
+      const downloads = renderAction();
+      let pending!: Promise<void>;
+      await act(async () => {
+        pending = player.result.current.openIntensiveListening(episode);
+      });
+      player.unmount();
+
+      await openEpisode(downloads);
+      expect(mocks.startMobileTranscriptionJob).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        accepted({ job_id: "job-42", status: "queued" });
+        await pending;
+      });
+      // The first canonical read still sees no active task or updated summary.
+      expect(mocks.storeState.downloads.episode.episode.transcript_status).toBe(
+        "pending",
+      );
+      expect(mocks.storeState.downloads.other.episode.transcript_status).toBe(
+        "none",
+      );
+
+      mocks.getCurrentTranscriptionJob.mockResolvedValueOnce({
+        id: "job-42",
+        status: "running",
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(mocks.storeState.downloads.episode.episode.transcript_status).toBe(
+        "processing",
+      );
+
+      mocks.getTranscriptionJob.mockResolvedValueOnce({
+        id: "job-42",
+        status: "completed",
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(mocks.storeState.downloads.episode.episode.transcript_status).toBe(
+        "completed",
+      );
+      expect(mocks.push).not.toHaveBeenCalled();
+      await openEpisode(downloads);
+      expect(mocks.push).toHaveBeenCalledTimes(1);
+      expect(mocks.startMobileTranscriptionJob).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores a late admission after the captured account runtime changes", async () => {
+    let accepted!: (job: { job_id: string; status: string }) => void;
+    mocks.startMobileTranscriptionJob.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          accepted = resolve;
+        }),
+    );
+    const player = renderAction();
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = player.result.current.openIntensiveListening(episode);
+    });
+    player.unmount();
+    mocks.runtime += 1;
+
+    await act(async () => {
+      accepted({ job_id: "job-42", status: "queued" });
+      await pending;
+    });
+    expect(mocks.storeState.updateDownloadEpisode).not.toHaveBeenCalled();
+    expect(mocks.transcriptionStarted).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
 
   it("announces start once the queued job begins and still opens the ready transcript", async () => {
     vi.useFakeTimers();

@@ -17,6 +17,7 @@ const toolbarTarget = 48;
 export function PodcastPlaybackSpeedControl({
   expanded,
   compact = false,
+  dense = false,
   disabled = false,
   rate = 1,
   rateLabel,
@@ -29,6 +30,7 @@ export function PodcastPlaybackSpeedControl({
 }: {
   expanded: boolean;
   compact?: boolean;
+  dense?: boolean;
   disabled?: boolean;
   rate?: number;
   rateLabel: string;
@@ -47,7 +49,12 @@ export function PodcastPlaybackSpeedControl({
   return expanded ? (
     <View
       testID="playback-speed-inline-control"
-      style={[s.row, s.expanded, compact ? s.compactExpanded : pill]}
+      style={[
+        s.row,
+        s.expanded,
+        compact ? s.compactExpanded : pill,
+        dense && s.dense,
+      ]}
     >
       {compact && (
         // Paint the detail player's pill without clipping the taller touch targets.
@@ -81,11 +88,13 @@ export function PodcastPlaybackSpeedControl({
         hitSlop={compact ? 0 : 4}
         style={[s.center, compact && s.compactCenter]}
       >
-        <View style={s.icon}>
-          <PodcastSpeedIcon rate={rate} />
-        </View>
+        {!dense && (
+          <View style={s.icon}>
+            <PodcastSpeedIcon rate={rate} />
+          </View>
+        )}
         <Text className="font-mono" style={s.label} numberOfLines={1}>
-          {compact
+          {compact || dense
             ? rateLabel
             : t("podcast:player.speedWithRate", { rate: rateLabel })}
         </Text>
@@ -122,7 +131,7 @@ export function PodcastPlaybackSpeedControl({
       style={
         compact
           ? [s.iconButton, disabled && s.disabled]
-          : [s.row, s.folded, pill]
+          : [s.row, s.folded, pill, dense && s.dense]
       }
     >
       <View style={s.icon}>
@@ -147,6 +156,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   expanded: { minWidth: 154, paddingHorizontal: 3 },
   folded: { minWidth: 92, paddingHorizontal: 8, gap: 4 },
+  dense: { minWidth: 44 },
   step: {
     height: 36,
     width: 36,

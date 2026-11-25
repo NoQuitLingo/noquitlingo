@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Check, RefreshCw } from "lucide-react-native";
@@ -96,6 +96,10 @@ export function PodcastEpisodeReviewScreen({
   const { width, height, fontScale } = useWindowDimensions();
   const saving = useRef(false),
     memories = useRef(new Map<number, ClipMemory>());
+  const [answerAttempt, setAnswerAttempt] = useState<{
+    clipId: number;
+    outcome: PodcastReviewOutcome;
+  } | null>(null);
   const exit = useCallback(
     () => router.replace(returnTo as never),
     [returnTo, router],
@@ -230,21 +234,23 @@ export function PodcastEpisodeReviewScreen({
       return;
     const guard = authService.captureLocalAdmissionGuard();
     saving.current = true;
+    setAnswerAttempt({ clipId: clip.id, outcome });
+    let accepted: boolean;
     try {
       pause();
-      const result = await actions.answer(outcome);
-      if (!guard()) return;
-      if (!result) return;
-      playMobileHaptic("confirm", guard);
-      showNativeNotice({
-        tone: "success",
-        message: message("podcast:review.activity.accepted", {
-          number: num(index),
-        }),
-      });
+      accepted = Boolean(await actions.answer(outcome));
     } finally {
       saving.current = false;
+      setAnswerAttempt(null);
     }
+    if (!accepted || !guard()) return;
+    playMobileHaptic("confirm", guard);
+    showNativeNotice({
+      tone: "success",
+      message: message("podcast:review.activity.accepted", {
+        number: num(index),
+      }),
+    });
   };
   const done = data.completed && data.answeredHere;
   const sourceTime = clip
@@ -311,31 +317,38 @@ export function PodcastEpisodeReviewScreen({
       );
     if (data.error) return queueFailure;
     const preparing = current?.task.eligible && data.autoPreparing;
-    if (data.canAnswer || preparing || (data.submitting && !data.preparing))
+    if (
+      data.canAnswer ||
+      preparing ||
+      answerAttempt ||
+      (data.submitting && !data.preparing)
+    )
       return (
-        <>
-          {data.submitting && !data.preparing && (
-            <Text accessibilityLiveRegion="polite" style={st.question}>
-              {t("podcast:review.savingAnswer")}
-            </Text>
-          )}
-          <View style={[st.answerPair, width / fontScale < 205 && st.stack]}>
-            {(["still_unclear", "understood"] as const).map((value) => (
-              <ClipButton
-                key={value}
-                id={`clip-answer-${value}`}
-                label={t(
-                  value === "understood"
-                    ? "podcast:clip.understood"
-                    : "podcast:clip.stillUnclear",
-                )}
-                kind="choice"
-                disabled={!data.canAnswer || data.submitting || data.retrying}
-                action={() => void submit(value, pause)}
-              />
-            ))}
-          </View>
-        </>
+        <View style={[st.answerPair, width / fontScale < 205 && st.stack]}>
+          {(["still_unclear", "understood"] as const).map((value) => (
+            <ClipButton
+              key={value}
+              id={`clip-answer-${value}`}
+              label={t(
+                value === "understood"
+                  ? "podcast:clip.understood"
+                  : "podcast:clip.stillUnclear",
+              )}
+              kind="choice"
+              busy={
+                answerAttempt?.clipId === clip?.id &&
+                answerAttempt?.outcome === value
+              }
+              disabled={
+                !!answerAttempt ||
+                !data.canAnswer ||
+                data.submitting ||
+                data.retrying
+              }
+              action={() => void submit(value, pause)}
+            />
+          ))}
+        </View>
       );
     return null;
   };

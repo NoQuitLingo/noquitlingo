@@ -88,7 +88,7 @@ const mockContent = {
   podcastTranscriptRevision: "r1",
   playbackUrl: "https://api.test/podcast/810/audio",
   playbackSessionKey: "podcast:810",
-  transcriptChoices: [],
+  transcriptChoices: { data: { available: false }, actions: {} },
 };
 
 jest.mock("expo-router", () => ({
@@ -198,6 +198,9 @@ jest.mock("../../components/ui/NativeBottomSheet", () => ({
     children: React.ReactNode;
   }) => (visible ? children : null),
 }));
+jest.mock("react-native-safe-area-context", () =>
+  require("../../test/reactNativeSafeAreaContextMock"),
+);
 jest.mock("react-native-gesture-handler", () =>
   require("../../test/reactNativeGestureHandlerMock"),
 );
@@ -309,7 +312,13 @@ beforeEach(() => {
     window_seconds: 15,
     max_window_seconds: 30,
   });
+  mockParams.sourceType = "podcast";
   mockParams.contentId = "810";
+  Object.assign(mockContent, {
+    normalizedSourceType: "podcast",
+    segments,
+    adjustedSegments: segments,
+  });
   mockAudio.currentAudioSeconds = 3;
   mockAudio.audioPositionSecondsRef.current = 3;
   mockAudio.isAudioReady = true;
@@ -359,6 +368,20 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   mockParams.contentId = "811";
   await player.tick(3);
   expect(screen.queryByText("listening")).toBeNull();
+});
+
+it("keeps audiobook playback and transcription available without a line-selection prompt", async () => {
+  mockParams.sourceType = "audiobook";
+  Object.assign(mockContent, {
+    normalizedSourceType: "audiobook",
+    segments: [],
+    adjustedSegments: [],
+  });
+  await renderPlayer();
+
+  expect(screen.getByRole("button", { name: "Transcribe" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Play audio" })).toBeVisible();
+  expect(screen.queryByText("Select a transcript line to focus.")).toBeNull();
 });
 
 it("aligns from the offset control and keeps large automatic offsets adjustable", async () => {

@@ -191,7 +191,7 @@ function PermittedPodcastRecentClip({
     if (reportedMissingSensor.current || !canShake()) return;
     reportedMissingSensor.current = true;
     showNativeNotice({
-      message: describeMessage("settings:podcast.shakeCalibration.unavailable"),
+      message: describeMessage("player:recentTranscription.shakeUnavailable"),
       dedupeKey: "podcast-clip-shake-unavailable",
     });
   });

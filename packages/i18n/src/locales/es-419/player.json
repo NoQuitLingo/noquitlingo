@@ -11,6 +11,7 @@
     "notReady": "Reproduce al menos 15 segundos seguidos y vuelve a intentarlo.",
     "notReadyNotice": "Reproduce al menos 15 segundos",
     "shakeNotReady": "Menos de 15 s de reproducción",
+    "shakeUnavailable": "No puedes agitar para abrir Clip. Toca Clip.",
     "empty": "No se reconoció ninguna voz. Inténtalo cuando alguien esté hablando.",
     "unavailable": "La transcripción de fragmentos no está disponible para esta fuente de audio o servicio."
   },

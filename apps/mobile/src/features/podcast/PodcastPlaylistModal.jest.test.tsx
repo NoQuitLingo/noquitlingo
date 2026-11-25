@@ -59,6 +59,7 @@ const makePlaylist = (overrides: Partial<Playlist> = {}): Playlist => ({
 
 const makeProps = (overrides: Partial<ModalProps> = {}): ModalProps => ({
   visible: true,
+  episodeId: 42,
   playlists: [],
   onClose: jest.fn(),
   onCreatePlaylist: jest.fn(),
@@ -93,16 +94,38 @@ describe("PodcastPlaylistModal under Jest", () => {
 
     render(<PodcastPlaylistModal {...makeProps({ onCreatePlaylist })} />);
 
-    expect(screen.getByText("Create your first playlist")).toBeTruthy();
-    expect(screen.getByTestId("playlist-empty-state")).toBeTruthy();
+    expect(screen.getByText("Create your first playlist")).toBeVisible();
+    expect(
+      screen.getByText("This episode will be added automatically."),
+    ).toBeVisible();
+    expect(screen.queryByText("Start with this episode")).toBeNull();
+    expect(screen.queryByText(/leaving the player/)).toBeNull();
 
     fireEvent.changeText(
-      screen.getByTestId("playlist-name-input"),
+      screen.getByLabelText("Playlist name"),
       "  Commute Practice  ",
     );
-    fireEvent.press(screen.getByTestId("playlist-create-button"));
+    fireEvent.press(screen.getByRole("button", { name: /^create and add$/i }));
 
     expect(onCreatePlaylist).toHaveBeenCalledWith("Commute Practice");
+  });
+
+  it("offers create only when the caller does not have a selected episode", () => {
+    const props = makeProps({
+      episodeId: undefined,
+      playlists: [makePlaylist()],
+    });
+    render(<PodcastPlaylistModal {...props} />);
+
+    expect(screen.getByText("Create playlist")).toBeVisible();
+    expect(screen.queryByText(/episode will be added/)).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^create and add$/i }),
+    ).toBeNull();
+    fireEvent.changeText(screen.getByLabelText("Playlist name"), "Commute");
+    fireEvent.press(screen.getByRole("button", { name: /^create$/i }));
+    expect(props.onCreatePlaylist).toHaveBeenCalledWith("Commute");
   });
 
   it("lets selected playlists remove the episode and unselected playlists add it", () => {

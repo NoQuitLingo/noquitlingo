@@ -28,6 +28,7 @@ import {
   MAX_AVATAR_FILE_BYTES,
   userSettingsApi,
   type DictionarySourceSummary,
+  type WordbookImportResponse,
   type WordbookSummary,
 } from "@lumoralingo/api";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
@@ -907,12 +908,24 @@ function SettingsScreen({
   const wordbooksRefreshing = wordbooksRefreshStatus === "running";
   const wordbooksFailed =
     Boolean(wordbooksFailure) || wordbooksRefreshStatus === "failed";
+  const wordbookAction = useRef(false);
+  const [wordbookOperation, setWordbookOperation] = useState<
+    "import" | "refresh" | "delete" | null
+  >(null);
+  const wordbookActionBusy = wordbookOperation !== null;
+  // An operation owns its indicator even when it triggers a resource refresh.
+  // Only a load without an initiating action uses the list spinner.
+  const wordbooksListLoading =
+    !wordbookActionBusy &&
+    !wordbooksFailed &&
+    wordbooks.length === 0 &&
+    wordbooksLoading;
   const wordbooksEmpty =
     wordbooksAvailability === "ready" &&
     wordbooks.length === 0 &&
     !wordbooksFailed &&
+    !wordbookActionBusy &&
     !wordbooksRefreshing;
-  const [wordbookBusy, setWordbookBusy] = useState(false);
   const updatingWordbookIdsRef = useRef(new Set<number>());
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
@@ -1408,8 +1421,15 @@ function SettingsScreen({
   };
 
   const handleRefreshWordbooks = async () => {
-    if (wordbookBusy || wordbooksRefreshing) return;
-    await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+    if (wordbookAction.current || wordbooksRefreshing) return;
+    wordbookAction.current = true;
+    setWordbookOperation("refresh");
+    try {
+      await Promise.allSettled([refreshWordbooks(), syncActiveWordbookWords()]);
+    } finally {
+      wordbookAction.current = false;
+      setWordbookOperation(null);
+    }
   };
 
   const showWordbookOperationFailure = (
@@ -1432,7 +1452,10 @@ function SettingsScreen({
   };
 
   const handleImportWordbook = async () => {
+    if (wordbookAction.current) return;
     const isCurrent = authService.captureRuntimeGuard();
+    wordbookAction.current = true;
+    let importResult: WordbookImportResponse;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["text/plain", "text/csv", "text/comma-separated-values"],
@@ -1446,8 +1469,8 @@ function SettingsScreen({
 
       const asset = result.assets[0];
 
-      setWordbookBusy(true);
-      const importResult = await userSettingsApi.importWordbook(
+      setWordbookOperation("import");
+      importResult = await userSettingsApi.importWordbook(
         {
           uri: asset.uri,
           name: asset.name || t("settings:wordbooks.importedFileName"),
@@ -1457,23 +1480,9 @@ function SettingsScreen({
         { fetchImplementation: nativeMultipartFetch },
       );
       if (!isCurrent()) return;
-      const importedCount = formatter.formatNumber(importResult.imported_count);
-      const skippedCount =
-        importResult.duplicate_count + importResult.skipped_count;
-      showNativeNotice({
-        message:
-          skippedCount > 0
-            ? describeMessage("settings:wordbooks.importWithSkippedNotice", {
-                importedCount,
-                skippedCount: formatter.formatNumber(skippedCount),
-              })
-            : describeMessage("settings:wordbooks.importedNotice", {
-                count: importResult.imported_count,
-                formattedCount: importedCount,
-              }),
-        tone: "success",
-      });
-      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+      // The import is already accepted. Finish both best-effort updates before
+      // ending the busy state, without turning a failed refresh into a failed import.
+      await Promise.allSettled([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
       if (isCurrent()) {
         showWordbookOperationFailure(
@@ -1483,9 +1492,29 @@ function SettingsScreen({
           "settings.wordbook.import",
         );
       }
+      return;
     } finally {
-      setWordbookBusy(false);
+      wordbookAction.current = false;
+      setWordbookOperation(null);
     }
+
+    if (!isCurrent()) return;
+    const importedCount = formatter.formatNumber(importResult.imported_count);
+    const skippedCount =
+      importResult.duplicate_count + importResult.skipped_count;
+    showNativeNotice({
+      message:
+        skippedCount > 0
+          ? describeMessage("settings:wordbooks.importWithSkippedNotice", {
+              importedCount,
+              skippedCount: formatter.formatNumber(skippedCount),
+            })
+          : describeMessage("settings:wordbooks.importedNotice", {
+              count: importResult.imported_count,
+              formattedCount: importedCount,
+            }),
+      tone: "success",
+    });
   };
 
   const handleToggleWordbook = async (bookId: number) => {
@@ -1518,19 +1547,21 @@ function SettingsScreen({
   };
 
   const handleDeleteWordbook = async (book: WordbookSummary) => {
+    if (wordbookAction.current) return;
     const isCurrent = authService.captureRuntimeGuard();
-    const confirmed = await confirmNativeDialog({
-      title: describeMessage("settings:wordbooks.deleteTitle", {
-        name: book.name,
-      }),
-      message: describeMessage("settings:wordbooks.deleteMessage"),
-      confirmLabel: describeMessage("common:actions.delete"),
-      role: "destructive",
-    });
-    if (!confirmed || !isCurrent()) return;
-
-    setWordbookBusy(true);
+    wordbookAction.current = true;
     try {
+      const confirmed = await confirmNativeDialog({
+        title: describeMessage("settings:wordbooks.deleteTitle", {
+          name: book.name,
+        }),
+        message: describeMessage("settings:wordbooks.deleteMessage"),
+        confirmLabel: describeMessage("common:actions.delete"),
+        role: "destructive",
+      });
+      if (!confirmed || !isCurrent()) return;
+
+      setWordbookOperation("delete");
       await userSettingsApi.deleteWordbook(book.id, book.lifetime_id);
       if (isCurrent())
         await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
@@ -1544,7 +1575,8 @@ function SettingsScreen({
         );
       }
     } finally {
-      setWordbookBusy(false);
+      wordbookAction.current = false;
+      setWordbookOperation(null);
     }
   };
 
@@ -2139,71 +2171,74 @@ function SettingsScreen({
           <View className="flex-row gap-2">
             <View className="flex-1">
               <SettingsActionButton
-                disabled={wordbookBusy}
+                disabled={wordbookActionBusy}
                 icon={<Upload size={14} color={colors.text.primary} />}
                 label={
-                  wordbookBusy
+                  wordbookOperation === "import"
                     ? t("settings:wordbooks.working")
                     : t("settings:wordbooks.importFile")
                 }
-                loading={wordbookBusy}
+                loading={wordbookOperation === "import"}
                 onPress={handleImportWordbook}
                 variant="secondary"
               />
             </View>
             <SettingsActionButton
               accessibilityLabel={t("settings:wordbooks.refresh")}
-              disabled={wordbookBusy}
-              loading={wordbooksRefreshing}
+              disabled={wordbookActionBusy || wordbooksRefreshing}
+              loading={wordbookOperation === "refresh"}
               icon={<RefreshCw size={18} color={colors.text.primary} />}
               onPress={() => void handleRefreshWordbooks()}
               variant="secondary"
             />
           </View>
-          <View
-            className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
-            style={nativeWindFallbacks.borderSubtle}
-          >
-            {wordbooksFailed ? (
-              <ReadFailureRow
-                message={t(
-                  wordbooks.length
-                    ? "settings:wordbooks.mobile.refreshFailed"
-                    : "settings:wordbooks.mobile.loadFailed",
-                )}
-              />
-            ) : null}
-            {!wordbooksFailed &&
-            !wordbooks.length &&
-            (wordbooksLoading || wordbooksRefreshing) ? (
-              <View className="px-3 py-3">
-                <ActivityIndicator
-                  accessible
-                  accessibilityLabel={t("common:status.loading")}
-                  accessibilityRole="progressbar"
-                  color={colors.text.muted}
-                  size="small"
+          {wordbooksFailed ||
+          wordbooksListLoading ||
+          wordbooksEmpty ||
+          wordbooks.length > 0 ? (
+            <View
+              className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
+              style={nativeWindFallbacks.borderSubtle}
+            >
+              {wordbooksFailed ? (
+                <ReadFailureRow
+                  message={t(
+                    wordbooks.length
+                      ? "settings:wordbooks.mobile.refreshFailed"
+                      : "settings:wordbooks.mobile.loadFailed",
+                  )}
                 />
-              </View>
-            ) : null}
-            {wordbooksEmpty ? (
-              <View className="px-3 py-3">
-                <Text className="text-text-muted text-sm">
-                  {t("settings:wordbooks.empty")}
-                </Text>
-              </View>
-            ) : null}
-            {wordbooks.map((book, index) => (
-              <WordbookRow
-                key={book.id}
-                book={book}
-                disabled={wordbookBusy}
-                isLast={index >= wordbooks.length - 1}
-                onDelete={handleDeleteWordbook}
-                onToggle={(bookId) => void handleToggleWordbook(bookId)}
-              />
-            ))}
-          </View>
+              ) : null}
+              {wordbooksListLoading ? (
+                <View className="px-3 py-3">
+                  <ActivityIndicator
+                    accessible
+                    accessibilityLabel={t("common:status.loading")}
+                    accessibilityRole="progressbar"
+                    color={colors.text.muted}
+                    size="small"
+                  />
+                </View>
+              ) : null}
+              {wordbooksEmpty ? (
+                <View className="px-3 py-3">
+                  <Text className="text-text-muted text-sm">
+                    {t("settings:wordbooks.empty")}
+                  </Text>
+                </View>
+              ) : null}
+              {wordbooks.map((book, index) => (
+                <WordbookRow
+                  key={book.id}
+                  book={book}
+                  disabled={wordbookActionBusy}
+                  isLast={index >= wordbooks.length - 1}
+                  onDelete={handleDeleteWordbook}
+                  onToggle={(bookId) => void handleToggleWordbook(bookId)}
+                />
+              ))}
+            </View>
+          ) : null}
         </View>
       </UntitledSection>
     </>

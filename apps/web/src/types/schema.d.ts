@@ -25619,6 +25619,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Lumora-Wordbook-Filename-Encoding"?: "percent-utf8" | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;

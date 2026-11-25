@@ -264,6 +264,7 @@ export default function AudiobookNowPlayingScreen() {
         }
       />
       <PodcastListenBody
+        wideActions
         stage={
           <PodcastArtworkTitleStage
             artworkAspectRatio={2 / 3}
@@ -289,6 +290,7 @@ export default function AudiobookNowPlayingScreen() {
         actions={
           <>
             <PodcastPlaybackSpeedControl
+              dense
               expanded={activeAdjustment === "speed"}
               rateLabel={rateLabel}
               canDecrease={playbackRate > SPEED_MIN}
@@ -304,7 +306,7 @@ export default function AudiobookNowPlayingScreen() {
               onPress={openChapters}
               style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
             >
-              <ListMusic color={colors.text.muted} size={17} />
+              <ListMusic color={colors.text.muted} size={16} />
               <Text numberOfLines={1} style={styles.actionText}>
                 {t("content:audiobook.chapters")}
               </Text>
@@ -318,9 +320,9 @@ export default function AudiobookNowPlayingScreen() {
                 onPress={() => void openIntensive()}
                 style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
               >
-                <BookOpen color={colors.text.muted} size={17} />
+                <BookOpen color={colors.text.muted} size={16} />
                 <Text numberOfLines={1} style={styles.actionText}>
-                  {t("content:audiobook.intensiveListening")}
+                  {t("player:session.intensiveListening")}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -413,11 +415,12 @@ const nowPlayingStyles = createThemedStyles(({ colors }) => ({
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 6,
+    flexShrink: 0,
+    gap: 4,
     height: 44,
     justifyContent: "center",
-    minWidth: 98,
-    paddingHorizontal: 11,
+    minWidth: 44,
+    paddingHorizontal: 8,
   },
   actionText: {
     color: colors.text.primary,

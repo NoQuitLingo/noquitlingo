@@ -17,6 +17,11 @@ export function AudiobookTranscriptPicker({
   const { data, actions } = model;
   if (!data.available) return null;
   const busy = data.loading || data.saving;
+  const showPagination = Boolean(
+    data.canBack ||
+    data.canNext ||
+    data.page?.items.some((item) => item.segment_count > 0),
+  );
   const { text, button } = styles;
   return (
     <>
@@ -110,24 +115,30 @@ export function AudiobookTranscriptPicker({
               ))}
             </ScrollView>
             <View style={styles.footer}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy || !data.canBack }}
-                disabled={busy || !data.canBack}
-                onPress={actions.back}
-                style={button}
-              >
-                <Text style={text}>{t("common:actions.back")}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy || !data.canNext }}
-                disabled={busy || !data.canNext}
-                onPress={actions.next}
-                style={button}
-              >
-                <Text style={text}>{t("content:transcriptChoices.next")}</Text>
-              </Pressable>
+              {showPagination ? (
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy || !data.canBack }}
+                    disabled={busy || !data.canBack}
+                    onPress={actions.back}
+                    style={button}
+                  >
+                    <Text style={text}>{t("common:actions.back")}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy || !data.canNext }}
+                    disabled={busy || !data.canNext}
+                    onPress={actions.next}
+                    style={button}
+                  >
+                    <Text style={text}>
+                      {t("content:transcriptChoices.next")}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 onPress={actions.close}

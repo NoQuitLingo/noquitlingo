@@ -22,6 +22,20 @@ describe("formatReadingMetaLine", () => {
     expect(formatReadingMetaLine({ sentenceCount: 1 })).toBe("1 sentence");
   });
 
+  it("omits a generated managed EPUB filename but keeps chapter counts", () => {
+    expect(
+      formatReadingMetaLine({
+        filename: "MANAGED-12345678-1234-4234-8234-123456789ABC.EPUB",
+        sentenceCount: 11,
+      }),
+    ).toBe("11 sentences");
+    expect(getReadingDisplayFilename("managed-forests.epub")).toBe(
+      "managed-forests.epub",
+    );
+    const pdfFilename = "managed-12345678-1234-4234-8234-123456789abc.pdf";
+    expect(getReadingDisplayFilename(pdfFilename)).toBe(pdfFilename);
+  });
+
   it("never exposes internal local-cache artifact names", () => {
     expect(
       formatReadingMetaLine({

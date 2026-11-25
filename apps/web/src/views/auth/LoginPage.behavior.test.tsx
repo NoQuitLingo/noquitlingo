@@ -381,7 +381,7 @@ describe("LoginPage behavior", () => {
     );
     const passwordInput = await screen.findByLabelText("Password *");
     expect(passwordInput).toHaveAttribute("placeholder", "Create a password");
-    const hint = "8–128 characters. Include a letter (A–Z or a–z) and a digit.";
+    const hint = "8–128 chars: a letter (A–Z/a–z) and a digit.";
     expect(screen.getByText(hint)).toBeVisible();
     expect(passwordInput).toHaveAccessibleDescription(hint);
 

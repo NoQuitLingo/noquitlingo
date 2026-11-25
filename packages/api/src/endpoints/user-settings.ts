@@ -68,16 +68,20 @@ export const userSettingsApi = {
     const current = authService.captureRuntimeGuard(),
       owner = localWordbooks;
     const formData = new FormData();
+    const headers: Record<string, string> = { Accept: "application/json" };
     if (file instanceof Blob) {
       formData.append("file", file, filename);
     } else {
+      // React Native percent-encodes the display name in Content-Disposition.
+      // Leave the picker name and URI untouched and declare that wire encoding.
       formData.append("file", file as any);
+      headers["X-Lumora-Wordbook-Filename-Encoding"] = "percent-utf8";
     }
     const response = await authFetch(
       "/api/settings/wordbooks/import",
       {
         method: "POST",
-        headers: { Accept: "application/json" },
+        headers,
         body: formData,
       },
       options.fetchImplementation,

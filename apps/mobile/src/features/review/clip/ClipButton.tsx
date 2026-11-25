@@ -1,5 +1,5 @@
 import { isValidElement, type ReactElement } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import Svg, { Path } from "react-native-svg";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
@@ -88,6 +88,7 @@ export function ClipButton(
     companion = kind === "transport";
   const active = !!expanded || selected,
     quiet = kind === "quiet";
+  const busyChoice = kind === "choice" && busy;
   // Keep the long-press handler installed through release. If it disappears on
   // cancel, Pressability dispatches a short press too and reopens the flag.
   const cancelAction = expanded ? cancel : undefined;
@@ -140,7 +141,7 @@ export function ClipButton(
           !companion &&
           pressed &&
           (kind === "primary" ? st.primaryPressed : st.pressed),
-        disabled && st.disabled,
+        disabled && !busyChoice && st.disabled,
       ]}
     >
       {({ pressed }) => (
@@ -153,7 +154,14 @@ export function ClipButton(
             companion && pressed && st.pressed,
           ]}
         >
-          {busy && <ActivityIndicator size="small" color={ink} />}
+          {busy && (
+            <ActivityIndicator
+              accessible={false}
+              size="small"
+              color={busyChoice ? colors.action.secondaryFg : ink}
+              style={busyChoice ? StyleSheet.absoluteFill : undefined}
+            />
+          )}
           {props.kind === "step" && !busy && (
             <Svg width={24} height={24} viewBox="0 0 24 24">
               <Path
@@ -192,6 +200,8 @@ export function ClipButton(
                 st.buttonText,
                 quiet && st.quietText,
                 kind === "choice" && st.choiceText,
+                // Keep the label's measured space while the spinner covers it.
+                busyChoice && st.hiddenChoiceLabel,
                 kind === "primary" && st.primaryText,
               ]}
             >

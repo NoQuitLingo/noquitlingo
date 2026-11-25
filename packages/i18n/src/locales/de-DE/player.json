@@ -11,6 +11,7 @@
     "notReady": "Spiele mindestens 15 Sekunden am Stück ab und versuche es erneut.",
     "notReadyNotice": "Mindestens 15 Sekunden abspielen",
     "shakeNotReady": "Weniger als 15 s abgespielt",
+    "shakeUnavailable": "Clip per Schütteln nicht verfügbar. Tippe auf „Clip“.",
     "empty": "Keine Sprache erkannt. Versuche es während eines gesprochenen Abschnitts erneut.",
     "unavailable": "Die Transkription von Ausschnitten ist für diese Audioquelle oder diesen Dienst nicht verfügbar."
   },

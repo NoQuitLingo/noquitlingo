@@ -380,8 +380,10 @@ const mobileArticleRowStyles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    marginEnd: 12,
     minWidth: 0,
+  },
+  difficultyStripeSpacing: {
+    marginEnd: 12,
   },
   markReadAction: {
     alignItems: "center",
@@ -1139,6 +1141,7 @@ export default function UnifiedArticleListMobile({
       }
 
       const { item, sourceId } = row;
+      const showDifficultyStripe = metricType === "sentences";
       const statusLabel = getMobileArticleStatusLabel(
         item.status,
         localization,
@@ -1171,7 +1174,13 @@ export default function UnifiedArticleListMobile({
           onPress={() => onArticlePress(sourceId, currentBook?.title || null)}
         >
           <View className="flex-row justify-between items-start">
-            <View style={mobileArticleRowStyles.content}>
+            <View
+              style={[
+                mobileArticleRowStyles.content,
+                showDifficultyStripe &&
+                  mobileArticleRowStyles.difficultyStripeSpacing,
+              ]}
+            >
               <View
                 style={mobileArticleRowStyles.cardHeader}
                 testID={`article-card-header-${sourceId}`}
@@ -1266,16 +1275,18 @@ export default function UnifiedArticleListMobile({
                 </View>
               </View>
             </View>
-            <View
-              className="w-2 h-full rounded-full"
-              style={{
-                backgroundColor:
-                  (item.difficulty || 0) > 3
-                    ? colors.status.error
-                    : colors.action.primaryBg,
-                opacity: 0.2,
-              }}
-            />
+            {showDifficultyStripe && (
+              <View
+                className="w-2 h-full rounded-full"
+                style={{
+                  backgroundColor:
+                    (item.difficulty || 0) > 3
+                      ? colors.status.error
+                      : colors.action.primaryBg,
+                  opacity: 0.2,
+                }}
+              />
+            )}
           </View>
         </TouchableOpacity>
       );

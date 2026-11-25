@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { File } from "expo-file-system";
-import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { authService, podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
@@ -22,8 +22,8 @@ import {
   getScopedPodcastDownload,
 } from "./downloadScope";
 import {
+  getPodcastTranscriptAction,
   getPodcastTranscriptStartRequirement,
-  resolveCanonicalPodcastTranscriptAction,
 } from "./transcriptionAction";
 import { getPodcastTranscriptionFailureFeedback } from "./podcastTranscriptionFeedback";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
@@ -38,9 +38,70 @@ export interface UsePodcastIntensiveListeningActionOptions {
   isStillActive?: (episodeId: number) => boolean;
   onStartingChange?: (isStarting: boolean) => void;
   onTranscriptStatusPolled?: () => void;
+  watchDownloadedTranscripts?: boolean;
 }
 
+type TranscriptStatus = ReturnType<typeof resolveTranscriptStatus>;
+type TranscriptActivity = {
+  taskId: string;
+  platform: "mobile";
+  sourceId: string;
+  resource: ActivityResourceRef;
+};
+
 const alwaysActive = () => true;
+const transcriptRequests = new Map<string, () => boolean>();
+
+export function isPodcastTranscriptTracked(
+  scopeKey: string,
+  episodeId: number,
+) {
+  return transcriptRequests.get(`${scopeKey}:${episodeId}`)?.() === true;
+}
+
+function claimTranscriptRequest(
+  scopeKey: string | null | undefined,
+  episodeId: number,
+) {
+  const requestKey = `${scopeKey ?? ""}:${episodeId}`;
+  if (transcriptRequests.get(requestKey)?.()) return;
+  const isCurrent = authService.captureRuntimeGuard();
+  transcriptRequests.set(requestKey, isCurrent);
+  return {
+    isCurrent,
+    release: () => {
+      if (transcriptRequests.get(requestKey) === isCurrent)
+        transcriptRequests.delete(requestKey);
+    },
+  };
+}
+
+function isBusy(status: TranscriptStatus) {
+  return status === "pending" || status === "processing";
+}
+
+function resolveJobStatus(status: string) {
+  return status === "interrupted" || status === "cancelled"
+    ? "failed"
+    : resolveTranscriptStatus(status);
+}
+
+function saveDownloadedTranscriptStatus(
+  scopeKey: string | null | undefined,
+  episodeId: number,
+  status: TranscriptStatus,
+) {
+  if (!scopeKey) return;
+  const store = useDownloadStore.getState();
+  const saved = getScopedPodcastDownload(store.downloads, episodeId, scopeKey);
+  if (saved && saved.episode.transcript_status !== status) {
+    store.updateDownloadEpisode(
+      episodeId,
+      { transcript_status: status },
+      scopeKey,
+    );
+  }
+}
 
 export function usePodcastIntensiveListeningAction({
   feedId,
@@ -50,336 +111,417 @@ export function usePodcastIntensiveListeningAction({
   isStillActive = alwaysActive,
   onStartingChange,
   onTranscriptStatusPolled,
+  watchDownloadedTranscripts = false,
 }: UsePodcastIntensiveListeningActionOptions) {
   const router = useRouter();
-
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
-  const transcriptPollTimersRef = useRef<
-    Record<number, ReturnType<typeof setTimeout>>
-  >({});
-  const transcriptActivityRefsRef = useRef<
-    Record<
-      number,
-      {
-        taskId: string;
-        platform: "mobile";
-        sourceId: string;
-        resource: ActivityResourceRef;
-      }
-    >
-  >({});
-  const transcriptEpisodeTargetsRef = useRef<Record<number, PodcastEpisode>>(
-    {},
-  );
-  const queuedNotices = useRef<
-    Record<number, { jobId: string; noticeId: number }>
-  >({});
-
-  const clearTranscriptPollTimer = useCallback((episodeId: number) => {
-    const timer = transcriptPollTimersRef.current[episodeId];
-    if (timer) {
-      clearTimeout(timer);
-      delete transcriptPollTimersRef.current[episodeId];
-    }
+  const mounted = useRef(true);
+  const focusVersion = useRef(0);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        focusVersion.current += 1;
+      },
+      [],
+    ),
+  );
 
-  const pollTranscriptStatus = useCallback(
-    async (episodeId: number, jobId?: string) => {
-      try {
-        const jobById = jobId
-          ? await podcastApi.getTranscriptionJob(jobId).catch(() => null)
-          : null;
-        const activeJob =
-          jobById || (await podcastApi.getCurrentTranscriptionJob(episodeId));
-        const items = activeJob
-          ? null
-          : await podcastApi.getEpisodesBatch([episodeId]);
-        if (!isStillActive(episodeId)) {
-          return;
-        }
+  const trackTranscript = useCallback(
+    async ({
+      episode,
+      isCurrent,
+      isSurfaceCurrent,
+      status,
+      jobId,
+      activityRef,
+      queuedNoticeId,
+    }: {
+      episode: PodcastEpisode;
+      isCurrent: () => boolean;
+      isSurfaceCurrent: () => boolean;
+      status: TranscriptStatus;
+      jobId?: string;
+      activityRef?: TranscriptActivity;
+      queuedNoticeId?: number;
+    }) => {
+      const episodeId = episode.id;
+      while (isCurrent()) {
+        try {
+          const currentJob =
+            await podcastApi.getCurrentTranscriptionJob(episodeId);
+          if (!isCurrent()) return;
+          const job =
+            currentJob ||
+            (jobId
+              ? await podcastApi.getTranscriptionJob(jobId).catch(() => null)
+              : null);
+          if (!isCurrent()) return;
+          const items = job
+            ? null
+            : await podcastApi.getEpisodesBatch([episodeId]);
+          if (!isCurrent()) return;
 
-        const status = resolveTranscriptStatus(
-          activeJob?.status || items?.[0]?.episode?.transcript_status,
-        );
-        const episode = transcriptEpisodeTargetsRef.current[episodeId];
-        let activityRef = transcriptActivityRefsRef.current[episodeId];
-        if (activeJob && !activityRef) {
-          activityRef = {
-            taskId: `podcast-transcription:${activeJob.id}`,
-            platform: "mobile",
-            sourceId: "mobile:podcast-transcription",
-            resource: {
-              type: "podcast_episode",
-              id: String(episodeId),
-              title: episode?.title,
-              sourceId: feedId === undefined ? undefined : String(feedId),
-            },
-          };
-          transcriptActivityRefsRef.current[episodeId] = activityRef;
-          podcastTaskActivity.transcriptionStarted({
-            ...activityRef,
-            operation: "transcribe",
-            executor:
-              activeJob.trigger === "publisher_url"
-                ? "server"
-                : "mobile_upload",
-            stage: status === "processing" ? "transcribing" : "queued",
-          });
-        } else if (
-          activityRef &&
-          (status === "pending" || status === "processing")
-        ) {
-          podcastTaskActivity.transcriptionStage({
-            ...activityRef,
-            operation: "transcribe",
-            stage: status === "processing" ? "transcribing" : "queued",
-          });
-        }
-        upsertEpisodeTranscriptStatus?.(episodeId, status);
-        onTranscriptStatusPolled?.();
-
-        const queued = queuedNotices.current[episodeId];
-        if (queued && status !== "pending") {
-          delete queuedNotices.current[episodeId];
-          dismissNativeNotice(queued.noticeId);
-          if (status === "processing" && activeJob?.id === queued.jobId) {
-            showNativeNotice({
-              message: describeMessage("podcast:transcription.startedNotice"),
-              tone: "success",
-            });
+          const nextStatus = job
+            ? resolveJobStatus(job.status)
+            : resolveTranscriptStatus(items?.[0]?.episode?.transcript_status);
+          // The job can be accepted before the episode summary catches up.
+          if (
+            nextStatus !== "none" &&
+            !(status === "processing" && nextStatus === "pending" && !job)
+          ) {
+            status = nextStatus;
           }
-        }
+          saveDownloadedTranscriptStatus(podcastScopeKey, episodeId, status);
 
-        if (status === "pending" || status === "processing") {
-          clearTranscriptPollTimer(episodeId);
-          transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
-            void pollTranscriptStatus(episodeId, activeJob?.id || jobId);
-          }, 5000);
-          return;
-        }
-
-        clearTranscriptPollTimer(episodeId);
-        if (status === "completed") {
-          if (activityRef) {
-            podcastTaskActivity.transcriptionCompleted(activityRef);
-            delete transcriptActivityRefsRef.current[episodeId];
-          }
-          router.push(
-            mobileRoutes.unifiedPlayer("podcast", episodeId) as never,
-          );
-        } else if (status === "failed") {
-          reportMobileActionFailure(activeJob, {
-            operation: "podcast.transcription.status",
-          });
-          if (activityRef) {
-            podcastTaskActivity.transcriptionFailed({
+          if (job && !activityRef && isBusy(status)) {
+            activityRef = {
+              taskId: `podcast-transcription:${job.id}`,
+              platform: "mobile",
+              sourceId: "mobile:podcast-transcription",
+              resource: {
+                type: "podcast_episode",
+                id: String(episodeId),
+                title: episode.title,
+                sourceId: feedId === undefined ? undefined : String(feedId),
+              },
+            };
+            podcastTaskActivity.transcriptionStarted({
               ...activityRef,
-              errorCode: activeJob?.error_code || "transcription_failed",
+              operation: "transcribe",
+              executor:
+                job.trigger === "publisher_url" ? "server" : "mobile_upload",
+              stage: status === "processing" ? "transcribing" : "queued",
             });
-            delete transcriptActivityRefsRef.current[episodeId];
+          } else if (activityRef && isBusy(status)) {
+            podcastTaskActivity.transcriptionStage({
+              ...activityRef,
+              operation: "transcribe",
+              stage: status === "processing" ? "transcribing" : "queued",
+            });
           }
-          showNativeNotice({
-            ...(activeJob?.error_code === "podcast.transcription.not.started"
-              ? {
-                  message: describeMessage(
-                    "errors:transcription.notStartedTitle",
-                  ),
-                }
-              : activeJob?.error_code === "podcast.transcription.retry.later"
-                ? { message: describeMessage("errors:service.message") }
-                : getPodcastTranscriptionFailureFeedback(activeJob)),
-            tone: "warning",
-            dedupeKey: `podcast-transcription-failed:${episodeId}:${activeJob?.id || "current"}`,
+
+          if (isSurfaceCurrent()) {
+            upsertEpisodeTranscriptStatus?.(episodeId, status);
+            onTranscriptStatusPolled?.();
+          }
+
+          if (queuedNoticeId !== undefined && status !== "pending") {
+            dismissNativeNotice(queuedNoticeId);
+            queuedNoticeId = undefined;
+            if (
+              isSurfaceCurrent() &&
+              status === "processing" &&
+              job &&
+              job.id === jobId
+            ) {
+              showNativeNotice({
+                message: describeMessage("podcast:transcription.startedNotice"),
+                tone: "success",
+              });
+            }
+          }
+
+          if (status === "completed") {
+            if (activityRef)
+              podcastTaskActivity.transcriptionCompleted(activityRef);
+            if (isSurfaceCurrent()) {
+              router.push(
+                mobileRoutes.unifiedPlayer("podcast", episodeId) as never,
+              );
+            }
+            return;
+          }
+          if (status === "failed") {
+            reportMobileActionFailure(job, {
+              operation: "podcast.transcription.status",
+            });
+            if (activityRef) {
+              podcastTaskActivity.transcriptionFailed({
+                ...activityRef,
+                errorCode: job?.error_code || "transcription_failed",
+              });
+            }
+            if (isSurfaceCurrent()) {
+              showNativeNotice({
+                ...(job?.error_code === "podcast.transcription.not.started"
+                  ? {
+                      message: describeMessage(
+                        "errors:transcription.notStartedTitle",
+                      ),
+                    }
+                  : job?.error_code === "podcast.transcription.retry.later"
+                    ? { message: describeMessage("errors:service.message") }
+                    : getPodcastTranscriptionFailureFeedback(job)),
+                tone: "warning",
+                dedupeKey: `podcast-transcription-failed:${episodeId}:${job?.id || "current"}`,
+              });
+            }
+            return;
+          }
+
+          jobId = job?.id ?? jobId;
+        } catch (pollError) {
+          if (!isCurrent()) return;
+          reportMobileActionFailure(pollError, {
+            operation: "podcast.transcription.status_poll",
+            severity: "warning",
           });
         }
-      } catch (pollError) {
-        if (!isStillActive(episodeId)) {
-          return;
-        }
-        reportMobileActionFailure(pollError, {
-          operation: "podcast.transcription.status_poll",
-          severity: "warning",
-        });
-        clearTranscriptPollTimer(episodeId);
-        transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
-          void pollTranscriptStatus(episodeId, jobId);
-        }, 5000);
+        await new Promise((resolve) => setTimeout(resolve, 5000));
       }
     },
     [
-      clearTranscriptPollTimer,
       feedId,
-      isStillActive,
       onTranscriptStatusPolled,
+      podcastScopeKey,
       router,
       upsertEpisodeTranscriptStatus,
     ],
   );
 
   useEffect(() => {
-    return () => {
-      Object.values(transcriptPollTimersRef.current).forEach((timer) => {
-        clearTimeout(timer);
-      });
-      transcriptPollTimersRef.current = {};
-    };
-  }, []);
+    if (!watchDownloadedTranscripts || !podcastScopeKey) return;
+    for (const { episode, scopeId } of Object.values(downloadMap)) {
+      if (scopeId !== podcastScopeKey) continue;
+      const status = resolveTranscriptStatus(episode.transcript_status);
+      if (!isBusy(status)) continue;
+      const request = claimTranscriptRequest(podcastScopeKey, episode.id);
+      if (!request) continue;
+      void trackTranscript({
+        episode,
+        status,
+        isCurrent: request.isCurrent,
+        isSurfaceCurrent: () => false,
+      }).finally(request.release);
+    }
+  }, [
+    downloadMap,
+    podcastScopeKey,
+    trackTranscript,
+    watchDownloadedTranscripts,
+  ]);
 
   const openIntensiveListening = useCallback(
     async (episode: PodcastEpisode) => {
       const actionEpisodeId = episode.id;
-      transcriptEpisodeTargetsRef.current[actionEpisodeId] = episode;
-      let action: Awaited<
-        ReturnType<typeof resolveCanonicalPodcastTranscriptAction>
-      >;
+      const request = claimTranscriptRequest(podcastScopeKey, actionEpisodeId);
+      if (!request) return;
+
+      const actionFocusVersion = focusVersion.current;
+      const isSurfaceMounted = () =>
+        request.isCurrent() &&
+        mounted.current &&
+        isStillActive(actionEpisodeId);
+      const isSurfaceCurrent = () =>
+        isSurfaceMounted() && focusVersion.current === actionFocusVersion;
+      const publishStatus = (status: TranscriptStatus) => {
+        saveDownloadedTranscriptStatus(
+          podcastScopeKey,
+          actionEpisodeId,
+          status,
+        );
+        if (isSurfaceCurrent()) {
+          upsertEpisodeTranscriptStatus?.(actionEpisodeId, status);
+        }
+      };
+      let polling = false;
+      let starting = false;
+      const followJob = (
+        status: TranscriptStatus,
+        jobId?: string,
+        activityRef?: TranscriptActivity,
+        queuedNoticeId?: number,
+      ) => {
+        polling = true;
+        void trackTranscript({
+          episode,
+          status,
+          jobId,
+          activityRef,
+          queuedNoticeId,
+          isCurrent: request.isCurrent,
+          isSurfaceCurrent,
+        }).finally(request.release);
+      };
+
       try {
-        action = await resolveCanonicalPodcastTranscriptAction({
-          episodeId: actionEpisodeId,
-          localStatus:
-            transcriptStatusByEpisodeId?.[actionEpisodeId] ||
+        const downloadedEpisode = getScopedPodcastDownload(
+          useDownloadStore.getState().downloads,
+          actionEpisodeId,
+          podcastScopeKey,
+        )?.episode;
+        const savedStatus = resolveTranscriptStatus(
+          downloadedEpisode?.transcript_status,
+        );
+        const localStatus = resolveTranscriptStatus(
+          transcriptStatusByEpisodeId?.[actionEpisodeId] ||
             episode.transcript_status,
-          fetchEpisodeStatus: async (episodeId) => {
-            const activeJob =
-              await podcastApi.getCurrentTranscriptionJob(episodeId);
-            if (activeJob) {
-              return activeJob.status;
+        );
+        let status = savedStatus === "none" ? localStatus : savedStatus;
+        let jobId: string | undefined;
+        if (status !== "completed") {
+          try {
+            const job =
+              await podcastApi.getCurrentTranscriptionJob(actionEpisodeId);
+            if (!request.isCurrent()) return;
+
+            if (job) {
+              status = resolveJobStatus(job.status);
+              jobId = job.id;
+            } else {
+              const items = await podcastApi.getEpisodesBatch([
+                actionEpisodeId,
+              ]);
+              if (!request.isCurrent()) return;
+              const canonical = resolveTranscriptStatus(
+                items?.[0]?.episode?.transcript_status,
+              );
+              if (canonical !== "none" || !isBusy(status)) status = canonical;
             }
-            const items = await podcastApi.getEpisodesBatch([episodeId]);
-            return items?.[0]?.episode?.transcript_status;
-          },
-          upsertEpisodeTranscriptStatus: (id, status) => {
-            if (isStillActive(id)) upsertEpisodeTranscriptStatus?.(id, status);
-          },
-        });
-      } catch (statusError) {
-        if (!isStillActive(actionEpisodeId)) return;
-        reportMobileActionFailure(statusError, {
-          operation: "podcast.transcription.resolve_action",
-        });
-        showNativeNotice({
-          ...getPodcastTranscriptionFailureFeedback(statusError),
-          tone: "warning",
-          dedupeKey: `podcast-transcription-status:${actionEpisodeId}`,
-        });
-        return;
-      }
+            publishStatus(status);
+          } catch (statusError) {
+            if (!isSurfaceCurrent()) return;
+            reportMobileActionFailure(statusError, {
+              operation: "podcast.transcription.resolve_action",
+            });
+            showNativeNotice({
+              ...getPodcastTranscriptionFailureFeedback(statusError),
+              tone: "warning",
+              dedupeKey: `podcast-transcription-status:${actionEpisodeId}`,
+            });
+            return;
+          }
+        }
 
-      if (!isStillActive(actionEpisodeId)) return;
+        const action = getPodcastTranscriptAction(status);
+        if (action.kind === "wait") {
+          if (isSurfaceCurrent()) {
+            showNativeNotice({
+              message: describeMessage(
+                action.status === "pending"
+                  ? "podcast:transcription.queuedTitle"
+                  : "podcast:transcription.processingNotice",
+              ),
+              tone: "info",
+            });
+          }
+          followJob(action.status, jobId);
+          return;
+        }
 
-      if (action.kind === "open") {
-        router.push(
-          mobileRoutes.unifiedPlayer("podcast", actionEpisodeId) as never,
-        );
-        return;
-      }
+        if (!isSurfaceCurrent()) return;
 
-      if (action.kind === "wait") {
-        showNativeNotice({
-          message: describeMessage(
-            action.status === "pending"
-              ? "podcast:transcription.queuedTitle"
-              : "podcast:transcription.processingNotice",
-          ),
-          tone: "info",
-        });
-        void pollTranscriptStatus(actionEpisodeId);
-        return;
-      }
+        if (action.kind === "open") {
+          router.push(
+            mobileRoutes.unifiedPlayer("podcast", actionEpisodeId) as never,
+          );
+          return;
+        }
 
-      if (!podcastScopeKey) {
-        showNativeNotice({
-          title: describeMessage("podcast:transcription.preparingAccountTitle"),
-          message: describeMessage(
-            "podcast:transcription.preparingAccountMessage",
-          ),
-          tone: "info",
-        });
-        return;
-      }
-
-      const startFromDownload = async () => {
-        let downloadedAudio = getScopedPodcastDownload(
-          downloadMap,
-          actionEpisodeId,
-          podcastScopeKey,
-        );
-        const activeDownload = getScopedPodcastActiveDownload(
-          activeDownloadMap,
-          actionEpisodeId,
-          podcastScopeKey,
-        );
-        const startRequirement = getPodcastTranscriptStartRequirement({
-          action,
-          hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
-          hasActiveDownload: Boolean(activeDownload),
-        });
-        if (startRequirement === "wait-for-download") {
+        if (!podcastScopeKey) {
           showNativeNotice({
             title: describeMessage(
-              "podcast:transcription.downloadInProgressTitle",
+              "podcast:transcription.preparingAccountTitle",
             ),
             message: describeMessage(
-              "podcast:transcription.downloadInProgressMessage",
+              "podcast:transcription.preparingAccountMessage",
             ),
             tone: "info",
           });
           return;
         }
-        if (startRequirement === "download-first") {
-          showNativeNotice({
-            title: describeMessage("podcast:transcription.downloadingTitle"),
-            message: describeMessage(
-              "podcast:transcription.downloadingMessage",
-            ),
-            tone: "info",
-          });
-          await downloadService.downloadEpisode(episode);
-          if (!isStillActive(actionEpisodeId)) {
-            return;
-          }
-          downloadedAudio = getScopedPodcastDownload(
-            useDownloadStore.getState().downloads,
+
+        const startFromDownload = async () => {
+          let downloadedAudio = getScopedPodcastDownload(
+            downloadMap,
             actionEpisodeId,
             podcastScopeKey,
           );
-        }
+          const activeDownload = getScopedPodcastActiveDownload(
+            activeDownloadMap,
+            actionEpisodeId,
+            podcastScopeKey,
+          );
+          const startRequirement = getPodcastTranscriptStartRequirement({
+            action,
+            hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
+            hasActiveDownload: Boolean(activeDownload),
+          });
+          if (startRequirement === "wait-for-download") {
+            showNativeNotice({
+              title: describeMessage(
+                "podcast:transcription.downloadInProgressTitle",
+              ),
+              message: describeMessage(
+                "podcast:transcription.downloadInProgressMessage",
+              ),
+              tone: "info",
+            });
+            return;
+          }
+          if (startRequirement === "download-first") {
+            showNativeNotice({
+              title: describeMessage("podcast:transcription.downloadingTitle"),
+              message: describeMessage(
+                "podcast:transcription.downloadingMessage",
+              ),
+              tone: "info",
+            });
+            await downloadService.downloadEpisode(episode);
+            if (!isSurfaceCurrent()) {
+              return;
+            }
+            downloadedAudio = getScopedPodcastDownload(
+              useDownloadStore.getState().downloads,
+              actionEpisodeId,
+              podcastScopeKey,
+            );
+          }
 
-        if (!downloadedAudio?.localPath) {
-          if (startRequirement === "download-first") return;
-          throw new Error("Downloaded podcast audio is unavailable");
-        }
+          if (!downloadedAudio?.localPath) {
+            if (startRequirement === "download-first") return;
+            throw new Error("Downloaded podcast audio is unavailable");
+          }
 
-        const transcriptionFile = new File(downloadedAudio.localPath);
-        if (!transcriptionFile.exists) {
-          throw new Error("Downloaded podcast audio is unavailable");
-        }
+          const transcriptionFile = new File(downloadedAudio.localPath);
+          if (!transcriptionFile.exists) {
+            throw new Error("Downloaded podcast audio is unavailable");
+          }
 
-        return podcastApi.startMobileTranscriptionJob(actionEpisodeId, {
-          file: transcriptionFile as unknown as Blob,
-          fileName: `${actionEpisodeId}.mp3`,
-          force: action.force,
-        });
-      };
+          return podcastApi.startMobileTranscriptionJob(actionEpisodeId, {
+            file: transcriptionFile as unknown as Blob,
+            fileName: `${actionEpisodeId}.mp3`,
+            force: action.force,
+          });
+        };
 
-      try {
+        starting = true;
         onStartingChange?.(true);
         const publisherUrl = await podcastApi.usesPublisherTranscription();
-        if (!isStillActive(actionEpisodeId)) return;
+        if (!isSurfaceCurrent()) return;
         const response = publisherUrl
           ? await podcastApi.startTranscriptionJob(actionEpisodeId, {
               force: action.force,
               executor: "publisher_url",
             })
           : await startFromDownload();
-        if (!response || !isStillActive(actionEpisodeId)) return;
+        if (!response || !request.isCurrent()) return;
 
-        const nextStatus = resolveTranscriptStatus(response.status);
-        const activityRef = {
+        // Admission may finish after the initiating screen was left. Store the
+        // receipt for this account even then; route effects still require focus.
+        const nextStatus = resolveJobStatus(response.status);
+        const activityRef: TranscriptActivity = {
           taskId: `podcast-transcription:${
             response.job_id || `mobile:${podcastScopeKey}:${actionEpisodeId}`
           }`,
-          platform: "mobile" as const,
+          platform: "mobile",
           sourceId: "mobile:podcast-transcription",
           resource: {
             type: "podcast_episode",
@@ -388,26 +530,23 @@ export function usePodcastIntensiveListeningAction({
             sourceId: feedId === undefined ? undefined : String(feedId),
           },
         };
-        transcriptActivityRefsRef.current[actionEpisodeId] = activityRef;
         podcastTaskActivity.transcriptionStarted({
           ...activityRef,
           operation: action.force ? "retranscribe" : "transcribe",
           executor: publisherUrl ? "server" : "mobile_upload",
           stage: nextStatus === "processing" ? "transcribing" : "queued",
         });
-        upsertEpisodeTranscriptStatus?.(actionEpisodeId, nextStatus);
-        onTranscriptStatusPolled?.();
+        publishStatus(nextStatus);
+        if (isSurfaceCurrent()) onTranscriptStatusPolled?.();
 
         if (nextStatus === "completed") {
           podcastTaskActivity.transcriptionCompleted(activityRef);
-          delete transcriptActivityRefsRef.current[actionEpisodeId];
-          router.push(
-            mobileRoutes.unifiedPlayer("podcast", actionEpisodeId) as never,
-          );
-          return;
-        }
-
-        if (nextStatus === "failed") {
+          if (isSurfaceCurrent()) {
+            router.push(
+              mobileRoutes.unifiedPlayer("podcast", actionEpisodeId) as never,
+            );
+          }
+        } else if (nextStatus === "failed") {
           reportMobileActionFailure(response, {
             operation: "podcast.transcription.start",
           });
@@ -415,63 +554,46 @@ export function usePodcastIntensiveListeningAction({
             ...activityRef,
             errorCode: "transcription_failed",
           });
-          delete transcriptActivityRefsRef.current[actionEpisodeId];
-          showNativeNotice({
-            ...getPodcastTranscriptionFailureFeedback(response),
-            tone: "warning",
-            dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:${response.job_id || "start"}`,
-          });
-          return;
-        }
-
-        if (nextStatus === "pending" || nextStatus === "processing") {
-          const noticeId = showNativeNotice({
-            message: describeMessage(
-              nextStatus === "processing"
-                ? "podcast:transcription.startedNotice"
-                : action.kind === "retry"
-                  ? "podcast:transcription.retryQueuedTitle"
-                  : "podcast:transcription.queuedTitle",
-            ),
-            tone: "success",
-          });
-          if (nextStatus === "pending" && response.job_id) {
-            queuedNotices.current[actionEpisodeId] = {
-              jobId: response.job_id,
-              noticeId,
-            };
+          if (isSurfaceCurrent()) {
+            showNativeNotice({
+              ...getPodcastTranscriptionFailureFeedback(response),
+              tone: "warning",
+              dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:${response.job_id || "start"}`,
+            });
           }
-          void pollTranscriptStatus(
-            actionEpisodeId,
+        } else if (isBusy(nextStatus)) {
+          const noticeId = isSurfaceCurrent()
+            ? showNativeNotice({
+                message: describeMessage(
+                  nextStatus === "processing"
+                    ? "podcast:transcription.startedNotice"
+                    : action.kind === "retry"
+                      ? "podcast:transcription.retryQueuedTitle"
+                      : "podcast:transcription.queuedTitle",
+                ),
+                tone: "success",
+              })
+            : undefined;
+          followJob(
+            nextStatus,
             response.job_id || undefined,
+            activityRef,
+            nextStatus === "pending" && response.job_id ? noticeId : undefined,
           );
         }
       } catch (error) {
-        if (!isStillActive(actionEpisodeId)) {
-          return;
-        }
-
+        if (!isSurfaceCurrent()) return;
         reportMobileActionFailure(error, {
           operation: "podcast.transcription.start",
         });
-        const activityRef = transcriptActivityRefsRef.current[actionEpisodeId];
-        if (activityRef) {
-          podcastTaskActivity.transcriptionFailed({
-            ...activityRef,
-            errorCode: "transcription_failed",
-          });
-          delete transcriptActivityRefsRef.current[actionEpisodeId];
-          upsertEpisodeTranscriptStatus?.(actionEpisodeId, "failed");
-        }
         showNativeNotice({
           ...getPodcastTranscriptionFailureFeedback(error),
           tone: "warning",
           dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:start`,
         });
       } finally {
-        if (isStillActive(actionEpisodeId)) {
-          onStartingChange?.(false);
-        }
+        if (!polling) request.release();
+        if (starting && isSurfaceMounted()) onStartingChange?.(false);
       }
     },
     [
@@ -482,7 +604,7 @@ export function usePodcastIntensiveListeningAction({
       onStartingChange,
       onTranscriptStatusPolled,
       podcastScopeKey,
-      pollTranscriptStatus,
+      trackTranscript,
       router,
       transcriptStatusByEpisodeId,
       upsertEpisodeTranscriptStatus,

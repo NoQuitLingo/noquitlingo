@@ -2,12 +2,18 @@ import type { ViewStyle } from "react-native";
 
 const INTERNAL_READING_ARTIFACT_PATTERN =
   /^local(?:-|\s)cache(?:\s*[:/\\]|%2f|$)/i;
+const MANAGED_EPUB_FILENAME_PATTERN =
+  /^managed-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.epub$/i;
 
 export const getReadingDisplayFilename = (
   filename?: string | null,
 ): string | null => {
   const normalized = filename?.trim();
-  if (!normalized || INTERNAL_READING_ARTIFACT_PATTERN.test(normalized)) {
+  if (
+    !normalized ||
+    INTERNAL_READING_ARTIFACT_PATTERN.test(normalized) ||
+    MANAGED_EPUB_FILENAME_PATTERN.test(normalized)
+  ) {
     return null;
   }
   return normalized;

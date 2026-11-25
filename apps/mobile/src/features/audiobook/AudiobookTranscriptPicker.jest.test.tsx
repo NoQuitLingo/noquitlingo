@@ -113,6 +113,8 @@ it("keeps failures separate, retries the list rather than the choice, and handle
   ).toBeTruthy();
   expect(select).toHaveBeenCalledTimes(1);
   expect(refreshed).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   fireEvent.press(screen.getByRole("button", { name: "Close" }));
   expect(
     screen.queryByText("No transcripts are available for this chapter yet."),

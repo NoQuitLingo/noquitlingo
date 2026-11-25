@@ -212,9 +212,7 @@ it("shows a password placeholder and keeps the requirements visible while typing
   useAuthStore.setState({ user: null });
   await openRegistration(false);
   expect(screen.getByPlaceholderText("Create a password")).toBeVisible();
-  const hint = screen.getByText(
-    "8–128 characters. Include a letter (A–Z or a–z) and a digit.",
-  );
+  const hint = screen.getByText("8–128 chars: a letter (A–Z/a–z) and a digit.");
   expect(hint).toBeVisible();
   await fireEvent.changeText(screen.getByLabelText("Password *"), password);
   expect(hint).toBeVisible();

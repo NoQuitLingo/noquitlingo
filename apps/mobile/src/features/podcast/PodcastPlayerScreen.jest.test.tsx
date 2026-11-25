@@ -675,7 +675,7 @@ describe("PodcastPlayerScreen", () => {
     AppState.currentState = "active";
     try {
       renderPlayer();
-      const notice = { id: "settings:podcast.shakeCalibration.unavailable" };
+      const notice = { id: "player:recentTranscription.shakeUnavailable" };
       await waitFor(() =>
         expect(showNativeNotice).toHaveBeenCalledWith(
           expect.objectContaining({ message: notice }),

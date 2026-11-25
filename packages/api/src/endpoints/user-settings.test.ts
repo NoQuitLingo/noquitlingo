@@ -50,7 +50,10 @@ describe("Wordbook import", () => {
     const [path, init, transport] = mocks.authFetch.mock.calls[0];
     expect(path).toBe("/api/settings/wordbooks/import");
     expect(init.method).toBe("POST");
-    expect(init.headers).toEqual({ Accept: "application/json" });
+    expect(init.headers).toEqual({
+      Accept: "application/json",
+      "X-Lumora-Wordbook-Filename-Encoding": "percent-utf8",
+    });
     expect(init.body.parts).toEqual([["file", file]]);
     expect(transport).toBe(fetchImplementation);
   });
@@ -66,7 +69,9 @@ describe("Wordbook import", () => {
     expect(part.name).toBe("Practice.txt");
     expect(part.type).toBe("text/plain");
     expect(transport).toBeUndefined();
-    expect(new Headers(init.headers).has("content-type")).toBe(false);
+    const headers = new Headers(init.headers);
+    expect(headers.has("content-type")).toBe(false);
+    expect(headers.has("X-Lumora-Wordbook-Filename-Encoding")).toBe(false);
   });
 
   it("rejects a completed import after its account runtime retires", async () => {

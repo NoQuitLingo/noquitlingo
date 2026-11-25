@@ -205,14 +205,21 @@ it("locks both answers, reconciles a failed save on the same clip, then acknowle
   expect(screen.getByText("An episode")).toBeTruthy();
   expect(screen.queryByText("Did you understand the speech?")).toBeNull();
   expect(screen.queryByText("Saved clip 1 of 1")).toBeNull();
-  await fireEvent.press(screen.getByText("Understood"));
-  await fireEvent.press(screen.getByText("Still unclear"));
+  await fireEvent.press(screen.getByRole("button", { name: "Understood" }));
+  expect(
+    screen.getByRole("button", { name: "Understood", busy: true }),
+  ).toBeDisabled();
+  await fireEvent.press(screen.getByLabelText("Still unclear"));
   expect(mockAnswer).toHaveBeenCalledTimes(1);
   mockData.submitting = true;
   await page.rerender(view());
-  expect(screen.getByText("Saving answer…")).toBeTruthy();
-  expect(screen.getByLabelText("Still unclear")).toBeDisabled();
-  expect(screen.getByLabelText("Understood")).toBeDisabled();
+  expect(screen.queryByText("Saving answer…")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Still unclear", busy: false }),
+  ).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Understood", busy: true }),
+  ).toBeDisabled();
   await act(async () => fail());
   Object.assign(mockData, {
     submitting: false,

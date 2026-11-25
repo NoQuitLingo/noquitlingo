@@ -221,12 +221,14 @@ export function PodcastListenBody({
   progress,
   transport,
   liveCaptionsVisible = false,
+  wideActions = false,
 }: {
   stage: ReactNode;
   actions: ReactNode;
   progress: ReactNode;
   transport: ReactNode;
   liveCaptionsVisible?: boolean;
+  wideActions?: boolean;
 }) {
   const s = useThemedStyles(styles);
   return (
@@ -235,13 +237,19 @@ export function PodcastListenBody({
       className={`flex-1 items-center px-8 ${liveCaptionsVisible ? "justify-start pb-2" : "justify-center"}`}
     >
       {stage}
-      <View className="w-full mb-6">
+      <View
+        className={wideActions ? "self-stretch mb-6" : "w-full mb-6"}
+        style={wideActions ? s.wideActions : undefined}
+      >
         <ScrollView
           horizontal
           bounces={false}
           overScrollMode="never"
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.actionRow}
+          contentContainerStyle={[
+            s.actionRow,
+            wideActions && s.centeredActions,
+          ]}
           style={s.actionScroller}
         >
           {actions}
@@ -264,6 +272,10 @@ const styles = createThemedStyles(() => ({
   },
   actionRow: { flexDirection: "row", gap: 6, paddingLeft: 1, paddingRight: 1 },
   actionScroller: { width: "100%", overflow: "hidden" },
+  // The audiobook controls may use more width than the artwork/seek rail.
+  // Keep natural label widths and let longer translations scroll, never wrap.
+  wideActions: { marginHorizontal: -20 },
+  centeredActions: { flexGrow: 1, justifyContent: "center" },
   skipButton: {
     width: 56,
     height: 56,
