@@ -21,6 +21,7 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
@@ -145,11 +146,70 @@ function lastRoute() {
   };
 }
 
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
 const emptySearchInitials = Object.fromEntries(
-  [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"].map((letter) => [letter, 0]),
+  [...letters].map((letter) => [letter, 0]),
 );
+// The mocked rail is one unit tall; target the center of the requested slot.
+const railTouch = (letter: string, pageX = 12) => ({
+  nativeEvent: {
+    pageX,
+    pageY: (letters.indexOf(letter) + 0.5) / letters.length,
+  },
+});
+const emptyLetterPreview = () =>
+  screen.queryByTestId("review-source-letter-preview", {
+    includeHiddenElements: true,
+  });
 
 describe("native Review workspace", () => {
+  it("shows all letters for a new user and previews empty slots without filtering", async () => {
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json({
+        ...reviewWorkspaceFixture(path),
+        items: [],
+        total_count: 0,
+        entry_count: 0,
+        eligible_task_count: 0,
+        initials: {},
+      }),
+    );
+    mount();
+    const message =
+      "Look up a word while reading to add it to your review list.";
+    await screen.findByText(message);
+
+    const chooser = screen.getByRole("button", {
+      name: "Choose a source",
+      disabled: true,
+    });
+    fireEvent.press(chooser);
+    expect(screen.queryByText("All sources")).toBeNull();
+    const rail = screen.getByTestId("review-source-alphabet");
+    for (const letter of letters) {
+      expect(
+        within(rail).getByText(letter).props.accessibilityState.disabled,
+      ).toBe(true);
+    }
+    fireEvent(rail, "responderGrant", railTouch("C"), { dx: 0, dy: 0 });
+    expect(
+      within(emptyLetterPreview()!).getByText("C", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    fireEvent(rail, "responderMove", railTouch("M", 24));
+    expect(
+      within(emptyLetterPreview()!).getByText("M", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+
+    fireEvent(rail, "responderRelease", railTouch("M", 24));
+    expect(emptyLetterPreview()).toBeNull();
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
   it("keeps a no-results search visible after keyboard dismissal and clears only the query", async () => {
     mocks.params = { initial: "B" };
     mocks.request.mockImplementation(async (path: string) => {
@@ -269,20 +329,16 @@ describe("native Review workspace", () => {
       available.props.style.opacity,
     );
     expect(screen.queryByText("Second book")).toBeNull();
-    // The mocked rail is one unit tall; gesture positions are letter centers.
-    const touch = (slot: number, pageX = 12) => ({
-      nativeEvent: { pageX, pageY: (slot + 0.5) / 27 },
-    });
-    fireEvent(unavailable, "responderGrant", touch(1), { dx: 0, dy: 0 });
-    fireEvent(unavailable, "responderRelease", touch(1));
-    fireEvent(available, "responderGrant", touch(18), { dx: 0, dy: 0 });
-    fireEvent(available, "responderMove", touch(1, 24));
-    fireEvent(available, "responderRelease", touch(1, 24));
+    fireEvent(unavailable, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
+    fireEvent(unavailable, "responderRelease", railTouch("B"));
+    fireEvent(available, "responderGrant", railTouch("S"), { dx: 0, dy: 0 });
+    fireEvent(available, "responderMove", railTouch("B", 24));
+    fireEvent(available, "responderRelease", railTouch("B", 24));
     expect(chooseSource(false)).toBeTruthy();
 
-    fireEvent(available, "responderGrant", touch(1), { dx: 0, dy: 0 });
-    fireEvent(available, "responderMove", touch(18, 24));
-    fireEvent(available, "responderRelease", touch(18, 24));
+    fireEvent(available, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
+    fireEvent(available, "responderMove", railTouch("S", 24));
+    fireEvent(available, "responderRelease", railTouch("S", 24));
     await screen.findByText("Second chapter");
     expect(chooseSource(true)).toBeTruthy();
 
@@ -374,8 +430,9 @@ describe("native Review workspace", () => {
       expect(mocks.push).not.toHaveBeenCalled();
       expect(screen.queryByText("No matching items")).toBeNull();
 
-      const touch = { nativeEvent: { pageX: 12, pageY: 18.5 / 27 } };
+      const touch = railTouch("S");
       fireEvent(letter("S"), "responderGrant", touch, { dx: 0, dy: 0 });
+      expect(emptyLetterPreview()).toBeNull();
       fireEvent(letter("S"), "responderRelease", touch);
       expect(
         screen.getByRole("button", {
@@ -420,11 +477,25 @@ describe("native Review workspace", () => {
       screen.getByRole("button", { name: "Choose a source", selected: true }),
     );
     fireEvent.press(screen.getByText("All sources"));
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: "Choose a source" }),
-      ).toBeNull(),
+    const availableChooser = () =>
+      screen.getByRole("button", {
+        name: "Choose a source",
+        selected: false,
+        disabled: false,
+      });
+    await waitFor(() => expect(availableChooser()).toBeTruthy());
+    fireEvent.press(availableChooser());
+    expect(screen.getByText("All sources")).toBeTruthy();
+    fireEvent.press(screen.getByText("All sources"));
+
+    const rail = screen.getByTestId("review-source-alphabet");
+    expect(within(rail).getByText("B").props.accessibilityState.disabled).toBe(
+      false,
     );
+    fireEvent(rail, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
+    // Crossing into an adjacent empty slot can happen before the move threshold.
+    fireEvent(rail, "responderRelease", railTouch("A"));
+    expect(availableChooser()).toBeTruthy();
   });
 
   it("maps legacy Sentence links to Reading and opens the complete chapter with its search scope", async () => {
@@ -555,12 +626,7 @@ describe("native Review workspace", () => {
     expect(reviewButton().props.style.opacity).toBe(1);
     const letter = screen.getByText("B");
     try {
-      fireEvent(
-        letter,
-        "responderGrant",
-        { nativeEvent: { pageX: 12, pageY: 0 } },
-        { dx: 0, dy: 0 },
-      );
+      fireEvent(letter, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
       await waitFor(() =>
         expect(
           mocks.request.mock.calls.some(([path]) =>
@@ -687,12 +753,7 @@ describe("native Review workspace", () => {
       expect(screen.getByText("B").props.style.opacity).toBe(1),
     );
     const letter = screen.getByText("B");
-    fireEvent(
-      letter,
-      "responderGrant",
-      { nativeEvent: { pageX: 12, pageY: 0 } },
-      { dx: 0, dy: 0 },
-    );
+    fireEvent(letter, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
     fireEvent(letter, "responderRelease");
     expect(screen.queryByText("News Roundup")).toBeNull();
     expect(screen.queryByText("Episode one")).toBeNull();

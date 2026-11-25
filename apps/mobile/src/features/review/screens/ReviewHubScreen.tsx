@@ -1246,8 +1246,8 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     units.data.isRefreshing,
     units.actions.loadMore,
   ]);
-  const showSourceIndex =
-    Boolean(value.source || initial) || (sources.data.totalCount ?? 0) > 1;
+  const canOpenSourceChooser =
+    Boolean(value.source || initial) || (sources.data.totalCount ?? 0) > 0;
   const activity = useMemo(
     () => ({
       contribution: {
@@ -1682,7 +1682,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           style={[
             {
               flex: 1,
-              paddingLeft: showSourceIndex ? 40 : 16,
+              paddingLeft: 40,
               paddingRight: 16,
             },
             contentStyle,
@@ -1895,26 +1895,24 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             />
           </GestureDetector>
         </Animated.View>
-        {showSourceIndex ? (
-          <ReviewSourceIndex
-            category={category}
-            active={focused}
-            rail={rail}
-            initials={sources.data.initials}
-            matchingInitials={visibleSearchInitials}
-            searchPending={searchRailPending || searchRowsPending}
-            directory={sources.data.items}
-            selected={value.source}
-            selectedInitial={initial}
-            chooser={focused && chooser}
-            onOpenChooser={openChooser}
-            onCloseChooser={closeChooser}
-            onChoose={choose}
-            onChooseInitial={chooseInitial}
-            onPreview={setSourcePreview}
-            onHighlight={setPreviewSource}
-          />
-        ) : null}
+        <ReviewSourceIndex
+          category={category}
+          active={focused}
+          rail={rail}
+          initials={sources.data.initials}
+          matchingInitials={visibleSearchInitials}
+          searchPending={searchRailPending || searchRowsPending}
+          directory={sources.data.items}
+          selected={value.source}
+          selectedInitial={initial}
+          chooser={focused && chooser}
+          onOpenChooser={canOpenSourceChooser ? openChooser : undefined}
+          onCloseChooser={closeChooser}
+          onChoose={choose}
+          onChooseInitial={chooseInitial}
+          onPreview={setSourcePreview}
+          onHighlight={setPreviewSource}
+        />
       </View>
     </>
   );

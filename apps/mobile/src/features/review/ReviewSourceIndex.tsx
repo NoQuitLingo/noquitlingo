@@ -74,7 +74,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   selected?: string;
   selectedInitial?: string;
   chooser: boolean;
-  onOpenChooser: () => void;
+  onOpenChooser?: () => void;
   onCloseChooser: () => void;
   onChoose: (
     id?: string,
@@ -98,6 +98,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     (letter) => ((chooser ? initials : railInitials)[letter] ?? 0) > 0,
   );
   const [preview, setPreview] = useState<string | null>(null);
+  const previewHasItems = preview !== null && valid.includes(preview);
+  const sourcePreview =
+    !chooser && !lettersOnly && previewHasItems ? preview : null;
+  const emptyPreview =
+    !chooser && !inlinePending && !previewHasItems ? preview : null;
   const feedbackSource = useRef(selected);
   const [hovered, setHoveredState] = useState<number | null>(null);
   const hoverRef = useRef<number | null>(null);
@@ -123,24 +128,26 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const list = useRef<FlatList<ReviewWorkspaceSource>>(null);
   const offset = useRef(0);
   const bucket = useMemo(
-    () => directory.filter((source) => source.index_initial === preview),
-    [directory, preview],
+    () =>
+      sourcePreview
+        ? directory.filter((source) => source.index_initial === sourcePreview)
+        : [],
+    [directory, sourcePreview],
   );
   // The admitted directory can answer a complete letter immediately. Large or
   // not-yet-loaded buckets keep the ordinary paginated source owner below.
   const completeBucket =
-    !chooser &&
-    preview !== null &&
+    sourcePreview !== null &&
     bucket.length > 0 &&
-    bucket.length === initials[preview];
+    bucket.length === initials[sourcePreview];
   const items = useReviewBrowseReadModel({
     cache: getMobileClientCache(),
     view: "sources",
     scope: {
       category,
-      initial: chooser ? (chooserInitial ?? undefined) : (preview ?? undefined),
+      initial: (chooser ? chooserInitial : sourcePreview) ?? undefined,
     },
-    enabled: chooser || (!lettersOnly && Boolean(preview) && !completeBucket),
+    enabled: chooser || (sourcePreview !== null && !completeBucket),
     active,
   });
   const visibleItems = completeBucket
@@ -185,10 +192,17 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   useEffect(() => {
     if (!pointer.current.active) feedbackSource.current = selected;
   }, [selected, chooser]);
+  const showingSources = sourcePreview !== null;
+  useLayoutEffect(() => {
+    // A peek at an empty letter must not dim or disable the main list.
+    if (!showingSources) return;
+    onPreview(true);
+    return () => onPreview(false);
+  }, [onPreview, showingSources]);
   const candidate = hovered === null ? undefined : visibleItems[hovered];
   useEffect(() => {
-    if (!preview || chooser || lettersOnly || !pointer.current.active) return;
-    const id = candidate?.index_initial === preview ? candidate.id : null;
+    if (!sourcePreview || !pointer.current.active) return;
+    const id = candidate?.index_initial === sourcePreview ? candidate.id : null;
     onHighlight?.(id);
     if (!id || id === feedbackSource.current) return;
     feedbackSource.current = id;
@@ -196,18 +210,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       "soft-selection",
       () =>
         pointer.current.active &&
-        previewRef.current === preview &&
+        previewRef.current === sourcePreview &&
         hoverRef.current !== null &&
         latest.current.items[hoverRef.current]?.id === id,
     );
-  }, [
-    preview,
-    chooser,
-    lettersOnly,
-    candidate?.id,
-    candidate?.index_initial,
-    onHighlight,
-  ]);
+  }, [sourcePreview, candidate?.id, candidate?.index_initial, onHighlight]);
   const coverUris = useMemo(() => {
     const rowsPerInitial = new Map<string, number>();
     const uris = new Set<string>();
@@ -289,7 +296,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     setHovered(index);
     previewRef.current = letter;
     setPreview(letter);
-    if (letter && index === null) {
+    if (letter && index === null && latest.current.valid.includes(letter)) {
       playMobileHaptic(
         "soft-selection",
         () =>
@@ -312,12 +319,20 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     pointer.current.active = false;
     previewRef.current = null;
     setPreview(null);
-    onPreview(false);
-  }, [onPreview]);
+  }, []);
   useFocusEffect(useCallback(() => () => cancel(), [cancel]));
   useEffect(() => {
     cancel();
-  }, [width, height, category, lettersOnly, inlinePending, cancel]);
+  }, [
+    width,
+    height,
+    category,
+    active,
+    lettersOnly,
+    inlinePending,
+    onPreview,
+    cancel,
+  ]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") cancel();
@@ -368,12 +383,10 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         ),
       ),
     );
-    const { valid, lettersOnly } = latest.current;
-    if (lettersOnly) {
-      const letter = alphabet[index];
-      return valid.includes(letter) ? letter : null;
-    }
-    return valid.reduce<string | null>(
+    // The page rail previews the actual slot. Only the source chooser
+    // retains snapping to its nearest populated bucket.
+    if (!chooser) return alphabet[index] ?? null;
+    return latest.current.valid.reduce<string | null>(
       (best, letter) =>
         !best ||
         Math.abs(alphabet.indexOf(letter) - index) <
@@ -403,9 +416,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
             dragged: chooser,
             active: true,
           };
-          const letter = letterAt(y);
-          moveToLetter(letter);
-          onPreview(Boolean(letter) && !latest.current.lettersOnly);
+          moveToLetter(letterAt(y));
         },
         onPanResponderMove(event) {
           const p = pointer.current;
@@ -422,7 +433,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               const index = defaultHover(letter);
               if (hoverRef.current !== index) setHovered(index);
             }
-          } else if (!latest.current.lettersOnly) {
+          } else if (
+            !latest.current.lettersOnly &&
+            previewRef.current !== null &&
+            latest.current.valid.includes(previewRef.current)
+          ) {
             hoverAt(p.y);
           }
         },
@@ -441,44 +456,44 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
             x <= 48 &&
             y >= bounds.current.y &&
             y < bounds.current.y + bounds.current.height;
-          if (latest.current.lettersOnly) {
-            const letter = p.active && inRail ? letterAt(y) : null;
-            cancel();
-            if (letter) latest.current.onChooseInitial(letter);
-            return;
-          }
-          const letter = previewRef.current;
-          const index = inRail ? defaultHover(letter) : indexAt(y);
-          const candidate =
-            index === null ? undefined : latest.current.items[index];
+          const { valid, lettersOnly, items, onChoose, onChooseInitial } =
+            latest.current;
+          // Recheck the release slot even if the last move did not cross the
+          // drag threshold. An empty letter is never an actionable target.
+          const letter = !chooser && inRail ? letterAt(y) : previewRef.current;
+          const canChoose =
+            p.active && letter !== null && valid.includes(letter);
+          const index =
+            lettersOnly || letter !== previewRef.current
+              ? null
+              : inRail
+                ? defaultHover(letter)
+                : indexAt(y);
+          const candidate = index === null ? undefined : items[index];
           const chosen =
-            p.active &&
+            canChoose &&
             (!chooser || p.dragged) &&
             (inPreview || inRail) &&
             candidate?.index_initial === letter
               ? candidate
               : undefined;
-          const onLetter = p.active && !chooser && inRail && letter;
+          const chooseLetter = canChoose && !chooser && inRail;
           cancel();
-          if (onLetter && !chosen) {
-            latest.current.onChooseInitial(letter);
-          } else if (chosen) {
-            latest.current.onChoose(
-              chosen.id,
-              chosen.title,
-              chosen.material_status,
-            );
+          if (chosen) {
+            onChoose(chosen.id, chosen.title, chosen.material_status);
             if (chooser) onCloseChooser();
+          } else if (chooseLetter) {
+            onChooseInitial(letter);
           }
         },
         onPanResponderTerminate: cancel,
         onPanResponderTerminationRequest: () => true,
         onShouldBlockNativeResponder: () => true,
       }),
-    [cancel, onPreview, onCloseChooser, chooser],
+    [cancel, onCloseChooser, chooser],
   );
   useEffect(() => {
-    if (!preview || lettersOnly) return;
+    if (!previewHasItems || lettersOnly) return;
     let frame: number;
     let previous = 0;
     const tick = (time: number) => {
@@ -507,7 +522,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [preview, lettersOnly]);
+  }, [previewHasItems, lettersOnly]);
   const content = (
     <View
       ref={listFrame}
@@ -621,6 +636,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   return (
     <>
       <View
+        pointerEvents="box-none"
         style={{
           position: "absolute",
           left: 0,
@@ -631,15 +647,18 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           gap: 6,
         }}
       >
+        {/* Keep the chooser visible and outside the measured letter rail. */}
         <Pressable
           accessible
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
           accessibilityState={{
+            disabled: !onOpenChooser,
             expanded: chooser,
             selected: Boolean(selected || selectedInitial),
           }}
+          disabled={!onOpenChooser}
           onPress={onOpenChooser}
           style={{
             height: 32,
@@ -650,15 +669,17 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           <Library
             size={16}
             color={
-              selected || selectedInitial
-                ? colors.action.primaryBg
-                : colors.text.secondary
+              !onOpenChooser
+                ? colors.text.muted
+                : selected || selectedInitial
+                  ? colors.action.primaryBg
+                  : colors.text.secondary
             }
           />
         </Pressable>
-        {/* Keep the icon outside the letter scrub responder and its bounds. */}
         <View
           ref={rail.ref}
+          testID="review-source-alphabet"
           collapsable={false}
           onLayout={() => {
             if (!chooser) measureRail(rail.ref.current);
@@ -688,16 +709,48 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
                     : highlighted
                       ? colors.action.primaryBg
                       : colors.text.secondary,
-                  opacity: enabled ? 1 : 0.3,
+                  opacity: enabled ? 1 : 0.75,
                 }}
               >
                 {letter}
               </Text>
             );
           })}
+          {emptyPreview ? (
+            <View
+              testID="review-source-letter-preview"
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{
+                position: "absolute",
+                left: 40,
+                top: `${((alphabet.indexOf(emptyPreview) + 0.5) / alphabet.length) * 100}%`,
+                marginTop: -14,
+                width: 30,
+                height: 28,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 6,
+                borderWidth: 1,
+                borderColor: colors.border.default,
+                backgroundColor: colors.surface.card,
+              }}
+            >
+              <Text
+                style={{
+                  color: colors.text.primary,
+                  fontSize: 16,
+                  fontWeight: "700",
+                }}
+              >
+                {emptyPreview}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
-      {preview && !chooser && !lettersOnly ? (
+      {sourcePreview ? (
         <View
           accessibilityViewIsModal
           pointerEvents="box-none"
@@ -724,7 +777,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               color: colors.text.primary,
             }}
           >
-            {preview}
+            {sourcePreview}
           </Text>
           {content}
         </View>
