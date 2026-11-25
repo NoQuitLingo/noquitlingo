@@ -1,6 +1,7 @@
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { Text, TouchableOpacity, View } from "react-native";
-import { Gauge, Minus, Plus } from "lucide-react-native";
+import { Minus, Plus } from "lucide-react-native";
+import { PodcastSpeedIcon } from "./PodcastControlIcons";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import {
@@ -9,9 +10,15 @@ import {
   useThemedStyles,
 } from "../../theme";
 
+const pillHeight = 44;
+const toolbarTarget = 48;
+
 // Presentation only. The caller owns the rate and the shared auto-fold timer.
 export function PodcastPlaybackSpeedControl({
   expanded,
+  compact = false,
+  disabled = false,
+  rate = 1,
   rateLabel,
   canDecrease,
   canIncrease,
@@ -21,6 +28,9 @@ export function PodcastPlaybackSpeedControl({
   onIncrease,
 }: {
   expanded: boolean;
+  compact?: boolean;
+  disabled?: boolean;
+  rate?: number;
   rateLabel: string;
   canDecrease: boolean;
   canIncrease: boolean;
@@ -33,11 +43,16 @@ export function PodcastPlaybackSpeedControl({
   const { colors } = useMobileTheme();
   const s = useThemedStyles(styles);
   const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
+  const pill = [s.pill, STYLE_PLAYER_SPEED_OPTION];
   return expanded ? (
     <View
       testID="playback-speed-inline-control"
-      style={[s.row, s.expanded, STYLE_PLAYER_SPEED_OPTION]}
+      style={[s.row, s.expanded, compact ? s.compactExpanded : pill]}
     >
+      {compact && (
+        // Paint the detail player's pill without clipping the taller touch targets.
+        <View pointerEvents="none" style={[pill, s.toolbarPill]} />
+      )}
       <TouchableOpacity
         testID="playback-speed-inline-decrease"
         accessibilityRole="button"
@@ -49,8 +64,8 @@ export function PodcastPlaybackSpeedControl({
           onDecrease();
           playMobileHaptic("selection");
         }}
-        hitSlop={4}
-        style={s.step}
+        hitSlop={compact ? 0 : 4}
+        style={[s.step, compact && s.compactStep]}
       >
         <Minus
           size={15}
@@ -60,15 +75,19 @@ export function PodcastPlaybackSpeedControl({
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={t("podcast:player.collapseSpeed")}
+        accessibilityState={{ expanded: true }}
+        accessibilityValue={{ text: rateLabel }}
         onPress={onCollapse}
-        hitSlop={4}
-        style={s.center}
+        hitSlop={compact ? 0 : 4}
+        style={[s.center, compact && s.compactCenter]}
       >
         <View style={s.icon}>
-          <Gauge size={18} color={colors.text.muted} />
+          <PodcastSpeedIcon rate={rate} />
         </View>
-        <Text className="font-mono" style={s.label}>
-          {t("podcast:player.speedWithRate", { rate: rateLabel })}
+        <Text className="font-mono" style={s.label} numberOfLines={1}>
+          {compact
+            ? rateLabel
+            : t("podcast:player.speedWithRate", { rate: rateLabel })}
         </Text>
       </TouchableOpacity>
       <TouchableOpacity
@@ -82,8 +101,8 @@ export function PodcastPlaybackSpeedControl({
           onIncrease();
           playMobileHaptic("selection");
         }}
-        hitSlop={4}
-        style={s.step}
+        hitSlop={compact ? 0 : 4}
+        style={[s.step, compact && s.compactStep]}
       >
         <Plus
           size={15}
@@ -97,24 +116,29 @@ export function PodcastPlaybackSpeedControl({
       accessibilityLabel={t("podcast:player.playbackSpeed", {
         rate: rateLabel,
       })}
-      accessibilityState={{ expanded: false }}
+      accessibilityState={{ expanded: false, disabled }}
+      disabled={disabled}
       onPress={onExpand}
-      style={[s.row, s.folded, STYLE_PLAYER_SPEED_OPTION]}
+      style={
+        compact
+          ? [s.iconButton, disabled && s.disabled]
+          : [s.row, s.folded, pill]
+      }
     >
       <View style={s.icon}>
-        <Gauge size={18} color={colors.text.muted} />
+        <PodcastSpeedIcon rate={rate} />
       </View>
-      <Text className="font-mono" style={s.label} numberOfLines={1}>
-        {t("podcast:player.speed")}
-      </Text>
+      {!compact && (
+        <Text className="font-mono" style={s.label} numberOfLines={1}>
+          {t("podcast:player.speed")}
+        </Text>
+      )}
     </TouchableOpacity>
   );
 }
 const styles = createThemedStyles(({ colors }) => ({
+  pill: { height: pillHeight, borderRadius: pillHeight / 2, borderWidth: 1 },
   row: {
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -137,6 +161,27 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     gap: 4,
     paddingHorizontal: 4,
+  },
+  iconButton: {
+    width: toolbarTarget,
+    height: toolbarTarget,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  disabled: { opacity: 0.48 },
+  compactExpanded: { height: toolbarTarget, paddingHorizontal: 1 },
+  toolbarPill: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: (toolbarTarget - pillHeight) / 2,
+  },
+  compactStep: { width: toolbarTarget, height: toolbarTarget },
+  compactCenter: {
+    minWidth: toolbarTarget,
+    height: toolbarTarget,
+    paddingHorizontal: 2,
   },
   icon: {
     width: 18,

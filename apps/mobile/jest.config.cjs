@@ -34,6 +34,8 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/releaseNotes/index.ts",
     "^@lumoralingo/shared/open-source-licenses$":
       "<rootDir>/../../packages/shared/src/openSourceLicenses/index.ts",
+    "^@lumoralingo/shared/seek-tap-sequence$":
+      "<rootDir>/../../packages/shared/src/hooks/useSeekTapSequence.ts",
     "^@lumoralingo/shared/reader-chrome$":
       "<rootDir>/../../packages/shared/src/hooks/useReaderChrome.ts",
     "^@lumoralingo/shared/podcast-media$":

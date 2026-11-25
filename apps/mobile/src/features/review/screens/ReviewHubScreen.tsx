@@ -132,6 +132,9 @@ const SourceHeader = memo(function SourceHeader({
     : unit.source_title;
   const coverUrl = source?.cover_url ?? unit.cover_url;
   const isPodcast = unit.source_type === "podcast";
+  const savedCount = t("podcast:review.activity.savedCount", {
+    number: formatter.formatNumber(entryCount),
+  });
   const coverHeight = isPodcast ? 56 : 80;
   const CoverIcon = isPodcast ? Headphones : BookOpen;
   return (
@@ -142,7 +145,9 @@ const SourceHeader = memo(function SourceHeader({
       accessibilityState={{ expanded, disabled }}
       disabled={disabled}
       accessibilityValue={{
-        text: t("learning:reviewWorkspace.entries", { count: entryCount }),
+        text: isPodcast
+          ? savedCount
+          : t("learning:reviewWorkspace.entries", { count: entryCount }),
       }}
       onPress={() => onExpand(reviewSourceRowId(unit.source_id))}
       style={{
@@ -186,52 +191,60 @@ const SourceHeader = memo(function SourceHeader({
         ) : (
           <CoverIcon size={22} color={colors.text.muted} />
         )}
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            bottom: 2,
-            end: 2,
-            minWidth: 18,
-            minHeight: 18,
-            maxWidth: 52,
-            paddingHorizontal: 4,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: 5,
-            backgroundColor: colors.action.primaryBg,
-          }}
-        >
-          <Text
-            numberOfLines={1}
+        {!isPodcast && (
+          <View
+            pointerEvents="none"
             style={{
-              color: colors.action.primaryFg,
-              fontSize: 11,
-              lineHeight: 14,
-              fontWeight: "600",
-              fontVariant: ["tabular-nums"],
+              position: "absolute",
+              bottom: 2,
+              end: 2,
+              minWidth: 18,
+              minHeight: 18,
+              maxWidth: 52,
+              paddingHorizontal: 4,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 5,
+              backgroundColor: colors.action.primaryBg,
             }}
           >
-            {formatter.formatNumber(entryCount, {
-              notation: "compact",
-              maximumFractionDigits: 1,
-            })}
-          </Text>
-        </View>
+            <Text
+              numberOfLines={1}
+              style={{
+                color: colors.action.primaryFg,
+                fontSize: 11,
+                lineHeight: 14,
+                fontWeight: "600",
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {formatter.formatNumber(entryCount, {
+                notation: "compact",
+                maximumFractionDigits: 1,
+              })}
+            </Text>
+          </View>
+        )}
       </View>
-      <Text
-        numberOfLines={4}
-        ellipsizeMode="tail"
-        style={{
-          flex: 1,
-          color: colors.text.primary,
-          fontSize: 14,
-          lineHeight: 20,
-          fontWeight: "600",
-        }}
-      >
-        {title}
-      </Text>
+      <View style={{ flex: 1 }}>
+        <Text
+          numberOfLines={4}
+          ellipsizeMode="tail"
+          style={{
+            color: colors.text.primary,
+            fontSize: 14,
+            lineHeight: 20,
+            fontWeight: "600",
+          }}
+        >
+          {title}
+        </Text>
+        {isPodcast && (
+          <Text style={{ color: colors.text.secondary, fontSize: 12 }}>
+            {savedCount}
+          </Text>
+        )}
+      </View>
       {expanded ? (
         <ChevronDown size={18} color={colors.text.secondary} />
       ) : (
@@ -268,6 +281,11 @@ const UnitRow = memo(function UnitRow({
   const title = unresolved
     ? t("learning:reviewWorkspace.unresolvedTitle")
     : unit.title;
+  const count = formatter.formatNumber(unit.entry_count);
+  const savedCount =
+    unit.source_type === "podcast"
+      ? t("podcast:review.activity.savedCount", { number: count })
+      : undefined;
   return (
     <View
       style={{
@@ -336,9 +354,11 @@ const UnitRow = memo(function UnitRow({
           accessibilityState={{ expanded, disabled }}
           disabled={disabled}
           accessibilityValue={{
-            text: t("learning:reviewWorkspace.entries", {
-              count: unit.entry_count,
-            }),
+            text:
+              savedCount ??
+              t("learning:reviewWorkspace.entries", {
+                count: unit.entry_count,
+              }),
           }}
           onPress={() => onExpand(unit.id)}
           style={{
@@ -358,7 +378,7 @@ const UnitRow = memo(function UnitRow({
               fontVariant: ["tabular-nums"],
             }}
           >
-            {formatter.formatNumber(unit.entry_count)}
+            {savedCount ?? count}
           </Text>
           {expanded ? (
             <ChevronDown size={16} color={colors.text.secondary} />
@@ -1479,6 +1499,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     setValue((previous) => ({ ...previous, query: "" }));
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
+  const startLabel = t(
+    category === "podcast"
+      ? "podcast:review.activity.start"
+      : "learning:reviewWorkspace.review",
+  );
   const EmptyCategoryIcon = category === "podcast" ? Headphones : BookOpen;
 
   return (
@@ -1639,7 +1664,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             accessible
             hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={t("learning:reviewWorkspace.review")}
+            accessibilityLabel={startLabel}
             accessibilityState={{ disabled: reviewDisabled, busy }}
             disabled={reviewDisabled}
             onPress={() => void review()}
@@ -1661,7 +1686,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 opacity: busy ? 0 : 1,
               }}
             >
-              {t("learning:reviewWorkspace.review")}
+              {startLabel}
             </Text>
             {busy ? (
               <ActivityIndicator

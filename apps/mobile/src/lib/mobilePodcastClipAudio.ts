@@ -1,4 +1,5 @@
 import { File, FileMode } from "expo-file-system";
+import ClipWaveform from "../../modules/clip-waveform";
 import * as FileSystem from "expo-file-system/legacy";
 import { CryptoDigestAlgorithm, digest, randomUUID } from "expo-crypto";
 import {
@@ -16,6 +17,49 @@ function root() {
 function pathFor(key: string) {
   if (!validKey(key)) throw new Error("Invalid Clip identity");
   return `${root()}${key}`;
+}
+// A derivative of immutable, verified bytes, never an audio source or an admission
+// credential. The path already includes the account/backend, asset ID and SHA.
+const peakSuffix = ".peaks-v1";
+const peakCount = 192;
+const preparing = new Map<string, Promise<Uint8Array | null>>();
+async function loadMobilePodcastClipWaveform(
+  uri: string,
+): Promise<Uint8Array | null> {
+  const key = uri.slice(uri.lastIndexOf("/") + 1);
+  if (!validKey(key) || uri !== pathFor(key)) return null;
+  const pending = preparing.get(uri);
+  if (pending) return pending;
+  const load = async () => {
+    const cache = new File(uri + peakSuffix);
+    try {
+      if (cache.size === peakCount) {
+        const bytes = await cache.bytes();
+        if (bytes.length === peakCount) return bytes;
+      }
+    } catch {
+      /* A missing or incomplete cache is rebuildable. */
+    }
+    if (!ClipWaveform) return null;
+    const values = await ClipWaveform.peaks(uri, peakCount);
+    if (
+      values.length !== peakCount ||
+      !values.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+    )
+      return null;
+    const peaks = Uint8Array.from(values);
+    try {
+      cache.write(peaks);
+    } catch {
+      /* Playback and this envelope still work if storage is full. */
+    }
+    return peaks;
+  };
+  const result = load()
+    .catch(() => null)
+    .finally(() => preparing.delete(uri));
+  preparing.set(uri, result);
+  return result;
 }
 export function createMobilePodcastClipAudioStorage(): PodcastClipAudioStorage {
   return {
@@ -86,10 +130,18 @@ export function createMobilePodcastClipAudioStorage(): PodcastClipAudioStorage {
       async open(key) {
         const uri = pathFor(key),
           info = await FileSystem.getInfoAsync(uri);
-        return info.exists && !info.isDirectory ? { uri, release() {} } : null;
+        return info.exists && !info.isDirectory
+          ? {
+              uri,
+              waveform: () => loadMobilePodcastClipWaveform(uri),
+              release() {},
+            }
+          : null;
       },
       async remove(key) {
-        await FileSystem.deleteAsync(pathFor(key), { idempotent: true });
+        const uri = pathFor(key);
+        await FileSystem.deleteAsync(uri + peakSuffix, { idempotent: true });
+        await FileSystem.deleteAsync(uri, { idempotent: true });
       },
       async list(prefix) {
         if (!/^[a-f0-9]{64}-$/.test(prefix))

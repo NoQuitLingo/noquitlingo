@@ -48,7 +48,7 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
   }, []);
 
   const load = useCallback(
-    async (retry = false) => {
+    async (retry = false, exactSessionId?: string | number) => {
       const requestId = ++requestIdRef.current;
       const guard = captureReviewGuard();
       const current = () => guard() && requestId === requestIdRef.current;
@@ -69,8 +69,10 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
         }
         if (!current()) return null;
         let sessionValue: PodcastReviewSessionResponse | null = null;
-        if (options.sessionId) {
-          sessionValue = await podcastReviewApi.getSession(options.sessionId);
+        const id = exactSessionId ?? options.sessionId;
+        if (id != null) {
+          // A completed session may no longer have an active pointer.
+          sessionValue = await podcastReviewApi.getSession(id);
         } else if (
           (options.autoStart || options.episodeId) &&
           options.queueKind &&

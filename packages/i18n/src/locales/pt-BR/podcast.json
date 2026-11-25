@@ -732,13 +732,32 @@
     "openFailedMessage": "Não foi possível ler esse feed de podcast. Verifique o link e tente novamente."
   },
   "review": {
+    "activity": {
+      "title": "Revisão de trechos",
+      "savedCount": "Trechos salvos: {{number}}",
+      "start": "Iniciar revisão",
+      "continue": "Continuar revisão",
+      "retryReview": "Tentar carregar a revisão novamente",
+      "episodeDone": "Episódio revisado.",
+      "sourceTime": "{{show}} · {{time}} do episódio",
+      "accepted": "Resposta do trecho {{number}} salva.",
+      "verifyAnswer": "Não foi possível confirmar a resposta. Recarregue o trecho antes de responder de novo."
+    },
     "mobile": {
+      "clipGone": "Este clipe não está mais disponível. Escolha outro na revisão.",
+      "openFailed": "Não foi possível abrir este clipe. Tente novamente pela revisão.",
       "entriesUnavailable": "Não foi possível carregar os Clips deste episódio.",
       "continuationUnavailable": "Não foi possível carregar o próximo Clip de revisão.",
       "queueUnavailable": "Não foi possível atualizar esta revisão de Clip.",
       "reloadEntries": "Recarregar os Clips do episódio",
       "reloadQueue": "Recarregar a revisão do Clip",
       "audioUnavailable": "Não foi possível reproduzir o áudio deste Clip.",
+      "transcriptUnavailable": "Não foi possível carregar a transcrição.",
+      "retryTranscript": "Recarregar transcrição",
+      "setUpLoop": "Configurar repetição A–B",
+      "closeLoop": "Encerrar repetição A–B",
+      "loopMoveBack": "Deixe ao menos {{time}} antes do fim.",
+      "loopMoveForward": "Marque B ao menos {{time}} após A.",
       "reloadAudio": "Recarregar o áudio do Clip"
     },
     "title": "Revisão de podcasts",

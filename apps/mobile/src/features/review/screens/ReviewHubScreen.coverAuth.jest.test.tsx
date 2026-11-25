@@ -43,6 +43,7 @@ import {
 
 const mockHub = {
   request: jest.fn(),
+  push: jest.fn(),
   focused: true,
   host: "https://account-a.example",
 };
@@ -66,7 +67,7 @@ jest.mock("expo-router", () => {
         if (mockHub.focused) return callback();
       }, [callback, mockHub.focused]),
     useLocalSearchParams: () => ({ tab: "reading" }),
-    useRouter: () => ({ push: jest.fn() }),
+    useRouter: () => ({ push: mockHub.push }),
   };
 });
 jest.mock("../../../utils/analyticsTracker", () => ({
@@ -121,6 +122,7 @@ beforeEach(async () => {
   const now = Date.now;
   jest.spyOn(Date, "now").mockImplementation(() => now() + clockAdvance);
   mockHub.focused = true;
+  mockHub.push.mockClear();
   mockHub.host = "https://account-a.example";
   mockHub.request
     .mockReset()
@@ -236,6 +238,19 @@ it("settles swipes on the matching Review category and resets a departed list", 
   swipe(180);
   expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
   await screen.findByRole("button", { name: "Book one", expanded: false });
+});
+
+it("starts the eligible podcast selection from a collapsed catalogue with saved, not due, counts", async () => {
+  await render(tree());
+  await fireEvent.press(screen.getByRole("tab", { name: "Podcasts" }));
+  await screen.findByText("2 saved");
+  expect(screen.queryByText("curious")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Start review" }));
+  await waitFor(() => expect(mockHub.push).toHaveBeenCalledTimes(1));
+  const destination = String(mockHub.push.mock.calls[0][0]);
+  expect(destination).toContain("episode=81");
+  expect(destination).toContain("clip=12");
+  expect(destination).toContain("review_scope=selection");
 });
 
 it.each(["button", "automatic"])(

@@ -720,13 +720,32 @@
     "openFailedMessage": "Dieser Podcast-Feed konnte nicht gelesen werden. Prüfen Sie den Link und versuchen Sie es erneut."
   },
   "review": {
+    "activity": {
+      "title": "Clips wiederholen",
+      "savedCount": "Gespeichert: {{number}}",
+      "start": "Wiederholung starten",
+      "continue": "Wiederholung fortsetzen",
+      "retryReview": "Wiederholung erneut laden",
+      "episodeDone": "Folge wiederholt.",
+      "sourceTime": "{{show}} · {{time}} in der Folge",
+      "accepted": "Antwort für Clip {{number}} gespeichert.",
+      "verifyAnswer": "Die Antwort konnte nicht bestätigt werden. Lade den Clip neu, bevor du erneut antwortest."
+    },
     "mobile": {
+      "clipGone": "Dieser Clip ist nicht mehr verfügbar. Wähle in der Wiederholung einen anderen.",
+      "openFailed": "Der Clip konnte nicht geöffnet werden. Versuche es in der Wiederholung noch einmal.",
       "entriesUnavailable": "Die Clips dieser Folge konnten nicht geladen werden.",
       "continuationUnavailable": "Der nächste Clip zur Wiederholung konnte nicht geladen werden.",
       "queueUnavailable": "Diese Clip-Wiederholung konnte nicht aktualisiert werden.",
       "reloadEntries": "Clips dieser Folge neu laden",
       "reloadQueue": "Clip-Wiederholung neu laden",
       "audioUnavailable": "Der Ton dieses Clips konnte nicht abgespielt werden.",
+      "transcriptUnavailable": "Das Transkript konnte nicht geladen werden.",
+      "retryTranscript": "Transkript neu laden",
+      "setUpLoop": "A–B-Schleife einrichten",
+      "closeLoop": "A–B-Schleife schließen",
+      "loopMoveBack": "Lass vor dem Ende mindestens {{time}} frei.",
+      "loopMoveForward": "Setze B mindestens {{time}} nach A.",
       "reloadAudio": "Clip-Audio neu laden"
     },
     "title": "Podcast-Wiederholung",

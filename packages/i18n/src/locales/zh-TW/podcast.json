@@ -708,13 +708,32 @@
     "openFailedMessage": "無法讀取這個Podcast頻道。請檢查連結後重試。"
   },
   "review": {
+    "activity": {
+      "title": "片段複習",
+      "savedCount": "已儲存 {{number}} 段",
+      "start": "開始複習",
+      "continue": "繼續複習",
+      "retryReview": "重新載入複習",
+      "episodeDone": "本集已複習。",
+      "sourceTime": "{{show}} · 本集 {{time}}",
+      "accepted": "第 {{number}} 個片段的回答已儲存。",
+      "verifyAnswer": "無法確認回答是否已儲存。請先重新載入片段，再作答。"
+    },
     "mobile": {
+      "clipGone": "這段音訊已無法使用。請在複習清單中選擇其他片段。",
+      "openFailed": "無法開啟這段音訊。請在複習清單中重試。",
       "entriesUnavailable": "無法載入本集的 Clip。",
       "continuationUnavailable": "無法載入下一個待複習的 Clip。",
       "queueUnavailable": "無法更新這次 Clip 複習。",
       "reloadEntries": "重新載入本集的 Clip",
       "reloadQueue": "重新載入 Clip 複習",
       "audioUnavailable": "無法播放這個 Clip 的音訊。",
+      "transcriptUnavailable": "無法載入逐字稿。",
+      "retryTranscript": "重新載入逐字稿",
+      "setUpLoop": "設定 A–B 循環",
+      "closeLoop": "關閉 A–B 循環",
+      "loopMoveBack": "離片段結尾至少留 {{time}}。",
+      "loopMoveForward": "B 點須在 A 點之後至少 {{time}}。",
       "reloadAudio": "重新載入 Clip 音訊"
     },
     "title": "Podcast複習",

@@ -708,13 +708,32 @@
     "openFailedMessage": "Kami tidak dapat membaca feed podcast tersebut. Periksa tautan lalu coba lagi."
   },
   "review": {
+    "activity": {
+      "title": "Tinjauan klip",
+      "savedCount": "Klip tersimpan: {{number}}",
+      "start": "Mulai tinjauan",
+      "continue": "Lanjutkan tinjauan",
+      "retryReview": "Coba muat ulang tinjauan",
+      "episodeDone": "Episode telah diulas.",
+      "sourceTime": "{{show}} · {{time}} dalam episode",
+      "accepted": "Jawaban untuk klip {{number}} tersimpan.",
+      "verifyAnswer": "Jawabanmu belum dapat dikonfirmasi. Muat ulang klip sebelum menjawab lagi."
+    },
     "mobile": {
+      "clipGone": "Klip ini tidak lagi tersedia. Pilih klip lain di Ulasan.",
+      "openFailed": "Klip ini tidak dapat dibuka. Coba lagi dari Ulasan.",
       "entriesUnavailable": "Clip episode ini tidak dapat dimuat.",
       "continuationUnavailable": "Clip ulasan berikutnya tidak dapat dimuat.",
       "queueUnavailable": "Ulasan Clip ini tidak dapat diperbarui.",
       "reloadEntries": "Muat ulang Clip episode ini",
       "reloadQueue": "Muat ulang ulasan Clip",
       "audioUnavailable": "Audio Clip ini tidak dapat diputar.",
+      "transcriptUnavailable": "Transkrip tidak dapat dimuat.",
+      "retryTranscript": "Muat ulang transkrip",
+      "setUpLoop": "Atur perulangan A–B",
+      "closeLoop": "Tutup perulangan A–B",
+      "loopMoveBack": "Sisakan minimal {{time}} sebelum akhir.",
+      "loopMoveForward": "Pilih B minimal {{time}} setelah A.",
       "reloadAudio": "Muat ulang audio Clip"
     },
     "title": "Ulasan Podcast",

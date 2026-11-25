@@ -115,13 +115,14 @@ test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
       .getByText(/Clips? ready to review\.$/),
   ).toBeVisible({ timeout: 60_000 });
 
-  await page.goto("/review/podcast-clips?queue=new");
-  await expect(
-    page.getByRole("heading", { name: "Podcast Clip End-to-End Fixture" }),
-  ).toBeVisible({ timeout: 30_000 });
+  await page.goto(`/review/podcast-clips?episode=${episodeId}`);
+  const review = page.getByRole("main");
+  await expect(review.locator("audio")).toHaveAttribute("src", /^blob:/, {
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "Play Clip", exact: true }).click();
   await page.waitForTimeout(500);
-  const audioState = await page.locator("audio").evaluate((audio) => ({
+  const audioState = await review.locator("audio").evaluate((audio) => ({
     currentTime: audio.currentTime,
     errorCode: audio.error?.code || null,
     paused: audio.paused,
@@ -136,7 +137,7 @@ test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Understood" }).click();
   await expect(
-    page.getByRole("heading", { name: "Review complete" }),
+    review.getByText("Review complete", { exact: true }),
   ).toBeVisible({ timeout: 20_000 });
 
   const inventory = await request.get("/api/podcast-review/inventory", {

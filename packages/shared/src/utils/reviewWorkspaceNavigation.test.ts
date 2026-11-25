@@ -98,7 +98,7 @@ it("keeps all targets in the current chapter and excludes other chapters", () =>
   ).toEqual(["original", "new-signal"]);
 });
 
-it("rejects malformed explicit selection without turning it into a legacy start", () => {
+it("requires an episode and never treats a queue as a player destination", () => {
   for (const episode of ["", "no", "0", "-1", "1.5"]) {
     expect(
       parseReviewPodcastLocation(new URLSearchParams({ episode })).invalid,
@@ -107,7 +107,8 @@ it("rejects malformed explicit selection without turning it into a legacy start"
   expect(
     parseReviewPodcastLocation({ episode: "3", clip: "wrong" }).invalid,
   ).toBe(true);
-  expect(parseReviewPodcastLocation({ queue: "due" }).invalid).toBe(false);
+  expect(parseReviewPodcastLocation({ queue: "due" }).invalid).toBe(true);
+  expect(parseReviewPodcastLocation({ clip: "3" }).invalid).toBe(true);
   expect(
     parseReviewPodcastLocation({ returnTo: "//example.org" }).returnTo,
   ).toBe("/review?category=podcast");

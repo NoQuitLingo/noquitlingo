@@ -732,13 +732,32 @@
     "openFailedMessage": "Impossible de lire ce flux de podcast. Vérifiez le lien, puis réessayez."
   },
   "review": {
+    "activity": {
+      "title": "Révision des extraits",
+      "savedCount": "Extraits enregistrés : {{number}}",
+      "start": "Commencer la révision",
+      "continue": "Continuer la révision",
+      "retryReview": "Réessayer de charger la révision",
+      "episodeDone": "Épisode révisé.",
+      "sourceTime": "{{show}} · à {{time}} dans l’épisode",
+      "accepted": "Réponse enregistrée pour l’extrait {{number}}.",
+      "verifyAnswer": "Impossible de confirmer la réponse. Rechargez l’extrait avant de répondre à nouveau."
+    },
     "mobile": {
+      "clipGone": "Cet extrait n’est plus disponible. Choisissez-en un autre dans les révisions.",
+      "openFailed": "Impossible d’ouvrir cet extrait. Réessayez depuis les révisions.",
       "entriesUnavailable": "Impossible de charger les Clips de cet épisode.",
       "continuationUnavailable": "Impossible de charger le prochain Clip à réviser.",
       "queueUnavailable": "Impossible de mettre à jour cette révision de Clip.",
       "reloadEntries": "Recharger les Clips de cet épisode",
       "reloadQueue": "Recharger la révision du Clip",
       "audioUnavailable": "Impossible de lire le son de ce Clip.",
+      "transcriptUnavailable": "Impossible de charger la transcription.",
+      "retryTranscript": "Recharger la transcription",
+      "setUpLoop": "Configurer une boucle A–B",
+      "closeLoop": "Fermer la boucle A–B",
+      "loopMoveBack": "Laissez au moins {{time}} avant la fin.",
+      "loopMoveForward": "Placez B au moins {{time}} après A.",
       "reloadAudio": "Recharger le son du Clip"
     },
     "title": "Révision de podcasts",

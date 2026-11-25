@@ -22,13 +22,14 @@ at this baseline.
 ## Source boundaries and coverage
 
 `scripts/local-data-inventory.mjs` is the finite source inventory for the 19
-registered features, guarded consumer roots, delegated ownership seams, and six
+registered features, guarded consumer roots, delegated ownership seams, and
 exact legacy route exceptions with removal criteria. Do not exempt directories
 or count an exception as migrated. The AST guard follows relative imports and
 re-exports to helpers, rejects raw transport/storage and unbounded namespace or
 computed imports, and recognizes type-only imports. Exact synchronization-owner
-symbols are allowed only in their named files. The legacy Mobile Clip bearer
-read is allowed only for its pre-local-port live audio branch.
+symbols are allowed only in their named files. Mobile Clip Review plays the
+verified local audio lease; it has no direct bearer-token exception. Review
+artwork uses the media cache's existing mobile image transport.
 
 - `pnpm local-data:boundaries`: inspect consumer/helper ownership.
 - `pnpm local-data:coverage`: read registered declarations and print source
