@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from fastapi import FastAPI, Header
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.routers.content_interfaces import podcast_feed_routes as routes
@@ -20,9 +20,7 @@ from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
 )
 from app.models.core.local_sync_orm import DesktopLocalMutation
-from app.services.content.podcast.podcast_episode_import import (
-    PodcastEpisodeImportWorker,
-)
+from app.services.content.podcast.podcast_episode_import import PodcastEpisodeImporter
 from app.services.content.podcast.podcast_feed_fetch import (
     FeedFetchError,
     FetchedFeedDocument,
@@ -45,7 +43,7 @@ _EMPTY_RSS = (
 
 class Publisher:
     def __init__(self):
-        self.started = asyncio.Event()
+        self.started = asyncio.Queue()
         self.release = asyncio.Event()
         self.calls = []
         self.response = _RSS
@@ -56,11 +54,25 @@ class Publisher:
 
     async def fetch(self, _client, rss_url, *, max_body_bytes):
         self.calls.append(rss_url)
-        self.started.set()
+        self.started.put_nowait((rss_url, utc_now()))
         await self.release.wait()
         if isinstance(self.response, Exception):
             raise self.response
         return FetchedFeedDocument(body=self.response)
+
+    async def next_request(self):
+        return await asyncio.wait_for(self.started.get(), 2)
+
+
+@asynccontextmanager
+async def running(importer):
+    task = asyncio.create_task(importer.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 @pytest.fixture
@@ -97,7 +109,9 @@ async def podcast_api(tmp_path, monkeypatch):
     async def test_user(x_fixture_user: str = Header(default="local:first")):
         return x_fixture_user
 
+    importer = PodcastEpisodeImporter(factory, runner)
     app = FastAPI()
+    app.state.podcast_episode_importer = importer
     app.include_router(routes.router)
     app.dependency_overrides[get_db] = session
     app.dependency_overrides[routes.get_current_user_id] = test_user
@@ -105,7 +119,7 @@ async def podcast_api(tmp_path, monkeypatch):
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as api:
-            yield api, factory, publisher, runner
+            yield api, factory, publisher, runner, importer
     finally:
         await engine.dispose()
 
@@ -120,124 +134,148 @@ async def follow(api, rss_url=_RSS_URL, user="local:first"):
     return response.json()
 
 
-async def test_follow_commits_before_publisher_and_two_accounts_share_an_import(
-    podcast_api,
-):
-    api, factory, publisher, runner = podcast_api
-    first = await follow(api)
-    feed_id = first["id"]
-    assert (first["title"], first["episode_import_status"]) == (
-        "Discovery title",
-        "pending",
-    )
-    assert publisher.calls == []
-    async with factory() as db:
-        mutation = await db.scalar(select(DesktopLocalMutation))
-        assert mutation.operation == "subscribe"
-        assert mutation.payload_json["rss_url"] == _RSS_URL
-        assert "episode_import_status" not in mutation.payload_json
+async def wait_for_status(api, feed_id, status):
+    async with asyncio.timeout(2):
+        while True:
+            detail = (await api.get(f"/feed/{feed_id}")).json()
+            if detail["feed"]["episode_import_status"] == status:
+                return detail
+            await asyncio.sleep(0.01)
 
-    worker = PodcastEpisodeImportWorker(factory, runner)
-    task = asyncio.create_task(worker.run_next())
-    try:
-        await asyncio.wait_for(publisher.started.wait(), 2)
-        # Reaching these real API reads/writes while fetch is held proves the
-        # one-connection pool was returned. A second worker also cannot refetch.
+
+async def test_follow_returns_while_import_is_blocked_and_shares_the_feed(podcast_api):
+    api, factory, publisher, runner, importer = podcast_api
+    async with running(importer):
+        first = await asyncio.wait_for(follow(api), 2)
+        feed_id = first["id"]
+        assert (first["title"], first["episode_import_status"]) == (
+            "Discovery title",
+            "pending",
+        )
+        rss_url, _ = await publisher.next_request()
+        assert rss_url == _RSS_URL
+        async with factory() as db:
+            mutation = await db.scalar(select(DesktopLocalMutation))
+            assert mutation.operation == "subscribe"
+            assert mutation.payload_json["rss_url"] == _RSS_URL
+            assert "episode_import_status" not in mutation.payload_json
+
+        # These reads and writes must succeed while RSS holds the only import open.
         second = await follow(
             api, "https://PUBLISHER.example.test:443/feed.xml#link", "local:second"
         )
-        assert second["id"] == feed_id
+        assert (second["id"], second["episode_import_status"]) == (feed_id, "pending")
         assert (await api.get("/feeds")).json()[0]["episode_import_status"] == "pending"
         assert await runner.select_due_feed_ids(max_age_seconds=1) == []
         await runner.refresh_one(feed_id, reason="manual")
         preview = await api.post("/preview", json={"rss_url": _RSS_URL})
         assert preview.json()["feed"]["episode_import_status"] == "pending"
-        assert not await PodcastEpisodeImportWorker(factory, runner).run_next()
-        assert publisher.calls == [_RSS_URL]
-    finally:
         publisher.release.set()
-        await task
+        await wait_for_status(api, feed_id, "ready")
 
-    for user in ("local:first", "local:second"):
-        detail = (
-            await api.get(f"/feed/{feed_id}", headers={"x-fixture-user": user})
-        ).json()
-        assert detail["is_subscribed"] is True
-        assert detail["feed"]["episode_import_status"] == "ready"
-        assert detail["feed"]["title"] == "Publisher title"
-        assert [episode["guid"] for episode in detail["episodes"]] == ["one"]
+        for user in ("local:first", "local:second"):
+            detail = (
+                await api.get(f"/feed/{feed_id}", headers={"x-fixture-user": user})
+            ).json()
+            assert detail["is_subscribed"] is True
+            assert detail["feed"]["title"] == "Publisher title"
+            assert [episode["guid"] for episode in detail["episodes"]] == ["one"]
+    assert publisher.calls == [_RSS_URL]
+
+
+async def test_two_different_feeds_import_while_a_third_waits(podcast_api):
+    api, factory, publisher, _, importer = podcast_api
+    urls = [f"{_RSS_URL}?feed={i}" for i in range(3)]
+    async with running(importer):
+        feeds = [await follow(api, url) for url in urls]
+        started = {(await publisher.next_request())[0] for _ in range(2)}
+        assert started == set(urls[:2])
+        async with factory() as db:
+            waiting = await db.get(PodcastFeed, feeds[2]["id"])
+            assert waiting.episode_import_status == "pending"
+            assert waiting.episode_import_token is None
+
+        publisher.release.set()
+        assert (await publisher.next_request())[0] == urls[2]
+        for feed in feeds:
+            await wait_for_status(api, feed["id"], "ready")
 
 
 async def test_failed_import_keeps_subscription_and_retry_can_finish_empty(podcast_api):
-    api, factory, publisher, runner = podcast_api
-    feed_id = (await follow(api))["id"]
-    worker = PodcastEpisodeImportWorker(factory, runner)
+    api, _, publisher, _, importer = podcast_api
     publisher.response = FeedFetchError("rss_unreachable", "fixture")
     publisher.release.set()
-    assert await worker.run_next()
-    failed = (await api.get(f"/feed/{feed_id}")).json()
-    assert failed["is_subscribed"] is True
-    assert failed["feed"]["episode_import_status"] == "failed"
-    assert (await follow(api))["episode_import_status"] == "failed"
-    retry_path = f"/feed/{feed_id}/episode-import/retry"
-    assert (
-        await api.post(retry_path, headers={"x-fixture-user": "local:stranger"})
-    ).status_code == 404
-    assert not await worker.run_next()
-    assert (await api.post(retry_path)).json()["episode_import_status"] == "pending"
-    publisher.response = _EMPTY_RSS
-    assert await worker.run_next()
-    empty = (await api.get(f"/feed/{feed_id}")).json()
-    assert empty["feed"]["episode_import_status"] == "ready"
-    assert empty["total_episodes"] == 0 and empty["episodes"] == []
+    async with running(importer):
+        feed_id = (await follow(api))["id"]
+        failed = await wait_for_status(api, feed_id, "failed")
+        assert failed["is_subscribed"] is True
+        assert (await follow(api))["episode_import_status"] == "failed"
+        retry_path = f"/feed/{feed_id}/episode-import/retry"
+        assert (
+            await api.post(retry_path, headers={"x-fixture-user": "local:stranger"})
+        ).status_code == 404
+        publisher.response = _EMPTY_RSS
+        assert (await api.post(retry_path)).json()["episode_import_status"] == "pending"
+        empty = await wait_for_status(api, feed_id, "ready")
+        assert empty["total_episodes"] == 0 and empty["episodes"] == []
     assert publisher.calls == [_RSS_URL, _RSS_URL]
 
 
 async def test_graceful_stop_keeps_import_pending_for_the_next_runtime(podcast_api):
-    api, factory, publisher, runner = podcast_api
-    feed_id = (await follow(api))["id"]
-    task = asyncio.create_task(PodcastEpisodeImportWorker(factory, runner).run_next())
-    try:
-        await asyncio.wait_for(publisher.started.wait(), 2)
-    finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+    api, factory, publisher, runner, importer = podcast_api
+    async with running(importer):
+        feed_id = (await follow(api))["id"]
+        await publisher.next_request()
 
     saved = (await api.get(f"/feed/{feed_id}")).json()
     assert saved["is_subscribed"] is True
     assert saved["feed"]["episode_import_status"] == "pending"
     publisher.release.set()
-    assert await PodcastEpisodeImportWorker(factory, runner).run_next()
-    finished = (await api.get(f"/feed/{feed_id}")).json()
-    assert finished["feed"]["episode_import_status"] == "ready"
+    async with running(PodcastEpisodeImporter(factory, runner)):
+        finished = await wait_for_status(api, feed_id, "ready")
     assert [episode["guid"] for episode in finished["episodes"]] == ["one"]
 
 
-async def test_restarted_worker_reclaims_lease_and_fences_the_old_owner(podcast_api):
-    api, factory, publisher, runner = podcast_api
-    feed_id = (await follow(api))["id"]
-    clock = utc_now()
-    old_worker = PodcastEpisodeImportWorker(factory, runner, clock=lambda: clock)
+async def test_restart_waits_for_lease_expiry_and_fences_old_owner(
+    podcast_api, monkeypatch
+):
+    api, factory, publisher, runner, importer = podcast_api
     publisher.response = _RSS.replace(b"Publisher title", b"Superseded").replace(
         b"<guid>one</guid>", b"<guid>stale</guid>"
     )
-    abandoned = asyncio.create_task(old_worker.run_next())
-    try:
-        await asyncio.wait_for(publisher.started.wait(), 2)
+    old_result = asyncio.get_running_loop().create_future()
+    refresh_one = runner.refresh_one
+
+    async def record_old_result(*args, **kwargs):
+        result = await refresh_one(*args, **kwargs)
+        old_result.set_result(result)
+        return result
+
+    monkeypatch.setattr(runner, "refresh_one", record_old_result)
+    async with running(importer):
+        feed_id = (await follow(api))["id"]
+        await publisher.next_request()
+        # Simulate a restart just before the previous claim expires.
+        lease_expiry = utc_now() + timedelta(milliseconds=250)
+        async with factory() as db:
+            await db.execute(
+                update(PodcastFeed)
+                .where(PodcastFeed.id == feed_id)
+                .values(episode_import_due_at=lease_expiry)
+            )
+            await db.commit()
         new_publisher = Publisher()
         new_publisher.release.set()
         new_runner = PodcastFeedRefreshRunner(
             session_factory=factory, fetcher=new_publisher
         )
-        restarted = PodcastEpisodeImportWorker(factory, new_runner, clock=lambda: clock)
-        assert not await restarted.run_next()
-        clock += timedelta(minutes=5)
-        assert await restarted.run_next()
-    finally:
+        async with running(PodcastEpisodeImporter(factory, new_runner)):
+            _, started_at = await new_publisher.next_request()
+            assert started_at >= lease_expiry
+            await wait_for_status(api, feed_id, "ready")
+
         publisher.release.set()
-        await abandoned
-    detail = (await api.get(f"/feed/{feed_id}")).json()
-    assert detail["feed"]["episode_import_status"] == "ready"
-    assert detail["feed"]["title"] == "Publisher title"
-    assert [episode["guid"] for episode in detail["episodes"]] == ["one"]
+        assert (await asyncio.wait_for(old_result, 2)).status == "skipped"
+        detail = (await api.get(f"/feed/{feed_id}")).json()
+        assert detail["feed"]["title"] == "Publisher title"
+        assert [episode["guid"] for episode in detail["episodes"]] == ["one"]

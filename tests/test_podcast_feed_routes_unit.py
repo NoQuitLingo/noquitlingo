@@ -478,16 +478,32 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
     )
     assert trending[0].artwork.image_url == "https://img.example.com/trending.jpg"
 
+    subscription_events = []
+
+    async def commit():
+        subscription_events.append("commit")
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                podcast_episode_importer=SimpleNamespace(
+                    wake=lambda: subscription_events.append("wake")
+                )
+            )
+        )
+    )
     with pytest.raises(HTTPException):
         await router.subscribe_to_podcast(
-            router.SubscribeRequest(rss_url="bad"), user_id="u1", db=object()
+            router.SubscribeRequest(rss_url="bad"), request, user_id="u1", db=object()
         )
-    db = SimpleNamespace(commit=AsyncMock())
     subbed = await router.subscribe_to_podcast(
-        router.SubscribeRequest(rss_url="https://ok", title="S"), user_id="u1", db=db
+        router.SubscribeRequest(rss_url="https://ok", title="S"),
+        request,
+        user_id="u1",
+        db=SimpleNamespace(commit=commit),
     )
     assert (subbed.id, subbed.episode_import_status) == (7, "pending")
-    db.commit.assert_awaited_once()
+    assert subscription_events == ["commit", "wake"]
 
     with pytest.raises(HTTPException):
         await router.unsubscribe_from_podcast(404, user_id="u1", db=object())

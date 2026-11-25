@@ -15,6 +15,7 @@ from app.services.core.deployment_runtime import (
     HostLock,
     resource_lock,
     producer_sleep,
+    producer_wait,
 )
 
 
@@ -292,6 +293,33 @@ async def test_pausing_producer_finishes_its_current_work_before_handoff(tmp_pat
         assert runtime.snapshot()["producers_active"] == 0
     finally:
         finish.set()
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_signalled_producer_wakes_and_stops_on_deployment_pause(tmp_path):
+    runtime = DeploymentRuntime(tmp_path, "app", "v1")
+    await runtime.start()
+    runtime.serving()
+    waiting, signal, resumed = (asyncio.Event() for _ in range(3))
+
+    async def producer():
+        waiting.set()
+        await producer_wait(signal, timeout=None)
+        signal.clear()
+        resumed.set()
+        await producer_wait(signal, timeout=None)
+
+    task = runtime.start_background("signalled-producer", producer)
+    try:
+        await asyncio.wait_for(waiting.wait(), 2)
+        signal.set()
+        await asyncio.wait_for(resumed.wait(), 2)
+        await asyncio.wait_for(runtime.pause_background(), 2)
+        assert task.done()
+        task.result()
+    finally:
+        task.cancel()
         await runtime.close()
 
 

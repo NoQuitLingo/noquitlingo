@@ -463,19 +463,19 @@ async def _application_lifespan(app: FastAPI):
     )
     background_tasks.append(("podcast_cache_refresher", podcast_refresher_task))
 
+    app.state.podcast_episode_importer = None
     if database_ready:
         from app.core.db import AsyncSessionLocal
         from app.services.content.podcast.podcast_episode_import import (
-            PodcastEpisodeImportWorker,
+            PodcastEpisodeImporter,
         )
 
-        episode_import_worker = PodcastEpisodeImportWorker(
+        episode_importer = PodcastEpisodeImporter(
             AsyncSessionLocal, podcast_service.feed.refresh_runner
         )
+        app.state.podcast_episode_importer = episode_importer
         name = "podcast_episode_import"
-        background_tasks.append(
-            (name, background_task(name, episode_import_worker.run))
-        )
+        background_tasks.append((name, background_task(name, episode_importer.run)))
 
     podcast_auto_refresh_interval = int(
         settings.PODCAST_AUTO_REFRESH_INTERVAL_SECONDS or 0
