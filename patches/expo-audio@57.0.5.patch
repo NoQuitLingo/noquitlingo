@@ -956,7 +956,7 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..a079662ced6645516260a34087c9ac1d
          playable.pause()
        }
 diff --git a/ios/AudioPlayer.swift b/ios/AudioPlayer.swift
-index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc36210551238 100644
+index 074294321e872bb53c0b2d41044dac3c612f14f0..8656d9b0e350ede4a8c1e82e255c5efefa681b08 100644
 --- a/ios/AudioPlayer.swift
 +++ b/ios/AudioPlayer.swift
 @@ -23,6 +23,12 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
@@ -1175,7 +1175,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
          if self.isLooping {
            self.enqueueNextLoopItem()
            self.addPlaybackEndNotification()
-@@ -238,9 +335,90 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -238,9 +335,94 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
          }
        }
        .store(in: &cancellables)
@@ -1216,7 +1216,11 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
 +      var plainSource = source, plainSource.podcastCache != nil else { return }
 +
 +    plainSource.podcastCache = nil
-+    guard let item = AudioUtils.createAVPlayerItem(from: plainSource) else { return }
++    // Expo Record fields are reference-backed. Do not overwrite the source URI
++    // used after a media-services reset with a possibly short-lived CDN URL.
++    let handoff = AudioSource()
++    handoff.uri = loader.uncachedPlaybackURL() ?? plainSource.uri
++    guard let item = AudioUtils.createAVPlayerItem(from: handoff) else { return }
 +    let position = pendingCachedSeek?.seconds ?? (currentTime > 0 ? currentTime : lastCachedPosition)
 +    pendingCachedSeek = nil
 +    source = plainSource
@@ -1266,7 +1270,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      let wasPlaying = ref.timeControlStatus == .playing
      let wasSamplingEnabled = samplingEnabled
      removeQueuedLoopItems()
-@@ -261,7 +439,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -261,7 +443,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    func replaceCurrentSource(source: AudioSource) {
@@ -1277,7 +1281,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      let wasPlaying = ref.timeControlStatus == .playing
      let wasSamplingEnabled = samplingEnabled
      removeQueuedLoopItems()
-@@ -270,7 +451,6 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -270,7 +455,6 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
      if samplingEnabled {
        uninstallTap()
      }
@@ -1285,7 +1289,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      replacePlayerItem(with: item)
 
      if wasSamplingEnabled {
-@@ -285,15 +465,28 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -285,15 +469,28 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
      }
    }
 
@@ -1316,7 +1320,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      let savedRate = currentRate > 0 ? currentRate : 1.0
      let wasSamplingEnabled = samplingEnabled
 
-@@ -308,9 +501,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -308,9 +505,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func replacePlayer(with source: AudioSource, restoreSampling: Bool) {
@@ -1328,7 +1332,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      setupPublisher()
 
      if restoreSampling {
-@@ -319,6 +514,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -319,6 +518,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func teardownPlayer() {
@@ -1339,7 +1343,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      removeQueuedLoopItems()
      if samplingEnabled {
        uninstallTap()
-@@ -358,6 +557,25 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -358,6 +561,25 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
        return
      }
 
@@ -1365,7 +1369,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      guard audioProcessor?.isTapInstalled != true else {
        tapInstalled = true
        return
-@@ -399,12 +617,22 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -399,12 +621,22 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func uninstallTap() {
@@ -1388,7 +1392,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      if let queuePlayer = ref as? AVQueuePlayer {
        queuePlayer.removeAllItems()
        if let item {
-@@ -460,6 +688,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -460,6 +692,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
        }
 
        if !self.isLooping {
@@ -1398,7 +1402,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
          let currentTime = finishedItem.duration.seconds
          self.updateStatus(with: [
            "playing": false,
-@@ -484,6 +715,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -484,6 +719,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
          return
        }
 
@@ -1409,7 +1413,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
        self.updateStatus(with: [
          "currentTime": time.seconds
        ])
-@@ -496,14 +731,23 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -496,14 +735,23 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    func pause() {
@@ -1434,7 +1438,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..bd62e381c8ba045d2a215058c6bbc362
      ref.currentItem?.cancelPendingSeeks()
      owningRegistry?.remove(self)
 
-@@ -513,6 +757,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -513,6 +761,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
 
      teardownPlayer()
 
@@ -1605,10 +1609,10 @@ index e977f577cd2e16b194b56537ad76b423f40d2496..2764c8d502ec901890dd94ac79edca0e
      }
 diff --git a/ios/PodcastCacheResourceLoader.swift b/ios/PodcastCacheResourceLoader.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..7825f283cbda8efe0398af2eee07934cf18bc1bf
+index 0000000000000000000000000000000000000000..9d3c4acbd47b4857fdb074366afbcc006e04b77e
 --- /dev/null
 +++ b/ios/PodcastCacheResourceLoader.swift
-@@ -0,0 +1,448 @@
+@@ -0,0 +1,463 @@
 +import AVFoundation
 +import Foundation
 +import ObjectiveC
@@ -1635,6 +1639,7 @@ index 0000000000000000000000000000000000000000..7825f283cbda8efe0398af2eee07934c
 +  private var nextContinuation = DispatchTime.now()
 +  private var continuationScheduled = false
 +  private var didFail = false
++  private var directHandoffURL: URL?
 +  private var failureHandler: (() -> Void)?
 +
 +  // URLSession retains its delegate. Keep the reverse reference weak so that
@@ -1718,6 +1723,12 @@ index 0000000000000000000000000000000000000000..7825f283cbda8efe0398af2eee07934c
 +  }
 +
 +  var ownerIsCurrent: Bool { cache.admit(owner.generation) != nil }
++
++  // Both the item-KVO and loader failure paths recover on the main queue.
++  // Use the same request-scoped result regardless of which notification wins.
++  func uncachedPlaybackURL() -> URL? {
++    cache.queue.sync { directHandoffURL }
++  }
 +
 +  func captureOwnerGuard() -> () -> Bool {
 +    let generation = owner.generation
@@ -1898,9 +1909,16 @@ index 0000000000000000000000000000000000000000..7825f283cbda8efe0398af2eee07934c
 +
 +  private func receive(_ response: URLResponse, task: URLSessionDataTask) -> URLSession.ResponseDisposition {
 +    guard let fetch, fetch.task === task else { return .cancel }
-+    guard ownerIsCurrent, let http = response as? HTTPURLResponse,
-+      let version = validate(http, start: fetch.start, end: fetch.end),
++    guard ownerIsCurrent, let http = response as? HTTPURLResponse else { stop(); return .cancel }
++    guard let version = validate(http, start: fetch.start, end: fetch.end),
 +      representation == nil || representation == version else {
++      // A playable publisher response need not permit retention (e.g. ad-stitched
++      // audio with no-store). Hand this destination to the *same* playback attempt;
++      // never reuse it on a later open, for a proxy token, or after a denial.
++      if !proxy, representation == nil, fetch.redirects > 0, [200, 206].contains(http.statusCode),
++        let finalURL = http.url, Self.isSecure(finalURL), Self.audioType(http.mimeType, url: finalURL) != nil {
++        directHandoffURL = finalURL
++      }
 +      stop()
 +      return .cancel
 +    }
@@ -2031,7 +2049,8 @@ index 0000000000000000000000000000000000000000..7825f283cbda8efe0398af2eee07934c
 +    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
 +      newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
 +      guard let loader, loader.ownerIsCurrent, !loader.proxy,
-+        let fetch = loader.fetch, fetch.task === task, fetch.redirects < 5,
++        // Syndicated shows can legitimately chain more than five HTTPS trackers.
++        let fetch = loader.fetch, fetch.task === task, fetch.redirects < 10,
 +        let url = request.url, PodcastCacheResourceLoader.isSecure(url) else {
 +        completionHandler(nil)
 +        return

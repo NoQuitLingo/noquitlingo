@@ -14,7 +14,7 @@ private final class MediaOrigin: URLProtocol, @unchecked Sendable {
   static let lock = NSLock()
   static var requests: [String] = []
   static var version = "v1"
-  enum Fault: CaseIterable { case noOptIn, ignoredRange, shortBody, denied }
+  enum Fault: CaseIterable { case noOptIn, noStore, ignoredRange, shortBody, denied }
   static var fault: Fault?
   static let shortAudio = wave(seconds: 6)
   static let longAudio = wave(seconds: 300)
@@ -63,6 +63,14 @@ private final class MediaOrigin: URLProtocol, @unchecked Sendable {
       return (Self.version, Self.fault, Self.audio)
     }
     guard let url = request.url, let client else { return }
+    if url.host == "tracker.example.test", let remaining = Int(url.lastPathComponent), remaining > 0 {
+      let next = remaining == 1 ? URL(string: "https://cdn.example.test/audio.wav")! :
+        url.deletingLastPathComponent().appendingPathComponent(String(remaining - 1))
+      let redirect = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1",
+        headerFields: ["Location": next.absoluteString])!
+      client.urlProtocol(self, wasRedirectedTo: URLRequest(url: next), redirectResponse: redirect)
+      return
+    }
     let limits = range.dropFirst(6).split(separator: "-").compactMap { Int($0) }
     guard fault != .denied, limits.count == 2, limits[0] >= 0, limits[0] < audio.count else {
       client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 403, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
@@ -84,6 +92,7 @@ private final class MediaOrigin: URLProtocol, @unchecked Sendable {
       }
     } else {
       headers["ETag"] = fault == .noOptIn ? "W/\"\(tag)\"" : "\"\(tag)\""
+      if fault == .noStore { headers["Cache-Control"] = "private, no-store" }
     }
     let status = fault == .ignoredRange ? 200 : 206
     let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
@@ -101,6 +110,7 @@ private enum PodcastCacheChecks {
     try diskContracts(root: root.appendingPathComponent("disk"))
     try await playback(root: root.appendingPathComponent("direct"), proxy: false)
     try await playback(root: root.appendingPathComponent("proxy"), proxy: true)
+    try await publisherRedirects(root: root.appendingPathComponent("redirects"))
     try await longPlayback(root: root.appendingPathComponent("long"))
     print("iOS Podcast cache: disk, AVPlayer, direct and authenticated proxy contracts passed")
   }
@@ -180,7 +190,7 @@ private enum PodcastCacheChecks {
     try await playAndSeek(item("new-version", cache: reopened, owner: reopenedOwner))
     try check(MediaOrigin.ranges().contains { $0 != "bytes=0-0" }, "new representation reused old bytes")
 
-    for fault in MediaOrigin.Fault.allCases where fault != .denied || proxy {
+    for fault in MediaOrigin.Fault.allCases where (fault != .denied || proxy) && (fault != .noStore || !proxy) {
       MediaOrigin.reset(version: "same-length-v2", fault: fault)
       let candidate = item("fault", cache: reopened, owner: reopenedOwner)
       var notified = false
@@ -190,6 +200,30 @@ private enum PodcastCacheChecks {
       player.play()
       try await wait("\(fault) must decline a hot entry and notify recovery") { candidate.status == .failed && notified }
       try check(MediaOrigin.ranges() == ["bytes=0-0"], "\(fault) requested additional bytes")
+    }
+  }
+
+  @MainActor static func publisherRedirects(root: URL) async throws {
+    let cache = PodcastPlaybackCache(root: root)
+    let owner = cache.bindOwner("test/account")
+    for noStore in [false, true] {
+      MediaOrigin.reset(fault: noStore ? .noStore : nil)
+      let item = fixtureItem(url: URL(string: "https://tracker.example.test/6")!,
+        episodeId: noStore ? "2" : "1", owner: owner, proxy: false, cache: cache)
+      let loader = PodcastCacheResourceLoader.forItem(item)!
+      let player = AVPlayer(playerItem: item)
+      player.isMuted = true
+      player.play()
+      defer { player.pause(); loader.cancel(); player.replaceCurrentItem(with: nil) }
+      if noStore {
+        try await wait("no-store response must leave the cached item") { item.status == .failed }
+        try check(loader.uncachedPlaybackURL()?.absoluteString == "https://cdn.example.test/audio.wav",
+          "uncached playback must not restart the tracking chain")
+      } else {
+        try await wait("advance after six publisher redirects") { player.currentTime().seconds > 0.15 }
+      }
+      try check(try cache.queue.sync { try cache.info()["sizeBytes"] as? Int } == MediaOrigin.shortAudio.count,
+        "store exactly the eligible episode, never the no-store episode")
     }
   }
 

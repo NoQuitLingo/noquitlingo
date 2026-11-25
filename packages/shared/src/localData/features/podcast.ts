@@ -42,6 +42,8 @@ import {
   prepareResource,
 } from "../preparation";
 
+import { registerIosPodcastPositionReplay } from "./iosPodcastPosition";
+
 export const podcastData = defineFeatureData({
   id: "podcast",
   preparation: {
@@ -90,6 +92,11 @@ export const podcastData = defineFeatureData({
   ],
   commands: [
     { id: "progress", owner: "podcast-progress", mode: "delegated" },
+    {
+      id: "podcast.ios-position",
+      owner: "ios-podcast-position",
+      mode: "local",
+    },
     { id: "downloads", owner: "audio-downloads", mode: "delegated" },
   ],
 });
@@ -473,6 +480,7 @@ export function registerPodcastPreparation(
   runtime: LocalDataRuntime,
   request: NavigationRequest,
 ) {
+  registerIosPodcastPositionReplay(runtime);
   const removeIngestion = bindPodcastRecordIngestion(() => {
     const admission = runtime.getAdmission();
     const context = runtime.context();

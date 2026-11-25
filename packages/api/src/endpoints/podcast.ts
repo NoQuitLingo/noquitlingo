@@ -594,6 +594,21 @@ function parseApiErrorMessage(text: string, fallback: string) {
   return text;
 }
 
+function syncObservedPosition(
+  episodeId: number,
+  position: Omit<
+    components["schemas"]["PositionSyncRequest"],
+    "is_finished"
+  > & { is_finished?: boolean },
+  options?: RequestInit,
+) {
+  return apiPost(
+    `/api/podcast/episode/${episodeId}/position/sync`,
+    position,
+    options,
+  );
+}
+
 export const podcastApi = {
   streamRecentFollowUp(
     episodeId: number,
@@ -1085,13 +1100,15 @@ export const podcastApi = {
     }) as Promise<PodcastPlaybackTokenBatchResponse>;
   },
 
+  syncObservedPosition,
+
   async syncPosition(
     episodeId: number,
     position: number,
     deviceId: string,
     deviceType: string = "mobile",
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/position/sync`, {
+    return syncObservedPosition(episodeId, {
       position_seconds: position,
       timestamp: Date.now(),
       device_id: deviceId,
