@@ -850,9 +850,13 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
           />
           <View style={themedStyles.playBadge}>
             {isCurrentAndPlaying ? (
-              <ActivityIndicator color={colors.text.inverse} size={10} />
+              <ActivityIndicator color={colors.text.primary} size={10} />
             ) : (
-              <Play size={10} color={colors.text.inverse} />
+              <Play
+                size={10}
+                color={colors.text.primary}
+                fill={colors.text.primary}
+              />
             )}
           </View>
         </View>
@@ -965,8 +969,10 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   playBadge: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.58),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.92),
+    borderColor: colors.border.default,
     borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     bottom: 4,
     height: 20,
     justifyContent: "center",
