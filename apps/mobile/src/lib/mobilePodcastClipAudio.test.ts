@@ -29,6 +29,10 @@ const fixture = vi.hoisted(() => ({
   reads: vi.fn<(length: number) => void>(),
   closes: vi.fn(),
   moves: vi.fn(),
+  peaks: vi.fn<(uri: string, bins: number) => Promise<number[]>>(),
+}));
+vi.mock("../../modules/clip-waveform", () => ({
+  default: { peaks: fixture.peaks },
 }));
 vi.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
@@ -44,6 +48,18 @@ vi.mock("expo-file-system", async () => {
     FileMode: { ReadOnly: "r", WriteOnly: "w" },
     File: class {
       constructor(private uri: string) {}
+      get size() {
+        return (
+          fs.statSync(fileURLToPath(this.uri), { throwIfNoEntry: false })
+            ?.size ?? 0
+        );
+      }
+      async bytes() {
+        return new Uint8Array(fs.readFileSync(fileURLToPath(this.uri)));
+      }
+      write(bytes: Uint8Array) {
+        fs.writeFileSync(fileURLToPath(this.uri), bytes);
+      }
       create() {
         fs.writeFileSync(fileURLToPath(this.uri), new Uint8Array(), {
           flag: "wx",
@@ -116,6 +132,7 @@ beforeEach(() => {
       throw new TypeError("Native binary digest requires a TypedArray");
     return webcrypto.subtle.digest(algorithm, new Uint8Array(bytes));
   });
+  fixture.peaks.mockReset();
   fixture.writes.mockReset();
   fixture.reads.mockClear();
   fixture.closes.mockClear();
@@ -223,6 +240,38 @@ it("writes and reopens only an offset view's bytes in bounded native file chunks
   } finally {
     lease?.release();
   }
+});
+
+it("coalesces peak extraction, reuses the on-disk envelope and evicts it with the exact audio", async () => {
+  const { owner, context, storage } = await persistentClipOwner(async () =>
+    audioResponse(),
+  );
+  const key = `${prefix}${clip.asset_id}-${clip.asset_sha256}.m4a`;
+  const file = await owner.open(context, clip);
+  const other = await owner.open(context, clip, { localOnly: true });
+  const expected = Uint8Array.from({ length: 192 }, (_, i) => (i * 17) % 256);
+  let resolve!: (values: number[]) => void;
+  fixture.peaks.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const first = file.waveform!(),
+    second = other.waveform!();
+  expect(fixture.peaks).toHaveBeenCalledExactlyOnceWith(file.uri, 192);
+  file.release();
+  resolve(Array.from(expected));
+  expect(await first).toBeNull();
+  expect(await file.waveform!()).toBeNull();
+  expectBinaryBytes(await second, expected);
+  other.release();
+  const reopened = await owner.open(context, clip, { localOnly: true });
+  expectBinaryBytes(await reopened.waveform!(), expected);
+  expect(fixture.peaks).toHaveBeenCalledTimes(1);
+  expect(await storage.files.list(prefix)).toEqual([key]);
+  reopened.release();
+  await storage.files.remove(key);
+  expect(readdirSync(root())).toEqual([]);
 });
 
 async function persistentClipOwner(request: NavigationRequest) {

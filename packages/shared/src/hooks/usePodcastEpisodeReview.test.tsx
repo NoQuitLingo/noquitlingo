@@ -41,15 +41,33 @@ let model: ReturnType<typeof usePodcastEpisodeReview>;
 let renderer: ReactTestRenderer | undefined;
 let admitted = true;
 const answer = vi.fn();
-function Harness({ scope }: { scope?: ReviewWorkspaceScope }) {
+const load = vi.fn();
+function Harness({
+  scope,
+  clipId,
+}: {
+  scope?: ReviewWorkspaceScope;
+  clipId?: number;
+}) {
   model = usePodcastEpisodeReview({
     cache,
     request,
     episodeId: 3,
-    initialClipId: 26,
+    initialClipId: clipId,
     scope,
   });
   return null;
+}
+function browseTasks(...tasks: ReviewWorkspaceTask[]) {
+  vi.mocked(useReviewBrowseReadModel).mockReturnValue({
+    data: {
+      items: tasks.map((task) => ({ id: `clip:${task.item_id}`, task })),
+      hasMore: false,
+      isLoading: false,
+      error: null,
+    },
+    actions: { loadMore: vi.fn() },
+  } as never);
 }
 beforeEach(() => {
   admitted = true;
@@ -57,16 +75,9 @@ beforeEach(() => {
     () => () => admitted,
   );
   answer.mockReset();
+  load.mockReset();
   vi.mocked(resolveReviewWorkspaceTask).mockReset();
-  vi.mocked(useReviewBrowseReadModel).mockReturnValue({
-    data: {
-      items: [{ id: "clip:26", task }],
-      hasMore: false,
-      isLoading: false,
-      error: null,
-    },
-    actions: { loadMore: vi.fn() },
-  } as never);
+  browseTasks(task);
   vi.mocked(usePodcastReview).mockImplementation(({ queueKind } = {}) => {
     const item = {
       id: 26,
@@ -81,9 +92,13 @@ beforeEach(() => {
         loading: false,
         submitting: false,
         error: null,
-        session: { status: "active" },
+        session: {
+          id: `local:${queueKind}`,
+          queue_kind: queueKind,
+          status: "active",
+        },
       },
-      actions: { select: vi.fn(), start: vi.fn(), answer, load: vi.fn() },
+      actions: { select: vi.fn(), start: vi.fn(), answer, load },
     } as never;
   });
 });
@@ -93,7 +108,7 @@ afterEach(async () => {
 });
 async function mount(scope?: ReviewWorkspaceScope) {
   await act(async () => {
-    renderer = create(<Harness scope={scope} />);
+    renderer = create(<Harness scope={scope} clipId={26} />);
   });
 }
 it("allows a due cycle even when the same clip was answered in an older new session", async () => {
@@ -101,6 +116,90 @@ it("allows a due cycle even when the same clip was answered in an older new sess
   expect(model.data.canAnswer).toBe(true);
   expect(model.data.answeredIds.has(26)).toBe(false);
   expect(model.data.completed).toBe(false);
+});
+it("keeps the selected clip and its assistance after a failed save and exposes the accepted receipt only on retry", async () => {
+  const receipt = { session: { items: [] } };
+  answer.mockResolvedValueOnce(null).mockResolvedValueOnce(receipt);
+  await mount();
+  await act(async () => model.actions.markAssistance("transcript"));
+  await act(async () => {
+    await expect(model.actions.answer("understood")).resolves.toBeNull();
+  });
+  expect(model.data.answeredHere).toBe(false);
+  expect(model.data.current?.task.item_id).toBe(26);
+  expect(model.data.canAnswer).toBe(false);
+  await act(async () => {
+    await model.actions.answer("still_unclear");
+  });
+  expect(answer).toHaveBeenCalledTimes(1);
+  load.mockResolvedValue({
+    id: "local:due",
+    queue_kind: "due",
+    items: [{ id: 26, status: "pending", clip: { id: 26, episode_id: 3 } }],
+  });
+  await act(async () => {
+    await model.actions.retry();
+  });
+  expect(model.data.canAnswer).toBe(true);
+  await act(async () => {
+    await expect(model.actions.answer("understood")).resolves.toBe(receipt);
+  });
+  expect(answer).toHaveBeenLastCalledWith("understood", { transcript: true });
+  expect(model.data.answeredIds).toEqual(new Set([26]));
+  expect(model.data.completed).toBe(true);
+});
+it("keeps the last answered clip on implicit episode entry when the catalogue reorders", async () => {
+  answer.mockResolvedValue({ session: { items: [] } });
+  await act(async () => {
+    renderer = create(<Harness />);
+  });
+  await act(async () => {
+    await model.actions.answer("understood");
+  });
+  // An earlier saved, non-due passage arrives ahead of the answered one.
+  browseTasks(
+    { ...task, item_id: 25, key: "podcast_clip:25", eligible: false },
+    task,
+  );
+  await act(async () => renderer?.update(<Harness />));
+  expect(model.data.completed).toBe(true);
+  expect(model.data.current?.task.item_id).toBe(26);
+  expect(model.data.clip?.id).toBe(26);
+});
+it("checks the exact original item after a lost acknowledgement, without answering again", async () => {
+  answer.mockResolvedValue(null);
+  await mount();
+  await act(async () => {
+    await model.actions.answer("understood");
+  });
+  expect(answer).toHaveBeenCalledWith("understood", {});
+  const restored = {
+    id: "local:due",
+    queue_kind: "due",
+    items: [
+      {
+        id: 26,
+        status: "answered",
+        position: 0,
+        clip: { id: 26, episode_id: 3 },
+      },
+    ],
+  };
+  load
+    .mockResolvedValueOnce({ ...restored, id: "local:different" })
+    .mockResolvedValueOnce(restored);
+  await act(async () => {
+    await model.actions.retry();
+  });
+  expect(model.data.needsAnswerCheck).toBe(true);
+  await act(async () => {
+    await model.actions.retry();
+  });
+  expect(load).toHaveBeenCalledWith(false, "local:due");
+  expect(model.data.needsAnswerCheck).toBe(false);
+  expect(model.data.completed).toBe(true);
+  expect(model.data.answeredHere).toBe(true);
+  expect(answer).toHaveBeenCalledTimes(1);
 });
 it("only continues across episodes for an explicitly retained browse scope", async () => {
   await mount();
@@ -111,7 +210,9 @@ it("only continues across episodes for an explicitly retained browse scope", asy
     source_id: "feed:1",
     query: "economy",
   };
-  await act(async () => renderer?.update(<Harness scope={scope} />));
+  await act(async () =>
+    renderer?.update(<Harness scope={scope} clipId={26} />),
+  );
   const next = {
     ...task,
     item_id: 40,

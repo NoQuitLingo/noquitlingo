@@ -98,6 +98,10 @@
       "types": "./src/readingProgress.ts",
       "default": "./src/readingProgress.ts"
     },
+    "./seek-tap-sequence": {
+      "types": "./src/hooks/useSeekTapSequence.ts",
+      "default": "./src/hooks/useSeekTapSequence.ts"
+    },
     "./reader-chrome": {
       "types": "./src/hooks/useReaderChrome.ts",
       "default": "./src/hooks/useReaderChrome.ts"

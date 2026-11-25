@@ -708,13 +708,32 @@
     "openFailedMessage": "Không thể đọc nguồn cấp podcast đó. Hãy kiểm tra liên kết rồi thử lại."
   },
   "review": {
+    "activity": {
+      "title": "Ôn tập đoạn nghe",
+      "savedCount": "Đã lưu: {{number}} đoạn",
+      "start": "Bắt đầu ôn tập",
+      "continue": "Tiếp tục ôn tập",
+      "retryReview": "Thử tải lại phần ôn tập",
+      "episodeDone": "Đã ôn tập xong tập này.",
+      "sourceTime": "{{show}} · tại {{time}} trong tập",
+      "accepted": "Đã lưu câu trả lời cho đoạn {{number}}.",
+      "verifyAnswer": "Chưa thể xác nhận câu trả lời. Hãy tải lại đoạn nghe trước khi trả lời lần nữa."
+    },
     "mobile": {
+      "clipGone": "Đoạn âm thanh này không còn khả dụng. Hãy chọn đoạn khác trong phần ôn tập.",
+      "openFailed": "Không thể mở đoạn âm thanh này. Hãy thử lại từ phần ôn tập.",
       "entriesUnavailable": "Không thể tải các Clip của tập này.",
       "continuationUnavailable": "Không thể tải Clip ôn tập tiếp theo.",
       "queueUnavailable": "Không thể cập nhật lượt ôn tập Clip này.",
       "reloadEntries": "Tải lại các Clip của tập này",
       "reloadQueue": "Tải lại lượt ôn tập Clip",
       "audioUnavailable": "Không thể phát âm thanh của Clip này.",
+      "transcriptUnavailable": "Không tải được bản chép lời.",
+      "retryTranscript": "Tải lại bản chép lời",
+      "setUpLoop": "Thiết lập vòng lặp A–B",
+      "closeLoop": "Tắt vòng lặp A–B",
+      "loopMoveBack": "Chừa ít nhất {{time}} trước khi hết đoạn.",
+      "loopMoveForward": "Đặt B sau A ít nhất {{time}}.",
       "reloadAudio": "Tải lại âm thanh Clip"
     },
     "title": "Ôn tập podcast",

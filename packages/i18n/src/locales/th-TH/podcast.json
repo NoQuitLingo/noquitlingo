@@ -708,13 +708,32 @@
     "openFailedMessage": "อ่านฟีดพอดแคสต์นั้นไม่ได้ ตรวจสอบลิงก์แล้วลองอีกครั้ง"
   },
   "review": {
+    "activity": {
+      "title": "ทบทวนคลิป",
+      "savedCount": "บันทึกไว้ {{number}} คลิป",
+      "start": "เริ่มทบทวน",
+      "continue": "ทบทวนต่อ",
+      "retryReview": "ลองโหลดการทบทวนอีกครั้ง",
+      "episodeDone": "ทบทวนตอนนี้แล้ว",
+      "sourceTime": "{{show}} · นาทีที่ {{time}} ในตอน",
+      "accepted": "บันทึกคำตอบสำหรับคลิป {{number}} แล้ว",
+      "verifyAnswer": "ยังยืนยันคำตอบไม่ได้ โปรดโหลดคลิปอีกครั้งก่อนตอบใหม่"
+    },
     "mobile": {
+      "clipGone": "คลิปนี้ไม่พร้อมใช้งานแล้ว โปรดเลือกคลิปอื่นในหน้าทบทวน",
+      "openFailed": "เปิดคลิปนี้ไม่ได้ โปรดลองอีกครั้งจากหน้าทบทวน",
       "entriesUnavailable": "โหลด Clip ของตอนนี้ไม่ได้",
       "continuationUnavailable": "โหลด Clip ถัดไปสำหรับทบทวนไม่ได้",
       "queueUnavailable": "อัปเดตการทบทวน Clip นี้ไม่ได้",
       "reloadEntries": "โหลด Clip ของตอนนี้ใหม่",
       "reloadQueue": "โหลดการทบทวน Clip ใหม่",
       "audioUnavailable": "เล่นเสียงของ Clip นี้ไม่ได้",
+      "transcriptUnavailable": "โหลดข้อความถอดเสียงไม่สำเร็จ",
+      "retryTranscript": "โหลดข้อความถอดเสียงอีกครั้ง",
+      "setUpLoop": "ตั้งค่าการเล่นวน A–B",
+      "closeLoop": "ปิดการเล่นวน A–B",
+      "loopMoveBack": "เว้นอย่างน้อย {{time}} ก่อนจบคลิป",
+      "loopMoveForward": "ตั้ง B หลัง A อย่างน้อย {{time}}",
       "reloadAudio": "โหลดเสียง Clip ใหม่"
     },
     "title": "ทบทวนพอดแคสต์",

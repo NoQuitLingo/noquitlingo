@@ -83,14 +83,11 @@ export function parseReviewPodcastLocation(params: Params) {
   const clipId = Number(value(params, "clip"));
   const query = value(params, "query").slice(0, 200) || undefined;
   const returnTo = value(params, "returnTo");
-  const hasEpisode =
-    params instanceof URLSearchParams
-      ? params.has("episode")
-      : params.episode !== undefined;
   return {
     episodeId,
     invalid:
-      (hasEpisode && (!Number.isSafeInteger(episodeId) || episodeId < 1)) ||
+      !Number.isSafeInteger(episodeId) ||
+      episodeId < 1 ||
       Boolean(
         value(params, "clip") && (!Number.isSafeInteger(clipId) || clipId < 1),
       ),

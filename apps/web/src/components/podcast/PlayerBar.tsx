@@ -5,6 +5,10 @@
 
 import CachedImage from "../CachedImage";
 import type { PodcastRecentTranscription } from "@lumoralingo/shared";
+import {
+  useSeekTapSequence,
+  type SeekTapDirection,
+} from "@lumoralingo/shared/seek-tap-sequence";
 import { PodcastRecentClipPanel } from "./PodcastRecentClipPanel";
 import { MiniPlayerBloomSurface } from "./MiniPlayerBloomSurface";
 import {
@@ -110,21 +114,7 @@ function getSteppedPlaybackRate(
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
 const DESKTOP_SPEED_HOTKEY_FEEDBACK_MS = 2000;
-const PODCAST_SEEK_SEQUENCE_RESET_MS = 1000;
-
-type PodcastSeekDirection = "backward" | "forward";
-
-type PodcastSeekSequence = {
-  direction: PodcastSeekDirection;
-  pressCount: number;
-  lastTriggeredAtMs: number;
-};
-
-function getPodcastSeekSecondsForPressCount(pressCount: number): number {
-  if (pressCount > 8) return 30;
-  if (pressCount > 5) return 10;
-  return 5;
-}
+const PODCAST_BASE_SEEK_SECONDS = 5;
 
 const loadDefaultCurrentList = () => podcastApi.getCurrentPodcastList(25);
 const PLAYER_BAR_SPACE_HOTKEY_BLOCKING_SELECTOR =
@@ -643,8 +633,6 @@ export function PlayerBarSurface({
 }: PlayerBarSurfaceProps) {
   const { formatter, t } = useI18n();
   const [isDesktopSpeedExpanded, setIsDesktopSpeedExpanded] = useState(false);
-  const [podcastSeekSequence, setPodcastSeekSequence] =
-    useState<PodcastSeekSequence | null>(null);
   const [showMobileSpeedMenu, setShowMobileSpeedMenu] = useState(false);
   const [isCurrentListOpen, setIsCurrentListOpen] = useState(false);
   const [currentList, setCurrentList] =
@@ -658,8 +646,6 @@ export function PlayerBarSurface({
     useState<MobileHubView>(initialMobileHubView);
   const currentListLoadSeqRef = useRef(0);
   const desktopSpeedHotkeyCollapseTimerRef = useRef<number | null>(null);
-  const podcastSeekSequenceRef = useRef<PodcastSeekSequence | null>(null);
-  const podcastSeekSequenceResetTimerRef = useRef<number | null>(null);
 
   const episode = currentEpisode;
   const isRecovering = playbackPhase === "recovering";
@@ -735,20 +721,11 @@ export function PlayerBarSurface({
   );
   const latestMobileCaption =
     liveCaptions.recentSegments[liveCaptions.recentSegments.length - 1] || "";
-  const nextBackwardPressCount =
-    podcastSeekSequence?.direction === "backward"
-      ? podcastSeekSequence.pressCount + 1
-      : 1;
-  const nextForwardPressCount =
-    podcastSeekSequence?.direction === "forward"
-      ? podcastSeekSequence.pressCount + 1
-      : 1;
-  const skipBackSeconds = getPodcastSeekSecondsForPressCount(
-    nextBackwardPressCount,
-  );
-  const skipForwardSeconds = getPodcastSeekSecondsForPressCount(
-    nextForwardPressCount,
-  );
+  const {
+    takeDelta,
+    backwardSeconds: skipBackSeconds,
+    forwardSeconds: skipForwardSeconds,
+  } = useSeekTapSequence(episode?.id, PODCAST_BASE_SEEK_SECONDS);
   const skipBackLabel = t("podcast:player.skipBack", {
     time: formatter.formatDuration(skipBackSeconds, {
       maxUnits: 1,
@@ -785,43 +762,9 @@ export function PlayerBarSurface({
     }, DESKTOP_SPEED_HOTKEY_FEEDBACK_MS);
   }, [clearDesktopSpeedHotkeyCollapseTimer]);
 
-  const clearPodcastSeekSequenceResetTimer = useCallback(() => {
-    if (podcastSeekSequenceResetTimerRef.current === null) return;
-    window.clearTimeout(podcastSeekSequenceResetTimerRef.current);
-    podcastSeekSequenceResetTimerRef.current = null;
-  }, []);
-
   const triggerPodcastSeek = useCallback(
-    (direction: PodcastSeekDirection) => {
-      const now = Date.now();
-      const previousSequence = podcastSeekSequenceRef.current;
-      const continuesSequence = Boolean(
-        previousSequence &&
-        previousSequence.direction === direction &&
-        now - previousSequence.lastTriggeredAtMs <
-          PODCAST_SEEK_SEQUENCE_RESET_MS,
-      );
-      const pressCount = continuesSequence
-        ? (previousSequence?.pressCount ?? 0) + 1
-        : 1;
-      const nextSequence: PodcastSeekSequence = {
-        direction,
-        pressCount,
-        lastTriggeredAtMs: now,
-      };
-      const seconds = getPodcastSeekSecondsForPressCount(pressCount);
-
-      podcastSeekSequenceRef.current = nextSequence;
-      setPodcastSeekSequence(nextSequence);
-      clearPodcastSeekSequenceResetTimer();
-      podcastSeekSequenceResetTimerRef.current = window.setTimeout(() => {
-        podcastSeekSequenceResetTimerRef.current = null;
-        podcastSeekSequenceRef.current = null;
-        setPodcastSeekSequence(null);
-      }, PODCAST_SEEK_SEQUENCE_RESET_MS);
-      skip(direction === "backward" ? -seconds : seconds);
-    },
-    [clearPodcastSeekSequenceResetTimer, skip],
+    (direction: SeekTapDirection) => skip(takeDelta(direction)),
+    [skip, takeDelta],
   );
 
   const stepPlaybackRate = (direction: PlaybackRateStepDirection) => {
@@ -924,18 +867,9 @@ export function PlayerBarSurface({
   };
 
   useEffect(
-    () => () => {
-      clearDesktopSpeedHotkeyCollapseTimer();
-      clearPodcastSeekSequenceResetTimer();
-    },
-    [clearDesktopSpeedHotkeyCollapseTimer, clearPodcastSeekSequenceResetTimer],
+    () => clearDesktopSpeedHotkeyCollapseTimer,
+    [clearDesktopSpeedHotkeyCollapseTimer],
   );
-
-  useEffect(() => {
-    clearPodcastSeekSequenceResetTimer();
-    podcastSeekSequenceRef.current = null;
-    setPodcastSeekSequence(null);
-  }, [clearPodcastSeekSequenceResetTimer, episode?.id]);
 
   useEffect(() => {
     setDesktopSpeedExpandedManually(false);
@@ -1002,11 +936,11 @@ export function PlayerBarSurface({
         : null;
       const isLiveCaptionsHotkey =
         !hasCommandModifier && event.key.toLowerCase() === "c";
-      const seekDirection: PodcastSeekDirection | null =
+      const seekDirection: SeekTapDirection | null =
         !hasModifier && event.key === "ArrowLeft"
-          ? "backward"
+          ? -1
           : !hasModifier && event.key === "ArrowRight"
-            ? "forward"
+            ? 1
             : null;
       if (event.defaultPrevented || event.isComposing) {
         return;
@@ -1139,8 +1073,8 @@ export function PlayerBarSurface({
               disabled={insecureAudio}
               backLabel={skipBackLabel}
               forwardLabel={skipForwardLabel}
-              onBack={() => triggerPodcastSeek("backward")}
-              onForward={() => triggerPodcastSeek("forward")}
+              onBack={() => triggerPodcastSeek(-1)}
+              onForward={() => triggerPodcastSeek(1)}
               onToggle={() => {
                 setDesktopSpeedExpandedManually(false);
                 togglePlayPause();
@@ -1337,7 +1271,7 @@ export function PlayerBarSurface({
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => triggerPodcastSeek("backward")}
+                        onClick={() => triggerPodcastSeek(-1)}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                         title={skipBackLabel}
                         aria-label={skipBackLabel}
@@ -1361,7 +1295,7 @@ export function PlayerBarSurface({
                       </button>
 
                       <button
-                        onClick={() => triggerPodcastSeek("forward")}
+                        onClick={() => triggerPodcastSeek(1)}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                         title={skipForwardLabel}
                         aria-label={skipForwardLabel}

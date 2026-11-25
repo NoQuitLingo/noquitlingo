@@ -85,6 +85,7 @@ import {
 } from "../../src/navigation/routes";
 import {
   getPodcastDownloadActionPresentation,
+  getPodcastSpeedSteps,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
 } from "../../src/features/podcast/playerControls";
 import { usePodcastPlayerAdjustment } from "../../src/features/podcast/usePodcastPlayerAdjustment";
@@ -156,21 +157,14 @@ import {
 } from "../../src/theme/mobileThemeContext";
 import { createThemedStyles } from "../../src/theme/mobileTheme";
 
-const SPEED_MIN = 0.5;
-const SPEED_MAX = 2;
-const SPEED_STEP = 0.1;
 const CAPTION_LOOKAHEAD_MIN = -3;
 const CAPTION_LOOKAHEAD_MAX = 8;
 const CAPTION_LOOKAHEAD_STEP = 0.5;
 const CAPTION_LOOKAHEAD_DEFAULT = 4;
 
-const normalizePlaybackRate = (rate: number) =>
-  Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(rate * 100) / 100));
-
 const formatPlaybackRateLabel = (rate: number, formatter: LocaleFormatter) => {
-  const normalizedRate = normalizePlaybackRate(rate);
-  const fractionDigits = Number.isInteger(normalizedRate * 10) ? 1 : 2;
-  return `${formatter.formatNumber(normalizedRate, {
+  const fractionDigits = Number.isInteger(rate * 10) ? 1 : 2;
+  return `${formatter.formatNumber(rate, {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   })}×`;
@@ -1234,7 +1228,11 @@ function PodcastPlayerScreen() {
     void audioService.setRate(rate);
   };
 
-  const currentPlaybackRate = normalizePlaybackRate(playbackRate);
+  const {
+    current: currentPlaybackRate,
+    slower,
+    faster,
+  } = getPodcastSpeedSteps(playbackRate);
   const playbackRateLabel = formatPlaybackRateLabel(
     currentPlaybackRate,
     formatter,
@@ -1255,8 +1253,6 @@ function PodcastPlayerScreen() {
       { maxUnits: 1, unitDisplay: "long" },
     ),
   });
-  const canDecreaseSpeed = currentPlaybackRate > SPEED_MIN + 0.001;
-  const canIncreaseSpeed = currentPlaybackRate < SPEED_MAX - 0.001;
   const captionLookaheadLabel = formatCaptionLookaheadLabel(
     captionLookaheadSeconds,
     formatter,
@@ -1268,12 +1264,8 @@ function PodcastPlayerScreen() {
 
   const stepPlaybackRate = (direction: -1 | 1) => {
     resetAdjustmentAutoFold();
-    const nextStep =
-      direction === 1
-        ? Math.ceil((currentPlaybackRate + 0.001) / SPEED_STEP) * SPEED_STEP
-        : Math.floor((currentPlaybackRate - 0.001) / SPEED_STEP) * SPEED_STEP;
-    const nextRate = normalizePlaybackRate(nextStep);
-    if (Math.abs(nextRate - currentPlaybackRate) < 0.001) {
+    const nextRate = direction === 1 ? faster : slower;
+    if (nextRate === currentPlaybackRate) {
       return;
     }
     setPlaybackRate(nextRate);
@@ -1640,8 +1632,8 @@ function PodcastPlayerScreen() {
               <PodcastPlaybackSpeedControl
                 expanded={activeAdjustment === "speed"}
                 rateLabel={playbackRateLabel}
-                canDecrease={canDecreaseSpeed}
-                canIncrease={canIncreaseSpeed}
+                canDecrease={slower < currentPlaybackRate}
+                canIncrease={faster > currentPlaybackRate}
                 onExpand={() => expandAdjustmentControl("speed")}
                 onCollapse={collapseAdjustmentControl}
                 onDecrease={() => stepPlaybackRate(-1)}

@@ -732,13 +732,32 @@
     "openFailedMessage": "No pudimos leer ese feed de podcast. Revisa el enlace e inténtalo de nuevo."
   },
   "review": {
+    "activity": {
+      "title": "Repaso de fragmentos",
+      "savedCount": "Clips guardados: {{number}}",
+      "start": "Iniciar repaso",
+      "continue": "Continuar el repaso",
+      "retryReview": "Volver a cargar el repaso",
+      "episodeDone": "Episodio repasado.",
+      "sourceTime": "{{show}} · {{time}} del episodio",
+      "accepted": "Se guardó tu respuesta al fragmento {{number}}.",
+      "verifyAnswer": "No se pudo confirmar tu respuesta. Vuelve a cargar el fragmento antes de responder otra vez."
+    },
     "mobile": {
+      "clipGone": "Este clip ya no está disponible. Elige otro en Repaso.",
+      "openFailed": "No se pudo abrir el clip. Vuelve a intentarlo desde Repaso.",
       "entriesUnavailable": "No se pudieron cargar los Clips de este episodio.",
       "continuationUnavailable": "No se pudo cargar el siguiente Clip de repaso.",
       "queueUnavailable": "No se pudo actualizar este repaso de Clips.",
       "reloadEntries": "Volver a cargar los Clips del episodio",
       "reloadQueue": "Volver a cargar el repaso de Clips",
       "audioUnavailable": "No se pudo reproducir el audio de este Clip.",
+      "transcriptUnavailable": "No se pudo cargar la transcripción.",
+      "retryTranscript": "Volver a cargar la transcripción",
+      "setUpLoop": "Configurar un bucle A–B",
+      "closeLoop": "Cerrar el bucle A–B",
+      "loopMoveBack": "Deja al menos {{time}} antes del final.",
+      "loopMoveForward": "Marca B al menos {{time}} después de A.",
       "reloadAudio": "Volver a cargar el audio del Clip"
     },
     "title": "Repaso de podcasts",

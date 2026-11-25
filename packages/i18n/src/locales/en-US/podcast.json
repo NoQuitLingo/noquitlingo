@@ -720,13 +720,32 @@
     "openFailedMessage": "We couldn't read that podcast feed. Check the link and try again."
   },
   "review": {
+    "activity": {
+      "title": "Clip review",
+      "savedCount": "{{number}} saved",
+      "start": "Start review",
+      "continue": "Continue review",
+      "retryReview": "Try loading the review again",
+      "episodeDone": "Episode reviewed.",
+      "sourceTime": "{{show}} · {{time}} in episode",
+      "accepted": "Answer saved for clip {{number}}.",
+      "verifyAnswer": "Couldn’t confirm your answer. Reload this clip before answering again."
+    },
     "mobile": {
+      "clipGone": "This clip is no longer available. Choose another in Review.",
+      "openFailed": "Couldn’t open this clip. Try it again from Review.",
       "entriesUnavailable": "Couldn't load the Clips for this episode.",
       "continuationUnavailable": "Couldn't load the next review Clip.",
       "queueUnavailable": "Couldn't update this Clip review.",
       "reloadEntries": "Reload episode Clips",
       "reloadQueue": "Reload Clip review",
       "audioUnavailable": "Couldn't play this Clip's audio.",
+      "transcriptUnavailable": "Couldn't load the transcript.",
+      "retryTranscript": "Retry transcript",
+      "setUpLoop": "Set up A–B loop",
+      "closeLoop": "Close A–B loop",
+      "loopMoveBack": "Leave at least {{time}} before the end.",
+      "loopMoveForward": "Set B at least {{time}} after A.",
       "reloadAudio": "Reload Clip audio"
     },
     "title": "Podcast Review",

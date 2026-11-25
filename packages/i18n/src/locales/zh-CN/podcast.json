@@ -708,13 +708,32 @@
     "openFailedMessage": "无法读取这个播客频道。请检查链接后重试。"
   },
   "review": {
+    "activity": {
+      "title": "片段复习",
+      "savedCount": "已保存 {{number}} 段",
+      "start": "开始复习",
+      "continue": "继续复习",
+      "retryReview": "重试加载复习",
+      "episodeDone": "本集已复习。",
+      "sourceTime": "{{show}} · 本集 {{time}}",
+      "accepted": "第 {{number}} 个片段的回答已保存。",
+      "verifyAnswer": "无法确认回答是否已保存。请先重新加载片段，再作答。"
+    },
     "mobile": {
+      "clipGone": "这段音频已不可用。请在复习列表中选择其他片段。",
+      "openFailed": "未能打开这段音频。请在复习列表中重试。",
       "entriesUnavailable": "无法加载本集的 Clip。",
       "continuationUnavailable": "无法加载下一个待复习的 Clip。",
       "queueUnavailable": "无法更新本次 Clip 复习。",
       "reloadEntries": "重新加载本集的 Clip",
       "reloadQueue": "重新加载 Clip 复习",
       "audioUnavailable": "无法播放这个 Clip 的音频。",
+      "transcriptUnavailable": "无法加载文字稿。",
+      "retryTranscript": "重新加载文字稿",
+      "setUpLoop": "设置 A–B 循环",
+      "closeLoop": "关闭 A–B 循环",
+      "loopMoveBack": "离片段结尾至少留 {{time}}。",
+      "loopMoveForward": "B 点须在 A 点之后至少 {{time}}。",
       "reloadAudio": "重新加载 Clip 音频"
     },
     "title": "播客复习",

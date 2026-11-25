@@ -720,13 +720,32 @@
     "openFailedMessage": "そのポッドキャストフィードを読み取れませんでした。リンクを確認して、もう一度お試しください。"
   },
   "review": {
+    "activity": {
+      "title": "クリップの復習",
+      "savedCount": "{{number}}件保存済み",
+      "start": "復習を始める",
+      "continue": "復習を続ける",
+      "retryReview": "復習を再読み込み",
+      "episodeDone": "エピソードの復習完了。",
+      "sourceTime": "{{show}} · エピソードの {{time}}",
+      "accepted": "クリップ {{number}} の回答を保存しました。",
+      "verifyAnswer": "回答を確認できませんでした。もう一度答える前にクリップを再読み込みしてください。"
+    },
     "mobile": {
+      "clipGone": "このクリップは利用できません。復習から別のクリップを選んでください。",
+      "openFailed": "クリップを開けませんでした。復習からもう一度お試しください。",
       "entriesUnavailable": "このエピソードの Clip を読み込めませんでした。",
       "continuationUnavailable": "次の復習 Clip を読み込めませんでした。",
       "queueUnavailable": "この Clip の復習を更新できませんでした。",
       "reloadEntries": "エピソードの Clip を再読み込み",
       "reloadQueue": "Clip の復習を再読み込み",
       "audioUnavailable": "この Clip の音声を再生できませんでした。",
+      "transcriptUnavailable": "書き起こしを読み込めませんでした。",
+      "retryTranscript": "書き起こしを再読み込み",
+      "setUpLoop": "A–B ループを設定",
+      "closeLoop": "A–B ループを解除",
+      "loopMoveBack": "終端まで {{time}} 以上空けてください。",
+      "loopMoveForward": "B は A の {{time}} 以上後に設定してください。",
       "reloadAudio": "Clip の音声を再読み込み"
     },
     "title": "ポッドキャストの復習",

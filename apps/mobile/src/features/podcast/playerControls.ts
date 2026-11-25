@@ -8,6 +8,19 @@ export const PODCAST_PLAYBACK_SPEED_OPTIONS = [
   0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
 ] as const;
 
+// Rates such as 1.25× can come from another player. Step to the next tenth,
+// not a tenth past the off-grid rate; integer percent avoids floating-point drift.
+export function getPodcastSpeedSteps(rate: number) {
+  const percent = Number.isFinite(rate)
+    ? Math.max(50, Math.min(200, Math.round(rate * 100)))
+    : 100;
+  return {
+    current: percent / 100,
+    slower: Math.max(5, Math.floor((percent - 1) / 10)) / 10,
+    faster: Math.min(20, Math.ceil((percent + 1) / 10)) / 10,
+  };
+}
+
 const PODCAST_REPLAY_END_EPSILON_MILLIS = 3000;
 
 export type PodcastPlayerPrimaryAction = {

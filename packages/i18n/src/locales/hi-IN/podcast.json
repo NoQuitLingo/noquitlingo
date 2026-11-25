@@ -720,13 +720,32 @@
     "openFailedMessage": "हम वह पॉडकास्ट फ़ीड नहीं पढ़ पाए। लिंक जाँचें और फिर कोशिश करें।"
   },
   "review": {
+    "activity": {
+      "title": "क्लिप की समीक्षा",
+      "savedCount": "सेव की गई क्लिप: {{number}}",
+      "start": "रिव्यू शुरू करें",
+      "continue": "रिव्यू जारी रखें",
+      "retryReview": "रिव्यू दोबारा लोड करें",
+      "episodeDone": "एपिसोड की समीक्षा पूरी हुई।",
+      "sourceTime": "{{show}} · एपिसोड में {{time}} पर",
+      "accepted": "क्लिप {{number}} का जवाब सहेजा गया।",
+      "verifyAnswer": "जवाब सहेजे जाने की पुष्टि नहीं हुई। दोबारा जवाब देने से पहले क्लिप फिर से लोड करें।"
+    },
     "mobile": {
+      "clipGone": "यह क्लिप अब उपलब्ध नहीं है। रिव्यू में कोई दूसरी क्लिप चुनें।",
+      "openFailed": "यह क्लिप नहीं खुल सकी। रिव्यू में फिर से कोशिश करें।",
       "entriesUnavailable": "इस एपिसोड के Clip लोड नहीं हो सके।",
       "continuationUnavailable": "समीक्षा के लिए अगला Clip लोड नहीं हो सका।",
       "queueUnavailable": "इस Clip की समीक्षा अपडेट नहीं हो सकी।",
       "reloadEntries": "एपिसोड के Clip फिर से लोड करें",
       "reloadQueue": "Clip की समीक्षा फिर से लोड करें",
       "audioUnavailable": "इस Clip का ऑडियो नहीं चल सका।",
+      "transcriptUnavailable": "ट्रांसक्रिप्ट लोड नहीं हो सकी।",
+      "retryTranscript": "ट्रांसक्रिप्ट फिर लोड करें",
+      "setUpLoop": "A–B लूप सेट करें",
+      "closeLoop": "A–B लूप बंद करें",
+      "loopMoveBack": "अंत से पहले कम से कम {{time}} छोड़ें।",
+      "loopMoveForward": "B को A से कम से कम {{time}} बाद रखें।",
       "reloadAudio": "Clip का ऑडियो फिर से लोड करें"
     },
     "title": "पॉडकास्ट समीक्षा",

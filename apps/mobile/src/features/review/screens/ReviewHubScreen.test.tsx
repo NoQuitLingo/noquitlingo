@@ -768,7 +768,7 @@ describe("native Review workspace", () => {
       pathname: "/review/podcast-clips",
       params: { episode: "81", returnTo },
     });
-    fireEvent.press(screen.getByRole("button", { name: "Review" }));
+    fireEvent.press(screen.getByRole("button", { name: "Start review" }));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(2));
     expect(lastRoute().params).toMatchObject({
       review_source: "podcast:1",

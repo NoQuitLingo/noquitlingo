@@ -18,6 +18,8 @@ export type PodcastClipAudio = Pick<
 >;
 export interface PodcastClipAudioLease {
   uri: string;
+  /** Optional local envelope of the verified file. Not a playback prerequisite. */
+  waveform?(): Promise<Uint8Array | null>;
   release(): void;
 }
 export interface PodcastClipSaved {
