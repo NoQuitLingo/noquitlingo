@@ -473,7 +473,7 @@ function PodcastPlayerScreen() {
     data: episode,
     isError: isEpisodeError,
     isFetching: isEpisodeFetching,
-    isLoading,
+    fetchStatus: episodeFetchStatus,
     refetch: refetchEpisode,
   } = useQuery({
     queryKey: ["podcast", scopeKey, "episode", id],
@@ -508,17 +508,21 @@ function PodcastPlayerScreen() {
     id,
     scopeKey,
   );
-  // Route initialization still waits for fresh progress before starting audio.
+  const isResumeRoute = resume === "1" || resume === "true";
+  const isInitializingRoute =
+    routeSyncRef.current.routeEpisodeId !== id ||
+    !routeSyncRef.current.hasInitializedRoute;
+  const isInitialEpisodeRefresh = isInitializingRoute && isEpisodeFetching;
+  // A failed or offline-paused refresh can still expose old query data.
+  // That data must not choose the starting cursor for a new Home Resume.
+  const episodeForPlayback =
+    isResumeRoute &&
+    isInitializingRoute &&
+    (isEpisodeError || episodeFetchStatus === "paused")
+      ? undefined
+      : episode;
   const routeEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
-    const isResumeRoute = resume === "1" || resume === "true";
-    const hasInitializedCurrentRoute =
-      routeSyncRef.current.routeEpisodeId === id &&
-      routeSyncRef.current.hasInitializedRoute;
-    const isInitialEpisodeRefresh =
-      !hasInitializedCurrentRoute &&
-      (isLoading || isEpisodeFetching) &&
-      !isEpisodeError;
     const saved = retainedEpisode.data;
     const metadataPreview = saved
       ? {
@@ -532,7 +536,8 @@ function PodcastPlayerScreen() {
       : undefined;
     return resolvePodcastPlayerDisplayEpisode({
       currentEpisode,
-      episode: episode ?? (downloadedEpisode ? undefined : metadataPreview),
+      episode:
+        episodeForPlayback ?? (downloadedEpisode ? undefined : metadataPreview),
       downloadedEpisode,
       episodeId: id,
       freshEpisodeRequestInFlight:
@@ -542,13 +547,11 @@ function PodcastPlayerScreen() {
   }, [
     currentEpisode,
     download?.episode,
-    episode,
+    episodeForPlayback,
     retainedEpisode.data,
     id,
-    isEpisodeError,
-    isEpisodeFetching,
-    isLoading,
-    resume,
+    isInitialEpisodeRefresh,
+    isResumeRoute,
   ]);
   // A scoped download can paint the full player immediately without letting its
   // stale progress start playback. Only routeEpisode drives initialization below.
@@ -560,7 +563,7 @@ function PodcastPlayerScreen() {
     Number(displayEpisode?.duration_seconds ?? 0) * 1000;
   const episodeIsFinished = Boolean(displayEpisode?.is_finished);
   const hasPlaybackAuthority =
-    currentEpisode?.id === id || Boolean(episode || download);
+    currentEpisode?.id === id || Boolean(episodeForPlayback || download);
   const isMissingEpisodeAudio =
     Boolean(displayEpisode) && !hasPlaybackAuthority && !isEpisodeFetching;
   const liveCaptionAudioUri =
@@ -617,13 +620,10 @@ function PodcastPlayerScreen() {
     ]),
   );
 
-  // A prefetched screen may prepare reads/layout, but must never start playback
-  // or replace a route before the user actually opens it.
+  // The query becomes enabled on focus; don't refetch here and cancel its
+  // in-flight refresh. Only a focused screen can act on the result.
   useFocusEffect(
     useCallback(() => {
-      // A stale preloaded route may no longer observe the active episode. Its
-      // focus event must still be able to load the explicitly requested route.
-      if (!routeEpisode && !isInvalidEpisodeId) void refetchEpisode();
       const routeChanged = routeSyncRef.current.routeEpisodeId !== id;
       if (routeChanged) {
         routeSyncRef.current = {
@@ -656,7 +656,7 @@ function PodcastPlayerScreen() {
       }
 
       if (action === "start-route-episode") {
-        if (!episode && !download) return;
+        if (!episodeForPlayback && !download) return;
         routeSyncRef.current.hasInitializedRoute = true;
         audioService.playEpisode(
           routeEpisode,
@@ -670,7 +670,7 @@ function PodcastPlayerScreen() {
       routeSyncRef.current.hasInitializedRoute = true;
 
       if (
-        (episode || download) &&
+        (episodeForPlayback || download) &&
         shouldRefreshEpisodeMetadata(currentEpisode, routeEpisode)
       ) {
         const episodeWithArtwork = withFeedImageFallback(routeEpisode);
@@ -680,11 +680,9 @@ function PodcastPlayerScreen() {
     }, [
       currentEpisode,
       routeEpisode,
-      episode,
+      episodeForPlayback,
       download,
       id,
-      isInvalidEpisodeId,
-      refetchEpisode,
       collapseTarget,
       returnTo,
       routePlaybackContext,

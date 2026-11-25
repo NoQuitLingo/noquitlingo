@@ -1697,8 +1697,35 @@ describe("PodcastPlayerScreen", () => {
     expect(screen.getByRole("progressbar", { name: "Loading" })).toBeTruthy();
     expect(audioService.playEpisode).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Go Back" })).toBeTruthy();
+    expect(podcastApi.getEpisode).toHaveBeenCalledTimes(1);
     await act(async () => resolveEpisode(episode));
     await screen.findByText("Resume episode");
+    expect(audioService.playEpisode).toHaveBeenCalledWith(
+      episode,
+      undefined,
+      "normal",
+      undefined,
+    );
+  });
+
+  it("does not autoplay from stale progress when the Home resume refresh fails", async () => {
+    jest.mocked(podcastApi.getEpisode).mockRejectedValue(new Error("offline"));
+    const client = createClient();
+    client.setQueryData(["podcast", "scope-a", "episode", 42], {
+      ...episode,
+      position_seconds: 10,
+    });
+    renderPlayer(client);
+
+    await screen.findByRole("button", { name: "Try Again" });
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(podcastApi.getEpisode).toHaveBeenCalledTimes(1);
+
+    jest.mocked(podcastApi.getEpisode).mockResolvedValue(episode);
+    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    await waitFor(() =>
+      expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
+    );
     expect(audioService.playEpisode).toHaveBeenCalledWith(
       episode,
       undefined,
@@ -1830,12 +1857,18 @@ describe("PodcastPlayerScreen", () => {
     await act(async () => resolveRefresh(episode));
   });
 
-  it("shows a safe exit when the initial request is paused offline", () => {
+  it("shows a safe exit instead of using cached progress while paused offline", () => {
     onlineManager.setOnline(false);
-    renderPlayer();
+    const client = createClient();
+    client.setQueryData(["podcast", "scope-a", "episode", 42], {
+      ...episode,
+      position_seconds: 10,
+    });
+    renderPlayer(client);
 
     expect(screen.getByText("Episode unavailable")).toBeTruthy();
     expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
     fireEvent.press(screen.getByRole("button", { name: "Go Back" }));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });

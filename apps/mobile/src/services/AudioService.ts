@@ -1,8 +1,4 @@
-import {
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioStatus,
-} from "expo-audio";
+import { setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import {
   usePodcastStore,
   useDownloadStore,
@@ -93,6 +89,7 @@ import {
   resolvePodcastPlaybackBackendId,
   type PodcastPlaybackHandle,
   type PodcastPlaybackQueueItem,
+  type PodcastPlaybackStatus,
 } from "./podcastPlaybackBackend";
 import {
   buildPodcastPlaybackPlan,
@@ -118,6 +115,9 @@ import {
 const RESUME_PROBE_SOFT_CHECK_MS = 4000;
 const RESUME_PROBE_HARD_TIMEOUT_MS = 15000;
 const INITIAL_PLAYBACK_HARD_TIMEOUT_MS = 15000;
+// iOS can replace a failed cached item with a regular stream in the same player.
+// Give that one replacement time to buffer without extending ordinary stalls.
+const EXPO_CACHE_RECOVERY_GRACE_MS = 20_000;
 const RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS = 0.3;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
@@ -164,10 +164,14 @@ type PlayEpisodeOptions = {
   preservePlaybackErrorUntilSuccess?: boolean;
 };
 
-type InitialPlaybackProbe = {
+type ExpoPlaybackProbeTimer = {
+  hardTimer: ReturnType<typeof setTimeout> | null;
+  cacheRecovery: "none" | "observed" | "grace";
+};
+
+type InitialPlaybackProbe = ExpoPlaybackProbeTimer & {
   episode: PodcastEpisode;
   allowProxyDirectFallback: boolean;
-  hardTimer: ReturnType<typeof setTimeout> | null;
   isProxyUri: boolean;
   listeningMode: ListeningMode;
   playbackContext?: PodcastPlaybackContext;
@@ -176,7 +180,10 @@ type InitialPlaybackProbe = {
   uri: string;
 };
 
-type InitialPlaybackProbeInput = Omit<InitialPlaybackProbe, "hardTimer">;
+type InitialPlaybackProbeInput = Omit<
+  InitialPlaybackProbe,
+  keyof ExpoPlaybackProbeTimer
+>;
 
 function getInitialPlaybackQueueEpisodes(context: PodcastPlaybackContext) {
   if (context.mode !== "playlist" && context.mode !== "channel") return [];
@@ -213,15 +220,16 @@ class AudioService {
   private pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
   private queuedSessionSync: SessionSyncRequest | null = null;
   private syncSessionInFlight: Promise<void> | null = null;
-  private resumeProbe: {
-    commandId: number;
-    player: AudioPlayer;
-    initialPosition: number;
-    sawAdvancement: boolean;
-    sawBuffering: boolean;
-    softTimer: ReturnType<typeof setTimeout> | null;
-    hardTimer: ReturnType<typeof setTimeout> | null;
-  } | null = null;
+  private resumeProbe:
+    | (ExpoPlaybackProbeTimer & {
+        commandId: number;
+        player: AudioPlayer;
+        initialPosition: number;
+        sawAdvancement: boolean;
+        sawBuffering: boolean;
+        softTimer: ReturnType<typeof setTimeout> | null;
+      })
+    | null = null;
   private media3ResumeProbe: {
     playbackGeneration: number;
     session: Media3AudioSession;
@@ -1305,11 +1313,7 @@ class AudioService {
         },
         onStatus: (status) => {
           if (!player) return;
-          void this.onPlaybackStatusUpdate(
-            status as unknown as AudioStatus,
-            player,
-            playbackGeneration,
-          );
+          void this.onPlaybackStatusUpdate(status, player, playbackGeneration);
         },
         playbackRate,
         startPositionSeconds: resolvedStartPosition,
@@ -2330,7 +2334,7 @@ class AudioService {
     );
   }
 
-  async unload() {
+  async unload(expoEndPositionSeconds?: number) {
     this.recentPcm.reset();
     this.learningAttempt?.dispose();
     this.learningAttempt = null;
@@ -2389,9 +2393,9 @@ class AudioService {
       this.clearPendingSessionSync();
       const isCurrentPlayer = player === this.player;
       const shouldEndSession = Boolean(this.sessionId);
-      let finalPosition = 0;
+      let finalPosition = expoEndPositionSeconds ?? 0;
 
-      if (shouldEndSession) {
+      if (shouldEndSession && expoEndPositionSeconds === undefined) {
         try {
           finalPosition = this.getPlayerPositionSeconds(player);
         } catch (error) {
@@ -2465,7 +2469,7 @@ class AudioService {
   }
 
   private onPlaybackStatusUpdate = async (
-    status: AudioStatus,
+    status: PodcastPlaybackStatus,
     player = this.player,
     playerGeneration = this.playerGeneration,
   ) => {
@@ -2485,9 +2489,9 @@ class AudioService {
 
     const store = usePodcastStore.getState();
 
-    if (
-      (status as { podcastCacheRecovering?: boolean }).podcastCacheRecovering
-    ) {
+    if (status.podcastCacheRecovering) {
+      this.noteExpoCacheRecovery(this.initialPlaybackProbe);
+      this.noteExpoCacheRecovery(this.resumeProbe);
       store.setIsPlaying(false);
       store.setBuffering(this.playbackIntent ?? status.isBuffering);
       return;
@@ -2495,7 +2499,7 @@ class AudioService {
 
     if (!status.isLoaded) {
       const wasPlaying = store.isPlaying;
-      const playbackError = (status as { error?: unknown }).error;
+      const playbackError = status.error;
       const hasPlaybackError = Boolean(playbackError);
       if (this.pendingInitialPlayback && !hasPlaybackError && !wasPlaying) {
         store.setIsPlaying(false);
@@ -4221,6 +4225,7 @@ class AudioService {
       episode,
       allowProxyDirectFallback,
       hardTimer: null,
+      cacheRecovery: this.isExpoCacheRecovering() ? "observed" : "none",
       isProxyUri,
       listeningMode,
       playbackContext,
@@ -4228,11 +4233,43 @@ class AudioService {
       startPosition,
       uri,
     };
-    probe.hardTimer = setTimeout(() => {
-      if (this.initialPlaybackProbe !== probe) return;
+    this.armExpoHardTimeout(probe, INITIAL_PLAYBACK_HARD_TIMEOUT_MS, () => {
       void this.handleInitialPlaybackProbeHardTimeout(probe);
-    }, INITIAL_PLAYBACK_HARD_TIMEOUT_MS);
+    });
     this.initialPlaybackProbe = probe;
+  }
+
+  private isExpoCacheRecovering(status = this.player?.currentStatus) {
+    return (
+      (status as { podcastCacheRecovering?: boolean } | undefined)
+        ?.podcastCacheRecovering === true
+    );
+  }
+
+  private noteExpoCacheRecovery(probe: ExpoPlaybackProbeTimer | null) {
+    if (probe?.cacheRecovery === "none") probe.cacheRecovery = "observed";
+  }
+
+  private armExpoHardTimeout(
+    probe: ExpoPlaybackProbeTimer,
+    timeoutMs: number,
+    onTimeout: () => void,
+  ) {
+    const check = () => {
+      if (probe !== this.initialPlaybackProbe && probe !== this.resumeProbe) {
+        return;
+      }
+      // The flag can clear when the replacement item is ready, before audio
+      // actually plays. Remember that transition for this attempt only.
+      if (this.isExpoCacheRecovering()) this.noteExpoCacheRecovery(probe);
+      if (probe.cacheRecovery === "observed") {
+        probe.cacheRecovery = "grace";
+        probe.hardTimer = setTimeout(check, EXPO_CACHE_RECOVERY_GRACE_MS);
+        return;
+      }
+      onTimeout();
+    };
+    probe.hardTimer = setTimeout(check, timeoutMs);
   }
 
   private clearInitialPlaybackProbe() {
@@ -4242,25 +4279,15 @@ class AudioService {
     this.initialPlaybackProbe = null;
   }
 
-  private getInitialPlaybackRetryStartPosition(fallbackStartPosition: number) {
+  private getExpoPlaybackRetryPosition(fallbackStartPosition: number) {
     const store = usePodcastStore.getState();
-    const playerPosition =
-      this.player && this.isLoaded
-        ? this.getPlayerPositionSeconds(this.player)
-        : 0;
-    const media3Position = this.media3PlaybackSession
-      ? this.media3PlaybackPositionSeconds
+    const playerPosition = this.player
+      ? this.getPlayerPositionSeconds(this.player)
       : 0;
-    const storePosition = getStoredPositionSeconds(store.position);
-    return [
-      media3Position,
+    return Math.max(
+      getStoredPositionSeconds(store.position) ?? 0,
       playerPosition,
-      storePosition,
       fallbackStartPosition,
-    ].reduce(
-      (maxPosition, value) =>
-        Number.isFinite(value) && value > maxPosition ? value : maxPosition,
-      0,
     );
   }
 
@@ -4273,10 +4300,13 @@ class AudioService {
     }
 
     this.clearInitialPlaybackProbe();
-    if (!this.pendingInitialPlayback) return;
+    if (!this.pendingInitialPlayback || !this.player) return;
 
     const store = usePodcastStore.getState();
     if (store.currentEpisode?.id !== probe.episode.id) return;
+    const retryStartPosition = this.getExpoPlaybackRetryPosition(
+      probe.startPosition,
+    );
 
     const directUri =
       typeof probe.episode.audio_url === "string"
@@ -4288,9 +4318,6 @@ class AudioService {
       directUri &&
       directUri !== probe.uri
     ) {
-      const retryStartPosition = this.getInitialPlaybackRetryStartPosition(
-        probe.startPosition,
-      );
       reportMobileActionFailure(
         { code: "proxy_playback_unconfirmed" },
         {
@@ -4298,7 +4325,7 @@ class AudioService {
           severity: "warning",
         },
       );
-      await this.unload();
+      await this.unload(retryStartPosition);
       if (this.playerGeneration !== probe.playbackGeneration) return;
       if (usePodcastStore.getState().currentEpisode?.id !== probe.episode.id) {
         return;
@@ -4313,18 +4340,7 @@ class AudioService {
       return;
     }
 
-    this.pendingInitialPlayback = false;
-    this.playbackIntent = null;
-    this.clearResumeProbe();
-    this.clearMedia3ResumeProbe();
-    store.setBuffering(false);
-    store.setIsPlaying(false);
-    store.setPlaybackError({
-      category: "network_timeout",
-      recoverable: true,
-      positionMillis:
-        this.getInitialPlaybackRetryStartPosition(probe.startPosition) * 1000,
-    });
+    this.failTimedOutExpoPlayback(retryStartPosition);
     reportMobileActionFailure(
       { code: "initial_playback_timeout" },
       { operation: "podcast.audio.initial_playback" },
@@ -4436,15 +4452,15 @@ class AudioService {
       sawBuffering: false,
       softTimer: null,
       hardTimer: null,
+      cacheRecovery: this.isExpoCacheRecovering() ? "observed" : "none",
     };
     probe.softTimer = setTimeout(() => {
       if (this.resumeProbe !== probe) return;
       this.handleResumeProbeSoftCheck(probe);
     }, RESUME_PROBE_SOFT_CHECK_MS);
-    probe.hardTimer = setTimeout(() => {
-      if (this.resumeProbe !== probe) return;
+    this.armExpoHardTimeout(probe, RESUME_PROBE_HARD_TIMEOUT_MS, () => {
       this.handleResumeProbeHardTimeout(probe);
-    }, RESUME_PROBE_HARD_TIMEOUT_MS);
+    });
     this.resumeProbe = probe;
   }
 
@@ -4456,7 +4472,10 @@ class AudioService {
     this.resumeProbe = null;
   }
 
-  private updateResumeProbe(status: AudioStatus, player: AudioPlayer) {
+  private updateResumeProbe(
+    status: PodcastPlaybackStatus,
+    player: AudioPlayer,
+  ) {
     const probe = this.resumeProbe;
     if (!probe || probe.player !== player) return;
     if (status.isBuffering) {
@@ -4491,6 +4510,10 @@ class AudioService {
     const status = probe.player.currentStatus;
     // Native is actively loading - defer to the hard timeout safety net so that
     // legitimate slow CDN/redirect/buffering windows aren't cut short.
+    if (probe.cacheRecovery !== "none" || this.isExpoCacheRecovering(status)) {
+      this.noteExpoCacheRecovery(probe);
+      return;
+    }
     if (status?.isBuffering || probe.sawBuffering) {
       return;
     }
@@ -4515,20 +4538,33 @@ class AudioService {
     }
     this.clearResumeProbe();
     if (probe.sawAdvancement) return;
-    this.pendingInitialPlayback = false;
-    this.playbackIntent = null;
-    const store = usePodcastStore.getState();
-    store.setBuffering(false);
-    store.setIsPlaying(false);
-    store.setPlaybackError({
-      category: "network_timeout",
-      recoverable: true,
-      positionMillis: this.getPlayerPositionSeconds(probe.player) * 1000,
-    });
+    this.failTimedOutExpoPlayback(
+      this.getExpoPlaybackRetryPosition(probe.initialPosition),
+    );
     reportMobileActionFailure(
       { code: "resume_playback_timeout" },
       { operation: "podcast.audio.resume_probe" },
     );
+  }
+
+  private failTimedOutExpoPlayback(positionSeconds: number) {
+    // Fence queued status/commands before pause can emit another native update.
+    ++this.playerGeneration;
+    ++this.audioCommandId;
+    // Expo teardown is synchronous. Do not wait on the listening session's
+    // network request to publish Retry, and never save the replacement item's
+    // temporary zero position in place of the saved cursor.
+    void this.unload(positionSeconds);
+    const store = usePodcastStore.getState();
+    const positionMillis = positionSeconds * 1000;
+    store.setProgress(positionMillis, store.duration);
+    store.setIsPlaying(false);
+    store.setBuffering(false);
+    store.setPlaybackError({
+      category: "network_timeout",
+      recoverable: true,
+      positionMillis,
+    });
   }
 
   private async rebuildCurrentEpisodeAfterStaleResume(
@@ -4625,11 +4661,18 @@ class AudioService {
           severity: "warning",
         });
       }
-      if (activeHandle?.id === "expo-audio") {
-        activeHandle.remove();
-      } else {
-        this.clearLockScreenControls(player);
-        player.remove();
+      try {
+        if (activeHandle) {
+          activeHandle.remove();
+        } else {
+          this.clearLockScreenControls(player);
+          player.remove();
+        }
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.audio.cleanup_remove",
+          severity: "warning",
+        });
       }
     }
     if (player === this.player) {
