@@ -140,7 +140,7 @@ export default function LibraryTabRoute() {
   );
 
   return (
-    <MobileTabScreen testID="library-screen">
+    <MobileTabScreen preferNavigatorTopInset testID="library-screen">
       <MobileNavBackdrop />
       <MobileTopTabPager
         activeTab={activeCategory}

@@ -1,14 +1,21 @@
 import React from "react";
 import { Text } from "react-native";
 import { render, screen } from "@testing-library/react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
-import { MobileTabScreen } from "./MobileTabScreen";
+import { MobileTabScreen, MobileTabTopInsetProvider } from "./MobileTabScreen";
 
 let mockInsets = { top: 40, right: 6, bottom: 24, left: 4 };
 
-jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => mockInsets,
-}));
+jest.mock("react-native-safe-area-context", () => {
+  const { createContext, useContext } =
+    jest.requireActual<typeof import("react")>("react");
+  const SafeAreaInsetsContext = createContext<typeof mockInsets | null>(null);
+  return {
+    SafeAreaInsetsContext,
+    useSafeAreaInsets: () => useContext(SafeAreaInsetsContext) ?? mockInsets,
+  };
+});
 
 it.each([
   { top: 40, right: 6, bottom: 24, left: 4 },
@@ -31,6 +38,31 @@ it.each([
     paddingLeft: insets.left,
   });
   expect(screen.getByText("Tab content")).toBeOnTheScreen();
+});
+
+it("reserves the navigator's top inset before the iOS tab measures its own", () => {
+  mockInsets = { top: 62, right: 0, bottom: 34, left: 0 };
+  const scene = (top: number) => (
+    <MobileTabTopInsetProvider>
+      <SafeAreaInsetsContext.Provider
+        value={{ top, right: 6, bottom: 80, left: 4 }}
+      >
+        <MobileTabScreen preferNavigatorTopInset testID="library-screen">
+          <Text>Books</Text>
+        </MobileTabScreen>
+      </SafeAreaInsetsContext.Provider>
+    </MobileTabTopInsetProvider>
+  );
+
+  const view = render(scene(0));
+  expect(screen.getByTestId("library-screen")).toHaveStyle({
+    paddingTop: 62,
+    paddingRight: 6,
+    paddingBottom: 0,
+    paddingLeft: 4,
+  });
+  view.rerender(scene(62));
+  expect(screen.getByTestId("library-screen")).toHaveStyle({ paddingTop: 62 });
 });
 
 it("updates genuine inset changes without remounting the tab content", () => {
