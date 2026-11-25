@@ -25,8 +25,6 @@ private final class MiniPlayerScrollEdgeView: ExpoView, UIGestureRecognizerDeleg
   private var retry: DispatchWorkItem?
   private var visibilityDeadline: CFTimeInterval = 0
 
-  // The player is a sibling of the navigator. Sampling visible content lets
-  // UIKit select the screen, rather than taking a list from a retained tab.
   override func didMoveToWindow() {
     super.didMoveToWindow()
     if window == nil {
@@ -43,13 +41,11 @@ private final class MiniPlayerScrollEdgeView: ExpoView, UIGestureRecognizerDeleg
     super.layoutSubviews()
     #if compiler(>=6.2)
     if #available(iOS 26.0, *), let window, let activeRoute {
-      if touchProbe.view !== window { window.addGestureRecognizer(touchProbe) }
+      if needsGlass, touchProbe.view !== window { window.addGestureRecognizer(touchProbe) }
       if lastRoute != activeRoute || lastWindowSize != window.bounds.size {
         lastRoute = activeRoute
         lastWindowSize = window.bounds.size
         visibilityDeadline = CACurrentMediaTime() + 2
-        // Let Fabric finish mounting the destination before asking UIKit for it.
-        DispatchQueue.main.async { [weak self] in self?.bindVisibleContent(afterTransition: true) }
       }
       updateGlass(in: window)
       return
@@ -60,7 +56,6 @@ private final class MiniPlayerScrollEdgeView: ExpoView, UIGestureRecognizerDeleg
 
   private var lastRoute: String?
   private var lastWindowSize: CGSize = .zero
-  private var edgeInteraction: UIInteraction?
   private lazy var touchProbe: UITapGestureRecognizer = {
     let probe = UITapGestureRecognizer()
     probe.delegate = self
@@ -69,8 +64,6 @@ private final class MiniPlayerScrollEdgeView: ExpoView, UIGestureRecognizerDeleg
 
   private func leavePresentation() {
     touchProbe.view?.removeGestureRecognizer(touchProbe)
-    if let edgeInteraction { removeInteraction(edgeInteraction) }
-    edgeInteraction = nil
     retry?.cancel()
     retry = nil
     lastRoute = nil
@@ -105,10 +98,10 @@ private final class MiniPlayerScrollEdgeView: ExpoView, UIGestureRecognizerDeleg
       return
     }
     needsGlass = false
+    touchProbe.view?.removeGestureRecognizer(touchProbe)
     glass?.removeFromSuperview()
-    // Establish the backdrop before switching to glass. Assigning glass to an
-    // empty effect view here can leave sharp artwork behind the controls even
-    // with a non-nil UIGlassEffect and a correctly bound scroll interaction.
+    // Prime the capsule's own backdrop. Don't register the player as a scroll
+    // edge element: UIKit would also fade the list outside the capsule.
     let effectView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
     effectView.frame = bounds
     effectView.cornerConfiguration = corners
@@ -121,64 +114,11 @@ private final class MiniPlayerScrollEdgeView: ExpoView, UIGestureRecognizerDeleg
     }
   }
 
-  @available(iOS 26.0, *)
-  private func bindVisibleContent(afterTransition: Bool) {
-    guard activeRoute != nil, let window else { return }
-    let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
-    let hit = window.hitTest(center, with: nil)
-    var responder: UIResponder? = hit
-    while let current = responder, !(current is UIViewController) { responder = current.next }
-    let screen = responder as? UIViewController
-    let registered = screen?.contentScrollView(for: .bottom)
-    let scroll = registered.flatMap { candidate in
-      candidate.window === window && screen?.viewIfLoaded.map { candidate.isDescendant(of: $0) } == true
-        ? candidate : nil
-    }
-    bind(to: scroll ?? verticalScroller(containing: hit))
-    if afterTransition {
-      screen?.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in
-        self?.bindVisibleContent(afterTransition: false)
-      }
-    }
-  }
-
-  // A screen can swap its loading view for a list without navigating. Observe
-  // the first actual scroll target without accepting, delaying, or cancelling
-  // any touch, and without polling while the player is idle or animating.
+  // A long handoff can outlast the visibility retries. On the next touch, try
+  // laying out the glass again without accepting the gesture or changing the list.
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
     if needsGlass { setNeedsLayout() }
-    if #available(iOS 26.0, *), activeRoute != nil,
-       let hit = touch.view,
-       let scroll = verticalScroller(containing: hit) {
-      bind(to: scroll)
-    }
     return false
-  }
-
-  private func verticalScroller(containing hit: UIView?) -> UIScrollView? {
-    var view = hit
-    while let current = view {
-      if let scroll = current as? UIScrollView, scroll.isScrollEnabled,
-         scroll.alwaysBounceVertical || scroll.contentSize.height > scroll.bounds.height {
-        return scroll
-      }
-      view = current.superview
-    }
-    return nil
-  }
-
-  @available(iOS 26.0, *)
-  private func bind(to scroll: UIScrollView?) {
-    let existing = edgeInteraction as? UIScrollEdgeElementContainerInteraction
-    guard let scroll else {
-      if let existing { removeInteraction(existing); edgeInteraction = nil }
-      return
-    }
-    guard existing?.scrollView !== scroll else { return }
-    let interaction = existing ?? UIScrollEdgeElementContainerInteraction()
-    interaction.edge = .bottom
-    interaction.scrollView = scroll
-    if existing == nil { addInteraction(interaction); edgeInteraction = interaction }
   }
   #endif
 }

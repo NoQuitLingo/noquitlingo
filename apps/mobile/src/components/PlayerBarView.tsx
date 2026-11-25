@@ -288,8 +288,8 @@ export function PlayerBarView({
                 <FloatingBarMaterial
                   cornerRadius={15}
                   testID="mini-player-background"
-                  // The dock clips this glass behind the cover. Keep its live
-                  // scroll edge through the pull so its tint doesn't jump on release.
+                  // Keep the same glass mounted behind the cover while docking;
+                  // only the full-player handoff hides the material.
                   scrollEdgeRoute={hidden ? null : scrollEdgeRoute}
                 />
               ) : null}

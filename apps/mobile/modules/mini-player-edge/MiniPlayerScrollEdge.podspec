@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name = 'MiniPlayerScrollEdge'
   s.version = '0.1.0'
-  s.summary = 'Connect the floating podcast material to the active UIKit scroll edge'
+  s.summary = 'Present native glass inside the floating iPhone podcast player'
   s.license = { :type => 'AGPL-3.0-only' }
   s.author = 'LumoraLingo'
   s.homepage = 'https://github.com/ahggg/lumoralingo'
