@@ -202,10 +202,12 @@ function ArtworkTitleStage({
   episode,
   handoff,
   previewToken,
+  onSwipeToCollapse,
 }: {
   episode: PodcastEpisode;
   handoff?: PlayerBarHandoff;
   previewToken?: string;
+  onSwipeToCollapse?: () => void;
 }) {
   const { t } = useI18n();
   // This presentation survives route replacement. Its native ref must share
@@ -245,6 +247,7 @@ function ArtworkTitleStage({
 
   return (
     <PodcastArtworkTitleStage
+      onSwipeToCollapse={onSwipeToCollapse}
       artworkRef={artworkRef}
       onArtworkLayout={rememberLayout}
       artworkVisibilityStyle={artworkVisibilityStyle}
@@ -1588,6 +1591,10 @@ function PodcastPlayerScreen() {
     isDownloaded: Boolean(download),
     status: activeDownload?.status,
   });
+  const onSwipeToCollapse =
+    Platform.OS === "ios" && !Platform.isPad && !Platform.isTV
+      ? handleCollapse
+      : undefined;
 
   return (
     // Native SafeAreaView reports different insets while preloaded/offscreen.
@@ -1607,6 +1614,7 @@ function PodcastPlayerScreen() {
       >
         <PodcastListenHeader
           onCollapse={handleCollapse}
+          onSwipeToCollapse={onSwipeToCollapse}
           collapseLabel={t("podcast:player.collapse")}
           status={
             <PodcastPlayerStatus
@@ -1626,6 +1634,7 @@ function PodcastPlayerScreen() {
               />
             ) : (
               <ArtworkTitleStage
+                onSwipeToCollapse={onSwipeToCollapse}
                 episode={displayEpisode}
                 previewToken={
                   typeof artworkPreview === "string"

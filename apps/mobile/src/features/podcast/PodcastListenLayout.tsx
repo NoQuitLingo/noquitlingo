@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import { useMemo, type ReactElement, type ReactNode, type Ref } from "react";
 import {
   Text,
   TouchableOpacity,
@@ -8,7 +8,9 @@ import {
   type LayoutChangeEvent,
   type ViewProps,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { type AnimatedProps } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { ChevronDown, SkipBack, SkipForward } from "lucide-react-native";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import {
@@ -23,30 +25,68 @@ import {
   PODCAST_PLAYER_ARTWORK_FRAME_RADIUS,
 } from "./playerLayout";
 
+function PodcastCollapseSwipe({
+  children,
+  onSwipeToCollapse,
+}: {
+  children: ReactElement;
+  onSwipeToCollapse?: () => void;
+}) {
+  const swipe = useMemo(() => {
+    if (!onSwipeToCollapse) return null;
+
+    return Gesture.Pan()
+      .maxPointers(1)
+      .activeOffsetY(12)
+      .failOffsetY(-12)
+      .failOffsetX([-18, 18])
+      .onEnd(({ translationX, translationY, velocityY }, success) => {
+        // Commit a deliberate pull or flick, then reuse the chevron's transition.
+        if (
+          success &&
+          translationY > Math.abs(translationX) &&
+          (translationY >= 56 || (translationY >= 24 && velocityY >= 600))
+        ) {
+          scheduleOnRN(onSwipeToCollapse);
+        }
+      });
+  }, [onSwipeToCollapse]);
+
+  return swipe ? (
+    <GestureDetector gesture={swipe}>{children}</GestureDetector>
+  ) : (
+    children
+  );
+}
+
 // Shared presentation for normal listening, independent of Podcast stores/routes.
 export function PodcastListenHeader({
   onCollapse,
+  onSwipeToCollapse,
   collapseLabel,
   status,
 }: {
   onCollapse: () => void;
+  onSwipeToCollapse?: () => void;
   collapseLabel: string;
   status: ReactNode;
 }) {
   const { colors } = useMobileTheme();
   return (
-    <View className="p-4 flex-row justify-between items-center">
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel={collapseLabel}
-        onPress={onCollapse}
-        hitSlop={12}
-      >
-        <ChevronDown color={colors.text.primary} size={30} />
-      </TouchableOpacity>
-      {status}
-      <View className="h-6 w-6" />
-    </View>
+    <PodcastCollapseSwipe onSwipeToCollapse={onSwipeToCollapse}>
+      <View className="p-4 flex-row justify-between items-center">
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={collapseLabel}
+          onPress={onCollapse}
+          hitSlop={12}
+        >
+          <ChevronDown color={colors.text.primary} size={30} />
+        </TouchableOpacity>
+        {status}
+        <View className="h-6 w-6" />
+      </View>
+    </PodcastCollapseSwipe>
   );
 }
 export function PodcastSkipButton({
@@ -83,6 +123,7 @@ export function PodcastArtworkTitleStage({
   subtitle,
   onTitlePress,
   titleLabel,
+  onSwipeToCollapse,
 }: {
   artwork: ReactNode;
   /** Measures the image face, excluding the decorative frame's border. */
@@ -96,6 +137,7 @@ export function PodcastArtworkTitleStage({
   subtitle: string;
   onTitlePress?: () => void;
   titleLabel?: string;
+  onSwipeToCollapse?: () => void;
 }) {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const s = useThemedStyles(styles);
@@ -127,27 +169,29 @@ export function PodcastArtworkTitleStage({
   );
   return (
     <>
-      <Animated.View
-        onLayout={onArtworkLayout}
-        collapsable={false}
-        testID="normal-player-artwork"
-        className="bg-surface-card shadow-xl mb-8 overflow-hidden"
-        style={[
-          s.artworkFrame,
-          STYLE_BORDER_DEFAULT,
-          artworkDimensions,
-          artworkVisibilityStyle,
-        ]}
-      >
-        <View
-          ref={artworkRef}
+      <PodcastCollapseSwipe onSwipeToCollapse={onSwipeToCollapse}>
+        <Animated.View
+          onLayout={onArtworkLayout}
           collapsable={false}
-          testID="normal-player-artwork-face"
-          style={s.artworkFace}
+          testID="normal-player-artwork"
+          className="bg-surface-card shadow-xl mb-8 overflow-hidden"
+          style={[
+            s.artworkFrame,
+            STYLE_BORDER_DEFAULT,
+            artworkDimensions,
+            artworkVisibilityStyle,
+          ]}
         >
-          {artwork}
-        </View>
-      </Animated.View>
+          <View
+            ref={artworkRef}
+            collapsable={false}
+            testID="normal-player-artwork-face"
+            style={s.artworkFace}
+          >
+            {artwork}
+          </View>
+        </Animated.View>
+      </PodcastCollapseSwipe>
       {onTitlePress ? (
         <TouchableOpacity
           className="w-full mb-8"
