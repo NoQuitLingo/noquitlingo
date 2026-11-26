@@ -47,9 +47,9 @@ extension LookupViewController {
   }
   func loadLocalPage(_ row: LookupSourceRow, offset: Int) {
     guard current(), rows.contains(where: { $0 === row }), selected == row.id,
-      row.status == "found", let store = reader else { return }
-    row.status = "pending"; row.selectedDocument = 0; row.version += 1
-    readLocal(row, text: submitted, store: store, current: current, offset: offset)
+      row.status == "found", reader != nil else { return }
+    row.status = "pending"; row.started = false; row.result = nil
+    row.offset = offset; row.selectedDocument = 0; row.version += 1
     refreshSourceButtons(); showActiveSource()
   }
 }

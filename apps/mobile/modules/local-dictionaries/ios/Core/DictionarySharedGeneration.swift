@@ -128,7 +128,7 @@ final class SharedDictionaryReader: DictionaryReading, DictionaryReadBacking {
   private var engine: DictionaryReadEngine {
     lock.lock(); defer { lock.unlock() }
     if let value = engineStorage { return value }
-    let value = DictionaryReadEngine(backing: self); engineStorage = value; return value
+    let value = DictionaryReadEngine(backing: self, includeDisabledSources: true); engineStorage = value; return value
   }
   private var jobs: [String: DictionaryWork] = [:]
   private var retired = false
@@ -137,7 +137,14 @@ final class SharedDictionaryReader: DictionaryReading, DictionaryReadBacking {
     return Bundle.main.object(forInfoDictionaryKey: "LumoraLinkedDictionariesEnabled") as? Bool != false
   }
   init(lease: DictionaryGenerationLease) { self.lease = lease }
-  var sources: [DictionarySource] { isAvailable ? lease.snapshot.catalog.sources.filter(\.enabled).sorted { $0.order < $1.order } : [] }
+  var sources: [DictionarySource] {
+    guard isAvailable else { return [] }
+    // Enabled sources retain priority in Share, but linking is the grant.
+    return lease.snapshot.catalog.sources.sorted {
+      if $0.enabled != $1.enabled { return $0.enabled }
+      return $0.order < $1.order
+    }
+  }
   func admit(_ id: String) throws -> DictionaryWork {
     lock.lock(); defer { lock.unlock() }
     guard !retired, jobs[id] == nil, jobs.count < 8 else { throw DictionaryFailure("cancelled") }

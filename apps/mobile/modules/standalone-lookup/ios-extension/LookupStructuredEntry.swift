@@ -256,16 +256,17 @@ extension LookupViewController {
     let border = LookupAppearance.color(palette.border)
     let primary = LookupAppearance.color(palette.primaryBackground)
     let raised = LookupAppearance.color(palette.raised ?? palette.card)
-    let bodyFont = LookupAppearance.font(16)
-    let headwordFont = LookupAppearance.font(16, bold: true, textStyle: .headline)
+    // Match the non-compact reader card's default text size, retaining Dynamic Type.
+    let bodyFont = LookupAppearance.font(14)
+    let headwordFont = LookupAppearance.font(14, bold: true, textStyle: .headline)
     let smallFont = LookupAppearance.font(14, textStyle: .subheadline)
-    let captionFont = LookupAppearance.font(12, textStyle: .caption1)
-    let boldCaption = LookupAppearance.font(12, bold: true, textStyle: .caption1)
+    let captionFont = LookupAppearance.font(11, textStyle: .caption1)
+    let boldCaption = LookupAppearance.font(11, bold: true, textStyle: .caption1)
     let italicFont = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .italicSystemFont(ofSize: 14))
-    let formFont = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(name: "Georgia-Italic", size: 16) ?? .italicSystemFont(ofSize: 16))
+    let formFont = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(name: "Georgia-Italic", size: 14) ?? .italicSystemFont(ofSize: 14))
     let monoFont = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular))
     let grammarFont = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
-    let senseIndent = ceil(max(24, boldCaption.lineHeight + 8))
+    let senseIndent = ceil(max(21, boldCaption.lineHeight + 6))
 
     func column(_ spacing: CGFloat, padding: NSDirectionalEdgeInsets = .zero) -> UIStackView {
       let stack = UIStackView(); stack.axis = .vertical; stack.spacing = spacing
@@ -383,7 +384,7 @@ extension LookupViewController {
     }
     func senseRow(_ index: Int) -> UIView {
       let sense = senses[index]
-      let section = column(8), meaning = column(4)
+      let section = column(8), meaning = column(2)
       let badge = label(number(index + 1), font: boldCaption, color: primary)
       badge.textAlignment = .center; badge.numberOfLines = 1
       badge.backgroundColor = primary.withAlphaComponent(primary.cgColor.alpha * 0.2)
@@ -433,7 +434,7 @@ extension LookupViewController {
       return section
     }
 
-    let header = column(8, padding: NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+    let header = column(7, padding: NSDirectionalEdgeInsets(top: 11, leading: 14, bottom: 11, trailing: 14))
     header.backgroundColor = raised
     let headword = label(Text.string(entry["headword"]) ?? Text.string(entry["word"]) ?? submitted, font: headwordFont, color: foreground)
     headword.accessibilityTraits.insert(.header)
@@ -479,8 +480,8 @@ extension LookupViewController {
       }
     }
 
-    let body = column(16, padding: NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
-    if !senses.isEmpty { body.addArrangedSubview(paged(senses.count, initial: 5, batch: 3, spacing: 16, row: senseRow)) }
+    let body = column(14, padding: NSDirectionalEdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
+    if !senses.isEmpty { body.addArrangedSubview(paged(senses.count, initial: 5, batch: 3, spacing: 4, row: senseRow)) }
     // Supplemental sections stay below the numbered senses. They never supply
     // a global Translate for entry glosses, or expand a long result on arrival.
     let phraseKeys = ["phrases", "idioms"]

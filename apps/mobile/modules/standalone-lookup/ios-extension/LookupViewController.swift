@@ -14,6 +14,8 @@ final class LookupSourceRow {
   init(id: String, title: String, device: String?) { self.id = id; self.title = title; self.device = device }
 }
 
+enum LookupCatalogLoad { case idle, loading, loaded, failed }
+
 /// Supported, self-contained Share extension. No React runtime, containing-app
 /// launch, clipboard, history, saved query/answer or source replacement result.
 final class LookupViewController: UIViewController, UITextViewDelegate {
@@ -26,10 +28,11 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   var reader: SharedDictionaryReader?
   var rows: [LookupSourceRow] = []
   var selected: String?
-  var selectionWasExplicit = false
   var localPending = false
   var localUnavailable = false
-  var remotePending = false
+  var remoteCatalog: LookupCatalogLoad = .idle
+  var localReading: LookupSourceRow?
+  var remoteReading: LookupSourceRow?
   var rendered: String?
   var publisher: DictionaryPublisherView?
   var submitted = ""
@@ -153,14 +156,14 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     feedback.lineBreakMode = .byWordWrapping; feedback.setContentCompressionResistancePriority(.required, for: .vertical)
     resultQuery.font = LookupAppearance.font(14, bold: true); resultQuery.adjustsFontForContentSizeCategory = true; resultQuery.numberOfLines = 2; resultQuery.isHidden = true
     sourceScroll.showsHorizontalScrollIndicator = false
-    sourceButtons.axis = .horizontal; sourceButtons.spacing = 8; sourceButtons.translatesAutoresizingMaskIntoConstraints = false
+    sourceButtons.axis = .horizontal; sourceButtons.translatesAutoresizingMaskIntoConstraints = false
     sourceScroll.addSubview(sourceButtons)
     NSLayoutConstraint.activate([
       sourceButtons.leadingAnchor.constraint(equalTo: sourceScroll.contentLayoutGuide.leadingAnchor), sourceButtons.trailingAnchor.constraint(equalTo: sourceScroll.contentLayoutGuide.trailingAnchor),
       sourceButtons.topAnchor.constraint(equalTo: sourceScroll.contentLayoutGuide.topAnchor), sourceButtons.bottomAnchor.constraint(equalTo: sourceScroll.contentLayoutGuide.bottomAnchor),
       sourceButtons.heightAnchor.constraint(equalTo: sourceScroll.frameLayoutGuide.heightAnchor),
     ])
-    sourcesHeight = sourceScroll.heightAnchor.constraint(equalToConstant: max(52, LookupAppearance.font(12, bold: true).lineHeight * 2 + 16)); sourcesHeight.priority = .defaultHigh; sourcesHeight.isActive = true
+    sourcesHeight = sourceScroll.heightAnchor.constraint(equalToConstant: sourceTabHeight); sourcesHeight.priority = .defaultHigh; sourcesHeight.isActive = true
     sourceScroll.isHidden = true
     // Keep Close available while the form/results can grow beyond a compact
     // keyboard viewport. Accessibility text must scroll, not be compressed.
@@ -223,7 +226,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     super.traitCollectionDidChange(previousTraitCollection)
     if settings != nil, previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle || previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
       editor.font = LookupAppearance.font(17)
-      sourcesHeight?.constant = max(52, LookupAppearance.font(12, bold: true).lineHeight * 2 + 16)
+      sourcesHeight?.constant = sourceTabHeight
       updateControlLayout(); applyAppearance(); updateControls(); refreshSourceButtons()
       if !submitted.isEmpty {
         if mode == "explain" { renderExplanation() } else { showActiveSource(force: true) }
@@ -299,7 +302,9 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     advanceOwnership(); providerProgress?.cancel(); providerProgress = nil; editor.isEditable = true
     network.cancel(); reader?.retire(); reader = nil
     publisher?.retired(); publisher?.removeFromSuperview(); publisher = nil; rendered = nil
-    rows.removeAll(); selected = nil; selectionWasExplicit = false; localPending = false; localUnavailable = false; remotePending = false
+    rows.removeAll(); selected = nil; localPending = false; localUnavailable = false
+    remoteCatalog = .idle; localReading = nil; remoteReading = nil
+    sourceScroll.isHidden = true
     pendingStage = nil; retryStage = nil; passageFailure = nil
   }
   func submit(mode chosen: String? = nil, text raw: String? = nil) {
@@ -328,7 +333,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     showMessage(copy("lookingUp"), loading: true)
     // Both readers remain independent of AI for short queries. A phrase starts
     // with local lookup; use server dictionaries if explanation is unavailable.
-    startDictionary(input.text, current: current, remote: !wantsExplanation && canLookupOnline)
+    startDictionary(current: current, remote: !wantsExplanation && canLookupOnline)
     if wantsExplanation { explainStage("brief") }
     else { readPhrasePermission(current: current) { _, _ in } }
   }

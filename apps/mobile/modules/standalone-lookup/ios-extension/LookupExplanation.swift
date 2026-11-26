@@ -75,7 +75,7 @@ extension LookupViewController {
       mode = "dictionary"
       feedback.text = copy(failure == .authentication ? "localFallback" : failure == .offline ? "offlineFallback" : "briefExplainFailed")
       feedback.isHidden = failure == .forbidden
-      startRemoteDictionary(submitted, current: current)
+      startRemoteDictionary(current: current)
       refreshSourceButtons(); updateControls(); showActiveSource(force: true)
     } else {
       // Exactly two stages: keep the brief through detail loading/error; Retry

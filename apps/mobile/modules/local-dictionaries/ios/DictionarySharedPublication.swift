@@ -23,7 +23,9 @@ private final class DictionaryPublicationJob {
     self.area = area; self.catalog = catalog
     for i in self.catalog.sources.indices {
       let source = self.catalog.sources[i]
-      guard source.enabled, source.status == "ready", let name = source.index else {
+      // Share can read any linked source; preserve an already-built index even
+      // when the source is not selected in the containing app.
+      guard source.status == "ready", let name = source.index else {
         self.catalog.sources[i].index = nil; self.catalog.sources[i].indexBytes = 0; continue
       }
       do {
