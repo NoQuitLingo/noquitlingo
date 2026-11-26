@@ -14,6 +14,7 @@ const UI_SOURCES = [
   "LookupViewController.swift",
   "LookupDictionarySession.swift",
   "LookupDictionaryPages.swift",
+  "LookupStructuredEntry.swift",
   "LookupExplanation.swift",
   "LookupNetwork.swift",
   "LookupAppearance.swift",

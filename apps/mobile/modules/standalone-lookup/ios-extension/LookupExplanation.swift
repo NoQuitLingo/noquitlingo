@@ -117,47 +117,5 @@ extension LookupViewController {
     }
     mountBody(scroll)
   }
-  func structuredEntry(_ entry: DictionaryJSON) -> UITextView {
-    let output = NSMutableAttributedString(string: "")
-    func append(_ value: String?, size: CGFloat = 17, bold: Bool = false, secondary: Bool = false) {
-      guard let value = value, !value.isEmpty else { return }
-      let paragraph = NSMutableParagraphStyle(); paragraph.paragraphSpacing = 12; paragraph.lineSpacing = 3
-      output.append(NSAttributedString(string: value + "\n", attributes: [.font: LookupAppearance.font(size, bold: bold),
-        .foregroundColor: LookupAppearance.color(secondary ? palette.secondary : palette.foreground), .paragraphStyle: paragraph]))
-    }
-    let language = settings.explanationLocale.split(separator: "-").first.map(String.init) ?? "en"
-    func translations(_ value: Any?) {
-      for item in value as? [DictionaryJSON] ?? [] {
-        if let locale = item["language"] as? String, !locale.lowercased().hasPrefix(language.lowercased()) { continue }
-        append(item["text"] as? String, size: 15, secondary: true)
-      }
-    }
-    func definitions(_ value: Any?) {
-      for definition in value as? [DictionaryJSON] ?? [] { append(definition["text"] as? String); translations(definition["translations"]) }
-    }
-    func examples(_ value: Any?) {
-      for example in value as? [DictionaryJSON] ?? [] {
-        if let text = example["text"] as? String { append("“" + text + "”", size: 15, secondary: true) }; translations(example["translations"])
-      }
-    }
-    func senses(_ value: Any?) {
-      for sense in value as? [DictionaryJSON] ?? [] {
-        append(sense["part_of_speech"] as? String, size: 14, bold: true); append(sense["grammar"] as? String, size: 14, secondary: true)
-        definitions(sense["definitions"]); translations(sense["translations"]); examples(sense["examples"])
-        if let note = sense["note"] as? DictionaryJSON { append(note["text"] as? String, size: 15, secondary: true) }
-      }
-    }
-    append(entry["headword"] as? String ?? submitted, size: 24, bold: true)
-    for pronunciation in entry["pronunciations"] as? [DictionaryJSON] ?? [] { append(pronunciation["value"] as? String, size: 15, secondary: true) }
-    for form in entry["forms"] as? [DictionaryJSON] ?? [] { append([form["label"] as? String, form["form"] as? String].compactMap { $0 }.joined(separator: " · "), size: 15, secondary: true) }
-    definitions(entry["definitions"]); senses(entry["senses"]); translations(entry["translations"]); examples(entry["examples"])
-    for key in ["phrases", "idioms", "collocations"] {
-      for phrase in entry[key] as? [DictionaryJSON] ?? [] {
-        append(phrase["phrase"] as? String ?? phrase["text"] as? String, bold: true); definitions(phrase["definitions"]); senses(phrase["senses"]); translations(phrase["translations"]); examples(phrase["examples"])
-      }
-    }
-    for key in ["etymology", "encyclopedia"] { if let text = entry[key] as? DictionaryJSON { append(text["text"] as? String); translations(text["translations"]) } }
-    let text = makeText(""); text.attributedText = output; return text
-  }
   func textView(_ textView: UITextView, shouldInteractWith URL: URL, in characterRange: NSRange, interaction: UITextItemInteraction) -> Bool { false }
 }

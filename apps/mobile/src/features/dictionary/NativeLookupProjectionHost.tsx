@@ -21,12 +21,14 @@ function palette({ colors }: MobileTheme): NativeLookupPalette {
   return {
     background: encodeTokenColor(colors.surface.canvas),
     card: encodeTokenColor(colors.surface.card),
+    raised: encodeTokenColor(colors.surface.raised),
     foreground: encodeTokenColor(colors.text.primary),
     secondary: encodeTokenColor(colors.text.secondary),
     muted: encodeTokenColor(colors.text.muted),
     border: encodeTokenColor(colors.border.default),
     primaryBackground: encodeTokenColor(colors.action.primaryBg),
     primaryForeground: encodeTokenColor(colors.action.primaryFg),
+    infoBackground: encodeTokenColor(colors.action.infoBg),
     selectedBackground: encodeTokenColor(colors.action.secondaryBg),
     error: encodeTokenColor(colors.status.error),
   };

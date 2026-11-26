@@ -4,16 +4,20 @@ import Security
 struct LookupPalette: Codable {
   let background: String
   let card: String
+  // Older app-group snapshots omit the additional result-card colors.
+  let raised: String?
   let foreground: String
   let secondary: String
   let muted: String
   let border: String
   let primaryBackground: String
   let primaryForeground: String
+  let infoBackground: String?
   let selectedBackground: String
   let error: String
   func validate() throws {
-    for value in [background, card, foreground, secondary, muted, border, primaryBackground, primaryForeground, selectedBackground, error] {
+    let required = [background, card, foreground, secondary, muted, border, primaryBackground, primaryForeground, selectedBackground, error]
+    for value in required + [raised, infoBackground].compactMap({ $0 }) {
       guard value.range(of: "^#[0-9a-fA-F]{8}$", options: .regularExpression) != nil else { throw DictionaryFailure("invalid-request") }
     }
   }

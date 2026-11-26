@@ -4,12 +4,14 @@ const path = require("node:path");
 const PALETTE = {
   background: "color.surface.canvas",
   card: "color.surface.card",
+  raised: "color.surface.raised",
   foreground: "color.text.primary",
   secondary: "color.text.secondary",
   muted: "color.text.muted",
   border: "color.border.default",
   primaryBackground: "color.action.primary.bg",
   primaryForeground: "color.action.primary.fg",
+  infoBackground: "color.action.info.bg",
   selectedBackground: "color.action.secondary.bg",
   error: "color.status.error.fg",
 };

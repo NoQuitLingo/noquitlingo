@@ -1,0 +1,223 @@
+import UIKit
+
+extension LookupViewController {
+  /// Match the in-app entry card without loading React or changing the Share sheet.
+  func structuredEntry(_ entry: DictionaryJSON) -> UIView {
+    let foreground = LookupAppearance.color(palette.foreground)
+    let secondary = LookupAppearance.color(palette.secondary)
+    let border = LookupAppearance.color(palette.border)
+    let primary = LookupAppearance.color(palette.primaryBackground)
+    let bodyFont = LookupAppearance.font(16)
+    let smallFont = LookupAppearance.font(14, textStyle: .subheadline)
+    let captionFont = LookupAppearance.font(12, textStyle: .caption1)
+    let exampleFont = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .italicSystemFont(ofSize: 14))
+    let language = settings.explanationLocale.split(separator: "-").first?.lowercased() ?? "en"
+
+    func records(_ value: Any?) -> [DictionaryJSON] { value as? [DictionaryJSON] ?? [] }
+    func string(_ value: Any?) -> String? {
+      guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+      return text
+    }
+    func column(_ spacing: CGFloat, padding: NSDirectionalEdgeInsets? = nil) -> UIStackView {
+      let stack = UIStackView()
+      stack.axis = .vertical
+      stack.spacing = spacing
+      if let padding = padding {
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.insetsLayoutMarginsFromSafeArea = false
+        stack.directionalLayoutMargins = padding
+      }
+      return stack
+    }
+    func label(_ value: String, font: UIFont, color: UIColor) -> UILabel {
+      let label = UILabel()
+      label.text = value
+      label.font = font
+      label.textColor = color
+      label.numberOfLines = 0
+      label.adjustsFontForContentSizeCategory = true
+      label.setContentCompressionResistancePriority(.required, for: .vertical)
+      return label
+    }
+    func append(_ value: Any?, to output: NSMutableAttributedString, font: UIFont? = nil, color: UIColor? = nil, indent: CGFloat = 0) {
+      guard let text = string(value) else { return }
+      let paragraph = NSMutableParagraphStyle()
+      paragraph.paragraphSpacing = 4
+      paragraph.lineSpacing = 2
+      paragraph.firstLineHeadIndent = indent
+      paragraph.headIndent = indent
+      output.append(NSAttributedString(string: text + "\n", attributes: [
+        .font: font ?? bodyFont, .foregroundColor: color ?? foreground, .paragraphStyle: paragraph,
+      ]))
+    }
+    func translations(_ value: Any?) -> [String] {
+      records(value).compactMap { item in
+        if let locale = item["language"] as? String, !locale.lowercased().hasPrefix(language) { return nil }
+        return string(item["text"])
+      }
+    }
+    func appendTranslations(_ value: Any?, to output: NSMutableAttributedString, indent: CGFloat = 0) {
+      for text in translations(value) { append(text, to: output, font: smallFont, color: secondary, indent: indent) }
+    }
+    func appendDefinition(_ definition: DictionaryJSON, to output: NSMutableAttributedString) {
+      append(definition["text"], to: output)
+      appendTranslations(definition["translations"], to: output)
+    }
+    func appendExamples(_ value: Any?, to output: NSMutableAttributedString) {
+      for example in records(value) {
+        append(example["text"], to: output, font: exampleFont, indent: 10)
+        appendTranslations(example["translations"], to: output, indent: 10)
+      }
+    }
+    func appendSense(_ sense: DictionaryJSON, to output: NSMutableAttributedString) {
+      let grammar = [string(sense["part_of_speech"]), string(sense["grammar"])].compactMap { $0 }.joined(separator: " · ")
+      append(grammar, to: output, font: captionFont, color: secondary)
+      for definition in records(sense["definitions"]) { appendDefinition(definition, to: output) }
+      appendTranslations(sense["translations"], to: output)
+      appendExamples(sense["examples"], to: output)
+      if let note = sense["note"] as? DictionaryJSON { append(note["text"], to: output, font: smallFont, color: secondary) }
+    }
+    func selectableText(_ content: NSMutableAttributedString) -> UITextView {
+      // All sections grow inside the Share sheet's existing outer scroller.
+      let text = makeText("")
+      text.isScrollEnabled = false
+      text.textContainerInset = .zero
+      text.textContainer.lineFragmentPadding = 0
+      content.deleteCharacters(in: NSRange(location: content.length - 1, length: 1))
+      text.attributedText = content
+      text.setContentCompressionResistancePriority(.required, for: .vertical)
+      return text
+    }
+
+    let senses = records(entry["senses"])
+    let header = column(4, padding: NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+    header.backgroundColor = LookupAppearance.color(palette.raised ?? palette.card)
+    let title = UIStackView()
+    let largeText = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+    title.axis = largeText ? .vertical : .horizontal
+    title.alignment = largeText ? .leading : .center
+    title.spacing = 8
+    let name = label(string(entry["headword"]) ?? submitted, font: LookupAppearance.font(16, bold: true, textStyle: .headline), color: foreground)
+    name.accessibilityTraits.insert(.header)
+    title.addArrangedSubview(name)
+    if largeText { name.widthAnchor.constraint(lessThanOrEqualTo: title.widthAnchor).isActive = true }
+    if let part = string(entry["part_of_speech"]) ?? senses.lazy.compactMap({ string($0["part_of_speech"]) }).first {
+      let info = LookupAppearance.color(palette.infoBackground ?? palette.primaryBackground)
+      let chip = column(0, padding: NSDirectionalEdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 6))
+      chip.backgroundColor = info.withAlphaComponent(info.cgColor.alpha * 0.15)
+      chip.layer.cornerRadius = 4
+      let partLabel = label(part, font: captionFont, color: info)
+      partLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+      chip.addArrangedSubview(partLabel)
+      title.addArrangedSubview(chip)
+      if largeText { chip.widthAnchor.constraint(lessThanOrEqualTo: title.widthAnchor).isActive = true }
+    }
+    if !largeText { title.addArrangedSubview(UIView()) }
+    header.addArrangedSubview(title)
+
+    let pronunciations = records(entry["pronunciations"]).compactMap { item -> String? in
+      guard let value = string(item["value"]) else { return nil }
+      if let region = string(item["region"]) { return "\(region.uppercased()) \(value)" }
+      return value
+    }
+    if !pronunciations.isEmpty {
+      header.addArrangedSubview(label(pronunciations.joined(separator: " · "), font: smallFont, color: secondary))
+    }
+    let forms = records(entry["forms"]).compactMap { item -> String? in
+      let form = string(item["form"]), label = string(item["label"])
+      if let form = form, let label = label { return "\(form) (\(label))" }
+      return form ?? label
+    }
+    if !forms.isEmpty { header.addArrangedSubview(label(forms.joined(separator: " · "), font: smallFont, color: secondary)) }
+
+    var meanings = senses.compactMap { sense -> NSMutableAttributedString? in
+      let content = NSMutableAttributedString(string: "")
+      appendSense(sense, to: content)
+      return content.length > 0 ? content : nil
+    }
+    // As in the in-app card, entry-level definitions are the fallback for entries without senses.
+    if meanings.isEmpty {
+      meanings = records(entry["definitions"]).compactMap { definition in
+        let content = NSMutableAttributedString(string: "")
+        appendDefinition(definition, to: content)
+        return content.length > 0 ? content : nil
+      }
+    }
+    let supplemental = NSMutableAttributedString(string: "")
+    let entryTranslations = translations(entry["translations"])
+    if meanings.isEmpty, !entryTranslations.isEmpty {
+      let content = NSMutableAttributedString(string: "")
+      for translation in entryTranslations { append(translation, to: content) }
+      appendExamples(entry["examples"], to: content)
+      meanings = [content]
+    } else {
+      for translation in entryTranslations { append(translation, to: supplemental, font: smallFont, color: secondary) }
+      appendExamples(entry["examples"], to: supplemental)
+    }
+    for key in ["phrases", "idioms", "collocations"] {
+      for phrase in records(entry[key]) {
+        append(phrase["phrase"] ?? phrase["text"], to: supplemental, font: LookupAppearance.font(16, bold: true))
+        for definition in records(phrase["definitions"]) { appendDefinition(definition, to: supplemental) }
+        for sense in records(phrase["senses"]) { appendSense(sense, to: supplemental) }
+        appendTranslations(phrase["translations"], to: supplemental)
+        appendExamples(phrase["examples"], to: supplemental)
+      }
+    }
+    for key in ["etymology", "encyclopedia"] {
+      if let section = entry[key] as? DictionaryJSON {
+        append(section["text"], to: supplemental)
+        appendTranslations(section["translations"], to: supplemental)
+      }
+    }
+
+    let card = column(0)
+    card.backgroundColor = LookupAppearance.color(palette.card)
+    card.layer.borderColor = border.cgColor
+    card.layer.borderWidth = 1
+    card.layer.cornerRadius = 8
+    card.clipsToBounds = true
+    card.addArrangedSubview(header)
+    if !meanings.isEmpty || supplemental.length > 0 {
+      let divider = UIView()
+      divider.backgroundColor = border
+      divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
+      card.addArrangedSubview(divider)
+      let body = column(12, padding: NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+      let formatter = NumberFormatter()
+      formatter.locale = Locale(identifier: settings.locale)
+      formatter.numberStyle = .decimal
+      let numbers = meanings.indices.map { formatter.string(from: NSNumber(value: $0 + 1)) ?? "\($0 + 1)" }
+      let badgeFont = LookupAppearance.font(12, bold: true, textStyle: .caption1)
+      let numberWidth = numbers.map { ($0 as NSString).size(withAttributes: [.font: badgeFont]).width }.max() ?? 0
+      let diameter = ceil(max(24, max(numberWidth, badgeFont.lineHeight) + 8))
+      for (number, content) in zip(numbers, meanings) {
+        let badge = label(number, font: badgeFont, color: primary)
+        badge.numberOfLines = 1
+        badge.textAlignment = .center
+        badge.backgroundColor = primary.withAlphaComponent(primary.cgColor.alpha * 0.2)
+        badge.layer.cornerRadius = diameter / 2
+        badge.clipsToBounds = true
+        badge.widthAnchor.constraint(equalToConstant: diameter).isActive = true
+        badge.heightAnchor.constraint(equalToConstant: diameter).isActive = true
+        let row = UIStackView(arrangedSubviews: [badge, selectableText(content)])
+        row.alignment = .top
+        row.spacing = 8
+        body.addArrangedSubview(row)
+      }
+      if supplemental.length > 0 { body.addArrangedSubview(selectableText(supplemental)) }
+      card.addArrangedSubview(body)
+    }
+
+    let result = UIView()
+    card.translatesAutoresizingMaskIntoConstraints = false
+    result.addSubview(card)
+    NSLayoutConstraint.activate([
+      card.leadingAnchor.constraint(equalTo: result.leadingAnchor),
+      card.trailingAnchor.constraint(equalTo: result.trailingAnchor),
+      card.topAnchor.constraint(equalTo: result.topAnchor),
+      // A short card must not stretch to fill the result area's minimum height.
+      card.bottomAnchor.constraint(lessThanOrEqualTo: result.bottomAnchor, constant: -12),
+    ])
+    return result
+  }
+}

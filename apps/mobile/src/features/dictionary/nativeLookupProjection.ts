@@ -9,12 +9,14 @@ import {
 export type NativeLookupPalette = {
   background: string;
   card: string;
+  raised?: string;
   foreground: string;
   secondary: string;
   muted: string;
   border: string;
   primaryBackground: string;
   primaryForeground: string;
+  infoBackground?: string;
   selectedBackground: string;
   error: string;
 };
